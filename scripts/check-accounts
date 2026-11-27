@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Proves every outside account Voicewell needs is ready, by one cheap real call to each.
+# Prints one line per account, ✅ or ❌ with what failed, and exits 1 if any failed.
+# Read-only: it changes nothing, spends nothing and never prints a key.
+# Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
+set -uo pipefail
+
+DOMAIN=voicewell.stream
+HAIKU=claude-haiku-5-5
+TIGRIS=https://fly.storage.tigris.dev
+
+failed=0
+ok()  { printf '✅ %-16s %s\n' "$1" "$2"; }
+bad() { printf '❌ %-16s %s\n' "$1" "$2"; failed=1; }
+key() { security find-generic-password -s "$1" -w 2>/dev/null; }
+# The HTTP status of a GET whose one secret header comes on stdin, so no key reaches the process list.
+status() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$@"; }
+need() { [[ -n "$(key "$2")" ]] || { bad "$1" "no '$2' in the Keychain: run scripts/set-up-accounts"; return 1; }; }
+
+if gh auth status >/dev/null 2>&1 && gh repo view enochjo/voicewell >/dev/null 2>&1; then
+  ok GitHub "signed in, enochjo/voicewell reachable"
+else
+  bad GitHub "gh isn't signed in or can't see enochjo/voicewell: run gh auth login"
+fi
+
+if who=$(fly auth whoami 2>/dev/null); then ok Fly.io "signed in as $who"
+else bad Fly.io "fly isn't signed in: run fly auth login"; fi
+
+if dig +short NS "$DOMAIN" @1.1.1.1 | grep -qi cloudflare; then ok Domain "$DOMAIN is run by Cloudflare"
+else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
+
+if need Cloudflare cloudflare-api-token; then
+  token=$(key cloudflare-api-token)
+  zone=$(curl -s --max-time 15 -H @- "https://api.cloudflare.com/client/v4/zones?name=$DOMAIN" <<< "authorization: Bearer $token" \
+    | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null)
+  if [[ -n "$zone" ]] && [[ "$(status "https://api.cloudflare.com/client/v4/zones/$zone/dns_records?per_page=1" \
+      <<< "authorization: Bearer $token")" == 200 ]]; then
+    ok Cloudflare "the token can read $DOMAIN's DNS"
+  else
+    bad Cloudflare "the token can't read $DOMAIN's DNS: make it again with scripts/set-up-accounts"
+  fi
+fi
+
+if [[ -z "$(key cloudflare-api-token)" ]]; then
+  bad Tunnel "can't be checked until the Cloudflare token is saved"
+elif need Tunnel voicewell-tunnel-token; then
+  # A tunnel token is base64 JSON naming its account (a) and tunnel (t).
+  read -r account tunnel < <(key voicewell-tunnel-token | base64 -d 2>/dev/null \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["a"], d["t"])' 2>/dev/null)
+  if [[ -n "${tunnel:-}" ]] && [[ "$(status "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel/$tunnel" \
+      <<< "authorization: Bearer $(key cloudflare-api-token)")" == 200 ]]; then
+    ok Tunnel "the tunnel exists in the Cloudflare account"
+  else
+    bad Tunnel "Cloudflare doesn't know the saved tunnel, or the token can't read tunnels"
+  fi
+fi
+
+if need Runpod runpod-api-key; then
+  if RUNPOD_API_KEY="$(key runpod-api-key)" runpodctl pod list >/dev/null 2>&1; then
+    ok Runpod "the key can list GPUs"
+  else bad Runpod "Runpod refuses the key"; fi
+fi
+
+if need Anthropic anthropic-api-key; then
+  if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$HAIKU" \
+      <<< "x-api-key: $(key anthropic-api-key)")" == 200 ]]; then
+    ok Anthropic "the key reaches $HAIKU"
+  else bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU"; fi
+fi
+
+if need "Hugging Face" huggingface-token; then
+  if [[ "$(status https://huggingface.co/api/whoami-v2 <<< "authorization: Bearer $(key huggingface-token)")" == 200 ]]; then
+    ok "Hugging Face" "the token is accepted"
+  else bad "Hugging Face" "Hugging Face refuses the token"; fi
+fi
+
+if need Google voicewell-google-client-id && need Google voicewell-google-client-secret; then
+  # A made-up code with a real client is refused as a bad grant; a wrong client is refused as a bad client.
+  said=$(key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
+    --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
+    --data-urlencode "code=check-accounts" --data-urlencode "redirect_uri=https://$DOMAIN/signed-in" \
+    --data-urlencode "grant_type=authorization_code")
+  if grep -qE 'invalid_grant|redirect_uri_mismatch' <<< "$said"; then
+    ok Google "the sign-in client is accepted (Testing mode: only listed testers can sign in)"
+  else bad Google "Google refuses the client ID and secret together"; fi
+fi
+
+if need Tigris tigris-home-bucket && need Tigris tigris-home-key-id && need Tigris tigris-home-secret; then
+  if [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 'aws:amz:auto:s3' -K - \
+      "$TIGRIS/$(key tigris-home-bucket)?list-type=2&max-keys=1" \
+      <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\"")" == 200 ]]; then
+    ok Tigris "the key can read the bucket"
+  else bad Tigris "Tigris refuses the key for the bucket"; fi
+fi
+
+if need Stripe stripe-test-secret-key; then
+  stripe=$(key stripe-test-secret-key)
+  if [[ "$stripe" != [sr]k_test_* ]]; then
+    bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch (ADR 58)"
+  elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" == 200 ]]; then
+    ok Stripe "the test-mode key is accepted"
+  else bad Stripe "Stripe refuses the key"; fi
+fi
+
+exit "$failed"

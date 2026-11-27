@@ -1,0 +1,269 @@
+# Voicewell
+
+Live transcription and translation for people sharing a room, so each person can follow what is said in the language they choose.
+
+## Language
+
+### Session
+
+**Phone**:
+A device in a session that records what it hears and shows the session to whoever holds it, through the Session app's page in its browser. That page is the product people use.
+_Avoid_: App
+
+**Host's Phone**:
+The Phone of whoever started the session at the Front desk. It ends the session and chooses its Group and Spoken languages. It can't Leave; if it goes away, the Away limit applies.
+_Avoid_: Primary phone
+
+**Front desk**:
+The always-on website where people sign in and start a session. It serves the Phone page, starts a GPU for each session, points every Phone's page to that GPU, and ends the GPU afterwards.
+_Avoid_: Website, server
+
+**Guest's Phone**:
+Any Phone in the session other than the Host's Phone. It joins by the Invite link without signing in or giving a name.
+_Avoid_: Satellite phone
+
+**Phone link**:
+Both ends of every Phone connection, the Session app's and the Phone's, built from one message definition. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite.
+_Avoid_: Wire, protocol, messages module
+
+**Phone connection**:
+One live link from a Phone's page to the Session app, either its text connection or its audio connection; it belongs to the Phone link.
+_Avoid_: Socket, websocket
+
+**Phone recorder**:
+The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps.
+_Avoid_: Recording (that is the audio kept), mic surface
+
+**Phone page**:
+The one page a person sees and taps on any phone, opened at the Front desk's address: signing in, Groups, Credits and You, and in a session the Host's Phone's or a Guest's Phone's view of it. Bubbles, the sheets, the People list and Spoken languages are among its sections. It keeps each reader's choices, such as their reading language and who they follow.
+_Avoid_: App, page hub, controller, Phone reader
+
+**People list**:
+Everyone heard in a session, by Voice name or as a Temporary voice. There a reader follows one person, seeing only that person's Bubbles until they go back to everyone, and anyone gives a voice its Voice name.
+_Avoid_: People filter, participants, attendees
+
+**Group**:
+A named set of people who usually meet together, such as the English ministry, shared by the Accounts invited into it. Every session is held for one Group, and its Remembered voices carry over from one session to the next whoever hosts. Any Account in the Group may host its sessions, invite other Accounts, remove Remembered voices and delete the Group; none has more say than another. An Account joins a Group only by an invite made for its own Google address. Every Phone in the session sees the Remembered voices' names, since a Group's people are expected to know one another.
+_Avoid_: Team, room, workspace
+
+**Leave**:
+A Guest's Phone leaving a session: its mic stops and it drops out, while the words stay on its screen until the page is closed. The same Invite link lets it back in while the session runs.
+_Avoid_: Exit, hang up, mute
+
+**Spoken languages**:
+The languages the Host's Phone says will be spoken, which hold transcription to their scripts.
+_Avoid_:
+
+**Recording**:
+Everything one Phone hears in a session, kept as one audio file.
+_Avoid_: Track, stream
+
+**Recording limit**:
+The most Phones that may record in one session at once. A tap to record past it is answered that the recording places are full, and that Phone goes on showing the session as it did before the tap. When a place frees, the next tap takes it.
+_Avoid_: Phone cap, seat limit
+
+**Clock match**:
+Learning where each moment of the session's clock falls in each Phone's audio, drift included, so that what different Phones heard at the same moment can be lined up. A Phone that isn't matched yet shows it is getting ready.
+_Avoid_: Sync, alignment
+
+**Missing audio**:
+A stretch of a Phone's Recording with no audio, caused by lost packets, a page reload or a mic restart.
+_Avoid_:
+
+**Session log entry**:
+Something written to a session's log at the moment it happened, to a Phone's audio or to the session itself, such as Missing audio or a change of Spoken languages.
+_Avoid_: Log entry (alone), stream event, audio event
+
+**App log entry**:
+What the Session app wrote about its own work, such as an error, a warning or a timing, kept with the session it ran.
+_Avoid_: Log entry (alone), Pod log, console output
+
+**App log**:
+One run's App log entries, kept together. A GPU runs one session and is then ended (ADR 26), so a session's run holds that session's entries and nothing else, getting ready included.
+_Avoid_: Log file, Pod log
+
+**Home shelf**:
+The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets in a folder of their own. A session's words are never kept once it ends.
+_Avoid_: Remote shelf, backup shelf, storage volume, bucket
+
+### Starting a session
+
+**Invite link**:
+The link a Host shares so that people in the room can join the session as Guests. It is an address at the Front desk, new for every session, and stops working when the session ends.
+_Avoid_: Join link, guest link
+
+**Host pass**:
+A pass the Front desk gets from the Session app and sends the Host's Phone in with, which makes that Phone the Host's Phone. Each pass works once. A Host coming back within the Away limit is sent in with a fresh one, and so is every new session.
+_Avoid_: Owner pass, Owner link, password
+
+**Session app**:
+The app a session runs in, on a GPU started for that session. Every Phone reaches it at the Session address.
+_Avoid_: Server, backend
+
+**Session address**:
+The one web address where every Phone's connections reach a session. The Phone page itself is opened at the Front desk's address.
+_Avoid_: Public link, public URL
+
+**Shared secret**:
+The secret the Front desk and a session's GPU both hold, so the GPU answers only the Front desk's asks. GPU startup checks it at both ends; the Session app never sees it. Each session gets a fresh one, worthless once the session ends.
+_Avoid_: API key, password
+
+**Front desk ask**:
+One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in GPU startup, which hands each to the job the Session app offers for it. There are three and no others.
+_Avoid_: Endpoint, API
+
+**Boot token**:
+What a session's GPU is handed when it is started, used once to fetch from the Front desk everything else it needs.
+_Avoid_: Secret, credential
+
+**GPU startup**:
+What takes a rented GPU from its machine to running a session or a paid Bench job, reporting each Startup step as it goes.
+_Avoid_: Boot, provisioning, setup
+
+**Startup step**:
+One named stage of a rented GPU getting ready, for a session or the Bench, from renting it to its Session app answering, timed and shown to the Host's Phone while it waits. Stages that don't need one another run at the same time, and the Host's Phone sees every one still under way.
+_Avoid_: Boot phase, log line
+
+**Ending**:
+The reason a session ended, such as its Host ending it, the Away limit, or the Host's Credits running out. Every session that ends has exactly one.
+_Avoid_: Close reason, status
+
+### Accounts and credits
+
+**Account**:
+Someone signed in at the Front desk with Google. Anyone may have one. It belongs to the Groups it has been let into, and has its own Credits.
+_Avoid_: User, profile, login
+
+**Host**:
+The Account that started a session, much as in a video meeting. Its Phone is the Host's Phone, and the session is paid from its Credits alone. Everyone else joins by the Invite link without signing in.
+_Avoid_: Owner (the owner runs Voicewell itself), organiser
+
+**Guest**:
+Anyone in a session other than its Host. A Guest doesn't sign in, give a name or pay.
+_Avoid_: Participant, attendee, member
+
+**Credits**:
+What an Account buys at the Front desk, counted in dollars, and a session it hosts spends. Only the Host's Credits pay for a session; Guests never pay. A session can't start without enough for its first minute, and ends when they can't cover its next one.
+_Avoid_: Balance, tokens, minutes
+
+### Renting GPUs
+
+**Card**:
+One kind of GPU on RunPod's own Secure machines, at one hourly price. A session's GPU is started on one.
+_Avoid_: Offer, instance, pod type
+
+**Card picker**:
+What chooses a Card for a session's GPU, among those that hold the GPU listener and cost no more than the Price limit.
+_Avoid_: Scheduler, allocator
+
+**Price limit**:
+The most the owner lets a GPU cost an hour. No Card above it is offered or started. The Front desk has one, and the Bench has its own for the GPUs it rents.
+_Avoid_: Budget, cap
+
+**Rental limit**:
+The most one Bench rental may be quoted to cost and still start without the owner's yes.
+_Avoid_: Budget, cap, Price limit
+
+**Day limit**:
+The most RunPod may have charged the account today, the new quote included, for a Bench rental to start without the owner's yes. It counts every GPU on the account, sessions included, over RunPod's billing day.
+_Avoid_: Daily budget, quota
+
+**Away limit**:
+How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back.
+_Avoid_: Idle limit, timeout
+
+### Choosing a Phone
+
+**Background noise level**:
+How loud a Phone is when nobody near it talks. Each person is transcribed from the Phone where their speech rises furthest above its own Background noise level.
+_Avoid_: Quiet floor
+
+**Overheard**:
+Speech a Phone hears from someone whose own Phone picked it up louder. Picking cuts overheard words from a line, and withdraws a Live line it finds was overheard.
+_Avoid_: copy, leak, echo, duplicate
+
+### Who said it
+
+**Diarizer**:
+The model that says, moment by moment, which speakers are talking in one Phone's audio. Its speakers belong to that Phone's audio only, and each is linked to a Temporary voice.
+_Avoid_:
+
+**Temporary voice**:
+The app's guess, for this session only, at one person, told apart by how they sound. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session.
+_Avoid_: Voice (alone)
+
+**Remembered voice**:
+The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
+_Avoid_: Person, known person
+
+**Voice name**:
+A name someone gives, in a session, to a Temporary voice. Names go on voices only, never on a single Saved line.
+_Avoid_: Label
+
+### How the models hear
+
+These words name parts of the app's current way of hearing (ADRs 13, 23, 36). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
+
+**Listener**:
+The pair of models that hears every Phone: one speech model and one Diarizer that belong together. The GPU listener, the full-size pair the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
+_Avoid_: Engine, model (alone)
+
+**Hearing grid**:
+The schedule of beats on the session's clock at which the speech model and the Diarizer hear every Phone, each beat placed in every Phone's audio by the Clock match.
+_Avoid_: Step, tick
+
+**Grid run**:
+One run of the speech model on its window at one beat of the Hearing grid. Its window is the stretch of a Phone's audio ending at that beat.
+_Avoid_: Run (alone), pass
+
+**Shared trip**:
+One trip to the GPU at a beat of the Hearing grid, carrying every Phone's Grid run there and the audio the Diarizer is owed for each Phone.
+_Avoid_: Batch, request, call
+
+**Times heard**:
+How many Grid runs hear each moment of a Phone's audio: the window's length divided by the Hearing grid's spacing. A setting.
+_Avoid_: Re-runs, overlap
+
+### What was said
+
+**Live line**:
+A line still being heard, shown without a name. It shows listening dots, then text, whose words become final as they are heard. The Live line lasts until its Saved line replaces it with the same words.
+_Avoid_: Draft, partial, preview
+
+**Saved line**:
+One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its edges never move.
+_Avoid_: Line (alone), clip, segment
+
+**Bubble**:
+What readers see of one Temporary voice's speech: Saved lines in a row, cleaned and translated as one piece, up to where what they say naturally ends. Someone else's short words in between are a Bubble of their own.
+_Avoid_: Reader view, reading, message, card
+
+### Checking quality
+
+**Bench**:
+A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change.
+_Avoid_: Test suite, gate
+
+**Scenario**:
+A hard situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. It holds several Test clips that each vary it.
+_Avoid_: Kind, case, situation
+
+**Source meeting**:
+A real meeting from a public collection, whose speakers' own headset audio the Bench keeps on each machine and composes Test clips from.
+_Avoid_: Recorded speech, Recording
+
+**Test clip**:
+A short piece of audio composed from the speech of Source meetings, placed in a room and heard by one or two Phones, with its Answer key. It is one variation of one Scenario, defined by its recipe and seed alone. Every Phone but the first gets a made-up offset and drift, which the Clock match must find as it would on live Phones.
+_Avoid_: Case, moment
+
+**Test clip set**:
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set.
+_Avoid_: Corpus, fixtures
+
+**Answer key**:
+What was really said in a Test clip, by whom and when, word by word.
+_Avoid_:
+
+**Recorded hearing**:
+What the models heard of one Test clip, stored beside its audio, so the Bench can replay it instead of running the models. It goes stale when anything that changes what the models hear changes (ADR 46).
+_Avoid_: Cache
