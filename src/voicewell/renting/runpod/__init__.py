@@ -49,6 +49,10 @@ class RunPod(Protocol):
         """
         ...
 
+    async def rented(self) -> list[str]:
+        """The name of every GPU rented through this port and not yet ended, in no particular order."""
+        ...
+
     async def end(self, gpu: str) -> None:
         """Ends the GPU named `gpu`, so it is billed no more. Ending a GPU that has already ended succeeds."""
         ...

@@ -46,6 +46,9 @@ def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
     POST /sessions starts a session and answers, once its GPU's session answers, with the Host's Phone's way in:
     {"session_address": ..., "host_pass": ...}. A start that fails answers {"start_failed": ...}, saying why
     in words for the Host, and leaves no GPU running.
+
+    GET /sessions answers {"live_or_starting": true} while any session is live or starting, and false otherwise;
+    a merge waits on it before deploying the Front desk (ADR 28).
     """
 
     async def start_session(request: Request) -> JSONResponse:
@@ -55,9 +58,13 @@ def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
             return JSONResponse({"start_failed": str(failed)}, status_code=503)
         return JSONResponse({"session_address": way_in.session_address, "host_pass": way_in.host_pass})
 
+    async def sessions_live_or_starting(request: Request) -> JSONResponse:
+        return JSONResponse({"live_or_starting": await renting.any_session_live_or_starting()})
+
     return Starlette(
         routes=[
             Route("/sessions", start_session, methods=["POST"]),
+            Route("/sessions", sessions_live_or_starting, methods=["GET"]),
             Mount("/", StaticFiles(directory=phone_page_files, html=True)),
         ]
     )

@@ -1,0 +1,12 @@
+# Only what the Front desk's image is built from (Dockerfile).
+*
+!pyproject.toml
+!uv.lock
+!package.json
+!package-lock.json
+!vite.config.ts
+!tsconfig.json
+!phone_page/
+phone_page/dist/
+!src/
+**/__pycache__/

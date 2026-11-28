@@ -224,9 +224,50 @@ runpod_works() {
     https://api.runpod.io/v2/account <<< "authorization: Bearer $k")" == 200 ]]
 }
 
+# The Front desk's app on Fly, named once in fly.toml.
+front_desk_app() { sed -n 's/^app = "\(.*\)"$/\1/p' "$(dirname "$0")/../fly.toml"; }
+# The names of the settings the Front desk's app holds on Fly, staged or live, one per line.
+front_desk_has() {
+  fly secrets list -a "$(front_desk_app)" --json 2>/dev/null \
+    | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]'
+}
+# Stages one Front desk setting on Fly, read from stdin so no value reaches the process list. Staged settings go
+# live with the next deploy, which waits for no session to be live or starting (ADR 28).
+stage_setting() {
+  fly secrets import --stage -a "$(front_desk_app)" >/dev/null
+  printf '  %s✓ staged%s %s on the Front desk\n' "$GREEN" "$RESET" "$1"
+}
+
+DOMAIN=voicewell.stream
+# The earlier build's Front desk, kept with its machines stopped (issue #22).
+OLD_FRONT_DESK=voicewell-desk-183da3
+# Whether the domain reaches this build's Front desk, which alone answers whether a session is live or starting.
+front_desk_at_domain() {
+  curl -sf --max-time 15 "https://$DOMAIN/sessions" | jq -e 'has("live_or_starting")' >/dev/null 2>&1
+}
+# point_domain TYPE ADDRESS sets the domain's own DNS record of TYPE to ADDRESS, unproxied, as Fly's certificate needs.
+point_domain() {
+  local token zone record body
+  token=$(from_keychain cloudflare-api-token)
+  zone=$(curl -s --max-time 15 -H @- "https://api.cloudflare.com/client/v4/zones?name=$DOMAIN" \
+    <<< "authorization: Bearer $token" | jq -r '.result[0].id')
+  record=$(curl -s --max-time 15 -H @- "https://api.cloudflare.com/client/v4/zones/$zone/dns_records?type=$1&name=$DOMAIN" \
+    <<< "authorization: Bearer $token" | jq -r '.result[0].id // empty')
+  body=$(jq -nc --arg type "$1" --arg name "$DOMAIN" --arg content "$2" \
+    '{type: $type, name: $name, content: $content, proxied: false, ttl: 60}')
+  if [[ -n "$record" ]]; then
+    curl -sf --max-time 15 -X PUT -H @- -H 'content-type: application/json' --data "$body" \
+      "https://api.cloudflare.com/client/v4/zones/$zone/dns_records/$record" <<< "authorization: Bearer $token" >/dev/null
+  else
+    curl -sf --max-time 15 -X POST -H @- -H 'content-type: application/json' --data "$body" \
+      "https://api.cloudflare.com/client/v4/zones/$zone/dns_records" <<< "authorization: Bearer $token" >/dev/null
+  fi
+  printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
+}
+
 run_wizard() {
 
-TOTAL_STAGES=4
+TOTAL_STAGES=6
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -306,6 +347,63 @@ else
     to_keychain cloudflare-api-token "$CF"
   done
   printf '  %s✓ Cloudflare accepts the token%s\n' "$GREEN" "$RESET"
+fi
+pause
+
+stage "Fly: the Front desk's settings, and GitHub's key to deploy it"
+say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it (ADR 28)."
+say "Run this stage again whenever a setting or the RunPod key changes."
+app=$(front_desk_app)
+fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
+held=$(front_desk_has)
+# The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
+printf 'RUNPOD_API_KEY=%s\n' "$(from_keychain runpod-api-key)" | stage_setting RUNPOD_API_KEY
+# Every live session's Shared secret comes from this key (ADR 42), so it is made once and never changed here.
+grep -qx SHARED_SECRET_KEY <<< "$held" \
+  || printf 'SHARED_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" | stage_setting SHARED_SECRET_KEY
+# Where the tunnel reaches each session's GPU (ADR 27).
+grep -qx SESSION_ADDRESS <<< "$held" \
+  || printf 'SESSION_ADDRESS=%s\n' https://session.voicewell.stream | stage_setting SESSION_ADDRESS
+if ! grep -qx PRICE_LIMIT <<< "$held" || confirm "Change the Price limit?"; then
+  say "The Price limit is the most a session's GPU may cost, in dollars an hour (ADR 26). 0 refuses every start."
+  until ask PL "Price limit, in dollars an hour:" && [[ "$PL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; do warn "A number, such as 0.6"; done
+  printf 'PRICE_LIMIT=%s\n' "$PL" | stage_setting PRICE_LIMIT
+fi
+note "Staged settings go live with the next deploy, which waits for no session to be live or starting."
+note "To make them live now, whatever is running: fly secrets deploy -a $app"
+if gh secret list | grep -q '^FLY_API_TOKEN\b'; then
+  say "GitHub already holds the Front desk's deploy key."
+else
+  set_secret FLY_API_TOKEN "$(fly tokens create deploy -a "$app" -n github-deploy)"
+fi
+pause
+
+stage "voicewell.stream: the new Front desk, and the old build's machines stopped"
+if front_desk_at_domain; then
+  say "voicewell.stream already reaches the new Front desk."
+elif [[ "$(fly machines list -a "$app" --json | jq '[.[] | select(.state == "started")] | length')" == 0 ]]; then
+  warn "The new Front desk isn't running on Fly yet. Merge the pull request that deploys it, wait for its run on"
+  warn "GitHub to finish, then run scripts/set-up-accounts again."
+else
+  say "Pointing voicewell.stream at $app. Nobody can reach the Front desk for a minute or two meanwhile."
+  ips=$(fly ips list -a "$app" --json)
+  jq -e '.[] | select(.Type == "v6")' <<< "$ips" >/dev/null || fly ips allocate-v6 -a "$app" >/dev/null
+  jq -e '.[] | select(.Type == "shared_v4")' <<< "$ips" >/dev/null || fly ips allocate-v4 --shared -a "$app" --yes >/dev/null
+  ips=$(fly ips list -a "$app" --json)
+  point_domain A "$(jq -r 'first(.[] | select(.Type == "shared_v4")) | .Address' <<< "$ips")"
+  point_domain AAAA "$(jq -r 'first(.[] | select(.Type == "v6")) | .Address' <<< "$ips")"
+  # One app holds a name's certificate at a time.
+  fly certs remove "$DOMAIN" -a "$OLD_FRONT_DESK" --yes >/dev/null 2>&1 || true
+  fly certs add "$DOMAIN" -a "$app" >/dev/null
+  until front_desk_at_domain; do note "Waiting for $DOMAIN to reach the new Front desk..."; sleep 15; done
+  printf '  %s✓ %s reaches the new Front desk%s\n' "$GREEN" "$DOMAIN" "$RESET"
+fi
+if front_desk_at_domain; then
+  # Stopped, not destroyed: the old app and its volume are kept (issue #22).
+  for machine in $(fly machines list -a "$OLD_FRONT_DESK" --json | jq -r '.[] | select(.state == "started") | .id'); do
+    fly machine stop "$machine" -a "$OLD_FRONT_DESK" >/dev/null
+    printf '  %s✓ stopped%s the old build'"'"'s machine %s; its app is kept\n' "$GREEN" "$RESET" "$machine"
+  done
 fi
 pause
 

@@ -1,0 +1,53 @@
+# Merging to main deploys the Front desk, once no session is live or starting (ADR 28).
+# GitHub holds only FLY_API_TOKEN, a key that can deploy the Front desk's app and nothing else; the Front desk's
+# settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/set-up-accounts.
+name: Deploy the Front desk
+
+on:
+  push:
+    branches: [main]
+    # Documents change nothing the Front desk runs, as for the push gate (scripts/git-hooks/pre-push).
+    paths-ignore: ["**.md", "docs/**"]
+
+# One deploy at a time, in merge order; of several merges waiting behind a deploy, only the newest runs.
+concurrency:
+  group: deploy-front-desk
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    # A meeting may run for hours; GitHub stops any job after six.
+    timeout-minutes: 360
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+        with:
+          version: 0.5.14
+
+      - name: Build the image, labelled with its commit
+        run: |
+          echo "APP=$(sed -n 's/^app = "\(.*\)"$/\1/p' fly.toml)" >> "$GITHUB_ENV"
+          flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
+
+      # Built first, so the Front desk restarts within seconds of being found with no session.
+      - name: Wait while a session is live or starting
+        run: |
+          # A Front desk with no machine running, before its first deploy or when it won't come up, has no session.
+          running() { flyctl machines list -a "$APP" --json | jq '[.[] | select(.state == "started")] | length'; }
+          # Only a plain no from the Front desk lets the deploy go; its answer is defined in
+          # src/voicewell/startups/front_desk.py, and one it can't give is waited out like a yes.
+          until [[ "$(running)" == 0 ]] || curl -sf --max-time 30 "https://$APP.fly.dev/sessions" \
+              | jq -e '.live_or_starting == false' >/dev/null; do
+            echo "A session is live or starting, or the Front desk didn't say; asking again in a minute."
+            sleep 60
+          done
+
+      # One machine only, so the old and new Front desks never run side by side (ADR 28).
+      - name: Deploy the image, failing if the Front desk doesn't come up
+        run: flyctl deploy --ha=false --image "registry.fly.io/$APP:$GITHUB_SHA"

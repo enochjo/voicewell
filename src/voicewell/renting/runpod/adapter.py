@@ -21,6 +21,10 @@ CUDA = "12.8"
 # RunPod's template is 9.7 GB compressed and the largest speech model tried 12.3 GB (docs/research/gpu-start-times.md),
 # so this leaves room for the app's software too (ADR 35).
 DISK_GB = 50
+# The name every GPU is rented with, so the account's other GPUs, if any, are never taken for the app's.
+GPU_NAME = "voicewell"
+# RunPod's states of a GPU that is still a session's, starting or running; an ended or stopped one is no session.
+LIVE_STATES = {"PROVISIONING", "STARTING", "RUNNING"}
 # How RunPod says no GPU of a Card is free: in words alone, in an answer it also gives to a wrong request.
 NONE_FREE = "no longer any instances available"
 # Where `run` puts a command's files on the GPU, with the command's output and exit code beside them.
@@ -55,7 +59,7 @@ class RunPodAdapter:
 
     async def rent(self, card: Card) -> str | None:
         pod = {
-            "name": "voicewell",
+            "name": GPU_NAME,
             "image": TEMPLATE_IMAGE,
             "cloud": "SECURE",
             "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
@@ -107,6 +111,14 @@ class RunPodAdapter:
             await self._clock.sleep(int(response.headers.get("Retry-After", CHECK_EVERY)))
         answer: dict[str, Any] = response.raise_for_status().json()
         return answer
+
+    async def rented(self) -> list[str]:
+        # One page holds up to 1000 GPUs, far more than the app ever has at once.
+        async with self._client() as client:
+            response = (await client.get("/pods")).raise_for_status()
+        return [
+            pod["id"] for pod in response.json()["pods"] if pod["name"] == GPU_NAME and pod["status"] in LIVE_STATES
+        ]
 
     async def end(self, gpu: str) -> None:
         async with self._client() as client:

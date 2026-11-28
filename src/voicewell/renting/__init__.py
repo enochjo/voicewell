@@ -61,6 +61,14 @@ class Renting:
         # The Host's Phone connects at the Session address, where every session's GPU is reached (ADR 27).
         return WayIn(self._session_gpus.session_address, answer.host_pass)
 
+    async def any_session_live_or_starting(self) -> bool:
+        """Whether any session is live or starting, from the moment its GPU is rented until that GPU is ended.
+
+        It is asked of RunPod each time, so it holds across a restart of the Front desk.
+        """
+        # Each session runs on a GPU of its own (ADR 26).
+        return bool(await self._runpod.rented())
+
     async def _rent_cheapest_card(self) -> str:
         cards = [card for card in await self._runpod.cards() if card.dollars_per_hour <= self._price_limit]
         for card in sorted(cards, key=lambda card: card.dollars_per_hour):

@@ -26,6 +26,23 @@ fi
 if who=$(fly auth whoami 2>/dev/null); then ok Fly.io "signed in as $who"
 else bad Fly.io "fly isn't signed in: run fly auth login"; fi
 
+# The Front desk's app holds every setting the Front desk reads, and GitHub the key that deploys it (ADR 28).
+app=$(sed -n 's/^app = "\(.*\)"$/\1/p' "$(dirname "$0")/../fly.toml")
+wanted=$(cd "$(dirname "$0")/.." && uv run --locked python -c 'import dataclasses
+from voicewell.startups.front_desk import FrontDeskSettings
+print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n")' 2>/dev/null)
+held=$(fly secrets list -a "$app" --json 2>/dev/null \
+  | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]' 2>/dev/null)
+missing=$(comm -23 <(sort <<< "$wanted") <(sort <<< "$held") | xargs)
+if [[ -z "$wanted" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/set-up"
+elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/set-up-accounts"
+elif [[ -n "$missing" ]]; then bad "Front desk" "$app lacks $missing: run scripts/set-up-accounts"
+elif ! gh secret list 2>/dev/null | grep -q '^FLY_API_TOKEN\b'; then
+  bad "Front desk" "GitHub doesn't hold FLY_API_TOKEN: run scripts/set-up-accounts"
+elif ! curl -sf --max-time 15 "https://$DOMAIN/sessions" | jq -e 'has("live_or_starting")' >/dev/null 2>&1; then
+  bad "Front desk" "$DOMAIN doesn't reach $app yet: merge its deploy, then run scripts/set-up-accounts"
+else ok "Front desk" "$app holds every setting, GitHub its deploy key, and $DOMAIN reaches it"; fi
+
 if dig +short NS "$DOMAIN" @1.1.1.1 | grep -qi cloudflare; then ok Domain "$DOMAIN is run by Cloudflare"
 else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
 

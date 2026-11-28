@@ -32,5 +32,8 @@ class FakeRunPod:
         assert gpu in self.running, f"{gpu} isn't running"
         return Ran(0, "")
 
+    async def rented(self) -> list[str]:
+        return list(self.running)
+
     async def end(self, gpu: str) -> None:
         self.running.pop(gpu, None)

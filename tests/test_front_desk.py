@@ -1,5 +1,6 @@
 """The Front desk, from the outside: its web interface, with RunPod, a session's GPU and the clock faked."""
 
+import asyncio
 from decimal import Decimal
 from pathlib import Path
 
@@ -31,6 +32,24 @@ class TestStartingASession:
 
         assert list(response.json()) == ["start_failed"]
         assert runpod.running == {}
+
+
+class TestWaitingToDeploy:
+    def test_the_front_desk_says_a_session_is_live_until_its_gpu_is_ended(self, tmp_path: Path) -> None:
+        runpod = FakeRunPod(cards=[Card("NVIDIA RTX A4000", Decimal("0.25"))])
+        gpus = FakeSessionGpus(runpod, "https://session.voicewell.test")
+        gpus.answer(HOST_PASS_ASK, HostPassAnswer("host-pass-1"))
+        desk = TestClient(front_desk(Renting(runpod, gpus, SteppedClock(), price_limit=Decimal("1")), tmp_path))
+
+        before = desk.get("/sessions").json()
+        desk.post("/sessions")
+        during = desk.get("/sessions").json()
+        asyncio.run(runpod.end("gpu-1"))
+        after = desk.get("/sessions").json()
+
+        assert before == {"live_or_starting": False}
+        assert during == {"live_or_starting": True}
+        assert after == {"live_or_starting": False}
 
 
 class TestThePhonePage:
