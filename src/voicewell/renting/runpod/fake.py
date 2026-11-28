@@ -1,12 +1,15 @@
 """The RunPod port's one fake, for tests (ADR 39)."""
 
 import itertools
+from collections.abc import Mapping
 
-from voicewell.renting.runpod import Card
+from voicewell.renting.runpod import Card, Ran
 
 
 class FakeRunPod:
     """A RunPod that offers the Cards it is given, always has each free, and rents in no time.
+
+    Every command run on a GPU it has running succeeds at once and prints nothing.
 
     It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented. `running` holds every GPU rented
     and not yet ended, by its name, with the Card it is on.
@@ -24,6 +27,10 @@ class FakeRunPod:
         gpu = next(self._names)
         self.running[gpu] = card
         return gpu
+
+    async def run(self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str]) -> Ran:
+        assert gpu in self.running, f"{gpu} isn't running"
+        return Ran(0, "")
 
     async def end(self, gpu: str) -> None:
         self.running.pop(gpu, None)

@@ -79,3 +79,19 @@ Read from the Bench's own output of one `--listen-on-runpod` run on 2026-11-24 a
 - RunPod's billing hadn't posted the charge when this was written.
 
 The quote said about 5 min, so the run took about half again as long. The RTX 2000 Ada heard at about half the speed of the 23 Nov Card. A second `--listen-on-runpod` replayed every hearing on the Mac and rented nothing.
+
+## Where a GPU gets PyTorch, 28 Nov
+
+Read from the output of one run of `scripts/try-gpu-install` on 2026-11-28, the walking skeleton's install trial (issue #23). It rented one GPU, installed the GPU's group of libraries from the lock file two ways, timed each, loaded both of the GPU listener's models with each, and ended the GPU.
+
+- RunPod started an RTX 2000 Ada Generation, secure, at $0.24/h, as pod `px46zqe58ukslo`. It ran 2.2 min in all, about $0.01 at its price; the work on the GPU took 107 s.
+- RunPod's template `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404` carries Python 3.12.3 and PyTorch 2.8.0 and torchaudio 2.8.0 built for CUDA 12.8, exactly the versions the lock file pins.
+
+| Step | Into the template's own Python | Into a fresh environment |
+|---|---|---|
+| Installing the libraries | 4 s | 44 s |
+| PyTorch and CUDA libraries downloaded | none; every one already matched | torch, torchaudio and 14 `nvidia-*-cu12` packages |
+| Downloading and loading both models | 38 s, models loaded in 30 s | — |
+| Loading both models, already downloaded | — | 18 s, models loaded in 8 s |
+
+Installing uv took 1 s. Both models, the 3B at half precision and the Diarizer at full precision, heard 2 s of silence in both environments; GPU memory peaked at 6.2 GiB of the Card's 16 GiB. Conclusion: the template carries the pin, and keeping its PyTorch saves about 40 s of downloading on every start, so a GPU gets PyTorch from the template (ADR 35). One machine's download speed is not a promise.

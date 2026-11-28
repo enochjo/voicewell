@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The install trial (ADR 57), run by hand and never part of scripts/check: rents one real RunPod GPU whose quote fits
+# the Bench's Rental limit, installs both of the GPU listener's models on it on Python 3.12, loads them, prints the
+# PyTorch it used, where that came from and how long each install took, and always ends the GPU, on failure too.
+# Costs a few cents. Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+key() { security find-generic-password -s "$1" -w 2>/dev/null || true; }
+RUNPOD_API_KEY=$(key runpod-api-key) HUGGINGFACE_TOKEN=$(key huggingface-token) \
+  exec uv run --locked python -c 'from voicewell.bench.install_trial import main; main()'

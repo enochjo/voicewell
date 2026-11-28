@@ -216,12 +216,40 @@ cloudflare_works() {
     <<< "authorization: Bearer $k" | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null)
   [[ -n "$zone" ]]
 }
+# Only a key with All access may read the account, and only such a key may run commands on a GPU:
+# a restricted key with Pods read and write was refused them (issue #23).
+runpod_works() {
+  local k; k=$(from_keychain runpod-api-key) || return 1
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- \
+    https://api.runpod.io/v2/account <<< "authorization: Bearer $k")" == 200 ]]
+}
 
 run_wizard() {
 
-TOTAL_STAGES=3
+TOTAL_STAGES=4
 
-banner "Voicewell: the last two accounts"
+banner "Voicewell: the accounts set up by hand"
+
+stage "RunPod: a key with All access"
+if runpod_works; then
+  say "RunPod's key is already saved and has All access. Nothing to do here."
+else
+  say "This key rents the GPUs, runs the app's software on them and ends them."
+  say "It needs All access: a restricted key, even with Pods read and write, can't run commands on a GPU."
+  open_url "https://console.runpod.io/user/settings"
+  step "Under API Keys, click Create API Key. Name: voicewell"
+  step "Permissions: All. Then Create, and copy the key."
+  until ask_secret RP "Paste the key (hidden):" && [[ -n "$RP" ]]; do :; done
+  to_keychain runpod-api-key "$RP"
+  until runpod_works; do
+    warn "RunPod refuses that key, or it isn't an All-access key. Make one with All, then paste it again."
+    until ask_secret RP "Paste the key (hidden):" && [[ -n "$RP" ]]; do :; done
+    to_keychain runpod-api-key "$RP"
+  done
+  printf '  %s✓ RunPod accepts the key, with All access%s\n' "$GREEN" "$RESET"
+  note "An older restricted key, if you have one, is no longer used; you can delete it on the same page."
+fi
+pause
 
 stage "Stripe: a test-mode account"
 if stripe_works; then

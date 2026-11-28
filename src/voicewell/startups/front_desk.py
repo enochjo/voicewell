@@ -56,10 +56,11 @@ def main() -> None:
         settings = read_settings(FrontDeskSettings, os.environ)
     except SettingsError as missing:
         sys.exit(str(missing))
+    clock = SystemClock()
     renting = Renting(
-        RunPodAdapter(settings.runpod_api_key),
+        RunPodAdapter(settings.runpod_api_key, clock),
         FrontDeskEnd(settings.session_address, settings.shared_secret_key),
-        SystemClock(),
+        clock,
         settings.price_limit,
     )
     app = front_desk(renting)

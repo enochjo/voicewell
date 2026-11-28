@@ -28,10 +28,12 @@ session = [
     "starlette==1.10.0",
     "uvicorn==0.54.0",
     "websockets==17.4",
-    "omnilingual-asr==0.2.0",
-    # Pinned to the version the speech model's library requires (ADR 57); torchaudio is built for one torch only.
+    # Pinned by ADR 57, matching RunPod's template, so a GPU keeps the template's copy (ADR 35);
+    # torchaudio is built for one torch only.
     "torch==2.8.0",
     "torchaudio==2.8.0",
+    # Loads both of the GPU listener's pinned models, the speech model (ADR 37) and the Diarizer (ADR 18).
+    "transformers==5.24.1",
 ]
 dev = [
     "ruff==0.17.6",

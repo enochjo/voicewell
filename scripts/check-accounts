@@ -56,9 +56,10 @@ elif need Tunnel voicewell-tunnel-token; then
 fi
 
 if need Runpod runpod-api-key; then
-  if RUNPOD_API_KEY="$(key runpod-api-key)" runpodctl pod list >/dev/null 2>&1; then
-    ok Runpod "the key can list GPUs"
-  else bad Runpod "Runpod refuses the key"; fi
+  # Only a key with All access may read the account, and only such a key may run commands on a GPU (issue #23).
+  if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
+    ok Runpod "the key has All access, so it can run commands on a GPU"
+  else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/set-up-accounts"; fi
 fi
 
 if need Anthropic anthropic-api-key; then
