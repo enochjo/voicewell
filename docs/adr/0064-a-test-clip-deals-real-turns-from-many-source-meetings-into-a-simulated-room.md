@@ -8,7 +8,7 @@ The room is simulated by the image method. Each clip draws its room size and wal
 
 There are enough Source meetings that each clip is close to a fresh table. AMI meetings come in sets of four with the same four people, so the Bench draws one or two meetings from each of many sets. That gives about 130 people and about three times the speech the Test clip set uses, with women and men about evenly split (an unmeasured starting value). The first ten meetings held only 28 people, so every voice would have sat at about a third of all tables. Clips would no longer be independent, and the app could be tuned to those voices.
 
-We chose this because ADR 63 needs each Scenario to set its own level of overlap, distance, noise and echo while holding everything else at the Typical table. Only dealt turns in a simulated room can be set that way. MMS-MSG and LibriCSS build their test conversations the same way, and SMS-WSJ builds its rooms by the image method (`docs/research/meeting-transcription-test-methodology.md`, on the `research/meeting-transcription-test-methodology` branch).
+We chose this because ADR 63 needs each Scenario to set its own level of overlap, distance, noise and echo while holding everything else at the Typical table. Only dealt turns in a simulated room can be set that way. MMS-MSG and LibriCSS build their test conversations the same way, and SMS-WSJ builds its rooms by the image method (`docs/research/meeting-transcription-test-methodology.md`).
 
 ## Considered options
 

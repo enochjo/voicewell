@@ -18,7 +18,7 @@ Before comparing, both the Transcript and the Answer key go through the standard
 
 Only the headline and speed are marked as moves beyond or within what the Test clips can tell apart. A move is real when the 95% confidence range of the per-clip difference between the branch and main excludes zero (ADR 63). The other numbers are shown without a mark.
 
-We chose this because CHiME-8 and NOTSOFAR rank by tcpWER with tcORC-WER beside it, scored per meeting with MeetEval (`docs/research/meeting-transcription-test-methodology.md`, on the `research/meeting-transcription-test-methodology` branch). Using their names, clean-up and tool means our numbers mean what theirs mean.
+We chose this because CHiME-8 and NOTSOFAR rank by tcpWER with tcORC-WER beside it, scored per meeting with MeetEval (`docs/research/meeting-transcription-test-methodology.md`). Using their names, clean-up and tool means our numbers mean what theirs mean.
 
 ## Considered options
 

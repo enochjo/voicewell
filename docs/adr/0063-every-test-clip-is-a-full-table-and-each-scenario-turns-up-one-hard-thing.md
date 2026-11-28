@@ -6,7 +6,7 @@ Every Test clip is a full table: many people seated around one room, heard by ma
 
 A Scenario is sized by how many independent Test clips it holds, each with its own seed, people, seating and room, rather than by its minutes of speech. The Bench judges a move by how main and the branch differ clip by clip, and the number of clips, not their length, sets how small a move it can tell apart. A Scenario that can't tell apart the moves people care about gets more clips.
 
-We chose this because published tests of distant, many-speaker transcription do the same (`docs/research/meeting-transcription-test-methodology.md`, on the `research/meeting-transcription-test-methodology` branch). LibriCSS and MMS-MSG set an ordinary condition beside the same conversations with one factor raised. CHiME-8 weighs its situations equally. NOTSOFAR finds that the number of independent meetings sets how precise a score is. The one- and two-Phone Test clips tested picking among two Phones, which no session does, and none of those public tests has a table as big as ours, so we compose our own.
+We chose this because published tests of distant, many-speaker transcription do the same (`docs/research/meeting-transcription-test-methodology.md`). LibriCSS and MMS-MSG set an ordinary condition beside the same conversations with one factor raised. CHiME-8 weighs its situations equally. NOTSOFAR finds that the number of independent meetings sets how precise a score is. The one- and two-Phone Test clips tested picking among two Phones, which no session does, and none of those public tests has a table as big as ours, so we compose our own.
 
 ## Considered options
 
