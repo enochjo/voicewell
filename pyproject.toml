@@ -10,6 +10,8 @@ dependencies = []
 front-desk = "voicewell.startups.front_desk:main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
+bench = "voicewell.bench.commands:main"
+remake-test-clip-set = "voicewell.bench.commands:remake_main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -44,6 +46,20 @@ dev = [
     # Node, for the Phone page's tools in package.json; only the Mac installs it, so Node never runs
     # in the Front desk or on a GPU (ADR 38).
     "nodejs-wheel==24.19.0",
+    # Type information for the Bench's libraries that ship none of their own.
+    "scipy-stubs==1.18.1.1",
+    "boto3-stubs[s3]==1.44.13",
+]
+bench = [
+    # Only the Bench's: composing Test clips and keeping them on the Home shelf (ADRs 64, 67).
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    # Simulates each Test clip's room by the image method (ADR 64).
+    "pyroomacoustics==0.10.1",
+    # Writes and reads each simulated Phone's 48 kHz audio as FLAC (ADR 67).
+    "soundfile==0.14.0",
+    # Reaches the Home shelf on Tigris, which speaks Amazon S3's language.
+    "boto3==1.44.13",
 ]
 
 [tool.uv]
@@ -102,9 +118,10 @@ warn_unreachable = true
 # The tests too, so a fake scripted with the wrong answer to an ask fails here (ADR 42).
 files = ["src", "scripts", "tests"]
 
-# torchaudio ships no type information; Hearing's converter is its one user (ADR 67).
+# torchaudio ships no type information; Hearing's converter is its one user (ADR 67). Nor do the Bench's room
+# simulator and FLAC library, and no stubs exist for them.
 [[tool.mypy.overrides]]
-module = ["torchaudio", "torchaudio.*"]
+module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile"]
 ignore_missing_imports = true
 
 # scripts/check_tests.py names the seam files and runs them (ADR 39); run one by hand as `uv run pytest tests/<file>`.

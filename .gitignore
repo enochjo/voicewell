@@ -1,5 +1,6 @@
 .DS_Store
 /bench/ami/
+/bench/test-clip-sets/
 .venv/
 __pycache__/
 .mypy_cache/
