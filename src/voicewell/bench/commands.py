@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from voicewell.bench import SCENARIOS, TEST_CLIP_SET, Ready, Stopped, open_test_clip_set, remake_test_clip_set
+from voicewell.bench.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.home_shelf.adapter import TigrisHomeShelf
-from voicewell.bench.source_meetings import read_source_meetings
+from voicewell.bench.source_meetings import count_people, read_source_meetings
+from voicewell.clock.adapter import SystemClock
 from voicewell.settings import SettingsError, read_settings
 
 
@@ -42,11 +44,14 @@ def main() -> None:
 
 def remake_main() -> None:
     """The command that remakes the Test clip set, run as scripts/remake-test-clip-set and never by a Bench run:
-    composes every Scenario's Test clips from the Source meetings on this Mac, keeps the set on the Home shelf and a
-    copy on this Mac, and prints the fingerprint to record as TEST_CLIP_SET."""
+    composes every Scenario's Test clips from the Source meetings on this Mac, fetching from AMI any it lacks first,
+    keeps the set on the Home shelf and a copy on this Mac, and prints the fingerprint to record as TEST_CLIP_SET."""
     shelf, local_copies, mac_bench_folder = _put_together()
-    sources = read_source_meetings(mac_bench_folder / "ami")
-    print(f"Composing {sum(recipe.clips for recipe in SCENARIOS)} Test clips from {len(sources)} Source people...")
+    meetings = {meeting for recipe in SCENARIOS for meeting in recipe.source_meetings}
+    print(f"Reading {len(meetings)} Source meetings, fetching from AMI any this Mac lacks...")
+    sources = read_source_meetings(mac_bench_folder / "ami", meetings, AmiDownloadSite(SystemClock()))
+    people, women = count_people(sources)
+    print(f"Composing {sum(recipe.clips for recipe in SCENARIOS)} Test clips from {people} people, {women} women...")
     fingerprint = remake_test_clip_set(SCENARIOS, sources, shelf, local_copies)
     print("Kept on the Home shelf and on this Mac.")
     print(f'Record it in src/voicewell/bench/scenarios.py as TEST_CLIP_SET = "{fingerprint}"')

@@ -33,15 +33,35 @@ class Recipe:
     phones: tuple[int, int]
     # The share of speaking time with two or more people talking at once that turn-taking is pushed toward (ADR 64).
     overlap_share: Span
+    # The longest turn dealt, in seconds, so a Scenario can keep its turns quick.
+    longest_turn_seconds: float
     # The chance that a turn of 3 seconds or more has someone else's short reply land inside it (ADR 64).
     backchannel_share: float
-    # The room's length, width and height, in metres, and how long its echo takes to die away by 60 dB, in seconds.
+    # How many of the people say only a line or two, one or two short turns each, all of it inside the clip.
+    few_lines_people: tuple[int, int]
+    # The room's length, width and height, in metres, and how long its echo takes to die away by 60 dB, in seconds,
+    # as the image method is asked for it.
     room_metres: tuple[Span, Span, Span]
     reverberation_seconds: Span
-    # How loud each person talks, in dB around the table's usual level, so some are quieter than others.
+    # How many people sit back from the table, and how far each one's head is from the nearest Phone, in metres.
+    far_people: tuple[int, int]
+    far_from_phones_metres: Span
+    # How loud each person talks, in dB around the table's usual level, so some are quieter than others; and how many
+    # people talk more quietly still, and by how many dB more.
     talker_level_db: Span
+    quiet_talkers: tuple[int, int]
+    quiet_talker_db: Span
     # How loud the room's one faint hum is at its spot, in dB against the table's usual talking level (ADR 64).
     room_noise_db: Span
+    # How many other tables chatter in the room, each from its own spot, and how loud each table's talk is there, in dB
+    # against the table's usual talking level. Their words are in no Answer key (ADR 64).
+    other_tables: tuple[int, int]
+    other_table_db: Span
+    # How often, in times a minute, each other table's cutlery clinks or someone there laughs, and the room's door
+    # opens and shuts; and how loud each such sound is at its spot, in dB against the table's usual talking level.
+    clatter_per_minute: Span
+    door_per_minute: Span
+    clatter_db: Span
     # Each Phone's own mic sensitivity, in dB, and its own hiss, in dB below full scale (ADR 65).
     phone_sensitivity_db: Span
     phone_hiss_dbfs: Span
@@ -81,13 +101,15 @@ class Turn:
 class SourcePerson:
     """One person as heard by their own headset in one Source meeting (ADR 64).
 
-    `person` names them across meetings, so one person is never seated twice at a table. `speech(from_s, to_s)` is
-    their headset's audio between two moments of the meeting, at SOURCE_RATE, as floats between -1 and 1.
+    `person` names them across meetings, so one person is never seated twice at a table. `laughs` are the stretches,
+    in seconds of the meeting, where they laugh without words. `speech(from_s, to_s)` is their headset's audio between
+    two moments of the meeting, at SOURCE_RATE, as floats between -1 and 1.
     """
 
     person: str
     meeting: str
     turns: tuple[Turn, ...]
+    laughs: tuple[Span, ...]
     speech: Callable[[float, float], np.ndarray]
 
 

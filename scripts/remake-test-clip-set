@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Remakes the Test clip set (ADR 22), run by hand on the Mac and never by a Bench run: composes every Scenario's Test
-# clips from the Source meetings in the main checkout's bench/ami/, keeps the set on the Home shelf and a copy on this
-# Mac, and prints its fingerprint, to record as TEST_CLIP_SET in the pull request that changes the recipes.
+# clips from the Source meetings in the main checkout's bench/ami/, first fetching from AMI any it lacks, keeps the set
+# on the Home shelf and a copy on this Mac, and prints its fingerprint, to record as TEST_CLIP_SET in the pull request
+# that changes the recipes.
 # Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
 set -euo pipefail
 cd "$(dirname "$0")/.."

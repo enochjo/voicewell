@@ -36,6 +36,15 @@ TABLE_HEIGHT = 0.75
 SEAT_DISTANCE = 0.35
 # Each turn's edges fade in and out over this long, in seconds, so a cut never clicks.
 FADE_SECONDS = 0.01
+# The longest turn, in seconds, that counts as a line for someone who says only a line or two.
+LINE_SECONDS = 6.0
+# How far another table's chatter is from the table's edge, and from another table's, at the least, in metres.
+AWAY_FROM_THE_TABLE = 1.5
+BETWEEN_TABLES = 2.0
+# The share of another table's clatter that is someone there laughing; the rest is their cutlery.
+LAUGH_SHARE = 0.4
+# How many random spots in the room are tried when one must be found far from something, such as every Phone.
+SPOTS_TRIED = 400
 
 
 @dataclass(frozen=True)
@@ -80,27 +89,34 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
     """One Test clip of `recipe`'s Scenario, decided by `seed` and `sources` alone."""
     rng = np.random.default_rng(seed)
     pool = [person for person in sources if person.meeting in recipe.source_meetings]
-    seated = _seat(rng, pool, int(rng.integers(recipe.people[0], recipe.people[1] + 1)))
-    placed = _deal(rng, recipe, seated, _meeting_gaps(pool))
+    seated = _seat(rng, pool, _count(rng, recipe.people))
+    few_lines = _some_seats(rng, len(seated), recipe.few_lines_people)
+    placed = _deal(rng, recipe, seated, few_lines, _meeting_gaps(pool))
 
     room_size = [float(rng.uniform(*side)) for side in recipe.room_metres]
     reverberation = float(rng.uniform(*recipe.reverberation_seconds))
     absorption, reflections = pra.inverse_sabine(reverberation, room_size)
     room = pra.ShoeBox(room_size, fs=SOURCE_RATE, materials=pra.Material(absorption), max_order=reflections)
     samples = round(recipe.clip_seconds * SOURCE_RATE)
-    seats = _seats(rng, room_size, len(seated))
+    phone_spots = _on_the_table(rng, room_size, len(seated), _count(rng, recipe.phones))
+    far = _some_seats(rng, len(seated), recipe.far_people)
+    seats = _seats(rng, room_size, len(seated), far, phone_spots, recipe.far_from_phones_metres)
+    quiet = _some_seats(rng, len(seated), recipe.quiet_talkers)
+    levels_db = [
+        float(rng.uniform(*recipe.talker_level_db))
+        + (float(rng.uniform(*recipe.quiet_talker_db)) if seat in quiet else 0)
+        for seat in range(len(seated))
+    ]
     for seat, person in enumerate(seated):
-        level = TALKING_LEVEL * _gain(rng.uniform(*recipe.talker_level_db))
-        track = _track(samples, [(turn, at) for who, turn, at in placed if who == seat], person, level)
-        room.add_source(seats[seat], signal=track)
-    hum_spot = _by_a_wall(rng, room_size)
-    room.add_source(hum_spot, signal=_hum(rng, samples, TALKING_LEVEL * _gain(rng.uniform(*recipe.room_noise_db))))
-    phone_count = int(rng.integers(recipe.phones[0], recipe.phones[1] + 1))
-    phone_spots = _on_the_table(rng, room_size, len(seated), phone_count)
+        track = [(turn, at) for who, turn, at in placed if who == seat]
+        room.add_source(seats[seat], signal=_track(samples, track, person, TALKING_LEVEL * _gain(levels_db[seat])))
+    sounds, sounds_layout = _other_sounds(rng, recipe, pool, seated, room_size, samples)
+    for spot, sound in sounds:
+        room.add_source(spot, signal=sound)
     room.add_microphone_array(np.array(phone_spots).T)
     room.simulate()
     heard = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
-    sensitivity = np.array([_gain(db) for db in rng.uniform(*recipe.phone_sensitivity_db, size=phone_count)])
+    sensitivity = np.array([_gain(db) for db in rng.uniform(*recipe.phone_sensitivity_db, size=len(phone_spots))])
     heard = heard * sensitivity[:, None]
     heard *= LOUDEST / max(float(np.abs(heard).max()), 1e-9)
 
@@ -121,11 +137,18 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
         "room_metres": [round(side, 3) for side in room_size],
         "reverberation_seconds": round(reverberation, 3),
         "people": [
-            {"person": person.person, "meeting": person.meeting, "seat": [round(x, 3) for x in seats[seat]]}
+            {
+                "person": person.person,
+                "meeting": person.meeting,
+                "seat": [round(x, 3) for x in seats[seat]],
+                "nearest_phone_metres": round(min(_distance(seats[seat], spot) for spot in phone_spots), 3),
+                "level_db": round(levels_db[seat], 2),
+                "says_a_line_or_two": seat in few_lines,
+            }
             for seat, person in enumerate(seated)
         ],
         "phones": [[round(x, 3) for x in spot] for spot in phone_spots],
-        "hum": [round(x, 3) for x in hum_spot],
+        **sounds_layout,
         "overlap_share": round(_overlap(placed, recipe.clip_seconds), 3),
         "turns": [
             {"person": seated[seat].person, "from_s": turn.start_s, "to_s": turn.end_s, "at_s": round(at, 3)}
@@ -133,6 +156,16 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
         ],
     }
     return ComposedClip(phones, answer_key, layout)
+
+
+def _count(rng: np.random.Generator, between: tuple[int, int]) -> int:
+    """A whole number from `between`'s low to its high, both included."""
+    return int(rng.integers(between[0], between[1] + 1))
+
+
+def _some_seats(rng: np.random.Generator, people: int, between: tuple[int, int]) -> set[int]:
+    """A number of different seats drawn from `between`, out of `people`."""
+    return {int(seat) for seat in rng.choice(people, _count(rng, between), replace=False)}
 
 
 def _seat(rng: np.random.Generator, pool: list[SourcePerson], count: int) -> list[SourcePerson]:
@@ -174,12 +207,20 @@ def _is_reply(turn: Turn) -> bool:
 
 
 def _deal(
-    rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], gaps: np.ndarray
+    rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], few_lines: set[int], gaps: np.ndarray
 ) -> list[tuple[int, Turn, float]]:
     """Deals whole turns among the seated people, with uneven shares, and places them in clip time with their pauses
-    pushed toward the clip's level of talking over each other (ADR 64). Each is (seat, turn, clip second it starts)."""
+    pushed toward the clip's level of talking over each other (ADR 64). The people in `few_lines` get one or two
+    short turns each, dealt early enough to fit. Each is (seat, turn, clip second it starts)."""
     shares = rng.dirichlet(np.ones(len(seated)))
-    turns_left = [[turn for turn in person.turns if not _is_reply(turn)] for person in seated]
+    turns_left = [
+        [
+            turn
+            for turn in person.turns
+            if not _is_reply(turn) and turn.end_s - turn.start_s <= recipe.longest_turn_seconds
+        ]
+        for person in seated
+    ]
     replies_left = [[turn for turn in person.turns if _is_reply(turn)] for person in seated]
     for left in turns_left + replies_left:
         rng.shuffle(left)
@@ -187,7 +228,7 @@ def _deal(
     dealt_seconds = 0.0
     previous = -1
     while dealt_seconds < 2 * recipe.clip_seconds:
-        free = [seat for seat in range(len(seated)) if seat != previous and turns_left[seat]]
+        free = [seat for seat in range(len(seated)) if seat not in (previous, *few_lines) and turns_left[seat]]
         if not free:
             break
         weights = shares[free] / shares[free].sum()
@@ -195,15 +236,25 @@ def _deal(
         turn = turns_left[seat].pop()
         reply = None
         if turn.end_s - turn.start_s >= 3 and rng.random() < recipe.backchannel_share:
-            repliers = [other for other in range(len(seated)) if other != seat and replies_left[other]]
+            repliers = [
+                other for other in range(len(seated)) if other not in (seat, *few_lines) and replies_left[other]
+            ]
             if repliers:
                 other = repliers[int(rng.integers(len(repliers)))]
                 reply = (other, replies_left[other].pop(), float(rng.random()))
         dealt.append(_Dealt(seat, turn, float(rng.choice(gaps)), reply))
         dealt_seconds += turn.end_s - turn.start_s
         previous = seat
+    for seat in sorted(few_lines):
+        lines = sorted(turns_left[seat], key=lambda turn: turn.end_s - turn.start_s)
+        lines = [turn for turn in lines if turn.end_s - turn.start_s <= LINE_SECONDS] or lines[:1]
+        for index in rng.choice(len(lines), min(_count(rng, (1, 2)), len(lines)), replace=False):
+            fits = np.cumsum([one.turn.end_s - one.turn.start_s for one in dealt]) < 0.7 * recipe.clip_seconds
+            where = int(rng.integers(1, max(2, int(fits.sum()))))
+            dealt.insert(where, _Dealt(seat, lines[index], float(rng.choice(gaps)), None))
     target = rng.uniform(*recipe.overlap_share)
-    candidates = [_place(dealt, push, recipe.clip_seconds) for push in np.linspace(-3.0, 3.0, 61)]
+    # Pushes up to 8 s reach Talking over each other's 30 to 40% on the Source meetings, where 3 s reached 24%.
+    candidates = [_place(dealt, push, recipe.clip_seconds) for push in np.linspace(-3.0, 8.0, 111)]
     return min(candidates, key=lambda placed: abs(_overlap(placed, recipe.clip_seconds) - target))
 
 
@@ -273,15 +324,24 @@ def _table(room_size: list[float], people: int) -> tuple[float, float, float, fl
     return room_size[0] / 2, room_size[1] / 2, max(0.8, 0.3 * np.ceil(people / 2)), 0.5
 
 
-def _seats(rng: np.random.Generator, room_size: list[float], people: int) -> list[list[float]]:
-    """Each person's head, spread evenly around the table's edge in a random order."""
+def _seats(
+    rng: np.random.Generator,
+    room_size: list[float],
+    people: int,
+    far: set[int],
+    phone_spots: list[list[float]],
+    far_metres: Span,
+) -> list[list[float]]:
+    """Each person's head: spread evenly around the table's edge in a random order, but for those in `far`, who sit
+    back from the table where their nearest Phone is as near as can be found to a distance drawn from `far_metres`."""
     x, y, half_length, half_width = _table(room_size, people)
     out_length, out_width = half_length + SEAT_DISTANCE, half_width + SEAT_DISTANCE
     perimeter = 4 * (out_length + out_width)
     start = rng.uniform(0, perimeter)
-    heads = []
-    for seat in rng.permutation(people):
-        along = (start + seat * perimeter / people + rng.uniform(-0.1, 0.1)) % perimeter
+    at_the_table = [seat for seat in range(people) if seat not in far]
+    heads: dict[int, list[float]] = {}
+    for place, seat in enumerate(rng.permutation(at_the_table)):
+        along = (start + place * perimeter / len(at_the_table) + rng.uniform(-0.1, 0.1)) % perimeter
         for side_x, side_y, length in (
             ((-1, 1), (-1, -1), 2 * out_length),
             ((1, 1), (-1, 1), 2 * out_width),
@@ -290,16 +350,25 @@ def _seats(rng: np.random.Generator, room_size: list[float], people: int) -> lis
         ):
             if along <= length:
                 share = along / length
-                heads.append(
-                    [
-                        x + out_length * (side_x[0] + (side_x[1] - side_x[0]) * share),
-                        y + out_width * (side_y[0] + (side_y[1] - side_y[0]) * share),
-                        HEAD_HEIGHT,
-                    ]
-                )
+                heads[int(seat)] = [
+                    x + out_length * (side_x[0] + (side_x[1] - side_x[0]) * share),
+                    y + out_width * (side_y[0] + (side_y[1] - side_y[0]) * share),
+                    HEAD_HEIGHT,
+                ]
                 break
             along -= length
-    return heads
+    spots = [
+        spot
+        for spot in _spots(rng, room_size, 0.4, HEAD_HEIGHT)
+        if abs(spot[0] - x) > out_length or abs(spot[1] - y) > out_width
+    ]
+    for seat in sorted(far):
+        wanted = rng.uniform(*far_metres)
+        open_spots = [spot for spot in spots if all(_distance(spot, head) > 0.6 for head in heads.values())]
+        heads[seat] = min(
+            open_spots, key=lambda spot: abs(min(_distance(spot, phone) for phone in phone_spots) - wanted)
+        )
+    return [heads[seat] for seat in range(people)]
 
 
 def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int, phones: int) -> list[list[float]]:
@@ -317,6 +386,151 @@ def _by_a_wall(rng: np.random.Generator, room_size: list[float]) -> list[float]:
     wall = int(rng.integers(2))
     spot[wall] = 0.3 if rng.random() < 0.5 else room_size[wall] - 0.3
     return spot
+
+
+def _spots(rng: np.random.Generator, room_size: list[float], margin: float, height: float) -> list[list[float]]:
+    """SPOTS_TRIED random spots at `height`, each at least `margin` metres from every wall."""
+    return [
+        [rng.uniform(margin, room_size[0] - margin), rng.uniform(margin, room_size[1] - margin), height]
+        for _ in range(SPOTS_TRIED)
+    ]
+
+
+def _distance(one: list[float], other: list[float]) -> float:
+    return float(np.linalg.norm(np.subtract(one, other)))
+
+
+def _other_sounds(
+    rng: np.random.Generator,
+    recipe: Recipe,
+    pool: list[SourcePerson],
+    seated: list[SourcePerson],
+    room_size: list[float],
+    samples: int,
+) -> tuple[list[tuple[list[float], np.ndarray]], dict[str, Any]]:
+    """Every sound in the room but the table's talk, each at its own spot (ADR 64): the faint hum; other tables, each a
+    stretch of a Source meeting none of the table's people sat in, with its cutlery and laughter; and the door. Also
+    where each was, for the clip's layout."""
+    sounds = []
+    hum_spot = _by_a_wall(rng, room_size)
+    sounds.append((hum_spot, _hum(rng, samples, TALKING_LEVEL * _gain(rng.uniform(*recipe.room_noise_db)))))
+
+    x, y, half_length, half_width = _table(room_size, len(seated))
+    at_the_table = {person.person for person in seated}
+    unseated_meetings = sorted(
+        {person.meeting for person in pool} - {person.meeting for person in pool if person.person in at_the_table}
+    )
+    tables = _count(rng, recipe.other_tables)
+    assert len(unseated_meetings) >= tables, "the Source meetings hold too few people for another table's chatter"
+    spots: list[list[float]] = []
+    for spot in _spots(rng, room_size, 0.8, HEAD_HEIGHT):
+        far_enough = (
+            abs(spot[0] - x) > half_length + AWAY_FROM_THE_TABLE or abs(spot[1] - y) > half_width + AWAY_FROM_THE_TABLE
+        )
+        if len(spots) < tables and far_enough and all(_distance(spot, other) > BETWEEN_TABLES for other in spots):
+            spots.append(spot)
+    assert len(spots) == tables, "the room is too small for its other tables"
+    other_tables = []
+    for meeting, spot in zip(rng.choice(unseated_meetings, tables, replace=False), spots, strict=True):
+        people = [person for person in pool if person.meeting == meeting]
+        length = max(turn.end_s for person in people for turn in person.turns)
+        from_s = float(rng.uniform(0, length - recipe.clip_seconds))
+        # Each person's own turns, cut tightly, so the others' voices their headset caught aren't heard twice.
+        level = TALKING_LEVEL * _gain(rng.uniform(*recipe.other_table_db))
+        within = [
+            [
+                (turn, turn.start_s - from_s)
+                for turn in person.turns
+                if from_s <= turn.start_s and turn.end_s <= from_s + recipe.clip_seconds
+            ]
+            for person in people
+        ]
+        chatter = np.sum(
+            [_track(samples, turns, person, level) for person, turns in zip(people, within, strict=True)], axis=0
+        )
+        laughs = [(person, laugh) for person in people for laugh in person.laughs]
+        clatter = []
+        for at in np.sort(
+            rng.uniform(
+                0, recipe.clip_seconds, rng.poisson(_per_clip(rng, recipe.clatter_per_minute, recipe.clip_seconds))
+            )
+        ):
+            if laughs and rng.random() < LAUGH_SHARE:
+                person, (start, end) = laughs[int(rng.integers(len(laughs)))]
+                sound, kind = np.asarray(person.speech(start, end), dtype=float), "laugh"
+            else:
+                sound, kind = _cutlery(rng), "cutlery"
+            _lay(chatter, sound, at, TALKING_LEVEL * _gain(rng.uniform(*recipe.clatter_db)))
+            clatter.append({"kind": kind, "at_s": round(float(at), 3)})
+        sounds.append((spot, chatter))
+        other_tables.append(
+            {
+                "meeting": str(meeting),
+                "from_s": round(from_s, 3),
+                "spot": [round(v, 3) for v in spot],
+                "clatter": clatter,
+            }
+        )
+
+    door_spot = _by_a_wall(rng, room_size)
+    door = np.zeros(samples)
+    door_at = np.sort(
+        rng.uniform(0, recipe.clip_seconds, rng.poisson(_per_clip(rng, recipe.door_per_minute, recipe.clip_seconds)))
+    )
+    for at in door_at:
+        _lay(door, _door(rng), at, TALKING_LEVEL * _gain(rng.uniform(*recipe.clatter_db)))
+    sounds.append((door_spot, door))
+    layout = {
+        "hum": [round(v, 3) for v in hum_spot],
+        "other_tables": other_tables,
+        "door": {"spot": [round(v, 3) for v in door_spot], "at_s": [round(float(at), 3) for at in door_at]},
+    }
+    return sounds, layout
+
+
+def _per_clip(rng: np.random.Generator, per_minute: Span, clip_seconds: float) -> float:
+    """How many times a sound is expected in a clip `clip_seconds` long, at a rate a minute drawn from `per_minute`."""
+    return float(rng.uniform(*per_minute)) * clip_seconds / 60
+
+
+def _lay(track: np.ndarray, sound: np.ndarray, at_s: float, level: float) -> None:
+    """Adds `sound` to `track` from `at_s`, at `level` RMS over its own length, cut at the track's end."""
+    begin = round(at_s * SOURCE_RATE)
+    piece = (sound * level / float(np.sqrt(np.mean(sound**2))))[: len(track) - begin]
+    track[begin : begin + len(piece)] += piece
+
+
+def _ring(rng: np.random.Generator, seconds: float, hertz: Span, decay_s: Span, modes: int) -> np.ndarray:
+    """A struck thing ringing: `modes` tones from `hertz`, each dying away over a time from `decay_s`."""
+    time = np.arange(round(seconds * SOURCE_RATE)) / SOURCE_RATE
+    return np.asarray(
+        sum(
+            np.sin(2 * np.pi * rng.uniform(*hertz) * time + rng.uniform(0, 2 * np.pi))
+            * np.exp(-time / rng.uniform(*decay_s))
+            for _ in range(modes)
+        )
+    )
+
+
+def _cutlery(rng: np.random.Generator) -> np.ndarray:
+    """A fork or knife against a plate or glass: one to four clinks, close together."""
+    clinks = _count(rng, (1, 4))
+    gaps = np.concatenate([[0.0], np.cumsum(rng.uniform(0.08, 0.4, clinks - 1))])
+    sound = np.zeros(round((gaps[-1] + 0.3) * SOURCE_RATE))
+    for at in gaps:
+        clink = _ring(rng, 0.3, (1500.0, 6500.0), (0.02, 0.08), 4) * rng.uniform(0.4, 1.0)
+        sound[round(at * SOURCE_RATE) : round(at * SOURCE_RATE) + len(clink)] += clink
+    return sound
+
+
+def _door(rng: np.random.Generator) -> np.ndarray:
+    """A door shutting: its latch clicks, then it thuds into its frame."""
+    click = _ring(rng, 0.05, (2000.0, 3500.0), (0.005, 0.01), 2)
+    knock = lfilter([0.05], [1, -0.95], rng.normal(size=round(0.25 * SOURCE_RATE))) * np.exp(
+        -np.arange(round(0.25 * SOURCE_RATE)) / (0.05 * SOURCE_RATE)
+    )
+    thud = _ring(rng, 0.25, (60.0, 120.0), (0.04, 0.08), 2) + knock / max(float(np.abs(knock).max()), 1e-9)
+    return np.concatenate([click * 0.3, np.zeros(round(0.03 * SOURCE_RATE)), thud])
 
 
 def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list[ComposedPhone]:

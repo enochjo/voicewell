@@ -8,10 +8,11 @@ are in `voicewell.bench.commands`, and the install trial (ADR 62) sits beside th
 from decimal import Decimal
 
 from voicewell.bench.home_shelf import FakeHomeShelf
-from voicewell.bench.scenarios import SCENARIOS, TEST_CLIP_SET, TYPICAL_TABLE
+from voicewell.bench.scenarios import NOISY_ROOM, SCENARIOS, TEST_CLIP_SET, TYPICAL_TABLE
 from voicewell.bench.test_clip_set import (
     AnswerLine,
     Ready,
+    Recipe,
     SimulatedPhone,
     SourcePerson,
     Stopped,
@@ -23,6 +24,7 @@ from voicewell.bench.test_clip_set import (
 )
 
 __all__ = [
+    "NOISY_ROOM",
     "RENTAL_LIMIT",
     "SCENARIOS",
     "TEST_CLIP_SET",
@@ -30,6 +32,7 @@ __all__ = [
     "AnswerLine",
     "FakeHomeShelf",
     "Ready",
+    "Recipe",
     "SimulatedPhone",
     "SourcePerson",
     "Stopped",

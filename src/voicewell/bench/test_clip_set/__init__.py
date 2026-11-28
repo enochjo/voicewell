@@ -23,6 +23,7 @@ from voicewell.bench.test_clip_set.definitions import (
     AnswerLine,
     Recipe,
     SourcePerson,
+    Span,
     Turn,
     Word,
 )
@@ -35,6 +36,7 @@ __all__ = [
     "Recipe",
     "SimulatedPhone",
     "SourcePerson",
+    "Span",
     "Stopped",
     "TestClip",
     "Turn",

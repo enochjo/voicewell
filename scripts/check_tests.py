@@ -132,7 +132,8 @@ def is_module(dotted: str) -> bool:
     if not dotted.startswith("voicewell"):
         return False
     path = ROOT / "src" / Path(*dotted.split("."))
-    return path.with_suffix(".py").is_file() or path.is_dir()
+    # Named exactly, since the Mac's disk would also find scenarios.py for SCENARIOS.
+    return path.parent.is_dir() and bool({path.name, f"{path.name}.py"} & {one.name for one in path.parent.iterdir()})
 
 
 def python_seam_breaches(path: str, seam: PythonSeam) -> list[str]:
