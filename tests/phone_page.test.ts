@@ -22,8 +22,11 @@ describe("Joining a session", () => {
     expect(sentIn.effects).toEqual([
       { kind: "connect", address: "wss://session.voicewell.test/phone?host_pass=host-pass-1" },
     ]);
-    expect(sentIn.screen).not.toEqual({ kind: "ready" });
-    expect(told).toEqual({ screen: { kind: "ready" }, effects: [] });
+    expect(sentIn.screen.kind).not.toBe("ready");
+    expect(told).toEqual({
+      screen: { kind: "ready", audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1" },
+      effects: [],
+    });
   });
 
   test("a page opened from an Invite link joins the session with its invite", () => {
@@ -40,7 +43,10 @@ describe("Joining a session", () => {
       { kind: "connect", address: "wss://session.voicewell.test/phone?invite=invite-1" },
     ]);
     expect(invited.screen).not.toEqual({ kind: "start" });
-    expect(told.screen).toEqual({ kind: "ready" });
+    expect(told.screen).toEqual({
+      kind: "ready",
+      audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
+    });
   });
 });
 
@@ -58,5 +64,65 @@ describe("Starting a session", () => {
     expect(failed.effects).toEqual([]);
     expect(unreached.screen).toEqual({ kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." });
     expect(next(failed.screen, { kind: "start_tapped" }).effects).toEqual([{ kind: "start_session" }]);
+  });
+});
+
+// A Guest's page, told the session is ready, before anyone taps to record.
+function readyToRecord() {
+  const invited = opened(
+    "https://voicewell.test/?session_address=https%3A%2F%2Fsession.voicewell.test&invite=invite-1",
+  );
+  return next(invited.screen, {
+    kind: "message_arrived",
+    text: '{"kind":"guests_phone","audio_path":"/phone/audio?key=audio-key-2"}',
+  });
+}
+
+describe("Recording", () => {
+  test("tapping to record asks for the mic's raw audio at its own rate, and nothing is recorded before the tap", () => {
+    const ready = readyToRecord();
+
+    const tapped = next(ready.screen, { kind: "record_tapped" });
+
+    expect(ready.effects).toEqual([]);
+    expect(tapped.effects).toEqual([
+      {
+        kind: "record",
+        mic: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        address: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
+      },
+    ]);
+  });
+
+  test("the session is told the Phone's own rate before any audio, and each stretch heard is numbered on from the tap", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 44100 });
+    const first = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(0, 0, 0) });
+    const second = next(first.screen, { kind: "mic_heard", samples: Float32Array.of(0, 0) });
+
+    expect(started.effects).toEqual([{ kind: "tell_session", message: { kind: "tapped_to_record", rate: 44100 } }]);
+    expect(first.effects).toEqual([{ kind: "send_audio", firstSample: 0, samples: Int16Array.of(0, 0, 0) }]);
+    expect(second.effects).toEqual([{ kind: "send_audio", firstSample: 3, samples: Int16Array.of(0, 0) }]);
+  });
+
+  test("what the mic hears is sent as whole numbers, its full scale being 32768, and louder is held at full scale", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000 });
+
+    const heard = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(0.5, -0.25, -1, 1, 1.5, -1.5) });
+
+    expect(heard.effects).toEqual([
+      { kind: "send_audio", firstSample: 0, samples: Int16Array.of(16384, -8192, -32768, 32767, 32767, -32768) },
+    ]);
+  });
+
+  test("recording that can't start, such as when the person refuses the mic, leaves the session ready to tap again", () => {
+    const ready = readyToRecord();
+    const tapped = next(ready.screen, { kind: "record_tapped" });
+
+    const failed = next(tapped.screen, { kind: "recorder_failed" });
+
+    expect(failed).toEqual({ screen: ready.screen, effects: [] });
   });
 });
