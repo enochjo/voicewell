@@ -273,5 +273,5 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's. It goes stale when anything that changes what the models hear changes (ADR 46).
+What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's. It goes stale when anything that changes what the models hear changes (ADRs 46 and 68).
 _Avoid_: Cache
