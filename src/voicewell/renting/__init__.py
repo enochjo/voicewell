@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from voicewell.clock import Clock
-from voicewell.renting.gpu_startup import HOST_PASS_ASK, SessionGpus, WayIn
+from voicewell.renting.gpu_startup import HOST_PASS_ASK, HostPassAnswer, SessionGpus, WayIn
 from voicewell.renting.gpu_startup.fake import FakeSessionGpus
 from voicewell.renting.runpod import Card, RunPod
 from voicewell.renting.runpod.fake import FakeRunPod
@@ -14,6 +14,7 @@ __all__ = [
     "Card",
     "FakeRunPod",
     "FakeSessionGpus",
+    "HostPassAnswer",
     "Renting",
     "RunPod",
     "SessionGpus",
@@ -49,7 +50,7 @@ class Renting:
         gpu = await self._rent_cheapest_card()
         try:
             deadline = self._clock.now() + START_LIMIT
-            while (way_in := await self._session_gpus.ask_host_pass(gpu)) is None:
+            while (answer := await self._session_gpus.ask(HOST_PASS_ASK, gpu)) is None:
                 if self._clock.now() >= deadline:
                     raise StartFailed("The session's GPU didn't get ready in time. Please try again.")
                 await self._clock.sleep(ASK_EVERY.total_seconds())
@@ -57,7 +58,8 @@ class Renting:
             # Every GPU is ended, even on failure (ADR 26).
             await self._runpod.end(gpu)
             raise
-        return way_in
+        # The Host's Phone connects at the Session address, where every session's GPU is reached (ADR 27).
+        return WayIn(self._session_gpus.session_address, answer.host_pass)
 
     async def _rent_cheapest_card(self) -> str:
         cards = [card for card in await self._runpod.cards() if card.dollars_per_hour <= self._price_limit]

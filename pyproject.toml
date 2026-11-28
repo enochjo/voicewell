@@ -99,7 +99,8 @@ strict = true
 # A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
 enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 warn_unreachable = true
-files = ["src", "scripts"]
+# The tests too, so a fake scripted with the wrong answer to an ask fails here (ADR 42).
+files = ["src", "scripts", "tests"]
 
 # scripts/check_tests.py names the seam files and runs them (ADR 39); run one by hand as `uv run pytest tests/<file>`.
 [tool.pytest.ini_options]
