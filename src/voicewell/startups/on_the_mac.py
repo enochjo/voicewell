@@ -3,6 +3,7 @@ paid for (issue #21). Run it with scripts/run-on-the-mac, which builds the Phone
 """
 
 import asyncio
+import errno
 import secrets
 import socket
 from decimal import Decimal
@@ -45,9 +46,23 @@ def main() -> None:
     # One server on both ports, so one Ctrl-C stops both. Each port listens on both of the Mac's own addresses,
     # since Safari reaches localhost at the IPv6 one only.
     listening = [
-        socket.create_server((address, port), family=family)
+        listen(address, family, port)
         for port in (FRONT_DESK_PORT, SESSION_PORT)
         for address, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6))
     ]
     print(f"Open http://localhost:{FRONT_DESK_PORT} to try Voicewell. Ctrl-C stops it.")
     asyncio.run(uvicorn.Server(uvicorn.Config(by_port, lifespan="off")).serve(sockets=listening))
+
+
+def listen(address: str, family: socket.AddressFamily, port: int) -> socket.socket:
+    """Listens at one of the Mac's own addresses; a port already in use, often by an earlier run still going, stops
+    the run with a message saying so rather than a traceback."""
+    try:
+        return socket.create_server((address, port), family=family)
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        raise SystemExit(
+            f"Port {port} is already in use, perhaps by scripts/run-on-the-mac still running elsewhere. "
+            f"Stop whatever holds it (lsof -nP -iTCP:{port} -sTCP:LISTEN shows what), then try again."
+        ) from None

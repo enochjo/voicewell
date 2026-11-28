@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up a machine to work on Voicewell: Python 3.12 and every library, exactly as pinned in uv.lock,
-# the Phone page's Node and its libraries, as pinned in uv.lock and package-lock.json,
+# the Phone page's Node and its libraries, as pinned in uv.lock and package-lock.json, the browser engines its
+# journey tests run in,
 # and the push gate, which runs scripts/check before every push and refuses the push if a check fails.
 # Safe to run again at any time; it brings everything to the lock files.
 set -euo pipefail
@@ -14,6 +15,9 @@ fi
 
 uv sync --locked
 uv run --locked npm ci --no-audit --no-fund
+# The two browser engines the Phone page's journey tests run in, at the version Playwright pins: Safari's (WebKit)
+# and Android's Chrome (Chromium). A few hundred megabytes, downloaded once; no account is needed.
+uv run --locked node_modules/.bin/playwright install webkit chromium
 git config core.hooksPath scripts/git-hooks
 
 echo "✅ Set up. Run scripts/check to run every check; it also runs before every push."

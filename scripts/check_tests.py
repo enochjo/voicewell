@@ -5,12 +5,17 @@ seam files or the Phone page's journey-test folder, or when a seam test imports 
 `suite` runs the whole suite, pytest's seams and then Vitest's, fails when a test fails or the two together take
 more than two minutes, and on success prints every test's name grouped by the program it enters and its feature
 (a Python test class, or a Vitest describe block).
-Each prints what is wrong and exits 1 on a breach; neither changes any file.
+`journeys` runs the Phone page's journey tests in Safari's engine and Android's Chrome, fails when a journey fails or
+they take more than their own two minutes, and on success prints each journey's name once and where its screenshots
+are.
+Each prints what is wrong and exits 1 on a breach; none changes any kept file.
 """
 
 import ast
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -18,11 +23,15 @@ import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
 # The two-minute budget is the decision, not a tuning (ADR 39).
 BUDGET_SECONDS = 120
+# The journeys' own limit, for all of them in both browsers together, building the page and starting the programs
+# included. Decided for the same reason as the budget, outside it, and never raised either (spec #34).
+JOURNEYS_LIMIT_SECONDS = 120
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,9 @@ PHONE_PAGE_TITLE = "The Phone page"
 PHONE_PAGE_INTERFACE = "phone_page/src/pure_piece"
 PHONE_PAGE_LIBRARIES = {"vitest"}
 JOURNEY_FOLDER = "tests/phone_page_journeys/"
+JOURNEYS_TITLE = "The Phone page's journeys"
+# Where playwright.config.ts keeps every step's screenshot, its outputDir; the repository ignores it.
+JOURNEY_SCREENSHOTS = "journey-screenshots/"
 
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
@@ -186,8 +198,85 @@ def check_suite() -> int:
     except SuiteFailed as failure:
         print(failure)
         return 1
+    print(f"What the product promises: {len(tests)} tests")
     print_test_names(tests)
     return 0
+
+
+def check_journeys() -> int:
+    with tempfile.TemporaryDirectory() as scratch:
+        report = Path(scratch) / "playwright.json"
+        # playwright.config.ts starts the programs and names the browsers. The line reporter says which journey
+        # failed, in which browser and at which step; the JSON one, written to its file, gives the names.
+        command = [str(ROOT / "node_modules/.bin/playwright"), "test", "--reporter=line,json"]
+        environment = os.environ | {"PLAYWRIGHT_JSON_OUTPUT_FILE": str(report)}
+        run, overran = run_journeys(command, environment)
+        said = run.stdout + run.stderr
+        print(f"Every step's screenshot, in both browsers, and the screen a journey failed at: {JOURNEY_SCREENSHOTS}")
+        if overran:
+            print(said)
+            print(
+                f"The journeys took more than {JOURNEYS_LIMIT_SECONDS // 60} minutes and were stopped. "
+                "Prune them; their limit is never raised (spec #34)."
+            )
+            return 1
+        if run.returncode != 0:
+            print(said)
+            # Playwright's own advice for these two points away from this repository's way of fixing them.
+            if "Executable doesn't exist" in said:
+                print("The browser engines aren't installed at the version Playwright pins: run scripts/set-up.")
+            if "is already used" in said:
+                print("Something already holds the Front desk's port, perhaps scripts/run-on-the-mac: stop it first.")
+            return 1
+        journeys = journey_tests(json.loads(report.read_text()))
+    print(f"What a person can do, start to finish: {len(journeys)}, each in Safari's engine and Android's Chrome")
+    print_test_names(journeys)
+    return 0
+
+
+def run_journeys(command: list[str], environment: dict[str, str]) -> tuple[subprocess.CompletedProcess[str], bool]:
+    """Runs the journeys, and whether they overran their limit. An overrun stops them as Ctrl-C would, so Playwright
+    stops the programs it started and says which journeys were still running."""
+    with subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        overran = False
+        try:
+            stdout, stderr = process.communicate(timeout=JOURNEYS_LIMIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            overran = True
+            os.killpg(process.pid, signal.SIGINT)
+            try:
+                # Stopping the programs takes seconds; half a minute more means Playwright itself is stuck.
+                stdout, stderr = process.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                stdout, stderr = process.communicate()
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), overran
+
+
+def journey_tests(report: Any) -> list[Test]:
+    """Each journey once, from Playwright's JSON report, though it ran in both browsers; a describe block, if any,
+    is its feature, as in the seams' list."""
+    journeys: list[Test] = []
+
+    def gather(suite: Any, features: list[str]) -> None:
+        for spec in suite.get("specs", []):
+            journey = Test(JOURNEYS_TITLE, " › ".join(features), spec["title"])
+            if journey not in journeys:
+                journeys.append(journey)
+        for inner in suite.get("suites", []):
+            gather(inner, [*features, inner["title"]])
+
+    for file in report["suites"]:
+        gather(file, [])
+    return journeys
 
 
 def python_tests(scratch: Path, deadline: float) -> list[Test]:
@@ -250,7 +339,6 @@ def print_test_names(tests: list[Test]) -> None:
     by_program: dict[str, dict[str, list[str]]] = {}
     for test in tests:
         by_program.setdefault(test.program, {}).setdefault(test.feature, []).append(test.name)
-    print(f"What the product promises: {len(tests)} tests")
     for program, features in by_program.items():
         print(f"\n{program}")
         for feature, names in features.items():
@@ -275,5 +363,7 @@ if __name__ == "__main__":
             sys.exit(check_shape())
         case ["suite"]:
             sys.exit(check_suite())
+        case ["journeys"]:
+            sys.exit(check_journeys())
         case _:
-            sys.exit("Usage: check_tests.py shape|suite")
+            sys.exit("Usage: check_tests.py shape|suite|journeys")
