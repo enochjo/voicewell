@@ -1,39 +1,138 @@
 """The RunPod port's one fake, for tests (ADR 39)."""
 
+import asyncio
 import itertools
-from collections.abc import Mapping
+import traceback
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
+from decimal import Decimal
 
+from voicewell.clock import Clock
 from voicewell.renting.runpod import Card, Ran
+
+# How long every command takes on a fake GPU, in seconds of the fake's clock.
+COMMAND_SECONDS = 60
+
+
+class NeverEnds(Exception):
+    """Raised by the program a fake GPU's command runs as, to stand for a command that never ends on its own."""
 
 
 class FakeRunPod:
-    """A RunPod that offers the Cards it is given, always has each free, and rents in no time.
+    """A RunPod that offers the Cards it is given, has any number of GPUs of each free unless `has_free` says
+    otherwise, and rents in no time, on `clock`, unless `answers_rentals_after` says otherwise.
 
-    Every command run on a GPU it has running succeeds at once and prints nothing.
+    Every command run on a GPU it has running takes a minute on `clock`, commands started together on several GPUs
+    running side by side; it succeeds and prints nothing, unless `runs_commands_as` says otherwise. Each GPU is
+    billed its Card's price for the time from its rental to its end, or to now while it runs, on `clock`, and
+    RunPod's billing day is the day on `clock`, in UTC.
 
     It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented. `running` holds every GPU rented
-    and not yet ended, by its name, with the Card it is on.
+    and not yet ended, sessions' and jobs' alike, by its name, with the Card it is on, and `ended` every GPU
+    rented and since ended, in the order they were ended.
     """
 
-    def __init__(self, cards: list[Card]) -> None:
+    def __init__(self, cards: list[Card], clock: Clock) -> None:
         self._cards = cards
+        self.clock = clock
         self._names = (f"gpu-{number}" for number in itertools.count(1))
         self.running: dict[str, Card] = {}
+        self.ended: dict[str, Card] = {}
+        # How many GPUs of each Card, by its name, may run at once, where `has_free` limits it.
+        self._free: dict[str, int] = {}
+        # The job each job's GPU was rented for, by the GPU's name.
+        self._jobs: dict[str, str] = {}
+        self._answers_after = 0.0
+        self._posted_until: datetime | None = None
+        # When each GPU ever rented was rented, and when it ended, once it has.
+        self._rented_at: dict[str, datetime] = {}
+        self._ended_at: dict[str, datetime] = {}
+        self._cards_of: dict[str, Card] = {}
+        self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], None] = lambda _files, _secrets: None
+
+    def runs_commands_as(self, program: Callable[[Mapping[str, bytes], Mapping[str, str]], None]) -> None:
+        """From now on, every command run on a GPU is `program`, run in this process but apart from its caller, as a
+        GPU runs apart, given the command's files and secrets: it succeeds when `program` returns, and fails, printing
+        the failure, when it raises; and when it raises NeverEnds, the command is still running when the caller
+        stops waiting for it."""
+        self._program = program
+
+    def answers_rentals_after(self, seconds: float) -> None:
+        """From now on, each rental is answered `seconds` after it is asked for, on `clock`, and billed from the ask,
+        as RunPod bills a GPU from its start."""
+        self._answers_after = seconds
+
+    def posts_billing_no_further(self) -> None:
+        """From now on, RunPod's billing reads as it stands now, as RunPod posts its billing hours late (#78, #81)."""
+        self._posted_until = self.clock.now()
+
+    def has_free(self, card: Card, gpus: int) -> None:
+        """From now on, only `gpus` GPUs on `card` may run at once; renting another answers that none is free."""
+        self._free[card.name] = gpus
 
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
     async def rent(self, card: Card) -> str | None:
+        if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
+            return None
         gpu = next(self._names)
-        self.running[gpu] = card
+        self.running[gpu] = self._cards_of[gpu] = card
+        self._rented_at[gpu] = self.clock.now()
+        await self.clock.sleep(self._answers_after)
         return gpu
 
-    async def run(self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str]) -> Ran:
+    async def rent_for_a_job(self, card: Card, job: str) -> str | None:
+        if gpu := await self.rent(card):
+            self._jobs[gpu] = job
+        return gpu
+
+    async def run(
+        self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str], for_at_most: float
+    ) -> Ran | None:
         assert gpu in self.running, f"{gpu} isn't running"
+        assert for_at_most >= COMMAND_SECONDS, "a fake GPU's command takes a minute"
+        started_at = self.clock.now()
+        # Lets commands started at the same moment on other GPUs start before the clock moves on.
+        await asyncio.sleep(0)
+        await self._sleep_until(started_at + timedelta(seconds=COMMAND_SECONDS))
+        try:
+            # On a thread of its own, as a GPU's command runs apart from the program that started it.
+            await asyncio.to_thread(self._program, files, secrets)
+        except NeverEnds:
+            await self._sleep_until(started_at + timedelta(seconds=for_at_most))
+            return None
+        except Exception:  # noqa: BLE001 - a command's failure is its exit code and what it printed, as on a GPU.
+            return Ran(1, traceback.format_exc())
         return Ran(0, "")
 
     async def rented(self) -> list[str]:
-        return list(self.running)
+        return [gpu for gpu in self.running if gpu not in self._jobs]
+
+    async def rented_for_jobs(self) -> dict[str, str]:
+        return {gpu: self._jobs[gpu] for gpu in self.running if gpu in self._jobs}
 
     async def end(self, gpu: str) -> None:
-        self.running.pop(gpu, None)
+        if card := self.running.pop(gpu, None):
+            self._ended_at[gpu] = self.clock.now()
+            self.ended[gpu] = card
+
+    async def spent(self, gpu: str) -> Decimal:
+        return self._billed(gpu, self._rented_at[gpu])
+
+    async def charged_today(self) -> Decimal:
+        midnight = self.clock.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return sum((self._billed(gpu, midnight) for gpu in self._rented_at), Decimal(0))
+
+    async def _sleep_until(self, moment: datetime) -> None:
+        """Sleeps on `clock` until `moment`, unless another GPU's command already moved it past."""
+        await self.clock.sleep(max(0.0, (moment - self.clock.now()).total_seconds()))
+
+    def _billed(self, gpu: str, since: datetime) -> Decimal:
+        """What the GPU named `gpu` has been billed for its time since `since`, in dollars."""
+        start = max(self._rented_at[gpu], since)
+        until = self._ended_at.get(gpu, self.clock.now())
+        if self._posted_until is not None:
+            until = min(until, self._posted_until)
+        seconds = max((until - start).total_seconds(), 0)
+        return self._cards_of[gpu].dollars_per_hour * Decimal(seconds) / 3600

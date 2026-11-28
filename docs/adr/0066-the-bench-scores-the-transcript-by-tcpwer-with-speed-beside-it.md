@@ -1,6 +1,6 @@
 # 66. The Bench scores the Transcript by tcpWER, with speed beside it
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61).
+**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 71 replaces its tcORC-WER with greedy tcORC-WER.
 
 ADR 60 judges Voicewell first by the right words from the right person, then by speed. The Bench measures both on each Scenario's Test clips, played from Recorded hearings, using the names and tools that published tests of many-speaker meeting transcription use.
 

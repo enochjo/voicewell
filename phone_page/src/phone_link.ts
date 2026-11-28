@@ -91,7 +91,8 @@ export type FromPhone = TappedToRecord | TimingCheckAnswered;
  *
  * Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
  * is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
- * -32768 to 32767, the mic's full scale being 32768.
+ * -32768 to 32767, the mic's full scale being 32768, kept as 16-bit numbers in the machine's own byte order, so they
+ * can be read straight from their bytes.
  * Returned as the one binary message a Phone sends it as.
  */
 export function audioFrame(firstSample: number, samples: Int16Array): ArrayBuffer {

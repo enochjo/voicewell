@@ -16,14 +16,14 @@ SOURCE_MEETINGS = (
 )  # fmt: skip
 
 # Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 61).
-# A few clips each for now; the full size comes with issue #81.
+# About 30 clips of about 2 minutes each, the starting size (spec #58, story 38).
 
 # The Typical table (ADR 63): 8 to 10 people and 6 to 8 Phones in a quiet ordinary room, about 10 to 15% of
 # speaking time talked over.
 TYPICAL_TABLE = Recipe(
     scenario="Typical table",
     seed=20261128,
-    clips=4,
+    clips=30,
     clip_seconds=120.0,
     source_meetings=SOURCE_MEETINGS,
     people=(8, 10),
@@ -49,6 +49,7 @@ TYPICAL_TABLE = Recipe(
     phone_hiss_dbfs=(-75.0, -65.0),
     phone_offset_seconds=(-0.08, 0.21),
     phone_drift_ppm=(-100.0, 100.0),
+    timing_check_round_trip_seconds=(0.02, 0.2),
     late_phones_share=0.5,
     late_phones=(1, 3),
     late_by_clip_share=(0.05, 0.5),
@@ -115,4 +116,4 @@ SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY,
 
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
 # new one here, in the same pull request as the recipes it was made from (ADR 22).
-TEST_CLIP_SET = "a44df5c9f50a5ff3a0208c74c694d72597e6e2c053d6fb2330f75bf0daf5e30c"
+TEST_CLIP_SET = "20ac32aa74e5b930c24c6fce8569f13a465867bb85689eaab98eb3d08bf4fd3a"

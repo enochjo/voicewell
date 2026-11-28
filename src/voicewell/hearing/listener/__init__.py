@@ -1,6 +1,6 @@
 """The Listener's port (ADR 39): the one way Hearing asks the models what they heard, every placed Phone's Grid runs
-at a beat together (ADR 36). Its fake, which hears a script, sits beside it; the GPU listener's adapter and the Replay
-come later."""
+at a beat together (ADR 36). Its adapter, the GPU listener, its fake, which hears a script, and its Replay, which
+answers from a Recorded hearing, sit beside it."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -24,6 +24,10 @@ class Window:
     starts_at: float
     # How many of the window's last samples the Diarizer hasn't yet heard: all the Phone's audio since its last beat.
     diarizer_owed: int
+    # The beat of the Hearing grid the window ends at, counted from the session's start, and where that beat fell in
+    # the Phone's audio: the number of the sample after the window's last, counting its audio at RATE from its first.
+    beat: int
+    place: int
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,9 @@ class Heard:
 
 class Listener(Protocol):
     """The pair of models that hears every Phone: one speech model and one Diarizer."""
+
+    # Each model's build, the speech model's first, in words; the same models always give the same builds.
+    builds: tuple[str, ...]
 
     async def hear(self, windows: Sequence[Window]) -> list[Heard]:
         """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid

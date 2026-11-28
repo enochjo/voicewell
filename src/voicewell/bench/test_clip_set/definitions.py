@@ -69,6 +69,10 @@ class Recipe:
     # the ranges the earlier build's set used (docs/research/test-clips-and-ami-transcripts.md).
     phone_offset_seconds: Span
     phone_drift_ppm: Span
+    # How long each timing check a simulated Phone answers takes there and back, in seconds, drawn afresh for each
+    # check; the Phone answers at a moment drawn from within it, so the Clock match meets the scatter it meets live
+    # (spec #58).
+    timing_check_round_trip_seconds: Span
     # The chance a clip has Phones tapping in late, how many, and when, as a share of the clip's length.
     late_phones_share: float
     late_phones: tuple[int, int]

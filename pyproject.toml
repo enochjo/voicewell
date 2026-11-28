@@ -11,6 +11,7 @@ front-desk = "voicewell.startups.front_desk:main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.commands:main"
+bench-side = "voicewell.bench.commands:side_main"
 remake-test-clip-set = "voicewell.bench.commands:remake_main"
 
 [build-system]
@@ -63,6 +64,12 @@ bench = [
     "soundfile==0.14.0",
     # Reaches the Home shelf on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
+    # Scores each Test clip's Transcript against its Answer key by tcpWER, as CHiME-8 and NOTSOFAR do (ADR 66). The Bench
+    # builds its measures from MeetEval's own parts, so an upgrade first checks they still match MeetEval's (ADR 71).
+    "meeteval==0.4.3",
+    # Used by CHiME-8's English text clean-up, kept in the Bench as CHiME-8 wrote it (ADR 66).
+    "more-itertools==11.2.1",
+    "regex==2026.11.25",
 ]
 
 [tool.uv]
@@ -86,6 +93,8 @@ torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
 [tool.ruff]
 target-version = "py312"
 line-length = 120
+# CHiME-8's English text clean-up, copied unchanged so the Bench cleans up words exactly as CHiME-8 does (ADR 66).
+extend-exclude = ["src/voicewell/bench/scoring/chime8_text_cleanup"]
 
 [tool.ruff.lint]
 # Bug-catching rule sets only. Style-opinion rules, and complexity and length limits, stay off
@@ -121,10 +130,15 @@ warn_unreachable = true
 # The tests too, so a fake scripted with the wrong answer to an ask fails here (ADR 42).
 files = ["src", "scripts", "tests"]
 
+# CHiME-8's English text clean-up is copied unchanged (ADR 66), so it is held to CHiME-8's standards, not ours.
+[[tool.mypy.overrides]]
+module = ["voicewell.bench.scoring.chime8_text_cleanup", "voicewell.bench.scoring.chime8_text_cleanup.*"]
+ignore_errors = true
+
 # torchaudio ships no type information; Hearing's converter is its one user (ADR 67). Nor do the Bench's room
 # simulator and FLAC library, and no stubs exist for them.
 [[tool.mypy.overrides]]
-module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile"]
+module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*"]
 ignore_missing_imports = true
 
 # scripts/check_tests.py names the seam files and runs them (ADR 39); run one by hand as `uv run pytest tests/<file>`.

@@ -38,11 +38,12 @@ class FakeListener:
     heard word's letters are guessed evenly over its moments but the last, which is guessed as a word break, and
     nothing is guessed elsewhere. The Diarizer hears each scripted line of its Phone as one turn of its speaker,
     wherever that turn meets the audio it is owed. A Phone's speakers are numbered from 0 in the order the script
-    first gives them for that Phone.
+    first gives them for that Phone. It gives `builds` as its models' builds, so a test can stand in for any.
     """
 
-    def __init__(self, script: Sequence[Said]) -> None:
+    def __init__(self, script: Sequence[Said], builds: tuple[str, ...]) -> None:
         self._script = script
+        self.builds = builds
 
     async def hear(self, windows: Sequence[Window]) -> list[Heard]:
         return [self._hear(window) for window in windows]

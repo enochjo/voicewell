@@ -157,7 +157,7 @@ One kind of GPU on RunPod's own Secure machines, at one hourly price. A session'
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses a Card for a session's GPU, among those that hold the GPU listener and cost no more than the Price limit.
+What chooses a Card for a session's GPU, or for each GPU a Bench remake rents, among those that hold the GPU listener and cost no more than the Price limit: the cheapest that has one free.
 _Avoid_: Scheduler, allocator
 
 **Price limit**:
@@ -169,7 +169,7 @@ The most one Bench rental may be quoted to cost and still start without the owne
 _Avoid_: Budget, cap, Price limit
 
 **Day limit**:
-The most RunPod may have charged the account today, the new quote included, for a Bench rental to start without the owner's yes. It counts every GPU on the account, sessions included, over RunPod's billing day.
+The most RunPod may have charged the account today, the new quote included, for a Bench rental to start without the owner's yes. It counts every GPU on the account, sessions included, over RunPod's billing day; as RunPod bills hours late, the Bench's own rentals today, by price and time, count instead when they come to more.
 _Avoid_: Daily budget, quota
 
 **Away limit**:
@@ -252,6 +252,10 @@ _Avoid_: Output, log
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
+**Real move**:
+A move in a Scenario's headline score or speed, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 66). Only the headline and speed are marked; the other numbers are shown without a mark.
+_Avoid_: Significant change, regression
+
 **Scenario**:
 A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.
 _Avoid_: Kind, case, situation
@@ -277,5 +281,5 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's. It goes stale when anything that changes what the models hear changes (ADRs 46 and 68).
+What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear changes (ADRs 46 and 68).
 _Avoid_: Cache

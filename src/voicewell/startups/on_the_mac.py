@@ -27,9 +27,10 @@ def main() -> None:
     Each session started rents a GPU from a fake RunPod and hears nothing; the Session address reaches the newest one's session, as the
     real one does (ADR 27). Nothing is reachable from other machines.
     """
-    runpod = FakeRunPod(cards=[Card("NVIDIA RTX A4000", Decimal("0.25"))])
+    clock = SystemClock()
+    runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"))], clock)
     session_gpus = FrontDeskEnd(f"http://localhost:{SESSION_PORT}", secrets.token_hex(32))
-    desk = front_desk(Renting(runpod, session_gpus, SystemClock(), price_limit=Decimal("1")), PHONE_PAGE_FILES)
+    desk = front_desk(Renting(runpod, session_gpus, clock, price_limit=Decimal("1")), PHONE_PAGE_FILES)
     sessions: dict[str, ASGIApp] = {}
 
     async def newest_session(scope: Scope, receive: Receive, send: Send) -> None:

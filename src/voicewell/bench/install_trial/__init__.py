@@ -14,7 +14,7 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench import RENTAL_LIMIT
+from voicewell.bench import OWNERS_LIMITS
 from voicewell.clock import Clock
 from voicewell.clock.adapter import SystemClock
 from voicewell.renting.runpod import Card, RunPod
@@ -47,32 +47,29 @@ async def try_install(runpod: RunPod, clock: Clock, huggingface_token: str) -> b
     """Rents the cheapest free Card whose quote fits the Rental limit, runs the trial on it, prints its report and
     what the rental cost, and ends it. Returns whether every step on the GPU succeeded; False, too, when no Card
     within the Rental limit was free, or the trial outran the Trial limit."""
-    cards = sorted((card for card in await runpod.cards() if quote(card) <= RENTAL_LIMIT), key=quote)
+    cards = sorted((card for card in await runpod.cards() if quote(card) <= OWNERS_LIMITS.rental), key=quote)
     # Timed from the first rental asked for, as RunPod may bill from then.
     began = clock.now()
     for card in cards:
         if gpu := await runpod.rent(card):
             break
     else:
-        print(f"No Card quoted within the ${RENTAL_LIMIT} Rental limit is free right now. Nothing was rented.")
+        print(f"No Card quoted within the ${OWNERS_LIMITS.rental} Rental limit is free right now. Nothing was rented.")
         return False
     print(f"Rented GPU {gpu} on {card.name} at ${card.dollars_per_hour}/h, quoted at ${quote(card):.2f} at most.")
     print("Installing and loading both models on it; this takes about 10 minutes, and the report comes at the end.")
     files = {name: (REPOSITORY / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
     files |= {name: (HERE / name).read_bytes() for name in ("on_gpu.sh", "load_models.py")}
-    running = asyncio.ensure_future(runpod.run(gpu, files, "bash on_gpu.sh", {"HF_TOKEN": huggingface_token}))
-    limit = asyncio.ensure_future(clock.sleep(TRIAL_LIMIT.total_seconds()))
     try:
-        await asyncio.wait({running, limit}, return_when=asyncio.FIRST_COMPLETED)
-        if not running.done():
+        ran = await runpod.run(
+            gpu, files, "bash on_gpu.sh", {"HF_TOKEN": huggingface_token}, TRIAL_LIMIT.total_seconds()
+        )
+        if ran is None:
             print(f"The trial didn't finish within {TRIAL_LIMIT}.")
             return False
-        ran = running.result()
         print(ran.output)
         return ran.exit_code == 0
     finally:
-        running.cancel()
-        limit.cancel()
         # Every rented GPU is ended, even on failure (ADR 45).
         await runpod.end(gpu)
         hours = Decimal((clock.now() - began).total_seconds()) / 3600

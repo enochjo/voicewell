@@ -1,0 +1,263 @@
+"""Scoring one Test clip's Transcript against its Answer key by tcpWER with a 5-second collar, after the same English
+text clean-up on both sides that CHiME-8 uses, so the score means what published ones mean, with the measures that
+explain it and speed beside it (ADR 66)."""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from meeteval.io import SegLST
+from meeteval.wer import ErrorRate, combine_error_rates
+from meeteval.wer.matching.greedy_combination_matching import (
+    greedy_time_constrained_combination_matching,
+    initialize_assignment,
+)
+from meeteval.wer.preprocess import preprocess
+from meeteval.wer.wer.cp import _minimum_permutation_assignment
+from meeteval.wer.wer.time_constrained import (
+    _time_constrained_siso_error_rate,
+    align,
+    time_constrained_siso_levenshtein_distance,
+)
+
+# CHiME-8's own clean-up, copied unchanged from chime-utils at commit 1528824 (github.com/chimechallenge/chime-utils,
+# chime_utils/text_norm/whisper_like, MIT licence): that package can't be installed without its tools for other
+# challenges.
+from voicewell.bench.scoring.chime8_text_cleanup import EnglishTextNormalizer
+from voicewell.bench.test_clip_set import AnswerLine
+from voicewell.transcript import SavedLine
+
+__all__ = ["ClipScore", "score"]
+
+# A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 66).
+COLLAR_SECONDS = 5.0
+
+# MeetEval scores sessions; each Test clip is scored alone, as one.
+SESSION = "test clip"
+
+# CHiME-8's copy is untyped, and kept unchanged (ADR 66).
+_clean_up = EnglishTextNormalizer()  # type: ignore[no-untyped-call]
+
+
+@dataclass(frozen=True)
+class ClipScore:
+    """One Test clip's score. Of the `words_said` in its Answer key, after the clean-up, the Transcript has
+    `wrong_words` by tcpWER and `wrong_words_whoever_said_them` by greedy tcORC-WER, never more than tcpWER's.
+    tcpWER's wrong words are the `missed_words` said but not in the Transcript, the `extra_words` in it but not said,
+    of which `overheard_words` match a word someone else said at that moment, and the `misheard_words` in it as a
+    different word. Each word tcpWER counts as right became final `delays` seconds after it was said, in no
+    particular order."""
+
+    words_said: int
+    wrong_words: int
+    wrong_words_whoever_said_them: int
+    missed_words: int
+    extra_words: int
+    misheard_words: int
+    overheard_words: int
+    delays: tuple[float, ...]
+
+    @property
+    def tcpwer(self) -> float:
+        """The headline: the share of the words said that the Transcript got wrong or credited to the wrong person."""
+        return self.wrong_words / self.words_said
+
+    @property
+    def greedy_tcorc_wer(self) -> float:
+        """The share of the words said that the Transcript got wrong, whoever it credited them to, by a fast reckoning
+        of tcORC-WER that can come out a little above the exact one but never below (ADR 71)."""
+        return self.wrong_words_whoever_said_them / self.words_said
+
+    @property
+    def wrong_person(self) -> float:
+        """The share of the words said that the Transcript got right but credited to the wrong person: tcpWER less
+        greedy tcORC-WER."""
+        return self.tcpwer - self.greedy_tcorc_wer
+
+    @property
+    def missed(self) -> float:
+        """The share of the words said that tcpWER counts as missed."""
+        return self.missed_words / self.words_said
+
+    @property
+    def extra(self) -> float:
+        """The extra words tcpWER counts, as a share of the words said."""
+        return self.extra_words / self.words_said
+
+    @property
+    def misheard(self) -> float:
+        """The share of the words said that tcpWER counts as misheard."""
+        return self.misheard_words / self.words_said
+
+    @property
+    def overheard(self) -> float:
+        """The Overheard words within extra, as a share of the words said."""
+        return self.overheard_words / self.words_said
+
+    @property
+    def speed_median_s(self) -> float | None:
+        """Speed: the typical delay, the median of the `delays`, in seconds; None when no word was right."""
+        return float(np.median(self.delays)) if self.delays else None
+
+    @property
+    def speed_90th_percentile_s(self) -> float | None:
+        """Speed: the slowest one word in ten, the 90th percentile of the `delays`, in seconds; None when no word was
+        right."""
+        return float(np.percentile(self.delays, 90)) if self.delays else None
+
+
+def score(transcript: Sequence[SavedLine], answer_key: Sequence[AnswerLine]) -> ClipScore:
+    """`transcript` scored against `answer_key` by tcpWER, greedy tcORC-WER and speed (ADR 66, ADR 71), however many
+    people said it and however many Temporary voices it is credited to.
+
+    For tcpWER every Temporary voice is paired with the Answer key person it fits best, and a word is wrong when
+    misheard, missed, extra, credited to the wrong person, or placed more than 5 seconds from when it was said.
+    Greedy tcORC-WER is the same whoever each word is credited to. Both sides are cleaned up by CHiME-8's English text
+    clean-up first, each word on its own with its own timing, so a word the clean-up drops, such as "um", is neither
+    said nor heard. An extra word is Overheard when someone other than the person its voice is paired with said the
+    same word over any of the time the Transcript says it was said. A right word's delay runs from the end of its
+    saying in the Answer key to when it became final, on the audio's own clock. An Answer key with no words left is a
+    bug.
+    """
+    # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
+    # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
+    said = _segments(
+        (line.speaker, word.text, word.start_s, word.end_s, None) for line in answer_key for word in line.words
+    )
+    heard = _segments(
+        (f"voice {line.voice}", word.text, word.start, word.end, word.final)
+        for line in transcript
+        for word in line.words
+    )
+    assert said, "an Answer key always has words"
+    # MeetEval takes a session with no segment for a missing one, so a Transcript with no words is one empty segment.
+    nothing_heard = {"session_id": SESSION, "speaker": "nobody", "words": "", "start_time": 0.0, "end_time": 0.0}
+    scored_heard = heard or [nothing_heard]
+    pairs, scored = _tcpwer(said, scored_heard)
+    whoever = _greedy_tcorc_wer_errors(said, scored_heard)
+    # MeetEval's word-by-word alignment within each pairing of a person and a voice, with tcpWER's collar and word
+    # timing, so the one tcpWER counts by. MeetEval passes each word's other values through it, as it promises, so
+    # each keeps when it was said and when it became final.
+    aligned = [
+        pair
+        for person, voice in pairs
+        for pair in align(
+            [word for word in said if word["speaker"] == person],
+            [word for word in heard if word["speaker"] == voice],
+            collar=COLLAR_SECONDS,
+            style="seglst",
+        )
+    ]
+    paired_with = {voice: person for person, voice in pairs}
+    said_words = [word for word, _ in aligned if word is not None]
+
+    def said_by_someone_else_then(extra: dict[str, Any]) -> bool:
+        """Whether someone other than the person `extra`'s voice is paired with said it over any of its time."""
+        return any(
+            other["words"] == extra["words"]
+            and other["speaker"] != paired_with[extra["speaker"]]
+            and other["said"][0] < extra["said"][1]
+            and extra["said"][0] < other["said"][1]
+            for other in said_words
+        )
+
+    overheard = [extra for nobody, extra in aligned if nobody is None and said_by_someone_else_then(extra)]
+    return ClipScore(
+        words_said=scored.length,
+        wrong_words=scored.errors,
+        wrong_words_whoever_said_them=whoever,
+        missed_words=scored.deletions,
+        extra_words=scored.insertions,
+        misheard_words=scored.substitutions,
+        overheard_words=len(overheard),
+        delays=tuple(
+            word["final"] - person["said"][1]
+            for person, word in aligned
+            if person is not None and word is not None and person["words"] == word["words"]
+        ),
+    )
+
+
+# MeetEval's meeteval.wer.tcpwer and meeteval.wer.greedy_tcorcwer for one session, from its own parts and settings,
+# without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 71).
+
+
+def _tcpwer(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> tuple[list[tuple[Any, Any]], ErrorRate]:
+    """tcpWER of `heard` against `said`, each a session's segments of one word: the person paired with each voice,
+    either None when unpaired, and the errors summed over the pairs."""
+    people, voices, _, _ = preprocess(
+        SegLST(said),
+        SegLST(heard),
+        keep_keys=("start_time", "end_time", "words", "speaker"),
+        remove_empty_segments=False,
+        reference_sort="segment",
+        hypothesis_sort="segment",
+        collar=COLLAR_SECONDS,
+        reference_pseudo_word_level_timing="character_based",
+        hypothesis_pseudo_word_level_timing="character_based_points",
+        segment_representation="word",
+    )
+    people, voices = people.groupby("speaker"), voices.groupby("speaker")
+    pairs, _, _ = _minimum_permutation_assignment(people, voices, time_constrained_siso_levenshtein_distance)
+    nobody = SegLST([])
+    errors = combine_error_rates(
+        *(
+            _time_constrained_siso_error_rate(people.get(person, nobody), voices.get(voice, nobody))
+            for person, voice in pairs
+        )
+    )
+    return list(pairs), errors
+
+
+def _greedy_tcorc_wer_errors(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> int:
+    """The errors greedy tcORC-WER counts in `heard` against `said`, each a session's segments of one word."""
+    words, streams, _, _ = preprocess(
+        SegLST(said),
+        SegLST(heard),
+        keep_keys=("words", "segment_index", "speaker", "start_time", "end_time"),
+        reference_sort="segment",
+        hypothesis_sort="segment",
+        segment_representation="segment",
+        segment_index="segment",
+        remove_empty_segments=False,
+        convert_to_int=True,
+        reference_pseudo_word_level_timing="character_based",
+        hypothesis_pseudo_word_level_timing="character_based_points",
+        collar=COLLAR_SECONDS,
+    )
+    streams = streams.groupby("speaker")
+    # Zipped as MeetEval zips them, not strictly: an empty segment's words and times can differ in length.
+    errors, _ = greedy_time_constrained_combination_matching(
+        [list(zip(*word, strict=False)) for word in words.T["words", "start_time", "end_time"]],
+        [
+            [
+                timed
+                for timed_words in stream.T["words", "start_time", "end_time"]
+                for timed in zip(*timed_words, strict=False)
+            ]
+            for stream in streams.values()
+        ],
+        initial_assignment=initialize_assignment(words, streams, initialization="tcp"),
+    )
+    return int(errors)
+
+
+def _segments(words: Iterable[tuple[str, str, float, float, float | None]]) -> list[dict[str, Any]]:
+    """Each word, cleaned up, as one of MeetEval's segments of one session, with when it was said kept beside the
+    timing MeetEval works on, and when it became final, if it did; leaving out words cleaned up to nothing."""
+    segments = []
+    for speaker, text, start, end, final in words:
+        if cleaned := _clean_up(text):
+            segments.append(
+                {
+                    "session_id": SESSION,
+                    "speaker": speaker,
+                    "words": cleaned,
+                    "start_time": start,
+                    "end_time": end,
+                    "said": (start, end),
+                    "final": final,
+                }
+            )
+    return segments

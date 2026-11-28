@@ -34,4 +34,5 @@ We chose this because a ready-made image of our own made the workflow heavier an
 - The template's library is built for NVIDIA's Cards from Turing on, so the Card picker leaves out AMD's Cards and NVIDIA's Volta, whatever their memory.
 - The Bench runs its commands on its GPU through RunPod's own way of running a command in a GPU, with no remote login to set up. Only a RunPod key with All access may use it: a restricted key with Pods read and write was refused.
 - Both reach their GPU through one startup, which differs only in where the code and secrets come from.
+- A Bench GPU takes its code from the Mac that rents it, never from the Front desk: the code being played, main's or a branch's, sent with the command that runs it, so a branch's Recorded hearings are heard by the branch's own code (spec #58). It is given nothing else but access to the Bench's folder on the Home shelf and the models' download key.
 - A package that behaves differently in a GPU's software than on the Mac shows only on a GPU, at a start or on the Bench.

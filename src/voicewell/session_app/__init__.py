@@ -22,7 +22,10 @@ from voicewell.phone_link import (
 )
 from voicewell.transcript import SavedLine, Transcript
 
-__all__ = ["SessionApp"]
+__all__ = ["ENGLISH", "SessionApp"]
+
+# The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first (ADR 60).
+ENGLISH = frozenset({"eng_Latn"})
 
 
 class SessionApp:

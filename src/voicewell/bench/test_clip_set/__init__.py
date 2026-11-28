@@ -5,9 +5,11 @@ import dataclasses
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,7 @@ __all__ = [
     "Turn",
     "Word",
     "open_test_clip_set",
+    "open_test_clips",
     "remake_test_clip_set",
 ]
 
@@ -49,6 +52,8 @@ __all__ = [
 SETS = "test-clip-sets/"
 DESCRIPTION = "set.json"
 FORMAT = "test clip set 2"
+# How many of a set's files a machine fetches from the Home shelf at once: an unmeasured starting value (ADR 61).
+FETCHES_AT_ONCE = 16
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,11 @@ class SimulatedPhone:
     """One simulated Phone of a Test clip, which sends its audio from the moment it taps to record (ADR 65)."""
 
     name: str
-    # When it tapped to record, in seconds on its own made-up clock (ADR 22).
+    # Its own made-up clock's offset, in seconds, and drift, in parts per million, against the clip's (ADR 22).
+    offset_s: float
+    drift_ppm: float
+    # When it tapped to record, in seconds of clip time, and as its own clock read it.
+    joins_at_s: float
     taps_at_s: float
     # The stretches of its audio it never sends, as Missing audio, in seconds from its tap.
     missing: tuple[tuple[float, float], ...]
@@ -67,6 +76,19 @@ class SimulatedPhone:
         samples, _ = soundfile.read(self._audio, dtype="int16")
         return np.asarray(samples)
 
+    def seconds(self) -> float:
+        """How long its audio lasts, in seconds, without reading it."""
+        return float(soundfile.info(self._audio).duration)
+
+    def clock(self, t: float) -> float:
+        """What its own clock reads at clip time `t`, in seconds."""
+        return self.offset_s + t * (1 + self.drift_ppm / 1e6)
+
+    def samples_heard_by(self, t: float) -> int:
+        """How many samples of its audio it has heard by clip time `t`, counting from its tap; more than it sent
+        once the clip is over."""
+        return max(0, math.floor((self.clock(t) - self.taps_at_s) * PHONE_RATE))
+
 
 @dataclass(frozen=True)
 class TestClip:
@@ -76,6 +98,8 @@ class TestClip:
     scenario: str
     phones: tuple[SimulatedPhone, ...]
     answer_key: tuple[AnswerLine, ...]
+    # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
+    audio: str
 
 
 @dataclass(frozen=True)
@@ -154,6 +178,25 @@ def open_test_clip_set(
     """The set kept under `fingerprint`, from this machine's copy in `local_copies`, fetched from `shelf` first if
     this machine has none. Stopped, with nothing fetched but the set's description, when the set was made from other
     recipes than `scenarios` (ADR 22)."""
+    return _open(scenarios, fingerprint, shelf, local_copies, None)
+
+
+def open_test_clips(
+    scenarios: Sequence[Recipe], fingerprint: str, test_clips: Collection[str], shelf: HomeShelf, local_copies: Path
+) -> Ready | Stopped:
+    """As `open_test_clip_set`, but just the Test clips named in `test_clips`, fetching only theirs when this machine
+    has no whole copy, as a rented GPU does with its share (spec #58, story 58)."""
+    return _open(scenarios, fingerprint, shelf, local_copies, test_clips)
+
+
+def _open(
+    scenarios: Sequence[Recipe],
+    fingerprint: str,
+    shelf: HomeShelf,
+    local_copies: Path,
+    only: Collection[str] | None,
+) -> Ready | Stopped:
+    """`open_test_clip_set`'s work, for every Test clip when `only` is None, else for those it names."""
     copy = local_copies / fingerprint
     description_file = copy / DESCRIPTION
     kept_bytes = (
@@ -175,8 +218,12 @@ def open_test_clip_set(
             f"{', '.join(differing)}, so nothing was played. Either remake the set with scripts/remake-test-clip-set "
             "and record its fingerprint as TEST_CLIP_SET, or put the recipes back."
         )
+    clips = [clip for clip in description["test_clips"] if only is None or clip["name"] in only]
     if not description_file.exists():
-        _fetch(description, kept_bytes, fingerprint, shelf, local_copies)
+        _fetch(clips, fingerprint, shelf, local_copies)
+        if only is None:
+            # The description goes last, so a copy holding it is whole (ADR 67).
+            description_file.write_bytes(kept_bytes)
     return Ready(
         tuple(
             TestClip(
@@ -184,7 +231,13 @@ def open_test_clip_set(
                 clip["scenario"],
                 tuple(
                     SimulatedPhone(
-                        phone["name"], phone["taps_at_s"], tuple(map(tuple, phone["missing"])), copy / phone["file"]
+                        phone["name"],
+                        phone["offset_s"],
+                        phone["drift_ppm"],
+                        phone["joins_at_s"],
+                        phone["taps_at_s"],
+                        tuple(map(tuple, phone["missing"])),
+                        copy / phone["file"],
                     )
                     for phone in clip["phones"]
                 ),
@@ -197,26 +250,38 @@ def open_test_clip_set(
                     )
                     for line in clip["answer_key"]
                 ),
+                _audio_fingerprint(clip),
             )
-            for clip in description["test_clips"]
+            for clip in clips
         )
     )
 
 
-def _fetch(
-    description: dict[str, Any], kept_bytes: bytes, fingerprint: str, shelf: HomeShelf, local_copies: Path
-) -> None:
-    """Fetches the whole set into this machine's copy, which counts only once every file is in (ADR 67)."""
-    fetching = local_copies / f"fetching-{os.getpid()}"
-    shutil.rmtree(fetching, ignore_errors=True)
-    for clip in description["test_clips"]:
-        for phone in clip["phones"]:
-            content = shelf.get(f"{SETS}{fingerprint}/{phone['file']}")
-            assert hashlib.sha256(content).hexdigest() == phone["sha256"], f"{phone['file']} came back changed"
-            (fetching / clip["name"]).mkdir(parents=True, exist_ok=True)
-            (fetching / phone["file"]).write_bytes(content)
-    (fetching / DESCRIPTION).write_bytes(kept_bytes)
-    fetching.rename(local_copies / fingerprint)
+def _fetch(clips: list[dict[str, Any]], fingerprint: str, shelf: HomeShelf, local_copies: Path) -> None:
+    """Fetches each Phone's file of `clips` into this machine's copy that it doesn't hold yet, each counting only once
+    it is whole, so runs fetching at once, or a crash, leave no half file in it. Several files are fetched at once,
+    since one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
+
+    def fetch(phone: dict[str, Any]) -> None:
+        file = local_copies / fingerprint / phone["file"]
+        if file.exists():
+            # Already fetched, as when a GPU hears both main's and a branch's clips (spec #58, story 60).
+            return
+        content = shelf.get(f"{SETS}{fingerprint}/{phone['file']}")
+        assert hashlib.sha256(content).hexdigest() == phone["sha256"], f"{phone['file']} came back changed"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")
+        fetching.write_bytes(content)
+        fetching.rename(file)
+
+    with ThreadPoolExecutor(FETCHES_AT_ONCE) as fetching_at_once:
+        list(fetching_at_once.map(fetch, [phone for clip in clips for phone in clip["phones"]]))
+
+
+def _audio_fingerprint(clip: dict[str, Any]) -> str:
+    """A fingerprint of every Phone's audio file, rate and Missing audio in `clip`'s description."""
+    sent = [[phone["sha256"], phone["rate"], phone["missing"]] for phone in clip["phones"]]
+    return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:

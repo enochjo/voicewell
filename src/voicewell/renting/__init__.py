@@ -1,5 +1,6 @@
 """Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session (ADR 26)."""
 
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from datetime import timedelta
 from decimal import Decimal
 
@@ -8,7 +9,7 @@ from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.gpu_startup import HOST_PASS_ASK, HostPassAnswer, SessionGpus
 from voicewell.renting.gpu_startup.fake import FakeSessionGpus
 from voicewell.renting.runpod import Card, RunPod
-from voicewell.renting.runpod.fake import FakeRunPod
+from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
 
 __all__ = [
     "HOST_PASS_ASK",
@@ -16,15 +17,31 @@ __all__ = [
     "FakeRunPod",
     "FakeSessionGpus",
     "HostPassAnswer",
+    "NeverEnds",
     "Renting",
     "RunPod",
     "SessionGpus",
+    "rent_on_the_cheapest_cards",
 ]
 
 # Over twice the slowest whole start measured, about 4 minutes (docs/research/gpu-start-times.md).
 START_LIMIT = timedelta(minutes=10)
 # How often a starting GPU is asked for a Host pass; asking every 10 s added up to 10 s to a start (same note).
 ASK_EVERY = timedelta(seconds=2)
+
+
+async def rent_on_the_cheapest_cards(
+    rent: Callable[[Card], Awaitable[str | None]], cards: Iterable[Card], price_limit: Decimal
+) -> AsyncIterator[tuple[str, Card]]:
+    """The Card picker, which sessions and the Bench share (ADR 26): rents GPUs with `rent`, one each time the caller
+    asks for the next, each on the cheapest of `cards` that has one free and costs no more an hour than
+    `price_limit` dollars, and gives each one's name with its Card the moment it is rented, so the caller holds it
+    at once. Ends when no such Card has a GPU free."""
+    for card in sorted(
+        (card for card in cards if card.dollars_per_hour <= price_limit), key=lambda card: card.dollars_per_hour
+    ):
+        while gpu := await rent(card):
+            yield gpu, card
 
 
 class Renting:
@@ -44,7 +61,8 @@ class Renting:
         Card is free or the session doesn't answer within 10 minutes. On any failure, cancelling included, no GPU is
         left running.
         """
-        gpu = await self._rent_cheapest_card()
+        cheapest = rent_on_the_cheapest_cards(self._runpod.rent, await self._runpod.cards(), self._price_limit)
+        gpu, _ = await anext(cheapest, (None, None))
         if gpu is None:
             return StartFailed("No GPU is free right now. Please try again later.")
         way_in = None
@@ -63,13 +81,6 @@ class Renting:
         """
         # Each session runs on a GPU of its own (ADR 26).
         return bool(await self._runpod.rented())
-
-    async def _rent_cheapest_card(self) -> str | None:
-        cards = [card for card in await self._runpod.cards() if card.dollars_per_hour <= self._price_limit]
-        for card in sorted(cards, key=lambda card: card.dollars_per_hour):
-            if gpu := await self._runpod.rent(card):
-                return gpu
-        return None
 
     async def _way_in_once_ready(self, gpu: str) -> WayIn | None:
         deadline = self._clock.now() + START_LIMIT

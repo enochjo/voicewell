@@ -1,6 +1,7 @@
 """The Home shelf's port: the one way the Bench keeps files between machines (ADR 39). Its adapter and its fake sit
 beside it. It lives in the Bench while nothing else uses the Home shelf (spec #58)."""
 
+from datetime import datetime
 from typing import Protocol
 
 from voicewell.bench.home_shelf.fake import FakeHomeShelf
@@ -15,6 +16,24 @@ class HomeShelf(Protocol):
         """Keeps `content` under `name`, replacing whatever was kept there."""
         ...
 
+    def names(self, folder: str) -> list[str]:
+        """The name of every file kept in `folder`, a path of folders ending in `/`, or in the folders inside it, in
+        no particular order; none when nothing is kept there."""
+        ...
+
     def get(self, name: str) -> bytes:
         """What is kept under `name`. Asking for a name nothing is kept under is a bug, and stops the program."""
+        ...
+
+    def kept_at(self, folder: str) -> dict[str, datetime]:
+        """When each file in `folder`, a path of folders ending in `/`, or in the folders inside it, was last kept,
+        in UTC, by its name; none when nothing is kept there."""
+        ...
+
+    def delete(self, name: str) -> None:
+        """Lets go of the file kept under `name`, so nothing is kept under it; nothing happens when nothing was."""
+        ...
+
+    def size_in_bytes(self) -> int:
+        """How many bytes the whole Home shelf holds: the Bench's folder and everything kept beside it."""
         ...

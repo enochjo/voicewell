@@ -12,7 +12,7 @@ class Card:
 
     # RunPod's own name for the kind, such as "NVIDIA RTX A4000".
     name: str
-    # What a GPU on it costs an hour, in dollars, as RunPod charges.
+    # What a GPU on it costs an hour, in dollars, as RunPod charges, the disk it is rented with included.
     dollars_per_hour: Decimal
 
 
@@ -40,19 +40,42 @@ class RunPod(Protocol):
         """
         ...
 
-    async def run(self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str]) -> Ran:
+    async def rent_for_a_job(self, card: Card, job: str) -> str | None:
+        """Starts one GPU on `card` for the Bench job named `job`, a short name of letters and digits, as `rent` does,
+        and returns its name; it is never taken for a session's GPU, so `rented` never lists it."""
+        ...
+
+    async def run(
+        self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str], for_at_most: float
+    ) -> Ran | None:
         """Runs `command` with bash on the GPU named `gpu`, in a new folder holding `files`, each at its relative path,
-        and returns once the command has ended, however long it takes.
+        and returns once the command has ended.
 
         Waits first for a GPU that was just rented to be up. Only this command sees `secrets`, as environment
-        variables. Cancelling stops the wait, not the command, which runs on until the GPU is ended.
+        variables. Returns None once `for_at_most` seconds have passed since the call, waiting included, with the
+        command not yet ended. Either way, and on cancelling, the command runs on until the GPU is ended.
         """
         ...
 
     async def rented(self) -> list[str]:
-        """The name of every GPU rented through this port and not yet ended, in no particular order."""
+        """The name of every session's GPU rented through this port and not yet ended, in no particular order."""
+        ...
+
+    async def rented_for_jobs(self) -> dict[str, str]:
+        """The name of every Bench job's GPU rented through this port and not yet ended, whichever run of the program
+        rented it, each with the name of the job it was rented for, in no particular order."""
         ...
 
     async def end(self, gpu: str) -> None:
         """Ends the GPU named `gpu`, so it is billed no more. Ending a GPU that has already ended succeeds."""
+        ...
+
+    async def spent(self, gpu: str) -> Decimal:
+        """What RunPod has billed the account for the GPU named `gpu`, rented within the last day, in dollars, by its
+        own billing: what it really cost, so far as RunPod has posted it."""
+        ...
+
+    async def charged_today(self) -> Decimal:
+        """What RunPod has charged the account so far on its billing day, in dollars: for everything on the account,
+        sessions' and Bench jobs' GPUs alike, so far as RunPod has posted it."""
         ...
