@@ -94,27 +94,45 @@ describe("Recording", () => {
     ]);
   });
 
-  test("the session is told the Phone's own rate before any audio, and each stretch heard is numbered on from the tap", () => {
+  test("the session is told the Phone's own rate and clock before any audio, and each stretch heard is numbered on from the tap", () => {
     const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
 
-    const started = next(tapped.screen, { kind: "recorder_started", rate: 44100 });
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 44100, at: 12.5 });
     const first = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(0, 0, 0) });
     const second = next(first.screen, { kind: "mic_heard", samples: Float32Array.of(0, 0) });
 
-    expect(started.effects).toEqual([{ kind: "tell_session", message: { kind: "tapped_to_record", rate: 44100 } }]);
+    expect(started.effects).toEqual([
+      { kind: "tell_session", message: { kind: "tapped_to_record", rate: 44100, at: 12.5 } },
+    ]);
     expect(first.effects).toEqual([{ kind: "send_audio", firstSample: 0, samples: Int16Array.of(0, 0, 0) }]);
     expect(second.effects).toEqual([{ kind: "send_audio", firstSample: 3, samples: Int16Array.of(0, 0) }]);
   });
 
   test("what the mic hears is sent as whole numbers, its full scale being 32768, and louder is held at full scale", () => {
     const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000 });
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
 
     const heard = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(0.5, -0.25, -1, 1, 1.5, -1.5) });
 
     expect(heard.effects).toEqual([
       { kind: "send_audio", firstSample: 0, samples: Int16Array.of(16384, -8192, -32768, 32767, 32767, -32768) },
     ]);
+  });
+
+  test("a timing check is answered at once with the time on the Phone's own clock", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+
+    const checked = next(started.screen, {
+      kind: "recorder_message_arrived",
+      text: JSON.stringify({ kind: "timing_check", number: 7 }),
+      at: 4.25,
+    });
+
+    expect(checked).toEqual({
+      screen: started.screen,
+      effects: [{ kind: "tell_session", message: { kind: "timing_check_answered", number: 7, at: 4.25 } }],
+    });
   });
 
   test("recording that can't start, such as when the person refuses the mic, leaves the session ready to tap again", () => {

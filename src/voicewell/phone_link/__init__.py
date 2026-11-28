@@ -3,8 +3,9 @@ defined once, here (ADR 40). At the Session app's end it serves each Phone conne
 one question about each caller, whether it is let in as the Host's Phone or a Guest's Phone, through the interface the
 Session app hands it.
 
-Each Phone let in is told, with its state, where to open its audio connection, on which it says when it taps to record, at what rate
-it records, and then sends its numbered audio; the Phone link hands that Recording to the Session app as it arrives.
+Each Phone let in is told, with its state, where to open its audio connection, on which it says when it taps to
+record, at what rate it records and when its own clock heard its first sample, and then sends its numbered audio and
+answers the timing checks it is sent; the Phone link hands that Recording to the Session app as it arrives.
 
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
 it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
@@ -49,7 +50,10 @@ __all__ = [
     "SessionStart",
     "StartFailed",
     "TappedToRecord",
+    "TimingCheck",
+    "TimingCheckAnswered",
     "ToPhone",
+    "ToRecorder",
     "WayIn",
     "as_sent",
     "phone_connections",
@@ -87,23 +91,55 @@ type ToPhone = HostsPhone | GuestsPhone
 
 
 @dataclass(frozen=True)
+class TimingCheck:
+    """Asks a Phone, on its audio connection, the time on its own clock, to be answered at once with
+    TimingCheckAnswered carrying the same `number`."""
+
+    number: int
+    kind: Literal["timing_check"] = "timing_check"
+
+
+# Every message the Session app sends a Phone on its audio connection.
+type ToRecorder = TimingCheck
+
+
+@dataclass(frozen=True)
 class TappedToRecord:
     """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
     the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
-    here: its first sample is the first it heard after the tap."""
+    here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
+
+    A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
+    """
 
     rate: int
+    at: float
     kind: Literal["tapped_to_record"] = "tapped_to_record"
 
-    @classmethod
-    def _read(cls, text: str) -> "TappedToRecord | None":
-        # Anything else a Phone sends as text before its tap is no message the Phone link defines, and is dropped.
-        message = json.loads(text)
-        return cls(message["rate"]) if message.get("kind") == kind_of(cls) else None
+
+@dataclass(frozen=True)
+class TimingCheckAnswered:
+    """Answers the TimingCheck numbered `number`, sent as soon as it arrived, with the time on the Phone's own clock
+    when it answered, `at`, in seconds from the same starting point as its TappedToRecord's."""
+
+    number: int
+    at: float
+    kind: Literal["timing_check_answered"] = "timing_check_answered"
 
 
 # Every message a Phone sends as text on its audio connection.
-type FromPhone = TappedToRecord
+type FromPhone = TappedToRecord | TimingCheckAnswered
+
+
+def _read_from_phone(text: str) -> FromPhone | None:
+    # Anything else a Phone sends as text is no message the Phone link defines, and is dropped.
+    message = json.loads(text)
+    for kind in typing.get_args(FromPhone.__value__):
+        if message.get("kind") == kind_of(kind):
+            names = [field.name for field in dataclasses.fields(kind) if field.name != "kind"]
+            return typing.cast(FromPhone, kind(**{name: message[name] for name in names}))
+    return None
+
 
 # How an AudioFrame is laid out: its first sample's number, then its samples, each little-endian.
 _FRAME_NUMBER = struct.Struct("<I")
@@ -144,7 +180,7 @@ class Close(enum.Enum):
     NOT_LET_IN = 4003
 
 
-def as_sent(message: ToPhone | FromPhone) -> dict[str, object]:
+def as_sent(message: ToPhone | ToRecorder | FromPhone) -> dict[str, object]:
     """`message` as it is sent, to a Phone or by one: one JSON object, its fields by name, `kind` among them."""
     return dataclasses.asdict(message)
 
@@ -322,22 +358,34 @@ class Phone(Protocol):
 
 
 class Recording:
-    """One Phone's Recording as it arrives, from the tap to record until the Phone goes away: its rate, and its
-    stretches of audio in the order heard."""
+    """One Phone's Recording as it arrives, from the tap to record until the Phone goes away: its rate, the time on
+    the Phone's own clock at its first sample, its stretches of audio in the order heard, and the Phone's answers to
+    the timing checks it is sent."""
 
-    def __init__(self, rate: int, websocket: WebSocket) -> None:
-        # The rate the Phone records at, in samples a second, as its TappedToRecord states it.
-        self.rate = rate
+    def __init__(self, tapped: TappedToRecord, websocket: WebSocket) -> None:
+        # The rate the Phone records at, in samples a second, and when its own clock heard the first sample, in
+        # seconds, as its TappedToRecord states them.
+        self.rate = tapped.rate
+        self.at = tapped.at
         self._websocket = websocket
 
-    async def __aiter__(self) -> AsyncIterator[AudioFrame]:
-        """Each stretch of the Recording as it arrives, ending when the Phone's audio connection does."""
+    async def __aiter__(self) -> AsyncIterator[AudioFrame | TimingCheckAnswered]:
+        """Each stretch of the Recording and each answer to a timing check, in the order they arrive, ending when the
+        Phone's audio connection does."""
         while True:
             message = await self._websocket.receive()
             if message["type"] == "websocket.disconnect":
                 return
             if message.get("bytes") is not None:
                 yield AudioFrame._read(message["bytes"])
+            elif message.get("text") is not None and isinstance(
+                answer := _read_from_phone(message["text"]), TimingCheckAnswered
+            ):
+                yield answer
+
+    async def check_timing(self, number: int) -> None:
+        """Sends the Phone a TimingCheck numbered `number`, whose answer arrives among the Recording's stretches."""
+        await self._websocket.send_json(as_sent(TimingCheck(number)))
 
 
 class PhoneJobs(Protocol):
@@ -401,8 +449,10 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 return
-            if message.get("text") is not None:
-                tapped = TappedToRecord._read(message["text"])
-        await jobs.record(Recording(tapped.rate, websocket))
+            if message.get("text") is not None and isinstance(
+                read := _read_from_phone(message["text"]), TappedToRecord
+            ):
+                tapped = read
+        await jobs.record(Recording(tapped, websocket))
 
     return [WebSocketRoute(TEXT_CONNECTION_PATH, serve_text), WebSocketRoute(AUDIO_CONNECTION_PATH, serve_audio)]

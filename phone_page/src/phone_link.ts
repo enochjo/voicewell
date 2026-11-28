@@ -1,6 +1,9 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
 // scripts/check fails when this differs from what the Phone link generates (ADR 40).
 
+/** The JSON type a field of a message arrives as. */
+export type FieldType = "string" | "number" | "boolean";
+
 /**
  * Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
  * other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
@@ -24,12 +27,9 @@ export interface GuestsPhone {
 /** Every message a Phone is sent on its text connection. */
 export type ToPhone = HostsPhone | GuestsPhone;
 
-/** The JSON type a field of a message arrives as. */
-export type FieldType = "string" | "number" | "boolean";
-
 /**
- * Each message the Session app sends a Phone, by its kind: the JSON type of each of its other fields.
- * A Phone connection refuses an arriving message that doesn't match its kind's entry.
+ * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
+ * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
 export const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
@@ -39,17 +39,52 @@ export const toPhoneFields = {
 };
 
 /**
+ * Asks a Phone, on its audio connection, the time on its own clock, to be answered at once with
+ * TimingCheckAnswered carrying the same `number`.
+ */
+export interface TimingCheck {
+  readonly kind: "timing_check";
+  readonly number: number;
+}
+
+/** Every message a Phone is sent on its audio connection. */
+export type ToRecorder = TimingCheck;
+
+/**
+ * Each message the Session app sends a Phone on its audio connection, by its kind: the JSON type of each of its
+ * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
+ */
+export const toRecorderFields = {
+  timing_check: { number: "number" },
+} as const satisfies {
+  readonly [Kind in ToRecorder["kind"]]: Readonly<Record<string, FieldType>>;
+};
+
+/**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
  * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
- * here: its first sample is the first it heard after the tap.
+ * here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
+ * 
+ * A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
  */
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
   readonly rate: number;
+  readonly at: number;
+}
+
+/**
+ * Answers the TimingCheck numbered `number`, sent as soon as it arrived, with the time on the Phone's own clock
+ * when it answered, `at`, in seconds from the same starting point as its TappedToRecord's.
+ */
+export interface TimingCheckAnswered {
+  readonly kind: "timing_check_answered";
+  readonly number: number;
+  readonly at: number;
 }
 
 /** Every message a Phone sends as text on its audio connection. */
-export type FromPhone = TappedToRecord;
+export type FromPhone = TappedToRecord | TimingCheckAnswered;
 
 /**
  * One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import regex
 
-from voicewell.hearing import HeardBeat, Guesses, SpeakerTurn
+from voicewell.hearing import Guesses, HeardBeat, MissingAudio, SpeakerTurn
 
 __all__ = ["SavedLine", "Transcript", "Word"]
 
@@ -54,9 +54,10 @@ class Transcript:
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
     or "kor_Hang". From the speech model's guesses over each stretch of a Grid run's window, the likeliest is taken
     whose every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a
-    stretch with no such guess is heard as nothing (ADR 12). A word becomes final at the beat whose Grid run heard its start in the middle stretch of its window, and only
-    final words are saved. A Saved line is cut at a pause or before its longest line length. It is saved once a
-    pause after it is certain, and credited to the Temporary voice of the Diarizer's speaker heard most over its words.
+    stretch with no such guess is heard as nothing (ADR 12). A word becomes final at the beat whose Grid run heard its
+    start in the middle stretch of its window, and only final words are saved. A Saved line is cut at a pause, at
+    Missing audio or before its longest line length. It is saved once a pause after it is certain, or at once when
+    Missing audio cuts it, and credited to the Temporary voice of the Diarizer's speaker heard most over its words.
     Each speaker of each Phone has a Temporary voice of its own.
     """
 
@@ -79,15 +80,27 @@ class Transcript:
         for heard in beat.heard:
             line = self._open.setdefault(heard.phone, _OpenLine())
             line.turns.extend(heard.turns)
-            for word in self._words(heard.guesses, final=beat.at):
-                if not beat.middle_from <= word.start < beat.middle_to:
-                    continue
-                if line.words and (
-                    word.start - line.words[-1].end >= PAUSE_SECONDS
-                    or word.end - line.words[0].start > LONGEST_LINE_SECONDS
-                ):
-                    self._save(heard.phone, line)
-                line.words.append(word)
+            owned = [
+                word
+                for word in self._words(heard.guesses, final=beat.at)
+                if beat.middle_from <= word.start < beat.middle_to
+            ]
+            heard_in_order: list[Word | MissingAudio] = [
+                *owned,
+                *(gap for gap in beat.missing if gap.phone == heard.phone),
+            ]
+            for word_or_gap in sorted(heard_in_order, key=lambda word_or_gap: word_or_gap.start):
+                match word_or_gap:
+                    case MissingAudio():
+                        if line.words:
+                            self._save(heard.phone, line)
+                    case Word():
+                        if line.words and (
+                            word_or_gap.start - line.words[-1].end >= PAUSE_SECONDS
+                            or word_or_gap.end - line.words[0].start > LONGEST_LINE_SECONDS
+                        ):
+                            self._save(heard.phone, line)
+                        line.words.append(word_or_gap)
             if line.words and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS:
                 self._save(heard.phone, line)
 

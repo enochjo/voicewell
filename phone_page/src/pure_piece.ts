@@ -9,7 +9,9 @@ import {
   type SessionStart,
   startSession,
   type ToPhone,
+  type ToRecorder,
   toPhoneFields,
+  toRecorderFields,
 } from "./phone_link";
 
 /** What the page shows, with what it keeps to do next. */
@@ -42,8 +44,11 @@ export type Happening =
   | { readonly kind: "message_arrived"; readonly text: string }
   // The person tapped to record.
   | { readonly kind: "record_tapped" }
-  // The mic and the audio connection opened, the mic recording at `rate` samples a second.
-  | { readonly kind: "recorder_started"; readonly rate: number }
+  // The mic and the audio connection opened, the mic recording at `rate` samples a second from when the page's own
+  // clock read `at`, in seconds. The page's own clock is one that never goes back, read the same way every time.
+  | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
+  // A message arrived on the page's audio connection, as the text it came in, when the page's own clock read `at`.
+  | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
   // The mic or the audio connection couldn't be opened, such as when the person refused the mic.
   | { readonly kind: "recorder_failed" }
   // The mic heard `samples`, the next stretch since the last, one channel, each from -1 to 1 of its full scale.
@@ -117,8 +122,15 @@ export function next(screen: Screen, happening: Happening): Step {
       assertShowing(screen, "record_starting");
       return {
         screen: { kind: "recording", nextSample: 0 },
-        effects: [{ kind: "tell_session", message: { kind: "tapped_to_record", rate: happening.rate } }],
+        effects: [
+          { kind: "tell_session", message: { kind: "tapped_to_record", rate: happening.rate, at: happening.at } },
+        ],
       };
+    case "recorder_message_arrived": {
+      assertShowing(screen, "recording");
+      const message = readNamed<ToRecorder>(JSON.parse(happening.text), toRecorderFields);
+      return message === undefined ? { screen, effects: [] } : afterRecorderTold(screen, message, happening.at);
+    }
     case "recorder_failed":
       assertShowing(screen, "record_starting");
       return { screen: { kind: "ready", audioAddress: screen.audioAddress }, effects: [] };
@@ -155,6 +167,17 @@ function afterTold(screen: Screen, message: ToPhone): Step {
       return {
         screen: { kind: "ready", audioAddress: sessionConnectionAddress(screen.sessionAddress, message.audio_path) },
         effects: [],
+      };
+  }
+}
+
+function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
+  switch (message.kind) {
+    // Answered at once, so the round trip measures the network rather than the page (ADR 32).
+    case "timing_check":
+      return {
+        screen,
+        effects: [{ kind: "tell_session", message: { kind: "timing_check_answered", number: message.number, at } }],
       };
   }
 }

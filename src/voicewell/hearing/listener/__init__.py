@@ -1,5 +1,6 @@
-"""The Listener's port (ADR 39): the one way Hearing asks the models what they heard, every Phone at one beat together
-(ADR 36). Its fake, which hears a script, sits beside it; the GPU listener's adapter and the Replay come later."""
+"""The Listener's port (ADR 39): the one way Hearing asks the models what they heard, every placed Phone's Grid runs
+at a beat together (ADR 36). Its fake, which hears a script, sits beside it; the GPU listener's adapter and the Replay
+come later."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -64,6 +65,10 @@ class Listener(Protocol):
     """The pair of models that hears every Phone: one speech model and one Diarizer."""
 
     async def hear(self, windows: Sequence[Window]) -> list[Heard]:
-        """What was heard in each of `windows`, every Phone's Grid run at one beat, in the same order. Each Phone's
-        windows arrive beat after beat, so its Diarizer's memory of its speakers carries on from its last window."""
+        """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid
+        run at each beat ready to be heard, usually one beat, more when a Phone or the Listener catches up. Each
+        Phone's windows arrive beat after beat, within a trip and from one trip to the next, so its Diarizer's memory
+        of its speakers carries on from its last window. A Phone's first windows may be shorter than the rest and
+        share a trip with full ones; each window is heard as it is, never padded, so what is heard in it doesn't
+        depend on which trip carried it (ADR 36)."""
         ...

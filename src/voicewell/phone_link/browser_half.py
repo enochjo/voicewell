@@ -8,7 +8,7 @@ import dataclasses
 import inspect
 import json
 import typing
-from typing import Any
+from typing import Any, TypeAliasType
 
 from voicewell.phone_link import (
     _FRAME_NUMBER,
@@ -21,6 +21,7 @@ from voicewell.phone_link import (
     FromPhone,
     PhonePageAsk,
     ToPhone,
+    ToRecorder,
     kind_of,
 )
 
@@ -30,30 +31,17 @@ _JSON_TYPES: dict[object, str] = {str: "string", int: "number", float: "number",
 
 
 def browser_half() -> str:
-    """The browser half as TypeScript. It holds, for every message the Session app sends a Phone, a type and the JSON
-    type of each field besides its kind; each thing a Phone may arrive with and the path it gives; the name and code of
-    every close; every message a Phone sends as text on its audio connection, and how it writes each stretch of its
-    audio there; and, for every Phone page ask, a type for each of its answers, where it is asked, and the JSON type of
-    each answer's fields besides its kind (ADR 69). The same definitions always give the same text.
+    """The browser half as TypeScript. It holds, for every message the Session app sends a Phone on its text
+    connection and on its audio connection, a type and the JSON type of each field besides its kind; each thing a Phone
+    may arrive with and the path it gives; the name and code of every close; every message a Phone sends as text on its
+    audio connection, and how it writes each stretch of its audio there; and, for every Phone page ask, a type for each
+    of its answers, where it is asked, and the JSON type of each answer's fields besides its kind (ADR 69). The same
+    definitions always give the same text.
     """
-    messages = typing.get_args(ToPhone.__value__) or (ToPhone.__value__,)
-    parts = [_message_type(message) for message in messages]
-    parts.append(
-        "/** Every message a Phone is sent on its text connection. */\n"
-        f"export type ToPhone = {' | '.join(message.__name__ for message in messages)};\n"
-    )
     field_types = " | ".join(json.dumps(json_type) for json_type in dict.fromkeys(_JSON_TYPES.values()))
-    parts.append(f"/** The JSON type a field of a message arrives as. */\nexport type FieldType = {field_types};\n")
-    checked_fields = "".join(f"  {kind_of(message)}: {_field_checks(message)},\n" for message in messages)
-    parts.append(
-        "/**\n"
-        " * Each message the Session app sends a Phone, by its kind: the JSON type of each of its other fields.\n"
-        " * A Phone connection refuses an arriving message that doesn't match its kind's entry.\n"
-        " */\n"
-        f"export const toPhoneFields = {{\n{checked_fields}}} as const satisfies {{\n"
-        '  readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;\n'
-        "};\n"
-    )
+    parts = [f"/** The JSON type a field of a message arrives as. */\nexport type FieldType = {field_types};\n"]
+    parts.extend(_sent_to_a_phone(ToPhone, "toPhoneFields", "text connection"))
+    parts.extend(_sent_to_a_phone(ToRecorder, "toRecorderFields", "audio connection"))
     from_phone = typing.get_args(FromPhone.__value__) or (FromPhone.__value__,)
     parts.extend(_message_type(message) for message in from_phone)
     parts.append(
@@ -80,6 +68,28 @@ def browser_half() -> str:
     )
     parts.extend(_phone_page_ask(ask) for ask in PHONE_PAGE_ASKS)
     return "\n".join(parts)
+
+
+def _sent_to_a_phone(union: TypeAliasType, fields_name: str, connection: str) -> list[str]:
+    """For every message in `union`, which the Session app sends a Phone on its `connection`: a type for each, one for
+    the union, and the JSON type of each message's fields besides its kind, by its kind, as `fields_name`."""
+    messages = typing.get_args(union.__value__) or (union.__value__,)
+    parts = [_message_type(message) for message in messages]
+    parts.append(
+        f"/** Every message a Phone is sent on its {connection}. */\n"
+        f"export type {union.__name__} = {' | '.join(message.__name__ for message in messages)};\n"
+    )
+    checked_fields = "".join(f"  {kind_of(message)}: {_field_checks(message)},\n" for message in messages)
+    parts.append(
+        "/**\n"
+        f" * Each message the Session app sends a Phone on its {connection}, by its kind: the JSON type of each of its\n"
+        " * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.\n"
+        " */\n"
+        f"export const {fields_name} = {{\n{checked_fields}}} as const satisfies {{\n"
+        f'  readonly [Kind in {union.__name__}["kind"]]: Readonly<Record<string, FieldType>>;\n'
+        "};\n"
+    )
+    return parts
 
 
 def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:

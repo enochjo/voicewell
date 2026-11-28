@@ -108,7 +108,10 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
 
 function record({ mic, audio, recorder, connection }: OpenRecorder): void {
   audioConnection = connection;
-  happen({ kind: "recorder_started", rate: audio.sampleRate });
+  happen({ kind: "recorder_started", rate: audio.sampleRate, at: pageClock() });
+  connection.addEventListener("message", (event: MessageEvent<string>) => {
+    happen({ kind: "recorder_message_arrived", text: event.data, at: pageClock() });
+  });
   recorder.port.addEventListener("message", (event: MessageEvent<Float32Array>) => {
     happen({ kind: "mic_heard", samples: event.data });
   });
@@ -162,3 +165,8 @@ function Page({ screen }: { readonly screen: Screen }) {
 }
 
 take(opened(window.location.href));
+
+// The page's own clock, in seconds: one that never goes back, read the same way for every message the page sends.
+function pageClock(): number {
+  return performance.now() / 1000;
+}
