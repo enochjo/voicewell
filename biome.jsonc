@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // The Phone page's tool (ADR 38): its code, its tests and the configs beside them. Documents are left as written.
+  "files": { "includes": ["phone_page/**", "tests/**", "*.ts", "*.json", "*.jsonc"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "linter": {
+    "rules": {
+      // Bug-catching rules only, as ruff's in pyproject.toml. Style-opinion rules, and complexity and
+      // length limits, stay off (CODING_STANDARDS.md, Modules are deep). Accessibility is on: a person notices it.
+      "preset": "none",
+      "correctness": { "recommended": true },
+      "suspicious": { "recommended": true },
+      "security": { "recommended": true },
+      "a11y": { "recommended": true },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "vitest": {
+                "importNames": ["vi"],
+                "message": "Mocking is not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

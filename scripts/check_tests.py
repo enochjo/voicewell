@@ -2,16 +2,19 @@
 
 `shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the three
 seam files or the Phone page's journey-test folder, or when a seam test imports past its seam's interface.
-`suite` runs the whole suite, fails when a test fails or the suite takes more than two minutes, and on success
-prints every test's name grouped by the program it enters and its feature (a test class).
+`suite` runs the whole suite, pytest's seams and then Vitest's, fails when a test fails or the two together take
+more than two minutes, and on success prints every test's name grouped by the program it enters and its feature
+(a Python test class, or a Vitest describe block).
 Each prints what is wrong and exits 1 on a breach; neither changes any file.
 """
 
 import ast
+import json
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +44,7 @@ PYTHON_SEAMS = {
     ),
 }
 PHONE_PAGE_SEAM = "tests/phone_page.test.ts"
+PHONE_PAGE_TITLE = "The Phone page"
 # The Phone page's seam test reaches the page only through its pure piece, imported by this path,
 # and imports nothing else but its test library.
 PHONE_PAGE_INTERFACE = "phone_page/src/pure_piece"
@@ -156,51 +160,103 @@ def check_shape() -> int:
     return 1 if breaches else 0
 
 
+@dataclass(frozen=True)
+class Test:
+    program: str
+    # The feature the test sits under, its class or describe block; empty when it sits under none.
+    feature: str
+    name: str
+
+
+class SuiteFailed(Exception):
+    """A seam's tests failed; the message is what its test runner said."""
+
+
 def check_suite() -> int:
-    seams = [path for path in PYTHON_SEAMS if (ROOT / path).is_file()]
-    if not seams:
-        print_test_names([])
-        return 0
-    with tempfile.TemporaryDirectory() as scratch:
-        report = Path(scratch) / "report.xml"
-        try:
-            run = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *seams],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                timeout=BUDGET_SECONDS,
-            )
-        except subprocess.TimeoutExpired:
-            print(
-                f"The suite took more than {BUDGET_SECONDS // 60} minutes. Prune it; the budget is never raised (ADR 39)."
-            )
-            return 1
-        # pytest's exit code 5 means a seam file holds no tests yet.
-        if run.returncode not in (0, 5):
-            print(run.stdout + run.stderr)
-            return 1
-        print_test_names(list(ElementTree.parse(report).getroot().iter("testcase")))
+    # One budget for the whole suite, both test runners together (ADR 39).
+    deadline = time.monotonic() + BUDGET_SECONDS
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            tests = python_tests(Path(scratch), deadline) + phone_page_tests(Path(scratch), deadline)
+    except subprocess.TimeoutExpired:
+        print(
+            f"The suite took more than {BUDGET_SECONDS // 60} minutes. Prune it; the budget is never raised (ADR 39)."
+        )
+        return 1
+    except SuiteFailed as failure:
+        print(failure)
+        return 1
+    print_test_names(tests)
     return 0
 
 
-def print_test_names(cases: list[ElementTree.Element]) -> None:
-    """One line per test, its name read as a sentence, under its program and its feature (its class)."""
-    by_seam: dict[str, dict[str, list[str]]] = {}
-    for case in cases:
+def python_tests(scratch: Path, deadline: float) -> list[Test]:
+    seams = [path for path in PYTHON_SEAMS if (ROOT / path).is_file()]
+    if not seams:
+        return []
+    report = scratch / "pytest.xml"
+    # pytest's exit code 5 means a seam file holds no tests yet.
+    run_seam_tests([sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *seams], deadline, passing={0, 5})
+    tests = []
+    for case in ElementTree.parse(report).getroot().iter("testcase"):
         # pytest names a test's place "tests.test_front_desk.TestRefunds": its folder, file and class.
         folder, file, *test_class = case.get("classname", "").split(".")
-        seam = PYTHON_SEAMS[f"{folder}/{file}.py"]
-        sentence = case.get("name", "").removeprefix("test_").replace("_", " ")
-        by_seam.setdefault(seam.title, {}).setdefault("".join(test_class), []).append(sentence)
-    count = sum(len(names) for features in by_seam.values() for names in features.values())
-    print(f"What the product promises: {count} tests")
-    for title, features in by_seam.items():
-        print(f"\n{title}")
+        tests.append(
+            Test(
+                PYTHON_SEAMS[f"{folder}/{file}.py"].title,
+                readable_feature("".join(test_class)),
+                case.get("name", "").removeprefix("test_").replace("_", " "),
+            )
+        )
+    return tests
+
+
+def phone_page_tests(scratch: Path, deadline: float) -> list[Test]:
+    if not (ROOT / PHONE_PAGE_SEAM).is_file():
+        return []
+    report = scratch / "vitest.json"
+    # vitest.config.ts points Vitest at the seam file.
+    # The default reporter says what failed; the JSON one, written to its file, gives the names.
+    # --passWithNoTests, as pytest's exit code 5: the seam file may hold no tests yet.
+    run_seam_tests(
+        [
+            str(ROOT / "node_modules/.bin/vitest"),
+            "run",
+            "--passWithNoTests",
+            "--reporter=default",
+            "--reporter=json",
+            f"--outputFile.json={report}",
+        ],
+        deadline,
+        passing={0},
+    )
+    return [
+        # A describe block is the feature, as a test class is in Python; Vitest's names are already sentences.
+        Test(PHONE_PAGE_TITLE, " › ".join(result["ancestorTitles"]), result["title"])
+        for file in json.loads(report.read_text())["testResults"]
+        for result in file["assertionResults"]
+    ]
+
+
+def run_seam_tests(command: list[str], deadline: float, passing: set[int]) -> None:
+    """Runs one test runner in what is left of the suite's budget; SuiteFailed carries what it said on a failure."""
+    run = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=deadline - time.monotonic())
+    if run.returncode not in passing:
+        raise SuiteFailed(run.stdout + run.stderr)
+
+
+def print_test_names(tests: list[Test]) -> None:
+    """One line per test, its name read as a sentence, under its program and its feature."""
+    by_program: dict[str, dict[str, list[str]]] = {}
+    for test in tests:
+        by_program.setdefault(test.program, {}).setdefault(test.feature, []).append(test.name)
+    print(f"What the product promises: {len(tests)} tests")
+    for program, features in by_program.items():
+        print(f"\n{program}")
         for feature, names in features.items():
             indent = "  "
             if feature:
-                print(f"  {readable_feature(feature)}")
+                print(f"  {feature}")
                 indent = "    "
             for name in names:
                 print(f"{indent}- {name}")

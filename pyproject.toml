@@ -20,7 +20,15 @@ session = [
     "torch==2.8.0",
     "torchaudio==2.8.0",
 ]
-dev = ["ruff==0.17.6", "mypy==2.4.1", "import-linter==2.6", "pytest==9.2.0"]
+dev = [
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "import-linter==2.6",
+    "pytest==9.2.0",
+    # Node, for the Phone page's tools in package.json; only the Mac installs it, so Node never runs
+    # in the Front desk or on a GPU (ADR 38).
+    "nodejs-wheel==24.19.0",
+]
 
 [tool.uv]
 default-groups = "all"

@@ -17,4 +17,10 @@ case "$file" in
     # Exit code 2 hands what the linter said back to the agent.
     ((linted == 0)) || { echo "$said" >&2; exit 2; }
     ;;
+  *.ts | *.tsx | *.json | *.jsonc)
+    # Biome formats, lints and sorts imports in one pass; biome.jsonc says which files are the Phone page's.
+    # Biome reads biome.jsonc from where it runs, so it runs from the repository's root.
+    said=$(cd "$root" && uv run --frozen --quiet node_modules/.bin/biome check --write --colors=off \
+      --no-errors-on-unmatched "$file" 2>&1) || { echo "$said" >&2; exit 2; }
+    ;;
 esac

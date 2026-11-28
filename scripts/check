@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check (ADR 39). Prints one line per check, ✅ or ❌ with what it said,
-# and exits 1 if any failed. Changes no file: formatting is checked here, and done by the edit hook.
+# and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
+# like uv run --locked, it only brings the installed libraries to the lock files.
 # Runs before every push (scripts/git-hooks/pre-push); scripts/set-up switches that on.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -27,13 +28,23 @@ front_desk_has_no_ml() {
   ! grep -iE '^torch' <<< "$libraries"
 }
 
+# The Phone page's libraries are pinned in package-lock.json and run on the Node that uv installs.
+# Like uv run --locked for Python's, the installed ones are brought to the lock file when they differ.
+phone_page_libraries_match_lock() {
+  uv run --locked npm ci --dry-run >/dev/null || return 1
+  uv run --locked npm ls --all >/dev/null 2>&1 || uv run --locked npm ci --no-audit --no-fund
+}
+
 # Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first.
 check "lock file matches pyproject.toml (run uv lock if not)" uv lock --check
+check "the Phone page's lock file matches package.json (run uv run npm install if not)" phone_page_libraries_match_lock
 ((failed)) && exit 1
 check "format" uv run --locked ruff format --check
 check "lint" uv run --locked ruff check
 check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
+check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
+check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
 check "tests live only at the three seams and enter only through them" uv run --locked python scripts/check_tests.py shape
 # Last, so the list of every test's name ends what the owner reads.
