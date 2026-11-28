@@ -48,7 +48,7 @@ check "the Phone page's message types match the Phone link (run uv run python sc
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
-check "tests live only at the three seams and enter only through them" uv run --locked python scripts/check_tests.py shape
+check "tests live only at the four seams and enter only through them" uv run --locked python scripts/check_tests.py shape
 # Last, so the lists of every test's and journey's name end what the owner reads. The journeys build the page and
 # run the programs as scripts/run-on-the-mac does, so a page that no longer builds fails them too.
 check_and_show "the tests pass within two minutes" uv run --locked python scripts/check_tests.py suite

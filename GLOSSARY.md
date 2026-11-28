@@ -249,7 +249,7 @@ _Avoid_: Output, log
 ### Checking quality
 
 **Bench**:
-A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change.
+A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
 **Scenario**:
@@ -269,7 +269,7 @@ A piece of audio composed from the speech of Source meetings, spoken by a full t
 _Avoid_: Case, moment
 
 **Test clip set**:
-The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set.
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. A test of the Bench makes a tiny one of its own (ADR 70).
 _Avoid_: Corpus, fixtures
 
 **Answer key**:

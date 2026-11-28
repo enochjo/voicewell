@@ -1,6 +1,6 @@
-"""Holds the tests to their shape and size (ADR 39; CODING_STANDARDS.md, Tests). Run by scripts/check.
+"""Holds the tests to their shape and size (ADRs 39, 70; CODING_STANDARDS.md, Tests). Run by scripts/check.
 
-`shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the three
+`shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the four
 seam files or the Phone page's journey-test folder, or when a seam test imports past its seam's interface.
 `suite` runs the whole suite, pytest's seams and then Vitest's, fails when a test fails or the two together take
 more than two minutes, and on success prints every test's name grouped by the program it enters and its feature
@@ -50,6 +50,11 @@ PYTHON_SEAMS = {
     "tests/test_session.py": PythonSeam(
         "A session",
         frozenset({"voicewell.startups.session_gpu", "voicewell.renting", "voicewell.clock", "voicewell.phone_link"}),
+    ),
+    # Hearing offers the Listener's fake, for the GPUs the Bench rents (ADR 70).
+    "tests/test_bench.py": PythonSeam(
+        "The Bench",
+        frozenset({"voicewell.bench", "voicewell.renting", "voicewell.clock", "voicewell.hearing"}),
     ),
 }
 PHONE_PAGE_SEAM = "tests/phone_page.test.ts"
@@ -156,7 +161,7 @@ def phone_page_seam_breaches() -> list[str]:
 def check_shape() -> int:
     files = project_files()
     breaches = [
-        f"{path} is a test, or kept for tests, outside the three seam files and {JOURNEY_FOLDER}"
+        f"{path} is a test, or kept for tests, outside the four seam files and {JOURNEY_FOLDER}"
         for path in files
         if not is_allowed_place(path) and looks_like_a_test(path)
     ]

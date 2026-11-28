@@ -1,6 +1,6 @@
 # 39. Kept tests, within limits
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61).
+**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 70 adds a fourth seam, the Bench from the outside.
 
 Tests are kept in the repository, held by limits that stop them growing until they block a redesign. They test only what a person or caller relies on, they enter only at the three seams (a session from the outside, the Front desk from the outside, and the Phone page's pure piece), and they fake only what lies outside the program under test: the outside systems, and at the Front desk's seam a session's GPU, which is another program. The whole suite runs inside the checks, which one command runs on the Mac before every push; a push whose checks fail is refused. The suite fails the checks when a test fails or when it takes more than two minutes. A suite that outgrows that budget is pruned, never given more. While trying ideas, whoever makes a change runs only the tests of what they touched.
 
