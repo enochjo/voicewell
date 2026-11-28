@@ -8,6 +8,7 @@ dependencies = []
 
 [project.scripts]
 front-desk = "voicewell.startups.front_desk:main"
+session-gpu = "voicewell.startups.session_gpu:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -23,6 +24,10 @@ front-desk = [
     "uvicorn==0.54.0",
 ]
 session = [
+    # The session's web interface: the Front desk asks and the Phone connections, served with WebSocket support.
+    "starlette==1.10.0",
+    "uvicorn==0.54.0",
+    "websockets==17.4",
     "omnilingual-asr==0.2.0",
     # Pinned to the version the speech model's library requires (ADR 57); torchaudio is built for one torch only.
     "torch==2.8.0",
@@ -116,6 +121,14 @@ type = "layers"
 containers = ["voicewell"]
 layers = [
     "(startups) | (bench)",
-    "(session_app) : (renting) : (accounts) : (credits) : (bubbles) : (transcript) : (hearing) : (group_voices) : (phone_link)",
+    # The Session app hands GPU startup its jobs and the Phone link its one question, so neither uses it (ADRs 40, 42).
+    "session_app",
+    "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (hearing) : (group_voices) : (phone_link)",
     "(clock) | (settings)",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The Session app knows neither the Front desk asks nor the Shared secret"
+type = "forbidden"
+source_modules = ["voicewell.session_app"]
+forbidden_modules = ["voicewell.renting.gpu_startup"]

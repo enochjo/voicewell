@@ -1,16 +1,19 @@
 """GPU startup's Front desk asks, each defined once for both ends (ADR 42), and the Front desk's port to a session's GPU.
 
 The port's adapter makes the asks from the Front desk; its fake answers them from a short script (ADR 39).
+The GPU end, in `gpu_end`, answers them in the session's own program.
 """
 
 import dataclasses
+import hmac
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-# The header every Front desk ask carries its Shared secret in, as "Bearer <secret>" (ADR 42).
+# The header every Front desk ask carries its Shared secret in (ADR 42).
 SHARED_SECRET_HEADER = "Authorization"
 
 
@@ -23,6 +26,15 @@ class FrontDeskAsk[Answer: DataclassInstance]:
     path: str
     # The answer, a dataclass of text fields, sent as one JSON object with the same field names.
     answer: type[Answer]
+
+    def headers(self, shared_secret: str) -> dict[str, str]:
+        """The headers the ask is made with, carrying `shared_secret`, the asked GPU's Shared secret."""
+        return {SHARED_SECRET_HEADER: f"Bearer {shared_secret}"}
+
+    def carries(self, shared_secret: str, headers: Mapping[str, str]) -> bool:
+        """Whether an ask that arrived with `headers` carries `shared_secret`, and no other secret or none."""
+        carried = headers.get(SHARED_SECRET_HEADER, "")
+        return hmac.compare_digest(carried.encode(), self.headers(shared_secret)[SHARED_SECRET_HEADER].encode())
 
     def read(self, body: object) -> Answer:
         """The answer in `body`, JSON as received. Raises ValueError when `body` isn't exactly that answer."""

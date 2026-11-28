@@ -6,7 +6,7 @@ import logging
 
 import httpx2
 
-from voicewell.renting.gpu_startup import HOST_PASS_ASK, SHARED_SECRET_HEADER, WayIn
+from voicewell.renting.gpu_startup import HOST_PASS_ASK, WayIn
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ class FrontDeskEnd:
         try:
             async with httpx2.AsyncClient(base_url=self._session_address, timeout=10) as client:
                 response = await client.request(
-                    HOST_PASS_ASK.method, HOST_PASS_ASK.path, headers={SHARED_SECRET_HEADER: f"Bearer {shared_secret}"}
+                    HOST_PASS_ASK.method, HOST_PASS_ASK.path, headers=HOST_PASS_ASK.headers(shared_secret)
                 )
         except httpx2.TransportError:
             # A GPU that is still starting can't be reached yet.

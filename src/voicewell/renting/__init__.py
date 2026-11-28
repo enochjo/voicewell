@@ -4,12 +4,22 @@ from datetime import timedelta
 from decimal import Decimal
 
 from voicewell.clock import Clock
-from voicewell.renting.gpu_startup import SessionGpus, WayIn
+from voicewell.renting.gpu_startup import HOST_PASS_ASK, SessionGpus, WayIn
 from voicewell.renting.gpu_startup.fake import FakeSessionGpus
 from voicewell.renting.runpod import Card, RunPod
 from voicewell.renting.runpod.fake import FakeRunPod
 
-__all__ = ["Card", "FakeRunPod", "FakeSessionGpus", "Renting", "RunPod", "SessionGpus", "StartFailed", "WayIn"]
+__all__ = [
+    "HOST_PASS_ASK",
+    "Card",
+    "FakeRunPod",
+    "FakeSessionGpus",
+    "Renting",
+    "RunPod",
+    "SessionGpus",
+    "StartFailed",
+    "WayIn",
+]
 
 # Over twice the slowest whole start measured, about 4 minutes (docs/research/gpu-start-times.md).
 START_LIMIT = timedelta(minutes=10)
