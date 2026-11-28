@@ -14,7 +14,8 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from voicewell.clock.adapter import SystemClock
-from voicewell.renting import Renting, StartFailed
+from voicewell.phone_link import phone_page_asks
+from voicewell.renting import Renting
 from voicewell.renting.gpu_startup.adapter import FrontDeskEnd
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import SettingsError, read_settings
@@ -43,27 +44,19 @@ def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
     Its address shows the Phone page: GET / answers with the page's index.html, and every other file in
     `phone_page_files`, the folder of the page's built files, is served at its path under the address.
 
-    POST /sessions starts a session and answers, once its GPU's session answers, with the Host's Phone's way in:
-    {"session_address": ..., "host_pass": ...}. A start that fails answers {"start_failed": ...}, saying why
-    in words for the Host, and leaves no GPU running.
+    Every Phone page ask, such as starting a session, is answered where the Phone link defines it, through
+    `renting`'s job for it (ADR 69).
 
     GET /sessions answers {"live_or_starting": true} while any session is live or starting, and false otherwise;
     a merge waits on it before deploying the Front desk (ADR 28).
     """
-
-    async def start_session(request: Request) -> JSONResponse:
-        try:
-            way_in = await renting.start_session()
-        except StartFailed as failed:
-            return JSONResponse({"start_failed": str(failed)}, status_code=503)
-        return JSONResponse({"session_address": way_in.session_address, "host_pass": way_in.host_pass})
 
     async def sessions_live_or_starting(request: Request) -> JSONResponse:
         return JSONResponse({"live_or_starting": await renting.any_session_live_or_starting()})
 
     return Starlette(
         routes=[
-            Route("/sessions", start_session, methods=["POST"]),
+            *phone_page_asks(renting),
             Route("/sessions", sessions_live_or_starting, methods=["GET"]),
             Mount("/", StaticFiles(directory=phone_page_files, html=True)),
         ]

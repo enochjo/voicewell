@@ -1,7 +1,8 @@
 // The Phone page's thin runner: it does what the pure piece decides and draws the screen it gives, deciding nothing
 // itself (CODING_STANDARDS.md, functional core, imperative shell).
 import { createRoot } from "react-dom/client";
-import { type Effect, type FrontDeskAnswer, firstScreen, type Happening, next, type Screen } from "./pure_piece";
+import { startSession } from "./phone_link";
+import { type Effect, firstScreen, type Happening, next, type Screen } from "./pure_piece";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
 let screen = firstScreen;
@@ -18,10 +19,10 @@ function happen(happening: Happening): void {
 function perform(effect: Effect): void {
   switch (effect.kind) {
     case "start_session":
-      void fetch("/sessions", { method: "POST" })
+      void fetch(startSession.path, { method: startSession.method })
         .then((response) => response.json())
         .then(
-          (answer: FrontDeskAnswer) => happen({ kind: "front_desk_answered", answer }),
+          (answer: unknown) => happen({ kind: "front_desk_answered", answer }),
           () => happen({ kind: "front_desk_unreached" }),
         );
       return;

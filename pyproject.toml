@@ -127,7 +127,10 @@ layers = [
     "(startups) | (bench)",
     # The Session app hands GPU startup its jobs and the Phone link its one question, so neither uses it (ADRs 40, 42).
     "session_app",
-    "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (hearing) : (group_voices) : (phone_link)",
+    "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (hearing) : (group_voices)",
+    # Renting answers a session's start as the Phone link defines it, and the Front desk's startup hands the Phone link
+    # Renting's jobs, so the Phone link uses neither Renting nor the Session app (ADR 69).
+    "phone_link",
     "(clock) | (settings)",
 ]
 

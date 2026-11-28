@@ -45,7 +45,7 @@ class PythonSeam:
 PYTHON_SEAMS = {
     "tests/test_front_desk.py": PythonSeam(
         "The Front desk",
-        frozenset({"voicewell.startups.front_desk", "voicewell.renting", "voicewell.clock"}),
+        frozenset({"voicewell.startups.front_desk", "voicewell.renting", "voicewell.clock", "voicewell.phone_link"}),
     ),
     "tests/test_session.py": PythonSeam(
         "A session",

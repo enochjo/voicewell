@@ -7,6 +7,7 @@ from pathlib import Path
 from starlette.testclient import TestClient
 
 from voicewell.clock import SteppedClock
+from voicewell.phone_link import START_SESSION, StartFailed, WayIn
 from voicewell.renting import HOST_PASS_ASK, Card, FakeRunPod, FakeSessionGpus, HostPassAnswer, Renting
 from voicewell.startups.front_desk import front_desk
 
@@ -20,7 +21,7 @@ class TestStartingASession:
 
         response = desk.post("/sessions")
 
-        assert response.json() == {"session_address": "https://session.voicewell.test", "host_pass": "host-pass-1"}
+        assert START_SESSION.read(response.json()) == WayIn("https://session.voicewell.test", "host-pass-1")
         assert len(runpod.running) == 1
 
     def test_a_sessions_gpu_that_never_answers_is_ended(self, tmp_path: Path) -> None:
@@ -30,7 +31,9 @@ class TestStartingASession:
 
         response = desk.post("/sessions")
 
-        assert list(response.json()) == ["start_failed"]
+        assert START_SESSION.read(response.json()) == StartFailed(
+            "The session's GPU didn't get ready in time. Please try again."
+        )
         assert runpod.running == {}
 
 

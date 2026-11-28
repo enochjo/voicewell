@@ -7,7 +7,7 @@ describe("Joining a session", () => {
     const started = next(firstScreen, { kind: "start_tapped" });
     const sentIn = next(started.screen, {
       kind: "front_desk_answered",
-      answer: { session_address: "https://session.voicewell.test", host_pass: "host-pass-1" },
+      answer: { kind: "way_in", session_address: "https://session.voicewell.test", host_pass: "host-pass-1" },
     });
 
     const told = next(sentIn.screen, { kind: "message_arrived", text: '{"kind":"session_ready"}' });
@@ -27,7 +27,7 @@ describe("Starting a session", () => {
 
     const failed = next(started.screen, {
       kind: "front_desk_answered",
-      answer: { start_failed: "No GPU is free right now. Please try again later." },
+      answer: { kind: "start_failed", why: "No GPU is free right now. Please try again later." },
     });
     const unreached = next(started.screen, { kind: "front_desk_unreached" });
 

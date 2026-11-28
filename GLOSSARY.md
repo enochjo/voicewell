@@ -23,7 +23,7 @@ Any Phone in the session other than the Host's Phone. It joins by the Invite lin
 _Avoid_: Satellite phone
 
 **Phone link**:
-Both ends of every Phone connection, the Session app's and the Phone's, built from one message definition. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite.
+Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite.
 _Avoid_: Wire, protocol, messages module
 
 **Phone connection**:
@@ -111,6 +111,10 @@ _Avoid_: API key, password
 **Front desk ask**:
 One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in GPU startup, which hands each to the job the Session app offers for it. There are three and no others.
 _Avoid_: Endpoint, API
+
+**Phone page ask**:
+One thing the Phone page asks the Front desk, such as starting a session, with the answers it may get, defined once in the Phone link for both ends. It is the other direction from a Front desk ask.
+_Avoid_: Endpoint, API, request, Front desk ask
 
 **Boot token**:
 What a session's GPU is handed when it is started, used once to fetch from the Front desk everything else it needs.

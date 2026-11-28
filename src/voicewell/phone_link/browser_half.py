@@ -1,14 +1,24 @@
 """The Phone link's browser half: the Phone page's message types, where its Phone connection opens, the data it checks
-each arriving message against, and the names of the closes, all written from their one definition in the Phone link
-(ADR 40).
+each arriving message against, and the names of the closes (ADR 40); and, for every Phone page ask, where it is asked,
+the type of each answer and the data the page checks an arriving answer against (ADR 69). All are written from their
+one definition in the Phone link.
 """
 
 import dataclasses
 import inspect
 import json
 import typing
+from typing import Any
 
-from voicewell.phone_link import TEXT_CONNECTION_PATH, Arrival, Close, ToPhone
+from voicewell.phone_link import (
+    PHONE_PAGE_ASKS,
+    TEXT_CONNECTION_PATH,
+    Arrival,
+    Close,
+    PhonePageAsk,
+    ToPhone,
+    kind_of,
+)
 
 __all__ = ["browser_half"]
 
@@ -17,8 +27,9 @@ _JSON_TYPES: dict[object, str] = {str: "string", int: "number", float: "number",
 
 def browser_half() -> str:
     """The browser half as TypeScript. It holds, for every message the Session app sends a Phone, a type and the JSON
-    type of each field besides its kind; what a Phone arrives with and the path that gives; and the name and code of
-    every close. The same definitions always give the same text.
+    type of each field besides its kind; what a Phone arrives with and the path that gives; the name and code of
+    every close; and, for every Phone page ask, a type for each of its answers, where it is asked, and the JSON type of
+    each answer's fields besides its kind (ADR 69). The same definitions always give the same text.
     """
     messages = typing.get_args(ToPhone.__value__) or (ToPhone.__value__,)
     parts = [_message_type(message) for message in messages]
@@ -28,7 +39,7 @@ def browser_half() -> str:
     )
     field_types = " | ".join(json.dumps(json_type) for json_type in dict.fromkeys(_JSON_TYPES.values()))
     parts.append(f"/** The JSON type a field of a message arrives as. */\nexport type FieldType = {field_types};\n")
-    checked_fields = "".join(f"  {_kind(message)}: {_field_checks(message)},\n" for message in messages)
+    checked_fields = "".join(f"  {kind_of(message)}: {_field_checks(message)},\n" for message in messages)
     parts.append(
         "/**\n"
         " * Each message the Session app sends a Phone, by its kind: the JSON type of each of its other fields.\n"
@@ -43,6 +54,37 @@ def browser_half() -> str:
     parts.append(
         f"{_doc_comment(Close)}export const closeCodes = {{\n{codes}}} as const;\n\n"
         "/** The name of a close the Session app makes. */\nexport type Close = keyof typeof closeCodes;\n"
+    )
+    parts.append(
+        "/**\n"
+        " * One Phone page ask: where on the Front desk it is asked, how, and each answer it may get, by its kind: the\n"
+        " * JSON type of each of the answer's other fields. An arriving answer that doesn't match its kind's entry\n"
+        " * isn't one of the ask's answers.\n"
+        " */\n"
+        'export interface PhonePageAsk<Answer extends { readonly kind: string }> {\n  readonly method: "POST";\n'
+        "  readonly path: string;\n"
+        '  readonly answers: { readonly [Kind in Answer["kind"]]: Readonly<Record<string, FieldType>> };\n'
+        "}\n"
+    )
+    parts.extend(_phone_page_ask(ask) for ask in PHONE_PAGE_ASKS)
+    return "\n".join(parts)
+
+
+def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
+    answers = ask.kinds()
+    parts = [_message_type(answer) for answer in answers]
+    union = ask.answers.__name__
+    parts.append(
+        f"/** Every answer to the Phone page ask {ask.name}. */\n"
+        f"export type {union} = {' | '.join(answer.__name__ for answer in answers)};\n"
+    )
+    checked_fields = "".join(f"    {kind_of(answer)}: {_field_checks(answer)},\n" for answer in answers)
+    first, *rest = ask.name.split("_")
+    parts.append(
+        f"/** The Phone page ask {ask.name}, answered with a {union}. */\n"
+        f"export const {first + ''.join(word.title() for word in rest)} = {{\n"
+        f"  method: {json.dumps(ask.method)},\n  path: {json.dumps(ask.path)},\n"
+        f"  answers: {{\n{checked_fields}  }},\n}} as const satisfies PhonePageAsk<{union}>;\n"
     )
     return "\n".join(parts)
 
@@ -68,7 +110,7 @@ def _message_type(message: type) -> str:
     fields = "".join(f"  readonly {name}: {json_type};\n" for name, json_type in _other_fields(message).items())
     return (
         f"{_doc_comment(message)}export interface {message.__name__} {{\n"
-        f"  readonly kind: {json.dumps(_kind(message))};\n{fields}}}\n"
+        f"  readonly kind: {json.dumps(kind_of(message))};\n{fields}}}\n"
     )
 
 
@@ -77,11 +119,6 @@ def _field_checks(message: type) -> str:
     if not fields:
         return "{}"
     return "{ " + ", ".join(f"{name}: {json.dumps(json_type)}" for name, json_type in fields.items()) + " }"
-
-
-def _kind(message: type) -> str:
-    (kind,) = typing.get_args(typing.get_type_hints(message)["kind"])
-    return str(kind)
 
 
 def _other_fields(message: type) -> dict[str, str]:

@@ -42,3 +42,43 @@ export const closeCodes = {
 
 /** The name of a close the Session app makes. */
 export type Close = keyof typeof closeCodes;
+
+/**
+ * One Phone page ask: where on the Front desk it is asked, how, and each answer it may get, by its kind: the
+ * JSON type of each of the answer's other fields. An arriving answer that doesn't match its kind's entry
+ * isn't one of the ask's answers.
+ */
+export interface PhonePageAsk<Answer extends { readonly kind: string }> {
+  readonly method: "POST";
+  readonly path: string;
+  readonly answers: { readonly [Kind in Answer["kind"]]: Readonly<Record<string, FieldType>> };
+}
+
+/**
+ * What sends the Host's Phone into a session: where it connects, the Session address, and the Host pass it
+ * arrives with.
+ */
+export interface WayIn {
+  readonly kind: "way_in";
+  readonly session_address: string;
+  readonly host_pass: string;
+}
+
+/** That a session couldn't start, with `why` in words for the Host. No GPU was left running. */
+export interface StartFailed {
+  readonly kind: "start_failed";
+  readonly why: string;
+}
+
+/** Every answer to the Phone page ask start_session. */
+export type SessionStart = WayIn | StartFailed;
+
+/** The Phone page ask start_session, answered with a SessionStart. */
+export const startSession = {
+  method: "POST",
+  path: "/sessions",
+  answers: {
+    way_in: { session_address: "string", host_pass: "string" },
+    start_failed: { why: "string" },
+  },
+} as const satisfies PhonePageAsk<SessionStart>;

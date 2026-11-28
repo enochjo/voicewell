@@ -120,14 +120,6 @@ async def _give_host_pass(jobs: SessionJobs) -> HostPassAnswer:
 HOST_PASS_ASK = FrontDeskAsk("POST", "/front-desk/host-pass", HostPassAnswer, _give_host_pass)
 
 
-@dataclass(frozen=True)
-class WayIn:
-    """What sends the Host's Phone into a session: where it connects, and the pass it arrives with."""
-
-    session_address: str
-    host_pass: str
-
-
 class SessionGpus(Protocol):
     """The Front desk's port to its sessions' GPUs: any Front desk ask, made of one GPU with its Shared secret.
 
