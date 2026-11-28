@@ -20,7 +20,7 @@ run_check() {
     failed=1
   fi
 }
-# The Front desk installs only its own group, which must hold no machine-learning library (ADR 57).
+# The Front desk installs only its own group, which must hold no machine-learning library (ADR 62).
 # The models run on torch, so torch's absence is what's checked.
 front_desk_has_no_ml() {
   local libraries

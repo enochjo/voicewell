@@ -1,5 +1,5 @@
 """The install trial: a one-off run by hand, never part of the checks, proving that the GPU listener's two models install
-together on a real GPU on Python 3.12 (ADR 57), and measuring the two ways a GPU can get PyTorch (ADR 35).
+together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
 
 Run it as scripts/try-gpu-install. It rents the cheapest free Card whose quote fits the Bench's Rental limit, installs
 the GPU's group of libraries on it from the lock file both ways ADR 35 weighs, loads both models, prints the GPU's

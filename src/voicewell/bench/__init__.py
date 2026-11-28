@@ -1,4 +1,4 @@
-"""The Bench (ADR 22): today only the one-off trial that installs the GPU listener's models on a real GPU (ADR 57)."""
+"""The Bench (ADR 22): today only the one-off trial that installs the GPU listener's models on a real GPU (ADR 62)."""
 
 from decimal import Decimal
 

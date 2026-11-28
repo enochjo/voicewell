@@ -2,7 +2,7 @@
 name = "voicewell"
 version = "0.1.0"
 description = "Live captions and translation for mixed-language groups in one room."
-# Python 3.12 everywhere, held there by the speech model (ADR 57).
+# Python 3.12 everywhere, held there by RunPod's template (ADR 62).
 requires-python = "==3.12.*"
 dependencies = []
 
@@ -14,7 +14,7 @@ session-gpu = "voicewell.startups.session_gpu:main"
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
-# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 57).
+# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 62).
 # The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group.
 [dependency-groups]
 front-desk = [
@@ -28,7 +28,7 @@ session = [
     "starlette==1.10.0",
     "uvicorn==0.54.0",
     "websockets==17.4",
-    # Pinned by ADR 57, matching RunPod's template, so a GPU keeps the template's copy (ADR 35);
+    # Pinned by ADR 62, matching RunPod's template, so a GPU keeps the template's copy (ADR 35);
     # torchaudio is built for one torch only.
     "torch==2.8.0",
     "torchaudio==2.8.0",

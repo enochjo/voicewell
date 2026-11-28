@@ -14,7 +14,7 @@ from voicewell.clock import Clock
 from voicewell.renting.runpod import Card, Ran
 
 API = "https://api.runpod.io/v2"
-# RunPod's own template, whose Python and PyTorch match ADR 57's pins exactly, so a GPU keeps its PyTorch (ADR 35).
+# RunPod's own template, whose Python and PyTorch match ADR 62's pins exactly, so a GPU keeps its PyTorch (ADR 35).
 TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 # The oldest CUDA that runs RunPod's Blackwell Cards (ADR 35).
 CUDA = "12.8"
