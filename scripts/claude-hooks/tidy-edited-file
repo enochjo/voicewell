@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Claude Code runs this right after an agent edits a file (.claude/settings.json).
+# It formats and lints that one file, fixing what it safely can; whatever is left is shown
+# to the agent at once, so mistakes are caught one at a time. The slower type check stays in scripts/check.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+
+file=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tool_input", {}).get("file_path", ""))')
+[[ "$file" == "$root"/* ]] || exit 0
+
+case "$file" in
+  *.py)
+    # --frozen: a half-edited pyproject.toml mustn't stop each edit being tidied; scripts/check holds the lock.
+    # Fixes first, so the formatter tidies what they leave behind.
+    said=$(uv run --project "$root" --frozen --quiet ruff check --fix --quiet "$file" 2>&1); linted=$?
+    uv run --project "$root" --frozen --quiet ruff format --quiet "$file"
+    # Exit code 2 hands what the linter said back to the agent.
+    ((linted == 0)) || { echo "$said" >&2; exit 2; }
+    ;;
+esac

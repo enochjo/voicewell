@@ -1,2 +1,8 @@
 .DS_Store
 /bench/ami/
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.claude/worktrees/
+.claude/settings.local.json

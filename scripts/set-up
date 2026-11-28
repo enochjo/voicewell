@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Sets up a machine to work on Voicewell: Python 3.12 and every library, exactly as pinned in uv.lock,
+# and the push gate, which runs scripts/check before every push and refuses the push if a check fails.
+# Safe to run again at any time; it changes only what differs from the lock file.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if ! command -v uv >/dev/null 2>&1; then
+  echo "Installing uv, which installs Python and every library..."
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+
+uv sync --locked
+git config core.hooksPath scripts/git-hooks
+
+echo "✅ Set up. Run scripts/check to run every check; it also runs before every push."

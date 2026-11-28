@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs every check (ADR 39). Prints one line per check, ✅ or ❌ with what it said,
+# and exits 1 if any failed. Changes no file: formatting is checked here, and done by the edit hook.
+# Runs before every push (scripts/git-hooks/pre-push); scripts/set-up switches that on.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+failed=0
+check() {
+  local name="$1" said; shift
+  if said=$("$@" 2>&1); then
+    printf '✅ %s\n' "$name"
+  else
+    printf '❌ %s\n%s\n\n' "$name" "$said"
+    failed=1
+  fi
+}
+# The Front desk installs only its own group, which must hold no machine-learning library (ADR 57).
+# The models run on torch, so torch's absence is what's checked.
+front_desk_has_no_ml() {
+  local libraries
+  libraries=$(uv export --locked --quiet --no-default-groups --group front-desk --no-hashes) || return 1
+  ! grep -iE '^torch' <<< "$libraries"
+}
+
+# Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first.
+check "lock file matches pyproject.toml (run uv lock if not)" uv lock --check
+((failed)) && exit 1
+check "format" uv run --locked ruff format --check
+check "lint" uv run --locked ruff check
+check "types" uv run --locked mypy
+check "layers" uv run --locked lint-imports --no-cache
+check "the Front desk installs no machine-learning library" front_desk_has_no_ml
+
+exit "$failed"

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Git runs this before every push, once scripts/set-up has switched it on.
+# It refuses the push if scripts/check fails. When the commits being pushed change only documents,
+# it skips the checks, so writing ADRs and notes is never slowed by them (ADR 39; spec #3, Before a push).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# Git sends one line per ref being pushed; a deleted ref's local commit is all zeros.
+pushed=()
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] || pushed+=("$local_sha")
+done
+((${#pushed[@]})) || exit 0
+
+# The files changed by every pushed commit the remote doesn't have yet.
+changed=$(git log --format= --name-only "${pushed[@]}" --not --remotes | sort -u)
+
+if ! grep -qvE '\.md$|^docs/' <<< "$changed"; then
+  echo "Only documents changed: skipping the checks."
+  exit 0
+fi
+
+# The checks read the files on disk, so those must be exactly the commit being pushed.
+if [[ -n "$(git status --porcelain)" ]] || [[ "${pushed[*]}" != "$(git rev-parse HEAD)" ]]; then
+  echo "Push refused: the checks can only vouch for a pushed commit that is checked out with nothing uncommitted."
+  echo "Commit or set aside your changes, check out what you're pushing, and push again."
+  exit 1
+fi
+
+if ! scripts/check; then
+  echo
+  echo "Push refused: a check failed. Fix it, commit, and push again."
+  exit 1
+fi

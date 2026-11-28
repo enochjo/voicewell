@@ -1,0 +1,101 @@
+[project]
+name = "voicewell"
+version = "0.1.0"
+description = "Live captions and translation for mixed-language groups in one room."
+# Python 3.12 everywhere, held there by the speech model (ADR 57).
+requires-python = "==3.12.*"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 57).
+# The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group.
+[dependency-groups]
+front-desk = []
+session = [
+    "omnilingual-asr==0.2.0",
+    # Pinned to the version the speech model's library requires (ADR 57); torchaudio is built for one torch only.
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+]
+dev = ["ruff==0.17.6", "mypy==2.4.1", "import-linter==2.6"]
+
+[tool.uv]
+default-groups = "all"
+# The Mac, and the Linux machines the Front desk and the GPUs run on.
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+# A GPU takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards (ADR 35); the Mac takes plain PyPI's.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# Bug-catching rule sets only. Style-opinion rules, and complexity and length limits, stay off
+# (CODING_STANDARDS.md, Modules are deep).
+select = [
+    "F",      # Pyflakes: undefined names, unused imports, broken f-strings
+    "E4", "E7", "E9", # pycodestyle's errors that aren't layout
+    "B",      # flake8-bugbear: likely bugs
+    "BLE",    # blind `except Exception`
+    "S110", "S112", # an exception swallowed by `pass` or `continue`
+    "RUF006", # an asyncio task created and not stored
+    "ASYNC",  # blocking calls inside async code
+    "PLE",    # Pylint's errors
+    "DTZ",    # dates and times without a time zone
+    "LOG",    # logging misuse
+    "T10",    # a debugger left in
+    "PGH004", # a lint silencer that names no rule (CODING_STANDARDS.md: the mark names the rule)
+    "RUF100", # a lint silencer that silences nothing
+    "TID251", # banned imports, below
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"unittest.mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+"mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+"pytest_mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+# A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
+enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
+warn_unreachable = true
+files = ["src"]
+
+[tool.importlinter]
+root_package = "voicewell"
+
+# Each adapter lives in a module named `adapter`, in its port's own package beside its fake (ADR 39),
+# and a startup or the Bench imports it by that path; the owning module's `__init__` doesn't re-export it.
+[[tool.importlinter.contracts]]
+name = "Only the startups and the Bench build adapters"
+type = "protected"
+protected_modules = ["voicewell.**.adapter"]
+allowed_importers = ["voicewell.startups.**", "voicewell.bench.**"]
+
+# Modules are layered one way (ADR 21). Every layer is optional until a ticket creates it;
+# each module ticket moves its module into its own place in the middle.
+[[tool.importlinter.contracts]]
+name = "Modules are layered one way"
+type = "layers"
+containers = ["voicewell"]
+layers = [
+    "(startups) | (bench)",
+    "(session_app) : (renting) : (accounts) : (credits) : (bubbles) : (transcript) : (hearing) : (group_voices) : (phone_link)",
+    "(clock) | (settings)",
+]
