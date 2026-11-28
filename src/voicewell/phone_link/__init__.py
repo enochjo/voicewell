@@ -1,6 +1,6 @@
 """The Phone link: both ends of every Phone connection, with every message between the Session app and a Phone
 defined once, here (ADR 40). At the Session app's end it serves each Phone connection and asks the Session app
-one question about each caller, through the interface the Session app hands it.
+one question about each caller, whether it is let in as the Host's Phone or a Guest's Phone, through the interface the Session app hands it.
 
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
 it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
@@ -25,13 +25,16 @@ __all__ = [
     "Admission",
     "Admitting",
     "Arrival",
+    "ArrivalWithHostPass",
+    "ArrivalWithInvite",
     "Close",
     "FrontDeskJobs",
+    "GuestsPhone",
+    "HostsPhone",
     "PHONE_PAGE_ASKS",
     "Phone",
     "PhonePageAsk",
     "START_SESSION",
-    "SessionReady",
     "SessionStart",
     "StartFailed",
     "ToPhone",
@@ -46,14 +49,23 @@ TEXT_CONNECTION_PATH = "/phone"
 
 
 @dataclass(frozen=True)
-class SessionReady:
-    """Tells a Phone that its session is ready."""
+class HostsPhone:
+    """Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
+    other Phone that arrives with it in as a Guest's Phone while the session runs."""
 
-    kind: Literal["session_ready"] = "session_ready"
+    invite: str
+    kind: Literal["hosts_phone"] = "hosts_phone"
 
 
-# Every message the Session app sends a Phone.
-type ToPhone = SessionReady
+@dataclass(frozen=True)
+class GuestsPhone:
+    """Tells a Phone that its session is ready and it is a Guest's Phone."""
+
+    kind: Literal["guests_phone"] = "guests_phone"
+
+
+# Every message the Session app sends a Phone: its state, one kind for each state a Phone can be in (ADR 40).
+type ToPhone = HostsPhone | GuestsPhone
 
 
 class Close(enum.Enum):
@@ -70,21 +82,38 @@ def as_sent(message: ToPhone) -> dict[str, object]:
     return dataclasses.asdict(message)
 
 
-@dataclass(frozen=True)
-class Arrival:
-    """What a Phone arrives at the session with: its Host pass."""
-
-    host_pass: str
-
+class _Arriving:
     @property
     def path(self) -> str:
         """Where a Phone arriving with this opens its text connection, under the Session address."""
-        return f"{TEXT_CONNECTION_PATH}?{urlencode(dataclasses.asdict(self))}"
+        return f"{TEXT_CONNECTION_PATH}?{urlencode(dataclasses.asdict(typing.cast(Any, self)))}"
 
-    @classmethod
-    def _read(cls, query: Mapping[str, str]) -> "Arrival":
-        # A Phone that arrives without its Host pass arrives with an empty one, which lets no Phone in.
-        return cls(**{field.name: query.get(field.name, "") for field in dataclasses.fields(cls)})
+
+@dataclass(frozen=True)
+class ArrivalWithHostPass(_Arriving):
+    """A Phone arriving at the session with its Host pass, to be let in as the Host's Phone."""
+
+    host_pass: str
+
+
+@dataclass(frozen=True)
+class ArrivalWithInvite(_Arriving):
+    """A Phone arriving at the session with the session's invite, to be let in as a Guest's Phone."""
+
+    invite: str
+
+
+# What a Phone arrives at the session with: its Host pass or the session's invite.
+type Arrival = ArrivalWithHostPass | ArrivalWithInvite
+
+
+def _read_arrival(query: Mapping[str, str]) -> Arrival:
+    for arrival in typing.get_args(Arrival.__value__):
+        names = [field.name for field in dataclasses.fields(arrival)]
+        if all(name in query for name in names):
+            return typing.cast(Arrival, arrival(**{name: query[name] for name in names}))
+    # A Phone that arrives with neither arrives with an empty Host pass, which lets no Phone in.
+    return ArrivalWithHostPass("")
 
 
 @dataclass(frozen=True)
@@ -204,9 +233,11 @@ def phone_page_asks(jobs: FrontDeskJobs) -> list[BaseRoute]:
 
 
 class Admission(enum.Enum):
-    """The Session app's answer about a Phone that connects: let in as the Host's Phone, or refused."""
+    """The Session app's answer about a Phone that connects: let in as the Host's Phone or a Guest's Phone, or
+    refused."""
 
     HOSTS_PHONE = enum.auto()
+    GUESTS_PHONE = enum.auto()
     REFUSED = enum.auto()
 
 
@@ -237,7 +268,7 @@ class _TextConnection:
 
 
 def phone_connections(admitting: Admitting) -> list[BaseRoute]:
-    """The routes of the session's web interface where Phones connect, each at the path its Arrival gives.
+    """The routes of the session's web interface where Phones connect, each at the path an Arrival gives.
 
     Each Phone that connects is asked about through `admitting`, once. One let in stays connected until it goes;
     one refused is closed as NOT_LET_IN.
@@ -245,7 +276,7 @@ def phone_connections(admitting: Admitting) -> list[BaseRoute]:
 
     async def serve(websocket: WebSocket) -> None:
         await websocket.accept()
-        admission = await admitting.admit(Arrival._read(websocket.query_params), _TextConnection(websocket))
+        admission = await admitting.admit(_read_arrival(websocket.query_params), _TextConnection(websocket))
         if admission is Admission.REFUSED:
             await websocket.close(Close.NOT_LET_IN.value)
             return

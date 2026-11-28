@@ -9,7 +9,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from voicewell.phone_link import Arrival, Close, SessionReady, as_sent
+from voicewell.phone_link import ArrivalWithHostPass, ArrivalWithInvite, Close, GuestsPhone, HostsPhone, as_sent
 from voicewell.renting import HOST_PASS_ASK, HostPassAnswer
 from voicewell.startups.session_gpu import session_gpu
 
@@ -31,25 +31,40 @@ def a_host_pass(session: Starlette) -> str:
 
 
 class TestJoining:
-    def test_a_phone_that_joins_is_told_the_session_is_ready(self) -> None:
+    def test_the_hosts_phone_is_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in(self) -> None:
         session = session_gpu(SHARED_SECRET)
-        host_pass = a_host_pass(session)
+        phones = TestClient(session)
+        with phones.websocket_connect(ArrivalWithHostPass(a_host_pass(session)).path) as hosts_phone:
+            told = hosts_phone.receive_json()
+            invite = told["invite"]
+            assert told == as_sent(HostsPhone(invite))
 
-        with TestClient(session).websocket_connect(Arrival(host_pass).path) as phone:
-            assert phone.receive_json() == as_sent(SessionReady())
+            with phones.websocket_connect(ArrivalWithInvite(invite).path) as guests_phone:
+                assert guests_phone.receive_json() == as_sent(GuestsPhone())
 
     def test_a_host_pass_lets_in_only_the_first_phone_that_arrives_with_it(self) -> None:
         session = session_gpu(SHARED_SECRET)
         host_pass = a_host_pass(session)
         phones = TestClient(session)
-        with phones.websocket_connect(Arrival(host_pass).path) as hosts_phone:
+        with phones.websocket_connect(ArrivalWithHostPass(host_pass).path) as hosts_phone:
             hosts_phone.receive_json()
 
         with (
-            phones.websocket_connect(Arrival(host_pass).path) as second_phone,
+            phones.websocket_connect(ArrivalWithHostPass(host_pass).path) as second_phone,
             pytest.raises(WebSocketDisconnect) as closed,
         ):
             second_phone.receive_json()
+
+        assert Close(closed.value.code) is Close.NOT_LET_IN
+
+    def test_a_phone_that_arrives_with_another_invite_is_refused(self) -> None:
+        session = session_gpu(SHARED_SECRET)
+
+        with (
+            TestClient(session).websocket_connect(ArrivalWithInvite("another-invite").path) as phone,
+            pytest.raises(WebSocketDisconnect) as closed,
+        ):
+            phone.receive_json()
 
         assert Close(closed.value.code) is Close.NOT_LET_IN
 

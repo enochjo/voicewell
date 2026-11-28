@@ -2,13 +2,16 @@
 // itself (CODING_STANDARDS.md, functional core, imperative shell).
 import { createRoot } from "react-dom/client";
 import { startSession } from "./phone_link";
-import { type Effect, firstScreen, type Happening, next, type Screen } from "./pure_piece";
+import { type Effect, type Happening, next, opened, type Screen, type Step } from "./pure_piece";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
-let screen = firstScreen;
+let screen: Screen;
 
 function happen(happening: Happening): void {
-  const step = next(screen, happening);
+  take(next(screen, happening));
+}
+
+function take(step: Step): void {
   screen = step.screen;
   root.render(<Page screen={screen} />);
   for (const effect of step.effects) {
@@ -67,4 +70,4 @@ function Page({ screen }: { readonly screen: Screen }) {
   }
 }
 
-root.render(<Page screen={screen} />);
+take(opened(window.location.href));

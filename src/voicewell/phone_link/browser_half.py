@@ -27,7 +27,7 @@ _JSON_TYPES: dict[object, str] = {str: "string", int: "number", float: "number",
 
 def browser_half() -> str:
     """The browser half as TypeScript. It holds, for every message the Session app sends a Phone, a type and the JSON
-    type of each field besides its kind; what a Phone arrives with and the path that gives; the name and code of
+    type of each field besides its kind; each thing a Phone may arrive with and the path it gives; the name and code of
     every close; and, for every Phone page ask, a type for each of its answers, where it is asked, and the JSON type of
     each answer's fields besides its kind (ADR 69). The same definitions always give the same text.
     """
@@ -90,20 +90,28 @@ def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
 
 
 def _arrival() -> str:
-    hints = typing.get_type_hints(Arrival)
-    fields = ""
-    for field in dataclasses.fields(Arrival):
-        assert hints[field.name] is str, (
-            f"Arrival.{field.name} isn't text, so it can't be sent in a connection's address"
-        )
-        fields += f"  readonly {field.name}: string;\n"
-    return (
-        f"{_doc_comment(Arrival)}export interface Arrival {{\n{fields}}}\n\n"
+    arrivals = typing.get_args(Arrival.__value__)
+    parts = []
+    for arrival in arrivals:
+        hints = typing.get_type_hints(arrival)
+        fields = ""
+        for field in dataclasses.fields(arrival):
+            assert hints[field.name] is str, (
+                f"{arrival.__name__}.{field.name} isn't text, so it can't be sent in a connection's address"
+            )
+            fields += f"  readonly {field.name}: string;\n"
+        parts.append(f"{_doc_comment(arrival)}export interface {arrival.__name__} {{\n{fields}}}\n")
+    parts.append(
+        "/** What a Phone arrives at the session with: its Host pass or the session's invite. */\n"
+        f"export type Arrival = {' | '.join(arrival.__name__ for arrival in arrivals)};\n"
+    )
+    parts.append(
         "/** Where a Phone arriving with `arrival` opens its text connection, under the Session address. */\n"
         "export function arrivalPath(arrival: Arrival): string {\n"
         f"  return `{TEXT_CONNECTION_PATH}?${{new URLSearchParams(Object.entries(arrival))}}`;\n"
         "}\n"
     )
+    return "\n".join(parts)
 
 
 def _message_type(message: type) -> str:

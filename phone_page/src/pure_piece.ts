@@ -2,20 +2,20 @@
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
 // The runner, main.tsx, only does those things and draws the screen.
 import {
+  type Arrival,
   arrivalPath,
   type FieldType,
   type SessionStart,
   startSession,
   type ToPhone,
   toPhoneFields,
-  type WayIn,
 } from "./phone_link";
 
 /** What the page shows. */
 export type Screen =
   // A way to start a session.
   | { readonly kind: "start" }
-  // A session is starting, and the page waits to be told it is ready.
+  // A session is starting, or the page is joining one from an Invite link, and it waits to be told it is ready.
   | { readonly kind: "starting" }
   // The session couldn't start: `why`, in words for the Host, and a way to start again.
   | { readonly kind: "start_failed"; readonly why: string }
@@ -47,8 +47,23 @@ export interface Step {
   readonly effects: readonly Effect[];
 }
 
-/** What the page shows when it opens. */
-export const firstScreen: Screen = { kind: "start" };
+/**
+ * What the page shows and does when it opens at `pageAddress`, its whole address at the Front desk. Opened from an
+ * Invite link, which carries the Session address and the session's invite, it joins that session as a Guest's Phone;
+ * opened any other way, it offers to start a session.
+ */
+export function opened(pageAddress: string): Step {
+  const carried = new URL(pageAddress).searchParams;
+  const sessionAddress = carried.get("session_address");
+  const invite = carried.get("invite");
+  if (sessionAddress === null || invite === null) {
+    return { screen: { kind: "start" }, effects: [] };
+  }
+  return {
+    screen: { kind: "starting" },
+    effects: [{ kind: "connect", address: phoneConnectionAddress(sessionAddress, { invite }) }],
+  };
+}
 
 /**
  * What the page shows and does after `happening`, while it shows `screen`. The same inputs always give the same step.
@@ -72,7 +87,10 @@ export function next(screen: Screen, happening: Happening): Step {
         return { screen, effects: [] };
       }
       switch (message.kind) {
-        case "session_ready":
+        // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's
+        // session screen.
+        case "hosts_phone":
+        case "guests_phone":
           return { screen: { kind: "ready" }, effects: [] };
       }
     }
@@ -82,14 +100,19 @@ export function next(screen: Screen, happening: Happening): Step {
 function afterStarting(screen: Screen, answer: SessionStart): Step {
   switch (answer.kind) {
     case "way_in":
-      return { screen, effects: [{ kind: "connect", address: phoneConnectionAddress(answer) }] };
+      return {
+        screen,
+        effects: [
+          { kind: "connect", address: phoneConnectionAddress(answer.session_address, { host_pass: answer.host_pass }) },
+        ],
+      };
     case "start_failed":
       return { screen: { kind: "start_failed", why: answer.why }, effects: [] };
   }
 }
 
-function phoneConnectionAddress(wayIn: WayIn): string {
-  const address = new URL(arrivalPath({ host_pass: wayIn.host_pass }), wayIn.session_address);
+function phoneConnectionAddress(sessionAddress: string, arrival: Arrival): string {
+  const address = new URL(arrivalPath(arrival), sessionAddress);
   // A Phone connection is a WebSocket, secure when the Session address is.
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.toString();

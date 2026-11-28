@@ -1,13 +1,22 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
 // scripts/check fails when this differs from what the Phone link generates (ADR 40).
 
-/** Tells a Phone that its session is ready. */
-export interface SessionReady {
-  readonly kind: "session_ready";
+/**
+ * Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
+ * other Phone that arrives with it in as a Guest's Phone while the session runs.
+ */
+export interface HostsPhone {
+  readonly kind: "hosts_phone";
+  readonly invite: string;
+}
+
+/** Tells a Phone that its session is ready and it is a Guest's Phone. */
+export interface GuestsPhone {
+  readonly kind: "guests_phone";
 }
 
 /** Every message the Session app sends a Phone. */
-export type ToPhone = SessionReady;
+export type ToPhone = HostsPhone | GuestsPhone;
 
 /** The JSON type a field of a message arrives as. */
 export type FieldType = "string" | "number" | "boolean";
@@ -17,15 +26,24 @@ export type FieldType = "string" | "number" | "boolean";
  * A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
 export const toPhoneFields = {
-  session_ready: {},
+  hosts_phone: { invite: "string" },
+  guests_phone: {},
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
 
-/** What a Phone arrives at the session with: its Host pass. */
-export interface Arrival {
+/** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */
+export interface ArrivalWithHostPass {
   readonly host_pass: string;
 }
+
+/** A Phone arriving at the session with the session's invite, to be let in as a Guest's Phone. */
+export interface ArrivalWithInvite {
+  readonly invite: string;
+}
+
+/** What a Phone arrives at the session with: its Host pass or the session's invite. */
+export type Arrival = ArrivalWithHostPass | ArrivalWithInvite;
 
 /** Where a Phone arriving with `arrival` opens its text connection, under the Session address. */
 export function arrivalPath(arrival: Arrival): string {
