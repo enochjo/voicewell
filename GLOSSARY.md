@@ -83,7 +83,7 @@ One run's App log entries, kept together. A GPU runs one session and is then end
 _Avoid_: Log file, Pod log
 
 **Home shelf**:
-The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets in a folder of their own. A session's words are never kept once it ends.
+The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets and Recorded hearings in a folder of their own. A session's words are never kept once it ends.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 ### Starting a session
@@ -161,7 +161,7 @@ The most the owner lets a GPU cost an hour. No Card above it is offered or start
 _Avoid_: Budget, cap
 
 **Rental limit**:
-The most one Bench rental may be quoted to cost and still start without the owner's yes.
+The most one Bench rental may be quoted to cost and still start without the owner's yes. One rental may hold several GPUs at once, and it ends itself when it has spent its quote.
 _Avoid_: Budget, cap, Price limit
 
 **Day limit**:
@@ -269,5 +269,5 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, stored beside its audio, so the Bench can replay it instead of running the models. It goes stale when anything that changes what the models hear changes (ADR 46).
+What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's. It goes stale when anything that changes what the models hear changes (ADR 46).
 _Avoid_: Cache
