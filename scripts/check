@@ -43,6 +43,8 @@ check "format" uv run --locked ruff format --check
 check "lint" uv run --locked ruff check
 check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
+check "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
+  uv run --locked python scripts/phone_link_browser_half.py check
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
