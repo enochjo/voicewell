@@ -6,10 +6,14 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 failed=0
-check() {
-  local name="$1" said; shift
+# check_and_show also prints what a passing check said.
+check() { run_check "" "$@"; }
+check_and_show() { run_check show "$@"; }
+run_check() {
+  local show="$1" name="$2" said; shift 2
   if said=$("$@" 2>&1); then
     printf '✅ %s\n' "$name"
+    [[ -z "$show" ]] || printf '\n%s\n' "$said"
   else
     printf '❌ %s\n%s\n\n' "$name" "$said"
     failed=1
@@ -31,5 +35,8 @@ check "lint" uv run --locked ruff check
 check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
+check "tests live only at the three seams and enter only through them" uv run --locked python scripts/check_tests.py shape
+# Last, so the list of every test's name ends what the owner reads.
+check_and_show "the tests pass within two minutes" uv run --locked python scripts/check_tests.py suite
 
 exit "$failed"

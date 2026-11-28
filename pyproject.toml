@@ -20,7 +20,7 @@ session = [
     "torch==2.8.0",
     "torchaudio==2.8.0",
 ]
-dev = ["ruff==0.17.6", "mypy==2.4.1", "import-linter==2.6"]
+dev = ["ruff==0.17.6", "mypy==2.4.1", "import-linter==2.6", "pytest==9.2.0"]
 
 [tool.uv]
 default-groups = "all"
@@ -75,7 +75,11 @@ strict = true
 # A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
 enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 warn_unreachable = true
-files = ["src"]
+files = ["src", "scripts"]
+
+# scripts/check_tests.py names the seam files and runs them (ADR 39); run one by hand as `uv run pytest tests/<file>`.
+[tool.pytest.ini_options]
+addopts = ["--strict-markers", "-p", "no:cacheprovider"]
 
 [tool.importlinter]
 root_package = "voicewell"

@@ -3,7 +3,8 @@
 # It refuses the push if scripts/check fails. When the commits being pushed change only documents,
 # it skips the checks, so writing ADRs and notes is never slowed by them (ADR 39; spec #3, Before a push).
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+# The checkout being pushed from, which in a worktree is not the one holding this hook.
+cd "$(git rev-parse --show-toplevel)"
 
 # Git sends one line per ref being pushed; a deleted ref's local commit is all zeros.
 pushed=()
