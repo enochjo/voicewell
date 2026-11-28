@@ -1,12 +1,15 @@
 """The Session app: the app a session runs in, on the GPU started for that session (ADR 26).
 
-It offers its jobs to the program's startup, which hands them on: giving a Host pass to GPU startup's GPU end
-(ADR 42), and answering each caller to the Phone link (ADR 40). It knows neither the Front desk asks nor the
-Shared secret.
+It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, the Bench and
+the session tests, each handing it its Listener, its clock and its Spoken languages. It offers its jobs to them, and
+through them to GPU startup's GPU end (ADR 42) and to the Phone link (ADR 40). It knows neither the Front desk asks nor
+the Shared secret.
 """
 
 import secrets
 
+from voicewell.clock import Clock
+from voicewell.hearing import Hearing, Listener
 from voicewell.phone_link import (
     Admission,
     Arrival,
@@ -15,18 +18,23 @@ from voicewell.phone_link import (
     GuestsPhone,
     HostsPhone,
     Phone,
+    Recording,
 )
+from voicewell.transcript import SavedLine, Transcript
 
 __all__ = ["SessionApp"]
 
 
 class SessionApp:
-    """One session, from its start until its GPU is ended."""
+    """One session, from its start until its GPU is ended, hearing every Phone through `listener`, on the session's
+    clock started from `clock` now, held to `spoken_languages`, each its ISO 639-3 code such as "eng" (ADR 12)."""
 
-    def __init__(self) -> None:
+    def __init__(self, listener: Listener, clock: Clock, spoken_languages: frozenset[str]) -> None:
         self._unused_host_passes: set[str] = set()
         # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 49).
         self._invite = secrets.token_urlsafe(16)
+        self._transcript = Transcript(spoken_languages)
+        self._hearing = Hearing(listener, clock, self._transcript.take)
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass, which lets the one Phone that first arrives with it into the session as the Host's Phone."""
@@ -35,17 +43,25 @@ class SessionApp:
         return host_pass
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
-        """Keeps the Admitting promise: a Phone arriving with an unused Host pass is the Host's Phone, and is told so
+        """Keeps the PhoneJobs promise: a Phone arriving with an unused Host pass is the Host's Phone, and is told so
         with the session's invite; one arriving with the session's invite is a Guest's Phone, and is told so; any other
-        is refused.
+        is refused. Each Phone let in is told where it opens its audio connection with its state.
         """
         match arrival:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
                 self._unused_host_passes.remove(host_pass)
-                await phone.tell(HostsPhone(self._invite))
+                await phone.tell(HostsPhone(self._invite, phone.audio_path))
                 return Admission.HOSTS_PHONE
             case ArrivalWithInvite(invite) if invite == self._invite:
-                await phone.tell(GuestsPhone())
+                await phone.tell(GuestsPhone(phone.audio_path))
                 return Admission.GUESTS_PHONE
             case _:
                 return Admission.REFUSED
+
+    async def record(self, recording: Recording) -> None:
+        """Keeps the PhoneJobs promise: every Recording is heard into the session's Transcript."""
+        await self._hearing.record(recording)
+
+    async def transcript_so_far(self) -> tuple[SavedLine, ...]:
+        """The session's Transcript so far: every Saved line made from what was heard, in the order said."""
+        return self._transcript.so_far()

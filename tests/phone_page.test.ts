@@ -15,7 +15,7 @@ describe("Joining a session", () => {
 
     const told = next(sentIn.screen, {
       kind: "message_arrived",
-      text: '{"kind":"hosts_phone","invite":"invite-1"}',
+      text: '{"kind":"hosts_phone","invite":"invite-1","audio_path":"/phone/audio?key=audio-key-1"}',
     });
 
     expect(started.effects).toEqual([{ kind: "start_session" }]);
@@ -31,7 +31,10 @@ describe("Joining a session", () => {
       "https://voicewell.test/?session_address=https%3A%2F%2Fsession.voicewell.test&invite=invite-1",
     );
 
-    const told = next(invited.screen, { kind: "message_arrived", text: '{"kind":"guests_phone"}' });
+    const told = next(invited.screen, {
+      kind: "message_arrived",
+      text: '{"kind":"guests_phone","audio_path":"/phone/audio?key=audio-key-2"}',
+    });
 
     expect(invited.effects).toEqual([
       { kind: "connect", address: "wss://session.voicewell.test/phone?invite=invite-1" },

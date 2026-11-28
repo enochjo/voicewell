@@ -3,19 +3,25 @@
 
 /**
  * Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
- * other Phone that arrives with it in as a Guest's Phone while the session runs.
+ * other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
+ * address where this Phone alone opens its audio connection.
  */
 export interface HostsPhone {
   readonly kind: "hosts_phone";
   readonly invite: string;
+  readonly audio_path: string;
 }
 
-/** Tells a Phone that its session is ready and it is a Guest's Phone. */
+/**
+ * Tells a Phone that its session is ready and it is a Guest's Phone, with the path under the Session address
+ * where this Phone alone opens its audio connection.
+ */
 export interface GuestsPhone {
   readonly kind: "guests_phone";
+  readonly audio_path: string;
 }
 
-/** Every message the Session app sends a Phone. */
+/** Every message a Phone is sent on its text connection. */
 export type ToPhone = HostsPhone | GuestsPhone;
 
 /** The JSON type a field of a message arrives as. */
@@ -26,11 +32,41 @@ export type FieldType = "string" | "number" | "boolean";
  * A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
 export const toPhoneFields = {
-  hosts_phone: { invite: "string" },
-  guests_phone: {},
+  hosts_phone: { invite: "string", audio_path: "string" },
+  guests_phone: { audio_path: "string" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
+
+/**
+ * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
+ * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
+ * here: its first sample is the first it heard after the tap.
+ */
+export interface TappedToRecord {
+  readonly kind: "tapped_to_record";
+  readonly rate: number;
+}
+
+/** Every message a Phone sends as text on its audio connection. */
+export type FromPhone = TappedToRecord;
+
+/**
+ * One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.
+ *
+ * Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
+ * is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
+ * -32768 to 32767, the mic's full scale being 32768.
+ * Returned as the one binary message a Phone sends it as.
+ */
+export function audioFrame(firstSample: number, samples: Int16Array): ArrayBuffer {
+  const frame = new DataView(new ArrayBuffer(4 + samples.length * 2));
+  frame.setUint32(0, firstSample, true);
+  samples.forEach((sample, index) => {
+    frame.setInt16(4 + index * 2, sample, true);
+  });
+  return frame.buffer;
+}
 
 /** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */
 export interface ArrivalWithHostPass {

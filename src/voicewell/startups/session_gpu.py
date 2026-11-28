@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import uvicorn
 from starlette.applications import Starlette
 
+from voicewell.clock.adapter import SystemClock
+from voicewell.hearing import FakeListener
 from voicewell.phone_link import phone_connections
 from voicewell.renting.gpu_startup.gpu_end import gpu_end
 from voicewell.session_app import SessionApp
@@ -21,14 +23,19 @@ class SessionGpuSettings:
     shared_secret: str
 
 
-def session_gpu(shared_secret: str) -> Starlette:
-    """A new session's web interface, at its Session address.
+def session_gpu(shared_secret: str, session: SessionApp) -> Starlette:
+    """`session`'s web interface, at its Session address.
 
     It answers the Front desk asks that carry `shared_secret` at the addresses GPU startup defines, and serves
     Phone connections at the paths the Phone link defines.
     """
-    session = SessionApp()
     return Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)])
+
+
+def session_hearing_nothing() -> SessionApp:
+    """A new session on the machine's own clock, held to English (ADR 60), that hears nothing, as every session does
+    until the GPU listener comes (#78)."""
+    return SessionApp(FakeListener([]), SystemClock(), frozenset({"eng"}))
 
 
 def main() -> None:
@@ -37,4 +44,5 @@ def main() -> None:
         settings = read_settings(SessionGpuSettings, os.environ)
     except SettingsError as missing:
         sys.exit(str(missing))
-    uvicorn.run(session_gpu(settings.shared_secret), host="0.0.0.0", port=8080)  # reached through the GPU's tunnel
+    # Reached through the GPU's tunnel.
+    uvicorn.run(session_gpu(settings.shared_secret, session_hearing_nothing()), host="0.0.0.0", port=8080)

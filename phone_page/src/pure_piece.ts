@@ -88,7 +88,7 @@ export function next(screen: Screen, happening: Happening): Step {
       }
       switch (message.kind) {
         // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's
-        // session screen.
+        // session screen. The audio connection's path is used once the Phone recorder records (#66).
         case "hosts_phone":
         case "guests_phone":
           return { screen: { kind: "ready" }, effects: [] };

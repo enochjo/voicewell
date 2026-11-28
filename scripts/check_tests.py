@@ -49,7 +49,17 @@ PYTHON_SEAMS = {
     ),
     "tests/test_session.py": PythonSeam(
         "A session",
-        frozenset({"voicewell.startups.session_gpu", "voicewell.renting", "voicewell.clock", "voicewell.phone_link"}),
+        frozenset(
+            {
+                "voicewell.startups.session_gpu",
+                "voicewell.session_app",
+                "voicewell.hearing",
+                "voicewell.transcript",
+                "voicewell.renting",
+                "voicewell.clock",
+                "voicewell.phone_link",
+            }
+        ),
     ),
     # Hearing offers the Listener's fake, for the GPUs the Bench rents (ADR 70).
     "tests/test_bench.py": PythonSeam(

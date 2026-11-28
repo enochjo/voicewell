@@ -15,7 +15,7 @@ from voicewell.clock.adapter import SystemClock
 from voicewell.renting import Card, FakeRunPod, Renting
 from voicewell.renting.gpu_startup.adapter import FrontDeskEnd
 from voicewell.startups.front_desk import PHONE_PAGE_FILES, front_desk
-from voicewell.startups.session_gpu import session_gpu
+from voicewell.startups.session_gpu import session_gpu, session_hearing_nothing
 
 FRONT_DESK_PORT = 8080
 SESSION_PORT = 8081
@@ -24,7 +24,7 @@ SESSION_PORT = 8081
 def main() -> None:
     """Serves the Front desk at http://localhost:8080 and the Session address at http://localhost:8081 until stopped.
 
-    Each session started rents a GPU from a fake RunPod; the Session address reaches the newest one's session, as the
+    Each session started rents a GPU from a fake RunPod and hears nothing; the Session address reaches the newest one's session, as the
     real one does (ADR 27). Nothing is reachable from other machines.
     """
     runpod = FakeRunPod(cards=[Card("NVIDIA RTX A4000", Decimal("0.25"))])
@@ -36,7 +36,7 @@ def main() -> None:
         # Sessions aren't ended yet, so the newest GPU rented is the last one running.
         gpu = list(runpod.running)[-1]
         if gpu not in sessions:
-            sessions[gpu] = session_gpu(session_gpus.shared_secret(gpu))
+            sessions[gpu] = session_gpu(session_gpus.shared_secret(gpu), session_hearing_nothing())
         await sessions[gpu](scope, receive, send)
 
     async def by_port(scope: Scope, receive: Receive, send: Send) -> None:

@@ -1,6 +1,10 @@
 """The Phone link: both ends of every Phone connection, with every message between the Session app and a Phone
 defined once, here (ADR 40). At the Session app's end it serves each Phone connection and asks the Session app
-one question about each caller, whether it is let in as the Host's Phone or a Guest's Phone, through the interface the Session app hands it.
+one question about each caller, whether it is let in as the Host's Phone or a Guest's Phone, through the interface the
+Session app hands it.
+
+Each Phone let in is told, with its state, where to open its audio connection, on which it says when it taps to record, at what rate
+it records, and then sends its numbered audio; the Phone link hands that Recording to the Session app as it arrives.
 
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
 it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
@@ -10,8 +14,12 @@ the job that answers it, and nothing else.
 
 import dataclasses
 import enum
+import json
+import secrets
+import struct
 import typing
-from collections.abc import Awaitable, Callable, Mapping
+from array import array
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeAliasType
 from urllib.parse import urlencode
@@ -23,20 +31,24 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 __all__ = [
     "Admission",
-    "Admitting",
     "Arrival",
     "ArrivalWithHostPass",
     "ArrivalWithInvite",
+    "AudioFrame",
     "Close",
+    "FromPhone",
     "FrontDeskJobs",
     "GuestsPhone",
     "HostsPhone",
     "PHONE_PAGE_ASKS",
     "Phone",
+    "PhoneJobs",
     "PhonePageAsk",
+    "Recording",
     "START_SESSION",
     "SessionStart",
     "StartFailed",
+    "TappedToRecord",
     "ToPhone",
     "WayIn",
     "as_sent",
@@ -46,26 +58,81 @@ __all__ = [
 
 # Where a Phone opens its text connection, under the Session address.
 TEXT_CONNECTION_PATH = "/phone"
+# Where a Phone opens its audio connection, under the Session address, with the key its state gives (ADR 8).
+AUDIO_CONNECTION_PATH = "/phone/audio"
 
 
 @dataclass(frozen=True)
 class HostsPhone:
     """Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
-    other Phone that arrives with it in as a Guest's Phone while the session runs."""
+    other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
+    address where this Phone alone opens its audio connection."""
 
     invite: str
+    audio_path: str
     kind: Literal["hosts_phone"] = "hosts_phone"
 
 
 @dataclass(frozen=True)
 class GuestsPhone:
-    """Tells a Phone that its session is ready and it is a Guest's Phone."""
+    """Tells a Phone that its session is ready and it is a Guest's Phone, with the path under the Session address
+    where this Phone alone opens its audio connection."""
 
+    audio_path: str
     kind: Literal["guests_phone"] = "guests_phone"
 
 
 # Every message the Session app sends a Phone: its state, one kind for each state a Phone can be in (ADR 40).
 type ToPhone = HostsPhone | GuestsPhone
+
+
+@dataclass(frozen=True)
+class TappedToRecord:
+    """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
+    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
+    here: its first sample is the first it heard after the tap."""
+
+    rate: int
+    kind: Literal["tapped_to_record"] = "tapped_to_record"
+
+    @classmethod
+    def _read(cls, text: str) -> "TappedToRecord | None":
+        # Anything else a Phone sends as text before its tap is no message the Phone link defines, and is dropped.
+        message = json.loads(text)
+        return cls(message["rate"]) if message.get("kind") == kind_of(cls) else None
+
+
+# Every message a Phone sends as text on its audio connection.
+type FromPhone = TappedToRecord
+
+# How an AudioFrame is laid out: its first sample's number, then its samples, each little-endian.
+_FRAME_NUMBER = struct.Struct("<I")
+_FRAME_SAMPLE = struct.Struct("<h")
+
+
+@dataclass(frozen=True)
+class AudioFrame:
+    """One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.
+
+    Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
+    is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
+    -32768 to 32767, the mic's full scale being 32768.
+    """
+
+    first_sample: int
+    samples: array[int]
+
+    def written(self) -> bytes:
+        """This stretch as a Phone sends it, one binary message, which the session reads back as the same stretch."""
+        return _FRAME_NUMBER.pack(self.first_sample) + self.samples.tobytes()
+
+    @classmethod
+    def _read(cls, data: bytes) -> "AudioFrame":
+        samples = array("h")
+        assert samples.itemsize == _FRAME_SAMPLE.size
+        samples.frombytes(data[_FRAME_NUMBER.size :])
+        (first_sample,) = _FRAME_NUMBER.unpack_from(data)
+        return cls(first_sample, samples)
 
 
 class Close(enum.Enum):
@@ -77,8 +144,8 @@ class Close(enum.Enum):
     NOT_LET_IN = 4003
 
 
-def as_sent(message: ToPhone) -> dict[str, object]:
-    """`message` as a Phone receives it: one JSON object, its fields by name, `kind` among them."""
+def as_sent(message: ToPhone | FromPhone) -> dict[str, object]:
+    """`message` as it is sent, to a Phone or by one: one JSON object, its fields by name, `kind` among them."""
     return dataclasses.asdict(message)
 
 
@@ -244,13 +311,38 @@ class Admission(enum.Enum):
 class Phone(Protocol):
     """One Phone in the session, as the Session app reaches it through the Phone link."""
 
+    @property
+    def audio_path(self) -> str:
+        """Where this Phone alone opens its audio connection, under the Session address, once it is let in."""
+        ...
+
     async def tell(self, message: ToPhone) -> None:
         """Sends `message` to this Phone, over its text connection."""
         ...
 
 
-class Admitting(Protocol):
-    """The Session app's answer to the Phone link's one question about each Phone that connects (ADR 40)."""
+class Recording:
+    """One Phone's Recording as it arrives, from the tap to record until the Phone goes away: its rate, and its
+    stretches of audio in the order heard."""
+
+    def __init__(self, rate: int, websocket: WebSocket) -> None:
+        # The rate the Phone records at, in samples a second, as its TappedToRecord states it.
+        self.rate = rate
+        self._websocket = websocket
+
+    async def __aiter__(self) -> AsyncIterator[AudioFrame]:
+        """Each stretch of the Recording as it arrives, ending when the Phone's audio connection does."""
+        while True:
+            message = await self._websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if message.get("bytes") is not None:
+                yield AudioFrame._read(message["bytes"])
+
+
+class PhoneJobs(Protocol):
+    """The jobs the Session app offers the Phone link, handed to it when it is built (ADR 40): the one question about
+    each Phone that connects, and hearing each Recording."""
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Whether the Phone arriving with `arrival` is let in, and as whose Phone, or refused. The Session app may tell a Phone
@@ -258,28 +350,39 @@ class Admitting(Protocol):
         """
         ...
 
+    async def record(self, recording: Recording) -> None:
+        """Hears `recording`, one let-in Phone's audio from its tap to record, returning once the Recording ends."""
+        ...
+
 
 class _TextConnection:
-    def __init__(self, websocket: WebSocket) -> None:
+    def __init__(self, websocket: WebSocket, audio_key: str) -> None:
         self._websocket = websocket
+        self.audio_path = f"{AUDIO_CONNECTION_PATH}?{urlencode({'key': audio_key})}"
 
     async def tell(self, message: ToPhone) -> None:
         await self._websocket.send_json(as_sent(message))
 
 
-def phone_connections(admitting: Admitting) -> list[BaseRoute]:
-    """The routes of the session's web interface where Phones connect, each at the path an Arrival gives.
+def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
+    """The routes of the session's web interface where Phones connect: each text connection at the path an Arrival
+    gives, and each audio connection at the path its Phone's audio_path gives.
 
-    Each Phone that connects is asked about through `admitting`, once. One let in stays connected until it goes;
-    one refused is closed as NOT_LET_IN.
+    Each Phone that connects on its text connection is asked about through `jobs`, once. One refused is closed as
+    NOT_LET_IN. One let in stays connected until it goes. On its audio connection, everything before its TappedToRecord is dropped, and from then on
+    its Recording is handed to `jobs` to hear, as it arrives. An audio connection at any other key is closed as
+    NOT_LET_IN.
     """
+    audio_keys: set[str] = set()
 
-    async def serve(websocket: WebSocket) -> None:
+    async def serve_text(websocket: WebSocket) -> None:
         await websocket.accept()
-        admission = await admitting.admit(_read_arrival(websocket.query_params), _TextConnection(websocket))
+        audio_key = secrets.token_urlsafe(16)
+        admission = await jobs.admit(_read_arrival(websocket.query_params), _TextConnection(websocket, audio_key))
         if admission is Admission.REFUSED:
             await websocket.close(Close.NOT_LET_IN.value)
             return
+        audio_keys.add(audio_key)
         try:
             while True:
                 await websocket.receive_text()
@@ -287,4 +390,19 @@ def phone_connections(admitting: Admitting) -> list[BaseRoute]:
             # The Phone went away; nothing of it is kept.
             return
 
-    return [WebSocketRoute(TEXT_CONNECTION_PATH, serve)]
+    async def serve_audio(websocket: WebSocket) -> None:
+        await websocket.accept()
+        if websocket.query_params.get("key") not in audio_keys:
+            await websocket.close(Close.NOT_LET_IN.value)
+            return
+        # Audio before the tap is never heard (story 5 of #58), so it is dropped unread.
+        tapped = None
+        while tapped is None:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if message.get("text") is not None:
+                tapped = TappedToRecord._read(message["text"])
+        await jobs.record(Recording(tapped.rate, websocket))
+
+    return [WebSocketRoute(TEXT_CONNECTION_PATH, serve_text), WebSocketRoute(AUDIO_CONNECTION_PATH, serve_audio)]

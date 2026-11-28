@@ -11,10 +11,14 @@ import typing
 from typing import Any
 
 from voicewell.phone_link import (
+    _FRAME_NUMBER,
+    _FRAME_SAMPLE,
     PHONE_PAGE_ASKS,
     TEXT_CONNECTION_PATH,
     Arrival,
+    AudioFrame,
     Close,
+    FromPhone,
     PhonePageAsk,
     ToPhone,
     kind_of,
@@ -28,13 +32,14 @@ _JSON_TYPES: dict[object, str] = {str: "string", int: "number", float: "number",
 def browser_half() -> str:
     """The browser half as TypeScript. It holds, for every message the Session app sends a Phone, a type and the JSON
     type of each field besides its kind; each thing a Phone may arrive with and the path it gives; the name and code of
-    every close; and, for every Phone page ask, a type for each of its answers, where it is asked, and the JSON type of
+    every close; every message a Phone sends as text on its audio connection, and how it writes each stretch of its
+    audio there; and, for every Phone page ask, a type for each of its answers, where it is asked, and the JSON type of
     each answer's fields besides its kind (ADR 69). The same definitions always give the same text.
     """
     messages = typing.get_args(ToPhone.__value__) or (ToPhone.__value__,)
     parts = [_message_type(message) for message in messages]
     parts.append(
-        "/** Every message the Session app sends a Phone. */\n"
+        "/** Every message a Phone is sent on its text connection. */\n"
         f"export type ToPhone = {' | '.join(message.__name__ for message in messages)};\n"
     )
     field_types = " | ".join(json.dumps(json_type) for json_type in dict.fromkeys(_JSON_TYPES.values()))
@@ -49,6 +54,13 @@ def browser_half() -> str:
         '  readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;\n'
         "};\n"
     )
+    from_phone = typing.get_args(FromPhone.__value__) or (FromPhone.__value__,)
+    parts.extend(_message_type(message) for message in from_phone)
+    parts.append(
+        "/** Every message a Phone sends as text on its audio connection. */\n"
+        f"export type FromPhone = {' | '.join(message.__name__ for message in from_phone)};\n"
+    )
+    parts.append(_audio_frame())
     parts.append(_arrival())
     codes = "".join(f"  {close.name}: {close.value},\n" for close in Close)
     parts.append(
@@ -87,6 +99,23 @@ def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
         f"  answers: {{\n{checked_fields}  }},\n}} as const satisfies PhonePageAsk<{union}>;\n"
     )
     return "\n".join(parts)
+
+
+def _audio_frame() -> str:
+    assert (_FRAME_NUMBER.format, _FRAME_SAMPLE.format) == ("<I", "<h"), "the browser half writes another frame layout"
+    lines = inspect.cleandoc(AudioFrame.__doc__ or "").splitlines()
+    doc = "".join(f" * {line}\n" if line else " *\n" for line in lines)
+    return (
+        f"/**\n{doc} * Returned as the one binary message a Phone sends it as.\n */\n"
+        "export function audioFrame(firstSample: number, samples: Int16Array): ArrayBuffer {\n"
+        f"  const frame = new DataView(new ArrayBuffer({_FRAME_NUMBER.size} + samples.length * {_FRAME_SAMPLE.size}));\n"
+        "  frame.setUint32(0, firstSample, true);\n"
+        "  samples.forEach((sample, index) => {\n"
+        f"    frame.setInt16({_FRAME_NUMBER.size} + index * {_FRAME_SAMPLE.size}, sample, true);\n"
+        "  });\n"
+        "  return frame.buffer;\n"
+        "}\n"
+    )
 
 
 def _arrival() -> str:
