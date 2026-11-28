@@ -6,6 +6,9 @@ description = "Live captions and translation for mixed-language groups in one ro
 requires-python = "==3.12.*"
 dependencies = []
 
+[project.scripts]
+front-desk = "voicewell.startups.front_desk:main"
+
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
@@ -13,7 +16,12 @@ build-backend = "uv_build"
 # One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 57).
 # The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group.
 [dependency-groups]
-front-desk = []
+front-desk = [
+    # The Front desk's web interface, its asks of RunPod and of a session's GPU, and the server that runs it.
+    "starlette==1.10.0",
+    "httpx2==2.16.2",
+    "uvicorn==0.54.0",
+]
 session = [
     "omnilingual-asr==0.2.0",
     # Pinned to the version the speech model's library requires (ADR 57); torchaudio is built for one torch only.
