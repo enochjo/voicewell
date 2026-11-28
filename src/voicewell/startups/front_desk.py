@@ -4,18 +4,23 @@ import os
 import sys
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from voicewell.clock.adapter import SystemClock
 from voicewell.renting import Renting, StartFailed
 from voicewell.renting.gpu_startup.adapter import FrontDeskEnd
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import SettingsError, read_settings
+
+# Where the Phone page's built files are, as vite.config.ts builds them (ADR 54).
+PHONE_PAGE_FILES = Path(__file__).resolve().parents[3] / "phone_page/dist"
 
 
 @dataclass(frozen=True)
@@ -32,8 +37,11 @@ class FrontDeskSettings:
     price_limit: Decimal
 
 
-def front_desk(renting: Renting) -> Starlette:
+def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
     """The Front desk's web interface.
+
+    Its address shows the Phone page: GET / answers with the page's index.html, and every other file in
+    `phone_page_files`, the folder of the page's built files, is served at its path under the address.
 
     POST /sessions starts a session and answers, once its GPU's session answers, with the Host's Phone's way in:
     {"session_address": ..., "host_pass": ...}. A start that fails answers {"start_failed": ...}, saying why
@@ -47,11 +55,19 @@ def front_desk(renting: Renting) -> Starlette:
             return JSONResponse({"start_failed": str(failed)}, status_code=503)
         return JSONResponse({"session_address": way_in.session_address, "host_pass": way_in.host_pass})
 
-    return Starlette(routes=[Route("/sessions", start_session, methods=["POST"])])
+    return Starlette(
+        routes=[
+            Route("/sessions", start_session, methods=["POST"]),
+            Mount("/", StaticFiles(directory=phone_page_files, html=True)),
+        ]
+    )
 
 
 def main() -> None:
-    """Reads every setting, stopping with each missing or wrong one named, then serves the Front desk on port 8080."""
+    """Reads every setting, stopping with each missing or wrong one named, then serves the Front desk on port 8080.
+
+    The Phone page must be built first, into PHONE_PAGE_FILES.
+    """
     try:
         settings = read_settings(FrontDeskSettings, os.environ)
     except SettingsError as missing:
@@ -63,5 +79,5 @@ def main() -> None:
         clock,
         settings.price_limit,
     )
-    app = front_desk(renting)
+    app = front_desk(renting, PHONE_PAGE_FILES)
     uvicorn.run(app, host="0.0.0.0", port=8080)  # the Front desk answers on every interface of its host

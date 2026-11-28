@@ -22,8 +22,12 @@ class FrontDeskEnd:
         self._session_address = session_address
         self._shared_secret_key = shared_secret_key.encode()
 
+    def shared_secret(self, gpu: str) -> str:
+        """The Shared secret of the GPU named `gpu`: the one its session must hold to answer this end's asks."""
+        return hmac.new(self._shared_secret_key, gpu.encode(), hashlib.sha256).hexdigest()
+
     async def ask_host_pass(self, gpu: str) -> WayIn | None:
-        shared_secret = hmac.new(self._shared_secret_key, gpu.encode(), hashlib.sha256).hexdigest()
+        shared_secret = self.shared_secret(gpu)
         try:
             async with httpx2.AsyncClient(base_url=self._session_address, timeout=10) as client:
                 response = await client.request(

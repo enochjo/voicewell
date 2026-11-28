@@ -17,3 +17,4 @@ uv run --locked npm ci --no-audit --no-fund
 git config core.hooksPath scripts/git-hooks
 
 echo "✅ Set up. Run scripts/check to run every check; it also runs before every push."
+echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, with RunPod faked."

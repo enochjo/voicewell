@@ -22,6 +22,16 @@ export const toPhoneFields = {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
 
+/** What a Phone arrives at the session with: its Host pass. */
+export interface Arrival {
+  readonly host_pass: string;
+}
+
+/** Where a Phone arriving with `arrival` opens its text connection, under the Session address. */
+export function arrivalPath(arrival: Arrival): string {
+  return `/phone?${new URLSearchParams(Object.entries(arrival))}`;
+}
+
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
  * the Session app closes with no other. Its value is the close's code, as a Phone receives it.

@@ -16,7 +16,8 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx"
   },
   "include": ["phone_page", "tests", "*.ts"]
 }

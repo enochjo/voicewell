@@ -9,6 +9,7 @@ dependencies = []
 [project.scripts]
 front-desk = "voicewell.startups.front_desk:main"
 session-gpu = "voicewell.startups.session_gpu:main"
+on-the-mac = "voicewell.startups.on_the_mac:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
