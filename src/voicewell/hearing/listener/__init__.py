@@ -26,12 +26,18 @@ class Window:
 
 
 @dataclass(frozen=True)
-class HeardWord:
-    """A word the speech model heard, and when on the session's clock, in seconds from the session's start."""
+class Guesses:
+    """The speech model's guesses at what was said over one short stretch of a Grid run's window, from `start` to `end`
+    on the session's clock, in seconds from the session's start: its 16 likeliest, likeliest first (ADR 12).
 
-    text: str
+    A guess is some letters, a word break " ", or "" for nothing new. Once one guess is picked from each stretch, a word
+    is the letters picked between word breaks, and the same letters picked in stretches one after another are written
+    once, unless "" is picked between them. A Grid run's stretches follow on without gaps or overlaps.
+    """
+
     start: float
     end: float
+    likeliest: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -46,11 +52,11 @@ class SpeakerTurn:
 
 @dataclass(frozen=True)
 class Heard:
-    """What the Listener heard of one Phone at a beat: every word its Grid run heard in the window, and every turn the
-    Diarizer heard in the audio it was owed."""
+    """What the Listener heard of one Phone at a beat: the speech model's guesses over each stretch of its Grid run's
+    window, in order, and every turn the Diarizer heard in the audio it was owed."""
 
     phone: int
-    words: tuple[HeardWord, ...]
+    guesses: tuple[Guesses, ...]
     turns: tuple[SpeakerTurn, ...]
 
 

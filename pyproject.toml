@@ -37,6 +37,8 @@ session = [
     "torchaudio==2.8.0",
     # Loads both of the GPU listener's pinned models, the speech model (ADR 37) and the Diarizer (ADR 18).
     "transformers==5.24.1",
+    # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages' (ADR 12).
+    "regex==2026.11.25",
 ]
 dev = [
     "ruff==0.17.6",
@@ -46,9 +48,10 @@ dev = [
     # Node, for the Phone page's tools in package.json; only the Mac installs it, so Node never runs
     # in the Front desk or on a GPU (ADR 38).
     "nodejs-wheel==24.19.0",
-    # Type information for the Bench's libraries that ship none of their own.
+    # Type information for the libraries that ship none of their own.
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
+    "types-regex==2026.11.25.20261127",
 ]
 bench = [
     # Only the Bench's: composing Test clips and keeping them on the Home shelf (ADRs 64, 67).

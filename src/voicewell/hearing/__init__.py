@@ -13,7 +13,7 @@ import torch
 import torchaudio.functional
 
 from voicewell.clock import Clock
-from voicewell.hearing.listener import RATE, Heard, HeardWord, Listener, SpeakerTurn, Window
+from voicewell.hearing.listener import RATE, Heard, Listener, Guesses, SpeakerTurn, Window
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.phone_link import Recording
 
@@ -22,9 +22,9 @@ __all__ = [
     "FakeListener",
     "Heard",
     "HeardBeat",
-    "HeardWord",
     "Hearing",
     "Listener",
+    "Guesses",
     "Said",
     "SpeakerTurn",
 ]

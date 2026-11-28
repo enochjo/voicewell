@@ -35,7 +35,7 @@ def session_gpu(shared_secret: str, session: SessionApp) -> Starlette:
 def session_hearing_nothing() -> SessionApp:
     """A new session on the machine's own clock, held to English (ADR 60), that hears nothing, as every session does
     until the GPU listener comes (#78)."""
-    return SessionApp(FakeListener([]), SystemClock(), frozenset({"eng"}))
+    return SessionApp(FakeListener([]), SystemClock(), frozenset({"eng_Latn"}))
 
 
 def main() -> None:

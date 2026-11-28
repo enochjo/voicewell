@@ -32,7 +32,7 @@ from voicewell.startups.session_gpu import session_gpu
 from voicewell.transcript import SavedLine, Word
 
 SHARED_SECRET = "shared-secret-1"
-ENGLISH = frozenset({"eng"})
+ENGLISH = frozenset({"eng_Latn"})
 
 
 class Closed(Exception):
@@ -135,12 +135,17 @@ async def send_audio(audio: PhoneConnection, stretches: Sequence[array[int]]) ->
 
 
 async def transcript_of_hosts_phone(
-    script: Sequence[Said], rate: int, seconds: float, taps_at: float = 0.0
+    script: Sequence[Said],
+    rate: int,
+    seconds: float,
+    taps_at: float = 0.0,
+    spoken_languages: frozenset[str] = ENGLISH,
 ) -> tuple[SavedLine, ...]:
-    """The Transcript of a session whose Host's Phone, heard as `script` says, sends what it hears at `rate` from the
-    session's start until `seconds` after it, tapping to record `taps_at` seconds after the start."""
+    """The Transcript of a session held to `spoken_languages`, whose Host's Phone, heard as `script` says, sends what it
+    hears at `rate` from the session's start until `seconds` after it, tapping to record `taps_at` seconds after the
+    start."""
     clock = SteppedClock()
-    session = SessionApp(FakeListener(script), clock, ENGLISH)
+    session = SessionApp(FakeListener(script), clock, spoken_languages)
     web = session_gpu(SHARED_SECRET, session)
     async with PhoneConnection(web, ArrivalWithHostPass(await a_host_pass(web)).path) as hosts_phone:
         async with PhoneConnection(web, await hosts_phone_audio_path(web, hosts_phone)) as audio:
@@ -234,7 +239,8 @@ class TestTheTranscript:
         assert words_by_line(at_44_1_khz) == [(1, "good morning everyone"), (1, "shall we start")]
 
     def test_a_word_becomes_final_at_the_beat_whose_grid_run_heard_it_in_the_middle_of_its_window(self) -> None:
-        # A 4 s window every 2 s: the run at each beat hears mid-window from 3 s to 1 s before the beat.
+        # A 4 s window every 2 s: the run at each beat hears mid-window from 3 s to 1 s before the beat. Each word's last
+        # 1/64 s is heard as the break after it.
         script = [Said(phone=1, speaker="Ann", at=6.0, words="shall we start")]
 
         transcript = asyncio.run(transcript_of_hosts_phone(script, rate=48_000, seconds=11))
@@ -243,9 +249,9 @@ class TestTheTranscript:
             SavedLine(
                 voice=1,
                 words=(
-                    Word("shall", start=6.0, end=6.5, final=8.0),
-                    Word("we", start=6.5, end=7.0, final=8.0),
-                    Word("start", start=7.0, end=7.5, final=10.0),
+                    Word("shall", start=6.0, end=6.484375, final=8.0),
+                    Word("we", start=6.5, end=6.984375, final=8.0),
+                    Word("start", start=7.0, end=7.484375, final=10.0),
                 ),
             ),
         )
@@ -259,3 +265,20 @@ class TestTheTranscript:
         transcript = asyncio.run(transcript_of_hosts_phone(script, rate=48_000, seconds=11, taps_at=5.0))
 
         assert words_by_line(transcript) == [(1, "after it")]
+
+    def test_transcription_is_held_to_the_scripts_of_the_spoken_languages(self) -> None:
+        script = [
+            # The speech model's likeliest guesses spell this English in Cyrillic letters, its next in Latin ones.
+            Said(phone=1, speaker="Ann", at=1.0, words="good morning", first_guess="гоод морнинг"),
+            Said(phone=1, speaker="Ann", at=6.0, words="안녕하세요"),
+        ]
+
+        in_english = asyncio.run(transcript_of_hosts_phone(script, rate=48_000, seconds=11))
+        in_english_and_korean = asyncio.run(
+            transcript_of_hosts_phone(
+                script, rate=48_000, seconds=11, spoken_languages=frozenset({"eng_Latn", "kor_Hang"})
+            )
+        )
+
+        assert words_by_line(in_english) == [(1, "good morning")]
+        assert words_by_line(in_english_and_korean) == [(1, "good morning"), (1, "안녕하세요")]

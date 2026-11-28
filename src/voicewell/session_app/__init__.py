@@ -27,7 +27,8 @@ __all__ = ["SessionApp"]
 
 class SessionApp:
     """One session, from its start until its GPU is ended, hearing every Phone through `listener`, on the session's
-    clock started from `clock` now, held to `spoken_languages`, each its ISO 639-3 code such as "eng" (ADR 12)."""
+    clock started from `clock` now, its transcription held to the scripts of `spoken_languages`, each written as its
+    ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn" or "kor_Hang" (ADR 12)."""
 
     def __init__(self, listener: Listener, clock: Clock, spoken_languages: frozenset[str]) -> None:
         self._unused_host_passes: set[str] = set()
