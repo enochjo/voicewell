@@ -238,6 +238,10 @@ _Avoid_: Line (alone), clip, segment
 What readers see of one Temporary voice's speech: Saved lines in a row, cleaned and translated as one piece, up to where what they say naturally ends. Someone else's short words in between are a Bubble of their own.
 _Avoid_: Reader view, reading, message, card
 
+**Transcript**:
+All of a session's Saved lines in order, each with its Temporary voice and when it was said. It is what the Bench scores against the Answer key.
+_Avoid_: Output, log
+
 ### Checking quality
 
 **Bench**:
