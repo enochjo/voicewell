@@ -1,6 +1,6 @@
 # 22. One tuning Bench of composed Scenarios, scored for judgment, never a gate
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61).
+**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 63 supersedes its line that a Test clip is heard by one or two Phones.
 
 There is one Bench, a tool for tuning while working. It plays a few Scenarios, each weighed the same. Each Scenario holds Test clips composed from the Source meetings' real English speech. A Test clip is lines placed on purpose in a simulated room, heard by one or two Phones, with other sounds mixed in. Every Test clip enters through the whole live session on the audio's own clock, and the Bench shows a scoreboard per Scenario with main beside the branch, marking each move as beyond or within what the Test clips can tell apart. Nothing passes or fails. Whoever proposes a change writes their judgment of the trade in the pull request, and the owner accepts or rejects it at merge. We chose this because short slices of real meetings left the hard moments rare and uneven, a worse-than-main verdict hid trade-offs that are judgment calls, and minutes of checks on every push gave little while the goal is making English sessions feel right.
 

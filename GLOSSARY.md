@@ -245,15 +245,19 @@ A tool for tuning the app while working on it. It plays Scenarios through the ap
 _Avoid_: Test suite, gate
 
 **Scenario**:
-A hard situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. It holds several Test clips that each vary it.
+A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.
 _Avoid_: Kind, case, situation
+
+**Typical table**:
+The Scenario of an ordinary session, a full table talking in a quiet room, that every other Scenario departs from by one hard thing. A change that helps a hard Scenario but hurts this one shows up as a trade.
+_Avoid_: Baseline, normal case
 
 **Source meeting**:
 A real meeting from a public collection, whose speakers' own headset audio the Bench keeps on each machine and composes Test clips from.
 _Avoid_: Recorded speech, Recording
 
 **Test clip**:
-A short piece of audio composed from the speech of Source meetings, placed in a room and heard by one or two Phones, with its Answer key. It is one variation of one Scenario, defined by its recipe and seed alone. Every Phone but the first gets a made-up offset and drift, which the Clock match must find as it would on live Phones.
+A piece of audio composed from the speech of Source meetings, spoken by a full table of people seated in a room and heard by several Phones lying anywhere on it, none belonging to anyone, with its Answer key. It is one variation of one Scenario, defined by its recipe and seed alone. Every Phone but the first gets a made-up offset and drift, which the Clock match must find as it would on live Phones.
 _Avoid_: Case, moment
 
 **Test clip set**:
