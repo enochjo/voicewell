@@ -12,6 +12,10 @@ Before the first task that touches an outside service, run `scripts/check-accoun
 
 Before trying a change that could move a score, or opening a pull request, read `scripts/bench --help`.
 
+## Checks
+
+To check and push, push: `git push` runs `scripts/check` through the pre-push hook and refuses the push if a check fails.
+
 ## Agent skills
 
 ### Issue tracker
