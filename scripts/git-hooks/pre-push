@@ -2,6 +2,8 @@
 # Git runs this before every push, once scripts/set-up has switched it on.
 # It refuses the push if scripts/check fails. When the commits being pushed change only documents,
 # it skips the checks, so writing ADRs and notes is never slowed by them (ADR 39; spec #3, Before a push).
+# It also skips them when the pushed commits change no file, as when a new branch is made from one the remote has.
+# A merge counts the files it brings in, so a branch of documents that merges main in is checked (PR #142).
 set -euo pipefail
 # The checkout being pushed from, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)"
@@ -14,7 +16,14 @@ done
 ((${#pushed[@]})) || exit 0
 
 # The files changed by every pushed commit the remote doesn't have yet.
-changed=$(git log --format= --name-only "${pushed[@]}" --not --remotes | sort -u)
+# A merge lists what it brings into the branch it lands on, so merging main in is checked too (ADR 39).
+changed=$(git log --format= --name-only --diff-merges=first-parent "${pushed[@]}" --not --remotes | sort -u)
+
+# A push that changes no file, such as a new branch made from one the remote has, has nothing to vouch for (ADR 39).
+if [[ -z "$changed" ]]; then
+  echo "No changed files to push: skipping the checks."
+  exit 0
+fi
 
 if ! grep -qvE '\.md$|^docs/' <<< "$changed"; then
   echo "Only documents changed: skipping the checks."
