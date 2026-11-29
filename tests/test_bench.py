@@ -1611,6 +1611,42 @@ def holds_its_turn_until_killed(shelf: FakeHomeShelf, made: str, tmp_path: Path,
     try_it_paused(shelf, made, tmp_path, "try-it", signals)
 
 
+def started_by(pid: int) -> set[int]:
+    """The processes the process `pid` started, and those they started, that are running now."""
+    parents = {}
+    for line in subprocess.run(
+        ["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True
+    ).stdout.splitlines():
+        child, parent = map(int, line.split())
+        parents[child] = parent
+    started: set[int] = set()
+    found = {pid}
+    while found:
+        found = {child for child, parent in parents.items() if parent in found} - started
+        started |= found
+    return started
+
+
+def still_running_after_seconds(processes: set[int], seconds: int) -> set[int]:
+    """Those of `processes` still running once they have all ended or `seconds` have passed."""
+    running = processes
+    for _ in range(seconds * 10):
+        running = {pid for pid in running if is_running(pid)}
+        if not running:
+            break
+        time.sleep(0.1)
+    return running
+
+
+def is_running(pid: int) -> bool:
+    """Whether the process `pid` is running."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def printing_to(printed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """What runs print goes to the file `printed` through a large buffer, as a background command's output does, so
     only what is flushed reaches the file while they run."""
@@ -1749,6 +1785,8 @@ class TestTakingTurns:
         killed = processes.Process(target=holds_its_turn_until_killed, args=(shelf, made, tmp_path, signals))
         killed.start()
         assert starts_playing(signals)
+        assert killed.pid is not None
+        started = started_by(killed.pid)
         killed.kill()
         killed.join()
         printed = tmp_path / "printed"
@@ -1759,6 +1797,9 @@ class TestTakingTurns:
         assert isinstance(ran, Scoreboard), ran
         sys.stdout.flush()
         assert "Waiting for" not in printed.read_text()
+        # Its clip players, one of them in the middle of a clip, end themselves, and so all it started ends (#141).
+        assert started
+        assert still_running_after_seconds(started, 10) == set()
 
 
 # What a Quick look's output opens and closes with.

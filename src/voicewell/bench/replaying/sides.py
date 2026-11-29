@@ -5,10 +5,14 @@ each labelled with what it played, so main's can be kept and shown again while n
 import hashlib
 import json
 import multiprocessing
+import os
+import threading
 import traceback
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import asdict, dataclass
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Protocol
 
@@ -436,10 +440,17 @@ class SideHere:
         # and the Scenarios' round trips, come from files they may never load.
         loaded = modules_loaded()
         if clips:
-            # Each clip plays in a process of its own, so clips play on all the Mac's cores at once (#105).
-            with ProcessPoolExecutor(
-                min(_CLIP_PLAYERS_EACH, len(clips)), _CLIP_PLAYERS_START, _start_playing, (self._shelf,)
-            ) as players:
+            # Each clip plays in a process of its own, so clips play on all the Mac's cores at once (#105). The end of
+            # a pipe this process holds closes however it ends, even killed outright, so its clip players end with it
+            # rather than wait forever for clips (#141).
+            side_alive, held_by_side = _CLIP_PLAYERS_START.Pipe(duplex=False)
+            with (
+                closing(side_alive),
+                closing(held_by_side),
+                ProcessPoolExecutor(
+                    min(_CLIP_PLAYERS_EACH, len(clips)), _CLIP_PLAYERS_START, _start_playing, (self._shelf, side_alive)
+                ) as players,
+            ):
                 outcomes = players.map(
                     _clip_played,
                     clips,
@@ -467,12 +478,24 @@ _CLIP_PLAYERS_START.set_forkserver_preload([__name__])
 _shelf: HomeShelf
 
 
-def _start_playing(shelf: HomeShelf) -> None:
-    """Readies a clip player to play clips from Recorded hearings on `shelf`."""
+def _start_playing(shelf: HomeShelf, side_alive: Connection) -> None:
+    """Readies a clip player to play clips from Recorded hearings on `shelf` for the side that holds the other end of
+    `side_alive`, and to end itself once that side has ended, whether between clips or in the middle of one."""
     global _shelf
     _shelf = shelf
+    threading.Thread(target=_end_with, args=(side_alive,), daemon=True).start()
     # The clip players already fill the Mac's cores, so each plays on one.
     torch.set_num_threads(1)
+
+
+def _end_with(side_alive: Connection) -> None:
+    """Ends this clip player once the side holding the other end of `side_alive` has closed it, as its process does
+    however it ends. The side never writes to it, so the wait ending any other way is a bug; that too ends the clip
+    player, which breaks the side's pool of clip players and so fails its play rather than leave the player unwatched."""
+    try:
+        side_alive.recv_bytes()
+    finally:
+        os._exit(1)
 
 
 def _clip_played(
