@@ -252,6 +252,10 @@ _Avoid_: Output, log
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
+**Quick look**:
+A Bench run of the first Test clip of each Scenario, the same clips every time, for a hint of which way a change points while working. It shows how many of those clips got better, never a real move, and only a full Bench run judges a change.
+_Avoid_: Smoke test, quick check, sanity run
+
 **Real move**:
 A move in a Scenario's headline score or speed, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 66). Only the headline and speed are marked; the other numbers are shown without a mark.
 _Avoid_: Significant change, regression
