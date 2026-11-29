@@ -10,7 +10,8 @@ __all__ = ["FakeHomeShelf", "HomeShelf"]
 
 
 class HomeShelf(Protocol):
-    """The Bench's folder on the Home shelf: named files, each name a path of folders and a file, split by `/`."""
+    """The Bench's folder on the Home shelf: named files, each name a path of folders and a file, split by `/`. A copy
+    may be handed to another process on this machine, to fetch from it what was kept before it was handed over."""
 
     def put(self, name: str, content: bytes) -> None:
         """Keeps `content` under `name`, replacing whatever was kept there."""

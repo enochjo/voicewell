@@ -46,21 +46,37 @@ class PhoneAudio:
     def __init__(self) -> None:
         self.first = 0
         self.needed_from: int | None = None
-        self._samples = torch.zeros(0)
+        # What is kept sits in `_room` from `_kept_from` on, with room after it for more to arrive: copying everything
+        # kept for each arrival was about a tenth of replaying a Test clip on the Mac (#105). Arrivals fill the room
+        # and never write over what is kept, so audio already handed out never changes.
+        self._room = torch.zeros(0)
+        self._kept_from = 0
+        self._kept = 0
+
+    @property
+    def _samples(self) -> torch.Tensor:
+        return self._room[self._kept_from : self._kept_from + self._kept]
 
     @property
     def end(self) -> int:
         """The number of the sample after the last one arrived."""
-        return self.first + len(self._samples)
+        return self.first + self._kept
 
     def add(self, samples: torch.Tensor) -> None:
         """Adds `samples`, the next of the Recording, letting go of what is no longer kept."""
-        self._samples = torch.cat([self._samples, samples])
+        after = self._kept_from + self._kept
+        if after + len(samples) > len(self._room):
+            room = torch.zeros(2 * (self._kept + len(samples)))
+            room[: self._kept] = self._samples
+            self._room, self._kept_from, after = room, 0, self._kept
+        self._room[after : after + len(samples)] = samples
+        self._kept += len(samples)
         keep_from = self.end - round(KEPT_SECONDS * RATE)
         if self.needed_from is not None:
             keep_from = min(keep_from, self.needed_from)
         if keep_from > self.first:
-            self._samples = self._samples[keep_from - self.first :]
+            self._kept_from += keep_from - self.first
+            self._kept -= keep_from - self.first
             self.first = keep_from
 
     def between(self, start: int, end: int) -> torch.Tensor:

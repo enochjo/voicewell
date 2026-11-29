@@ -4,6 +4,7 @@ scored, with a results file for agents and a plain-English summary for the owner
 import dataclasses
 import json
 import statistics
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -94,8 +95,8 @@ def compare_with_main(
     """A Bench run on a branch: as `play_the_scenarios`, but `main` plays the same Test clips too, from its own
     Recorded hearings, its stale ones remade in the same rental by its own code, and each Scenario is compared with
     main's clip by clip, the headline's and speed's moves marked real or not as `compare` marks them (spec #58,
-    stories 80 to 84). Main plays first, and the branch plays each clip from a hearing made on the Card main's was,
-    where it has one, the summary warning of each clip the two played from different Cards' hearings. Stopped, with
+    stories 80 to 84). Both sides play at once, and the branch plays each clip from a hearing made on the Card main's
+    was, where it has one, the summary warning of each clip the two played from different Cards' hearings. Stopped, with
     nothing played, when the set can't be opened on either side."""
     return _run(machine, scenarios, fingerprint, card_kind, here, main, open_branches, remaking)
 
@@ -116,10 +117,11 @@ def _run(
     ran_at = machine.clock.now()
     branch = here.name
     sides: list[Side] = [here] if main is None else [main, here]
-    playing = _played(sides, fingerprint, [clip.name for clip in opened.test_clips], card_kind)
-    if isinstance(playing, Stopped):
-        return playing
-    played, played_with = playing
+    played: _Played = {side.name: {} for side in sides}
+    every_name = [clip.name for clip in opened.test_clips]
+    played_with = _play(sides, fingerprint, {side.name: every_name for side in sides}, card_kind, played)
+    if isinstance(played_with, Stopped):
+        return played_with
     remade = _remake_stale(sides, fingerprint, opened.test_clips, card_kind, remaking, played)
     if isinstance(remade, Stopped):
         return remade
@@ -197,21 +199,45 @@ def _run(
 _Played = dict[str, dict[str, ClipResult | Unheard | Unscored]]
 
 
-def _played(
-    sides: Sequence[Side], fingerprint: str, names: Collection[str], card_kind: str | None
-) -> tuple[_Played, dict[str, dict[str, object]]] | Stopped:
-    """How each of `sides` played each Test clip named in `names`, and what each played with, by the side's name, of the set kept under `fingerprint`, from hearings
-    on the kind of Card named `card_kind` when it names one, main first; Stopped, saying which side, when one can't
-    play."""
-    played: _Played = {}
+def _play(
+    sides: Sequence[Side],
+    fingerprint: str,
+    names: Mapping[str, Collection[str]],
+    card_kind: str | None,
+    played: _Played,
+) -> dict[str, dict[str, object]] | Stopped:
+    """Plays each Test clip named in `names` for its side, by the side's name, of the set kept under `fingerprint`,
+    from hearings on the kind of Card named `card_kind` when it names one, into `played`; and what each side that
+    played played with, by its name. Stopped, saying which side, when one can't play.
+
+    Every side plays at once, main's among them, first of `sides` (#105). A branch's clip is played from a hearing
+    made on the Card main played it from where it has one (`_first_on`), so one that first played from another Card's
+    is played again, once main's has played: just as when the branch played after main."""
+    with ThreadPoolExecutor(len(sides)) as sides_at_once:
+        playing = {
+            side.name: sides_at_once.submit(side.play, fingerprint, dict.fromkeys(names[side.name]), card_kind)
+            for side in sides
+            if names[side.name]
+        }
     played_with = {}
-    for side in sides:
-        playing = side.play(fingerprint, _first_on(played, sides[0], side, names), card_kind)
-        if isinstance(playing, Stopped):
-            return Stopped(f"{side.name} can't be played: {playing.reason}")
-        played[side.name] = playing.clips
-        played_with[side.name] = playing.played_with
-    return played, played_with
+    for side_name, future in playing.items():
+        if isinstance(playing_side := future.result(), Stopped):
+            return Stopped(f"{side_name} can't be played: {playing_side.reason}")
+        played[side_name] |= playing_side.clips
+        played_with[side_name] = playing_side.played_with
+    for side in sides[1:]:
+        first_on = _first_on(played, sides[0], side, names[side.name])
+        again = {
+            name: card
+            for name, card in first_on.items()
+            if card is not None
+            and not (isinstance(outcome := played[side.name][name], ClipResult) and outcome.card == card)
+        }
+        if again:
+            replayed = side.play(fingerprint, again, card_kind)
+            assert not isinstance(replayed, Stopped), "the set opened a moment ago"
+            played[side.name] |= replayed.clips
+    return played_with
 
 
 def _with_cards(
@@ -228,7 +254,7 @@ def _with_cards(
 def _first_on(played: _Played, main: Side, side: Side, names: Collection[str]) -> dict[str, str | None]:
     """Each Test clip named in `names` with the kind of Card whose hearing `side` tries first: on a branch's side,
     the one main's side played it from, as `played` says, so both sides' moves hold one Card's noise (spec #58,
-    story 64); none on main's, which plays first."""
+    story 64); none on main's, which is the one the branch follows."""
     return {
         name: outcome.card
         if side is not main and isinstance(outcome := played[main.name].get(name), ClipResult)
@@ -262,11 +288,8 @@ def _remake_stale(
     if isinstance(rental, Stopped):
         return Stopped(f"{_whys(stale, played)}. Remaking them stopped: {rental.reason}")
     before = {side: dict(outcomes) for side, outcomes in played.items()}
-    for side in sides:
-        if stale[side.name]:
-            replayed = side.play(fingerprint, _first_on(played, sides[0], side, stale[side.name]), card_kind)
-            assert not isinstance(replayed, Stopped), "the set opened a moment ago"
-            played[side.name] |= replayed.clips
+    replayed = _play(sides, fingerprint, stale, card_kind, played)
+    assert not isinstance(replayed, Stopped), "the set opened a moment ago"
     still = {side: [name for name in stale[side] if isinstance(played[side][name], Unheard)] for side in stale}
     # A clip the remake didn't reach is refused just as before; one it brought home is refused anew.
     unreached = {

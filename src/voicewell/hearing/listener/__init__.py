@@ -4,7 +4,7 @@ answers from a Recorded hearing, sit beside it."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import torch
 
@@ -30,12 +30,13 @@ class Window:
     place: int
 
 
-@dataclass(frozen=True)
-class Guess:
+class Guess(NamedTuple):
     """One of the speech model's guesses at what was said over a stretch: some letters, a word break " ", or "" for
     nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, so a decoder
     that weighs guesses by word statistics can take it as it is (issue #94)."""
 
+    # A named pair rather than a class of its own: a Recorded hearing holds millions, and reading one back as pairs
+    # is about a third quicker and smaller (#105).
     spelling: str
     score: float
 

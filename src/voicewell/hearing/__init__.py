@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 import torch
-import torchaudio.functional
+import torchaudio.transforms
 
 from voicewell.clock import Clock
 from voicewell.hearing.clock_match import ClockMatch, PhoneAudio
@@ -367,6 +367,8 @@ class _Converter:
         self._context = self._block_in * math.ceil(self.CONTEXT / self._block_in)
         # Silence before the first sample, as converting the whole Recording would assume.
         self._pending = torch.zeros(self._context)
+        # Its filter made once rather than for every stretch: about 4% of replaying a Test clip on the Mac (#105).
+        self._resample = torchaudio.transforms.Resample(rate, RATE, dtype=torch.float32)
 
     def convert(self, samples: torch.Tensor) -> torch.Tensor:
         """`samples`, the next of the Recording at its own rate, as the next of it at RATE that are ready, which lag
@@ -375,9 +377,7 @@ class _Converter:
         ready = (len(self._pending) - 2 * self._context) // self._block_in * self._block_in
         if ready <= 0:
             return torch.zeros(0)
-        converted: torch.Tensor = torchaudio.functional.resample(
-            self._pending[: ready + 2 * self._context], self.rate, RATE
-        )
+        converted: torch.Tensor = self._resample(self._pending[: ready + 2 * self._context])
         skip = self._context // self._block_in * self._block_out
         self._pending = self._pending[ready:]
         return converted[skip : skip + ready // self._block_in * self._block_out]

@@ -19,9 +19,14 @@ class TigrisHomeShelf:
 
     def __init__(self, bucket: str, key_id: str, secret: str) -> None:
         self._bucket = bucket
+        self._credentials = (key_id, secret)
         self._s3 = boto3.client(
             "s3", endpoint_url=TIGRIS, region_name="auto", aws_access_key_id=key_id, aws_secret_access_key=secret
         )
+
+    def __reduce__(self) -> tuple[type["TigrisHomeShelf"], tuple[str, str, str]]:
+        # A copy handed to another process on this machine, as the Bench's clip players are, reaches the same bucket.
+        return TigrisHomeShelf, (self._bucket, *self._credentials)
 
     def put(self, name: str, content: bytes) -> None:
         self._s3.put_object(Bucket=self._bucket, Key=SHELF_FOLDER + name, Body=content)

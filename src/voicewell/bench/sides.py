@@ -2,16 +2,20 @@
 same Test clips from its own Recorded hearings and scoring them by its own code."""
 
 import json
+import multiprocessing
 import traceback
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
+import torch
+
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import Replaying, Unheard, replay
 from voicewell.bench.scoring import ClipScore, score
-from voicewell.bench.test_clip_set import Recipe, Stopped, open_test_clip_set
+from voicewell.bench.test_clip_set import Recipe, Span, Stopped, TestClip, open_test_clip_set
 from voicewell.hearing import Replayed, heard_with
 
 
@@ -136,7 +140,7 @@ class Side(Protocol):
         ...
 
     def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
-        """What this side played with, and each Test clip named in `test_clips`, of the set kept under `fingerprint`, played on this machine from
+        """What this side played with, and each Test clip named in `test_clips`, at least one, of the set kept under `fingerprint`, played on this machine from
         this side's Recorded hearing, made on the kind of Card named `card_kind` when it names one, as `replay` picks
         it, trying first those made on the kind `test_clips` gives the clip, when it gives one; and scored by tcpWER against its Answer key (ADR 66), by its name; Unheard, saying
         why, when it has no Recorded hearing that replays; Unscored, saying why, when its Transcript can't be scored,
@@ -175,20 +179,56 @@ class PlayedHere:
         if isinstance(opened, Stopped):
             return opened
         round_trips = {recipe.scenario: recipe.timing_check_round_trip_seconds for recipe in self._scenarios}
-        played: dict[str, ClipResult | Unheard | Unscored] = {}
-        for clip in opened.test_clips:
-            if clip.name not in test_clips:
-                continue
-            match replay(clip, self.builds, round_trips[clip.scenario], self._shelf, card_kind, test_clips[clip.name]):
-                case Unheard() as unheard:
-                    played[clip.name] = unheard
-                case Replaying(transcript, replayed, card):
-                    try:
-                        scored = score(transcript, clip.answer_key)
-                    # Rather than lose the run's other scores and what its remake cost (ADR 71).
-                    except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
-                        traceback.print_exc()
-                        played[clip.name] = Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-                        continue
-                    played[clip.name] = ClipResult.of(clip.name, scored, replayed, card)
+        clips = [clip for clip in opened.test_clips if clip.name in test_clips]
+        # Each clip plays in a process of its own, so clips play on all the Mac's cores at once (#105).
+        with ProcessPoolExecutor(
+            min(_CLIP_PLAYERS_EACH, len(clips)), _CLIP_PLAYERS_START, _start_playing, (self._shelf,)
+        ) as players:
+            outcomes = players.map(
+                _clip_played,
+                clips,
+                [self.builds] * len(clips),
+                [round_trips[clip.scenario] for clip in clips],
+                [card_kind] * len(clips),
+                [test_clips[clip.name] for clip in clips],
+            )
+            played = {clip.name: outcome for clip, outcome in zip(clips, outcomes, strict=True)}
         return Played({"commit": self._commit, **asdict(heard_with(self.builds))}, played)
+
+
+# How many Test clips one side plays at once; both sides of a run on a branch play at once, so it plays twice as many.
+# On the owner's Mac (M1, 8 GB), both sides' 180 clips took 12.0 min with 4 each and 13.5 min with 3; the Mac's memory,
+# about 700 MB a clip, is what holds it back, so 8 at once already reach into swap (#105;
+# docs/research/the-bench-on-the-macs-cores.md).
+_CLIP_PLAYERS_EACH = 4
+# Each clip player is started as a copy of one process that has already loaded the code a clip is played by, so a
+# side starts its players in a moment rather than each loading the code afresh.
+_CLIP_PLAYERS_START = multiprocessing.get_context("forkserver")
+_CLIP_PLAYERS_START.set_forkserver_preload([__name__])
+# The Home shelf a clip player fetches Recorded hearings from, handed to it as it starts.
+_shelf: HomeShelf
+
+
+def _start_playing(shelf: HomeShelf) -> None:
+    """Readies a clip player to play clips from Recorded hearings on `shelf`."""
+    global _shelf
+    _shelf = shelf
+    # The clip players already fill the Mac's cores, so each plays on one.
+    torch.set_num_threads(1)
+
+
+def _clip_played(
+    clip: TestClip, builds: tuple[str, ...], round_trip_seconds: Span, card_kind: str | None, first_on: str | None
+) -> ClipResult | Unheard | Unscored:
+    """`clip` played in a clip player from its Recorded hearing, as `PlayedHere.play` promises."""
+    match replay(clip, builds, round_trip_seconds, _shelf, card_kind, first_on):
+        case Unheard() as unheard:
+            return unheard
+        case Replaying(transcript, replayed, card):
+            try:
+                scored = score(transcript, clip.answer_key)
+            # Rather than lose the run's other scores and what its remake cost (ADR 71).
+            except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
+                traceback.print_exc()
+                return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
+            return ClipResult.of(clip.name, scored, replayed, card)

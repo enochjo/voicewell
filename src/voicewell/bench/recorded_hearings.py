@@ -4,7 +4,7 @@ one version per set of things that change what the models heard, and played from
 import asyncio
 import hashlib
 import json
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -95,12 +95,10 @@ def replay(
     the kind of Card named `card_kind` when it names one: the first that replays of those made on the kind named
     `first_on`, when it names one, and then of the rest, each in the order they were first kept, so a run plays the
     same Card's hearing as the runs before it (spec #58, story 64). Unheard, with every version's refusal, when none
-    does."""
-    folder = _folder(clip, heard_with(builds))
-    kept_at = shelf.kept_at(folder)
-    hearings = [(RecordedHearing.read(shelf.get(name)), kept_at[name], name) for name in kept_at]
+    does. A hearing is fetched only once every one tried before it has refused, or, when `first_on` names a kind, to
+    learn its kind (#105)."""
     refusals = []
-    for hearing, _, _ in sorted(hearings, key=lambda kept: (kept[0].card != first_on, kept[1], kept[2])):
+    for hearing in _in_turn(shelf, shelf.kept_at(_folder(clip, heard_with(builds))), first_on):
         if card_kind not in (None, hearing.card):
             continue
         answering = Replay(hearing)
@@ -116,6 +114,19 @@ def replay(
             f"and converter{f' on a {card_kind}' if card_kind else ''}"
         )
     return Unheard("; ".join(refusals))
+
+
+def _in_turn(shelf: HomeShelf, kept_at: Mapping[str, datetime], first_on: str | None) -> Iterator[RecordedHearing]:
+    """Each hearing named in `kept_at`, fetched from `shelf` as it is reached: those made on the kind of Card named
+    `first_on` first, when it names one, and then the rest, each in the order they were first kept."""
+    later = []
+    for name in sorted(kept_at, key=lambda name: (kept_at[name], name)):
+        hearing = RecordedHearing.read(shelf.get(name))
+        if first_on in (None, hearing.card):
+            yield hearing
+        else:
+            later.append(hearing)
+    yield from later
 
 
 def clear_unused_hearing_versions(

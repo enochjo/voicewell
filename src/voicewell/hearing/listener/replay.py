@@ -3,7 +3,8 @@ on the Mac for the Bench, refused when the session asks other beats or places th
 
 import gzip
 import json
-from collections.abc import Sequence
+import sys
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -89,6 +90,9 @@ class RecordedHearing:
         kept: dict[str, Any] = json.loads(gzip.decompress(written))
         assert kept["format"] == FORMAT, f"a Recorded hearing kept as {kept['format']}"
         heard_with = kept["heard_with"]
+        # A hearing holds over a million guesses with a few dozen spellings, each spelling kept once rather than once a
+        # guess, and each beat let go of as it is read: replaying a Test clip on the Mac is held back by memory (#105).
+        beats = kept.pop("beats")
         return RecordedHearing(
             HeardWith(
                 tuple(heard_with["builds"]),
@@ -106,15 +110,26 @@ class RecordedHearing:
                     Heard(
                         phone,
                         tuple(
-                            Guesses(start, end, tuple(Guess(spelling, score) for spelling, score in likeliest))
+                            Guesses(
+                                start,
+                                end,
+                                tuple(Guess(sys.intern(spelling), score) for spelling, score in likeliest),
+                            )
                             for start, end, likeliest in guesses
                         ),
                         tuple(SpeakerTurn(speaker, start, end) for speaker, start, end in turns),
                     ),
                 )
-                for phone, beat, place, guesses, turns in kept["beats"]
+                for phone, beat, place, guesses, turns in _letting_go(beats)
             ),
         )
+
+
+def _letting_go(rows: list[Any]) -> Iterator[Any]:
+    """Each of `rows` in turn, each let go of by `rows` once the next is asked for."""
+    for number, row in enumerate(rows):
+        rows[number] = None
+        yield row
 
 
 class RecordingListener:
