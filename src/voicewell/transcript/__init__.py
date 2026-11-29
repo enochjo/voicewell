@@ -170,7 +170,12 @@ class Transcript:
         text, start, end, picked_before = "", 0.0, 0.0, ""
         for stretch in window:
             picked = next(
-                (guess for guess in stretch.likeliest if self._written_in_spoken_scripts.fullmatch(guess)), ""
+                (
+                    guess.spelling
+                    for guess in stretch.likeliest
+                    if self._written_in_spoken_scripts.fullmatch(guess.spelling)
+                ),
+                "",
             )
             if picked == " " and text:
                 words.append(Word(text, start, end, final))

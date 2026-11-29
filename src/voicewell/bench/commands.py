@@ -31,7 +31,7 @@ from voicewell.bench.scoreboard import Machine, compare_with_main
 from voicewell.bench.sides import Played, PlayedHere
 from voicewell.bench.source_meetings import count_people, read_source_meetings
 from voicewell.clock.adapter import SystemClock
-from voicewell.hearing.listener.adapter import GpuListener, GpuModels
+from voicewell.hearing.listener.adapter import GpuListener, load_gpu_models
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import SettingsError, read_settings
 
@@ -232,7 +232,7 @@ def hear_on_this_gpu_main() -> None:
         settings = read_settings(GpuSettings, os.environ)
     except SettingsError as missing:
         sys.exit(str(missing))
-    models = GpuModels()
+    models = load_gpu_models()
     shelf = TigrisHomeShelf(settings.tigris_home_bucket, settings.tigris_home_key_id, settings.tigris_home_secret)
     order = Path(ORDER)
     local_copies = Path("test-clip-sets")

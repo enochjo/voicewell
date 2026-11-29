@@ -31,18 +31,29 @@ class Window:
 
 
 @dataclass(frozen=True)
+class Guess:
+    """One of the speech model's guesses at what was said over a stretch: some letters, a word break " ", or "" for
+    nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, so a decoder
+    that weighs guesses by word statistics can take it as it is (issue #94)."""
+
+    spelling: str
+    score: float
+
+
+@dataclass(frozen=True)
 class Guesses:
     """The speech model's guesses at what was said over one short stretch of a Grid run's window, from `start` to `end`
-    on the session's clock, in seconds from the session's start: its 16 likeliest, likeliest first (ADR 12).
+    on the session's clock, in seconds from the session's start: up to 16, likeliest first, each spelling once. They come
+    from its 16 likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score (ADR 12).
 
-    A guess is some letters, a word break " ", or "" for nothing new. Once one guess is picked from each stretch, a word
-    is the letters picked between word breaks, and the same letters picked in stretches one after another are written
-    once, unless "" is picked between them. A Grid run's stretches follow on without gaps or overlaps.
+    Once one guess is picked from each stretch, a word is the letters picked between word breaks, and the same letters
+    picked in stretches one after another are written once, unless "" is picked between them. A Grid run's stretches
+    follow on without gaps or overlaps.
     """
 
     start: float
     end: float
-    likeliest: tuple[str, ...]
+    likeliest: tuple[Guess, ...]
 
 
 @dataclass(frozen=True)
@@ -65,13 +76,41 @@ class Heard:
     turns: tuple[SpeakerTurn, ...]
 
 
+@dataclass(frozen=True)
+class Spent:
+    """How the machine that heard one Shared trip spent it, for the trip's App log entry (ADR 36), each in seconds
+    unless said otherwise: `trip`, how long the trip took there; `preparing` and `reading_out`, how long its CPU spent
+    readying the windows for its GPU and turning what the GPU gave into what was heard, the latter including any wait
+    for the GPU to finish; `gpu`, how long the GPU worked on the trip; `cores_offered`, how many CPU cores the machine
+    offers the program; and `cpu_busy` and `gpu_busy`, each a share, how busy the CPU's cores offered and the GPU
+    were from the end of the trip before, or the session's start, to the end of this one."""
+
+    trip: float
+    preparing: float
+    gpu: float
+    reading_out: float
+    cores_offered: int
+    cpu_busy: float
+    gpu_busy: float
+
+
+@dataclass(frozen=True)
+class Trip:
+    """One Shared trip: what was heard in each of its windows, in the order asked, and how the machine that heard it
+    spent the trip (ADR 36). A Listener heard on no machine of its own, such as the fake or a Replay, spent nothing
+    worth recording, and `spent` is None."""
+
+    heard: list[Heard]
+    spent: Spent | None
+
+
 class Listener(Protocol):
     """The pair of models that hears every Phone: one speech model and one Diarizer."""
 
     # Each model's build, the speech model's first, in words; the same models always give the same builds.
     builds: tuple[str, ...]
 
-    async def hear(self, windows: Sequence[Window]) -> list[Heard]:
+    async def hear(self, windows: Sequence[Window]) -> Trip:
         """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid
         run at each beat ready to be heard, usually one beat, more when a Phone or the Listener catches up. Each
         Phone's windows arrive beat after beat, within a trip and from one trip to the next, so its Diarizer's memory

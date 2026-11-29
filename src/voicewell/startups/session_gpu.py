@@ -3,13 +3,14 @@
 import os
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing import FakeListener
-from voicewell.hearing.listener.adapter import GpuListener, GpuModels
+from voicewell.hearing.listener.adapter import CGROUPS, GpuListener, load_gpu_models
 from voicewell.phone_link import phone_connections
 from voicewell.renting.gpu_startup.gpu_end import gpu_end
 from voicewell.session_app import ENGLISH, SessionApp
@@ -39,14 +40,16 @@ def session_hearing_nothing() -> SessionApp:
     return SessionApp(FakeListener([], ("the Listener's fake",)), SystemClock(), ENGLISH)
 
 
-def main() -> None:
+def main(affinity: int | None = None, cgroups: Path = CGROUPS) -> None:
     """Reads every setting, stopping with each missing or wrong one named, then loads the GPU listener's models and
-    serves the session on port 8080, on the machine's own clock, held to English (ADR 60). Stops before serving,
-    saying why, when the machine has no working GPU (ADR 24)."""
+    serves the session on port 8080, on the machine's own clock, held to English (ADR 60). Hearing is offered the
+    cores the machine offers, counted from `affinity`, the cores the process may run on, read from the machine when
+    not given, and the container limits kept under `cgroups`, and their number is written to the App log. Stops
+    before serving, saying why, when the machine has no working GPU (ADR 24)."""
     try:
         settings = read_settings(SessionGpuSettings, os.environ)
     except SettingsError as missing:
         sys.exit(str(missing))
-    session = SessionApp(GpuListener(GpuModels()), SystemClock(), ENGLISH)
+    session = SessionApp(GpuListener(load_gpu_models(affinity, cgroups)), SystemClock(), ENGLISH)
     # Reached through the GPU's tunnel.
     uvicorn.run(session_gpu(settings.shared_secret, session), host="0.0.0.0", port=8080)

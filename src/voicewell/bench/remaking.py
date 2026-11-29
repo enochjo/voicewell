@@ -37,10 +37,10 @@ class Limits:
 OWNERS_LIMITS = Limits(price=Decimal("1.00"), rental=Decimal("5"), day=Decimal("10"))
 # The most GPUs one remake rents, so a full set is remade in about an hour rather than several (spec #58, story 57).
 MOST_GPUS = 4
-# A cautious quote's hearing speed and start, the slower of each measured: 0.34 GPU seconds per Phone second for a
-# whole table heard by the GPU listener on the first full remake (docs/research/the-first-full-remake.md), and 2 to 3
-# minutes per start (docs/research/gpu-start-times.md).
-GPU_SECONDS_PER_PHONE_SECOND = Decimal("0.34")
+# A cautious quote's hearing speed and start: the full remake's GPUs on the 5-core Card sessions rent took 0.070 to
+# about 0.075 GPU seconds per Phone second, start included, and one was stopped at a quote of 0.07, so 0.08
+# (docs/research/the-full-remake-on-two-cards.md); and 2 to 3 minutes per start (docs/research/gpu-start-times.md).
+GPU_SECONDS_PER_PHONE_SECOND = Decimal("0.08")
 START_SECONDS = Decimal(180)
 # The checkout the Bench runs from, whose code a GPU it rents runs for its side: main's or a branch's (ADR 35).
 CHECKOUT = Path(__file__).parents[3]
@@ -63,14 +63,16 @@ class Order:
 class Remade:
     """A remake that ran: what it was quoted, in dollars, and on how many GPUs; what it cost, each GPU's Card's
     price for the time the Bench measured from asking for it to ending it, and what RunPod had billed for it when
-    asked straight after, which is often less, as RunPod posts its billing late (#78, #81); and whether it heard every
-    Test clip it was asked for, or stopped at its quote with the clips it finished kept."""
+    asked straight after, which is often less, as RunPod posts its billing late (#78, #81); whether it heard every
+    Test clip it was asked for, or stopped at its quote with the clips it finished kept; and what each GPU printed,
+    its App log entries among it, in the order the GPUs were rented, nothing from a GPU stopped at its quote."""
 
     quote: Decimal
     gpus: int
     cost: Decimal
     billed_so_far: Decimal
     stopped_at_its_quote: bool
+    printed: tuple[str, ...]
 
 
 class Remaking:
@@ -244,9 +246,10 @@ class Remaking:
                     "is free right now"
                 )
 
-            async def remake_share(gpu: str, card: Card, share: Sequence[Order]) -> Ran | None:
+            async def remake_share(gpu: str, card: Card, share: Sequence[Order]) -> _ShareRun:
                 try:
                     ran = None
+                    printed = ""
                     # Its time, from when it was asked for, as RunPod bills it, is what its share of the quote buys
                     # at its Card's price, each order's share reached in turn.
                     until = rentals.rented_at(gpu)
@@ -261,7 +264,8 @@ class Remaking:
                         )
                         if ran is None or ran.exit_code != 0:
                             break
-                    return ran
+                        printed += ran.output
+                    return _ShareRun(ran, printed)
                 finally:
                     # A GPU done with its share is ended at once, rather than billing while the others work.
                     await end(gpu)
@@ -284,7 +288,7 @@ class Remaking:
             rentals.holds_until(self._clock.now())
         billed_so_far = sum([await self._runpod.spent(gpu) for gpu, _ in gpus], Decimal(0))
         rented_quote = quote([card for _, card in gpus])
-        ran = [(card, run.result()) for (_, card), run in zip(gpus, runs, strict=True)]
+        ran = [(card, run.result().last) for (_, card), run in zip(gpus, runs, strict=True)]
         if failed := [(card, done) for card, done in ran if done is not None and done.exit_code != 0]:
             return Stopped(
                 f"The remake stopped, and its {counted(len(gpus), 'GPU')} ended, about ${rentals.cost():.2f} spent by price × time. "
@@ -299,7 +303,18 @@ class Remaking:
             rentals.cost(),
             billed_so_far,
             stopped_at_its_quote=any(done is None for _, done in ran),
+            printed=tuple(run.result().printed for run in runs),
         )
+
+
+@dataclass(frozen=True)
+class _ShareRun:
+    """How one rented GPU's share of a remake ended: `last`, the run of the last order it reached, None when that one
+    hadn't ended by the end of the GPU's time or the share was empty; and `printed`, what its runs that ended well
+    printed, one after another."""
+
+    last: Ran | None
+    printed: str
 
 
 def hear_on_this_gpu(

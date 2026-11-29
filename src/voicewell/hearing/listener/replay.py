@@ -7,14 +7,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from voicewell.hearing.listener import Guesses, Heard, Listener, SpeakerTurn, Window
+from voicewell.hearing.listener import Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Window
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
 # replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 68;
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 1"
+FORMAT = "recorded hearing 2"
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,10 @@ class RecordedHearing:
                             beat.phone,
                             beat.beat,
                             beat.place,
-                            [[g.start, g.end, g.likeliest] for g in beat.heard.guesses],
+                            [
+                                [g.start, g.end, [[guess.spelling, guess.score] for guess in g.likeliest]]
+                                for g in beat.heard.guesses
+                            ],
                             [[t.speaker, t.start, t.end] for t in beat.heard.turns],
                         ]
                         for beat in self.beats
@@ -102,7 +105,10 @@ class RecordedHearing:
                     place,
                     Heard(
                         phone,
-                        tuple(Guesses(start, end, tuple(likeliest)) for start, end, likeliest in guesses),
+                        tuple(
+                            Guesses(start, end, tuple(Guess(spelling, score) for spelling, score in likeliest))
+                            for start, end, likeliest in guesses
+                        ),
                         tuple(SpeakerTurn(speaker, start, end) for speaker, start, end in turns),
                     ),
                 )
@@ -119,12 +125,13 @@ class RecordingListener:
         self.builds = listener.builds
         self._kept: list[KeptBeat] = []
 
-    async def hear(self, windows: Sequence[Window]) -> list[Heard]:
-        heard = await self._listener.hear(windows)
+    async def hear(self, windows: Sequence[Window]) -> Trip:
+        trip = await self._listener.hear(windows)
         self._kept.extend(
-            KeptBeat(window.phone, window.beat, window.place, what) for window, what in zip(windows, heard, strict=True)
+            KeptBeat(window.phone, window.beat, window.place, what)
+            for window, what in zip(windows, trip.heard, strict=True)
         )
-        return heard
+        return trip
 
     def kept(self) -> tuple[KeptBeat, ...]:
         """Every beat heard so far, in the order heard."""
@@ -164,8 +171,8 @@ class Replay:
         self._largest_gap = 0
         self._refused: Refused | None = None
 
-    async def hear(self, windows: Sequence[Window]) -> list[Heard]:
-        return [self._answer(window) for window in windows]
+    async def hear(self, windows: Sequence[Window]) -> Trip:
+        return Trip([self._answer(window) for window in windows], None)
 
     def _answer(self, window: Window) -> Heard:
         kept = self._kept.get((window.phone, window.beat))

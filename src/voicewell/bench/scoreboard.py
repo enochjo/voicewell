@@ -55,12 +55,11 @@ def play_the_scenarios(
     remaking: Remaking,
 ) -> Scoreboard | Stopped:
     """A Bench run on main, or on a branch played alone: plays every Test clip of `scenarios` in the set kept under
-    `fingerprint`, opened as `open_test_clip_set` opens it, each by `here` from a Recorded hearing on the Home shelf,
-    on the kind of Card named `card_kind` when it names one, and scores each clip's Transcript by tcpWER against its
-    Answer key (ADR 66), however many people and Temporary voices it has; a clip whose Transcript still can't be
-    scored is named unscored with why, marked a Bench bug in the results file and first among the summary's warnings,
-    and the run goes on (ADR 71). A Scenario's score is the mean of its scored
-    clips', and no score is averaged across Scenarios.
+    `fingerprint`, opened as `open_test_clip_set` opens it, each by `here` from a Recorded hearing on the Home shelf, on
+    the kind of Card named `card_kind` when it names one, and scores each clip's Transcript by tcpWER against its Answer
+    key (ADR 66), however many people and Temporary voices it has; a clip whose Transcript still can't be scored is
+    named unscored with why, marked a Bench bug in the results file and first among the summary's warnings, and the run
+    goes on (ADR 71). A Scenario's score is the mean of its scored clips', and no score is averaged across Scenarios.
 
     Every clip is replayed on this machine first, and only the clips with no Recorded hearing that replays are
     remade, all in one rental through `remaking`, on GPUs of that kind if one is named, by `here`'s code; then
@@ -69,15 +68,15 @@ def play_the_scenarios(
     it didn't reach unscored, each named, for the next run to remake.
 
     Writes the run's results file, `results.json`, and its summary, `summary.md`, to a new folder in the machine's
-    `runs` named by the time on its clock and `here`'s branch. Both say how many clips were remade, what the rental
-    cost (ADR 45), and whether it stopped at its quote. The results file says what each side played with: its
-    commit, its models' builds, window, Times heard and converter, and each kind of Card that heard a clip it scored;
-    and holds each scored clip's largest
-    place gap and the kind of Card that heard it, and both warn of a gap past half the limit (ADR 68).
-    Then clears the Home shelf of hearing versions unused for 30 days, as `clear_unused_hearing_versions` does,
-    `here`'s branch needing the versions it played from while `open_branches` are open; both files name each version
-    deleted, and say how full the Home shelf is, the summary warning past 15 GB (ADR 67).
-    Stopped, with nothing played, when the set can't be opened.
+    `runs` named by the time on its clock and `here`'s branch. Both say how many clips were remade, what the rental cost
+    (ADR 45), and whether it stopped at its quote; beside them, `gpu-1.log` and on, what each GPU the remake rented
+    printed, its App log entries among it (ADR 36), in the order they were rented. The results file says what each side
+    played with: its commit, its models' builds, window, Times heard and converter, and each kind of Card that heard a
+    clip it scored; and holds each scored clip's largest place gap and the kind of Card that heard it, and both warn of
+    a gap past half the limit (ADR 68). Then clears the Home shelf of hearing versions unused for 30 days, as
+    `clear_unused_hearing_versions` does, `here`'s branch needing the versions it played from while `open_branches` are
+    open; both files name each version deleted, and say how full the Home shelf is, the summary warning past 15 GB
+    (ADR 67). Stopped, with nothing played, when the set can't be opened.
     """
     return _run(machine, scenarios, fingerprint, card_kind, here, None, open_branches, remaking)
 
@@ -124,7 +123,7 @@ def _run(
     remade = _remake_stale(sides, fingerprint, opened.test_clips, card_kind, remaking, played)
     if isinstance(remade, Stopped):
         return remade
-    remake, clips_remade = remade
+    remake, clips_remade, printed = remade.remake, remade.clips_remade, remade.printed
     results, unscored = _scored(scenarios, opened.test_clips, played[branch], branch)
     when = f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
     # Every side's results, for the warnings.
@@ -189,6 +188,8 @@ def _run(
     )
     summary = _summary(lines, every_result, unscored, card_noise, home_shelf_bytes, deleted)
     (folder / SUMMARY).write_text(summary)
+    for number, gpus_output in enumerate(printed, start=1):
+        (folder / f"gpu-{number}.log").write_text(gpus_output)
     return Scoreboard(folder, summary)
 
 
@@ -243,12 +244,11 @@ def _remake_stale(
     card_kind: str | None,
     remaking: Remaking,
     played: _Played,
-) -> tuple["_RemakeResults | None", dict[str, int]] | Stopped:
+) -> "_Remade | Stopped":
     """Remakes, in one rental through `remaking`, every Test clip of `clips` that a side `played` with no Recorded
     hearing that replays, each by its own side's code, the last of `sides` being this run's, and replays them into
-    `played`. Returns the remake as the results file holds it, if one ran, and how many clips it brought home for
-    each side, by its name. A clip the remake didn't reach, having stopped at its quote, is left unheard, saying so.
-    Stopped, saying why, when the remake stops, or when a hearing it brought home still won't replay."""
+    `played`. A clip the remake didn't reach, having stopped at its quote, is left unheard, saying so. Stopped, saying
+    why, when the remake stops, or when a hearing it brought home still won't replay."""
     by_name = {clip.name: clip for clip in clips}
     stale = {
         side.name: [name for name, outcome in played[side.name].items() if isinstance(outcome, Unheard)]
@@ -256,7 +256,7 @@ def _remake_stale(
     }
     clips_remade = dict.fromkeys(stale, 0)
     if not any(stale.values()):
-        return None, clips_remade
+        return _Remade(None, clips_remade, ())
     orders = [Order(side.code(), [by_name[name] for name in stale[side.name]]) for side in sides]
     rental = remaking.remake(fingerprint, orders, card_kind)
     if isinstance(rental, Stopped):
@@ -299,7 +299,7 @@ def _remake_stale(
             )
             for name in unreached_here
         }
-    return remake, clips_remade
+    return _Remade(remake, clips_remade, rental.printed)
 
 
 def _scored(
@@ -351,6 +351,17 @@ class _RemakeResults:
     runpod_billed_dollars_so_far: str
     quote_dollars: str
     stopped_at_its_quote: bool
+
+
+@dataclass(frozen=True)
+class _Remade:
+    """What remaking a run's stale Recorded hearings came to: `remake`, the remake as the results file holds it, None
+    when none was needed; `clips_remade`, how many clips it brought home for each side, by the side's name; and
+    `printed`, what each GPU it rented printed, in the order they were rented."""
+
+    remake: _RemakeResults | None
+    clips_remade: dict[str, int]
+    printed: tuple[str, ...]
 
 
 @dataclass(frozen=True)

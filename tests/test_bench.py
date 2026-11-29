@@ -42,7 +42,7 @@ from voicewell.bench import (
     remake_test_clip_set,
 )
 from voicewell.clock import SteppedClock
-from voicewell.hearing import WORD_SECONDS, FakeListener, Listener, RecordedHearing, Said
+from voicewell.hearing import WORD_SECONDS, FakeListener, Guess, Listener, RecordedHearing, Said
 from voicewell.renting import Card, FakeRunPod, NeverEnds
 
 
@@ -651,6 +651,18 @@ class TestRecordedHearings:
         assert (clip["tcpwer"], clip["largest_place_gap_samples"], clip["place_gap_warning"]) == (0.0, 0, False)
         assert "Remade" not in summary
 
+    def test_a_recorded_hearing_keeps_each_guess_with_its_log_score_likeliest_first(self, tmp_path: Path) -> None:
+        shelf, _ = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        (kept,) = hearings_on(shelf).values()
+        guessed = {stretch.likeliest for beat in RecordedHearing.read(kept).beats for stretch in beat.heard.guesses}
+
+        # The fake's likeliest guess scores 0 and each next one 1 less: a letter of "hazel", a word break, and nothing
+        # said.
+        assert (Guess("z", 0.0), Guess("", -1.0)) in guessed
+        assert (Guess(" ", 0.0), Guess("", -1.0)) in guessed
+        assert (Guess("", 0.0),) in guessed
+
     def test_a_stale_test_clip_is_remade_on_a_rented_gpu_kept_on_the_home_shelf_and_scored_with_what_it_cost(
         self, tmp_path: Path
     ) -> None:
@@ -785,6 +797,36 @@ class TestRemaking:
             (clip,) = json.loads((scoreboard.folder / "results.json").read_text())["scenarios"][0]["test_clips"]
             assert clip["card"] == card
 
+    def test_what_each_rented_gpu_printed_its_app_log_among_it_is_kept_beside_the_runs_results(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY_TABLE_OF_FOUR, clips=2)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([two_clips], source_meetings(), shelf, tmp_path / "remaking machine")
+        runpod = FakeRunPod([A4000], SteppedClock())
+        gpus = itertools.count(1)
+
+        # Each GPU hears its clip and prints an App log entry naming itself.
+        def on_a_gpu(files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> str:
+            number = next(gpus)
+            hear_on_this_gpu(
+                files,
+                [two_clips],
+                shelf,
+                tmp_path / f"gpu-{number}",
+                lambda clip: FakeListener(heard_as_said(clip), BUILDS),
+            )
+            return f'INFO:voicewell.hearing:Shared trip {{"gpu {number}": 1}}\n'
+
+        runpod.runs_commands_as(on_a_gpu)
+        scoreboard = bench_run(shelf, made, [two_clips], tmp_path, runpod)
+
+        assert isinstance(scoreboard, Scoreboard), scoreboard
+        assert sorted(path.read_text() for path in scoreboard.folder.glob("gpu-*.log")) == [
+            'INFO:voicewell.hearing:Shared trip {"gpu 1": 1}\n',
+            'INFO:voicewell.hearing:Shared trip {"gpu 2": 1}\n',
+        ]
+
     def test_every_gpu_is_ended_when_a_remake_fails_partway_and_the_clips_it_finished_are_kept(
         self, tmp_path: Path
     ) -> None:
@@ -841,9 +883,9 @@ class TestRemaking:
         remake = results["remake"]
         assert (remake["test_clips_remade"], remake["test_clips"], remake["stopped_at_its_quote"]) == (1, 2, True)
         # The GPU that never finished is stopped at its share of the quote, counted from when it was asked for: a
-        # 3-minute start and its clip's two Phones of up to 18 seconds at 0.34 GPU seconds a second, about 192 s, or 3.2
-        # cents.
-        assert Decimal("0.031") < asyncio.run(runpod.spent("gpu-1")) < Decimal("0.033")
+        # 3-minute start and its clip's two Phones of up to 18 seconds at 0.08 GPU seconds a second, about 182.7 s, or
+        # 3.04 cents.
+        assert Decimal("0.030") < asyncio.run(runpod.spent("gpu-1")) < Decimal("0.031")
         assert "Remade 1 of 2 Test clips on 2 rented GPUs" in stopped.summary
         assert "Not scored on main: typical-table-1" in stopped.summary
 
@@ -1028,12 +1070,12 @@ class TestTheOwnersLimits:
         )
         second = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, MODEL_2, owner=no, limits=on_the_b200)
 
-        # The first GPU ran its whole quote, about 192 s at $120 an hour, which RunPod hasn't billed yet.
+        # The first GPU ran its whole quote, about 182.7 s at $120 an hour, which RunPod hasn't billed yet.
         assert isinstance(first, Scoreboard), first
-        assert "Remade 0 of 1 Test clips on 1 rented GPU, about $6.40 by price × time, stopping at its" in first.summary
+        assert "Remade 0 of 1 Test clips on 1 rented GPU, about $6.09 by price × time, stopping at its" in first.summary
         remake = json.loads((first.folder / "results.json").read_text())["remake"]
-        assert (remake["cost_dollars"], remake["runpod_billed_dollars_so_far"]) == ("6.40", "0.00")
-        # With that $6.40, another $6.40 passes the $10 Day limit, though RunPod has charged nothing today.
+        assert (remake["cost_dollars"], remake["runpod_billed_dollars_so_far"]) == ("6.09", "0.00")
+        # With that $6.09, another $6.09 passes the $10 Day limit, though RunPod has charged nothing today.
         assert isinstance(second, Stopped)
         (question,) = asked
         assert "$10 Day limit" in question

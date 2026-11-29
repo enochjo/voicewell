@@ -48,13 +48,13 @@ class FakeRunPod:
         self._rented_at: dict[str, datetime] = {}
         self._ended_at: dict[str, datetime] = {}
         self._cards_of: dict[str, Card] = {}
-        self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], None] = lambda _files, _secrets: None
+        self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None] = lambda _files, _secrets: None
 
-    def runs_commands_as(self, program: Callable[[Mapping[str, bytes], Mapping[str, str]], None]) -> None:
-        """From now on, every command run on a GPU is `program`, run in this process but apart from its caller, as a
-        GPU runs apart, given the command's files and secrets: it succeeds when `program` returns, and fails, printing
-        the failure, when it raises; and when it raises NeverEnds, the command is still running when the caller
-        stops waiting for it."""
+    def runs_commands_as(self, program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None]) -> None:
+        """From now on, every command run on a GPU is `program`, run in this process but apart from its caller, as a GPU
+        runs apart, given the command's files and secrets: it succeeds when `program` returns, printing what it returns,
+        if anything, and fails, printing the failure, when it raises; and when it raises NeverEnds, the command is still
+        running when the caller stops waiting for it."""
         self._program = program
 
     def answers_rentals_after(self, seconds: float) -> None:
@@ -98,13 +98,13 @@ class FakeRunPod:
         await self._sleep_until(started_at + timedelta(seconds=COMMAND_SECONDS))
         try:
             # On a thread of its own, as a GPU's command runs apart from the program that started it.
-            await asyncio.to_thread(self._program, files, secrets)
+            printed = await asyncio.to_thread(self._program, files, secrets)
         except NeverEnds:
             await self._sleep_until(started_at + timedelta(seconds=for_at_most))
             return None
         except Exception:  # noqa: BLE001 - a command's failure is its exit code and what it printed, as on a GPU.
             return Ran(1, traceback.format_exc())
-        return Ran(0, "")
+        return Ran(0, printed or "")
 
     async def rented(self) -> list[str]:
         return [gpu for gpu in self.running if gpu not in self._jobs]

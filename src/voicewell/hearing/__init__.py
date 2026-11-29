@@ -6,16 +6,18 @@ Its interface towards the models is the Listener's port, which hears every Phone
 nothing here asks about one Phone alone.
 """
 
+import json
+import logging
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import torch
 import torchaudio.functional
 
 from voicewell.clock import Clock
 from voicewell.hearing.clock_match import ClockMatch, PhoneAudio
-from voicewell.hearing.listener import RATE, Guesses, Heard, Listener, SpeakerTurn, Window
+from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Window
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.hearing.listener.replay import (
     PLACE_LIMIT_SAMPLES,
@@ -46,10 +48,13 @@ __all__ = [
     "Hearing",
     "Listener",
     "MissingAudio",
+    "Guess",
     "Guesses",
     "Said",
     "SpeakerTurn",
 ]
+
+log = logging.getLogger(__name__)
 
 # The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Chosen on the
 # Bench as showing words soonest for the same words (ADR 13; docs/research/windows-and-speech-models.md).
@@ -125,6 +130,11 @@ class Hearing:
     its beat, but at most STALL_SECONDS past the beat, and a Phone it went without catches up in later trips. What
     the Listener heard of the Phones at each beat is handed to `hand_on`, each Phone's beats in order, and once a
     Phone's Recording has ended and its last beat has been handed on, that it was heard to the end.
+
+    Each Shared trip writes one App log entry, "Shared trip " and then a JSON object: `beats`, the beats it carried,
+    in session seconds; `windows`, how many Grid runs; `waited`, how long it waited for Phones that hadn't reached
+    its beat, in seconds; `behind`, for each Phone being heard, by its number, how far its audio lagged the session's
+    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADR 36).
     """
 
     def __init__(self, listener: Listener, clock: Clock, hand_on: Callable[[HeardBeat | HeardToTheEnd], None]) -> None:
@@ -139,6 +149,8 @@ class Hearing:
         self._phones_tapped = 0
         # The last beat every placed Phone may be heard up to; a trip never goes past it.
         self._last_beat_released = 0
+        # When the next trip first waited for a Phone that hadn't reached its beat, on the session's clock.
+        self._waiting_since: float | None = None
 
     async def record(self, recording: Recording) -> None:
         """Hears `recording`, which starts now, until it ends. Its Phone is numbered from 1 in the order Phones tapped
@@ -183,6 +195,8 @@ class Hearing:
                 if not phone.left and phone.next_beat <= beat and not self._has_reached(phone, beat)
             ]
             if lagging and self._now() - beat * SPACING_SECONDS < STALL_SECONDS:
+                if self._waiting_since is None:
+                    self._waiting_since = self._now()
                 break
             self._last_beat_released = beat
         ready: list[tuple[int, _Phone]] = []
@@ -191,7 +205,7 @@ class Hearing:
                 ready.append((phone.next_beat, phone))
                 phone.next_beat += 1
         trip = [(beat, *self._window(phone, beat)) for beat, phone in sorted(ready, key=lambda r: (r[0], r[1].number))]
-        heard = await self._listener.hear([window for _, window, _, _ in trip]) if trip else []
+        heard = await self._hear_trip([window for _, window, _, _ in trip]) if trip else []
         for beat in sorted({beat for beat, _, _, _ in trip}):
             at_beat = [
                 (heard, missing, levels)
@@ -211,6 +225,27 @@ class Hearing:
         for phone in [phone for phone in self._heard if phone.left and not self._has_reached(phone, phone.next_beat)]:
             self._heard.remove(phone)
             self._hand_on(HeardToTheEnd(phone.number))
+
+    async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
+        """What the Listener heard in `windows`, one Shared trip, writing where the trip's time went as an App log
+        entry (ADR 36)."""
+        now = self._now()
+        waited, self._waiting_since = now - (self._waiting_since or now), None
+        behind = {
+            phone.number: now - self._clock_match.time(phone.number, phone.audio.end)
+            for phone in self._heard
+            if not phone.left
+        }
+        trip = await self._listener.hear(windows)
+        entry = {
+            "beats": sorted({window.beat * SPACING_SECONDS for window in windows}),
+            "windows": len(windows),
+            "waited": round(waited, 3),
+            "behind": {phone: round(seconds, 3) for phone, seconds in behind.items()},
+            **(asdict(trip.spent) if trip.spent else {}),
+        }
+        log.info("Shared trip %s", json.dumps(entry))
+        return trip.heard
 
     def _start_hearing(self, phone: "_Phone") -> None:
         # Heard from the start of the audio kept for it; once some was let go, its first window is a full one, since

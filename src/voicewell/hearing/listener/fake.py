@@ -4,7 +4,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from voicewell.hearing.listener import RATE, Heard, Guesses, SpeakerTurn, Window
+from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, SpeakerTurn, Trip, Window
 
 # How long each word of the script lasts, in seconds, one after the other.
 WORD_SECONDS = 0.5
@@ -35,18 +35,19 @@ class FakeListener:
 
     A Grid run hears every scripted word of its Phone that lies wholly inside its window, where every hundredth of a
     second of the window's audio over the word holds sound, at least 1% of full scale. Its moments are 1/64 s long. A
-    heard word's letters are guessed evenly over its moments but the last, which is guessed as a word break, and
-    nothing is guessed elsewhere. The Diarizer hears each scripted line of its Phone as one turn of its speaker,
-    wherever that turn meets the audio it is owed. A Phone's speakers are numbered from 0 in the order the script
-    first gives them for that Phone. It gives `builds` as its models' builds, so a test can stand in for any.
+    heard word's letters are guessed evenly over its moments but the last, which is guessed as a word break, and nothing
+    is guessed elsewhere. At each moment its likeliest guess scores 0 and each next one 1 less. The Diarizer hears each
+    scripted line of its Phone as one turn of its speaker, wherever that turn meets the audio it is owed. A Phone's
+    speakers are numbered from 0 in the order the script first gives them for that Phone. It gives `builds` as its
+    models' builds, so a test can stand in for any.
     """
 
     def __init__(self, script: Sequence[Said], builds: tuple[str, ...]) -> None:
         self._script = script
         self.builds = builds
 
-    async def hear(self, windows: Sequence[Window]) -> list[Heard]:
-        return [self._hear(window) for window in windows]
+    async def hear(self, windows: Sequence[Window]) -> Trip:
+        return Trip([self._hear(window) for window in windows], None)
 
     def _hear(self, window: Window) -> Heard:
         ends_at = window.starts_at + len(window.samples) / RATE
@@ -72,7 +73,8 @@ class FakeListener:
             for word_start, spelt in words:
                 if word_start <= start < word_start + WORD_SECONDS:
                     guesses = self._guesses(spelt, int((start - word_start) / MOMENT_SECONDS))
-            moments.append(Guesses(start, start + MOMENT_SECONDS, guesses))
+            scored = tuple(Guess(spelling, float(-rank)) for rank, spelling in enumerate(guesses))
+            moments.append(Guesses(start, start + MOMENT_SECONDS, scored))
         return Heard(window.phone, tuple(moments), tuple(turns))
 
     @staticmethod
