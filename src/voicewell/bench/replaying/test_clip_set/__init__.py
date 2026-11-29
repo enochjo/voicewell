@@ -18,8 +18,8 @@ import numpy as np
 import soundfile
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.test_clip_set.composing import compose
-from voicewell.bench.test_clip_set.definitions import (
+from voicewell.bench.replaying.test_clip_set.composing import compose
+from voicewell.bench.replaying.test_clip_set.definitions import (
     PHONE_RATE,
     SOURCE_RATE,
     AnswerLine,

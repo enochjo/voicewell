@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.bench.sides import MEASURES, ClipResult
+from voicewell.bench.replaying import MEASURES, ClipResult
 
 # Only these are marked, the headline and speed: marking every number would mark one in twenty by luck (ADR 66).
 MARKED = ("tcpwer", "speed_median_s", "speed_90th_percentile_s")

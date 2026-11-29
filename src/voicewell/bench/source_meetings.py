@@ -11,7 +11,7 @@ import numpy as np
 import soundfile
 
 from voicewell.bench.ami_mirror import AmiMirror
-from voicewell.bench.test_clip_set import SOURCE_RATE, SourcePerson, Span, Turn, Word
+from voicewell.bench.replaying import SOURCE_RATE, SourcePerson, Span, Turn, Word
 
 NITE = "{http://nite.sourceforge.net/}"
 # AMI's manual annotations, and the folder of its headset audio, `<meeting>.Headset-<channel>.wav`.

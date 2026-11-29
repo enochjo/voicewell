@@ -1,54 +1,32 @@
-"""Recorded hearings on the Home shelf (spec #58): each Test clip heard once through a recording Listener and kept,
-one version per set of things that change what the models heard, and played from on the Mac in seconds, free."""
+"""Recorded hearings on the Home shelf (spec #58), made and cleared: each Test clip heard once through a recording
+Listener and kept, one version per set of things that change what the models heard, and versions no branch has needed
+for 30 days deleted. Replaying plays from them."""
 
 import asyncio
-import hashlib
 import json
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.playing import play
-from voicewell.bench.test_clip_set import Recipe, Span, Stopped, TestClip, open_test_clips
-from voicewell.hearing import (
-    HeardWith,
-    Listener,
-    RecordedHearing,
-    RecordingListener,
-    Refused,
-    Replay,
-    Replayed,
-    heard_with,
+from voicewell.bench.replaying import (
+    HEARINGS,
+    Recipe,
+    Stopped,
+    TestClip,
+    hearing_folder,
+    kept_name,
+    open_test_clips,
+    play,
+    version_of,
 )
-from voicewell.transcript import SavedLine
+from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
 
 # Where the hearing versions each branch needs are noted, in a file named for the branch, with when a Bench run last
 # saw the branch open.
 IN_USE = "hearing-versions-in-use/"
 # A hearing version used by neither main nor an open branch is deleted once it has gone this long unused (spec #58).
 UNUSED_FOR = timedelta(days=30)
-# Where hearings sit in the Bench's folder on the Home shelf: in a folder for each clip's audio and what it was heard
-# with, one file for each set of beats and places asked.
-HEARINGS = "recorded-hearings/"
-
-
-@dataclass(frozen=True)
-class Replaying:
-    """A Test clip played from its Recorded hearing: the session's Transcript, how the replay went, and the kind of
-    Card that heard it."""
-
-    transcript: tuple[SavedLine, ...]
-    replayed: Replayed
-    card: str
-
-
-@dataclass(frozen=True)
-class Unheard:
-    """A Test clip with no usable Recorded hearing, and why, in plain English, naming the clip and any Phone."""
-
-    why: str
 
 
 def record_hearings(
@@ -75,58 +53,10 @@ def record_hearings(
         recording = RecordingListener(listener_for(clip))
         asyncio.run(play(clip, recording, round_trips[clip.scenario]))
         hearing = RecordedHearing(heard_with(recording.builds), clip.audio, card, recording.kept())
-        places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]
-        folder = _folder(clip, hearing.heard_with)
-        name = f"{folder}{_fingerprint([places, card])}.json.gz"
-        if name not in shelf.names(folder):
+        name = kept_name(clip, hearing)
+        if name not in shelf.names(version_of(name)):
             shelf.put(name, hearing.written())
     return None
-
-
-def replay(
-    clip: TestClip,
-    builds: tuple[str, ...],
-    round_trip_seconds: Span,
-    shelf: HomeShelf,
-    card_kind: str | None,
-    first_on: str | None,
-) -> Replaying | Unheard:
-    """Plays `clip` from a Recorded hearing on `shelf` made as a Listener with models at `builds` would hear it, on
-    the kind of Card named `card_kind` when it names one: the first that replays of those made on the kind named
-    `first_on`, when it names one, and then of the rest, each in the order they were first kept, so a run plays the
-    same Card's hearing as the runs before it (spec #58, story 64). Unheard, with every version's refusal, when none
-    does. A hearing is fetched only once every one tried before it has refused, or, when `first_on` names a kind, to
-    learn its kind (#105)."""
-    refusals = []
-    for hearing in _in_turn(shelf, shelf.kept_at(_folder(clip, heard_with(builds))), first_on):
-        if card_kind not in (None, hearing.card):
-            continue
-        answering = Replay(hearing)
-        transcript, tapped = asyncio.run(play(clip, answering, round_trip_seconds))
-        match answering.outcome():
-            case Replayed() as replayed:
-                return Replaying(transcript, replayed, hearing.card)
-            case Refused(phone, why):
-                refusals.append(f"{clip.name} {tapped[phone - 1]} {why}")
-    if not refusals:
-        return Unheard(
-            f"{clip.name} has no Recorded hearing of its audio heard with today's model builds, window, Times heard "
-            f"and converter{f' on a {card_kind}' if card_kind else ''}"
-        )
-    return Unheard("; ".join(refusals))
-
-
-def _in_turn(shelf: HomeShelf, kept_at: Mapping[str, datetime], first_on: str | None) -> Iterator[RecordedHearing]:
-    """Each hearing named in `kept_at`, fetched from `shelf` as it is reached: those made on the kind of Card named
-    `first_on` first, when it names one, and then the rest, each in the order they were first kept."""
-    later = []
-    for name in sorted(kept_at, key=lambda name: (kept_at[name], name)):
-        hearing = RecordedHearing.read(shelf.get(name))
-        if first_on in (None, hearing.card):
-            yield hearing
-        else:
-            later.append(hearing)
-    yield from later
 
 
 def clear_unused_hearing_versions(
@@ -142,7 +72,7 @@ def clear_unused_hearing_versions(
     noted for it. Then deletes every version that neither `branch` nor any of `open_branches` needs, once more than 30
     days have passed since a Bench run last saw any branch needing it, or since it was last kept. Returns the folder
     of each version deleted. Nothing is deleted for the Home shelf's size."""
-    noted = {branch: sorted({_folder(clip, heard_with(builds)) for clip in clips})}
+    noted = {branch: sorted({hearing_folder(clip, builds) for clip in clips})}
     last_needed: dict[str, datetime] = {}
     for name in shelf.names(IN_USE):
         note = json.loads(shelf.get(name))
@@ -160,7 +90,7 @@ def clear_unused_hearing_versions(
     needed = {version for versions in noted.values() for version in versions}
     files_of: dict[str, list[str]] = {}
     for name, kept_at in shelf.kept_at(HEARINGS).items():
-        version = _version_of(name)
+        version = version_of(name)
         files_of.setdefault(version, []).append(name)
         last_needed[version] = max(kept_at, last_needed.get(version, kept_at))
     deleted = sorted(
@@ -170,17 +100,3 @@ def clear_unused_hearing_versions(
         for name in files_of[version]:
             shelf.delete(name)
     return deleted
-
-
-def _folder(clip: TestClip, heard_with: HeardWith) -> str:
-    """The folder of the hearing version of `clip`'s audio heard with `heard_with`; `_version_of` reads it back."""
-    return f"{HEARINGS}{clip.audio}/{_fingerprint(asdict(heard_with))}/"
-
-
-def _version_of(name: str) -> str:
-    """The folder, as `_folder` names it, of the hearing version holding the hearing kept under `name`."""
-    return "/".join(name.split("/")[:3]) + "/"
-
-
-def _fingerprint(value: object) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()

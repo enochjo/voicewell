@@ -9,7 +9,7 @@ import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.clock.adapter import SystemClock
-from voicewell.hearing import FakeListener
+from voicewell.hearing.listener.fake import FakeListener
 from voicewell.hearing.listener.adapter import CGROUPS, GpuListener, load_gpu_models
 from voicewell.phone_link import phone_connections
 from voicewell.renting.gpu_startup.gpu_end import gpu_end

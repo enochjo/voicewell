@@ -4,9 +4,7 @@ beside it. It lives in the Bench while nothing else uses the Home shelf (spec #5
 from datetime import datetime
 from typing import Protocol
 
-from voicewell.bench.home_shelf.fake import FakeHomeShelf
-
-__all__ = ["FakeHomeShelf", "HomeShelf"]
+__all__ = ["HomeShelf"]
 
 
 class HomeShelf(Protocol):

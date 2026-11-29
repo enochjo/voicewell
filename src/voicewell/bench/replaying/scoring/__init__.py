@@ -24,8 +24,8 @@ from meeteval.wer.wer.time_constrained import (
 # CHiME-8's own clean-up, copied unchanged from chime-utils at commit 1528824 (github.com/chimechallenge/chime-utils,
 # chime_utils/text_norm/whisper_like, MIT licence): that package can't be installed without its tools for other
 # challenges.
-from voicewell.bench.scoring.chime8_text_cleanup import EnglishTextNormalizer
-from voicewell.bench.test_clip_set import AnswerLine
+from voicewell.bench.replaying.scoring.chime8_text_cleanup import EnglishTextNormalizer
+from voicewell.bench.replaying.test_clip_set import AnswerLine
 from voicewell.transcript import SavedLine
 
 __all__ = ["ClipScore", "score"]

@@ -4,26 +4,89 @@ scored, with a results file for agents and a plain-English summary for the owner
 import dataclasses
 import json
 import statistics
-from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
+from typing import Protocol
 
+from voicewell.bench import replaying
 from voicewell.bench.comparing import MARKED, UNMARKED, MarkedMove, ScenarioComparison, compare
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.recorded_hearings import Unheard, clear_unused_hearing_versions
-from voicewell.bench.remaking import Order, Remaking, counted
-from voicewell.bench.sides import MEASURES, ClipResult, PlayedHere, Side, Unscored
-from voicewell.bench.test_clip_set import Recipe, Stopped, TestClip, open_test_clip_set
+from voicewell.bench.recorded_hearings import clear_unused_hearing_versions
+from voicewell.bench.remaking import Order, Remaking, code_of, counted
+from voicewell.bench.replaying import (
+    MEASURES,
+    ClipResult,
+    Edited,
+    Kept,
+    KeptSide,
+    Label,
+    Labelled,
+    Lane,
+    Played,
+    Recipe,
+    Reused,
+    Scores,
+    Side,
+    SideHere,
+    Stale,
+    Stopped,
+    TestClip,
+    TurnToPlay,
+    Unchanged,
+    Unheard,
+    Unlabelled,
+    Unscored,
+    open_test_clip_set,
+)
 from voicewell.clock import Clock
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 
-__all__ = ["Machine", "Scoreboard", "compare_with_main", "play_the_scenarios"]
+__all__ = ["Machine", "PlayedHere", "Scoreboard", "compare_with_main", "play_the_scenarios", "quick_look"]
+
+
+class OwnSide(Side, Protocol):
+    """A Bench run's own side, whose code hears with a Listener whose models are at `builds`."""
+
+    builds: tuple[str, ...]
+
+
+class PlayedHere(SideHere):
+    """A side played by the code of this process, as Replaying's `SideHere`, named `name`, of the commit named
+    `commit`, on `scenarios`, from the Recorded hearings on `shelf` made by a Listener whose models are at `builds`,
+    keeping its copies of Test clip sets in `local_copies`; its code is that of `checkout`, read whole when it is made,
+    at the start of a run, as a Side's `code` is."""
+
+    def __init__(
+        self,
+        name: str,
+        commit: str,
+        scenarios: Sequence[Recipe],
+        shelf: HomeShelf,
+        local_copies: Path,
+        builds: tuple[str, ...],
+        checkout: Path,
+    ) -> None:
+        super().__init__(name, commit, scenarios, shelf, local_copies, builds)
+        self._checkout = checkout
+        self._code = code_of(checkout)
+
+    def code(self) -> Mapping[str, bytes]:
+        return self._code
+
+    def code_now(self) -> Mapping[str, bytes]:
+        return code_of(self._checkout)
+
 
 # Past this many bytes on the Home shelf, the summary warns of its cost (ADR 67).
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
 RESULTS = "results.json"
 SUMMARY = "summary.md"
+# The folder in a machine's `runs` holding Quick looks' results, which no run looks in for kept scores (ADR 72).
+QUICK_LOOKS = "quick-looks"
+# What a Quick look's summary opens and closes with, so the label is there however its output is cut (#116).
+HINT = "Quick look: a hint, not a verdict. Only a full Bench run judges a change."
 
 
 @dataclass(frozen=True)
@@ -38,12 +101,13 @@ class Scoreboard:
 class Machine:
     """Where a Bench run plays: the Home shelf, `shelf`; the folder of this machine's copies of Test clip sets,
     `local_copies`; the folder each run writes its results file and summary to, in a new folder of its own, `runs`;
-    and the clock."""
+    the clock; and the folder, shared by every checkout on this machine, where its runs take turns to play, `turns`."""
 
     shelf: HomeShelf
     local_copies: Path
     runs: Path
     clock: Clock
+    turns: Path
 
 
 def play_the_scenarios(
@@ -51,7 +115,7 @@ def play_the_scenarios(
     scenarios: Sequence[Recipe],
     fingerprint: str,
     card_kind: str | None,
-    here: PlayedHere,
+    here: OwnSide,
     open_branches: Collection[str],
     remaking: Remaking,
 ) -> Scoreboard | Stopped:
@@ -62,11 +126,19 @@ def play_the_scenarios(
     named unscored with why, marked a Bench bug in the results file and first among the summary's warnings, and the run
     goes on (ADR 71). A Scenario's score is the mean of its scored clips', and no score is averaged across Scenarios.
 
-    Every clip is replayed on this machine first, and only the clips with no Recorded hearing that replays are
-    remade, all in one rental through `remaking`, on GPUs of that kind if one is named, by `here`'s code; then
-    replayed again (ADR 46). Stopped, naming each such clip and why, when the remake stops; or when a hearing it
-    brought home still won't replay, naming each clip and Phone. A remake that stopped at its quote leaves the clips
-    it didn't reach unscored, each named, for the next run to remake.
+    Before any clip is played, the clips with no Recorded hearing kept are found, and only they are remade, all in
+    one rental through `remaking`, on GPUs of that kind if one is named, by `here`'s code; then every clip is played
+    (ADR 46). A clip whose hearing is kept but refuses to replay is remade the same way once played, and played again;
+    when one is first found so after the clips with none were remade, it is left unscored, named with why, for the
+    next run to remake. Stopped, naming each clip remade and why, when the remake stops; or when a hearing it brought
+    home still won't replay, naming each clip and Phone. A remake that stopped at its quote leaves the clips it didn't
+    reach unscored, each named, for the next run to remake.
+
+    Full runs on the machine take turns to play, first come first served, in the machine's `turns` (#117): a turn is
+    taken only to play, never while GPUs remake, once every full run that came earlier has ended, and held for every
+    side at once. A run whose kept hearing refuses once played gives its turn up while GPUs remake it, and takes
+    another to play it again. A run that has to wait first prints at once, flushed, whose run it waits for and when
+    that started, then plays by itself; a run that ended however it did, killed too, never holds up the next.
 
     Writes the run's results file, `results.json`, and its summary, `summary.md`, to a new folder in the machine's
     `runs` named by the time on its clock and `here`'s branch. Both say how many clips were remade, what the rental cost
@@ -74,7 +146,10 @@ def play_the_scenarios(
     printed, its App log entries among it (ADR 36), in the order they were rented. The results file says what each side
     played with: its commit, its models' builds, window, Times heard and converter, and each kind of Card that heard a
     clip it scored; and holds each scored clip's largest place gap and the kind of Card that heard it, and both warn of
-    a gap past half the limit (ADR 68). Then clears the Home shelf of hearing versions unused for 30 days, as
+    a gap past half the limit (ADR 68). It labels each side with what it played, as Replaying's `scores` does, the
+    label null when the side isn't kept, and says whether its scores were "played" or "reused"; the summary warns of a
+    side not kept because its code was edited while the run played, and reads alike whether a side's scores were played
+    or reused. Then clears the Home shelf of hearing versions unused for 30 days, as
     `clear_unused_hearing_versions` does, `here`'s branch needing the versions it played from while `open_branches` are
     open; both files name each version deleted, and say how full the Home shelf is, the summary warning past 15 GB
     (ADR 67). Stopped, with nothing played, when the set can't be opened.
@@ -87,7 +162,7 @@ def compare_with_main(
     scenarios: Sequence[Recipe],
     fingerprint: str,
     card_kind: str | None,
-    here: PlayedHere,
+    here: OwnSide,
     main: Side,
     open_branches: Collection[str],
     remaking: Remaking,
@@ -97,7 +172,12 @@ def compare_with_main(
     main's clip by clip, the headline's and speed's moves marked real or not as `compare` marks them (spec #58,
     stories 80 to 84). Both sides play at once, and the branch plays each clip from a hearing made on the Card main's
     was, where it has one, the summary warning of each clip the two played from different Cards' hearings. Stopped, with
-    nothing played, when the set can't be opened on either side."""
+    nothing played, when the set can't be opened on either side.
+
+    Unless the run names a kind of Card, main's side is shown from Main's kept scores (ADR 72) when a side kept by an
+    earlier run, main's or a branch's, in a results file in the machine's `runs`, holds for `main`'s code now, the
+    newest such; and when it holds for `here`'s code too, nothing is played, looked up or rented, and the summary, as
+    the run's results file, says nothing the Bench plays changed."""
     return _run(machine, scenarios, fingerprint, card_kind, here, main, open_branches, remaking)
 
 
@@ -106,7 +186,7 @@ def _run(
     scenarios: Sequence[Recipe],
     fingerprint: str,
     card_kind: str | None,
-    here: PlayedHere,
+    here: OwnSide,
     main: Side | None,
     open_branches: Collection[str],
     remaking: Remaking,
@@ -117,17 +197,26 @@ def _run(
     ran_at = machine.clock.now()
     branch = here.name
     sides: list[Side] = [here] if main is None else [main, here]
-    played: _Played = {side.name: {} for side in sides}
-    every_name = [clip.name for clip in opened.test_clips]
-    played_with = _play(sides, fingerprint, {side.name: every_name for side in sides}, card_kind, played)
-    if isinstance(played_with, Stopped):
-        return played_with
-    remade = _remake_stale(sides, fingerprint, opened.test_clips, card_kind, remaking, played)
-    if isinstance(remade, Stopped):
-        return remade
-    remake, clips_remade, printed = remade.remake, remade.clips_remade, remade.printed
+    when = _when(ran_at)
+    folder = _run_folder(machine.runs, ran_at, branch)
+    turn = TurnToPlay(machine.turns, Lane.FULL_RUNS, branch, when)
+    fresh = _played_fresh(sides, fingerprint, opened.test_clips, card_kind, remaking, _kept_sides(machine.runs), turn)
+    if isinstance(fresh, Stopped):
+        return fresh
+    if isinstance(fresh, Unchanged):
+        return _kept_in(
+            folder,
+            {
+                "branch": branch,
+                "ran_at": ran_at.isoformat(),
+                "test_clip_set": fingerprint,
+                "nothing_the_bench_plays_changed": True,
+            },
+            "\n".join(_unchanged(f"# The Bench on {branch} against main, {when}", branch)) + "\n",
+        )
+    played, played_with = fresh.played, fresh.played_with
+    remake, clips_remade, printed = fresh.remake, fresh.clips_remade, fresh.printed
     results, unscored = _scored(scenarios, opened.test_clips, played[branch], branch)
-    when = f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
     # Every side's results, for the warnings.
     every_result = list(results)
     mains = None
@@ -147,6 +236,7 @@ def _run(
             if remake is None
             else dataclasses.asdict(replace(remake, test_clips_remade=clips_remade[main.name])),
             "scenarios": [dataclasses.asdict(scenario) for scenario in main_results],
+            **_kept_as_results(fresh.kept[main.name]),
         }
         comparison = [
             compare(mine.scenario, theirs.test_clips, mine.test_clips)
@@ -165,7 +255,6 @@ def _run(
         machine.shelf, opened.test_clips, here.builds, branch, open_branches, ran_at
     )
     home_shelf_bytes = machine.shelf.size_in_bytes()
-    folder = machine.runs / f"{ran_at:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
     folder.mkdir(parents=True)
     (folder / RESULTS).write_text(
         json.dumps(
@@ -177,6 +266,7 @@ def _run(
                 "played_with": _with_cards(played_with[branch], played[branch]),
                 "remake": None if remake is None else dataclasses.asdict(remake),
                 "scenarios": [dataclasses.asdict(scenario) for scenario in results],
+                **_kept_as_results(fresh.kept[branch]),
                 "main": mains,
                 "comparison": None
                 if comparison is None
@@ -188,7 +278,8 @@ def _run(
             indent=1,
         )
     )
-    summary = _summary(lines, every_result, unscored, card_noise, home_shelf_bytes, deleted)
+    edited = [side for side, kept in fresh.kept.items() if isinstance(kept, Edited)]
+    summary = _summary(lines, every_result, unscored, card_noise, edited, home_shelf_bytes, deleted)
     (folder / SUMMARY).write_text(summary)
     for number, gpus_output in enumerate(printed, start=1):
         (folder / f"gpu-{number}.log").write_text(gpus_output)
@@ -199,104 +290,64 @@ def _run(
 _Played = dict[str, dict[str, ClipResult | Unheard | Unscored]]
 
 
-def _play(
-    sides: Sequence[Side],
-    fingerprint: str,
-    names: Mapping[str, Collection[str]],
-    card_kind: str | None,
-    played: _Played,
-) -> dict[str, dict[str, object]] | Stopped:
-    """Plays each Test clip named in `names` for its side, by the side's name, of the set kept under `fingerprint`,
-    from hearings on the kind of Card named `card_kind` when it names one, into `played`; and what each side that
-    played played with, by its name. Stopped, saying which side, when one can't play.
-
-    Every side plays at once, main's among them, first of `sides` (#105). A branch's clip is played from a hearing
-    made on the Card main played it from where it has one (`_first_on`), so one that first played from another Card's
-    is played again, once main's has played: just as when the branch played after main."""
-    with ThreadPoolExecutor(len(sides)) as sides_at_once:
-        playing = {
-            side.name: sides_at_once.submit(side.play, fingerprint, dict.fromkeys(names[side.name]), card_kind)
-            for side in sides
-            if names[side.name]
-        }
-    played_with = {}
-    for side_name, future in playing.items():
-        if isinstance(playing_side := future.result(), Stopped):
-            return Stopped(f"{side_name} can't be played: {playing_side.reason}")
-        played[side_name] |= playing_side.clips
-        played_with[side_name] = playing_side.played_with
-    for side in sides[1:]:
-        first_on = _first_on(played, sides[0], side, names[side.name])
-        again = {
-            name: card
-            for name, card in first_on.items()
-            if card is not None
-            and not (isinstance(outcome := played[side.name][name], ClipResult) and outcome.card == card)
-        }
-        if again:
-            replayed = side.play(fingerprint, again, card_kind)
-            assert not isinstance(replayed, Stopped), "the set opened a moment ago"
-            played[side.name] |= replayed.clips
-    return played_with
-
-
-def _with_cards(
-    played_with: dict[str, object], played: Mapping[str, ClipResult | Unheard | Unscored]
-) -> dict[str, object]:
-    """What a side `played_with`, as the results file holds it, with every kind of Card that heard a clip it scored,
-    as `played` says."""
-    return {
-        **played_with,
-        "cards": sorted({outcome.card for outcome in played.values() if isinstance(outcome, ClipResult)}),
-    }
-
-
-def _first_on(played: _Played, main: Side, side: Side, names: Collection[str]) -> dict[str, str | None]:
-    """Each Test clip named in `names` with the kind of Card whose hearing `side` tries first: on a branch's side,
-    the one main's side played it from, as `played` says, so both sides' moves hold one Card's noise (spec #58,
-    story 64); none on main's, which is the one the branch follows."""
-    return {
-        name: outcome.card
-        if side is not main and isinstance(outcome := played[main.name].get(name), ClipResult)
-        else None
-        for name in names
-    }
-
-
-def _remake_stale(
+def _played_fresh(
     sides: Sequence[Side],
     fingerprint: str,
     clips: Sequence[TestClip],
     card_kind: str | None,
     remaking: Remaking,
-    played: _Played,
-) -> "_Remade | Stopped":
-    """Remakes, in one rental through `remaking`, every Test clip of `clips` that a side `played` with no Recorded
-    hearing that replays, each by its own side's code, the last of `sides` being this run's, and replays them into
-    `played`. A clip the remake didn't reach, having stopped at its quote, is left unheard, saying so. Stopped, saying
-    why, when the remake stops, or when a hearing it brought home still won't replay."""
+    kept: Sequence[KeptSide],
+    turn: TurnToPlay,
+) -> "_Fresh | Unchanged | Stopped":
+    """Every Test clip of `clips`, of the set kept under `fingerprint`, played on every one of `sides`, main's first,
+    as Replaying's `scores` plays them, from hearings on the kind of Card named `card_kind` when it names one, main's
+    shown from `kept` when one holds; Unchanged, with nothing played, when the branch's code would play just what it
+    was played with. A side left with a clip unheard isn't kept, so the next run plays it.
+
+    Clips whose Recorded hearings Replaying finds stale, before anything plays, or that are refused once played, are
+    remade in one rental through `remaking`, each by its own side's code, the last of `sides` being this run's, and
+    Replaying is asked again (ADR 46). A clip the remake didn't reach, having stopped at its quote, is left unheard,
+    saying so, for the next run to remake, as is a clip first found refused once the clips found stale were remade.
+    Stopped, saying why, when a side can't be played, when the remake stops, or when a hearing it brought home still
+    won't replay."""
+    every_name = [clip.name for clip in clips]
+    asked = replaying.scores(sides, fingerprint, {side.name: every_name for side in sides}, card_kind, kept, turn)
+    if isinstance(asked, Stopped | Unchanged):
+        return asked
+    if isinstance(asked, Stale):
+        played: _Played = {side.name: {} for side in sides}
+        played_with: dict[str, dict[str, object]] = {}
+        stale = asked.sides
+        again = every_name
+    else:
+        played = {name: dict(side.clips) for name, side in asked.sides.items()}
+        played_with = {name: side.played_with for name, side in asked.sides.items()}
+        stale = {name: _unheard(outcomes) for name, outcomes in played.items()}
+        if not any(stale.values()):
+            return _Fresh(played, played_with, asked.kept, None, dict.fromkeys(played, 0), ())
+        # Each refused clip is played again on every side, so the branch's still follows main's Card.
+        again = sorted({name for refused in stale.values() for name in refused})
     by_name = {clip.name: clip for clip in clips}
-    stale = {
-        side.name: [name for name, outcome in played[side.name].items() if isinstance(outcome, Unheard)]
-        for side in sides
-    }
-    clips_remade = dict.fromkeys(stale, 0)
-    if not any(stale.values()):
-        return _Remade(None, clips_remade, ())
     orders = [Order(side.code(), [by_name[name] for name in stale[side.name]]) for side in sides]
     rental = remaking.remake(fingerprint, orders, card_kind)
     if isinstance(rental, Stopped):
-        return Stopped(f"{_whys(stale, played)}. Remaking them stopped: {rental.reason}")
-    before = {side: dict(outcomes) for side, outcomes in played.items()}
-    replayed = _play(sides, fingerprint, stale, card_kind, played)
-    assert not isinstance(replayed, Stopped), "the set opened a moment ago"
-    still = {side: [name for name in stale[side] if isinstance(played[side][name], Unheard)] for side in stale}
+        return Stopped(f"{_whys(stale)}. Remaking them stopped: {rental.reason}")
+    played_again = _played_where_kept(sides, fingerprint, again, card_kind, kept, turn)
+    for side_name, side_played in played_again.sides.items():
+        played[side_name] |= side_played.clips
+        played_with[side_name] = side_played.played_with
+    still = {side: _unheard({name: played[side][name] for name in remade}) for side, remade in stale.items()}
     # A clip the remake didn't reach is refused just as before; one it brought home is refused anew.
     unreached = {
-        side: [name for name in refused if rental.stopped_at_its_quote and played[side][name] == before[side][name]]
+        side: [
+            name for name, unheard in refused.items() if rental.stopped_at_its_quote and unheard == stale[side][name]
+        ]
         for side, refused in still.items()
     }
-    brought_home = {side: [name for name in refused if name not in unreached[side]] for side, refused in still.items()}
+    brought_home = {
+        side: {name: unheard for name, unheard in refused.items() if name not in unreached[side]}
+        for side, refused in still.items()
+    }
     clips_remade = {side: len(stale[side]) - len(still[side]) for side in stale}
     remake = _RemakeResults(
         clips_remade[sides[-1].name],
@@ -310,8 +361,7 @@ def _remake_stale(
     if any(brought_home.values()):
         return Stopped(
             f"Recorded hearings just remade on rented GPUs, about ${remake.cost_dollars} spent by price × time, still "
-            "won't replay on this "
-            f"machine: {_whys(brought_home, played)}"
+            f"won't replay on this machine: {_whys(brought_home)}"
         )
     # Clips a remake stopped at its quote didn't reach stay unscored, and the next remake hears them.
     for side_name, unreached_here in unreached.items():
@@ -322,7 +372,53 @@ def _remake_stale(
             )
             for name in unreached_here
         }
-    return _Remade(remake, clips_remade, rental.printed)
+    kept_as = {
+        side: Unlabelled() if _unheard(played[side]) else kept_now for side, kept_now in played_again.kept.items()
+    }
+    return _Fresh(played, played_with, kept_as, remake, clips_remade, rental.printed)
+
+
+def _played_where_kept(
+    sides: Sequence[Side],
+    fingerprint: str,
+    names: Collection[str],
+    card_kind: str | None,
+    kept: Sequence[KeptSide],
+    turn: TurnToPlay,
+) -> Scores:
+    """How each of `sides` played the Test clips named in `names`, as Replaying's `scores` plays them, main's shown
+    from `kept` when one holds; each clip whose Recorded hearing is still stale on a side, as after a remake that
+    stopped at its quote, Unheard there, saying why, and the rest played."""
+    asked = replaying.scores(sides, fingerprint, {side.name: names for side in sides}, card_kind, kept, turn)
+    stale = asked.sides if isinstance(asked, Stale) else {}
+    if stale:
+        heard = {side: [name for name in names if name not in stale[side]] for side in stale}
+        asked = replaying.scores(sides, fingerprint, heard, card_kind, kept, turn)
+    # Nothing is stale now, the set opened a moment ago, and Unchanged was ruled out before the remake.
+    assert isinstance(asked, Scores), asked
+    return Scores(
+        {
+            name: Played(side.played_with, side.clips | stale.get(name, {}), side.loaded)
+            for name, side in asked.sides.items()
+        },
+        asked.kept,
+    )
+
+
+def _unheard(outcomes: Mapping[str, ClipResult | Unheard | Unscored]) -> dict[str, Unheard]:
+    """Each of `outcomes` that is Unheard, by its clip's name."""
+    return {name: outcome for name, outcome in outcomes.items() if isinstance(outcome, Unheard)}
+
+
+def _with_cards(
+    played_with: dict[str, object], played: Mapping[str, ClipResult | Unheard | Unscored]
+) -> dict[str, object]:
+    """What a side `played_with`, as the results file holds it, with every kind of Card that heard a clip it scored,
+    as `played` says."""
+    return {
+        **played_with,
+        "cards": sorted({outcome.card for outcome in played.values() if isinstance(outcome, ClipResult)}),
+    }
 
 
 def _scored(
@@ -350,14 +446,9 @@ def _scored(
     return results, unscored
 
 
-def _whys(clips: Mapping[str, list[str]], played: Mapping[str, Mapping[str, ClipResult | Unheard | Unscored]]) -> str:
-    """Why each of `clips`, by the side that played it, has no Recorded hearing that replays, as `played` says."""
-    return "; ".join(
-        f"on {side}, {outcome.why}"
-        for side, names in clips.items()
-        for name in names
-        if isinstance(outcome := played[side][name], Unheard)
-    )
+def _whys(unheard: Mapping[str, Mapping[str, Unheard]]) -> str:
+    """Why each `unheard` Test clip, by its side's name and then its own, has no Recorded hearing that replays."""
+    return "; ".join(f"on {side}, {clip.why}" for side, clips in unheard.items() for clip in clips.values())
 
 
 @dataclass(frozen=True)
@@ -377,11 +468,15 @@ class _RemakeResults:
 
 
 @dataclass(frozen=True)
-class _Remade:
-    """What remaking a run's stale Recorded hearings came to: `remake`, the remake as the results file holds it, None
-    when none was needed; `clips_remade`, how many clips it brought home for each side, by the side's name; and
-    `printed`, what each GPU it rented printed, in the order they were rented."""
+class _Fresh:
+    """Every side's Test clips played, once their stale Recorded hearings were remade: how each side `played` each
+    clip, what it `played_with`, and how it is `kept`, by the side's name; `remake`, the remake as the results file
+    holds it, None when none was needed; `clips_remade`, how many clips it brought home for each side, by the side's
+    name; and `printed`, what each GPU it rented printed, in the order they were rented."""
 
+    played: "_Played"
+    played_with: dict[str, dict[str, object]]
+    kept: dict[str, Kept]
     remake: _RemakeResults | None
     clips_remade: dict[str, int]
     printed: tuple[str, ...]
@@ -597,13 +692,14 @@ def _summary(
     results: list[_ScenarioResult],
     unscored: list[_NotScored],
     card_noise: list[str],
+    edited: list[str],
     home_shelf_bytes: int,
     deleted: list[str],
 ) -> str:
     """The run in plain English for the owner, `lines` followed by how full the Home shelf is and how many hearing
     versions unused for 30 days were deleted from it; then warnings: Bench bugs first, then clips not scored and why, place gaps past half
-    the limit in `results`, the `card_noise` lines of clips the two sides played from different Cards' hearings, and
-    the Home shelf past 15 GB."""
+    the limit in `results`, the `card_noise` lines of clips the two sides played from different Cards' hearings, each
+    side whose code was `edited` while the run played, and the Home shelf past 15 GB."""
     full = home_shelf_bytes > HOME_SHELF_WARNING_BYTES
     limit = f"{HOME_SHELF_WARNING_BYTES / 1e9:.0f} GB"
     held = f"The Home shelf holds {home_shelf_bytes / 1e9:.1f} GB"
@@ -614,7 +710,7 @@ def _summary(
             "nor an open branch had needed for 30 days."
         )
     near = [clip for result in results for clip in result.test_clips if clip.place_gap_warning]
-    if unscored or near or card_noise or full:
+    if unscored or near or card_noise or edited or full:
         lines += ["", "Warnings:", ""]
     # A Bench bug comes first: the run kept its other scores and its remake, but the bug wants fixing.
     lines += [
@@ -630,6 +726,11 @@ def _summary(
         for clip in near
     ]
     lines += card_noise
+    lines += [
+        f"- {side}'s code was edited while this run played, so its scores are shown but not kept for later runs (ADR "
+        "72). Run the Bench again, without editing while it plays, to keep them."
+        for side in edited
+    ]
     if full:
         lines.append(
             # Tigris's price, as ADR 67 gives it.
@@ -637,3 +738,199 @@ def _summary(
             f"${home_shelf_bytes / 1e9 * 0.02:.2f} a month (ADR 67)."
         )
     return "\n".join(lines) + "\n"
+
+
+def _kept_sides(runs: Path) -> list[KeptSide]:
+    """Every side kept by a run whose results file is in `runs`, main's or a branch's, newest first: how each played,
+    as the results file holds it, and its label."""
+    every_results = [json.loads(path.read_text()) for path in runs.glob(f"*/{RESULTS}")]
+    kept = []
+    for results in sorted(every_results, key=lambda results: results["ran_at"], reverse=True):
+        # A run's own side is its branch's, at the top of its results file, and main's beside it.
+        for name, side in ((results.get("branch"), results), ("main", results.get("main"))):
+            if side is None or side.get("label") is None:
+                continue
+            played_with = {key: value for key, value in side["played_with"].items() if key != "cards"}
+            clips: dict[str, ClipResult | Unheard | Unscored] = {
+                clip["name"]: ClipResult(**clip) for scenario in side["scenarios"] for clip in scenario["test_clips"]
+            }
+            # A kept side has no clip unheard, so every clip it didn't score is a Bench bug's.
+            clips |= {clip["name"]: Unscored(clip["why"]) for clip in results["not_scored"] if clip["side"] == name}
+            label = Label(**side["label"])
+            kept.append(KeptSide(Played(played_with, clips, frozenset(label.code)), label))
+    return kept
+
+
+def _kept_as_results(kept: Kept) -> dict[str, object]:
+    """How a side is kept, as the results file holds it beside its scores: its label, null when it isn't kept, and
+    whether its scores were played in this run or reused, Main's kept scores (ADR 72)."""
+    match kept:
+        case Labelled(label):
+            return {"label": dataclasses.asdict(label), "scores": "played"}
+        case Reused(label):
+            return {"label": dataclasses.asdict(label), "scores": "reused"}
+        case Unlabelled() | Edited():
+            return {"label": None, "scores": "played"}
+
+
+def _unchanged(heading: str, branch: str) -> list[str]:
+    """The run on `branch` in plain English, under `heading`, when nothing the Bench plays changed (ADR 72)."""
+    return [
+        heading,
+        "",
+        f"Nothing was played, as nothing the Bench plays changed: {branch} loads the same code to play its Test clips, "
+        "with the same libraries, on the same Test clip set, as Main's kept scores were played with, so no score can "
+        "have moved. Nothing passes or fails.",
+    ]
+
+
+def quick_look(
+    machine: Machine, scenarios: Sequence[Recipe], fingerprint: str, here: Side, main: Side
+) -> Scoreboard | Stopped:
+    """A Quick look on `here`'s branch (ADR 72): a hint, in about a minute, of which way a change points. Of the set
+    kept under `fingerprint`, opened as `open_test_clip_set` opens it, only the first Test clip of each of `scenarios`,
+    in the set's order, is played and scored, on `here` and on `main`, as `compare_with_main` plays them, main's shown
+    from Main's kept scores when a side a full run kept holds for `main`'s code now; and when that holds for `here`'s
+    code too, nothing is played and the summary says nothing the Bench plays changed.
+
+    The summary gives each Scenario's clip, the branch's headline and speed beside main's, and how many of the
+    Scenarios got better, their headline down; it marks no move real, as so few clips can't tell one apart (ADR 66). It
+    opens and closes with the line saying it is a hint, not a verdict, and says where it is kept. Writes its results
+    file and summary to a new folder, named by the time on the machine's clock and the branch, in the `quick-looks`
+    folder of the machine's `runs`; keeps no label, so is never shown as Main's kept scores. Quick looks take turns
+    among themselves as full runs do, and never wait for a full run (#117).
+
+    Stopped, saying this change needs a full Bench run, when any clip it would play has no Recorded hearing that
+    replays, on either side: nothing is remade or rented. Stopped, with nothing played, when the set can't be opened."""
+    opened = open_test_clip_set(scenarios, fingerprint, machine.shelf, machine.local_copies)
+    if isinstance(opened, Stopped):
+        return opened
+    firsts = [next(clip for clip in opened.test_clips if clip.scenario == recipe.scenario) for recipe in scenarios]
+    names = [clip.name for clip in firsts]
+    ran_at = machine.clock.now()
+    branch = here.name
+    when = _when(ran_at)
+    heading = f"# Quick look on {branch} against main, {when}"
+    turn = TurnToPlay(machine.turns, Lane.QUICK_LOOKS, branch, when)
+    asked = replaying.scores(
+        [main, here], fingerprint, {main.name: names, here.name: names}, None, _kept_sides(machine.runs), turn
+    )
+    if isinstance(asked, Stopped):
+        return asked
+    if isinstance(asked, Unchanged):
+        results: dict[str, object] = {"nothing_the_bench_plays_changed": True}
+        lines = _unchanged(heading, branch)
+    else:
+        # Missing hearings are found before anything plays, and refused ones once played.
+        stale = (
+            asked.sides
+            if isinstance(asked, Stale)
+            else {name: _unheard(side.clips) for name, side in asked.sides.items()}
+        )
+        if any(stale.values()):
+            return Stopped(f"Quick look: this change needs a full Bench run, as {_whys(stale)}.")
+        assert isinstance(asked, Scores)
+        lines, results = _looked_at_both(heading, asked, main.name, branch, firsts)
+    folder = _run_folder(machine.runs / QUICK_LOOKS, ran_at, branch)
+    # Where it is kept is said inside the hint lines, so they open and close all a Quick look prints (#116).
+    where = f"The results file and this summary are in {folder}."
+    return _kept_in(
+        folder,
+        {"quick_look": True, "branch": branch, "ran_at": ran_at.isoformat(), "test_clip_set": fingerprint} | results,
+        "\n".join([HINT, "", *lines, "", where, "", HINT]) + "\n",
+    )
+
+
+def _when(ran_at: datetime) -> str:
+    """When a run started at `ran_at`, as a person reads a time."""
+    return f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
+
+
+def _run_folder(runs: Path, ran_at: datetime, branch: str) -> Path:
+    """The folder in `runs` of the run on `branch` that started at `ran_at`, named by both."""
+    return runs / f"{ran_at:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
+
+
+def _kept_in(folder: Path, results: dict[str, object], summary: str) -> Scoreboard:
+    """A run whose `results` and `summary` are written to its new `folder`, as the results file and summary."""
+    folder.mkdir(parents=True)
+    (folder / RESULTS).write_text(json.dumps(results, indent=1))
+    (folder / SUMMARY).write_text(summary)
+    return Scoreboard(folder, summary)
+
+
+def _looked_at_both(
+    heading: str, scores: Scores, main: str, branch: str, firsts: Sequence[TestClip]
+) -> tuple[list[str], dict[str, object]]:
+    """A Quick look's summary, under `heading` and before its hint lines, and its results file, before what names the
+    run, from the `scores` of the sides named `main` and `branch` on `firsts`, the first Test clip of each Scenario."""
+    mains, branches = scores.sides[main].clips, scores.sides[branch].clips
+    better = [
+        clip.name
+        for clip in firsts
+        if isinstance(mine := branches[clip.name], ClipResult)
+        and isinstance(theirs := mains[clip.name], ClipResult)
+        and mine.tcpwer < theirs.tcpwer
+    ]
+    lines = [
+        heading,
+        "",
+        "The first Test clip of each Scenario, played on both. Each line gives the branch's words wrong, by tcpWER, and "
+        "its speed, beside main's; lower is better for both. So few clips can't tell a real move from luck (ADR 66), "
+        "so none is marked.",
+        "",
+        *(_looked_at(clip, mains, branches) for clip in firsts),
+        "",
+        f"{len(better)} of {len(firsts)} better.",
+    ]
+    results = {
+        "played_with": scores.sides[branch].played_with,
+        "main": {
+            "played_with": scores.sides[main].played_with,
+            "scores": "reused" if isinstance(scores.kept[main], Reused) else "played",
+        },
+        "scenarios": [
+            {
+                "scenario": clip.scenario,
+                "test_clip": clip.name,
+                "main": _as_results(mains[clip.name]),
+                "branch": _as_results(branches[clip.name]),
+                "better": clip.name in better,
+            }
+            for clip in firsts
+        ],
+    }
+    return lines, results
+
+
+def _looked_at(
+    clip: TestClip,
+    mains: Mapping[str, ClipResult | Unheard | Unscored],
+    branches: Mapping[str, ClipResult | Unheard | Unscored],
+) -> str:
+    """One Scenario's line in a Quick look's summary: how its `clip` played on the branch, as `branches` says, beside
+    how it played on main, as `mains` says."""
+    mine, theirs = branches[clip.name], mains[clip.name]
+    if not isinstance(mine, ClipResult) or not isinstance(theirs, ClipResult):
+        why = "; ".join(outcome.why for outcome in (theirs, mine) if not isinstance(outcome, ClipResult))
+        return f"- {clip.scenario} ({clip.name}): not scored, as {why}."
+    if mine.speed_median_s is None or theirs.speed_median_s is None:
+        speed = "No word was right on one side, so speed can't be told apart."
+    else:
+        speed = (
+            f"Words became final typically {mine.speed_median_s:.2f} s after being said against "
+            f"{theirs.speed_median_s:.2f} s, and the slowest one in ten {mine.speed_90th_percentile_s:.2f} s against "
+            f"{theirs.speed_90th_percentile_s:.2f} s."
+        )
+    return (
+        f"- {clip.scenario} ({clip.name}): {mine.tcpwer:.1%} of words wrong against {theirs.tcpwer:.1%} on main. "
+        f"{speed}"
+    )
+
+
+def _as_results(outcome: ClipResult | Unheard | Unscored) -> dict[str, object]:
+    """How a Quick look's clip played on one side, as its results file holds it: its measures, or why it wasn't
+    scored."""
+    if isinstance(outcome, ClipResult):
+        return dataclasses.asdict(outcome)
+    return {"why_not_scored": outcome.why}

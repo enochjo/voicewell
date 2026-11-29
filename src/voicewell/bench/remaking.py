@@ -4,16 +4,19 @@ hear, and always ends them; and a GPU's end, which hears them."""
 
 import asyncio
 import json
-from collections.abc import Callable, Mapping, Sequence
+import signal
+import threading
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import record_hearings
 from voicewell.bench.rentals import ENDING, RunsRentals, runs_holding_gpus, spent_today
-from voicewell.bench.test_clip_set import Recipe, Stopped, TestClip
+from voicewell.bench.replaying import Recipe, Stopped, TestClip
 from voicewell.clock import Clock
 from voicewell.hearing import Listener
 from voicewell.renting import Card, RunPod, rent_on_the_cheapest_cards
@@ -122,8 +125,13 @@ class Remaking:
         Stopped, saying why, when nothing was rented, as RunPod offers no Card of the kind named, no such Card is
         free or the owner didn't say yes; or when any GPU's work failed, with what each such GPU printed last and
         what the rental cost; the clips finished stay kept.
+
+        Run on the main thread and stopped the usual way a background command is, by the terminate or hang-up
+        signal, it stops as at Ctrl-C, ending every GPU it rented and raising KeyboardInterrupt (spec #125, story 50).
         """
-        return asyncio.run(self._remake(fingerprint, [order for order in orders if order.test_clips], card_kind))
+        return asyncio.run(
+            _stopped_as_at_ctrl_c(self._remake(fingerprint, [order for order in orders if order.test_clips], card_kind))
+        )
 
     async def _remake(
         self,
@@ -315,6 +323,40 @@ class _ShareRun:
 
     last: Ran | None
     printed: str
+
+
+async def _stopped_as_at_ctrl_c[T](work: Coroutine[Any, Any, T]) -> T:
+    """`work`'s answer; or, when the terminate or hang-up signal comes first, `work` cancelled, as Ctrl-C cancels it,
+    and KeyboardInterrupt raised once it has ended. Only the main thread can be sent a signal; elsewhere it is `work`
+    alone."""
+    if threading.current_thread() is not threading.main_thread():
+        return await work
+    loop = asyncio.get_running_loop()
+    task = asyncio.create_task(work)
+    stop_signals = (signal.SIGTERM, signal.SIGHUP)
+    earlier_handlers = {stop_signal: signal.getsignal(stop_signal) for stop_signal in stop_signals}
+    stopped = False
+
+    def stop() -> None:
+        # Cancelled once, so a second cancel never cuts short the ending of its GPUs: `uv run` passes on a stop its
+        # process group was sent too, so one stop can come twice.
+        nonlocal stopped
+        if not stopped:
+            stopped = True
+            task.cancel()
+
+    for stop_signal in stop_signals:
+        loop.add_signal_handler(stop_signal, stop)
+    try:
+        return await task
+    except asyncio.CancelledError:
+        if stopped:
+            raise KeyboardInterrupt from None
+        raise
+    finally:
+        for stop_signal, handler in earlier_handlers.items():
+            loop.remove_signal_handler(stop_signal)
+            signal.signal(stop_signal, handler)
 
 
 def hear_on_this_gpu(

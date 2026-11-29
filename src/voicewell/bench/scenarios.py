@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from voicewell.bench.test_clip_set import Recipe
+from voicewell.bench.replaying import Recipe
 
 # The Source meetings every Scenario draws from: one meeting from each of AMI's sets recorded in Edinburgh and at
 # IDIAP, and two from a set recorded at TNO, holding 131 people, 57 of them women (ADR 64). Each set's people are

@@ -18,7 +18,6 @@ import torchaudio.transforms
 from voicewell.clock import Clock
 from voicewell.hearing.clock_match import ClockMatch, PhoneAudio
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Window
-from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.hearing.listener.replay import (
     PLACE_LIMIT_SAMPLES,
     HeardWith,
@@ -32,8 +31,6 @@ from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
 __all__ = [
     "PLACE_LIMIT_SAMPLES",
-    "WORD_SECONDS",
-    "FakeListener",
     "HeardWith",
     "RecordedHearing",
     "RecordingListener",
@@ -50,7 +47,6 @@ __all__ = [
     "MissingAudio",
     "Guess",
     "Guesses",
-    "Said",
     "SpeakerTurn",
 ]
 

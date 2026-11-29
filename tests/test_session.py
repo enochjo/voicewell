@@ -23,7 +23,7 @@ from starlette.applications import Starlette
 from starlette.types import Message
 
 from voicewell.clock import SteppedClock
-from voicewell.hearing import WORD_SECONDS, FakeListener, Said
+from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.phone_link import (
     ArrivalWithHostPass,
     ArrivalWithInvite,

@@ -4,13 +4,18 @@
 # they differ; then plays every Test clip through a session from its Recorded hearing on the Home shelf, scores it by
 # tcpWER and prints a plain-English summary.
 # On a branch, it plays main too, from a clean checkout of main's latest commit on GitHub with main's own hearings, and
-# compares the two clip by clip, marking the moves in the headline and speed that are real (ADR 66).
+# compares the two clip by clip, marking the moves in the headline and speed that are real (ADR 66). Main's kept
+# scores from an earlier run stand in for main's when nothing main plays has changed since, and when the branch changed
+# nothing the Bench plays either, it says so in seconds and plays nothing (ADR 72).
 # Clips whose hearings are stale, on either side, are remade first on up to 4 GPUs rented from RunPod, each side's
 # running its own code, within the Rental limit; every GPU is always ended, and the summary says what it cost. A run
 # with nothing stale is free.
 # With --card "NVIDIA L4" (RunPod's name for a kind of Card) it plays and remakes hearings made on that kind alone.
+# With --quick-look it takes a Quick look instead: the first Test clip of each Scenario against main's, in about a
+# minute, a hint and never a verdict; it stops rather than rent a GPU, and its results go in bench/runs/quick-looks/.
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
 # and summary in bench/runs/, in a folder named by the time and the branch.
+# scripts/bench --help says when to take a Quick look and when a full run, and how to start each.
 # Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
 set -euo pipefail
 cd "$(dirname "$0")/.."

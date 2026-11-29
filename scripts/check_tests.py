@@ -54,6 +54,7 @@ PYTHON_SEAMS = {
                 "voicewell.startups.session_gpu",
                 "voicewell.session_app",
                 "voicewell.hearing",
+                "voicewell.hearing.listener.fake",
                 "voicewell.transcript",
                 "voicewell.renting",
                 "voicewell.clock",
@@ -61,10 +62,19 @@ PYTHON_SEAMS = {
             }
         ),
     ),
-    # Hearing offers the Listener's fake, for the GPUs the Bench rents (ADR 70).
+    # The Listener's fake, for the GPUs the Bench rents (ADR 70), is offered by its own module, so no side a Bench run
+    # plays loads it (ADR 72).
     "tests/test_bench.py": PythonSeam(
         "The Bench",
-        frozenset({"voicewell.bench", "voicewell.renting", "voicewell.clock", "voicewell.hearing"}),
+        frozenset(
+            {
+                "voicewell.bench",
+                "voicewell.renting",
+                "voicewell.clock",
+                "voicewell.hearing",
+                "voicewell.hearing.listener.fake",
+            }
+        ),
     ),
 }
 PHONE_PAGE_SEAM = "tests/phone_page.test.ts"

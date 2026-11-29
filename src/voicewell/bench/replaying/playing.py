@@ -13,7 +13,7 @@ import numpy as np
 from starlette.applications import Starlette
 from starlette.types import Message
 
-from voicewell.bench.test_clip_set import PHONE_RATE, SimulatedPhone, Span, TestClip
+from voicewell.bench.replaying.test_clip_set import PHONE_RATE, SimulatedPhone, Span, TestClip
 from voicewell.clock import SteppedClock
 from voicewell.hearing import Listener
 from voicewell.phone_link import (
