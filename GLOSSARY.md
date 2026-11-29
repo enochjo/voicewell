@@ -287,3 +287,7 @@ _Avoid_:
 **Recorded hearing**:
 What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear changes (ADRs 46 and 68).
 _Avoid_: Cache
+
+**Main's kept scores**:
+The scores of a past Bench run's side, main's or a branch's, that a later run shows as main's instead of playing main again, because main's code that the play used, its library versions and the Test clip set are all the same as that side's were.
+_Avoid_: Cache, baseline
