@@ -11,3 +11,4 @@ __pycache__/
 node_modules/
 phone_page/dist/
 /journey-screenshots/
+/.check-timings.json

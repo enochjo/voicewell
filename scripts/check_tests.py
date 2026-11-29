@@ -9,6 +9,9 @@ more than two minutes, and on success prints every test's name grouped by the pr
 they take more than their own two minutes, and on success prints each journey's name once and where its screenshots
 are.
 Each prints what is wrong and exits 1 on a breach; none changes any kept file.
+After a passing run, `suite` and `journeys` each also save how long each seam's tests, or the journeys, took, against
+their budget, in .check-timings.json, which git ignores, for the Module map (scripts/module-map) to read. Saving them
+prints nothing, and an unreadable file is written afresh.
 """
 
 import ast
@@ -22,8 +25,9 @@ import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -32,6 +36,8 @@ BUDGET_SECONDS = 120
 # The journeys' own limit, for all of them in both browsers together, building the page and starting the programs
 # included. Decided for the same reason as the budget, outside it, and never raised either (spec #34).
 JOURNEYS_LIMIT_SECONDS = 120
+# Each seam's time, and the journeys', in the last passing run, kept for the Module map; the repository ignores it.
+TIMINGS = ROOT / ".check-timings.json"
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,9 @@ class PythonSeam:
     interface: frozenset[str]
 
 
+# The Module map reads PYTHON_SEAMS (each title as its PythonSeam's first argument), PHONE_PAGE_SEAM, PHONE_PAGE_TITLE,
+# JOURNEY_FOLDER and JOURNEYS_TITLE from this file's source by name, at every merge, so renaming one means updating
+# scripts/module_map.py too.
 PYTHON_SEAMS = {
     "tests/test_front_desk.py": PythonSeam(
         "The Front desk",
@@ -212,10 +221,13 @@ class SuiteFailed(Exception):
 
 def check_suite() -> int:
     # One budget for the whole suite, both test runners together (ADR 39).
-    deadline = time.monotonic() + BUDGET_SECONDS
+    started = time.monotonic()
+    deadline = started + BUDGET_SECONDS
     try:
         with tempfile.TemporaryDirectory() as scratch:
-            tests = python_tests(Path(scratch), deadline) + phone_page_tests(Path(scratch), deadline)
+            python, seams = python_tests(Path(scratch), deadline)
+            phone_page_started = time.monotonic()
+            tests = python + phone_page_tests(Path(scratch), deadline)
     except subprocess.TimeoutExpired:
         print(
             f"The suite took more than {BUDGET_SECONDS // 60} minutes. Prune it; the budget is never raised (ADR 39)."
@@ -224,9 +236,42 @@ def check_suite() -> int:
     except SuiteFailed as failure:
         print(failure)
         return 1
+    ended = time.monotonic()
+    if (ROOT / PHONE_PAGE_SEAM).is_file():
+        # The only seam Vitest runs, so its whole run, starting Vitest included, is the Phone page's.
+        seams[PHONE_PAGE_SEAM] = ended - phone_page_started
+    keep_timings("suite", BUDGET_SECONDS, ended - started, seams)
     print(f"What the product promises: {len(tests)} tests")
     print_test_names(tests)
     return 0
+
+
+def keep_timings(saved_as: Literal["suite", "journeys"], budget: int, seconds: float, places: dict[str, float]) -> None:
+    """Saves one passing run's time, the suite's or the journeys', beside the other's last one, printing nothing: the
+    time of each place its tests enter, by the seam file or the journey tests' folder the shape check names, and the
+    rest of the run, the test runners starting and loading the code."""
+    saved = saved_timings()
+    saved[saved_as] = {
+        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "budget_seconds": budget,
+        "seconds": round(seconds, 2),
+        "places": {place: round(spent, 2) for place, spent in places.items()},
+        "rest_seconds": round(seconds - sum(places.values()), 2),
+    }
+    TIMINGS.write_text(json.dumps(saved, indent=2) + "\n")
+
+
+def saved_timings() -> dict[str, Any]:
+    """The last passing runs' timings, as `keep_timings` saved them under "suite" and "journeys", each with when it was
+    taken, its budget, its time, each place's time and the rest; empty until a run has saved one. The Module map reads
+    them here."""
+    try:
+        timings = json.loads(TIMINGS.read_text())
+    # A file cut short or edited by hand counts as none saved: the timings are only for the Module map, and they never
+    # change whether the checks pass (spec #135).
+    except (FileNotFoundError, ValueError):
+        return {}
+    return timings if isinstance(timings, dict) else {}
 
 
 def check_journeys() -> int:
@@ -236,7 +281,9 @@ def check_journeys() -> int:
         # failed, in which browser and at which step; the JSON one, written to its file, gives the names.
         command = [str(ROOT / "node_modules/.bin/playwright"), "test", "--reporter=line,json"]
         environment = os.environ | {"PLAYWRIGHT_JSON_OUTPUT_FILE": str(report)}
+        started = time.monotonic()
         run, overran = run_journeys(command, environment)
+        seconds = time.monotonic() - started
         said = run.stdout + run.stderr
         print(f"Every step's screenshot, in both browsers, and the screen a journey failed at: {JOURNEY_SCREENSHOTS}")
         if overran:
@@ -255,6 +302,8 @@ def check_journeys() -> int:
                 print("Something already holds the Front desk's port, perhaps scripts/run-on-the-mac: stop it first.")
             return 1
         journeys = journey_tests(json.loads(report.read_text()))
+    # Building the page and starting the programs are part of the journeys' limit, so of their time.
+    keep_timings("journeys", JOURNEYS_LIMIT_SECONDS, seconds, {JOURNEY_FOLDER: seconds})
     print(f"What a person can do, start to finish: {len(journeys)}, each in Safari's engine and Android's Chrome")
     print_test_names(journeys)
     return 0
@@ -305,25 +354,29 @@ def journey_tests(report: Any) -> list[Test]:
     return journeys
 
 
-def python_tests(scratch: Path, deadline: float) -> list[Test]:
+def python_tests(scratch: Path, deadline: float) -> tuple[list[Test], dict[str, float]]:
+    """The Python seams' tests, and each seam's time: its tests' own, from pytest's report, without pytest starting."""
     seams = [path for path in PYTHON_SEAMS if (ROOT / path).is_file()]
     if not seams:
-        return []
+        return [], {}
     report = scratch / "pytest.xml"
     # pytest's exit code 5 means a seam file holds no tests yet.
     run_seam_tests([sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *seams], deadline, passing={0, 5})
     tests = []
+    seconds = dict.fromkeys(seams, 0.0)
     for case in ElementTree.parse(report).getroot().iter("testcase"):
         # pytest names a test's place "tests.test_front_desk.TestRefunds": its folder, file and class.
         folder, file, *test_class = case.get("classname", "").split(".")
+        seam = f"{folder}/{file}.py"
+        seconds[seam] += float(case.get("time", "0"))
         tests.append(
             Test(
-                PYTHON_SEAMS[f"{folder}/{file}.py"].title,
+                PYTHON_SEAMS[seam].title,
                 readable_feature("".join(test_class)),
                 case.get("name", "").removeprefix("test_").replace("_", " "),
             )
         )
-    return tests
+    return tests, seconds
 
 
 def phone_page_tests(scratch: Path, deadline: float) -> list[Test]:

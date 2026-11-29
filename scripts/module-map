@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# The Module map: opens a picture of the code base in the browser, for the owner to look at. Free and offline: no AI,
+# no network. It reads the checked-out commit's code, and every earlier merge to main's, straight from git, writes one
+# self-contained page to a temporary place, and keeps nothing in the repository; the same commit, with the same saved
+# test timings, always gives the same page. Tab 1 shows the eleven modules in their layers, with their lines of code
+# and comments, what each offers and what uses what, and how each changed since the merge the slider picks, at first the
+# one just before today.
+# Tab 2 shows where tests plug in: a card per seam, and one for the journey tests, with its tests, the modules they
+# reach and the fakes they enter with, and how much of the suite's two-minute budget, and the journeys' own, each used
+# in the last passing scripts/check, read from the timings the checks save; the map never runs the tests.
+# Tab 3 lists the outside systems, each with the module holding its port and whether it has its adapter, fake and
+# Replay, and the planned ones.
+# The modules' one-line descriptions, and how each card's tests enter, are written by hand in scripts/module_map.toml;
+# a new module or seam adds its entry there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+page=$(uv run --locked python scripts/module_map.py)
+open "$page"

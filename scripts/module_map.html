@@ -1,0 +1,679 @@
+<!doctype html>
+<!-- The Module map's page (scripts/module-map). scripts/module_map.py puts the measured numbers in place of the
+     data below; everything else here only draws them. Self-contained: no network. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voicewell's Module map</title>
+<style>
+  :root {
+    --ink: #1d1d1f; --quiet: #6e6e73; --line: #d2d2d7; --card: #fff; --page: #f5f5f7;
+    --built: #34c759; --code: #0a84ff; --comments: #af52de; --uses: #0a84ff; --used-by: #ff2d78; --ask: #ff3b30;
+    --jump: #ff9500;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  header { padding: 24px 32px 0; }
+  h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .commit { color: var(--quiet); margin-top: 4px; }
+  nav { display: flex; gap: 4px; margin-top: 18px; background: #e8e8ed; border-radius: 10px; padding: 3px; width: max-content; }
+  nav button {
+    border: 0; background: none; font: inherit; padding: 6px 16px; border-radius: 8px; cursor: pointer; color: var(--ink);
+  }
+  nav button[aria-selected="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .compare {
+    display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 10px 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; width: max-content; max-width: 100%;
+  }
+  .compare label { font-weight: 600; white-space: nowrap; }
+  .compare input { width: 360px; accent-color: var(--code); }
+  .compare .against { color: var(--quiet); max-width: 520px; }
+  .compare .against b { color: var(--ink); font-weight: 600; }
+  main { padding: 20px 32px 40px; }
+  .tab[hidden] { display: none; }
+  .summary { color: var(--quiet); margin-bottom: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; color: var(--quiet); font-size: 12px; margin-bottom: 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .sentence {
+    min-height: 44px; padding: 12px 16px; margin-bottom: 16px; border-radius: 12px; background: var(--card);
+    border: 1px solid var(--line); font-size: 15px;
+  }
+  .sentence .hint { color: var(--quiet); }
+  .b-uses { color: var(--uses); font-weight: 600; }
+  .b-used-by { color: var(--used-by); font-weight: 600; }
+  .map { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
+  .layer { margin-bottom: 14px; }
+  .layer-label { color: var(--quiet); font-size: 12px; margin: 0 0 6px 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .apart { border-left: 1px dashed var(--line); padding-left: 24px; }
+  .apart .layer-label { margin-bottom: 10px; }
+  .card {
+    position: relative; width: 300px; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px; cursor: pointer; transition: box-shadow .15s, border-color .15s, opacity .15s;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  }
+  .card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .card.shared { width: 220px; background: #fbfbfd; }
+  .card.planned { background: transparent; border: 1.5px dashed #b0b0b8; box-shadow: none; color: var(--quiet); }
+  .card.picked { border: 2px solid var(--ink); }
+  .card.uses { border: 2px solid var(--uses); box-shadow: 0 0 0 3px rgba(10,132,255,.15); }
+  .card.used-by { border: 2px solid var(--used-by); box-shadow: 0 0 0 3px rgba(255,45,120,.15); }
+  .map.picking .card:not(.picked):not(.uses):not(.used-by) { opacity: .35; }
+  .name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--built); flex: none; }
+  .milestone {
+    margin-left: auto; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 10px;
+    border: 1px dashed #b0b0b8;
+  }
+  .tag { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--quiet); }
+  .description { margin: 4px 0 6px; }
+  .description.missing { color: var(--quiet); font-style: italic; }
+  .parts { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .part { font-size: 11px; background: #f0f0f5; border-radius: 6px; padding: 1px 7px; }
+  .planned .part { background: none; border: 1px dashed #c7c7cc; }
+  .bar { height: 8px; border-radius: 4px; overflow: hidden; display: flex; background: #f0f0f5; }
+  .bar .code { background: var(--code); }
+  .bar .comments { background: var(--comments); }
+  .numbers { font-size: 12px; color: var(--quiet); margin-top: 4px; }
+  .numbers .n-code { color: var(--code); font-weight: 600; }
+  .numbers .n-comments { color: var(--comments); font-weight: 600; }
+  .offers { font-size: 12px; margin-top: 6px; }
+  .note { font-size: 11px; color: var(--quiet); margin-top: 3px; }
+  .ask {
+    margin-top: 8px; font-size: 12px; color: var(--ask); background: #fff1f0; border-radius: 8px; padding: 5px 8px;
+  }
+  .ask::before { content: "ask about this · "; font-weight: 600; }
+  .change { font-size: 12px; margin-top: 6px; color: var(--quiet); }
+  .change.moved { color: var(--ink); }
+  .change.large { color: #c25e00; background: #fff4e5; border-radius: 8px; padding: 3px 8px; font-weight: 600; }
+  .new { font-size: 11px; font-weight: 700; color: #fff; background: var(--jump); border-radius: 10px; padding: 1px 7px; }
+  /* Tab 2, where tests plug in. */
+  .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .place { width: auto; cursor: default; }
+  .place .count { margin-left: auto; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .place .count small { font-size: 12px; font-weight: 500; color: var(--quiet); margin-left: 3px; }
+  .place .how { margin: 6px 0 10px; }
+  .place .label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 12px; border-radius: 6px; padding: 1px 8px; background: #eaf3ff; color: #0a5cc2; }
+  .chip.planned { background: none; border: 1px dashed #b0b0b8; color: var(--quiet); }
+  .chip.fake { background: #f3ebfa; color: #7a2fa6; }
+  .chips .none { font-size: 12px; color: var(--quiet); }
+  .budget {
+    margin-top: 22px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .budget h2 { margin: 0 0 8px; font-size: 15px; }
+  .budget .track {
+    height: 28px; border-radius: 8px; border: 1.5px dashed #b0b0b8; display: flex; align-items: center;
+    justify-content: center; color: var(--quiet); font-size: 13px;
+  }
+  .budget .used-budget + .used-budget { margin-top: 16px; }
+  .budget .used { font-size: 13px; margin-bottom: 6px; }
+  .budget .used b { font-size: 15px; }
+  .budget .filled {
+    height: 28px; border-radius: 8px; overflow: hidden; display: flex; background: #f0f0f5;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .budget .filled span { height: 100%; flex: none; }
+  .budget .filled span + span { box-shadow: inset 1px 0 0 rgba(255,255,255,.7); }
+  .budget .shares { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--quiet); margin-top: 6px; }
+  .budget .shares .swatch { vertical-align: -1px; margin-right: 5px; }
+  .budget .shares b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voicewell's Module map</h1>
+  <div class="commit" id="commit"></div>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="modules">The eleven modules</button>
+    <button role="tab" aria-selected="false" data-tab="tests">Where tests plug in</button>
+    <button role="tab" aria-selected="false" data-tab="outside">Outside systems</button>
+  </nav>
+  <div class="compare">
+    <label for="slider">Compared with</label>
+    <input type="range" id="slider" step="1">
+    <div class="against" id="against"></div>
+  </div>
+</header>
+<main>
+  <section class="tab" id="modules">
+    <div class="summary" id="summary"></div>
+    <div class="legend">
+      <span><i class="dot"></i>built</span>
+      <span><i class="swatch" style="border:1.5px dashed #b0b0b8"></i>planned</span>
+      <span><i class="swatch" style="background:var(--code)"></i>lines of code</span>
+      <span><i class="swatch" style="background:var(--comments)"></i>lines of comments</span>
+      <span><i class="swatch" style="background:var(--uses)"></i>what it uses</span>
+      <span><i class="swatch" style="background:var(--used-by)"></i>what uses it</span>
+      <span><i class="swatch" style="background:var(--jump)"></i>a large jump since the compared merge</span>
+    </div>
+    <div class="sentence" id="sentence"></div>
+    <div class="map" id="map"></div>
+  </section>
+  <section class="tab" id="tests" hidden>
+    <div class="summary" id="tests-summary"></div>
+    <div class="legend">
+      <span><i class="swatch" style="background:#eaf3ff;border:1px solid #0a5cc2"></i>a module its tests reach</span>
+      <span><i class="swatch" style="border:1.5px dashed #b0b0b8"></i>planned, to be reached once built</span>
+      <span><i class="swatch" style="background:#f3ebfa;border:1px solid #7a2fa6"></i>a fake it enters with, standing in for an outside system</span>
+    </div>
+    <div class="places" id="places"></div>
+    <div class="budget" id="budget"></div>
+  </section>
+  <section class="tab" id="outside" hidden>
+    <style>
+      .systems { width: 100%; max-width: 1100px; border-collapse: separate; border-spacing: 0 8px; }
+      .systems th {
+        text-align: left; font-size: 12px; font-weight: 500; color: var(--quiet); padding: 0 14px; vertical-align: bottom;
+      }
+      .systems th.has, .systems td.has { text-align: center; width: 130px; }
+      .systems td {
+        background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+        padding: 12px 14px; vertical-align: top;
+      }
+      .systems td:first-child { border-left: 1px solid var(--line); border-radius: 14px 0 0 14px; }
+      .systems td:last-child { border-right: 1px solid var(--line); border-radius: 0 14px 14px 0; }
+      .systems tr.planned td {
+        background: transparent; border-top-style: dashed; border-bottom-style: dashed; border-color: #b0b0b8;
+        color: var(--quiet);
+      }
+      .systems tr.planned td:first-child { border-left-style: dashed; }
+      .systems tr.planned td:last-child { border-right-style: dashed; }
+      .systems td.when { text-align: center; }
+      .systems tr.gone td { background: transparent; color: var(--quiet); }
+      .systems .what { color: var(--quiet); font-size: 12px; margin-top: 2px; }
+      .systems .held { display: flex; align-items: center; gap: 6px; }
+      .systems .held .tag { margin-left: 0; }
+      .tick { font-size: 18px; font-weight: 700; color: var(--built); }
+      .dash { font-size: 18px; color: #b0b0b8; }
+      .systems .then { width: 240px; font-size: 12px; color: var(--quiet); border-left: 1px dashed var(--line); }
+      .systems .then .was { display: inline-flex; align-items: center; gap: 3px; margin-right: 8px; }
+      .systems .then .tick, .systems .then .dash { font-size: 13px; }
+      .systems .differs { color: #c25e00; font-weight: 600; }
+      .systems .ask { max-width: 640px; }
+    </style>
+    <div class="summary" id="outside-summary"></div>
+    <div class="legend">
+      <span><b class="tick">✓</b>has it</span>
+      <span><b class="dash">–</b>doesn't have it</span>
+      <span><i class="swatch" style="border:1.5px dashed #b0b0b8"></i>planned, not built yet</span>
+      <span><i class="swatch" style="background:#c25e00"></i>at the compared merge, where it differs from today</span>
+    </div>
+    <table class="systems">
+      <thead>
+        <tr>
+          <th>Outside system</th>
+          <th>Module holding its port</th>
+          <th class="has">Adapter today<br>the real connection</th>
+          <th class="has">Fake today<br>the stand-in for tests</th>
+          <th class="has">Replay today<br>for the Bench</th>
+          <th class="then-heading" id="then-heading"></th>
+        </tr>
+      </thead>
+      <tbody id="systems"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const DATA = /*DATA*/null;
+
+const catalogue = DATA.catalogue.modules;
+const copiedNames = DATA.catalogue.copied || {};
+const snapshot = DATA.snapshots[DATA.today_index];
+const measured = snapshot.modules;
+let picked = null;
+
+// Every tab shows its change against the one merge the slider picks, so each tab adds its drawing to `onCompare`.
+let compared = DATA.first_compared_index;
+const onCompare = [];
+const comparedSnapshot = () => DATA.snapshots[compared];
+function compareWith(index) {
+  compared = index;
+  for (const redraw of onCompare) redraw();
+}
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const number = (n) => n.toLocaleString("en-US");
+const nameOf = (key) => (catalogue[key] && catalogue[key].name) || key;
+const list = (keys) => {
+  const names = keys.map(nameOf);
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+};
+const signed = (n) => `${n > 0 ? "+" : "−"}${number(Math.abs(n))}`;
+// A large jump moves a count by 300, or by half of what it was once that's 50 or more. Across main's merges up to
+// 45e1e43 (#136), a merge changed the code of a module it already had 47 times, by 26 lines at the median, and by 300
+// or more only 4 of those times.
+const isLarge = (now, before) => {
+  const moved = Math.abs(now - before);
+  return moved >= 300 || (moved >= 50 && moved >= before / 2);
+};
+const commitText = (commit) => `${commit.short} · ${commit.date} · ${commit.subject}`;
+const folderName = (folder) => {
+  const last = folder.replace(/\/$/, "").split("/").pop();
+  return copiedNames[last] || last;
+};
+
+// Every module the page shows: those with code at this commit, and those listed by hand without code yet.
+const shown = [...new Set([...Object.keys(measured), ...Object.keys(catalogue)])];
+const usedBy = (key) => shown.filter((other) => measured[other] && measured[other].uses.includes(key)).sort();
+const wrongWay = (user) => snapshot.wrong_way.filter((wrong) => wrong.user === user);
+const scale = Math.max(1, ...Object.values(measured).map((m) => m.lines.code + m.lines.comments));
+
+function card(key) {
+  const entry = catalogue[key];
+  const module = measured[key];
+  const node = el("div", "card");
+  node.dataset.key = key;
+  if (!module) node.classList.add("planned");
+  if (entry && entry.shared) node.classList.add("shared");
+
+  const name = el("div", "name");
+  if (module) name.append(el("i", "dot"));
+  name.append(el("span", "", nameOf(key)));
+  if (!module && entry && entry.milestone) name.append(el("span", "milestone", `milestone ${entry.milestone}`));
+  if (entry && entry.shared) name.append(el("span", "tag", "shared"));
+  const before = comparedSnapshot().modules[key];
+  if (module && !before) name.append(el("span", "new", "NEW"));
+  node.append(name);
+
+  if (entry && entry.description) node.append(el("div", "description", entry.description));
+  else node.append(el("div", "description missing", "no description yet"));
+
+  if (entry && entry.parts && entry.parts.length) {
+    const parts = el("div", "parts");
+    for (const part of entry.parts) parts.append(el("span", "part", part));
+    node.append(parts);
+  }
+
+  if (module) {
+    const { code, comments } = module.lines;
+    const bar = el("div", "bar");
+    const codeBar = el("div", "code");
+    codeBar.style.width = `${(100 * code) / scale}%`;
+    const commentsBar = el("div", "comments");
+    commentsBar.style.width = `${(100 * comments) / scale}%`;
+    bar.append(codeBar, commentsBar);
+    node.append(bar);
+    const numbers = el("div", "numbers");
+    const share = code + comments ? Math.round((100 * comments) / (code + comments)) : 0;
+    numbers.append(
+      el("span", "n-code", number(code)), " code · ",
+      el("span", "n-comments", number(comments)), ` comments · ${share}% comments`,
+    );
+    node.append(numbers);
+    node.append(change(module, before));
+    for (const left of module.left_out) {
+      const lines = left.lines.code + left.lines.comments;
+      node.append(el("div", "note", `Leaves out ${folderName(left.folder)}, ${number(lines)} lines copied unchanged from elsewhere.`));
+    }
+    if (module.offers !== null) {
+      node.append(el("div", "offers", `Offers ${module.offers} ${module.offers === 1 ? "thing" : "things"} to others`));
+      if (entry && entry.offers_note) node.append(el("div", "note", entry.offers_note));
+    }
+    for (const { used, where } of wrongWay(key)) {
+      const place = where === "above" ? "in a layer above it" : "beside it, in a layer whose modules may not use each other";
+      node.append(el("div", "ask", `${nameOf(key)} uses ${nameOf(used)}, which sits ${place}. Is that meant?`));
+    }
+  }
+  node.addEventListener("click", () => pick(picked === key ? null : key));
+  return node;
+}
+
+// How a built module's numbers moved since the compared merge: its lines of code, its comments and what it offers.
+// `before` is the module at that merge, if it was there.
+function change(now, before) {
+  const { short } = comparedSnapshot().commit;
+  const since = `since ${short}`;
+  if (!before) return el("div", "change", `Not there yet at ${short}: all of it is new.`);
+  const moves = [];
+  const add = (nowCount, beforeCount, one, many) => {
+    const moved = nowCount - beforeCount;
+    if (moved) moves.push(`${signed(moved)} ${Math.abs(moved) === 1 ? one : many}`);
+  };
+  add(now.lines.code, before.lines.code, "line of code", "lines of code");
+  add(now.lines.comments, before.lines.comments, "comment", "comments");
+  if (now.offers !== null && before.offers !== null) add(now.offers, before.offers, "thing offered", "things offered");
+  if (!moves.length) return el("div", "change", `No change ${since}.`);
+  const node = el("div", "change moved", `${moves.join(" · ")} ${since}`);
+  if (isLarge(now.lines.code, before.lines.code) || isLarge(now.lines.comments, before.lines.comments)) {
+    node.classList.add("large");
+  }
+  return node;
+}
+
+function draw() {
+  const map = document.getElementById("map");
+  map.replaceChildren();
+  const layered = el("div");
+  const placed = new Set(DATA.drawn_apart);
+  snapshot.layers.forEach((layer, index) => {
+    const keys = layer.modules.filter((key) => shown.includes(key));
+    keys.forEach((key) => placed.add(key));
+    if (!keys.length) return;
+    const row = el("div", "layer");
+    const label = index === 0 ? "Top layer" : index === snapshot.layers.length - 1 ? "Bottom layer" : `Layer ${index + 1}`;
+    const rule = layer.independent && keys.length > 1 ? ", and these may not use each other" : "";
+    row.append(el("div", "layer-label", `${label}: may use the layers below${rule}`));
+    const cards = el("div", "row");
+    keys.forEach((key) => cards.append(card(key)));
+    row.append(cards);
+    layered.append(row);
+  });
+  const outside = shown.filter((key) => !placed.has(key)).sort();
+  if (outside.length) {
+    const row = el("div", "layer");
+    row.append(el("div", "layer-label", "Not in the layers check yet"));
+    const cards = el("div", "row");
+    outside.forEach((key) => cards.append(card(key)));
+    row.append(cards);
+    layered.append(row);
+  }
+  const apart = el("div", "apart");
+  apart.append(el("div", "layer-label", "Its own program, on the phone: it reaches the rest only through the Phone link"));
+  DATA.drawn_apart.filter((key) => shown.includes(key)).forEach((key) => apart.append(card(key)));
+  map.append(layered, apart);
+  pick(picked);
+}
+
+function pick(key) {
+  picked = key;
+  const map = document.getElementById("map");
+  const uses = key && measured[key] ? measured[key].uses : [];
+  const users = key ? usedBy(key) : [];
+  map.classList.toggle("picking", key !== null);
+  for (const node of map.querySelectorAll(".card")) {
+    node.classList.toggle("picked", node.dataset.key === key);
+    node.classList.toggle("uses", uses.includes(node.dataset.key));
+    node.classList.toggle("used-by", users.includes(node.dataset.key));
+  }
+  const sentence = document.getElementById("sentence");
+  sentence.replaceChildren();
+  if (key === null) {
+    sentence.append(el("span", "hint", "Click a module to see what it uses and what uses it. Click it again to clear."));
+    return;
+  }
+  const name = nameOf(key);
+  if (!measured[key]) {
+    const milestone = catalogue[key] && catalogue[key].milestone;
+    sentence.append(`${name} isn't built yet${milestone ? `; it's planned for milestone ${milestone}` : ""}.`);
+    return;
+  }
+  sentence.append(`What ${name} uses: `);
+  sentence.append(uses.length ? el("span", "b-uses", list(uses)) : "no other module", ". ");
+  sentence.append(`What uses ${name}: `);
+  sentence.append(users.length ? el("span", "b-used-by", list(users)) : "nothing", ".");
+}
+
+const listedModules = Object.keys(catalogue).filter((key) => !catalogue[key].shared);
+const built = listedModules.filter((key) => measured[key]).length;
+document.getElementById("commit").textContent = `Today: ${commitText(snapshot.commit)}`;
+document.getElementById("summary").textContent =
+  `${built} of the ${listedModules.length} modules are built. Higher layers may use the ones below them, never the other way.`;
+
+for (const button of document.querySelectorAll("nav button")) {
+  button.addEventListener("click", () => {
+    for (const other of document.querySelectorAll("nav button")) {
+      other.setAttribute("aria-selected", String(other === button));
+      document.getElementById(other.dataset.tab).hidden = other !== button;
+    }
+  });
+}
+// Time reads left to right, so the oldest merge sits at the slider's left end, though the snapshots run newest first.
+const slider = document.getElementById("slider");
+const oldest = DATA.snapshots.length - 1;
+slider.min = "0";
+slider.max = String(oldest - 1);
+slider.value = String(oldest - compared);
+slider.addEventListener("input", () => compareWith(oldest - Number(slider.value)));
+onCompare.push(() => {
+  const against = document.getElementById("against");
+  const mergesBack = compared === 1 ? "the merge just before today" : `${compared} merges back`;
+  against.replaceChildren(el("b", "", mergesBack), `: ${commitText(comparedSnapshot().commit)}`);
+});
+onCompare.push(draw);
+
+// Tab 2, where tests plug in: a card per place tests enter, each seam the shape check names and the journey tests'
+// folder, with the suite's time budget, and the journeys' own, below them.
+const placeNotes = DATA.catalogue.test_places || [];
+const places = snapshot.test_places;
+// The cards run in the hand-written list's order; a place it doesn't list yet comes last.
+const listedPlaces = placeNotes.map((note) => note.file);
+const placeOrder = (place) => (listedPlaces.includes(place.key) ? listedPlaces.indexOf(place.key) : listedPlaces.length);
+const tests = (n) => `${number(n)} ${n === 1 ? "test" : "tests"}`;
+
+function chips(keys, className) {
+  const row = el("div", "chips");
+  for (const key of keys) row.append(el("span", `chip ${className}`, nameOf(key)));
+  return row;
+}
+
+function placeCard(place) {
+  const note = placeNotes.find((listed) => listed.file === place.key) || {};
+  const node = el("div", "card place");
+  const before = comparedSnapshot().test_places.find((other) => other.key === place.key);
+  const name = el("div", "name");
+  name.append(el("i", "dot"), el("span", "", place.title || place.key));
+  if (!before) name.append(el("span", "new", "NEW"));
+  const count = el("span", "count", number(place.tests));
+  count.append(el("small", "", tests(place.tests).split(" ")[1]));
+  name.append(count);
+  node.append(name);
+  node.append(el("div", note.how ? "how" : "how description missing", note.how || "no description yet"));
+
+  node.append(el("div", "label", "Reaches"));
+  const reaches = chips(place.reaches, "");
+  const planned = (note.planned || []).filter((key) => !place.reaches.includes(key));
+  for (const key of planned) reaches.append(el("span", "chip planned", `${nameOf(key)}, planned`));
+  if (!place.reaches.length && !planned.length) reaches.append(el("span", "none", "no module yet"));
+  node.append(reaches);
+
+  node.append(el("div", "label", "Enters with"));
+  const fakes = chips(place.fakes, "fake");
+  if (!place.fakes.length) fakes.append(el("span", "none", "no fakes: nothing outside is stood in for"));
+  node.append(fakes);
+
+  const { short } = comparedSnapshot().commit;
+  if (!before) node.append(el("div", "change moved", `Not there yet at ${short}: ${place.tests === 1 ? "its 1 test is" : `all ${tests(place.tests)} are`} new.`));
+  else if (place.tests === before.tests) node.append(el("div", "change", `No change since ${short}.`));
+  else {
+    const moved = place.tests - before.tests;
+    node.append(el("div", "change moved", `${moved > 0 ? "+" : "−"}${tests(Math.abs(moved))} since ${short}`));
+  }
+  return node;
+}
+
+// The suite's two-minute budget (ADR 39), and the journeys' own (spec #34), each filled by the times of the places its
+// tests enter in the last passing check run, as scripts/check_tests.py saves them. Until a run has saved them a bar
+// says so, so a missing bar never reads as no time taken. A Python seam's time is its tests' own, pytest starting
+// being the grey rest; the Phone page's and the journeys' are their runner's whole run, as each is all its runner runs.
+// The share of its budget above which a place is asked about: "about 80%", as spec #135 decided.
+const NEARLY_FULL = 0.8;
+const PLACE_COLOURS = ["#0a84ff", "#34c759", "#ff9f0a", "#af52de", "#5ac8fa"];
+const inSeconds = (n) => `${n < 10 ? n.toFixed(1) : Math.round(n)} s`;
+const percent = (share) => (share > 0 && share < 0.005 ? "under 1%" : `${Math.round(share * 100)}%`);
+// The journey tests' folder is the one place the shape check names by a folder.
+const journeys = places.find((place) => place.key.endsWith("/"));
+// A place renamed since the timings were saved is shown by the file or folder it had then.
+const placeTitle = (key) => (places.find((place) => place.key === key) || {}).title || key;
+const when = (taken) =>
+  new Date(taken).toLocaleString("en-GB", {
+    day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+
+function budgetPart(name, budgetName, part) {
+  const node = el("div", "used-budget");
+  if (!part) {
+    node.append(el("div", "used", name));
+    node.append(el("div", "track", "no timings saved yet"));
+    return node;
+  }
+  const budget = part.budget_seconds;
+  const used = el("div", "used");
+  used.append(
+    `${name}: `,
+    el("b", "", `${inSeconds(part.seconds)} of ${inSeconds(budget)}`),
+    ` (${percent(part.seconds / budget)}), taken ${when(part.taken)}`,
+  );
+  node.append(used);
+  const keys = Object.keys(part.places).sort((a, b) => placeOrder({ key: a }) - placeOrder({ key: b }));
+  const filled = el("div", "filled");
+  const shares = el("div", "shares");
+  const addShare = (label, time, colour) => {
+    const piece = el("span");
+    piece.style.width = `${(time / budget) * 100}%`;
+    piece.style.background = colour;
+    piece.title = `${label}: ${inSeconds(time)}`;
+    filled.append(piece);
+    const said = el("span");
+    said.append(el("i", "swatch"), el("b", "", label), ` ${inSeconds(time)} · ${percent(time / budget)}`);
+    said.firstChild.style.background = colour;
+    shares.append(said);
+  };
+  keys.forEach((key, index) => addShare(placeTitle(key), part.places[key], PLACE_COLOURS[index % PLACE_COLOURS.length]));
+  if (part.rest_seconds > 0) addShare("the test runners starting and loading the code", part.rest_seconds, "#c7c7cc");
+  node.append(filled, shares);
+  for (const key of keys) {
+    if (part.places[key] / budget > NEARLY_FULL) {
+      node.append(el("div", "ask",
+        `${placeTitle(key)} took ${inSeconds(part.places[key])}, more than 80% of ${budgetName}. ` +
+        "What could make it quicker before the budget runs out?"));
+    }
+  }
+  return node;
+}
+
+function budgetBar() {
+  const budget = document.getElementById("budget");
+  budget.replaceChildren(el("h2", "", "The two-minute budgets, as the last passing check run used them"));
+  const { timings } = DATA;
+  budget.append(budgetPart("The suite", "the suite's two minutes", timings.suite));
+  // Only a shape check naming the journey tests' folder gives them a limit of their own.
+  if (journeys) budget.append(budgetPart(journeys.title || journeys.key, "their own two minutes", timings.journeys));
+  if (!timings.suite && !timings.journeys) {
+    budget.append(el("div", "note", "They fill once scripts/check has passed and saved how long each seam's tests took."));
+  }
+}
+
+function drawTests() {
+  const total = places.reduce((sum, place) => sum + place.tests, 0);
+  document.getElementById("tests-summary").textContent =
+    `${tests(total)}, entering only at these ${places.length} places. Each card says how its tests get in, what they reach and what they stand in for.`;
+  const cards = document.getElementById("places");
+  cards.replaceChildren(...[...places].sort((a, b) => placeOrder(a) - placeOrder(b)).map(placeCard));
+  budgetBar();
+}
+onCompare.push(drawTests);
+compareWith(compared);
+</script>
+<script>
+// Tab 3, the outside systems: one row per port the code has today or had at the merge the slider picks, found from
+// ADR 39's layout, then the planned ones from the hand-written list. Each row shows what its port has today, and what
+// it had at that merge.
+const outsideNames = (DATA.catalogue.outside && DATA.catalogue.outside.ports) || {};
+const plannedSystems = (DATA.catalogue.outside && DATA.catalogue.outside.planned) || [];
+// What may sit beside a port, in the order of the table's columns.
+const BESIDE = ["adapter", "fake", "replay"];
+const systemName = (port) => (outsideNames[port.package] || {}).name || port.package.split("/").pop();
+const systemWhat = (port) => (outsideNames[port.package] || {}).what;
+const asksAbout = (port) => port.adapter && !port.fake;
+
+function heldBy(module) {
+  const cell = el("td");
+  const node = el("div", "held", nameOf(module));
+  if (catalogue[module] && catalogue[module].shared) node.append(el("span", "tag", "shared"));
+  cell.append(node);
+  return cell;
+}
+
+const mark = (held) => (held ? el("b", "tick", "✓") : el("b", "dash", "–"));
+
+// The cell saying what a port had at the compared merge, `then`, standing out where that differs from `today`'s.
+function thenCell(today, then) {
+  const cell = el("td", "then");
+  if (!then) {
+    cell.append(el("span", "differs", "not there yet"));
+    return cell;
+  }
+  if (!today) cell.classList.add("differs");
+  for (const part of BESIDE) {
+    const was = el("span", today && today[part] !== then[part] ? "was differs" : "was");
+    was.append(mark(then[part]), ` ${part}`);
+    cell.append(was);
+  }
+  return cell;
+}
+
+// A port's row. `today` and `then` are the port now and at the compared merge; either may be missing, not both.
+function systemRow(today, then) {
+  const port = today || then;
+  const row = el("tr", today ? "" : "gone");
+  const name = el("td");
+  const title = el("div", "name", systemName(port));
+  if (!then) title.append(el("span", "new", "NEW"));
+  if (!today) title.append(el("span", "tag", "gone today"));
+  name.append(title);
+  if (systemWhat(port)) name.append(el("div", "what", systemWhat(port)));
+  if (today && asksAbout(today)) {
+    name.append(el("div", "ask",
+      `${systemName(port)} has an adapter to the real system, but no fake to stand in for it in tests. Is that meant?`));
+  }
+  row.append(name, heldBy(port.module));
+  for (const part of BESIDE) {
+    const cell = el("td", "has");
+    cell.append(mark(Boolean(today && today[part])));
+    row.append(cell);
+  }
+  row.append(thenCell(today, then));
+  return row;
+}
+
+function plannedRow(system) {
+  const row = el("tr", "planned");
+  const name = el("td");
+  name.append(el("div", "name", system.name));
+  name.append(el("div", "what", system.what));
+  const milestone = catalogue[system.module] && catalogue[system.module].milestone;
+  const when = el("td", "when", `Planned${milestone ? ` for milestone ${milestone}` : ""}: not built yet.`);
+  when.colSpan = BESIDE.length + 1;
+  row.append(name, heldBy(system.module), when);
+  return row;
+}
+
+function drawOutside() {
+  const { ports: before, commit } = comparedSnapshot();
+  const then = new Map(before.map((port) => [port.package, port]));
+  const today = new Map(snapshot.ports.map((port) => [port.package, port]));
+  const packages = [...new Set([...today.keys(), ...then.keys()])].sort();
+  // A planned system is drawn as planned until a port is built under its name.
+  const built = new Set(snapshot.ports.map(systemName));
+  const planned = plannedSystems.filter((system) => !built.has(system.name));
+  const rows = document.getElementById("systems");
+  rows.replaceChildren();
+  for (const key of packages) rows.append(systemRow(today.get(key), then.get(key)));
+  for (const system of planned) rows.append(plannedRow(system));
+  document.getElementById("then-heading").textContent = `At ${commit.short}, the compared merge`;
+  const count = (n) => `${n} outside ${n === 1 ? "system" : "systems"}`;
+  const asked = before.filter(asksAbout).map(systemName);
+  document.getElementById("outside-summary").textContent =
+    `${count(snapshot.ports.length)} have a port today, and ${planned.length} more are planned. ` +
+    `At ${commit.short}, ${count(before.length)} had one` +
+    (asked.length ? `, and ${list(asked)} had an adapter but no fake. ` : ". ") +
+    "Each port sits in the module that holds it, with its adapter, its fake and its Replay beside it (ADR 39).";
+}
+
+onCompare.push(drawOutside);
+drawOutside();
+</script>
+</body>
+</html>
