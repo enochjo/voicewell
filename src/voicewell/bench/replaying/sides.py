@@ -171,8 +171,7 @@ class Reused:
 
 @dataclass(frozen=True)
 class Unlabelled:
-    """A side played in this ask whose scores aren't kept: the run named a kind of Card, a clip wasn't heard, or its
-    code recorded nothing it loaded."""
+    """A side played in this ask whose scores aren't kept: the run named a kind of Card, or a clip wasn't heard."""
 
 
 @dataclass(frozen=True)
@@ -260,9 +259,9 @@ def scores(
     When main's side plays beside a branch and no kind of Card is named, main's is Reused from the first of `kept`,
     newest first, whose label holds for main's code now, with nothing played or looked up for it: Main's kept scores
     (ADR 72). When that label holds for the branch's code too, the answer is Unchanged, and nothing is played or looked
-    up on either side. Every side played is Labelled with what it played, unless a kind of Card is named, a clip it
-    plays is Unheard, or it loaded no file of its code, as main's from before labels; or unless, by the end of its
-    playing, a file its label would hold, or the lock file, isn't as its `code` was at the start of the run: Edited.
+    up on either side. Every side played is Labelled with what it played, unless a kind of Card is named or a clip it
+    plays is Unheard; or unless, by the end of its playing, a file its label would hold, or the lock file, isn't as its
+    `code` was at the start of the run: Edited.
 
     Sides are played only in `turn`, taken as `taking` takes it once nothing is Stale or Unchanged, so a run waits for
     every earlier run in its lane on this machine, and held for every side until the answer is given (#117)."""
@@ -330,9 +329,11 @@ def _kept_as(side: Side, played: Played, fingerprint: str, card_kind: str | None
     """How `side`, which `played` on the set kept under `fingerprint`, on the kind of Card named `card_kind` if any,
     is kept, as `scores` promises."""
     unheard = any(isinstance(outcome, Unheard) for outcome in played.clips.values())
-    # Main's Bench from before labels loads nothing it notes; drop `not played.loaded` once spec #125 is on main.
-    if card_kind is not None or unheard or not played.loaded:
+    if card_kind is not None or unheard:
         return Unlabelled()
+    # Replaying's own modules are always loaded, so a side that played loaded some file; a label of none would hold
+    # for any code with the same lock file.
+    assert played.loaded, f"{side.name} played having loaded no file of its code"
     label = Label.of(played.loaded, side.code(), fingerprint)
     # Every file a side loaded is in its checkout, whose code was read whole at the start of the run.
     assert label is not None, sorted(played.loaded - set(side.code()))
@@ -392,8 +393,7 @@ def read_played(text: str) -> Played:
                 played[name] = Unscored(why)
             case _:
                 raise AssertionError(f"{name} was written as no side writes: {outcome}")
-    # Main's Bench from before labels writes no "loaded"; read it plainly once spec #125 is on main.
-    return Played(kept["played_with"], played, frozenset(kept.get("loaded", [])))
+    return Played(kept["played_with"], played, frozenset(kept["loaded"]))
 
 
 class SideHere:

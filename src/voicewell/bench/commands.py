@@ -28,7 +28,7 @@ from voicewell.bench.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.home_shelf.adapter import TigrisHomeShelf
 from voicewell.bench.remaking import CHECKOUT, ORDER, code_of
 from voicewell.bench import replaying
-from voicewell.bench.replaying import ClipResult, Played, Unheard, Unscored
+from voicewell.bench.replaying import Played, Unheard
 from voicewell.bench.scoreboard import Machine, compare_with_main
 from voicewell.bench.settings import BenchSettings, card_kind_in, shelf_and_folders
 from voicewell.bench.source_meetings import count_people, read_source_meetings
@@ -203,9 +203,6 @@ class _PlayedInCheckout:
         self.name = name
         self._folder = folder
         self._code = code_of(folder)
-        # Main's Bench from before Replaying only plays (spec #125); delete this path once spec #125 is on main.
-        self._before_replaying = not (folder / "src/voicewell/bench/replaying").is_dir()
-        self._played: Played | None = None
 
     def code(self) -> Mapping[str, bytes]:
         return self._code
@@ -216,35 +213,10 @@ class _PlayedInCheckout:
     def stale(
         self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
     ) -> dict[str, Unheard] | Stopped:
-        if self._before_replaying:
-            played = self._played_before_replaying(fingerprint, test_clips, card_kind)
-            if isinstance(played, Stopped):
-                return played
-            return {name: outcome for name, outcome in played.clips.items() if isinstance(outcome, Unheard)}
         return self._answer(["--stale"], replaying.read_stale, fingerprint, dict.fromkeys(test_clips), card_kind)
 
     def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
-        if self._before_replaying:
-            return self._played_before_replaying(fingerprint, test_clips, card_kind)
         return self._answer([], replaying.read_played, fingerprint, test_clips, card_kind)
-
-    def _played_before_replaying(
-        self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
-    ) -> Played | Stopped:
-        """Each Test clip named in `test_clips` played by main's own Bench from before Replaying, which plays every
-        clip it is asked for: those it played before, from a hearing that replayed, are not played again."""
-        kept = self._played.clips if self._played is not None else {}
-        again = [name for name in test_clips if not isinstance(kept.get(name), ClipResult | Unscored)]
-        if again:
-            played = self._answer([], replaying.read_played, fingerprint, dict.fromkeys(again), card_kind)
-            if isinstance(played, Stopped):
-                return played
-            self._played = Played(played.played_with, {**kept, **played.clips}, played.loaded)
-        # Replaying first asks which hearings are stale, of every clip, so something has been played by now.
-        assert self._played is not None
-        return Played(
-            self._played.played_with, {name: self._played.clips[name] for name in test_clips}, self._played.loaded
-        )
 
     def _answer[T](
         self,
