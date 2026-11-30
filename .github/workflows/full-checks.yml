@@ -1,0 +1,92 @@
+# Every pull request, drafts included, runs the Full checks (scripts/check, as the owner runs it on the Mac) on
+# GitHub's standard Linux machine, and shows a green or red result on the pull request (ADR 73).
+# GitHub is not set to refuse a red merge: the plan doesn't allow it, and the owner keeps the choice to merge anyway.
+name: Full checks
+
+on:
+  pull_request:
+
+# A newer push to the same pull request cancels the run still going for it, so only its latest commit is checked.
+concurrency:
+  group: full-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# It needs no secret. It only reads the repository, and writes only issues, for the Slow-line issue.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  full-checks:
+    runs-on: ubuntu-24.04
+    # A last guard against a run that hangs, a little above the suite's and the journeys' Hang stops together (10 minutes
+    # each, scripts/check_tests.py) plus about 3 minutes of installing and the other checks (PR #163).
+    timeout-minutes: 25
+    steps:
+      # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # A run skipped by a path filter would leave the pull request waiting forever, so a documents-only pull request
+      # still runs, and passes here without the checks: the push gate's rule (scripts/only-documents), applied to what
+      # the whole pull request changes rather than to each of its commits. The steps after this run only when something
+      # else changed: that condition is written once, as &checking, and named as *checking where it stands alone.
+      - name: Find whether only documents changed
+        id: changed
+        run: |
+          if git diff --name-only HEAD^1 HEAD | scripts/only-documents; then
+            echo "Only documents changed: skipping the checks."
+            echo "only_documents=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "only_documents=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
+      # uv cache is off: saving its 3.25 GB after the checks ran the machine out of disk and failed a passing run (run
+      # 46343478255), and restoring it saved nothing: 69 s (run 46346248925), where downloading took 59 s and 66 s
+      # (runs 46339774238 and 46343478255).
+      - uses: astral-sh/setup-uv@v10.4.0
+        if: &checking steps.changed.outputs.only_documents == 'false'
+        with:
+          enable-cache: false
+      - name: Install Python and the libraries
+        if: *checking
+        run: uv sync --locked
+
+      - uses: actions/cache@v6.1.0
+        if: *checking
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - name: Install the Phone page's libraries
+        if: *checking
+        run: uv run --locked npm ci --no-audit --no-fund
+
+      # Downloaded each run, as Playwright advises: restoring them takes about as long. Unlike on the Mac, the Linux
+      # system packages they need are installed too.
+      - name: Install both browser engines and their Linux system packages
+        if: *checking
+        run: uv run --locked node_modules/.bin/playwright install --with-deps webkit chromium
+
+      - name: Run the Full checks
+        if: *checking
+        run: time scripts/check
+
+      # A run over a Slow line still passes; the owner is told in the run's summary and in one needs-triage issue
+      # (scripts/slow_line_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.
+      - name: Tell the owner if the tests went over their Slow line
+        if: ${{ !cancelled() && steps.changed.outputs.only_documents == 'false' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: uv run --locked python scripts/slow_line_issue.py
+
+      # How long the suite and the journeys took, saved by a passing run of each.
+      - name: Show the tests' times
+        if: always() && steps.changed.outputs.only_documents == 'false'
+        run: cat .check-timings.json || echo "No passing run of the suite or the journeys saved a time."

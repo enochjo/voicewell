@@ -2,7 +2,8 @@
 # Sets up a machine to work on Voicewell: Python 3.12 and every library, exactly as pinned in uv.lock,
 # the Phone page's Node and its libraries, as pinned in uv.lock and package-lock.json, the browser engines its
 # journey tests run in,
-# and the push gate, which runs scripts/check before every push and refuses the push if a check fails.
+# and the push gate, which runs the Fast checks (scripts/check --fast) before every push and refuses the push if
+# one fails, or if the push is to main.
 # Safe to run again at any time; it brings everything to the lock files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,5 +21,6 @@ uv run --locked npm ci --no-audit --no-fund
 uv run --locked node_modules/.bin/playwright install webkit chromium
 git config core.hooksPath scripts/git-hooks
 
-echo "✅ Set up. Run scripts/check to run every check; it also runs before every push."
+echo "✅ Set up. Every push now runs the Fast checks (no tests) and refuses a push to main."
+echo "   The Full checks run on GitHub for every pull request; run scripts/check to run them here too."
 echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, with RunPod faked."

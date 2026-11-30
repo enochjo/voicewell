@@ -253,11 +253,11 @@ Every check the code must pass, including the tests and the Phone page's journey
 _Avoid_: CI, the suite, scripts/check
 
 **Fast checks**:
-The **Full checks** without the tests and journeys: lock files, format, lint, types, layers and test shape. They take seconds and give the same answer however busy the machine is.
+The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries, and the tests' shape. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
 
 **Slow line**:
-How long the tests, and separately the journeys, may take in the **Full checks** before the run warns that they have grown. It is set on the machine whose run blocks a merge. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately, raise the line.
+How long the tests, and separately the journeys, may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
 _Avoid_: Budget, time limit
 
 **Hang stop**:

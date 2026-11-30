@@ -104,26 +104,26 @@
   .chip.planned { background: none; border: 1px dashed #b0b0b8; color: var(--quiet); }
   .chip.fake { background: #f3ebfa; color: #7a2fa6; }
   .chips .none { font-size: 12px; color: var(--quiet); }
-  .budget {
+  .slow-lines {
     margin-top: 22px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
   }
-  .budget h2 { margin: 0 0 8px; font-size: 15px; }
-  .budget .track {
+  .slow-lines h2 { margin: 0 0 8px; font-size: 15px; }
+  .slow-lines .track {
     height: 28px; border-radius: 8px; border: 1.5px dashed #b0b0b8; display: flex; align-items: center;
     justify-content: center; color: var(--quiet); font-size: 13px;
   }
-  .budget .used-budget + .used-budget { margin-top: 16px; }
-  .budget .used { font-size: 13px; margin-bottom: 6px; }
-  .budget .used b { font-size: 15px; }
-  .budget .filled {
+  .slow-lines .against-line + .against-line { margin-top: 16px; }
+  .slow-lines .used { font-size: 13px; margin-bottom: 6px; }
+  .slow-lines .used b { font-size: 15px; }
+  .slow-lines .filled {
     height: 28px; border-radius: 8px; overflow: hidden; display: flex; background: #f0f0f5;
     box-shadow: inset 0 0 0 1px var(--line);
   }
-  .budget .filled span { height: 100%; flex: none; }
-  .budget .filled span + span { box-shadow: inset 1px 0 0 rgba(255,255,255,.7); }
-  .budget .shares { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--quiet); margin-top: 6px; }
-  .budget .shares .swatch { vertical-align: -1px; margin-right: 5px; }
-  .budget .shares b { color: var(--ink); font-weight: 600; }
+  .slow-lines .filled span { height: 100%; flex: none; }
+  .slow-lines .filled span + span { box-shadow: inset 1px 0 0 rgba(255,255,255,.7); }
+  .slow-lines .shares { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--quiet); margin-top: 6px; }
+  .slow-lines .shares .swatch { vertical-align: -1px; margin-right: 5px; }
+  .slow-lines .shares b { color: var(--ink); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -164,7 +164,7 @@
       <span><i class="swatch" style="background:#f3ebfa;border:1px solid #7a2fa6"></i>a fake it enters with, standing in for an outside system</span>
     </div>
     <div class="places" id="places"></div>
-    <div class="budget" id="budget"></div>
+    <div class="slow-lines" id="slow-lines"></div>
   </section>
   <section class="tab" id="outside" hidden>
     <style>
@@ -444,7 +444,7 @@ onCompare.push(() => {
 onCompare.push(draw);
 
 // Tab 2, where tests plug in: a card per place tests enter, each seam the shape check names and the journey tests'
-// folder, with the suite's time budget, and the journeys' own, below them.
+// folder, with the suite's Slow line, and the journeys' own, below them.
 const placeNotes = DATA.catalogue.test_places || [];
 const places = snapshot.test_places;
 // The cards run in the hand-written list's order; a place it doesn't list yet comes last.
@@ -493,11 +493,12 @@ function placeCard(place) {
   return node;
 }
 
-// The suite's two-minute budget (ADR 39), and the journeys' own (spec #34), each filled by the times of the places its
-// tests enter in the last passing check run, as scripts/check_tests.py saves them. Until a run has saved them a bar
-// says so, so a missing bar never reads as no time taken. A Python seam's time is its tests' own, pytest starting
-// being the grey rest; the Phone page's and the journeys' are their runner's whole run, as each is all its runner runs.
-// The share of its budget above which a place is asked about: "about 80%", as spec #135 decided.
+// The suite's Slow line, and the journeys' own (ADR 73), each filled by the times of the places its tests enter in
+// the last passing check run, as scripts/check_tests.py saves them. Until a run has saved them, with its Slow line, a
+// bar says so, so a missing bar never reads as no time taken. A run over its line fills the whole bar, which is drawn
+// against the run's time instead. A Python seam's time is its tests' own, pytest starting being the grey rest; the
+// Phone page's and the journeys' are their runner's whole run, as each is all its runner runs.
+// The share of its Slow line above which a place is asked about: "about 80%", as spec #135 decided.
 const NEARLY_FULL = 0.8;
 const PLACE_COLOURS = ["#0a84ff", "#34c759", "#ff9f0a", "#af52de", "#5ac8fa"];
 const inSeconds = (n) => `${n < 10 ? n.toFixed(1) : Math.round(n)} s`;
@@ -511,19 +512,21 @@ const when = (taken) =>
     day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 
-function budgetPart(name, budgetName, part) {
-  const node = el("div", "used-budget");
-  if (!part) {
+function slowLinePart(name, lineName, part) {
+  const node = el("div", "against-line");
+  // Timings saved before the Slow line have no line to be drawn against.
+  if (!part || !part.slow_line_seconds) {
     node.append(el("div", "used", name));
     node.append(el("div", "track", "no timings saved yet"));
     return node;
   }
-  const budget = part.budget_seconds;
+  const line = part.slow_line_seconds;
+  const scale = Math.max(line, part.seconds);
   const used = el("div", "used");
   used.append(
     `${name}: `,
-    el("b", "", `${inSeconds(part.seconds)} of ${inSeconds(budget)}`),
-    ` (${percent(part.seconds / budget)}), taken ${when(part.taken)}`,
+    el("b", "", `${inSeconds(part.seconds)} against a Slow line of ${inSeconds(line)}`),
+    ` (${percent(part.seconds / line)}), taken ${when(part.taken)}`,
   );
   node.append(used);
   const keys = Object.keys(part.places).sort((a, b) => placeOrder({ key: a }) - placeOrder({ key: b }));
@@ -531,12 +534,12 @@ function budgetPart(name, budgetName, part) {
   const shares = el("div", "shares");
   const addShare = (label, time, colour) => {
     const piece = el("span");
-    piece.style.width = `${(time / budget) * 100}%`;
+    piece.style.width = `${(time / scale) * 100}%`;
     piece.style.background = colour;
     piece.title = `${label}: ${inSeconds(time)}`;
     filled.append(piece);
     const said = el("span");
-    said.append(el("i", "swatch"), el("b", "", label), ` ${inSeconds(time)} · ${percent(time / budget)}`);
+    said.append(el("i", "swatch"), el("b", "", label), ` ${inSeconds(time)} · ${percent(time / line)}`);
     said.firstChild.style.background = colour;
     shares.append(said);
   };
@@ -544,24 +547,24 @@ function budgetPart(name, budgetName, part) {
   if (part.rest_seconds > 0) addShare("the test runners starting and loading the code", part.rest_seconds, "#c7c7cc");
   node.append(filled, shares);
   for (const key of keys) {
-    if (part.places[key] / budget > NEARLY_FULL) {
+    if (part.places[key] / line > NEARLY_FULL) {
       node.append(el("div", "ask",
-        `${placeTitle(key)} took ${inSeconds(part.places[key])}, more than 80% of ${budgetName}. ` +
-        "What could make it quicker before the budget runs out?"));
+        `${placeTitle(key)} took ${inSeconds(part.places[key])}, more than 80% of ${lineName}. ` +
+        "What makes it take that long?"));
     }
   }
   return node;
 }
 
-function budgetBar() {
-  const budget = document.getElementById("budget");
-  budget.replaceChildren(el("h2", "", "The two-minute budgets, as the last passing check run used them"));
+function slowLineBars() {
+  const bars = document.getElementById("slow-lines");
+  bars.replaceChildren(el("h2", "", "The Slow lines, as the last passing check run used them"));
   const { timings } = DATA;
-  budget.append(budgetPart("The suite", "the suite's two minutes", timings.suite));
-  // Only a shape check naming the journey tests' folder gives them a limit of their own.
-  if (journeys) budget.append(budgetPart(journeys.title || journeys.key, "their own two minutes", timings.journeys));
+  bars.append(slowLinePart("The suite", "the suite's Slow line", timings.suite));
+  // Only a shape check naming the journey tests' folder gives them a line of their own.
+  if (journeys) bars.append(slowLinePart(journeys.title || journeys.key, "their own Slow line", timings.journeys));
   if (!timings.suite && !timings.journeys) {
-    budget.append(el("div", "note", "They fill once scripts/check has passed and saved how long each seam's tests took."));
+    bars.append(el("div", "note", "They fill once scripts/check has passed and saved how long each seam's tests took."));
   }
 }
 
@@ -571,7 +574,7 @@ function drawTests() {
     `${tests(total)}, entering only at these ${places.length} places. Each card says how its tests get in, what they reach and what they stand in for.`;
   const cards = document.getElementById("places");
   cards.replaceChildren(...[...places].sort((a, b) => placeOrder(a) - placeOrder(b)).map(placeCard));
-  budgetBar();
+  slowLineBars();
 }
 onCompare.push(drawTests);
 compareWith(compared);

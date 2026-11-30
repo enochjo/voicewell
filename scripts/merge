@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# The one way agents merge a pull request to main (ADR 73). It runs nothing on the Mac: GitHub runs the Full checks
+# on every pull request (.github/workflows/full-checks.yml), and this waits for their result.
+# The owner's merge button on GitHub is unchanged, and GitHub doesn't refuse a red merge; this command is what does.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/merge <pull request number>
+
+Merges a pull request only once GitHub's checks are green on a branch that is up to date
+with the branch it merges into (main, in real use). It runs nothing on this Mac.
+
+  1. If main has moved since the branch last took it in, it brings the branch up to date
+     on GitHub (a merge commit, never a rewrite of history). That push starts a fresh run.
+  2. It waits for GitHub's checks on the branch's latest commit: about 5 minutes when a
+     run is needed (PR #163's first run), a few seconds for a documents-only pull request.
+  3. If a check is red, it refuses, saying which check failed and where to read it.
+  4. If every check is green, it merges in the repo's usual way (squash).
+
+It refuses, without merging, when the update hits a conflict (fix it on the branch and push),
+when the pull request is a draft, closed or already merged, or when no check starts.
+Run it again after fixing what it refused for.
+
+Exit: 0 merged, 1 refused, 2 used wrongly.
+EOF
+}
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+  ''|*[!0-9]*) usage >&2; exit 2 ;;
+esac
+pr=$1
+
+refuse() { printf '\nRefused: %s\n' "$1" >&2; exit 1; }
+say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$1"; }
+# A call to GitHub that fails outside the wait refuses too, so the exit codes above hold.
+trap 'refuse "a call to GitHub failed (scripts/merge line $LINENO); see its message above. Nothing was merged."' ERR
+head_sha() { gh pr view "$pr" --json headRefOid --jq .headRefOid; }
+
+# The checks reported on a documents-only pull request within 20 seconds of its update (PR #167), so 3 minutes with
+# nothing started means no run is coming. The wait for a running one ends past the Full checks' own 25-minute guard.
+# Asking every 15 s, an unmeasured starting value (ADR 61), is little beside a run of minutes,
+# and an hour's wait at two calls an ask uses 480 of the 5,000 calls an hour GitHub allows a signed-in user
+# (GitHub's documentation, "Rate limits for the REST API").
+start_wait=180 run_wait=3600 poll=15
+
+# Checked here, though GitHub's merge would refuse too, so a closed or draft pull request fails before a long wait.
+read -r state draft base url < <(gh pr view "$pr" --json state,isDraft,baseRefName,url \
+  --jq '[.state, .isDraft, .baseRefName, .url] | @tsv') || refuse "can't read pull request #$pr with gh."
+[[ $state == OPEN ]] || refuse "#$pr is $state, not open."
+[[ $draft == false ]] || refuse "#$pr is a draft. Mark it ready first: gh pr ready $pr"
+say "Merging #$pr into $base: $url"
+look="Look at $url/checks"
+
+# How many of the base branch's commits the pull request's latest commit lacks.
+behind() {
+  local base_sha
+  base_sha=$(gh api "repos/{owner}/{repo}/commits/heads/$base" --jq .sha)
+  gh api "repos/{owner}/{repo}/compare/$base_sha...$1" --jq .behind_by
+}
+
+# Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page.
+checks() {
+  gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '
+    .check_runs as $runs
+    | if ($runs | length) == 0 then "none"
+      elif any($runs[]; .status != "completed") then "pending"
+      else [$runs[] | select(.conclusion | IN("success", "neutral", "skipped") | not)] as $red
+        | if ($red | length) == 0 then "green"
+          else "red", ($red[] | "  \(.name): \(.conclusion), read it at \(.html_url)") end
+      end'
+}
+
+while true; do
+  sha=$(head_sha) short=${sha:0:7}
+
+  # 1. Up to date with the base branch, so two changes that pass alone but break together are caught.
+  lag=$(behind "$sha")
+  if (( lag > 0 )); then
+    say "$base has $lag commit(s) the branch lacks: bringing the branch up to date on GitHub."
+    if ! update=$(gh pr update-branch "$pr" 2>&1); then
+      refuse "bringing #$pr up to date with $base stopped on a conflict, or failed: $update
+Merge $base into the branch, resolve the conflict, push, and run this again."
+    fi
+    # GitHub showed the new commit on the pull request within 6 seconds of the update (PR #167); allow a minute.
+    for _ in $(seq 30); do
+      updated=$(head_sha)
+      [[ $updated != "$sha" ]] && break
+      sleep 2
+    done
+    [[ $updated != "$sha" ]] || refuse "GitHub reported the update but #$pr still shows $short after a minute."
+    sha=$updated short=${sha:0:7}
+    say "The branch is now at $short; a fresh run starts on it."
+  fi
+
+  # 2. Wait for GitHub's checks on the latest commit. A failed call here is asked again at the next poll, so one
+  # network blip doesn't throw away a long wait.
+  say "Waiting for GitHub's checks on $short."
+  waited=0 last=""
+  while true; do
+    if result=$(checks "$sha") && now=$(head_sha); then
+      [[ $now == "$sha" ]] || { say "Someone pushed ${now:0:7} to the branch: starting over on it."; continue 2; }
+      verdict=${result%%$'\n'*}
+      [[ $verdict != "$last" ]] && say "Checks: $verdict." && last=$verdict
+      case $verdict in
+        green|red) break ;;
+        none) (( waited < start_wait )) || refuse "no check started on $short within $((start_wait / 60)) minutes. $look" ;;
+        *) (( waited < run_wait )) || refuse "the checks on $short were still running after $((run_wait / 60)) minutes. $look" ;;
+      esac
+    else
+      say "GitHub didn't answer; asking again in $poll seconds."
+      (( waited < run_wait )) || refuse "GitHub stopped answering during the wait. $look"
+    fi
+    sleep "$poll"; waited=$((waited + poll))
+  done
+
+  # 3. A red check refuses.
+  if [[ $verdict == red ]]; then
+    refuse "GitHub's checks on $short are red:
+${result#*$'\n'}
+Fix the branch, push, and run this again."
+  fi
+
+  # The base branch may have moved during the wait; if so, take it in and wait again.
+  lag=$(behind "$sha")
+  (( lag == 0 )) || { say "$base moved during the wait."; continue; }
+  break
+done
+
+# 4. Green and up to date: merge in the repo's usual way. GitHub refuses if the branch moved since the checks ran.
+say "Green on $short and up to date with $base: merging (squash)."
+gh pr merge "$pr" --squash --match-head-commit "$sha" || refuse "GitHub would not merge #$pr; see the message above."
+say "Merged #$pr into $base."

@@ -18,7 +18,7 @@ And where tests plug in: each seam file the shape check (scripts/check_tests.py)
 with its number of tests, the modules its tests import and the fakes among the names they import. The journeys import
 nothing of the programs, so they are read through the program they drive.
 
-And how long each place's tests took in the last passing check run, against their budget, read from the file the checks
+And how long each place's tests took in the last passing check run, against their Slow line, read from the file the checks
 keep them in (scripts/check_tests.py, which reads them for it); the map never runs the tests itself.
 
 And, last, its outside systems, found from ADR 39's layout: each port's package, the folder holding its adapter, fake or Replay

@@ -6,7 +6,7 @@
 # and comments, what each offers and what uses what, and how each changed since the merge the slider picks, at first the
 # one just before today.
 # Tab 2 shows where tests plug in: a card per seam, and one for the journey tests, with its tests, the modules they
-# reach and the fakes they enter with, and how much of the suite's two-minute budget, and the journeys' own, each used
+# reach and the fakes they enter with, and how much of the suite's Slow line, and the journeys' own, each used
 # in the last passing scripts/check, read from the timings the checks save; the map never runs the tests.
 # Tab 3 lists the outside systems, each with the module holding its port and whether it has its adapter, fake and
 # Replay, and the planned ones.
