@@ -248,6 +248,14 @@ _Avoid_: Output, log
 
 ### Checking quality
 
+**Full checks**:
+Every check the code must pass, including the tests and the Phone page's journeys. They take minutes and their speed depends on how busy the machine is. Unlike the **Bench**, they pass or fail a change.
+_Avoid_: CI, the suite, scripts/check
+
+**Fast checks**:
+The **Full checks** without the tests and journeys: lock files, format, lint, types, layers and test shape. They take seconds and give the same answer however busy the machine is.
+_Avoid_: Quick checks, pre-push checks, smoke test
+
 **Bench**:
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
