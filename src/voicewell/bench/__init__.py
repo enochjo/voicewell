@@ -4,14 +4,15 @@ A Bench run opens the set the code names, fetching it when this machine has none
 Scenarios' recipes; then asks Replaying, a module inside it, for every Test clip played through a session from its
 Recorded hearing and scored by tcpWER, or for Main's kept scores (ADR 72), remaking on rented GPUs the hearings
 Replaying finds stale and asking again, and writes a results file and a plain-English summary. Its commands are in
-`voicewell.bench.commands`, and the install trial (ADR 62) sits beside them.
+`voicewell.bench.commands`, the Install trial's (ADR 62) among them.
 
-This interface is the Bench's seam (ADR 70): its three commands, with every outside system handed in rather than built,
+This interface is the Bench's seam (ADR 70): its four commands, with every outside system handed in rather than built,
 so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run (`play_the_scenarios`, or
-`compare_with_main` when main is played beside the branch, both on a `Machine` and remaking through a `Remaking` held
-to `Limits`), a side of a run (`PlayedHere`, played as `bench-side` plays one in its checkout, its answer handed over
-as one is, and able to stand in for code lacking some measures or having ones this code doesn't know) and the command
-a rented GPU runs (`hear_on_this_gpu`); with the Test clip set's own command, its recipes and what a run ends in.
+`compare_with_main` when main is played beside the branch, both on a `Machine` and remaking through a `Remaking`, each
+remake a Bench rental held to `Limits`), a side of a run (`PlayedHere`, played as `bench-side` plays one in its
+checkout, its answer handed over as one is, and able to stand in for code lacking some measures or having ones this
+code doesn't know), the command a rented GPU runs (`hear_on_this_gpu`) and the Install trial (`try_install`), its one
+GPU a Bench rental from `BenchRentals`; with the Test clip set's own command, its recipes and what a run ends in.
 """
 
 import importlib
@@ -19,7 +20,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from voicewell.bench.home_shelf.fake import FakeHomeShelf
-    from voicewell.bench.remaking import OWNERS_LIMITS, Limits, Remaking, hear_on_this_gpu
+    from voicewell.bench.bench_rental import OWNERS_LIMITS, BenchRentals, Limits
+    from voicewell.bench.install_trial import try_install
+    from voicewell.bench.remaking import Remaking, hear_on_this_gpu
     from voicewell.bench.replaying import (
         AnswerLine,
         Ready,
@@ -46,7 +49,9 @@ if TYPE_CHECKING:
 # Loaded only when asked for, so a side's label never holds the rest of the Bench (ADR 72).
 _DEFINED_IN = {
     "FakeHomeShelf": "voicewell.bench.home_shelf.fake",
-    **dict.fromkeys(["OWNERS_LIMITS", "Limits", "Remaking", "hear_on_this_gpu"], "voicewell.bench.remaking"),
+    **dict.fromkeys(["OWNERS_LIMITS", "BenchRentals", "Limits"], "voicewell.bench.bench_rental"),
+    "try_install": "voicewell.bench.install_trial",
+    **dict.fromkeys(["Remaking", "hear_on_this_gpu"], "voicewell.bench.remaking"),
     **dict.fromkeys(
         [
             "AnswerLine",
@@ -89,6 +94,7 @@ __all__ = [
     "TEST_CLIP_SET",
     "TYPICAL_TABLE",
     "AnswerLine",
+    "BenchRentals",
     "FakeHomeShelf",
     "Limits",
     "Machine",
@@ -109,4 +115,5 @@ __all__ = [
     "play_the_scenarios",
     "quick_look",
     "remake_test_clip_set",
+    "try_install",
 ]

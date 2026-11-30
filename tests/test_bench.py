@@ -31,6 +31,7 @@ from voicewell.bench import (
     SCENARIOS,
     TALKING_OVER_EACH_OTHER,
     TYPICAL_TABLE,
+    BenchRentals,
     FakeHomeShelf,
     Limits,
     Machine,
@@ -50,11 +51,12 @@ from voicewell.bench import (
     play_the_scenarios,
     quick_look,
     remake_test_clip_set,
+    try_install,
 )
 from voicewell.clock import Clock, SteppedClock
 from voicewell.hearing import Guess, Listener, RecordedHearing
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
-from voicewell.renting import Card, FakeRunPod, NeverEnds
+from voicewell.renting import Card, FakeRunPod, FakeSessionGpus, NeverEnds, Renting
 
 
 def stretch_of(speech: np.ndarray, from_s: float, to_s: float) -> np.ndarray:
@@ -1329,6 +1331,218 @@ class TestTheOwnersLimits:
         assert isinstance(second, Stopped)
         (question,) = asked
         assert "$10 Day limit" in question
+
+
+def install_trial(
+    runpod: FakeRunPod,
+    shelf: FakeHomeShelf,
+    tmp_path: Path,
+    owner: Callable[[str], bool] = lambda question: False,
+    rental_limit: Decimal = OWNERS_LIMITS.rental,
+) -> bool:
+    """Whether an Install trial on GPUs rented from `runpod`, on its clock, keeping its rental's record on `shelf`
+    within the owner's limits, its Rental limit `rental_limit`, asking `owner` for a yes when its quote doesn't fit
+    them, succeeded; its logs kept in the Mac's Bench folder in `tmp_path`. By default no one is at the keyboard."""
+    rentals = BenchRentals(runpod, shelf, runpod.clock, replace(OWNERS_LIMITS, rental=rental_limit), owner)
+    return try_install(rentals, runpod.clock, "the owner's Hugging Face key", tmp_path / "install-trials")
+
+
+def fails_with(failure: Exception, _files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> str:
+    """A GPU's command that raises `failure`."""
+    raise failure
+
+
+class TestTheInstallTrial:
+    def test_an_install_trial_rents_its_gpu_as_a_bench_job_so_no_deploy_waits_behind_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        runpod = FakeRunPod([A4000], SteppedClock())
+        renting = Renting(runpod, FakeSessionGpus(runpod, "session.example"), runpod.clock, OWNERS_LIMITS.price)
+        seen: list[tuple[bool, dict[str, str], Mapping[str, str]]] = []
+
+        def on_the_gpu(_files: Mapping[str, bytes], secrets: Mapping[str, str]) -> str:
+            seen.append(
+                (asyncio.run(renting.any_session_live_or_starting()), asyncio.run(runpod.rented_for_jobs()), secrets)
+            )
+            return "both models loaded\n"
+
+        runpod.runs_commands_as(on_the_gpu)
+
+        assert install_trial(runpod, FakeHomeShelf(SteppedClock()), tmp_path)
+
+        # While its GPU worked, no session was live or starting, and the GPU was a Bench job's.
+        ((session_live_or_starting, jobs, secrets),) = seen
+        assert not session_live_or_starting
+        assert list(jobs) == ["gpu-1"]
+        assert secrets == {"HF_TOKEN": "the owner's Hugging Face key"}
+        assert runpod.running == {}
+        printed = capsys.readouterr().out
+        assert "Rented GPU gpu-1 on NVIDIA RTX A4000 at $0.60/h, quoted at $0.30 at most." in printed
+        assert "both models loaded" in printed
+        assert "Ended GPU gpu-1 after 1.0 min, about $0.01 at its price." in printed
+
+    def test_an_install_trial_past_the_rental_and_day_limits_rents_nothing_without_the_owners_yes_and_only_within_the_price_limit(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        runpod = FakeRunPod([H100, A4000], SteppedClock())
+        # A session has run 3 hours 20 minutes today on a $3 Card: $10 charged, so any trial would pass the Day limit;
+        # and a Rental limit of 10 cents is passed too.
+        asyncio.run(runpod.rent(H100))
+        asyncio.run(runpod.clock.sleep(200 * 60))
+        asked: list[str] = []
+
+        def no(question: str) -> bool:
+            asked.append(question)
+            return False
+
+        assert not install_trial(runpod, shelf, tmp_path, no, Decimal("0.10"))
+
+        (question,) = asked
+        assert question.startswith(
+            "An Install trial is quoted at $0.30 on a GPU on the cheapest Card, a NVIDIA RTX A4000, over the $0.10 "
+            "Rental limit, and which with the $10.00 RunPod has charged the account today passes the $10 Day limit"
+        )
+        assert runpod.running == {"gpu-1": H100}
+        assert runpod.ended == {}
+        # With the owner's yes it rents, on the A4000 alone: the H100 is above the Price limit.
+        assert install_trial(runpod, shelf, tmp_path, lambda _: True, Decimal("0.10"))
+        assert runpod.running == {"gpu-1": H100}
+        assert runpod.ended == {"gpu-2": A4000}
+
+    @pytest.mark.parametrize(
+        ("on_the_gpu", "succeeded", "said", "gpu_log_holds"),
+        [
+            (lambda _files, _secrets: "both models loaded\n", True, "both models loaded", "both models loaded\n"),
+            (
+                partial(fails_with, RuntimeError("PyTorch sees no GPU")),
+                False,
+                "RuntimeError: PyTorch sees no GPU",
+                "PyTorch sees no GPU",
+            ),
+            (partial(fails_with, NeverEnds()), False, "The trial didn't finish within 0:30:00.", ""),
+        ],
+        ids=["succeeds", "fails", "runs out of time"],
+    )
+    def test_an_install_trials_gpu_is_always_ended_and_its_logs_kept_in_a_folder_of_its_own(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        on_the_gpu: Callable[[Mapping[str, bytes], Mapping[str, str]], str],
+        succeeded: bool,
+        said: str,
+        gpu_log_holds: str,
+    ) -> None:
+        runpod = FakeRunPod([A4000], SteppedClock())
+        runpod.has_runpod_log("gpu-1", "System: started the container\n")
+        runpod.runs_commands_as(on_the_gpu)
+
+        assert install_trial(runpod, FakeHomeShelf(SteppedClock()), tmp_path) == succeeded
+
+        assert runpod.running == {}
+        assert list(runpod.ended) == ["gpu-1"]
+        # Its own folder, apart from the runs folder, named for when it ran.
+        folder = tmp_path / "install-trials" / "2026-01-01-000000"
+        assert (folder / "gpu-1.runpod.log").read_text() == "System: started the container\n"
+        assert gpu_log_holds in (folder / "gpu-1.log").read_text()
+        printed = capsys.readouterr().out
+        assert said in printed
+        assert "Ended GPU gpu-1 after " in printed
+        assert f"Each GPU's logs are kept in {folder}." in printed
+
+    @pytest.mark.parametrize(
+        ("stop", "in_the_background"),
+        [
+            # The owner presses Ctrl-C.
+            ([signal.SIGINT], False),
+            # A background command stopped: `uv run` passes the terminate signal on as well, so it comes twice.
+            ([signal.SIGTERM, signal.SIGTERM], True),
+            # The terminal the trial runs in closing.
+            ([signal.SIGHUP], True),
+        ],
+    )
+    def test_an_install_trial_stopped_while_its_gpu_works_ends_it_and_names_its_logs_and_any_runpod_log_not_kept(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], stop: list[signal.Signals], in_the_background: bool
+    ) -> None:
+        runpod = FakeRunPod([A4000], SteppedClock())
+        runpod.cant_read_runpod_log("gpu-1")
+
+        def stopped_while_working(_files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> None:
+            for stop_signal in stop:
+                os.kill(os.getpid(), stop_signal)
+            raise NeverEnds
+
+        runpod.runs_commands_as(stopped_while_working)
+
+        ctrl_c = signal.signal(signal.SIGINT, signal.SIG_IGN if in_the_background else signal.default_int_handler)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                install_trial(runpod, FakeHomeShelf(SteppedClock()), tmp_path)
+        finally:
+            signal.signal(signal.SIGINT, ctrl_c)
+
+        assert runpod.running == {}
+        assert list(runpod.ended) == ["gpu-1"]
+        folder = tmp_path / "install-trials" / "2026-01-01-000000"
+        assert (
+            f"Stopped, and its GPU ended. Each GPU's logs are kept in {folder}. The Runpod log of gpu-1 couldn't be "
+            "kept: RunPod didn't give it before the GPU was ended, or it couldn't be saved on this machine."
+        ) in capsys.readouterr().out
+
+    def test_an_install_trial_stopped_at_the_owners_question_says_nothing_it_rented_is_left_running(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        runpod = FakeRunPod([A4000], SteppedClock())
+
+        # Asked about a quote over a Rental limit of 10 cents, the owner presses Ctrl-C at the question.
+        def presses_ctrl_c(_question: str) -> bool:
+            raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            install_trial(runpod, FakeHomeShelf(SteppedClock()), tmp_path, presses_ctrl_c, Decimal("0.10"))
+
+        assert runpod.running == {}
+        assert runpod.ended == {}
+        printed = capsys.readouterr().out
+        assert "Stopped before its GPU was ready, and nothing it rented is left running." in printed
+        assert "logs are kept" not in printed
+
+    def test_a_remake_leaves_a_live_install_trials_gpu_alone_and_ends_it_once_the_trial_could_no_longer_hold_it(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+        runpod = FakeRunPod([A4000], SteppedClock())
+        remakes: list[Scoreboard | Stopped] = []
+        running_after_each_remake: list[list[str]] = []
+
+        # While the trial's GPU works, a remake runs beside it. Then the trial hangs as one killed outright would,
+        # never ending its GPU, past its 30-minute limit, and another remake, of a new model build, runs.
+        def on_the_gpu(files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> None:
+            if "on_gpu.sh" not in files:
+                listener = FakeListener([], MODEL_2 if remakes else BUILDS)
+                hear_on_this_gpu(files, [SHORT_TABLE_OF_FOUR], shelf, tmp_path / "gpu", lambda clip: listener)
+                return
+            for builds in (BUILDS, MODEL_2):
+                if builds == MODEL_2:
+                    asyncio.run(runpod.clock.sleep(40 * 60))
+                remakes.append(
+                    bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path / str(builds), runpod, builds, "try-it")
+                )
+                running_after_each_remake.append(list(runpod.running))
+
+        runpod.runs_commands_as(on_the_gpu)
+        runpod.has_runpod_log("gpu-1", "Container: the trial hung\n")
+
+        install_trial(runpod, shelf, tmp_path)
+
+        assert [type(remake) for remake in remakes] == [Scoreboard, Scoreboard]
+        beside, later = remakes
+        assert isinstance(later, Scoreboard)
+        # The remake beside the live trial left its GPU running; the later one ended it, keeping its Runpod log.
+        assert running_after_each_remake == [["gpu-1"], []]
+        assert (later.folder / "left-over-gpu-1.runpod.log").read_text() == "Container: the trial hung\n"
+        assert runpod.running == {}
 
 
 class TestComparingWithMain:

@@ -13,14 +13,8 @@ from voicewell.bench import replaying
 from voicewell.bench.comparing import MARKED, UNMARKED, MarkedMove, NotOnMain, ScenarioComparison, compare
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import clear_unused_hearing_versions
-from voicewell.bench.remaking import (
-    Order,
-    Remaking,
-    code_of,
-    counted,
-    runpod_logs_not_kept_said,
-    where_gpu_logs_are,
-)
+from voicewell.bench.bench_rental import runpod_logs_not_kept_said, where_gpu_logs_are
+from voicewell.bench.remaking import Order, Remaking, code_of, counted
 from voicewell.bench.replaying import (
     ClipResult,
     Edited,

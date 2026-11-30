@@ -165,15 +165,19 @@ One kind of GPU on RunPod's own Secure machines, at one hourly price. A session'
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses a Card for a session's GPU, or for each GPU a Bench remake rents, among those that hold the GPU listener and cost no more than the Price limit: the cheapest that has one free.
+What chooses a Card for a session's GPU, or for each GPU of a Bench rental, among those that hold the GPU listener and cost no more than the Price limit: the cheapest that has one free.
 _Avoid_: Scheduler, allocator
+
+**Bench rental**:
+Every GPU the Bench rents for one job, a remake of Recorded hearings or the install trial, held to the owner's limits, recorded on the Home shelf, and always ended. It may hold several GPUs at once, and it ends itself when it has spent its quote.
+_Avoid_: Bench GPU job, remake rental
 
 **Price limit**:
 The most the owner lets a GPU cost an hour. No Card above it is offered or started. The Front desk has one, and the Bench has its own for the GPUs it rents.
 _Avoid_: Budget, cap
 
 **Rental limit**:
-The most one Bench rental may be quoted to cost and still start without the owner's yes. One rental may hold several GPUs at once, and it ends itself when it has spent its quote.
+The most one Bench rental may be quoted to cost and still start without the owner's yes.
 _Avoid_: Budget, cap, Price limit
 
 **Day limit**:
@@ -319,3 +323,7 @@ _Avoid_: Cache
 **Main's kept scores**:
 The scores of a past Bench run's side, main's or a branch's, that a later run shows as main's instead of playing main again, because main's code that the play used, its library versions and the Test clip set are all the same as that side's were.
 _Avoid_: Cache, baseline
+
+**Install trial**:
+A Bench rental run by hand that proves the GPU listener's two models install and load together on a real GPU, and reports how long each step took. It is never part of the Full checks.
+_Avoid_: GPU smoke test, install check

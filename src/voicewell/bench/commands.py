@@ -1,6 +1,6 @@
-"""The Bench's commands, run by hand and never in the checks: a Bench run and remaking the Test clip set, on the Mac;
-and a remake's work on a GPU the Bench rents. A side of a Bench run, which it runs in each side's checkout, is
-`voicewell.bench.side_command`."""
+"""The Bench's commands, run by hand and never in the checks: a Bench run, remaking the Test clip set and the Install
+trial, on the Mac; and a remake's work on a GPU the Bench rents. A side of a Bench run, which it runs in each side's
+checkout, is `voicewell.bench.side_command`."""
 
 import contextlib
 import dataclasses
@@ -16,6 +16,7 @@ from voicewell.bench import (
     OWNERS_LIMITS,
     SCENARIOS,
     TEST_CLIP_SET,
+    BenchRentals,
     Remaking,
     Scoreboard,
     Stopped,
@@ -23,6 +24,7 @@ from voicewell.bench import (
     play_the_scenarios,
     quick_look,
     remake_test_clip_set,
+    try_install,
 )
 from voicewell.bench.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.home_shelf.adapter import TigrisHomeShelf
@@ -40,10 +42,10 @@ from voicewell.settings import SettingsError, read_settings
 
 @dataclass(frozen=True)
 class RentingSettings:
-    """What a Bench run needs besides, to remake Recorded hearings on a rented GPU, each read from the variable of its
-    name in capitals, such as RUNPOD_API_KEY."""
+    """What a Bench run needs besides, to remake Recorded hearings on a rented GPU, and the Install trial needs, each
+    read from the variable of its name in capitals, such as RUNPOD_API_KEY."""
 
-    # The RunPod account's API key, with All access, which rents the GPU, runs the remake on it and ends it (ADR 35).
+    # The RunPod account's API key, with All access, which rents the GPU, runs the work on it and ends it (ADR 35).
     runpod_api_key: str
     # The owner's read-only Hugging Face key, given only to the GPU's model downloads (ADR 35).
     huggingface_token: str
@@ -300,3 +302,21 @@ def remake_main() -> None:
     fingerprint = remake_test_clip_set(SCENARIOS, sources, shelf, local_copies)
     print("Kept on the Home shelf and on this Mac.")
     print(f'Record it in src/voicewell/bench/scenarios.py as TEST_CLIP_SET = "{fingerprint}"')
+
+
+def install_trial_main() -> None:
+    """The Install trial's command, run as scripts/try-gpu-install and never by a Bench run: reads its settings,
+    stopping with each missing one named, then runs the trial as `try_install` says, its one GPU a Bench rental held to
+    the owner's limits, waiting for a typed yes at the keyboard when its quote passes them, its logs in the Mac's Bench
+    folder's `install-trials`; exits 1 if it failed or rented nothing."""
+    shelf, _, mac_bench_folder = shelf_and_folders()
+    try:
+        renting = read_settings(RentingSettings, os.environ)
+    except SettingsError as missing:
+        sys.exit(str(missing))
+    clock = SystemClock()
+    rentals = BenchRentals(
+        RunPodAdapter(renting.runpod_api_key, clock), shelf, clock, OWNERS_LIMITS, _the_owner_types_yes
+    )
+    if not try_install(rentals, clock, renting.huggingface_token, mac_bench_folder / "install-trials"):
+        sys.exit(1)

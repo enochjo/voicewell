@@ -1,25 +1,21 @@
-"""The install trial: a one-off run by hand, never part of the checks, proving that the GPU listener's two models install
-together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
+"""The Install trial: a Bench rental run by hand, never part of the checks, proving that the GPU listener's two models
+install together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
 
-Run it as scripts/try-gpu-install. It rents the cheapest free Card whose quote fits the Bench's Rental limit, installs
-the GPU's group of libraries on it from the lock file both ways ADR 35 weighs, loads both models, prints the GPU's
-report and what the rental cost, and always ends the GPU, on failure too.
+Run it as scripts/try-gpu-install. It rents one GPU through the Bench rental, as a remake does, so it follows the
+owner's money rules (ADR 45); installs the GPU's group of libraries on it from the lock file both ways ADR 35 weighs,
+loads both models, prints the GPU's report and what the rental cost, and always ends the GPU.
 """
 
-import asyncio
-import os
-import sys
-from dataclasses import dataclass
+import traceback
+from collections.abc import Sequence
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench import OWNERS_LIMITS
+from voicewell.bench.bench_rental import BenchRentals, RentedGpu, where_gpu_logs_are
+from voicewell.bench.replaying import Stopped
 from voicewell.clock import Clock
-from voicewell.clock.adapter import SystemClock
-from voicewell.renting.runpod import Card, RunPod
-from voicewell.renting.runpod.adapter import RunPodAdapter
-from voicewell.settings import SettingsError, read_settings
+from voicewell.renting.runpod import Ran
 
 # The longest the GPU is kept, and what its quote is for. A whole trial on a slow machine is about 10 minutes:
 # up to 3.5 to start the machine, about 1 per install and 0.5 per load (docs/research/gpu-start-times.md).
@@ -28,61 +24,69 @@ HERE = Path(__file__).parent
 REPOSITORY = HERE.parents[3]
 
 
-@dataclass(frozen=True)
-class InstallTrialSettings:
-    """The install trial's settings, each read from the variable of its name in capitals, such as RUNPOD_API_KEY."""
+def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, trials: Path) -> bool:
+    """Runs one Install trial on a GPU of a Bench rental from `rentals`, giving its model downloads
+    `huggingface_token`, prints its report and what the rental cost, and answers whether every step on the GPU
+    succeeded; False, too, when nothing was rented, the trial outran `TRIAL_LIMIT` or RunPod failed to run it.
 
-    # The RunPod account's API key, which rents the GPU, runs the trial on it and ends it.
-    runpod_api_key: str
-    # The owner's read-only Hugging Face key, given only to the models' downloads (ADR 35).
-    huggingface_token: str
+    It rents, asks the owner, records, ends and keeps logs as `BenchRentals.rent` promises, for one GPU quoted at its
+    Card's price for `TRIAL_LIMIT`, and asks the owner about "An Install trial". Its logs, what its GPU printed as
+    `gpu-1.log` and its Runpod log as `gpu-1.runpod.log`, go in a folder of its own in `trials`, named for when it ran
+    on `clock`, which it names at the end with any Runpod log that couldn't be kept. Stopped at Ctrl-C or by the
+    terminate or hang-up signal, it stops as `BenchRentals.rent` does, saying so, and naming that folder and any
+    Runpod log not kept once its GPU was ended."""
+    logs = trials / f"{clock.now():%Y-%m-%d-%H%M%S}"
+    # The trial's GPU, once the rental hands it over.
+    handed: list[RentedGpu] = []
 
-
-def quote(card: Card) -> Decimal:
-    """The most a trial on `card` can cost, in dollars: its price for the whole Trial limit."""
-    return card.dollars_per_hour * Decimal(TRIAL_LIMIT.total_seconds()) / 3600
-
-
-async def try_install(runpod: RunPod, clock: Clock, huggingface_token: str) -> bool:
-    """Rents the cheapest free Card whose quote fits the Rental limit, runs the trial on it, prints its report and
-    what the rental cost, and ends it. Returns whether every step on the GPU succeeded; False, too, when no Card
-    within the Rental limit was free, or the trial outran the Trial limit."""
-    cards = sorted((card for card in await runpod.cards() if quote(card) <= OWNERS_LIMITS.rental), key=quote)
-    # Timed from the first rental asked for, as RunPod may bill from then.
-    began = clock.now()
-    for card in cards:
-        if gpu := await runpod.rent(card):
-            break
-    else:
-        print(f"No Card quoted within the ${OWNERS_LIMITS.rental} Rental limit is free right now. Nothing was rented.")
-        return False
-    print(f"Rented GPU {gpu} on {card.name} at ${card.dollars_per_hour}/h, quoted at ${quote(card):.2f} at most.")
-    print("Installing and loading both models on it; this takes about 10 minutes, and the report comes at the end.")
-    files = {name: (REPOSITORY / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
-    files |= {name: (HERE / name).read_bytes() for name in ("on_gpu.sh", "load_models.py")}
-    try:
-        ran = await runpod.run(
-            gpu, files, "bash on_gpu.sh", {"HF_TOKEN": huggingface_token}, TRIAL_LIMIT.total_seconds()
+    async def trial(gpus: Sequence[RentedGpu]) -> tuple[RentedGpu, Ran | None]:
+        (gpu,) = gpus
+        handed.append(gpu)
+        card = gpu.card
+        print(
+            f"Rented GPU {gpu.name} on {card.name} at ${card.dollars_per_hour}/h, quoted at ${gpu.quote:.2f} at most."
         )
-        if ran is None:
-            print(f"The trial didn't finish within {TRIAL_LIMIT}.")
-            return False
-        print(ran.output)
-        return ran.exit_code == 0
-    finally:
-        # Every rented GPU is ended, even on failure (ADR 45).
-        await runpod.end(gpu)
-        hours = Decimal((clock.now() - began).total_seconds()) / 3600
-        print(f"Ended GPU {gpu} after {hours * 60:.1f} min, about ${card.dollars_per_hour * hours:.2f} at its price.")
+        print("Installing and loading both models on it; this takes about 10 minutes, and the report comes at the end.")
+        files = {name: (REPOSITORY / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
+        files |= {name: (HERE / name).read_bytes() for name in ("on_gpu.sh", "load_models.py")}
+        ran = None
+        printed = ""
+        try:
+            ran = await gpu.run(files, "bash on_gpu.sh", {"HF_TOKEN": huggingface_token}, gpu.until)
+            printed = "" if ran is None else ran.output
+        except Exception:  # noqa: BLE001 - RunPod failing to run it fails the trial, its cost and logs still told.
+            ran = Ran(1, f"RunPod couldn't run the trial on its GPU:\n{traceback.format_exc()}")
+        finally:
+            await gpu.end(printed)
+        return gpu, ran
 
-
-def main() -> None:
-    """Reads both settings, stopping with each missing one named, then runs the trial, exiting 1 if it failed."""
     try:
-        settings = read_settings(InstallTrialSettings, os.environ)
-    except SettingsError as missing:
-        sys.exit(str(missing))
-    clock = SystemClock()
-    runpod = RunPodAdapter(settings.runpod_api_key, clock)
-    if not asyncio.run(try_install(runpod, clock, settings.huggingface_token)):
-        sys.exit(1)
+        rental = rentals.rent(
+            job="Install trial",
+            quoted="An Install trial",
+            most_gpus=1,
+            seconds_of_each_gpu=lambda gpus: [Decimal(TRIAL_LIMIT.total_seconds())] * gpus,
+            card_kind=None,
+            logs=logs,
+            use=trial,
+        )
+    except KeyboardInterrupt:
+        if handed:
+            print(f"Stopped, and its GPU ended. {where_gpu_logs_are(logs, handed[0].runpod_logs_not_kept)}")
+        else:
+            # A GPU rented or left over may have been ended, its logs kept, before the trial's GPU was handed over.
+            kept = f" {where_gpu_logs_are(logs, ())}" if logs.exists() else ""
+            print(f"Stopped before its GPU was ready, and nothing it rented is left running.{kept}")
+        raise
+    if isinstance(rental, Stopped):
+        print(rental.reason)
+        return False
+    gpu, ran = rental.used
+    if ran is None:
+        print(f"The trial didn't finish within {TRIAL_LIMIT}.")
+    else:
+        print(ran.output)
+    minutes = (clock.now() - gpu.since).total_seconds() / 60
+    print(f"Ended GPU {gpu.name} after {minutes:.1f} min, about ${rental.cost:.2f} at its price.")
+    print(where_gpu_logs_are(logs, rental.runpod_logs_not_kept))
+    return ran is not None and ran.exit_code == 0
