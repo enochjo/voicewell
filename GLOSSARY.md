@@ -256,6 +256,14 @@ _Avoid_: CI, the suite, scripts/check
 The **Full checks** without the tests and journeys: lock files, format, lint, types, layers and test shape. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
 
+**Slow line**:
+How long the tests, and separately the journeys, may take in the **Full checks** before the run warns that they have grown. It is set on the machine whose run blocks a merge. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately, raise the line.
+_Avoid_: Budget, time limit
+
+**Hang stop**:
+The much longer time at which a run of the tests, or of the journeys, is stopped and fails, because something is stuck rather than slow.
+_Avoid_: Timeout, budget
+
 **Bench**:
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
