@@ -14,9 +14,7 @@ Before trying a change that could move a score, or opening a pull request, read 
 
 ## Checks
 
-To check and push, push: `git push` runs the Fast checks (`scripts/check --fast`, no tests) through the pre-push hook and refuses the push if one fails. A plain push to main is refused. The Full checks (`scripts/check`, tests included) run on GitHub for every pull request. Agents merge to main only with `scripts/merge`.
-
-Before running any test yourself, read `docs/agents/testing.md`.
+Before running any test, read `docs/agents/testing.md`. Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills
 
