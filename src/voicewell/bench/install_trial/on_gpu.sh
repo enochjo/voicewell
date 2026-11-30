@@ -27,7 +27,9 @@ echo "lock file pins: $(grep -A1 -E '^name = "(torch|torchaudio)"$' uv.lock | gr
 heading "Installing uv $UV_VERSION"
 timed "installing uv" bash -c "curl -LsSf https://astral.sh/uv/$UV_VERSION/install.sh | sh > /dev/null"
 export PATH="$HOME/.local/bin:$PATH"
-uv export --locked --quiet --no-default-groups --group session --no-hashes --no-emit-project -o requirements.txt
+# The GPU's group, and torch-cuda: PyTorch's CUDA build, matching the template's (pyproject.toml).
+uv export --locked --quiet --no-default-groups --group session --group torch-cuda --no-hashes --no-emit-project \
+  -o requirements.txt
 
 heading "Way 1: the lock file's libraries installed into the template's own Python, keeping what already matches"
 # Its own download cache, so neither way is sped up by the other's downloads.
@@ -39,7 +41,7 @@ echo "PyTorch and CUDA libraries way 1 replaced:"; changed_pytorch way-1.log
 
 heading "Way 2: every library installed from the lock file into a fresh environment, as at every start"
 timed "way 2 install" env UV_CACHE_DIR=/tmp/uv-way-2 UV_PROJECT_ENVIRONMENT=/tmp/way-2 \
-  uv sync --locked --no-default-groups --group session --no-install-project 2> way-2.log
+  uv sync --locked --no-default-groups --group session --group torch-cuda --no-install-project 2> way-2.log
 tail -n 3 way-2.log
 echo "PyTorch and CUDA libraries way 2 installed:"; changed_pytorch way-2.log
 

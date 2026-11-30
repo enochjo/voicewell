@@ -19,7 +19,8 @@ requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 # One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 62).
-# The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group.
+# The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group
+# but torch-cuda.
 [dependency-groups]
 front-desk = [
     # The Front desk's web interface, its asks of RunPod and of a session's GPU, and the server that runs it.
@@ -32,10 +33,7 @@ session = [
     "starlette==1.10.0",
     "uvicorn==0.54.0",
     "websockets==17.4",
-    # Pinned by ADR 62, matching RunPod's template, so a GPU keeps the template's copy (ADR 35);
-    # torchaudio is built for one torch only.
-    "torch==2.8.0",
-    "torchaudio==2.8.0",
+    # PyTorch, which the session needs too, is in one of the two torch groups below: a GPU names torch-cuda.
     # Loads both of the GPU listener's pinned models, the speech model (ADR 37) and the Diarizer (ADR 18).
     "transformers==5.24.1",
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages' (ADR 12).
@@ -53,6 +51,18 @@ dev = [
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
     "types-regex==2026.11.25.20261127",
+]
+# PyTorch, pinned by ADR 62 to match RunPod's template, so a GPU keeps the template's copy (ADR 35); torchaudio is
+# built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
+# torch-cuda, the CUDA build, and the Full checks on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
+# libraries (about 2.4 GB, 68 s of installing in run 46348691856). On the Mac both groups hold plain PyPI's one build.
+torch-cpu = [
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+]
+torch-cuda = [
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
 ]
 bench = [
     # Only the Bench's: composing Test clips and keeping them on the Home shelf (ADRs 64, 67).
@@ -73,22 +83,36 @@ bench = [
 ]
 
 [tool.uv]
-default-groups = "all"
+# Every group but torch-cuda. A GPU names its groups itself, so `uv sync` and `uv run` take the CPU build everywhere else.
+default-groups = ["front-desk", "session", "torch-cpu", "dev", "bench"]
+conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
 # The Mac, and the Linux machines the Front desk and the GPUs run on.
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
-# A GPU takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards (ADR 35); the Mac takes plain PyPI's.
+# On Linux, torch-cuda takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards (ADR 35), and torch-cpu
+# its CPU-only build; the Mac takes plain PyPI's.
 [[tool.uv.index]]
 name = "pytorch-cu128"
 url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
-torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
+]
+torchaudio = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
+]
 
 [tool.ruff]
 target-version = "py312"

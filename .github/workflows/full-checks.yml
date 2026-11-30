@@ -44,6 +44,8 @@ jobs:
           fi
 
       # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
+      # default groups hold PyTorch's CPU-only build, so this machine, which has no GPU, skips its NVIDIA libraries,
+      # and every later `uv run --locked` keeps it (pyproject.toml). The
       # uv cache is off: saving its 3.25 GB after the checks ran the machine out of disk and failed a passing run (run
       # 46343478255), and restoring it saved nothing: 69 s (run 46346248925), where downloading took 59 s and 66 s
       # (runs 46339774238 and 46343478255).

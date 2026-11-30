@@ -253,7 +253,7 @@ Every check the code must pass, including the tests and the Phone page's journey
 _Avoid_: CI, the suite, scripts/check
 
 **Fast checks**:
-The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries, and the tests' shape. They take seconds and give the same answer however busy the machine is.
+The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries, every GPU install asking for PyTorch's CUDA build, and the tests' shape. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
 
 **Slow line**:

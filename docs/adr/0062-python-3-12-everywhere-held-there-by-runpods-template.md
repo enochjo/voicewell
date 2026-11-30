@@ -2,7 +2,7 @@
 
 **Status:** Fixed by the owner (ADR 61). Supersedes ADR 57, and ADR 35's line that the pin moves only with the speech model's library.
 
-Every part of the app off the Phone runs on Python 3.12, the GPU, the Front desk and the owner's Mac alike, with PyTorch pinned to 2.8.0. One tool installs Python and every library, pinned exactly in one lock file. Each program installs only its own group of libraries from that file: the Front desk installs no machine-learning library (ADR 42).
+Every part of the app off the Phone runs on Python 3.12, the GPU, the Front desk and the owner's Mac alike, with PyTorch pinned to 2.8.0. One tool installs Python and every library, pinned exactly in one lock file. Each program installs only its own groups of libraries from that file: the Front desk installs no machine-learning library (ADR 42), and a GPU names PyTorch's CUDA build, where the Full checks take its CPU-only build.
 
 Python and PyTorch are held at the versions RunPod's template carries (`runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`, ADR 35). A GPU then keeps the template's own PyTorch and its CUDA libraries instead of downloading them again: on a real GPU that install took 4 s, against 44 s for a fresh environment (`docs/research/gpu-start-times.md`). Nothing else holds them there. Both of the GPU listener's models, the speech model (ADR 37) and the Diarizer (ADR 18), load through one library that accepts these versions.
 
