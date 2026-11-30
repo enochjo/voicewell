@@ -4,6 +4,7 @@ hear, and always ends them; and a GPU's end, which hears them."""
 
 import asyncio
 import json
+import logging
 import signal
 import threading
 from collections.abc import Callable, Coroutine, Mapping, Sequence
@@ -21,6 +22,8 @@ from voicewell.clock import Clock
 from voicewell.hearing import Listener
 from voicewell.renting import Card, RunPod, rent_on_the_cheapest_cards
 from voicewell.renting.runpod import Ran
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -67,15 +70,15 @@ class Remade:
     """A remake that ran: what it was quoted, in dollars, and on how many GPUs; what it cost, each GPU's Card's
     price for the time the Bench measured from asking for it to ending it, and what RunPod had billed for it when
     asked straight after, which is often less, as RunPod posts its billing late (#78, #81); whether it heard every
-    Test clip it was asked for, or stopped at its quote with the clips it finished kept; and what each GPU printed,
-    its App log entries among it, in the order the GPUs were rented, nothing from a GPU stopped at its quote."""
+    Test clip it was asked for, or stopped at its quote with the clips it finished kept; and the name of each GPU
+    whose Runpod log couldn't be kept, as `gpu-2`."""
 
     quote: Decimal
     gpus: int
     cost: Decimal
     billed_so_far: Decimal
     stopped_at_its_quote: bool
-    printed: tuple[str, ...]
+    runpod_logs_not_kept: tuple[str, ...]
 
 
 class Remaking:
@@ -101,7 +104,7 @@ class Remaking:
         self._limits = limits
         self._owner_says_yes = owner_says_yes
 
-    def remake(self, fingerprint: str, orders: Sequence[Order], card_kind: str | None) -> Remade | Stopped:
+    def remake(self, fingerprint: str, orders: Sequence[Order], card_kind: str | None, logs: Path) -> Remade | Stopped:
         """Remakes, for each of `orders`, the Recorded hearing of each Test clip it names, of the set kept under
         `fingerprint`, whole, every Phone in it (ADR 36), heard by the code it gives, each file at its path in the
         checkout: main's or a branch's (spec #58, story 60). Every order is heard in one rental of up to 4 GPUs, and
@@ -122,22 +125,36 @@ class Remaking:
         its time since it was asked for, at its Card's price, reaches its share of the quote, each order's part in
         turn, and every GPU is ended on every way out, failure and cancelling included (ADR 45).
 
+        As it ends each GPU it rented, it keeps in the folder `logs`, made if need be, `gpu-1.log` and on, what each
+        printed, its App log entries among it (ADR 36), in the order they were rented, nothing from a run stopped at
+        its quote or failed; and, read just before the GPU is ended, `gpu-1.runpod.log` and on, its Runpod log
+        (spec #191). A GPU left by another run gets `left-over-<RunPod's name for it>.runpod.log`. A Runpod log that
+        can't be read or kept never stops its GPU being ended, and its GPU is named in what the remake returns.
+
         Stopped, saying why, when nothing was rented, as RunPod offers no Card of the kind named, no such Card is
         free or the owner didn't say yes; or when any GPU's work failed, with what each such GPU printed last and
-        what the rental cost; the clips finished stay kept.
+        what the rental cost; the clips finished stay kept. Either way, once any GPU has been ended, it says where
+        its logs are, as `where_gpu_logs_are` does.
 
         Run on the main thread and stopped the usual way a background command is, by the terminate or hang-up
         signal, it stops as at Ctrl-C, ending every GPU it rented and raising KeyboardInterrupt (spec #125, story 50).
         """
-        return asyncio.run(
-            _stopped_as_at_ctrl_c(self._remake(fingerprint, [order for order in orders if order.test_clips], card_kind))
+        gpu_logs = _GpuLogs(self._runpod, logs)
+        remade = asyncio.run(
+            _stopped_as_at_ctrl_c(
+                self._remake(fingerprint, [order for order in orders if order.test_clips], card_kind, gpu_logs)
+            )
         )
+        if isinstance(remade, Stopped) and gpu_logs.any_ended:
+            return Stopped(f"{remade.reason} {where_gpu_logs_are(logs, gpu_logs.runpod_logs_not_kept)}")
+        return remade
 
     async def _remake(
         self,
         fingerprint: str,
         orders: Sequence[Order],
         card_kind: str | None,
+        gpu_logs: "_GpuLogs",
     ) -> Remade | Stopped:
         # RunPod's GPUs are listed before the runs' holds are read: a run records its hold before renting, so any GPU
         # listed here whose run is still at work is held in what is read after.
@@ -146,7 +163,7 @@ class Remaking:
         for leftover, run in runs_of_gpus.items():
             # A Bench run killed outright leaves its GPUs billing, and only a later run can end them.
             if run not in holding:
-                await self._runpod.end(leftover)
+                await gpu_logs.end_keeping_runpod_log(leftover, None)
         cards = [card for card in await self._runpod.cards() if card_kind in (None, card.name)]
         if not cards:
             return Stopped(f"RunPod offers no Card named {card_kind}, so nothing was rented")
@@ -237,8 +254,8 @@ class Remaking:
                 rentals.rented(gpu, card, asked_at)
             return gpu
 
-        async def end(gpu: str) -> None:
-            await self._runpod.end(gpu)
+        async def end(gpu: str, number: int) -> None:
+            await gpu_logs.end_keeping_runpod_log(gpu, number)
             rentals.ended(gpu)
 
         gpus: list[tuple[str, Card]] = []
@@ -254,10 +271,12 @@ class Remaking:
                     "is free right now"
                 )
 
-            async def remake_share(gpu: str, card: Card, share: Sequence[Order]) -> _ShareRun:
+            async def remake_share(gpu: str, number: int, card: Card, share: Sequence[Order]) -> Ran | None:
+                """The run of the last order of `share` the GPU reached, None when that one hadn't ended by the end
+                of the GPU's time or the share was empty."""
+                ran = None
+                printed = ""
                 try:
-                    ran = None
-                    printed = ""
                     # Its time, from when it was asked for, as RunPod bills it, is what its share of the quote buys
                     # at its Card's price, each order's share reached in turn.
                     until = rentals.rented_at(gpu)
@@ -273,10 +292,11 @@ class Remaking:
                         if ran is None or ran.exit_code != 0:
                             break
                         printed += ran.output
-                    return _ShareRun(ran, printed)
+                    return ran
                 finally:
+                    gpu_logs.keep_printed(gpu, number, printed)
                     # A GPU done with its share is ended at once, rather than billing while the others work.
-                    await end(gpu)
+                    await end(gpu, number)
 
             rentals.holds_until(
                 max(
@@ -287,16 +307,16 @@ class Remaking:
             )
             async with asyncio.TaskGroup() as group:
                 runs = [
-                    group.create_task(remake_share(gpu, card, share))
-                    for (gpu, card), share in zip(gpus, shares(len(gpus)), strict=True)
+                    group.create_task(remake_share(gpu, number, card, share))
+                    for number, ((gpu, card), share) in enumerate(zip(gpus, shares(len(gpus)), strict=True), start=1)
                 ]
         finally:
             # Every rented GPU is ended, even on failure (ADR 45), each asked at once so one failing to end stops none.
-            await asyncio.gather(*(end(gpu) for gpu, _ in gpus))
+            await asyncio.gather(*(end(gpu, number) for number, (gpu, _) in enumerate(gpus, start=1)))
             rentals.holds_until(self._clock.now())
         billed_so_far = sum([await self._runpod.spent(gpu) for gpu, _ in gpus], Decimal(0))
         rented_quote = quote([card for _, card in gpus])
-        ran = [(card, run.result().last) for (_, card), run in zip(gpus, runs, strict=True)]
+        ran = [(card, run.result()) for (_, card), run in zip(gpus, runs, strict=True)]
         if failed := [(card, done) for card, done in ran if done is not None and done.exit_code != 0]:
             return Stopped(
                 f"The remake stopped, and its {counted(len(gpus), 'GPU')} ended, about ${rentals.cost():.2f} spent by price × time. "
@@ -311,18 +331,88 @@ class Remaking:
             rentals.cost(),
             billed_so_far,
             stopped_at_its_quote=any(done is None for _, done in ran),
-            printed=tuple(run.result().printed for run in runs),
+            runpod_logs_not_kept=tuple(gpu_logs.runpod_logs_not_kept),
         )
 
 
-@dataclass(frozen=True)
-class _ShareRun:
-    """How one rented GPU's share of a remake ended: `last`, the run of the last order it reached, None when that one
-    hadn't ended by the end of the GPU's time or the share was empty; and `printed`, what its runs that ended well
-    printed, one after another."""
+def where_gpu_logs_are(logs: Path, runpod_logs_not_kept: Sequence[str]) -> str:
+    """Where a remake kept its GPUs' logs, the folder `logs`, and each GPU named in `runpod_logs_not_kept`, whose
+    Runpod log couldn't be kept, as a sentence or two."""
+    return f"Each GPU's logs are kept in {logs}." + (
+        f" {runpod_logs_not_kept_said(runpod_logs_not_kept)}" if runpod_logs_not_kept else ""
+    )
 
-    last: Ran | None
-    printed: str
+
+def runpod_logs_not_kept_said(runpod_logs_not_kept: Sequence[str]) -> str:
+    """A sentence telling the owner that the Runpod log of each GPU named in `runpod_logs_not_kept`, one or more as a
+    remake names them, couldn't be kept, and why that can be."""
+    return (
+        f"The Runpod log of {', '.join(runpod_logs_not_kept)} couldn't be kept: RunPod didn't give it before the GPU "
+        "was ended, or it couldn't be saved on this machine."
+    )
+
+
+class _GpuLogs:
+    """What a remake keeps of each GPU it ends, in the folder `folder`, made if need be: what it printed and its
+    Runpod log, read from `runpod` just before it is ended (spec #191). `runpod_logs_not_kept` names each GPU whose
+    Runpod log couldn't be kept, in the order they were ended."""
+
+    def __init__(self, runpod: RunPod, folder: Path) -> None:
+        self._runpod = runpod
+        self._folder = folder
+        # Each GPU ended, by RunPod's name for it.
+        self._ended: set[str] = set()
+        self.runpod_logs_not_kept: list[str] = []
+
+    @property
+    def any_ended(self) -> bool:
+        """Whether any GPU has been ended."""
+        return bool(self._ended)
+
+    def keep_printed(self, gpu: str, number: int, printed: str) -> None:
+        """Keeps what the GPU `gpu`, the `number`th the remake rented, printed, as `gpu-<number>.log`."""
+        self._kept(f"{_named(gpu, number)}.log", printed)
+
+    async def end_keeping_runpod_log(self, gpu: str, number: int | None) -> None:
+        """Ends the GPU `gpu`, the `number`th the remake rented or, when None, one another run left; the first time,
+        keeping its Runpod log first, as `gpu-<number>.runpod.log` or `left-over-<gpu>.runpod.log`, or naming it in
+        `runpod_logs_not_kept` when it can't be kept. A stop that comes while the log is read waits for the read,
+        which takes a few seconds at most."""
+        try:
+            if gpu not in self._ended:
+                self._ended.add(gpu)
+                keeping = asyncio.create_task(self._keep_runpod_log(gpu, _named(gpu, number)))
+                try:
+                    await asyncio.shield(keeping)
+                except asyncio.CancelledError:
+                    # Its Runpod log is lost once it is ended, so a stopped run still keeps it (spec #191, story 5).
+                    await keeping
+                    raise
+        finally:
+            # Keeping its Runpod log never stops it being ended.
+            await self._runpod.end(gpu)
+
+    async def _keep_runpod_log(self, gpu: str, name: str) -> None:
+        """Keeps the Runpod log of the GPU `gpu` as `name`.runpod.log, or names `name` as not kept."""
+        runpod_log = await self._runpod.runpod_log(gpu)
+        if runpod_log is None or not self._kept(f"{name}.runpod.log", runpod_log):
+            self.runpod_logs_not_kept.append(name)
+
+    def _kept(self, file: str, text: str) -> bool:
+        """Whether `text` could be kept as `file`; a full or unwritable disk never stops a GPU being ended."""
+        try:
+            self._folder.mkdir(parents=True, exist_ok=True)
+            (self._folder / file).write_text(text)
+        except OSError:
+            log.exception("Couldn't keep %s", file)
+            return False
+        return True
+
+
+def _named(gpu: str, number: int | None) -> str:
+    """The name the GPU `gpu`'s logs are kept under: `gpu-<number>` for the `number`th GPU a remake rented, or
+    `left-over-<gpu>` for one another run left, `number` None."""
+    return f"gpu-{number}" if number is not None else f"left-over-{gpu}"
 
 
 async def _stopped_as_at_ctrl_c[T](work: Coroutine[Any, Any, T]) -> T:

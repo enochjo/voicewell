@@ -66,6 +66,16 @@ class RunPod(Protocol):
         rented it, each with the name of the job it was rented for, in no particular order."""
         ...
 
+    async def runpod_log(self, gpu: str) -> str | None:
+        """The Runpod log of the GPU named `gpu`, rented and not yet ended, as text: its System log and its Container
+        log, as many of their last lines as RunPod gives and any that follow while they are read, one line each, in the
+        order RunPod gives them, each starting with "System: " or "Container: " for its part. Read in about a second,
+        and a few seconds at most.
+
+        Returns None when RunPod gives no line of it in that time or can't give it, as its log is lost once the GPU is
+        ended."""
+        ...
+
     async def end(self, gpu: str) -> None:
         """Ends the GPU named `gpu`, so it is billed no more. Ending a GPU that has already ended succeeds."""
         ...

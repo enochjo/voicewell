@@ -1,7 +1,10 @@
 """The RunPod port's adapter: RunPod's REST API, version 2."""
 
+import asyncio
 import base64
 import io
+import json
+import logging
 import shlex
 import tarfile
 from collections.abc import Mapping
@@ -13,6 +16,8 @@ import httpx2
 
 from voicewell.clock import Clock
 from voicewell.renting.runpod import Card, Ran
+
+log = logging.getLogger(__name__)
 
 API = "https://api.runpod.io/v2"
 # RunPod's own template, whose Python and PyTorch match ADR 62's pins exactly, so a GPU keeps its PyTorch (ADR 35).
@@ -45,6 +50,14 @@ MOST_VALUES = 64
 CHECK_EVERY = 5
 # RunPod's command call returns at most 1 MiB of output.
 OUTPUT_BYTES = 1_000_000
+# RunPod's logs request streams a GPU's Runpod log without end, after backfilling at most 5000 of its last lines
+# (docs.runpod.io/api-reference-v2/pods/stream-pod-logs), so it is read until no line has come for a moment, the
+# backfill done, or for a few seconds at most, checked a few times a second: unmeasured starting values (ADR 61), for
+# about a second per GPU (spec #191, story 13).
+RUNPOD_LOG_LINES = 5000
+RUNPOD_LOG_QUIET_SECONDS = 0.5
+RUNPOD_LOG_SECONDS = 5
+RUNPOD_LOG_CHECK_EVERY = 0.1
 
 
 class RunPodAdapter:
@@ -160,6 +173,46 @@ class RunPodAdapter:
         async with self._client() as client:
             response = (await client.get("/pods")).raise_for_status()
         return {pod["id"]: pod["name"] for pod in response.json()["pods"] if pod["status"] in LIVE_STATES}
+
+    async def runpod_log(self, gpu: str) -> str | None:
+        lines: list[str] = []
+        started = heard = self._clock.now()
+
+        async def read() -> None:
+            nonlocal heard
+            # Without a `source`, RunPod streams both parts, each event's data one line as {source, line, ts}.
+            ask = {"tail": RUNPOD_LOG_LINES}
+            async with self._client() as client, client.stream("GET", f"/pods/{gpu}/logs", params=ask) as response:
+                response.raise_for_status()
+                async for text in response.aiter_lines():
+                    if text.startswith("data:"):
+                        try:
+                            event = json.loads(text.removeprefix("data:"))
+                            # "system" or "container", marked "System" or "Container".
+                            lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
+                        except (ValueError, KeyError, TypeError):
+                            # An event not as RunPod's docs say loses only its own line; the failure is recorded.
+                            log.warning("Unreadable event in the Runpod log of %s: %s", gpu, text, exc_info=True)
+                        heard = self._clock.now()
+
+        def read_enough() -> bool:
+            now = self._clock.now()
+            backfilled = bool(lines) and (now - heard).total_seconds() >= RUNPOD_LOG_QUIET_SECONDS
+            return backfilled or (now - started).total_seconds() >= RUNPOD_LOG_SECONDS
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                reading = group.create_task(read())
+                while not reading.done() and not read_enough():
+                    await self._clock.sleep(RUNPOD_LOG_CHECK_EVERY)
+                reading.cancel()
+        except* httpx2.HTTPError as unreadable:
+            # RunPod refusing the request or the network failing never stops the GPU being ended nor the work it was
+            # part of (spec #191, story 7); the failure is recorded.
+            log.warning("Couldn't read the Runpod log of %s", gpu, exc_info=unreadable)
+            lines.clear()
+        # No line read in time, as when the request never opened, counts as not kept (spec #191).
+        return "".join(lines) or None
 
     async def end(self, gpu: str) -> None:
         async with self._client() as client:

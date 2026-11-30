@@ -12,6 +12,8 @@ from voicewell.renting.runpod import Card, Ran
 
 # How long every command takes on a fake GPU, in seconds of the fake's clock.
 COMMAND_SECONDS = 60
+# How many of the event loop's turns reading a Runpod log takes, enough for a stop sent as it starts to land during it.
+READ_TURNS = 20
 
 
 class NeverEnds(Exception):
@@ -30,6 +32,10 @@ class FakeRunPod:
     It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented. `running` holds every GPU rented
     and not yet ended, sessions' and jobs' alike, by its name, with the Card it is on, and `ended` every GPU
     rented and since ended, in the order they were ended.
+
+    Each GPU's Runpod log reads as a System line and a Container line naming it, unless `has_runpod_log` says
+    otherwise, and is lost once it is ended; `cant_read_runpod_log` makes one GPU's unreadable, and
+    `reads_runpod_logs_while` has something happen while one is read.
     """
 
     def __init__(self, cards: list[Card], clock: Clock) -> None:
@@ -48,6 +54,10 @@ class FakeRunPod:
         self._rented_at: dict[str, datetime] = {}
         self._ended_at: dict[str, datetime] = {}
         self._cards_of: dict[str, Card] = {}
+        # Each GPU's Runpod log where a test set one, by the GPU's name, and the GPUs whose Runpod log can't be read.
+        self._runpod_logs: dict[str, str] = {}
+        self._unreadable_runpod_logs: set[str] = set()
+        self._while_reading_runpod_log: Callable[[str], None] = lambda _gpu: None
         self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None] = lambda _files, _secrets: None
 
     def runs_commands_as(self, program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None]) -> None:
@@ -65,6 +75,19 @@ class FakeRunPod:
     def posts_billing_no_further(self) -> None:
         """From now on, RunPod's billing reads as it stands now, as RunPod posts its billing hours late (#78, #81)."""
         self._posted_until = self.clock.now()
+
+    def has_runpod_log(self, gpu: str, log: str) -> None:
+        """From now on, the Runpod log of the GPU named `gpu` reads `log` while it runs."""
+        self._runpod_logs[gpu] = log
+
+    def cant_read_runpod_log(self, gpu: str) -> None:
+        """From now on, the Runpod log of the GPU named `gpu` can't be read."""
+        self._unreadable_runpod_logs.add(gpu)
+
+    def reads_runpod_logs_while(self, happening: Callable[[str], None]) -> None:
+        """From now on, reading a GPU's Runpod log takes a moment, `happening` being called with the GPU's name as the
+        read starts, as when the owner presses Ctrl-C then."""
+        self._while_reading_runpod_log = happening
 
     def has_free(self, card: Card, gpus: int) -> None:
         """From now on, only `gpus` GPUs on `card` may run at once; renting another answers that none is free."""
@@ -111,6 +134,17 @@ class FakeRunPod:
 
     async def rented_for_jobs(self) -> dict[str, str]:
         return {gpu: self._jobs[gpu] for gpu in self.running if gpu in self._jobs}
+
+    async def runpod_log(self, gpu: str) -> str | None:
+        self._while_reading_runpod_log(gpu)
+        # A moment of the event loop's turns, not the clock's, so a stop sent as the read starts lands during it.
+        for _ in range(READ_TURNS):
+            await asyncio.sleep(0)
+        if gpu not in self.running or gpu in self._unreadable_runpod_logs:
+            return None
+        return self._runpod_logs.get(
+            gpu, f"System: {gpu} pulled RunPod's template and started its container\nContainer: {gpu} is up\n"
+        )
 
     async def end(self, gpu: str) -> None:
         if card := self.running.pop(gpu, None):

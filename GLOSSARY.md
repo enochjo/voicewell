@@ -82,6 +82,10 @@ _Avoid_: Log entry (alone), Pod log, console output
 One run's App log entries, kept together. A GPU runs one session and is then ended (ADR 26), so a session's run holds that session's entries and nothing else, getting ready included.
 _Avoid_: Log file, Pod log
 
+**Runpod log**:
+RunPod's own record of one rented GPU, in two parts: the System log, of RunPod getting the machine and starting its container, and the Container log, of everything printed inside it. It is RunPod's, where an **App log** is the **Session app**'s, and it is lost when the GPU is ended unless kept first.
+_Avoid_: Pod log, console log, machine log
+
 **Home shelf**:
 The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets and Recorded hearings in a folder of their own. A session's words are never kept once it ends.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket

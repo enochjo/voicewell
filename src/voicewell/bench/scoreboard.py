@@ -14,7 +14,14 @@ from voicewell.bench import replaying
 from voicewell.bench.comparing import MARKED, UNMARKED, MarkedMove, ScenarioComparison, compare
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import clear_unused_hearing_versions
-from voicewell.bench.remaking import Order, Remaking, code_of, counted
+from voicewell.bench.remaking import (
+    Order,
+    Remaking,
+    code_of,
+    counted,
+    runpod_logs_not_kept_said,
+    where_gpu_logs_are,
+)
 from voicewell.bench.replaying import (
     MEASURES,
     ClipResult,
@@ -142,8 +149,9 @@ def play_the_scenarios(
 
     Writes the run's results file, `results.json`, and its summary, `summary.md`, to a new folder in the machine's
     `runs` named by the time on its clock and `here`'s branch. Both say how many clips were remade, what the rental cost
-    (ADR 45), and whether it stopped at its quote; beside them, `gpu-1.log` and on, what each GPU the remake rented
-    printed, its App log entries among it (ADR 36), in the order they were rented. The results file says what each side
+    (ADR 45), and whether it stopped at its quote; beside them, what each GPU the remake rented printed and its Runpod
+    log, as Remaking's `remake` keeps them, the results file and summary naming each GPU whose Runpod log couldn't be
+    kept. The results file says what each side
     played with: its commit, its models' builds, window, Times heard and converter, and each kind of Card that heard a
     clip it scored; and holds each scored clip's largest place gap and the kind of Card that heard it, and both warn of
     a gap past half the limit (ADR 68). It labels each side with what it played, as Replaying's `scores` does, the
@@ -200,7 +208,9 @@ def _run(
     when = _when(ran_at)
     folder = _run_folder(machine.runs, ran_at, branch)
     turn = TurnToPlay(machine.turns, Lane.FULL_RUNS, branch, when)
-    fresh = _played_fresh(sides, fingerprint, opened.test_clips, card_kind, remaking, _kept_sides(machine.runs), turn)
+    fresh = _played_fresh(
+        sides, fingerprint, opened.test_clips, card_kind, remaking, _kept_sides(machine.runs), turn, folder
+    )
     if isinstance(fresh, Stopped):
         return fresh
     if isinstance(fresh, Unchanged):
@@ -215,7 +225,7 @@ def _run(
             "\n".join(_unchanged(f"# The Bench on {branch} against main, {when}", branch)) + "\n",
         )
     played, played_with = fresh.played, fresh.played_with
-    remake, clips_remade, printed = fresh.remake, fresh.clips_remade, fresh.printed
+    remake, clips_remade = fresh.remake, fresh.clips_remade
     results, unscored = _scored(scenarios, opened.test_clips, played[branch], branch)
     # Every side's results, for the warnings.
     every_result = list(results)
@@ -255,7 +265,8 @@ def _run(
         machine.shelf, opened.test_clips, here.builds, branch, open_branches, ran_at
     )
     home_shelf_bytes = machine.shelf.size_in_bytes()
-    folder.mkdir(parents=True)
+    # The remake may have made it already, to keep its GPUs' logs in.
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / RESULTS).write_text(
         json.dumps(
             {
@@ -279,10 +290,9 @@ def _run(
         )
     )
     edited = [side for side, kept in fresh.kept.items() if isinstance(kept, Edited)]
-    summary = _summary(lines, every_result, unscored, card_noise, edited, home_shelf_bytes, deleted)
+    not_kept = [] if remake is None else remake.runpod_logs_not_kept
+    summary = _summary(lines, every_result, unscored, card_noise, edited, not_kept, home_shelf_bytes, deleted)
     (folder / SUMMARY).write_text(summary)
-    for number, gpus_output in enumerate(printed, start=1):
-        (folder / f"gpu-{number}.log").write_text(gpus_output)
     return Scoreboard(folder, summary)
 
 
@@ -298,6 +308,7 @@ def _played_fresh(
     remaking: Remaking,
     kept: Sequence[KeptSide],
     turn: TurnToPlay,
+    logs: Path,
 ) -> "_Fresh | Unchanged | Stopped":
     """Every Test clip of `clips`, of the set kept under `fingerprint`, played on every one of `sides`, main's first,
     as Replaying's `scores` plays them, from hearings on the kind of Card named `card_kind` when it names one, main's
@@ -306,10 +317,10 @@ def _played_fresh(
 
     Clips whose Recorded hearings Replaying finds stale, before anything plays, or that are refused once played, are
     remade in one rental through `remaking`, each by its own side's code, the last of `sides` being this run's, and
-    Replaying is asked again (ADR 46). A clip the remake didn't reach, having stopped at its quote, is left unheard,
-    saying so, for the next run to remake, as is a clip first found refused once the clips found stale were remade.
-    Stopped, saying why, when a side can't be played, when the remake stops, or when a hearing it brought home still
-    won't replay."""
+    Replaying is asked again (ADR 46), what each GPU left kept in the folder `logs`. A clip the remake didn't reach,
+    having stopped at its quote, is left unheard, saying so, for the next run to remake, as is a clip first found
+    refused once the clips found stale were remade. Stopped, saying why, when a side can't be played, when the remake
+    stops, or when a hearing it brought home still won't replay, saying where the GPUs' logs are."""
     every_name = [clip.name for clip in clips]
     asked = replaying.scores(sides, fingerprint, {side.name: every_name for side in sides}, card_kind, kept, turn)
     if isinstance(asked, Stopped | Unchanged):
@@ -324,12 +335,12 @@ def _played_fresh(
         played_with = {name: side.played_with for name, side in asked.sides.items()}
         stale = {name: _unheard(outcomes) for name, outcomes in played.items()}
         if not any(stale.values()):
-            return _Fresh(played, played_with, asked.kept, None, dict.fromkeys(played, 0), ())
+            return _Fresh(played, played_with, asked.kept, None, dict.fromkeys(played, 0))
         # Each refused clip is played again on every side, so the branch's still follows main's Card.
         again = sorted({name for refused in stale.values() for name in refused})
     by_name = {clip.name: clip for clip in clips}
     orders = [Order(side.code(), [by_name[name] for name in stale[side.name]]) for side in sides]
-    rental = remaking.remake(fingerprint, orders, card_kind)
+    rental = remaking.remake(fingerprint, orders, card_kind, logs)
     if isinstance(rental, Stopped):
         return Stopped(f"{_whys(stale)}. Remaking them stopped: {rental.reason}")
     played_again = _played_where_kept(sides, fingerprint, again, card_kind, kept, turn)
@@ -357,11 +368,13 @@ def _played_fresh(
         f"{rental.billed_so_far:.2f}",
         f"{rental.quote:.2f}",
         rental.stopped_at_its_quote,
+        list(rental.runpod_logs_not_kept),
     )
     if any(brought_home.values()):
         return Stopped(
             f"Recorded hearings just remade on rented GPUs, about ${remake.cost_dollars} spent by price × time, still "
-            f"won't replay on this machine: {_whys(brought_home)}"
+            f"won't replay on this machine: {_whys(brought_home)}. "
+            + where_gpu_logs_are(logs, rental.runpod_logs_not_kept)
         )
     # Clips a remake stopped at its quote didn't reach stay unscored, and the next remake hears them.
     for side_name, unreached_here in unreached.items():
@@ -375,7 +388,7 @@ def _played_fresh(
     kept_as = {
         side: Unlabelled() if _unheard(played[side]) else kept_now for side, kept_now in played_again.kept.items()
     }
-    return _Fresh(played, played_with, kept_as, remake, clips_remade, rental.printed)
+    return _Fresh(played, played_with, kept_as, remake, clips_remade)
 
 
 def _played_where_kept(
@@ -456,7 +469,7 @@ class _RemakeResults:
     """The run's remake, as the results file holds it: how many Test clips it remade for one side, of how many in the
     set, on how many GPUs; what the whole rental cost by each GPU's price and the time the Bench measured, what RunPod
     had billed for it when asked straight after, often less as RunPod bills late, and what it was quoted, in dollars;
-    and whether it stopped at its quote."""
+    and whether it stopped at its quote; and each GPU whose Runpod log couldn't be kept, as Remaking names it."""
 
     test_clips_remade: int
     test_clips: int
@@ -465,6 +478,7 @@ class _RemakeResults:
     runpod_billed_dollars_so_far: str
     quote_dollars: str
     stopped_at_its_quote: bool
+    runpod_logs_not_kept: list[str]
 
 
 @dataclass(frozen=True)
@@ -472,14 +486,13 @@ class _Fresh:
     """Every side's Test clips played, once their stale Recorded hearings were remade: how each side `played` each
     clip, what it `played_with`, and how it is `kept`, by the side's name; `remake`, the remake as the results file
     holds it, None when none was needed; `clips_remade`, how many clips it brought home for each side, by the side's
-    name; and `printed`, what each GPU it rented printed, in the order they were rented."""
+    name."""
 
     played: "_Played"
     played_with: dict[str, dict[str, object]]
     kept: dict[str, Kept]
     remake: _RemakeResults | None
     clips_remade: dict[str, int]
-    printed: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -693,13 +706,15 @@ def _summary(
     unscored: list[_NotScored],
     card_noise: list[str],
     edited: list[str],
+    runpod_logs_not_kept: list[str],
     home_shelf_bytes: int,
     deleted: list[str],
 ) -> str:
     """The run in plain English for the owner, `lines` followed by how full the Home shelf is and how many hearing
     versions unused for 30 days were deleted from it; then warnings: Bench bugs first, then clips not scored and why, place gaps past half
     the limit in `results`, the `card_noise` lines of clips the two sides played from different Cards' hearings, each
-    side whose code was `edited` while the run played, and the Home shelf past 15 GB."""
+    side whose code was `edited` while the run played, each GPU whose Runpod log couldn't be kept, named in
+    `runpod_logs_not_kept`, and the Home shelf past 15 GB."""
     full = home_shelf_bytes > HOME_SHELF_WARNING_BYTES
     limit = f"{HOME_SHELF_WARNING_BYTES / 1e9:.0f} GB"
     held = f"The Home shelf holds {home_shelf_bytes / 1e9:.1f} GB"
@@ -710,7 +725,7 @@ def _summary(
             "nor an open branch had needed for 30 days."
         )
     near = [clip for result in results for clip in result.test_clips if clip.place_gap_warning]
-    if unscored or near or card_noise or edited or full:
+    if unscored or near or card_noise or edited or runpod_logs_not_kept or full:
         lines += ["", "Warnings:", ""]
     # A Bench bug comes first: the run kept its other scores and its remake, but the bug wants fixing.
     lines += [
@@ -731,6 +746,8 @@ def _summary(
         "72). Run the Bench again, without editing while it plays, to keep them."
         for side in edited
     ]
+    if runpod_logs_not_kept:
+        lines.append(f"- {runpod_logs_not_kept_said(runpod_logs_not_kept)}")
     if full:
         lines.append(
             # Tigris's price, as ADR 67 gives it.

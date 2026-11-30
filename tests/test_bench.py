@@ -868,10 +868,35 @@ class TestRemaking:
         scoreboard = bench_run(shelf, made, [two_clips], tmp_path, runpod)
 
         assert isinstance(scoreboard, Scoreboard), scoreboard
-        assert sorted(path.read_text() for path in scoreboard.folder.glob("gpu-*.log")) == [
+        assert sorted(path.read_text() for path in scoreboard.folder.glob("gpu-*[0-9].log")) == [
             'INFO:voicewell.hearing:Shared trip {"gpu 1": 1}\n',
             'INFO:voicewell.hearing:Shared trip {"gpu 2": 1}\n',
         ]
+
+    def test_each_gpu_that_finished_its_share_leaves_its_runpod_log_beside_what_it_printed_read_before_it_was_ended(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY_TABLE_OF_FOUR, clips=2)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([two_clips], source_meetings(), shelf, tmp_path / "remaking machine")
+        runpod = rented_gpus(
+            SteppedClock(), shelf, [two_clips], tmp_path, lambda clip: FakeListener(heard_as_said(clip), BUILDS)
+        )
+        # RunPod's log of each GPU, as it reads until the GPU is ended.
+        for gpu in ("gpu-1", "gpu-2"):
+            runpod.has_runpod_log(
+                gpu,
+                f"System: pulled RunPod's template on {gpu}\nSystem: started the container\n"
+                f"Container: Python started on {gpu}\n",
+            )
+        scoreboard = bench_run(shelf, made, [two_clips], tmp_path, runpod)
+
+        assert isinstance(scoreboard, Scoreboard), scoreboard
+        for gpu in ("gpu-1", "gpu-2"):
+            assert (scoreboard.folder / f"{gpu}.runpod.log").read_text() == (
+                f"System: pulled RunPod's template on {gpu}\nSystem: started the container\n"
+                f"Container: Python started on {gpu}\n"
+            )
 
     def test_every_gpu_is_ended_when_a_remake_fails_partway_and_the_clips_it_finished_are_kept(
         self, tmp_path: Path
@@ -897,6 +922,51 @@ class TestRemaking:
         # Hearing's interface to see that it is the finished clip's, heard on the A4000.
         (kept,) = hearings_on(shelf).values()
         assert RecordedHearing.read(kept).card == "NVIDIA RTX A4000"
+
+    def test_a_gpu_whose_runpod_log_cant_be_read_is_still_ended_and_the_runs_results_say_its_runpod_log_wasnt_kept(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY_TABLE_OF_FOUR, clips=2)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([two_clips], source_meetings(), shelf, tmp_path / "remaking machine")
+        runpod = rented_gpus(
+            SteppedClock(), shelf, [two_clips], tmp_path, lambda clip: FakeListener(heard_as_said(clip), BUILDS)
+        )
+        # RunPod won't give the second GPU's Runpod log, as when its logs request fails or times out.
+        runpod.cant_read_runpod_log("gpu-2")
+        scoreboard = bench_run(shelf, made, [two_clips], tmp_path, runpod)
+
+        assert isinstance(scoreboard, Scoreboard), scoreboard
+        assert runpod.running == {}
+        assert set(runpod.ended) == {"gpu-1", "gpu-2"}
+        assert (scoreboard.folder / "gpu-1.runpod.log").exists()
+        assert not (scoreboard.folder / "gpu-2.runpod.log").exists()
+        results = json.loads((scoreboard.folder / "results.json").read_text())
+        assert results["remake"]["runpod_logs_not_kept"] == ["gpu-2"]
+        assert "The Runpod log of gpu-2 couldn't be kept" in scoreboard.summary
+
+    def test_a_gpu_whose_share_failed_leaves_its_runpod_log_in_the_runs_folder_which_the_stopped_run_names(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY_TABLE_OF_FOUR, clips=2)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([two_clips], source_meetings(), shelf, tmp_path / "remaking machine")
+
+        # The second GPU fails on the second clip.
+        def listener_for(clip: Clip) -> Listener:
+            if clip.name == "typical-table-2":
+                raise RuntimeError("the GPU ran out of memory")
+            return FakeListener(heard_as_said(clip), BUILDS)
+
+        runpod = rented_gpus(SteppedClock(), shelf, [two_clips], tmp_path, listener_for)
+        runpod.has_runpod_log("gpu-2", "System: started the container\nContainer: CUDA out of memory\n")
+        outcome = bench_run(shelf, made, [two_clips], tmp_path, runpod)
+
+        assert isinstance(outcome, Stopped)
+        assert runpod.running == {}
+        (kept,) = (tmp_path / "runs").glob("*/*/gpu-2.runpod.log")
+        assert kept.read_text() == "System: started the container\nContainer: CUDA out of memory\n"
+        assert str(kept.parent) in outcome.reason
 
     def test_a_remake_that_reaches_its_quote_from_each_gpus_rental_ends_every_gpu_keeps_its_finished_clips_and_names_the_rest_unscored(
         self, tmp_path: Path
@@ -985,6 +1055,31 @@ class TestRemaking:
         assert isinstance(outcome, Scoreboard), outcome
         assert list(runpod.running) == [session]
 
+    def test_a_bench_gpu_left_running_by_a_killed_run_leaves_its_runpod_log_in_the_folder_of_the_run_that_ends_it(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+        runpod = rented_gpus(
+            SteppedClock(),
+            shelf,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            lambda clip: FakeListener(heard_as_said(clip), BUILDS),
+        )
+        # An earlier run was killed outright while its GPU worked.
+        left_over = asyncio.run(runpod.rent_for_a_job(A4000, "killed"))
+        assert left_over is not None
+        runpod.has_runpod_log(left_over, "Container: killed while hearing\n")
+
+        scoreboard = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod)
+
+        assert isinstance(scoreboard, Scoreboard), scoreboard
+        assert runpod.running == {}
+        assert (scoreboard.folder / f"left-over-{left_over}.runpod.log").read_text() == (
+            "Container: killed while hearing\n"
+        )
+
     def test_hearings_brought_home_that_still_wont_replay_stop_the_run_naming_each_clip_and_phone(
         self, tmp_path: Path
     ) -> None:
@@ -1041,6 +1136,62 @@ class TestStoppingARun:
 
         assert runpod.running == {}
         assert set(runpod.ended) == {"gpu-1", "gpu-2"}
+
+    def test_each_gpu_ended_because_the_run_was_stopped_leaves_its_runpod_log_in_the_runs_folder(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(SHORT_TABLE_OF_FOUR, clips=2)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([two_clips], table_of(), shelf, tmp_path / "remaking machine")
+        runpod = FakeRunPod([A4000], SteppedClock())
+
+        # While both rented GPUs work, the owner presses Ctrl-C.
+        def stopped_while_working(_files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> None:
+            if len(runpod.running) == 2 and not runpod.ended:
+                os.kill(os.getpid(), signal.SIGINT)
+            raise NeverEnds
+
+        runpod.runs_commands_as(stopped_while_working)
+        for gpu in ("gpu-1", "gpu-2"):
+            runpod.has_runpod_log(gpu, f"System: started the container on {gpu}\n")
+
+        ctrl_c = signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                bench_run(shelf, made, [two_clips], tmp_path, runpod)
+        finally:
+            signal.signal(signal.SIGINT, ctrl_c)
+
+        assert runpod.running == {}
+        kept = {path.name: path.read_text() for path in (tmp_path / "runs").glob("*/*/*.runpod.log")}
+        assert kept == {
+            "gpu-1.runpod.log": "System: started the container on gpu-1\n",
+            "gpu-2.runpod.log": "System: started the container on gpu-2\n",
+        }
+
+    def test_a_gpu_whose_runpod_log_is_being_read_when_the_run_is_stopped_still_leaves_it_and_is_ended(
+        self, tmp_path: Path
+    ) -> None:
+        one_clip = replace(TINY_TABLE_OF_FOUR, clips=1)
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([one_clip], source_meetings(), shelf, tmp_path / "remaking machine")
+        runpod = rented_gpus(
+            SteppedClock(), shelf, [one_clip], tmp_path, lambda clip: FakeListener(heard_as_said(clip), BUILDS)
+        )
+        runpod.has_runpod_log("gpu-1", "System: started the container\n")
+        # The GPU finishes its share, and the owner presses Ctrl-C just as its Runpod log is being read.
+        runpod.reads_runpod_logs_while(lambda _gpu: os.kill(os.getpid(), signal.SIGINT))
+
+        ctrl_c = signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                bench_run(shelf, made, [one_clip], tmp_path, runpod)
+        finally:
+            signal.signal(signal.SIGINT, ctrl_c)
+
+        assert runpod.running == {}
+        (kept,) = (tmp_path / "runs").glob("*/*/gpu-1.runpod.log")
+        assert kept.read_text() == "System: started the container\n"
 
 
 # A Card dearer than the Bench's Price limit lets a remake of the tiny set be quoted past the Rental limit: two
