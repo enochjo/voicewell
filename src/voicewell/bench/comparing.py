@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.bench.replaying import MEASURES, ClipResult
+from voicewell.bench.replaying import MEASURES, ClipResult, not_measured
 
 # Only these are marked, the headline and speed: marking every number would mark one in twenty by luck (ADR 66).
 MARKED = ("tcpwer", "speed_median_s", "speed_90th_percentile_s")
@@ -37,28 +37,51 @@ class MarkedMove(Move):
 
 
 @dataclass(frozen=True)
+class NotOnMain:
+    """A measure main's code doesn't have yet, so nothing is compared (ADR 75), as the results file holds it, in a
+    Move's shape: main's mean and the difference, None, and the branch's mean over the Test clips both sides scored,
+    None when none had it."""
+
+    branch: float | None
+    main: None = None
+    difference: None = None
+
+
+@dataclass(frozen=True)
 class ScenarioComparison:
     """One Scenario's comparison, as the results file holds it: how many Test clips both sides scored, each measure's
     move by its name, and each clip's difference in each measure, by the clip's name."""
 
     scenario: str
     test_clips: int
-    moves: dict[str, Move | None]
+    moves: dict[str, Move | NotOnMain | None]
     differences: dict[str, dict[str, float | None]]
 
 
 def compare(scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipResult]) -> ScenarioComparison:
     """Scenario `scenario`'s comparison of the branch's scored Test clips, `branches`, with main's, `mains`, clip by
     clip over the clips both scored. A move on the headline or speed is real when the 95% confidence range of its mean
-    per-clip difference, from resampling whole clips, excludes zero (ADR 66)."""
+    per-clip difference, from resampling whole clips, excludes zero (ADR 66). A measure main's code doesn't have yet,
+    as any of `mains` says, is NotOnMain."""
     by_name = {clip.name: clip for clip in mains}
     pairs = [(by_name[clip.name], clip) for clip in branches if clip.name in by_name]
-    moves = {measure: _move(pairs, measure, measure in MARKED) for measure in (*MARKED, *UNMARKED)}
+    not_on_main = not_measured(mains)
+    moves = {
+        measure: NotOnMain(_mean([branch for _, branch in pairs], measure))
+        if measure in not_on_main
+        else _move(pairs, measure, measure in MARKED)
+        for measure in (*MARKED, *UNMARKED)
+    }
     differences = {
         branch.name: {measure: _difference(main, branch, measure) for measure in (*MARKED, *UNMARKED)}
         for main, branch in pairs
     }
     return ScenarioComparison(scenario, len(pairs), moves, differences)
+
+
+def _mean(clips: Sequence[ClipResult], measure: str) -> float | None:
+    values = [value for clip in clips if (value := getattr(clip, measure)) is not None]
+    return float(np.mean(values)) if values else None
 
 
 def _move(pairs: Sequence[tuple[ClipResult, ClipResult]], measure: str, marked: bool) -> Move | None:

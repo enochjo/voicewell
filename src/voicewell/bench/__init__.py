@@ -9,8 +9,9 @@ Replaying finds stale and asking again, and writes a results file and a plain-En
 This interface is the Bench's seam (ADR 70): its three commands, with every outside system handed in rather than built,
 so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run (`play_the_scenarios`, or
 `compare_with_main` when main is played beside the branch, both on a `Machine` and remaking through a `Remaking` held
-to `Limits`), a side of a run (`PlayedHere`, played as `bench-side` plays one in its checkout) and the command a
-rented GPU runs (`hear_on_this_gpu`); with the Test clip set's own command, its recipes and what a run ends in.
+to `Limits`), a side of a run (`PlayedHere`, played as `bench-side` plays one in its checkout, its answer handed over
+as one is, and able to stand in for code lacking some measures or having ones this code doesn't know) and the command
+a rented GPU runs (`hear_on_this_gpu`); with the Test clip set's own command, its recipes and what a run ends in.
 """
 
 import importlib

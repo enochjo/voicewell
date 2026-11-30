@@ -3,7 +3,6 @@ scored, with a results file for agents and a plain-English summary for the owner
 
 import dataclasses
 import json
-import statistics
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -11,7 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from voicewell.bench import replaying
-from voicewell.bench.comparing import MARKED, UNMARKED, MarkedMove, ScenarioComparison, compare
+from voicewell.bench.comparing import MARKED, UNMARKED, MarkedMove, NotOnMain, ScenarioComparison, compare
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import clear_unused_hearing_versions
 from voicewell.bench.remaking import (
@@ -23,17 +22,16 @@ from voicewell.bench.remaking import (
     where_gpu_logs_are,
 )
 from voicewell.bench.replaying import (
-    MEASURES,
     ClipResult,
     Edited,
     Kept,
     KeptSide,
-    Label,
     Labelled,
     Lane,
     Played,
     Recipe,
     Reused,
+    ScenarioResult,
     Scores,
     Side,
     SideHere,
@@ -45,7 +43,12 @@ from voicewell.bench.replaying import (
     Unheard,
     Unlabelled,
     Unscored,
+    clip_as_results,
+    mains_scores_as_results,
+    not_measured,
     open_test_clip_set,
+    read_kept,
+    scores_as_results,
 )
 from voicewell.clock import Clock
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
@@ -63,7 +66,10 @@ class PlayedHere(SideHere):
     """A side played by the code of this process, as Replaying's `SideHere`, named `name`, of the commit named
     `commit`, on `scenarios`, from the Recorded hearings on `shelf` made by a Listener whose models are at `builds`,
     keeping its copies of Test clip sets in `local_copies`; its code is that of `checkout`, read whole when it is made,
-    at the start of a run, as a Side's `code` is."""
+    at the start of a run, as a Side's `code` is. Its answer reaches the run just as a side played in its own checkout
+    hands one over, lacking the measures named in `lacking`, as an answer from code that doesn't have them yet would,
+    as main's may not, and with the measures named in `measuring_too`, as one from code with measures this code
+    doesn't know would (ADR 75)."""
 
     def __init__(
         self,
@@ -74,16 +80,37 @@ class PlayedHere(SideHere):
         local_copies: Path,
         builds: tuple[str, ...],
         checkout: Path,
+        lacking: Collection[str] = (),
+        measuring_too: Collection[str] = (),
     ) -> None:
         super().__init__(name, commit, scenarios, shelf, local_copies, builds)
         self._checkout = checkout
         self._code = code_of(checkout)
+        self._lacking = lacking
+        self._measuring_too = measuring_too
 
     def code(self) -> Mapping[str, bytes]:
         return self._code
 
     def code_now(self) -> Mapping[str, bytes]:
         return code_of(self._checkout)
+
+    def stale(
+        self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
+    ) -> dict[str, Unheard] | Stopped:
+        answer = super().stale(fingerprint, test_clips, card_kind)
+        if isinstance(answer, Stopped):
+            return answer
+        return replaying.read_stale(replaying.lacking(replaying.written(answer), self._lacking))
+
+    def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
+        answer = super().play(fingerprint, test_clips, card_kind)
+        if isinstance(answer, Stopped):
+            return answer
+        written = replaying.measuring_too(
+            replaying.lacking(replaying.written(answer), self._lacking), self._measuring_too
+        )
+        return replaying.read_played(written)
 
 
 # Past this many bytes on the Home shelf, the summary warns of its cost (ADR 67).
@@ -185,7 +212,12 @@ def compare_with_main(
     Unless the run names a kind of Card, main's side is shown from Main's kept scores (ADR 72) when a side kept by an
     earlier run, main's or a branch's, in a results file in the machine's `runs`, holds for `main`'s code now, the
     newest such; and when it holds for `here`'s code too, nothing is played, looked up or rented, and the summary, as
-    the run's results file, says nothing the Bench plays changed."""
+    the run's results file, says nothing the Bench plays changed.
+
+    A measure main's code doesn't have yet, as its answer or Main's kept scores lack it, is shown as "—" on main, and
+    named once in the summary, and held as null on main's side in the results file, which lists such measures; every
+    other measure is compared as usual, and nothing more is played or rented for it. A measure main's code has that
+    this code doesn't know is left out (ADR 75)."""
     return _run(machine, scenarios, fingerprint, card_kind, here, main, open_branches, remaking)
 
 
@@ -245,14 +277,16 @@ def _run(
             "remake": None
             if remake is None
             else dataclasses.asdict(replace(remake, test_clips_remade=clips_remade[main.name])),
-            "scenarios": [dataclasses.asdict(scenario) for scenario in main_results],
+            **mains_scores_as_results(main_results),
             **_kept_as_results(fresh.kept[main.name]),
         }
         comparison = [
             compare(mine.scenario, theirs.test_clips, mine.test_clips)
             for mine, theirs in zip(results, main_results, strict=True)
         ]
-        lines = _comparison(branch, when, remake, clips_remade[main.name], comparison)
+        lines = _comparison(
+            branch, when, remake, clips_remade[main.name], comparison, not_measured(played[main.name].values())
+        )
         card_noise = [
             f"- {name} was played from a hearing made on {_a(mine.card)} for main and on {_a(theirs.card)} for "
             f"{branch}, so its move holds the two Cards' noise."
@@ -276,7 +310,7 @@ def _run(
                 "place_limit_samples": PLACE_LIMIT_SAMPLES,
                 "played_with": _with_cards(played_with[branch], played[branch]),
                 "remake": None if remake is None else dataclasses.asdict(remake),
-                "scenarios": [dataclasses.asdict(scenario) for scenario in results],
+                **scores_as_results(results),
                 **_kept_as_results(fresh.kept[branch]),
                 "main": mains,
                 "comparison": None
@@ -439,7 +473,7 @@ def _scored(
     clips: Sequence[TestClip],
     played: Mapping[str, ClipResult | Unheard | Unscored],
     side: str,
-) -> tuple[list["_ScenarioResult"], list["_NotScored"]]:
+) -> tuple[list[ScenarioResult], list["_NotScored"]]:
     """Each Scenario's results on `side`, from how its clips `played`, and the clips it didn't score and why."""
     results = []
     unscored = []
@@ -455,7 +489,7 @@ def _scored(
                     unscored.append(_NotScored(clip.name, clip.scenario, side, why, bench_bug=True))
                 case ClipResult() as result:
                     scored.append(result)
-        results.append(_ScenarioResult.of(recipe.scenario, scored))
+        results.append(ScenarioResult.of(recipe.scenario, scored))
     return results, unscored
 
 
@@ -507,39 +541,7 @@ class _NotScored:
     bench_bug: bool
 
 
-@dataclass(frozen=True)
-class _ScenarioResult:
-    """One Scenario's measures, each the mean of its scored clips' so every clip weighs the same, or None when no
-    clip was scored, as the results file holds them: tcpWER, greedy tcORC-WER (ADR 71) and the wrong person's share, and the shares of
-    the words said that were missed, extra, Overheard within extra, and misheard; speed's median and 90th percentile,
-    each the mean of the clips with any right words, or None when none had any; and each scored clip's."""
-
-    scenario: str
-    tcpwer: float | None
-    greedy_tcorc_wer: float | None
-    wrong_person: float | None
-    missed: float | None
-    extra: float | None
-    misheard: float | None
-    overheard: float | None
-    speed_median_s: float | None
-    speed_90th_percentile_s: float | None
-    test_clips: list[ClipResult]
-
-    @classmethod
-    def of(cls, scenario: str, clips: list[ClipResult]) -> "_ScenarioResult":
-        """Scenario `scenario`'s measures from its `clips`'."""
-
-        return cls(scenario=scenario, **{measure: _mean_of(measure, clips) for measure in MEASURES}, test_clips=clips)
-
-
-def _mean_of(measure: str, clips: list[ClipResult]) -> float | None:
-    """The mean of `measure` over the `clips` that have it, or None when none has."""
-    there = [value for clip in clips if (value := getattr(clip, measure)) is not None]
-    return statistics.mean(there) if there else None
-
-
-def _scoreboard(branch: str, ran_at: str, remake: _RemakeResults | None, results: list[_ScenarioResult]) -> list[str]:
+def _scoreboard(branch: str, ran_at: str, remake: _RemakeResults | None, results: list[ScenarioResult]) -> list[str]:
     """The run's scoreboard in plain English, as main's runs give it: its remake, if any, and what it really cost
     (ADR 45); then one line per Scenario and no average across them (ADR 22)."""
     lines = [
@@ -620,11 +622,18 @@ _UNMARKED_AS = {
 
 
 def _comparison(
-    branch: str, ran_at: str, remake: _RemakeResults | None, mains_remade: int, comparison: list[ScenarioComparison]
+    branch: str,
+    ran_at: str,
+    remake: _RemakeResults | None,
+    mains_remade: int,
+    comparison: list[ScenarioComparison],
+    not_on_main: Sequence[str],
 ) -> list[str]:
-    """The branch against main in plain English (spec #58, story 84): its remake, if any, and what it really cost
-    (ADR 45); what got better and what got worse beyond what the Test clips can tell apart, and what stayed within,
-    on the headline and speed; whether that makes a trade, the owner's call; then the other numbers, unmarked."""
+    """The branch against main in plain English (spec #58, story 84): which measures main's code doesn't have yet,
+    `not_on_main`, if any, shown as "—" on main (ADR 75); its remake, if any, and what it really cost (ADR 45); what
+    got better and what got worse beyond what the Test clips can tell apart, and what stayed within, on the headline
+    and speed, saying first that no Real move can be judged on whichever of them main lacks, with the branch's figure
+    for it against "—"; whether that makes a trade, the owner's call; then the other numbers, unmarked."""
     lines = [
         f"# The Bench on {branch} against main, {ran_at}",
         "",
@@ -633,6 +642,7 @@ def _comparison(
         "the 95% confidence range of that difference excludes no change (ADR 66). Lower is better for both. Nothing "
         "passes or fails.",
         "",
+        *_not_on_main_said(not_on_main),
     ]
     if remake is not None:
         lines += [
@@ -654,10 +664,24 @@ def _comparison(
                 better.append(line)
             else:
                 worse.append(line)
-    for heading, moves in (("Better", better), ("Worse", worse)):
-        title = f"{heading} beyond what the Test clips can tell apart"
-        lines += [f"{title}: nothing.", ""] if not moves else [f"{title}:", "", *moves, ""]
-    lines += ["Within what the Test clips can tell apart:", "", *within, ""]
+    if unjudged := [measure for measure in MARKED if measure in not_on_main]:
+        them = "it" if len(unjudged) == 1 else "them"
+        lines += [
+            f"No Real move can be judged on {_named(unjudged)} until main measures {them}"
+            + ("." if len(unjudged) == len(MARKED) else f"; the moves below are judged without {them}."),
+            *(
+                f"- {compared.scenario}: {_marked(measure, move)}"
+                for compared in comparison
+                for measure in unjudged
+                if isinstance(move := compared.moves[measure], NotOnMain) and move.branch is not None
+            ),
+            "",
+        ]
+    if len(unjudged) < len(MARKED):
+        for heading, moves in (("Better", better), ("Worse", worse)):
+            title = f"{heading} beyond what the Test clips can tell apart"
+            lines += [f"{title}: nothing.", ""] if not moves else [f"{title}:", "", *moves, ""]
+        lines += ["Within what the Test clips can tell apart:", "", *within, ""]
     if uncompared := [compared.scenario for compared in comparison if not compared.test_clips]:
         lines += [f"Not compared, as no Test clip was scored on both: {', '.join(uncompared)}.", ""]
     if better and worse:
@@ -665,19 +689,52 @@ def _comparison(
     lines += ["Not marked, since at 95% one number in twenty would be marked by luck (ADR 66):", ""]
     for compared in comparison:
         unmarked = [
-            f"{move.branch:.1%} {_UNMARKED_AS[measure]} against {move.main:.1%}"
+            f"{move.branch:.1%} {_UNMARKED_AS[measure]} against {_or_dash(move.main, '{:.1%}')}"
             for measure in UNMARKED
-            if (move := compared.moves[measure]) is not None
+            if (move := compared.moves[measure]) is not None and move.branch is not None
         ]
         if unmarked:
             lines.append(f"- {compared.scenario}, the branch against main: {', '.join(unmarked)}.")
     return lines
 
 
-def _marked(measure: str, move: MarkedMove) -> str:
-    """A marked measure's `move` in words: the branch's figure, then main's and the difference with its range."""
+# How the summary names each measure when it says main's code doesn't have it yet.
+_NAMED = {
+    "tcpwer": "the words wrong by tcpWER",
+    "greedy_tcorc_wer": "greedy tcORC-WER",
+    "wrong_person": "the words credited to the wrong person",
+    "missed": "the words missed",
+    "extra": "the extra words",
+    "misheard": "the words misheard",
+    "overheard": "the words Overheard",
+    "speed_median_s": "typical speed",
+    "speed_90th_percentile_s": "the slowest one word in ten's speed",
+}
+
+
+def _not_on_main_said(not_on_main: Sequence[str]) -> list[str]:
+    """The summary's line saying which measures main's code doesn't have yet, `not_on_main`, and a blank line after;
+    none when it has every one (ADR 75)."""
+    if not not_on_main:
+        return []
+    return [
+        f"main doesn't measure {_named(not_on_main)} yet; its column shows —",
+        "",
+    ]
+
+
+def _named(measures: Sequence[str]) -> str:
+    """`measures` as the summary names them when main's code doesn't have them yet, joined by "or"."""
+    return " or ".join(_NAMED[measure] for measure in measures)
+
+
+def _marked(measure: str, move: MarkedMove | NotOnMain) -> str:
+    """A marked measure's `move` in words: the branch's figure, then main's and the difference with its range, or "—"
+    when main's code doesn't have the measure yet (ADR 75)."""
     sentence, figure, difference, unit = _MARKED_AS[measure]
     branch_figure = sentence.format(figure.format(move.branch))
+    if isinstance(move, NotOnMain):
+        return f"{branch_figure} against — on main"
     if move.difference == 0:
         return f"{branch_figure}, as on main"
     # Shares' differences are written in points, as 1.5 points for 0.015.
@@ -702,7 +759,7 @@ def _comparison_as_results(compared: ScenarioComparison) -> dict[str, object]:
 
 def _summary(
     lines: list[str],
-    results: list[_ScenarioResult],
+    results: list[ScenarioResult],
     unscored: list[_NotScored],
     card_noise: list[str],
     edited: list[str],
@@ -758,24 +815,8 @@ def _summary(
 
 
 def _kept_sides(runs: Path) -> list[KeptSide]:
-    """Every side kept by a run whose results file is in `runs`, main's or a branch's, newest first: how each played,
-    as the results file holds it, and its label."""
-    every_results = [json.loads(path.read_text()) for path in runs.glob(f"*/{RESULTS}")]
-    kept = []
-    for results in sorted(every_results, key=lambda results: results["ran_at"], reverse=True):
-        # A run's own side is its branch's, at the top of its results file, and main's beside it.
-        for name, side in ((results.get("branch"), results), ("main", results.get("main"))):
-            if side is None or side.get("label") is None:
-                continue
-            played_with = {key: value for key, value in side["played_with"].items() if key != "cards"}
-            clips: dict[str, ClipResult | Unheard | Unscored] = {
-                clip["name"]: ClipResult(**clip) for scenario in side["scenarios"] for clip in scenario["test_clips"]
-            }
-            # A kept side has no clip unheard, so every clip it didn't score is a Bench bug's.
-            clips |= {clip["name"]: Unscored(clip["why"]) for clip in results["not_scored"] if clip["side"] == name}
-            label = Label(**side["label"])
-            kept.append(KeptSide(Played(played_with, clips, frozenset(label.code)), label))
-    return kept
+    """Every side kept by a run whose results file is in `runs`, as `read_kept` reads them."""
+    return read_kept(path.read_bytes() for path in runs.glob(f"*/{RESULTS}"))
 
 
 def _kept_as_results(kept: Kept) -> dict[str, object]:
@@ -811,7 +852,8 @@ def quick_look(
     code too, nothing is played and the summary says nothing the Bench plays changed.
 
     The summary gives each Scenario's clip, the branch's headline and speed beside main's, and how many of the
-    Scenarios got better, their headline down; it marks no move real, as so few clips can't tell one apart (ADR 66). It
+    Scenarios got better, their headline down; it marks no move real, as so few clips can't tell one apart (ADR 66); and
+    names a measure main's code doesn't have yet, showing it as "—", as `compare_with_main` does. It
     opens and closes with the line saying it is a hint, not a verdict, and says where it is kept. Writes its results
     file and summary to a new folder, named by the time on the machine's clock and the branch, in the `quick-looks`
     folder of the machine's `runs`; keeps no label, so is never shown as Main's kept scores. Quick looks take turns
@@ -887,8 +929,11 @@ def _looked_at_both(
         for clip in firsts
         if isinstance(mine := branches[clip.name], ClipResult)
         and isinstance(theirs := mains[clip.name], ClipResult)
+        and mine.tcpwer is not None
+        and theirs.tcpwer is not None
         and mine.tcpwer < theirs.tcpwer
     ]
+    not_on_main = not_measured(mains.values())
     lines = [
         heading,
         "",
@@ -896,15 +941,17 @@ def _looked_at_both(
         "its speed, beside main's; lower is better for both. So few clips can't tell a real move from luck (ADR 66), "
         "so none is marked.",
         "",
+        *_not_on_main_said(not_on_main),
         *(_looked_at(clip, mains, branches) for clip in firsts),
-        "",
-        f"{len(better)} of {len(firsts)} better.",
+        # Better is counted on the headline, so not while main's code doesn't have it (ADR 75).
+        *([] if "tcpwer" in not_on_main else ["", f"{len(better)} of {len(firsts)} better."]),
     ]
     results = {
         "played_with": scores.sides[branch].played_with,
         "main": {
             "played_with": scores.sides[main].played_with,
             "scores": "reused" if isinstance(scores.kept[main], Reused) else "played",
+            "not_measured": not_on_main,
         },
         "scenarios": [
             {
@@ -926,28 +973,33 @@ def _looked_at(
     branches: Mapping[str, ClipResult | Unheard | Unscored],
 ) -> str:
     """One Scenario's line in a Quick look's summary: how its `clip` played on the branch, as `branches` says, beside
-    how it played on main, as `mains` says."""
+    how it played on main, as `mains` says, "—" for a measure main's code doesn't have yet (ADR 75)."""
     mine, theirs = branches[clip.name], mains[clip.name]
     if not isinstance(mine, ClipResult) or not isinstance(theirs, ClipResult):
         why = "; ".join(outcome.why for outcome in (theirs, mine) if not isinstance(outcome, ClipResult))
         return f"- {clip.scenario} ({clip.name}): not scored, as {why}."
-    if mine.speed_median_s is None or theirs.speed_median_s is None:
+    if mine.speed_median_s is None or (theirs.speed_median_s is None and "speed_median_s" not in theirs.not_measured):
         speed = "No word was right on one side, so speed can't be told apart."
     else:
         speed = (
             f"Words became final typically {mine.speed_median_s:.2f} s after being said against "
-            f"{theirs.speed_median_s:.2f} s, and the slowest one in ten {mine.speed_90th_percentile_s:.2f} s against "
-            f"{theirs.speed_90th_percentile_s:.2f} s."
+            f"{_or_dash(theirs.speed_median_s, '{:.2f} s')}, and the slowest one in ten "
+            f"{mine.speed_90th_percentile_s:.2f} s against {_or_dash(theirs.speed_90th_percentile_s, '{:.2f} s')}."
         )
     return (
-        f"- {clip.scenario} ({clip.name}): {mine.tcpwer:.1%} of words wrong against {theirs.tcpwer:.1%} on main. "
-        f"{speed}"
+        f"- {clip.scenario} ({clip.name}): {_or_dash(mine.tcpwer, '{:.1%}')} of words wrong against "
+        f"{_or_dash(theirs.tcpwer, '{:.1%}')} on main. {speed}"
     )
+
+
+def _or_dash(value: float | None, figure: str) -> str:
+    """`value` written as `figure` writes it, or "—" when it isn't measured."""
+    return "—" if value is None else figure.format(value)
 
 
 def _as_results(outcome: ClipResult | Unheard | Unscored) -> dict[str, object]:
     """How a Quick look's clip played on one side, as its results file holds it: its measures, or why it wasn't
     scored."""
     if isinstance(outcome, ClipResult):
-        return dataclasses.asdict(outcome)
+        return clip_as_results(outcome)
     return {"why_not_scored": outcome.why}

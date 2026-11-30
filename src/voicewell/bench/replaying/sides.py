@@ -6,15 +6,16 @@ import hashlib
 import json
 import multiprocessing
 import os
+import statistics
 import threading
 import traceback
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import torch
 
@@ -46,6 +47,19 @@ MEASURES = (
     "speed_median_s",
     "speed_90th_percentile_s",
 )
+# The counts behind each measure that has any, which code that doesn't have the measure doesn't have either (ADR 75).
+_COUNTS_BEHIND = {
+    "tcpwer": ("wrong_words",),
+    "missed": ("missed_words",),
+    "extra": ("extra_words",),
+    "misheard": ("misheard_words",),
+    "overheard": ("overheard_words",),
+}
+
+
+def _fields_of(measure: str) -> tuple[str, ...]:
+    """Measure `measure`'s fields in a ClipResult: the measure, and the counts behind it."""
+    return (measure, *_COUNTS_BEHIND.get(measure, ()))
 
 
 @dataclass(frozen=True)
@@ -60,29 +74,36 @@ class ClipResult:
     """One Test clip's measures, as the results file holds them (ADR 66): tcpWER, greedy tcORC-WER (ADR 71) and the wrong
     share, and the words missed, extra, Overheard within extra, and misheard by tcpWER, each as a share of the words
     said; speed, the median and 90th percentile delay in seconds from a word being said to it becoming final, of the
-    words tcpWER counts as right, or None when none was; and the counts behind the shares."""
+    words tcpWER counts as right, or None when none was; and the counts behind the shares. Each measure named in
+    `not_measured`, and each count behind it, is None, as the code that played the clip doesn't have it yet (ADR 75).
+    Only a scored clip read back from what a side wrote has any not measured."""
 
     name: str
-    tcpwer: float
-    greedy_tcorc_wer: float
-    wrong_person: float
-    missed: float
-    extra: float
-    misheard: float
-    overheard: float
+    tcpwer: float | None
+    greedy_tcorc_wer: float | None
+    wrong_person: float | None
+    missed: float | None
+    extra: float | None
+    misheard: float | None
+    overheard: float | None
     speed_median_s: float | None
     speed_90th_percentile_s: float | None
     words_said: int
-    wrong_words: int
-    missed_words: int
-    extra_words: int
-    misheard_words: int
-    overheard_words: int
+    wrong_words: int | None
+    missed_words: int | None
+    extra_words: int | None
+    misheard_words: int | None
+    overheard_words: int | None
     # The largest gap, in samples, between where a beat fell and where the clip's Recorded hearing kept it, whether
     # it passed half the limit (ADR 68), and the kind of Card that heard the clip.
     largest_place_gap_samples: int
     place_gap_warning: bool
     card: str
+    not_measured: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # A measure not measured has no value, nor does a count behind it (ADR 75).
+        assert all(getattr(self, field) is None for measure in self.not_measured for field in _fields_of(measure)), self
 
     @classmethod
     def of(cls, name: str, scored: ClipScore, replayed: Replayed, card: str) -> "ClipResult":
@@ -374,6 +395,54 @@ def written(answer: Played | dict[str, Unheard]) -> str:
     )
 
 
+def lacking(text: str, measures: Collection[str]) -> str:
+    """A side's answer that `written` wrote, as code that doesn't have the measures named in `measures` would write it:
+    each scored clip lacks them and the counts behind them."""
+    assert set(measures) <= set(MEASURES), sorted(set(measures) - set(MEASURES))
+    answer = json.loads(text)
+    for outcome in answer.get("clips", {}).values():
+        for measure in measures:
+            for field in _fields_of(measure):
+                outcome.get("scored", {}).pop(field, None)
+    return json.dumps(answer)
+
+
+# Everything a ClipResult holds that a side writes of it, by its name.
+_WRITTEN_FIELDS = frozenset(field.name for field in fields(ClipResult)) - {"not_measured"}
+
+
+class Unreadable(Exception):
+    """A side's scores were written without what this code must read in them, as a Test clip's name or Card, so they
+    can't be read at all (ADR 75)."""
+
+
+def _read_clip(written: Mapping[str, Any]) -> ClipResult:
+    """A scored Test clip's result, from what `written` wrote of it, by any version of this code (ADR 75): each measure
+    it lacks, or a count behind it, or names not measured, is not measured; whatever this code doesn't know is left
+    out. Raises Unreadable when it lacks anything else a result holds."""
+    listed = written.get("not_measured", ())
+    unmeasured = tuple(
+        measure for measure in MEASURES if measure in listed or not set(_fields_of(measure)) <= written.keys()
+    )
+    known = {key: value for key, value in written.items() if key in _WRITTEN_FIELDS}
+    known |= dict.fromkeys(field for measure in unmeasured for field in _fields_of(measure))
+    if missing := _WRITTEN_FIELDS - known.keys():
+        raise Unreadable(f"a Test clip's result without {sorted(missing)}")
+    return ClipResult(**known, not_measured=unmeasured)
+
+
+def measuring_too(text: str, measures: Collection[str]) -> str:
+    """A side's answer that `written` wrote, as code that has the measures named in `measures` as well, which this
+    code doesn't know, would write it: each scored clip has them too."""
+    assert not _WRITTEN_FIELDS & set(measures), sorted(_WRITTEN_FIELDS & set(measures))
+    answer = json.loads(text)
+    for outcome in answer.get("clips", {}).values():
+        if "scored" in outcome:
+            # Any value will do: this code never reads it.
+            outcome["scored"] |= dict.fromkeys(measures, 0.5)
+    return json.dumps(answer)
+
+
 def read_stale(text: str) -> dict[str, Unheard]:
     """One side's answer to which of its Test clips' hearings are stale, from what `written` wrote."""
     return {name: Unheard(why) for name, why in json.loads(text)["stale"].items()}
@@ -386,7 +455,7 @@ def read_played(text: str) -> Played:
     for name, outcome in kept["clips"].items():
         match outcome:
             case {"scored": measures}:
-                played[name] = ClipResult(**measures)
+                played[name] = _read_clip(measures)
             case {"unheard": why}:
                 played[name] = Unheard(why)
             case {"unscored": why}:
@@ -394,6 +463,161 @@ def read_played(text: str) -> Played:
             case _:
                 raise AssertionError(f"{name} was written as no side writes: {outcome}")
     return Played(kept["played_with"], played, frozenset(kept["loaded"]))
+
+
+@dataclass(frozen=True)
+class ScenarioResult:
+    """One Scenario's measures, each the mean of its scored clips' so every clip weighs the same, or None when no
+    clip was scored, as the results file holds them: tcpWER, greedy tcORC-WER (ADR 71) and the wrong person's share,
+    and the shares of the words said that were missed, extra, Overheard within extra, and misheard; speed's median and
+    90th percentile, each the mean of the clips with any right words, or None when none had any; and each scored
+    clip's."""
+
+    scenario: str
+    tcpwer: float | None
+    greedy_tcorc_wer: float | None
+    wrong_person: float | None
+    missed: float | None
+    extra: float | None
+    misheard: float | None
+    overheard: float | None
+    speed_median_s: float | None
+    speed_90th_percentile_s: float | None
+    test_clips: list[ClipResult]
+
+    @classmethod
+    def of(cls, scenario: str, clips: list[ClipResult]) -> "ScenarioResult":
+        """Scenario `scenario`'s measures from its `clips`'."""
+        return cls(scenario=scenario, **{measure: _mean_of(measure, clips) for measure in MEASURES}, test_clips=clips)
+
+
+def _mean_of(measure: str, clips: list[ClipResult]) -> float | None:
+    """The mean of `measure` over the `clips` that have it, or None when none has."""
+    there = [value for clip in clips if (value := getattr(clip, measure)) is not None]
+    return statistics.mean(there) if there else None
+
+
+def not_measured(outcomes: Iterable[ClipResult | Unheard | Unscored]) -> list[str]:
+    """Each measure the code that played `outcomes`, one side's, doesn't have yet, as its scored clips say, in the
+    order of `MEASURES` (ADR 75)."""
+    missing = {measure for outcome in outcomes if isinstance(outcome, ClipResult) for measure in outcome.not_measured}
+    return [measure for measure in MEASURES if measure in missing]
+
+
+def clip_as_results(clip: ClipResult) -> dict[str, object]:
+    """One Test clip's measures as a results file holds them, each one its side's code doesn't have yet, and each
+    count behind it, as null (ADR 75)."""
+    return {key: value for key, value in asdict(clip).items() if key != "not_measured"}
+
+
+def scores_as_results(scenarios: Sequence[ScenarioResult]) -> dict[str, object]:
+    """A side's scores on `scenarios`, as the results file holds them for the branch, which `read_kept` reads: each
+    Scenario's measures, and each of its clips' as `clip_as_results` writes them."""
+    return {
+        "scenarios": [
+            {**asdict(scenario), "test_clips": [clip_as_results(clip) for clip in scenario.test_clips]}
+            for scenario in scenarios
+        ]
+    }
+
+
+def mains_scores_as_results(scenarios: Sequence[ScenarioResult]) -> dict[str, object]:
+    """Main's scores on `scenarios`, as `scores_as_results` writes a side's, and each measure main's code doesn't have
+    yet, as `not_measured` lists them (ADR 75)."""
+    return scores_as_results(scenarios) | {
+        "not_measured": not_measured(clip for scenario in scenarios for clip in scenario.test_clips)
+    }
+
+
+def _read_scores(side: Mapping[str, Any]) -> dict[str, ClipResult]:
+    """Each scored clip's result, by its name, from a side's scores as `scores_as_results` or
+    `mains_scores_as_results` wrote them, by any version of this code, as `_read_clip` reads each; raises Unreadable
+    when they lack their Scenarios or clips, or list what wasn't measured as no side writes it."""
+    match side:
+        # Older results files lack a measure rather than name it, so a null speed in them is one with no word right.
+        case {"not_measured": list(names)} if all(isinstance(name, str) for name in names):
+            listed = {"not_measured": names}
+        case {"not_measured": written_as}:
+            raise Unreadable(f"a side's scores listing what wasn't measured as {written_as!r}")
+        case _:
+            listed = {}
+    match side:
+        case {"scenarios": list(scenarios)}:
+            pass
+        case _:
+            raise Unreadable("a side's scores without their Scenarios")
+    read = {}
+    for scenario in scenarios:
+        match scenario:
+            case {"test_clips": list(clips)}:
+                pass
+            case _:
+                raise Unreadable("a Scenario's scores without their clips")
+        for clip in clips:
+            match clip:
+                case {"name": str(clip_name)}:
+                    read[clip_name] = _read_clip(clip | listed)
+                case _:
+                    raise Unreadable(f"a Test clip's result written as {clip!r}")
+    return read
+
+
+def read_kept(results_files: Iterable[bytes]) -> list[KeptSide]:
+    """Every side kept by a run whose results file is one of `results_files`, main's or a branch's, newest first: how
+    each played, as its results file holds it, read as `read_played` reads a side's answer (ADR 75), and its label. A
+    results file that can't be read, as what isn't valid text or lacks what a results file must hold, holds none."""
+    kept: list[tuple[str, list[KeptSide]]] = []
+    for results_file in results_files:
+        # Whatever older code, or a branch never merged, wrote: a run never stops for it (ADR 75). A ValueError is
+        # what isn't valid text or JSON.
+        try:
+            kept.append(_kept_by(json.loads(results_file)))
+        except (ValueError, Unreadable):
+            continue
+    return [side for _, sides in sorted(kept, key=lambda run: run[0], reverse=True) for side in sides]
+
+
+def _kept_by(results: Any) -> tuple[str, list[KeptSide]]:
+    """When the run whose results file holds `results` ran, and every side it kept, as `read_kept` reads them; raises
+    Unreadable when `results` lacks what a results file must hold."""
+    match results:
+        case {"ran_at": str(ran_at)}:
+            pass
+        case _:
+            raise Unreadable("no time the run ran at")
+    kept = []
+    # A run's own side is its branch's, at the top of its results file, and main's beside it.
+    for name, side in ((results.get("branch"), results), ("main", results.get("main"))):
+        match side:
+            case None:
+                continue
+            # Older results files, from before labels, kept no side.
+            case dict() if side.get("label") is None:
+                continue
+            case {
+                "label": {"code": dict(code), "lock": str(lock), "test_clip_set": str(test_clip_set)},
+                "played_with": dict(played_with),
+            }:
+                label = Label(code, lock, test_clip_set)
+            case _:
+                raise Unreadable(f"{name}'s side without its label")
+        clips: dict[str, ClipResult | Unheard | Unscored] = dict(_read_scores(side))
+        # A kept side has no clip unheard, so every clip it didn't score is a Bench bug's.
+        match results:
+            case {"not_scored": list(not_scored)}:
+                pass
+            case _:
+                raise Unreadable("no list of the clips not scored")
+        for clip in not_scored:
+            match clip:
+                case {"side": str(side_name), "name": str(clip_name), "why": str(why)}:
+                    if side_name == name:
+                        clips[clip_name] = Unscored(why)
+                case _:
+                    raise Unreadable(f"a clip not scored, written as {clip!r}")
+        played_with = {key: value for key, value in played_with.items() if key != "cards"}
+        kept.append(KeptSide(Played(played_with, clips, frozenset(label.code)), label))
+    return ran_at, kept
 
 
 class SideHere:

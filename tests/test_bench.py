@@ -460,12 +460,16 @@ def compared(
     branchs_script: Callable[[Clip], list[Said]] = lambda clip: [],
     mains_script: Callable[[Clip], list[Said]] = lambda clip: [],
     gpus_free: int | None = None,
+    mains_lacking: Sequence[str] = (),
+    mains_measuring_too: Sequence[str] = (),
 ) -> tuple[dict[str, Any], str, FakeRunPod]:
     """The results file and the summary of a Bench run of `scenarios` in the set `made` on the branch "try-it",
     compared with main, each played on a machine of its own from the Recorded hearings on `shelf` that the Listener's
     fake of its builds would make: main's `BUILDS`, the branch's `branchs_builds`. Stale hearings are remade on GPUs,
     no more than `gpus_free` at once when it says, whose Listener's fake hears `mains_script` when sent main's code and
-    `branchs_script` when sent the branch's; and RunPod, once every GPU it rented has ended."""
+    `branchs_script` when sent the branch's; and RunPod, once every GPU it rented has ended. Main's side answers
+    lacking the measures named in `mains_lacking`, as main's code would before it has them, and with the measures named
+    in `mains_measuring_too`, as main's would once it has measures this code doesn't."""
     runpod = rented_gpus(
         SteppedClock(),
         shelf,
@@ -477,7 +481,15 @@ def compared(
     if gpus_free is not None:
         runpod.has_free(A4000, gpus_free)
     main = PlayedHere(
-        "main", "main's commit", scenarios, shelf, tmp_path / "main's checkout", BUILDS, mains_checkout(tmp_path)
+        "main",
+        "main's commit",
+        scenarios,
+        shelf,
+        tmp_path / "main's checkout",
+        BUILDS,
+        mains_checkout(tmp_path),
+        mains_lacking,
+        mains_measuring_too,
     )
     scoreboard = bench_run(
         shelf, made, scenarios, tmp_path, runpod, branchs_builds, "try-it", ("main", "try-it"), main=main
@@ -1508,6 +1520,155 @@ class TestComparingWithMain:
         assert "two Cards' noise" not in summary
 
 
+class TestMainsCodeOlderThanTheBranchs:
+    def test_a_measure_main_doesnt_have_yet_shows_as_a_dash_with_a_note_and_the_rest_compare_as_usual(
+        self, tmp_path: Path
+    ) -> None:
+        # Main hears every word; the branch's new model build misses the last 2 of each clip's.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+        hearings = hearings_on(shelf)
+
+        results, summary, runpod = compared(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, MODEL_2, mains_lacking=("greedy_tcorc_wer",)
+        )
+
+        # Main's code doesn't have greedy tcORC-WER yet; everything else is compared as usual.
+        assert "main doesn't measure greedy tcORC-WER yet; its column shows —" in summary
+        assert "wrong whoever said them (greedy tcORC-WER) against —" in summary
+        assert "20.0% missed against 0.0%" in summary
+        assert "- Typical table: 20.0% of words wrong, up from 0.0% on main" in summary
+        (scenario,) = results["comparison"]["scenarios"]
+        assert scenario["tcpwer"]["main"] == 0.0
+        assert scenario["greedy_tcorc_wer"]["main"] is None
+        # The results file holds the same gap on main's side.
+        (mains,) = results["main"]["scenarios"]
+        assert mains["greedy_tcorc_wer"] is None
+        assert [clip["greedy_tcorc_wer"] for clip in mains["test_clips"]] == [None]
+        assert results["main"]["not_measured"] == ["greedy_tcorc_wer"]
+        assert results["scenarios"][0]["greedy_tcorc_wer"] is not None
+        # Nothing was remade or rented for it.
+        assert results["remake"] is None
+        assert runpod.ended == {}
+        assert hearings_on(shelf) == hearings
+
+    def test_without_the_headline_on_main_no_real_move_is_judged_on_it_and_speed_still_is(self, tmp_path: Path) -> None:
+        # The branch's new model build misses the last 2 of each clip's words, which main would hear.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+
+        _, summary, _ = compared(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, MODEL_2, mains_lacking=("tcpwer",))
+
+        assert (
+            "No Real move can be judged on the words wrong by tcpWER until main measures it; the moves below are "
+            "judged without it." in summary
+        )
+        # Main's column shows — for the headline beside the statement, and the headline is in no move below it.
+        assert "judged without it.\n- Typical table: 20.0% of words wrong against — on main\n\nBetter beyond" in summary
+        assert "of words wrong, up from" not in summary
+        assert "Worse beyond what the Test clips can tell apart: nothing." in summary
+        assert "- Typical table: words became final typically" in summary
+        assert "- Typical table: the slowest one word in ten became final" in summary
+
+    def test_without_speed_on_main_no_real_move_is_judged_on_it_and_the_headline_still_is(self, tmp_path: Path) -> None:
+        # The branch's new model build misses the last 2 of each clip's words, which main would hear.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+
+        _, summary, _ = compared(
+            shelf,
+            made,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            MODEL_2,
+            mains_lacking=("speed_median_s", "speed_90th_percentile_s"),
+        )
+
+        assert (
+            "No Real move can be judged on typical speed or the slowest one word in ten's speed until main "
+            "measures them; the moves below are judged without them." in summary
+        )
+        assert (
+            "judged without them.\n- Typical table: words became final typically 1.75 s after being said against — on "
+            "main\n- Typical table: the slowest one word in ten became final 2.50 s after being said against — on main\n"
+            in summary
+        )
+        assert "after being said, as on main" not in summary
+        assert "- Typical table: 20.0% of words wrong, up from 0.0% on main" in summary
+
+    def test_without_one_speed_measure_on_main_no_real_move_is_judged_on_it_and_the_other_still_is(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        _, summary, _ = compared(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, mains_lacking=("speed_90th_percentile_s",)
+        )
+
+        assert "main doesn't measure the slowest one word in ten's speed yet; its column shows —" in summary
+        assert (
+            "No Real move can be judged on the slowest one word in ten's speed until main measures it; the moves "
+            "below are judged without it.\n- Typical table: the slowest one word in ten became final 2.50 s after "
+            "being said against — on main\n" in summary
+        )
+        assert "- Typical table: words became final typically 1.75 s after being said, as on main" in summary
+        assert "- Typical table: 0.0% of words wrong, as on main" in summary
+
+    def test_without_the_headline_or_speed_on_main_no_move_is_listed_as_better_worse_or_within(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        _, summary, _ = compared(
+            shelf,
+            made,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            mains_lacking=("tcpwer", "speed_median_s", "speed_90th_percentile_s"),
+        )
+
+        assert (
+            "No Real move can be judged on the words wrong by tcpWER or typical speed or the slowest one word in "
+            "ten's speed until main measures them.\n" in summary
+        )
+        assert "the Test clips can tell apart:" not in summary
+        assert "0.0% missed against 0.0%" in summary
+
+    def test_a_measure_main_has_that_the_branch_doesnt_know_is_left_out(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        results, summary, _ = compared(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, mains_measuring_too=("a measure from the future",)
+        )
+
+        assert "a measure from the future" not in json.dumps(results)
+        assert "a measure from the future" not in summary
+        assert "doesn't measure" not in summary
+        assert "- Typical table: 0.0% of words wrong, as on main" in summary
+
+    def test_mains_kept_scores_lacking_a_measure_show_it_as_a_dash_when_reused(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        first, first_summary = beside_main(shelf, made, tmp_path, runpod, mains_lacking=("greedy_tcorc_wer",))
+
+        second, second_summary = beside_main(shelf, made, tmp_path, runpod, mains_lacking=("greedy_tcorc_wer",))
+
+        assert second["main"]["scores"] == "reused"
+        assert second["main"]["not_measured"] == ["greedy_tcorc_wer"]
+        assert second["main"]["scenarios"] == first["main"]["scenarios"]
+        assert second_summary == first_summary
+        assert "main doesn't measure greedy tcORC-WER yet; its column shows —" in second_summary
+
+    def test_a_run_where_main_measures_everything_says_nothing_about_measures_main_lacks(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        results, summary, _ = compared(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path)
+
+        assert "doesn't measure" not in summary
+        assert "No Real move can be judged" not in summary
+        assert results["main"]["not_measured"] == []
+
+
 class TestHomeShelfHousekeeping:
     def test_every_run_records_how_full_the_home_shelf_is_and_the_summary_warns_past_15_gb(
         self, tmp_path: Path
@@ -1579,13 +1740,22 @@ def beside_main(
     checkout: Path | None = None,
     card: str | None = None,
     scenarios: Sequence[Recipe] = (SHORT_TABLE_OF_FOUR,),
+    mains_lacking: Sequence[str] = (),
 ) -> tuple[dict[str, Any], str]:
     """The results file and the summary of a run on the branch "try-it" of `checkout`, by default `changed_branch`,
     compared with main's checkout, a second after the test's last, its results kept beside every earlier such run's;
-    asked for the kind of Card named `card`, if any, and remaking stale hearings on GPUs rented from `runpod`."""
+    asked for the kind of Card named `card`, if any, and remaking stale hearings on GPUs rented from `runpod`. Main's
+    side answers lacking the measures named in `mains_lacking`, as main's code would before it has them."""
     asyncio.run(runpod.clock.sleep(1))
     main = PlayedHere(
-        "main", "main's commit", scenarios, shelf, tmp_path / "main's checkout", BUILDS, mains_checkout(tmp_path)
+        "main",
+        "main's commit",
+        scenarios,
+        shelf,
+        tmp_path / "main's checkout",
+        BUILDS,
+        mains_checkout(tmp_path),
+        mains_lacking,
     )
     ran = bench_run(
         shelf,
@@ -1602,6 +1772,13 @@ def beside_main(
     )
     assert isinstance(ran, Scoreboard), ran
     return json.loads((ran.folder / "results.json").read_text()), ran.summary
+
+
+def edited_json(text: str, edit: Callable[[Any], object]) -> str:
+    """The JSON `text`, as `edit` leaves it once read."""
+    read = json.loads(text)
+    edit(read)
+    return json.dumps(read)
 
 
 class TestMainsKeptScores:
@@ -1697,6 +1874,114 @@ class TestMainsKeptScores:
             "- try-it's code was edited while this run played, so its scores are shown but not kept for later runs "
             "(ADR 72). Run the Bench again, without editing while it plays, to keep them." in summary
         )
+
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            pytest.param(lambda text: text[:-40], id="isn't valid"),
+            pytest.param(lambda text: "\udcff", id="isn't text"),
+            pytest.param(
+                lambda text: edited_json(text, lambda results: results["main"].pop("scenarios")),
+                id="lacks its Scenarios",
+            ),
+            pytest.param(
+                lambda text: edited_json(text, lambda results: results["main"]["scenarios"][0].pop("test_clips")),
+                id="lacks its clips",
+            ),
+            pytest.param(
+                lambda text: edited_json(text, lambda results: results["main"]["label"].pop("lock")),
+                id="lacks its label",
+            ),
+            pytest.param(
+                lambda text: edited_json(text, lambda results: results["main"].update(not_measured=None)),
+                id="lists what main didn't measure as nothing",
+            ),
+            pytest.param(lambda text: json.dumps(["nothing", "the Bench wrote"]), id="is no results file at all"),
+        ],
+    )
+    def test_a_results_file_that_cant_be_read_is_skipped_and_main_is_played_the_normal_way(
+        self, tmp_path: Path, broken: Callable[[str], str]
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        beside_main(shelf, made, tmp_path, runpod)
+        (results_file,) = (tmp_path / "kept runs").glob("*/results.json")
+        results_file.write_bytes(broken(results_file.read_text()).encode(errors="surrogateescape"))
+
+        second, summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert second["main"]["scores"] == "played"
+        assert second["main"]["label"] is not None
+        assert "- Typical table: 0.0% of words wrong, as on main" in summary
+
+    def test_an_older_results_file_lacking_a_measure_is_reused_as_mains_kept_scores_showing_it_as_a_dash(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        first, _ = beside_main(shelf, made, tmp_path, runpod)
+        # Written by older code: no greedy tcORC-WER in any clip, nor a list of what main didn't measure, but a
+        # measure this code has since dropped.
+        (results_file,) = (tmp_path / "kept runs").glob("*/results.json")
+
+        def written_by_older_code(results: dict[str, Any]) -> None:
+            del results["main"]["not_measured"]
+            for scenario in results["main"]["scenarios"]:
+                del scenario["greedy_tcorc_wer"]
+                for clip in scenario["test_clips"]:
+                    del clip["greedy_tcorc_wer"]
+                    clip["a dropped measure"] = 0.5
+
+        results_file.write_text(edited_json(results_file.read_text(), written_by_older_code))
+
+        second, summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert second["main"]["scores"] == "reused"
+        assert second["main"]["label"] == first["main"]["label"]
+        assert second["main"]["not_measured"] == ["greedy_tcorc_wer"]
+        (clip,) = second["main"]["scenarios"][0]["test_clips"]
+        assert clip["greedy_tcorc_wer"] is None
+        assert clip["tcpwer"] == 0.0
+        assert "a dropped measure" not in json.dumps(second)
+        assert "main doesn't measure greedy tcORC-WER yet; its column shows —" in summary
+        assert "wrong whoever said them (greedy tcORC-WER) against —" in summary
+        assert "- Typical table: 0.0% of words wrong, as on main" in summary
+
+    @pytest.mark.parametrize(
+        "lacking", [pytest.param(("tcpwer",), id="its figure"), pytest.param(("tcpwer", "wrong_words"), id="and count")]
+    )
+    def test_an_older_results_file_lacking_the_headline_is_reused_with_no_real_move_judged_on_it(
+        self, tmp_path: Path, lacking: tuple[str, ...]
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        beside_main(shelf, made, tmp_path, runpod)
+        # Written by older code that had no tcpWER, perhaps nor the count of words wrong behind it, nor a list of what
+        # main didn't measure.
+        (results_file,) = (tmp_path / "kept runs").glob("*/results.json")
+
+        def written_by_older_code(results: dict[str, Any]) -> None:
+            del results["main"]["not_measured"]
+            for scenario in results["main"]["scenarios"]:
+                del scenario["tcpwer"]
+                for clip in scenario["test_clips"]:
+                    for field in lacking:
+                        del clip[field]
+
+        results_file.write_text(edited_json(results_file.read_text(), written_by_older_code))
+
+        second, summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert second["main"]["scores"] == "reused"
+        assert (
+            "No Real move can be judged on the words wrong by tcpWER until main measures it; the moves below are "
+            "judged without it.\n- Typical table: 0.0% of words wrong against — on main\n" in summary
+        )
+        assert second["main"]["not_measured"] == ["tcpwer"]
+        (clip,) = second["main"]["scenarios"][0]["test_clips"]
+        assert clip["tcpwer"] is None
+        assert clip["wrong_words"] is None
+        assert "- Typical table: words became final typically" in summary
 
 
 class TestNothingTheBenchPlaysChanged:
@@ -1965,16 +2250,25 @@ def quick_look_at(
     clock: Clock,
     checkout: Path | None = None,
     builds: tuple[str, ...] = BUILDS,
+    mains_lacking: Sequence[str] = (),
 ) -> Scoreboard | Stopped:
     """A Quick look on the branch "try-it" of `checkout`, by default `changed_branch`, whose Listener's models are at
     `builds`, against main's checkout, of `scenarios` in the set `made` on `shelf`, a second after the test's last run
-    on `clock`, on the machine whose runs `beside_main` keeps."""
+    on `clock`, on the machine whose runs `beside_main` keeps; main's side answers lacking the measures named in
+    `mains_lacking`, as main's code would before it has them."""
     asyncio.run(clock.sleep(1))
     machine = Machine(
         shelf, tmp_path / "bench machine", tmp_path / "kept runs", clock, tmp_path / "bench machine" / "turns"
     )
     main = PlayedHere(
-        "main", "main's commit", scenarios, shelf, tmp_path / "main's checkout", BUILDS, mains_checkout(tmp_path)
+        "main",
+        "main's commit",
+        scenarios,
+        shelf,
+        tmp_path / "main's checkout",
+        BUILDS,
+        mains_checkout(tmp_path),
+        mains_lacking,
     )
     here = PlayedHere(
         "try-it",
@@ -2064,6 +2358,34 @@ class TestQuickLook:
         assert isinstance(ran, Stopped)
         assert "this change needs a full Bench run" in ran.reason
         assert hearings_on(shelf) == hearings
+
+    def test_a_quick_look_where_main_doesnt_have_a_measure_yet_says_so_as_a_full_run_does(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        results, summary = looked(
+            quick_look_at(
+                shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, SteppedClock(), mains_lacking=("greedy_tcorc_wer",)
+            )
+        )
+
+        assert "main doesn't measure greedy tcORC-WER yet; its column shows —" in summary
+        assert "0.0% of words wrong against 0.0% on main" in summary
+        (scenario,) = results["scenarios"]
+        assert scenario["main"]["greedy_tcorc_wer"] is None
+        assert results["main"]["not_measured"] == ["greedy_tcorc_wer"]
+        assert summary.endswith(f"{HINT}\n")
+
+    def test_a_quick_look_where_main_doesnt_have_the_headline_yet_counts_nothing_better_or_not(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        _, summary = looked(
+            quick_look_at(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, SteppedClock(), mains_lacking=("tcpwer",))
+        )
+
+        assert "main doesn't measure the words wrong by tcpWER yet; its column shows —" in summary
+        assert "better." not in summary
 
     def test_a_quick_look_started_while_a_full_run_plays_doesnt_wait_for_it(self, tmp_path: Path) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
