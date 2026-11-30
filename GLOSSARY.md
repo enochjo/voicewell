@@ -246,6 +246,14 @@ _Avoid_: Re-runs, overlap
 A line still being heard, shown without a name. It shows listening dots, then text, whose words become final as they are heard. The Live line lasts until its Saved line replaces it with the same words.
 _Avoid_: Draft, partial, preview
 
+**First shown**:
+When a word, which may still change, first appears to a reader. How long after it is spoken is one of the delay limits (ADR 76); the other is when it becomes final.
+_Avoid_: First guess, partial latency
+
+**Erasure**:
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was ever taken back.
+_Avoid_: Flicker, churn, jumpiness
+
 **Saved line**:
 One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its edges never move.
 _Avoid_: Line (alone), clip, segment

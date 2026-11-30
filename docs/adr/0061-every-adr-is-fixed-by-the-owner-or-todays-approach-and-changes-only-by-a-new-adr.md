@@ -1,6 +1,6 @@
 # 61. Every ADR is fixed by the owner or today's approach, and changes only by a new ADR
 
-**Status:** Fixed by the owner.
+**Status:** Fixed by the owner. ADR 76 replaces ADR 60 as what Voicewell is for and how it is judged.
 
 Each ADR's status line says which kind it is. **Fixed by the owner** means the owner decided it and only the owner changes it; where only part of an ADR is fixed, the status line names that part. **Today's approach** means the best way found so far, with what was tried and what was learned: a head start, not an order. What Voicewell is for and how it is judged is ADR 60. To see everything that is fixed, read the status lines: there is no separate list to keep in step.
 

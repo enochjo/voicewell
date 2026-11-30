@@ -1,6 +1,6 @@
 # 60. Voicewell is for mixed-language groups in one room, judged by the right words, then speed, then cost
 
-**Status:** Fixed by the owner (ADR 61).
+**Status:** Replaced by ADR 76, which judges Voicewell by the right words from the right person within limits on delay, steadiness and cost.
 
 Voicewell is for small groups who meet in one room, such as a church ministry, where not everyone shares a language. Everyone puts their Phone on the table, and each person follows what is said, and who said it, in the language they choose.
 
