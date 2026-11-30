@@ -3,14 +3,19 @@
 # and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
 # like uv run --locked, it only brings the installed libraries to the lock files.
 # With no option it runs the Full checks, which GitHub runs on every pull request. With --fast it runs the
-# Fast checks, which every push runs: the same list, stopping before the tests and the journeys.
+# Fast checks, which every push runs: the same list, stopping before the tests and the journeys. With
+# --without-journeys it runs the Full checks but the journeys, for a change scripts/journeys-unaffected says can't
+# affect them (ADR 74).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+fast=0
+journeys=1
 case "${1:-}" in
-  "") fast=0 ;;
+  "") ;;
   --fast) fast=1 ;;
-  *) echo "Usage: scripts/check [--fast]" >&2; exit 2 ;;
+  --without-journeys) journeys=0 ;;
+  *) echo "Usage: scripts/check [--fast | --without-journeys]" >&2; exit 2 ;;
 esac
 
 failed=0
@@ -71,7 +76,11 @@ check "tests live only at the four seams and enter only through them" uv run --l
 # Last, so the lists of every test's and journey's name end what the owner reads. The journeys build the page and
 # run the programs as scripts/run-on-the-mac does, so a page that no longer builds fails them too.
 check_and_show "the tests pass, timed against their Slow line" uv run --locked python scripts/check_tests.py suite
-check_and_show "the Phone page's journeys pass in Safari's engine and Android's Chrome, timed against their Slow line" \
-  uv run --locked python scripts/check_tests.py journeys
+if ((journeys)); then
+  check_and_show "the Phone page's journeys pass in Safari's engine and Android's Chrome, timed against their Slow line" \
+    uv run --locked python scripts/check_tests.py journeys
+else
+  echo "⏭️ the Phone page's journeys: skipped, as only the Bench and documents changed (scripts/journeys-unaffected)"
+fi
 
 exit "$failed"

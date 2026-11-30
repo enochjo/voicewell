@@ -264,6 +264,10 @@ _Avoid_: Budget, time limit
 The much longer time at which a run of the tests, or of the journeys, is stopped and fails, because something is stuck rather than slow.
 _Avoid_: Timeout, budget
 
+**Journey**:
+One thing a person does on the Phone page, tapped through start to finish by a test, in Safari's engine on an iPhone's screen and in Chrome's engine on an Android phone's screen. Its screenshots are what the owner reviews between checkpoints.
+_Avoid_: Phone page check, end-to-end test, UI test
+
 **Bench**:
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.
 _Avoid_: Test suite, gate
