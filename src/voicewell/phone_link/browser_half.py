@@ -23,6 +23,7 @@ from voicewell.phone_link import (
     ToPhone,
     ToRecorder,
     kind_of,
+    kinds_of,
 )
 
 __all__ = ["browser_half"]
@@ -42,7 +43,7 @@ def browser_half() -> str:
     parts = [f"/** The JSON type a field of a message arrives as. */\nexport type FieldType = {field_types};\n"]
     parts.extend(_sent_to_a_phone(ToPhone, "toPhoneFields", "text connection"))
     parts.extend(_sent_to_a_phone(ToRecorder, "toRecorderFields", "audio connection"))
-    from_phone = typing.get_args(FromPhone.__value__) or (FromPhone.__value__,)
+    from_phone = kinds_of(FromPhone)
     parts.extend(_message_type(message) for message in from_phone)
     parts.append(
         "/** Every message a Phone sends as text on its audio connection. */\n"
@@ -73,7 +74,7 @@ def browser_half() -> str:
 def _sent_to_a_phone(union: TypeAliasType, fields_name: str, connection: str) -> list[str]:
     """For every message in `union`, which the Session app sends a Phone on its `connection`: a type for each, one for
     the union, and the JSON type of each message's fields besides its kind, by its kind, as `fields_name`."""
-    messages = typing.get_args(union.__value__) or (union.__value__,)
+    messages = kinds_of(union)
     parts = [_message_type(message) for message in messages]
     parts.append(
         f"/** Every message a Phone is sent on its {connection}. */\n"
@@ -93,7 +94,7 @@ def _sent_to_a_phone(union: TypeAliasType, fields_name: str, connection: str) ->
 
 
 def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
-    answers = ask.kinds()
+    answers = kinds_of(ask.answers)
     parts = [_message_type(answer) for answer in answers]
     union = ask.answers.__name__
     parts.append(

@@ -7,12 +7,17 @@ Each Phone let in is told, with its state, where to open its audio connection, o
 record, at what rate it records and when its own clock heard its first sample, and then sends its numbered audio and
 answers the timing checks it is sent; the Phone link hands that Recording to the Session app as it arrives.
 
+Its Phone's end, in Python, is the Stand-in Phone: a Phone played by code instead of a person, joining a session's
+web interface in memory exactly as a Phone page does, for the session tests and the Bench.
+
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
 it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
 through the job its definition names, from the jobs the Front desk's startup hands it. A new ask is its definition and
 the job that answers it, and nothing else.
 """
 
+import asyncio
+import contextlib
 import dataclasses
 import enum
 import json
@@ -28,6 +33,7 @@ from urllib.parse import urlencode
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute, Route, WebSocketRoute
+from starlette.types import ASGIApp, Message
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 __all__ = [
@@ -37,6 +43,7 @@ __all__ = [
     "ArrivalWithInvite",
     "AudioFrame",
     "Close",
+    "ClosedBySession",
     "FromPhone",
     "FrontDeskJobs",
     "GuestsPhone",
@@ -48,6 +55,8 @@ __all__ = [
     "Recording",
     "START_SESSION",
     "SessionStart",
+    "StandInPhone",
+    "StandInPhones",
     "StartFailed",
     "TappedToRecord",
     "TimingCheck",
@@ -131,14 +140,41 @@ class TimingCheckAnswered:
 type FromPhone = TappedToRecord | TimingCheckAnswered
 
 
-def _read_from_phone(text: str) -> FromPhone | None:
-    # Anything else a Phone sends as text is no message the Phone link defines, and is dropped.
+def kinds_of(messages: TypeAliasType) -> list[type]:
+    """Each kind of message in `messages`, a type alias of one dataclass or a union of them, in the order defined."""
+    return list(typing.get_args(messages.__value__) or (messages.__value__,))
+
+
+def _read(text: str, messages: TypeAliasType) -> object | None:
+    # The message `text` sends, as the one of `messages` its kind names, or None when its kind is none of theirs.
     message = json.loads(text)
-    for kind in typing.get_args(FromPhone.__value__):
+    for kind in kinds_of(messages):
         if message.get("kind") == kind_of(kind):
             names = [field.name for field in dataclasses.fields(kind) if field.name != "kind"]
-            return typing.cast(FromPhone, kind(**{name: message[name] for name in names}))
+            read: object = kind(**{name: message[name] for name in names})
+            return read
     return None
+
+
+def _read_exactly(body: object, messages: TypeAliasType) -> object | None:
+    # The one of `messages` that `body`, JSON as received, is exactly: an object with its kind and every other field it
+    # defines, each of the type defined, and no other field. None when `body` is none of them.
+    for kind in kinds_of(messages):
+        types = typing.get_type_hints(kind)
+        if (
+            isinstance(body, dict)
+            and body.get("kind") == kind_of(kind)
+            and sorted(body) == sorted(types)
+            and all(isinstance(body[name], types[name]) for name in types if name != "kind")
+        ):
+            read: object = kind(**body)
+            return read
+    return None
+
+
+def _read_from_phone(text: str) -> FromPhone | None:
+    # Anything else a Phone sends as text is no message the Phone link defines, and is dropped.
+    return typing.cast(FromPhone | None, _read(text, FromPhone))
 
 
 # How an AudioFrame is laid out: its first sample's number, then its samples, each little-endian.
@@ -285,10 +321,6 @@ class PhonePageAsk[Answer]:
         assert isinstance(answers, TypeAliasType), f"{self.name} doesn't answer with a type alias"
         return answers
 
-    def kinds(self) -> list[type]:
-        """Each answer the ask may get, in the order defined."""
-        return list(typing.get_args(self.answers.__value__) or (self.answers.__value__,))
-
     async def answer(self, jobs: FrontDeskJobs) -> Answer:
         """The answer the Front desk gives, from its own job in `jobs` that this ask names."""
         job: Callable[[], Awaitable[Answer]] = getattr(jobs, self.name)
@@ -296,16 +328,10 @@ class PhonePageAsk[Answer]:
 
     def read(self, body: object) -> Answer:
         """The answer in `body`, JSON as received. Raises ValueError when `body` isn't exactly one of the answers."""
-        for answer in self.kinds():
-            names = [field.name for field in dataclasses.fields(answer)]
-            if (
-                isinstance(body, dict)
-                and body.get("kind") == kind_of(answer)
-                and sorted(body) == sorted(names)
-                and all(isinstance(body[name], str) for name in names)
-            ):
-                return typing.cast(Answer, answer(**body))
-        raise ValueError(f"not an answer to {self.method} {self.path}: {body!r}")
+        answer = _read_exactly(body, self.answers)
+        if answer is None:
+            raise ValueError(f"not an answer to {self.method} {self.path}: {body!r}")
+        return typing.cast(Answer, answer)
 
     def written(self, answer: Answer) -> dict[str, object]:
         """`answer` as JSON to send, `kind` among its fields, which `read` reads back as the same answer."""
@@ -457,3 +483,211 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
         await jobs.record(Recording(tapped, websocket))
 
     return [WebSocketRoute(TEXT_CONNECTION_PATH, serve_text), WebSocketRoute(AUDIO_CONNECTION_PATH, serve_audio)]
+
+
+class ClosedBySession(Exception):
+    """The session closed a Stand-in Phone's connection, as `close`."""
+
+    def __init__(self, close: Close) -> None:
+        super().__init__(close)
+        self.close = close
+
+
+class _Connection:
+    # One connection a Stand-in Phone opens to a session's web interface at `path`, made in this event loop as a
+    # Phone's browser makes it. Every message the session sends on it is read as one of `messages`; anything else
+    # stops the Stand-in Phone with an error naming what arrived.
+
+    def __init__(self, web: ASGIApp, path: str, messages: TypeAliasType) -> None:
+        address, _, query = path.partition("?")
+        self._scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "scheme": "ws",
+            "server": ("session.voicewell.stand-in", 443),
+            "client": ("stand-in-phone", 1),
+            "root_path": "",
+            "path": address,
+            "raw_path": address.encode(),
+            "query_string": query.encode(),
+            "headers": [],
+            "subprotocols": [],
+        }
+        self._web = web
+        self._messages = messages
+        self._to_session: asyncio.Queue[Message] = asyncio.Queue()
+        self._from_session: asyncio.Queue[Message] = asyncio.Queue()
+        self._serving: asyncio.Task[None] | None = None
+        # Whether the session has taken a message it may not yet have dealt with: it has once it asks for the next.
+        self._session_dealing = False
+        self.closed = False
+
+    async def open(self) -> None:
+        await self._to_session.put({"type": "websocket.connect"})
+        self._serving = asyncio.create_task(self._serve())
+        self._serving.add_done_callback(self._session_done)
+        accepted = await self._from_session.get()
+        assert accepted["type"] == "websocket.accept", f"the session didn't accept a Stand-in Phone: {accepted}"
+
+    async def _serve(self) -> None:
+        await self._web(self._scope, self._receive, self._from_session.put)
+
+    async def _receive(self) -> Message:
+        if self._session_dealing:
+            self._to_session.task_done()
+        message = await self._to_session.get()
+        self._session_dealing = True
+        return message
+
+    def _session_done(self, _: object) -> None:
+        # Once the session is done with the connection, having closed it or seen it close, it deals with nothing more
+        # sent on it, so nothing more is waited for.
+        if self._session_dealing:
+            self._session_dealing = False
+            self._to_session.task_done()
+        while not self._to_session.empty():
+            self._to_session.get_nowait()
+            self._to_session.task_done()
+
+    def _message_in(self, sent: Message) -> object:
+        if sent["type"] == "websocket.close":
+            if sent["code"] not in {close.value for close in Close}:
+                raise ValueError(f"the session closed a Stand-in Phone with no Close the Phone link defines: {sent}")
+            raise ClosedBySession(Close(sent["code"]))
+        read = None
+        if sent.get("text") is not None:
+            # Text that isn't JSON is no message either, and is named below with what else can't be read.
+            with contextlib.suppress(json.JSONDecodeError):
+                read = _read_exactly(json.loads(sent["text"]), self._messages)
+        if read is None:
+            raise ValueError(f"a Stand-in Phone can't read what the session sent it: {sent}")
+        return read
+
+    async def next(self) -> object:
+        """The next message the session sends. Raises ClosedBySession when the session closes the connection."""
+        return self._message_in(await self._from_session.get())
+
+    def waiting(self) -> list[object]:
+        """Every message the session has sent and the Stand-in Phone hasn't yet read. Raises ClosedBySession when the
+        session has closed the connection."""
+        messages = []
+        while not self._from_session.empty():
+            messages.append(self._message_in(self._from_session.get_nowait()))
+        return messages
+
+    async def settled(self) -> None:
+        """Returns once the session has dealt with everything sent on this connection so far."""
+        await self._to_session.join()
+
+    async def send(self, message: FromPhone | AudioFrame) -> None:
+        if isinstance(message, AudioFrame):
+            await self._to_session.put({"type": "websocket.receive", "bytes": message.written()})
+        else:
+            await self._to_session.put({"type": "websocket.receive", "text": json.dumps(as_sent(message))})
+
+    async def close(self) -> None:
+        """Closes the connection as a Phone going away does, once, and waits until the session is done with it."""
+        if self.closed:
+            return
+        self.closed = True
+        await self._to_session.put({"type": "websocket.disconnect", "code": 1000})
+        assert self._serving is not None
+        await self._serving
+
+
+class StandInPhone:
+    """A Phone played by code instead of a person, joined to a session's web interface in memory exactly as a Phone
+    page joins it, through the Phone link's own messages. Whoever plays it decides when it taps, what it sends, when
+    it answers its timing checks and when it leaves.
+
+    `told` is the state the session told it when it was let in.
+    """
+
+    def __init__(self, phones: "StandInPhones", text: _Connection, told: ToPhone) -> None:
+        self._phones = phones
+        self._text = text
+        self._audio: _Connection | None = None
+        self.told = told
+
+    async def open_audio(self) -> None:
+        """Opens this Phone's audio connection where its state says."""
+        await self.open_audio_at(self.told.audio_path)
+
+    async def open_audio_at(self, path: str) -> None:
+        """Opens this Phone's audio connection at `path`, under the Session address, rather than where its state
+        says. One the session refuses is closed by it, which settled() waits for and timing_checks() then reports."""
+        self._audio = await self._phones._open(path, ToRecorder)
+
+    @property
+    def _recorder(self) -> _Connection:
+        assert self._audio is not None, "a Stand-in Phone used its audio connection before opening it"
+        return self._audio
+
+    async def send(self, message: FromPhone | AudioFrame) -> None:
+        """Sends `message` on this Phone's audio connection: its tap to record, a stretch of its Recording, or an
+        answer to a timing check."""
+        await self._recorder.send(message)
+
+    async def settled(self) -> None:
+        """Returns once the session has dealt with everything this Phone has sent on its audio connection so far."""
+        await self._recorder.settled()
+
+    def timing_checks(self) -> list[TimingCheck]:
+        """Every timing check the session has sent this Phone that it hasn't yet collected, in the order sent. Raises
+        ClosedBySession once the session has closed its audio connection."""
+        return typing.cast(list[TimingCheck], self._recorder.waiting())
+
+    @property
+    def left(self) -> bool:
+        """Whether this Phone has left."""
+        return self._text.closed
+
+    async def leave(self) -> None:
+        """Leaves as a Phone going away does, closing its audio connection and then its text connection, each once the
+        session is done with it."""
+        if self._audio is not None:
+            await self._audio.close()
+        await self._text.close()
+
+
+class StandInPhones:
+    """Stand-in Phones joining the session whose web interface is `web`, in this event loop. Used with `async with`,
+    every connection a Stand-in Phone still holds at its end is closed as a Phone going away closes it, in the order
+    opened."""
+
+    def __init__(self, web: ASGIApp) -> None:
+        self._web = web
+        # Every connection opened, in order, the refused ones among them.
+        self._connections: list[_Connection] = []
+
+    async def __aenter__(self) -> "StandInPhones":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        for connection in self._connections:
+            await connection.close()
+
+    async def _open(self, path: str, messages: TypeAliasType) -> _Connection:
+        connection = _Connection(self._web, path, messages)
+        self._connections.append(connection)
+        await connection.open()
+        return connection
+
+    async def arrive(self, arrival: Arrival) -> StandInPhone:
+        """A Stand-in Phone arriving at the session with `arrival`, let in and told its state. Raises ClosedBySession,
+        with its Close, when the session refuses it."""
+        text = await self._open(arrival.path, ToPhone)
+        return StandInPhone(self, text, typing.cast(ToPhone, await text.next()))
+
+    async def seat(self, host_pass: str, how_many: int) -> list[StandInPhone]:
+        """A table of `how_many` Stand-in Phones let in, each with its audio connection open where its state says:
+        the Host's Phone first, arriving with `host_pass`, then each Guest's Phone, arriving with the invite the Host's
+        Phone is told."""
+        hosts_phone = await self.arrive(ArrivalWithHostPass(host_pass))
+        assert isinstance(hosts_phone.told, HostsPhone), f"the Host's Phone was told {hosts_phone.told}"
+        table = [hosts_phone]
+        for _ in range(how_many - 1):
+            table.append(await self.arrive(ArrivalWithInvite(hosts_phone.told.invite)))
+        for phone in table:
+            await phone.open_audio()
+        return table

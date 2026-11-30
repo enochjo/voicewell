@@ -30,6 +30,10 @@ _Avoid_: Wire, protocol, messages module
 One live link from a Phone's page to the Session app, either its text connection or its audio connection; it belongs to the Phone link.
 _Avoid_: Socket, websocket
 
+**Stand-in Phone**:
+A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It differs from a Test clip's simulated Phone, which only describes a Phone (when it taps, what it hears, its offset and drift) and connects to nothing: a Stand-in Phone plays it.
+_Avoid_: Fake Phone, simulated Phone
+
 **Phone recorder**:
 The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps.
 _Avoid_: Recording (that is the audio kept), mic surface

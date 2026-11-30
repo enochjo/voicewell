@@ -1,8 +1,7 @@
-"""A session, from the outside: the Front desk asks, made as the Front desk makes them, and Phone connections, made as
-a Phone makes them, to a session put together with the Listener's fake and the stepped clock."""
+"""A session, from the outside: the Front desk asks, made as the Front desk makes them, and Stand-in Phones, joining
+as Phones join, at a session put together with the Listener's fake and the stepped clock."""
 
 import asyncio
-import contextlib
 import functools
 import json
 import logging
@@ -11,29 +10,27 @@ import zlib
 from array import array
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from types import TracebackType
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlsplit
 
 import httpx2
 import pytest
 import torch
 from starlette.applications import Starlette
-from starlette.types import Message
 
 from voicewell.clock import SteppedClock
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.phone_link import (
+    Arrival,
     ArrivalWithHostPass,
     ArrivalWithInvite,
     AudioFrame,
     Close,
+    ClosedBySession,
     GuestsPhone,
     HostsPhone,
+    StandInPhones,
     TappedToRecord,
     TimingCheckAnswered,
-    as_sent,
 )
 from voicewell.renting import HOST_PASS_ASK, HostPassAnswer
 from voicewell.session_app import SessionApp
@@ -44,92 +41,6 @@ SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
 # The models' builds the Listener's fake gives, which a session never asks for.
 BUILDS = ("the Listener's fake",)
-
-
-class Closed(Exception):
-    """The session closed a Phone connection, with `code`."""
-
-    def __init__(self, code: int) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-class PhoneConnection:
-    """One Phone connection to a session's web interface, opened at `path` as a Phone's browser opens it, in the
-    test's own event loop. Closing it, or leaving it, closes it as a Phone going away does, and waits until the
-    session has dealt with everything sent on it."""
-
-    def __init__(self, session: Starlette, path: str) -> None:
-        address = urlsplit(path)
-        self._scope = {
-            "type": "websocket",
-            "asgi": {"version": "3.0"},
-            "scheme": "ws",
-            "server": ("session.voicewell.test", 443),
-            "client": ("phone", 1),
-            "root_path": "",
-            "path": address.path,
-            "raw_path": address.path.encode(),
-            "query_string": address.query.encode(),
-            "headers": [],
-            "subprotocols": [],
-        }
-        self._session = session
-        self._to_session: asyncio.Queue[Message] = asyncio.Queue()
-        self._from_session: asyncio.Queue[Message] = asyncio.Queue()
-        self._serving: asyncio.Task[None] | None = None
-        # Whether the session has taken a message it may not yet have dealt with: it has once it asks for the next.
-        self._session_dealing = False
-        self.closed = False
-
-    async def __aenter__(self) -> "PhoneConnection":
-        await self._to_session.put({"type": "websocket.connect"})
-        self._serving = asyncio.create_task(self._session(self._scope, self._receive, self._from_session.put))
-        assert (await self._from_session.get())["type"] == "websocket.accept"
-        return self
-
-    async def __aexit__(self, *_: type[BaseException] | BaseException | TracebackType | None) -> None:
-        await self.close()
-
-    async def _receive(self) -> Message:
-        if self._session_dealing:
-            self._to_session.task_done()
-        message = await self._to_session.get()
-        self._session_dealing = True
-        return message
-
-    async def close(self) -> None:
-        """Closes the connection as a Phone going away does, once, and waits until the session is done with it."""
-        if self.closed:
-            return
-        self.closed = True
-        await self._to_session.put({"type": "websocket.disconnect", "code": 1000})
-        assert self._serving is not None
-        await self._serving
-
-    async def settled(self) -> None:
-        """Returns once the session has dealt with everything sent on this connection so far."""
-        await self._to_session.join()
-
-    def waiting(self) -> list[Any]:
-        """Every message the session has sent on this connection and the test hasn't yet read."""
-        messages = []
-        while not self._from_session.empty():
-            messages.append(json.loads(self._from_session.get_nowait()["text"]))
-        return messages
-
-    async def receive_json(self) -> Any:
-        """The next message the session sends. Raises Closed when the session closes the connection instead."""
-        message = await self._from_session.get()
-        if message["type"] == "websocket.close":
-            raise Closed(message["code"])
-        return json.loads(message["text"])
-
-    async def send_json(self, message: dict[str, object]) -> None:
-        await self._to_session.put({"type": "websocket.receive", "text": json.dumps(message)})
-
-    async def send_bytes(self, data: bytes) -> None:
-        await self._to_session.put({"type": "websocket.receive", "bytes": data})
 
 
 async def ask_host_pass(session: Starlette, shared_secret: str) -> HostPassAnswer | None:
@@ -236,21 +147,13 @@ async def play(
     session = SessionApp(FakeListener(script, BUILDS), clock, spoken_languages)
     web = session_gpu(SHARED_SECRET, session)
     looked: tuple[SavedLine, ...] = ()
-    async with contextlib.AsyncExitStack() as table:
-        hosts_phone = await table.enter_async_context(
-            PhoneConnection(web, ArrivalWithHostPass(await a_host_pass(web)).path)
-        )
-        told = await hosts_phone.receive_json()
-        audio_paths = [told["audio_path"]]
-        for _ in phones[1:]:
-            guests_phone = await table.enter_async_context(PhoneConnection(web, ArrivalWithInvite(told["invite"]).path))
-            audio_paths.append((await guests_phone.receive_json())["audio_path"])
-        audio = [await table.enter_async_context(PhoneConnection(web, path)) for path in audio_paths]
+    async with StandInPhones(web) as stand_ins:
+        seated = await stand_ins.seat(await a_host_pass(web), len(phones))
         # Each Phone's stretches heard since its tap and not yet sent, each with its first sample's number.
         held: list[list[AudioFrame]] = [[] for _ in phones]
         for step in range(round(seconds * 10) + 1):
-            for number, (phone, connection) in enumerate(zip(phones, audio, strict=True), start=1):
-                if connection.closed:
+            for number, (phone, stand_in) in enumerate(zip(phones, seated, strict=True), start=1):
+                if stand_in.left:
                     continue
                 stalled = phone.stalls is not None and phone.stalls[0] < step / 10 < phone.stalls[1]
                 if step:
@@ -260,28 +163,27 @@ async def play(
                     samples = array("h", (heard(script, number, phone, times) * 32767).round().short().tolist())
                     missed = phone.misses is not None and phone.misses[0] < step / 10 <= phone.misses[1]
                     if first < 0:
-                        await connection.send_bytes(AudioFrame(0, samples).written())
+                        await stand_in.send(AudioFrame(0, samples))
                     elif not missed:
                         held[number - 1].append(AudioFrame(first, samples))
                 tapped_at = phone.taps_at + phone.stamps_late_by
                 if step == round(tapped_at * 10):
-                    await connection.send_json(as_sent(TappedToRecord(rate, phone.clock(tapped_at))))
+                    await stand_in.send(TappedToRecord(rate, phone.clock(tapped_at)))
                 if step >= round(tapped_at * 10) and not stalled:
                     for frame in held[number - 1]:
-                        await connection.send_bytes(frame.written())
+                        await stand_in.send(frame)
                     held[number - 1].clear()
                 if phone.leaves_at is not None and step == round(phone.leaves_at * 10):
-                    await connection.close()
-            for phone, connection in zip(phones, audio, strict=True):
-                if connection.closed or (phone.stalls and phone.stalls[0] < step / 10 < phone.stalls[1]):
+                    await stand_in.leave()
+            for phone, stand_in in zip(phones, seated, strict=True):
+                if stand_in.left or (phone.stalls and phone.stalls[0] < step / 10 < phone.stalls[1]):
                     continue
-                await connection.settled()
-                for check in connection.waiting():
-                    answer = TimingCheckAnswered(check["number"], phone.clock(step / 10))
-                    await connection.send_json(as_sent(answer))
+                await stand_in.settled()
+                for check in stand_in.timing_checks():
+                    await stand_in.send(TimingCheckAnswered(check.number, phone.clock(step / 10)))
             if step == round(look_at * 10):
-                for connection in audio:
-                    await connection.settled()
+                for stand_in in seated:
+                    await stand_in.settled()
                 looked = await session.transcript_so_far()
             await clock.sleep(0.1)
     return Played(await session.transcript_so_far(), looked)
@@ -302,13 +204,13 @@ async def transcript_of_hosts_phone(
     ).transcript
 
 
-async def closed_with(phone: PhoneConnection) -> Close:
-    """How the session closes `phone`'s connection, before telling it anything."""
+async def closed_with(phones: StandInPhones, arrival: Arrival) -> Close:
+    """How the session closes the text connection of a Phone arriving with `arrival`, before telling it anything."""
     try:
-        told = await phone.receive_json()
-    except Closed as closed:
-        return Close(closed.code)
-    raise AssertionError(f"the Phone was told {told} rather than closed")
+        phone = await phones.arrive(arrival)
+    except ClosedBySession as closed:
+        return closed.close
+    raise AssertionError(f"the Phone was told {phone.told} rather than closed")
 
 
 def words_by_line(transcript: Sequence[SavedLine]) -> list[tuple[int, str]]:
@@ -324,13 +226,13 @@ class TestJoining:
     def test_the_hosts_phone_is_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in(self) -> None:
         async def joining() -> None:
             session = a_session()
-            async with PhoneConnection(session, ArrivalWithHostPass(await a_host_pass(session)).path) as hosts_phone:
-                told = await hosts_phone.receive_json()
-                assert told == as_sent(HostsPhone(told["invite"], told["audio_path"]))
+            async with StandInPhones(session) as phones:
+                hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
+                assert isinstance(hosts_phone.told, HostsPhone)
+                assert hosts_phone.told == HostsPhone(hosts_phone.told.invite, hosts_phone.told.audio_path)
 
-                async with PhoneConnection(session, ArrivalWithInvite(told["invite"]).path) as guests_phone:
-                    guest_told = await guests_phone.receive_json()
-                    assert guest_told == as_sent(GuestsPhone(guest_told["audio_path"]))
+                guests_phone = await phones.arrive(ArrivalWithInvite(hosts_phone.told.invite))
+                assert guests_phone.told == GuestsPhone(guests_phone.told.audio_path)
 
         asyncio.run(joining())
 
@@ -338,19 +240,33 @@ class TestJoining:
         async def joining() -> None:
             session = a_session()
             host_pass = await a_host_pass(session)
-            async with PhoneConnection(session, ArrivalWithHostPass(host_pass).path) as hosts_phone:
-                await hosts_phone.receive_json()
+            async with StandInPhones(session) as phones:
+                hosts_phone = await phones.arrive(ArrivalWithHostPass(host_pass))
+                await hosts_phone.leave()
 
-            async with PhoneConnection(session, ArrivalWithHostPass(host_pass).path) as second_phone:
-                assert await closed_with(second_phone) is Close.NOT_LET_IN
+                assert await closed_with(phones, ArrivalWithHostPass(host_pass)) is Close.NOT_LET_IN
 
         asyncio.run(joining())
 
     def test_a_phone_that_arrives_with_another_invite_is_refused(self) -> None:
         async def joining() -> None:
             session = a_session()
-            async with PhoneConnection(session, ArrivalWithInvite("another-invite").path) as phone:
-                assert await closed_with(phone) is Close.NOT_LET_IN
+            async with StandInPhones(session) as phones:
+                assert await closed_with(phones, ArrivalWithInvite("another-invite")) is Close.NOT_LET_IN
+
+        asyncio.run(joining())
+
+    def test_an_audio_connection_opened_with_another_key_is_refused(self) -> None:
+        async def joining() -> None:
+            session = a_session()
+            async with StandInPhones(session) as phones:
+                hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
+                await hosts_phone.open_audio_at("/phone/audio?key=another-key")
+                await hosts_phone.settled()
+
+                with pytest.raises(ClosedBySession) as closed:
+                    hosts_phone.timing_checks()
+                assert closed.value.close is Close.NOT_LET_IN
 
         asyncio.run(joining())
 
