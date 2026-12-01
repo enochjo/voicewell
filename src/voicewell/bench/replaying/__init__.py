@@ -1,25 +1,40 @@
 """Replaying, a module inside the Bench (ADR 72): playing each Test clip through a session from its Recorded hearing and
 scoring its Transcript by tcpWER, so a Bench run is told one thing, each side's scores on the Test clips it asks for.
 
-Its one ask is `scores`: the scores of these sides, main's and the branch's, or the branch's alone, on these Test
-clips, each side Labelled with what it played so later runs can show it again, or main's Reused from a side an earlier
-run kept, Main's kept scores (ADR 72); or Unchanged, with nothing played, when the branch would play just what Main's
-kept scores were played with; or Stale, with nothing played, naming every clip on any side whose Recorded hearing is
-stale or missing, which the Bench remakes on rented GPUs and asks again; or Stopped when the Test clip set can't be
-opened. Runs on one machine take turns to play, one at a time in each lane, full runs' or Quick looks' (`Lane`),
-each ask waiting for its `TurnToPlay` only once nothing it asks for is stale. A side is played by this process's code
-(`SideHere`), or by the code of another checkout that answers the same ask for one side, its answer handed over as
-`written` writes it and `read_played` or `read_stale` reads it.
+Its one ask is `scores`: what is `Playing`, the scores of these sides, main's and the branch's, or the branch's alone,
+on these Test clips, each side's `Played` clips kept as Labelled with what it played so later runs can show it again,
+or main's Reused from a side an earlier run kept, Main's kept scores (ADR 72); or Unchanged, with nothing played, when
+the branch would play just what Main's kept scores were played with; or Stale, with nothing played, naming every clip
+on any side whose Recorded hearing is stale or missing (Unheard), which the Bench remakes on rented GPUs and asks
+again; or Stopped when the Test clip set can't be opened. Runs on one machine take turns to play, one at a time in
+each lane, full runs' or Quick looks' (`Lane`), each ask waiting for its `TurnToPlay` only once nothing it asks for is
+stale. A side is played by this process's code (`PlayedHere`), or by the code of a checkout of its own in a process of
+its own (`PlayedInCheckout`), whose `bench-side` answers with `bench_side` played by a `SideHere`; either way it is
+asked one question and hands its answer over as one text. A checkout's code, as a side's is read and a rented GPU is
+sent it, is `code_of` it.
 
-Beside the ask, it offers the Bench what remaking and clearing Recorded hearings share with replaying them: playing a
-clip through a session (`play`), where a clip's hearings are kept on the Home shelf, and the Test clip set, which it
-opens and the set's own command remakes. It never imports Renting or any adapter, so the code it loads is only code
-that can move a score.
+A Bench run opens the Test clip set (`open_test_clip_set`), or making Recorded hearings opens some of its clips
+(`open_test_clips`), each clip played through a session as Replaying plays it (`play`) and kept on the Home shelf where
+Replaying looks for it (`kept_name`, `hearing_folder`, `version_of`, under `HEARINGS`).
+
+Three modules inside it are used through interfaces of their own: `voicewell.bench.replaying.measures`, every Measure
+a Test clip is scored on, described once, and the results that hold them, read by measure name by whichever version of
+the code reads them (ADR 75), which comparing and the summary go through; `voicewell.bench.replaying.test_clip_set`,
+the set itself, with the command that remakes it and what it is remade from; and
+`voicewell.bench.replaying.mains_kept_scores`, the one owner of a run's results file, which writes it and reads past
+ones back as Main's kept scores, by measure name (ADR 75). It is imported by that path alone, so a side's process,
+which loads this interface, never loads it, and its label never holds it (ADR 72).
+
+The summary reads ADR 76's limit on cost from here: a room of `ROOM_PHONES` Phones at no more than
+`DOLLARS_AN_HOUR_ALLOWED` an hour.
+
+It never imports Renting or any adapter, so the code it loads is only code that can move a score.
 """
 
 # First, so every file of Voicewell's code loaded after it is noted, the files Replaying's own modules open as they
 # load among them (ADR 72).
 from voicewell.bench.replaying import files_loaded  # noqa: F401  # isort: skip
+from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.playing import play
 from voicewell.bench.replaying.recorded_hearings import (
     DOLLARS_AN_HOUR_ALLOWED,
@@ -30,107 +45,55 @@ from voicewell.bench.replaying.recorded_hearings import (
     kept_name,
     version_of,
 )
+from voicewell.bench.replaying.side_playing import PlayedHere, PlayedInCheckout, SideHere, bench_side, code_of
 from voicewell.bench.replaying.sides import (
-    COST,
-    MEASURES,
-    ClipResult,
     Edited,
     Kept,
-    KeptSide,
-    Label,
-    Labelled,
     Played,
+    Playing,
     Reused,
-    ScenarioResult,
     Scores,
     Side,
-    SideHere,
     Stale,
     Unchanged,
     Unlabelled,
     Unscored,
-    clip_as_results,
-    lacking,
-    mains_scores_as_results,
-    measuring_too,
-    not_measured,
-    read_kept,
-    read_played,
-    read_stale,
     scores,
-    scores_as_results,
-    written,
 )
+from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, open_test_clip_set, open_test_clips
 from voicewell.bench.replaying.turns import Lane, TurnToPlay
-from voicewell.bench.replaying.test_clip_set import (
-    SOURCE_RATE,
-    AnswerLine,
-    Ready,
-    Recipe,
-    SimulatedPhone,
-    SourcePerson,
-    Span,
-    Stopped,
-    TestClip,
-    Turn,
-    Word,
-    open_test_clip_set,
-    open_test_clips,
-    remake_test_clip_set,
-)
 
 __all__ = [
-    "COST",
     "DOLLARS_AN_HOUR_ALLOWED",
-    "ROOM_PHONES",
     "HEARINGS",
-    "MEASURES",
-    "SOURCE_RATE",
-    "AnswerLine",
+    "ROOM_PHONES",
     "ClipResult",
     "Edited",
     "Kept",
-    "KeptSide",
-    "Label",
     "Lane",
-    "Labelled",
     "Played",
-    "Ready",
+    "PlayedHere",
+    "PlayedInCheckout",
+    "Playing",
     "Recipe",
     "Reused",
-    "ScenarioResult",
     "Scores",
     "Side",
     "SideHere",
-    "SimulatedPhone",
-    "SourcePerson",
-    "Span",
     "Stale",
-    "Stopped",
     "TestClip",
-    "Turn",
     "TurnToPlay",
     "Unchanged",
     "Unheard",
     "Unlabelled",
     "Unscored",
-    "Word",
-    "clip_as_results",
+    "bench_side",
+    "code_of",
     "hearing_folder",
     "kept_name",
-    "lacking",
-    "mains_scores_as_results",
-    "measuring_too",
-    "not_measured",
     "open_test_clip_set",
     "open_test_clips",
     "play",
-    "read_kept",
-    "read_played",
-    "read_stale",
-    "remake_test_clip_set",
     "scores",
-    "scores_as_results",
     "version_of",
-    "written",
 ]

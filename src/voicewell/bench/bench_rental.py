@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.replaying import Stopped
+from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
 from voicewell.renting import Card, RunPod, rent_on_the_cheapest_cards
 from voicewell.renting.runpod import Ran
@@ -72,9 +72,13 @@ class RentedGpu:
         self, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str], until: datetime
     ) -> Ran | None:
         """Runs `command` on the GPU, as Renting's RunPod port runs one, from a folder holding `files`, with `secrets`
-        as its variables; None when it hasn't ended by `until`."""
+        as its variables; None when it hasn't ended by `until`, the rental's receipt then saying it stopped at its
+        quote."""
         for_at_most = (until - self._rental.clock.now()).total_seconds()
-        return await self._rental.runpod.run(self.name, files, command, secrets, for_at_most)
+        ran = await self._rental.runpod.run(self.name, files, command, secrets, for_at_most)
+        if ran is None:
+            self._rental.stopped_at_its_quote = True
+        return ran
 
     async def end(self, printed: str) -> None:
         """Ends the GPU, keeping in the rental's logs folder `printed`, what it printed, as `gpu-1.log` for the first
@@ -83,27 +87,67 @@ class RentedGpu:
         self._rental.gpu_logs.keep_printed(self._number, printed)
         await self._rental.end(self.name, self._number)
 
-    @property
-    def runpod_logs_not_kept(self) -> tuple[str, ...]:
-        """The name of each GPU whose Runpod log its rental couldn't keep so far, as `Rented` names them: those it
-        rented and ended, this one included, and those other runs left that it ended before renting. Read once a stop
-        has ended the rental, it names all of them."""
-        return tuple(self._rental.gpu_logs.runpod_logs_not_kept)
-
 
 @dataclass(frozen=True)
-class Rented[T]:
-    """A Bench rental that rented: what its `gpus` GPUs were quoted, in dollars, each for its time at its Card's
-    price; what they cost, each GPU's Card's price for the time the Bench measured from asking for it to ending it,
-    and what RunPod had billed for them when asked straight after, which is often less, as RunPod posts its billing
-    late (#78, #81); the name of each GPU whose Runpod log couldn't be kept, as `gpu-2`; and what the caller's use of
-    the GPUs returned."""
+class Receipt:
+    """What a Bench rental that rented cost and how it ended, from the rental to whoever reports it: what its `gpus`
+    GPUs were quoted, in dollars, each for its time at its Card's price; what they cost, each GPU's Card's price for
+    the time the Bench measured from asking for it to ending it, and what RunPod had billed for them when asked
+    straight after, which is often less, as RunPod posts its billing late (#78, #81); whether any GPU's work was
+    stopped at its share of the quote; and the folder `logs` its GPUs' logs are kept in, with the name of each GPU
+    whose Runpod log couldn't be kept, as `gpu-2`. It says each of these itself in plain English, so whoever reports
+    it needn't know how its logs are kept."""
 
     quote: Decimal
     gpus: int
     cost: Decimal
     billed_so_far: Decimal
+    stopped_at_its_quote: bool
+    logs: Path
     runpod_logs_not_kept: tuple[str, ...]
+
+    def on_gpus(self) -> str:
+        """How many GPUs it rented, as "1 rented GPU" or "3 rented GPUs"."""
+        return f"{self.gpus} rented GPU{'s' if self.gpus > 1 else ''}"
+
+    def what_it_cost(self) -> str:
+        """What it cost, to the end of a sentence: by price and time, as RunPod bills late (ADR 45), and whether it
+        stopped at its quote, as "about $0.12 by price × time, stopping at its $0.30 quote."."""
+        return f"about ${self.cost:.2f} by price × time" + (
+            f", stopping at {self.its_quote()}." if self.stopped_at_its_quote else "."
+        )
+
+    def spent(self) -> str:
+        """What it cost by price and time, as "about $0.12 spent by price × time"."""
+        return f"about ${self.cost:.2f} spent by price × time"
+
+    def its_quote(self) -> str:
+        """Its quote, as "its $0.30 quote"."""
+        return f"its ${self.quote:.2f} quote"
+
+    def where_logs_are(self) -> str:
+        """Where its GPUs' logs are kept, and whose Runpod log couldn't be kept, a sentence or two."""
+        return _where_logs_are(self.logs, self.runpod_logs_not_kept)
+
+    def warnings(self) -> list[str]:
+        """What the owner is warned of, a sentence each: that a Runpod log couldn't be kept, when one couldn't."""
+        return [_runpod_logs_not_kept_said(self.runpod_logs_not_kept)] if self.runpod_logs_not_kept else []
+
+
+class Interrupted(KeyboardInterrupt):
+    """A Bench rental stopped as at Ctrl-C, every GPU it rented ended: where its GPUs' logs are kept, as its receipt
+    would say it, `where_logs_are`, naming each GPU whose Runpod log couldn't be kept; None when it ended no GPU."""
+
+    def __init__(self, where_logs_are: str | None) -> None:
+        super().__init__()
+        self.where_logs_are = where_logs_are
+
+
+@dataclass(frozen=True)
+class Rented[T]:
+    """A Bench rental that rented: its `receipt`, and what the caller's use of its GPUs returned."""
+
+    receipt: Receipt
     used: T
 
 
@@ -139,7 +183,7 @@ class BenchRentals:
     ) -> Rented[T] | Stopped:
         """Rents up to `most_gpus` GPUs for the job named `job`, as "remake", whose work needs, shared among any
         number of GPUs, the seconds `seconds_of_each_gpu` gives for each of them; hands them to `use` and, once it
-        returns, ends every one, answering what the rental cost with what `use` returned.
+        returns, ends every one, answering the rental's receipt with what `use` returned.
 
         First ends every Bench GPU still running whose run no longer holds it, as one left by a run killed outright,
         leaving those of runs renting at the same time, which hold theirs no longer than their quotes allow. Then
@@ -157,23 +201,29 @@ class BenchRentals:
         As it ends each GPU it rented it keeps, in the folder `logs`, made if need be, read just before the GPU is
         ended, `gpu-1.runpod.log` and on, its Runpod log (spec #191), and what it printed as the caller hands it on
         ending it. A GPU left by another run gets `left-over-<RunPod's name for it>.runpod.log`. A Runpod log that
-        can't be read or kept never stops its GPU being ended, and its GPU is named in what the rental answers.
+        can't be read or kept never stops its GPU being ended, and its GPU is named in its receipt.
 
         Stopped, saying why, when nothing was rented, as RunPod offers no Card of the kind named, no such Card is
-        free or the owner didn't say yes; once any GPU has been ended, it says where its logs are, as
-        `where_gpu_logs_are` does.
+        free or the owner didn't say yes; once any GPU has been ended, it says where its logs are, as a receipt's
+        `where_logs_are` does.
 
-        Run on the main thread and stopped the usual way a background command is, by the terminate or hang-up
-        signal, it stops as at Ctrl-C, ending every GPU it rented and raising KeyboardInterrupt (spec #125, story 50).
+        Stopped at Ctrl-C, or, run on the main thread, the usual way a background command is, by the terminate or
+        hang-up signal, it ends every GPU it rented and raises Interrupted, a KeyboardInterrupt saying where its logs
+        are once any GPU has been ended (spec #125, story 50).
         """
         rental = _Rental(
             self._runpod, self._clock, _GpuLogs(self._runpod, logs), _RunsRentals(self._shelf, self._clock)
         )
-        rented = asyncio.run(
-            _stopped_as_at_ctrl_c(self._rent(rental, job, quoted, most_gpus, seconds_of_each_gpu, card_kind, use))
-        )
-        if isinstance(rented, Stopped) and rental.gpu_logs.any_ended:
-            return Stopped(f"{rented.reason} {where_gpu_logs_are(logs, rental.gpu_logs.runpod_logs_not_kept)}")
+        gpu_logs = rental.gpu_logs
+        try:
+            rented = asyncio.run(
+                _stopped_as_at_ctrl_c(self._rent(rental, job, quoted, most_gpus, seconds_of_each_gpu, card_kind, use))
+            )
+        except KeyboardInterrupt as stop:
+            where = _where_logs_are(logs, gpu_logs.runpod_logs_not_kept) if gpu_logs.any_ended else None
+            raise Interrupted(where) from stop
+        if isinstance(rented, Stopped) and gpu_logs.any_ended:
+            return Stopped(f"{rented.reason} {_where_logs_are(logs, gpu_logs.runpod_logs_not_kept)}")
         return rented
 
     async def _rent[T](
@@ -280,25 +330,27 @@ class BenchRentals:
             await asyncio.gather(*(rental.end(gpu, number) for number, (gpu, _) in enumerate(gpus, start=1)))
             record.holds_until(self._clock.now())
         billed_so_far = sum([await self._runpod.spent(gpu) for gpu, _ in gpus], Decimal(0))
-        return Rented(
+        receipt = Receipt(
             quote([card for _, card in gpus]),
             len(gpus),
             record.cost(),
             billed_so_far,
+            rental.stopped_at_its_quote,
+            rental.gpu_logs.folder,
             tuple(rental.gpu_logs.runpod_logs_not_kept),
-            used,
         )
+        return Rented(receipt, used)
 
 
-def where_gpu_logs_are(logs: Path, runpod_logs_not_kept: Sequence[str]) -> str:
+def _where_logs_are(logs: Path, runpod_logs_not_kept: Sequence[str]) -> str:
     """Where a Bench rental kept its GPUs' logs, the folder `logs`, and each GPU named in `runpod_logs_not_kept`,
     whose Runpod log couldn't be kept, as a sentence or two."""
     return f"Each GPU's logs are kept in {logs}." + (
-        f" {runpod_logs_not_kept_said(runpod_logs_not_kept)}" if runpod_logs_not_kept else ""
+        f" {_runpod_logs_not_kept_said(runpod_logs_not_kept)}" if runpod_logs_not_kept else ""
     )
 
 
-def runpod_logs_not_kept_said(runpod_logs_not_kept: Sequence[str]) -> str:
+def _runpod_logs_not_kept_said(runpod_logs_not_kept: Sequence[str]) -> str:
     """A sentence telling the owner that the Runpod log of each GPU named in `runpod_logs_not_kept`, one or more as a
     Bench rental names them, couldn't be kept, and why that can be."""
     return (
@@ -316,6 +368,8 @@ class _Rental:
         self.clock = clock
         self.gpu_logs = gpu_logs
         self.record = record
+        # Set when a GPU runs out of its share of the quote, so the receipt can say the rental stopped at it.
+        self.stopped_at_its_quote = False
 
     async def end(self, gpu: str, number: int) -> None:
         """Ends the GPU `gpu`, the `number`th rented, keeping its Runpod log, and records it ended."""
@@ -450,7 +504,7 @@ class _GpuLogs:
 
     def __init__(self, runpod: RunPod, folder: Path) -> None:
         self._runpod = runpod
-        self._folder = folder
+        self.folder = folder
         # Each GPU ended, by RunPod's name for it.
         self._ended: set[str] = set()
         self.runpod_logs_not_kept: list[str] = []
@@ -492,8 +546,8 @@ class _GpuLogs:
     def _kept(self, file: str, text: str) -> bool:
         """Whether `text` could be kept as `file`; a full or unwritable disk never stops a GPU being ended."""
         try:
-            self._folder.mkdir(parents=True, exist_ok=True)
-            (self._folder / file).write_text(text)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / file).write_text(text)
         except OSError:
             log.exception("Couldn't keep %s", file)
             return False

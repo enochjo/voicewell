@@ -33,6 +33,7 @@ from voicewell.bench import (
     TYPICAL_TABLE,
     BenchRentals,
     FakeHomeShelf,
+    FakeSide,
     Limits,
     Machine,
     Ready,
@@ -41,16 +42,21 @@ from voicewell.bench import (
     Scoreboard,
     SourcePerson,
     Stopped,
+    Commit,
+    FakeSurroundings,
     TestClip as Clip,
     Turn,
     Word,
     PlayedHere,
+    SideHere,
     compare_with_main,
     hear_on_this_gpu,
     open_test_clip_set,
     play_the_scenarios,
     quick_look,
     remake_test_clip_set,
+    start_a_bench_run,
+    start_a_quick_look,
     try_install,
 )
 from voicewell.clock import Clock, SteppedClock
@@ -375,7 +381,7 @@ def bench_run(
     here = here or PlayedHere(
         branch, "the branch's commit", scenarios, shelf, tmp_path / "bench machine", builds, checkout
     )
-    remaking = Remaking(runpod, shelf, runpod.clock, {}, limits, owner)
+    remaking = Remaking(BenchRentals(runpod, shelf, runpod.clock, limits, owner), {})
     if main is None:
         return play_the_scenarios(machine, scenarios, made, card, here, open_branches, remaking)
     return compare_with_main(machine, scenarios, made, card, here, main, open_branches, remaking)
@@ -487,7 +493,7 @@ def compared(
     )
     if gpus_free is not None:
         runpod.has_free(A4000, gpus_free)
-    main = PlayedHere(
+    main = FakeSide(
         "main",
         "main's commit",
         scenarios,
@@ -2071,7 +2077,7 @@ def beside_main(
     asked for the kind of Card named `card`, if any, and remaking stale hearings on GPUs rented from `runpod`. Main's
     side answers lacking the measures named in `mains_lacking`, as main's code would before it has them."""
     asyncio.run(runpod.clock.sleep(1))
-    main = PlayedHere(
+    main = FakeSide(
         "main",
         "main's commit",
         scenarios,
@@ -2144,6 +2150,28 @@ class TestMainsKeptScores:
         second, _ = beside_main(shelf, made, tmp_path, runpod, scenarios=scenarios)
 
         assert second["main"]["scores"] == mains_scores
+
+    def test_main_played_in_its_own_checkout_is_reused_after_the_rest_of_the_bench_changes(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        started_on_a_branch(shelf, made, tmp_path, runpod)
+
+        # The summary, comparing, remaking, renting and the results file: Bench code no replay loads (ADR 72).
+        for rest_of_the_bench in (
+            "scoreboard",
+            "comparing",
+            "fresh_scores",
+            "remaking",
+            "bench_rental",
+            "replaying/mains_kept_scores",
+        ):
+            edit(mains_checkout(tmp_path), f"src/voicewell/bench/{rest_of_the_bench}.py")
+        second = started_on_a_branch(shelf, made, tmp_path, runpod)
+
+        assert isinstance(second, Scoreboard), second
+        assert json.loads((second.folder / "results.json").read_text())["main"]["scores"] == "reused"
 
     def test_a_merged_branchs_side_is_shown_as_mains_kept_scores(self, tmp_path: Path) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
@@ -2584,7 +2612,7 @@ def quick_look_at(
     machine = Machine(
         shelf, tmp_path / "bench machine", tmp_path / "kept runs", clock, tmp_path / "bench machine" / "turns"
     )
-    main = PlayedHere(
+    main = FakeSide(
         "main",
         "main's commit",
         scenarios,
@@ -2765,3 +2793,125 @@ class TestWhichRunToUse:
             "Don't edit code while your own full run plays",
         ]:
             assert part in helped, part
+
+
+def committed(checkout: Path, commit: str, shelf: FakeHomeShelf, tmp_path: Path) -> Commit:
+    """The commit named `commit`, its code in `checkout`, whose side plays the Typical table of four from the Recorded
+    hearings on `shelf` as they are when its `bench-side` is handed it, which the Listener's fake of `BUILDS` would
+    make."""
+    return Commit(
+        checkout,
+        SideHere("this checkout", commit, [SHORT_TABLE_OF_FOUR], shelf, tmp_path / f"{commit}'s copies", BUILDS),
+    )
+
+
+def on_the_machine(shelf: FakeHomeShelf, tmp_path: Path, clock: Clock) -> Machine:
+    """The machine a test's Bench command plays on, with `shelf`, on `clock`."""
+    return Machine(shelf, tmp_path / "bench machine", tmp_path / "runs", clock, tmp_path / "turns")
+
+
+def started(
+    shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod: FakeRunPod, mac: FakeSurroundings
+) -> Scoreboard | Stopped:
+    """What a full Bench run ends in, started on `mac` by the Bench command, of the Typical table of four in the set
+    `made` on `shelf`, renting from `runpod`."""
+    return start_a_bench_run(
+        on_the_machine(shelf, tmp_path, runpod.clock), [SHORT_TABLE_OF_FOUR], made, None, runpod, {}, mac
+    )
+
+
+def started_on_a_branch(shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod: FakeRunPod) -> Scoreboard | Stopped:
+    """What a full Bench run ends in, started by the Bench command on the branch "try-it" of `changed_branch`, a
+    second after the test's last, with main's latest commit in main's checkout, as `started` starts one; checkouts of
+    main's latest commit are made in the test's folder "checkouts"."""
+    asyncio.run(runpod.clock.sleep(1))
+    mac = FakeSurroundings(
+        "try-it",
+        committed(changed_branch(tmp_path), "the branch's commit", shelf, tmp_path),
+        ("main", "try-it"),
+        committed(mains_checkout(tmp_path), "main's latest commit", shelf, tmp_path),
+        tmp_path / "checkouts",
+    )
+    return started(shelf, made, tmp_path, runpod, mac)
+
+
+def on_main(shelf: FakeHomeShelf, tmp_path: Path) -> FakeSurroundings:
+    """Where the Bench command starts on main, in main's checkout, which plays from the Recorded hearings on `shelf`."""
+    return FakeSurroundings(
+        "main",
+        committed(mains_checkout(tmp_path), "main's commit here", shelf, tmp_path),
+        ("main", "try-it"),
+        None,
+        tmp_path / "checkouts",
+    )
+
+
+class TestStartingABenchRun:
+    def test_on_a_branch_mains_latest_commit_is_played_in_a_checkout_of_its_own_beside_the_branch_and_the_checkout_removed_once_played(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        ran = started_on_a_branch(shelf, made, tmp_path, FakeRunPod([A4000], SteppedClock()))
+
+        assert isinstance(ran, Scoreboard), ran
+        results = json.loads((ran.folder / "results.json").read_text())
+        assert results["branch"] == "try-it"
+        assert results["played_with"]["commit"] == "the branch's commit"
+        # Main played its own Recorded hearings, every word right, as the branch did, and kept its scores.
+        assert results["main"]["played_with"]["commit"] == "main's latest commit"
+        assert (results["main"]["scores"], results["scores"]) == ("played", "played")
+        assert results["main"]["label"] is not None
+        (clip,) = results["main"]["scenarios"][0]["test_clips"]
+        assert clip["tcpwer"] == 0.0
+        assert results["remake"] is None
+        assert ran.summary.startswith("# The Bench on try-it against main, ")
+        assert "- Typical table: 0.0% of words wrong, as on main" in ran.summary
+        assert list((tmp_path / "checkouts").iterdir()) == []
+
+    def test_on_main_its_own_checkout_is_played_as_main_alone(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+
+        ran = started(shelf, made, tmp_path, FakeRunPod([A4000], SteppedClock()), on_main(shelf, tmp_path))
+
+        assert isinstance(ran, Scoreboard), ran
+        results = json.loads((ran.folder / "results.json").read_text())
+        assert results["branch"] == "main"
+        assert results["played_with"]["commit"] == "main's commit here"
+        assert results["main"] is None
+        assert ran.summary.startswith("# The Bench on main, ")
+
+    def test_a_quick_look_on_main_is_refused(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+
+        looked = start_a_quick_look(
+            on_the_machine(shelf, tmp_path, SteppedClock()), [SHORT_TABLE_OF_FOUR], made, on_main(shelf, tmp_path)
+        )
+
+        assert looked == Stopped("A Quick look compares a branch's change with main: run it on a branch.")
+
+    def test_a_remake_quoted_outside_the_owners_limits_is_put_to_the_owner_and_rents_nothing_on_their_no(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+        clock = SteppedClock()
+        runpod = rented_gpus(
+            clock, shelf, [SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: FakeListener(heard_as_said(clip), BUILDS)
+        )
+        # A session has run 3 hours 20 minutes today on a $3 Card: $10 charged, so any remake would pass the Day limit.
+        session = asyncio.run(runpod.rent(H100))
+        asyncio.run(clock.sleep(200 * 60))
+        charged = asyncio.run(runpod.charged_today())
+        mac = on_main(shelf, tmp_path)
+
+        ran = started(shelf, made, tmp_path, runpod, mac)
+
+        assert isinstance(ran, Stopped)
+        assert "$10 Day limit" in ran.reason
+        (question,) = mac.asked
+        assert "$10 Day limit" in question
+        # Nothing more was rented: only the session runs on.
+        assert asyncio.run(runpod.charged_today()) == charged
+        assert list(runpod.running) == [session]

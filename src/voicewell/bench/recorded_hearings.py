@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from voicewell.bench.home_shelf import HomeShelf
+from voicewell.bench.stopped import Stopped
 from voicewell.bench.replaying import (
     HEARINGS,
     Recipe,
-    Stopped,
     TestClip,
     hearing_folder,
     kept_name,

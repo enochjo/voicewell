@@ -12,9 +12,9 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, RentedGpu, where_gpu_logs_are
-from voicewell.bench.remaking import code_of
-from voicewell.bench.replaying import Stopped
+from voicewell.bench.bench_rental import BenchRentals, Interrupted, RentedGpu
+from voicewell.bench.replaying import code_of
+from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
 from voicewell.renting.runpod import Ran
 
@@ -73,12 +73,12 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
             logs=logs,
             use=trial,
         )
-    except KeyboardInterrupt:
+    except Interrupted as stopped:
+        # A GPU rented or left over may have been ended, its logs kept, before the trial's GPU was handed over.
+        kept = "" if stopped.where_logs_are is None else f" {stopped.where_logs_are}"
         if handed:
-            print(f"Stopped, and its GPU ended. {where_gpu_logs_are(logs, handed[0].runpod_logs_not_kept)}")
+            print(f"Stopped, and its GPU ended.{kept}")
         else:
-            # A GPU rented or left over may have been ended, its logs kept, before the trial's GPU was handed over.
-            kept = f" {where_gpu_logs_are(logs, ())}" if logs.exists() else ""
             print(f"Stopped before its GPU was ready, and nothing it rented is left running.{kept}")
         raise
     if isinstance(rental, Stopped):
@@ -90,6 +90,6 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
     else:
         print(ran.output)
     minutes = (clock.now() - gpu.since).total_seconds() / 60
-    print(f"Ended GPU {gpu.name} after {minutes:.1f} min, about ${rental.cost:.2f} at its price.")
-    print(where_gpu_logs_are(logs, rental.runpod_logs_not_kept))
+    print(f"Ended GPU {gpu.name} after {minutes:.1f} min, about ${rental.receipt.cost:.2f} at its price.")
+    print(rental.receipt.where_logs_are())
     return ran is not None and ran.exit_code == 0

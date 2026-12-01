@@ -152,6 +152,10 @@ what = "The files on Tigris the Bench keeps between machines: its Test clip sets
 name = "AMI mirror"
 what = "Where the Bench fetches the recorded meetings' headset audio it lacks."
 
+[outside.ports."bench/surroundings"]
+name = "Surroundings"
+what = "What a Bench run finds on the Mac as it starts: its branch, git and GitHub, and the owner at the keyboard."
+
 # Outside systems the plan names but the code doesn't have yet, each with the module that will hold its port. One is
 # shown as planned until a port of the same name is built.
 [[outside.planned]]

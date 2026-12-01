@@ -308,6 +308,10 @@ _Avoid_: Test suite, gate
 A Bench run of the first Test clip of each Scenario, the same clips every time, for a hint of which way a change points while working. It shows how many of those clips got better, never a real move, and only a full Bench run judges a change.
 _Avoid_: Smoke test, quick check, sanity run
 
+**Measure**:
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies or speed; ADR 76 adds more. Each is kept for every Test clip and averaged for each Scenario, so every clip weighs the same.
+_Avoid_: Metric, score type, stat
+
 **Real move**:
 A move in a Scenario's headline score or speed, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 66). Only the headline and speed are marked; the other numbers are shown without a mark.
 _Avoid_: Significant change, regression

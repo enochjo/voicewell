@@ -10,13 +10,13 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, Limits, RentedGpu, where_gpu_logs_are
+from voicewell.bench.bench_rental import BenchRentals, Receipt, RentedGpu
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import record_hearings
-from voicewell.bench.replaying import Recipe, Stopped, TestClip
-from voicewell.clock import Clock
+from voicewell.bench.replaying import Recipe, TestClip
+from voicewell.bench.stopped import Stopped
 from voicewell.hearing import Listener
-from voicewell.renting import Card, RunPod
+from voicewell.renting import Card
 from voicewell.renting.runpod import Ran
 
 
@@ -44,42 +44,16 @@ class Order:
     test_clips: list[TestClip]
 
 
-@dataclass(frozen=True)
-class Remade:
-    """A remake that ran: what it was quoted, in dollars, and on how many GPUs; what it cost, each GPU's Card's
-    price for the time the Bench measured from asking for it to ending it, and what RunPod had billed for it when
-    asked straight after, which is often less, as RunPod posts its billing late (#78, #81); whether it heard every
-    Test clip it was asked for, or stopped at its quote with the clips it finished kept; and the name of each GPU
-    whose Runpod log couldn't be kept, as `gpu-2`."""
-
-    quote: Decimal
-    gpus: int
-    cost: Decimal
-    billed_so_far: Decimal
-    stopped_at_its_quote: bool
-    runpod_logs_not_kept: tuple[str, ...]
-
-
 class Remaking:
-    """Remakes Recorded hearings on GPUs rented from `runpod` within the owner's `limits`, timed on `clock`, each
-    rental a Bench rental recorded on the Home shelf, `shelf`. Each GPU is given the code being played and `secrets`:
-    the keys its command needs, to the Bench's folder on the Home shelf and the models' downloads (ADR 35). When a
-    remake's quote doesn't fit the owner's limits, the owner is asked through `owner_says_yes`, given the question in
-    plain English, which answers whether they typed yes."""
+    """Remakes Recorded hearings on GPUs of Bench rentals from `rentals`, within the owner's limits as it rents them.
+    Each GPU is given the code being played and `secrets`: the keys its command needs, to the Bench's folder on the
+    Home shelf and the models' downloads (ADR 35)."""
 
-    def __init__(
-        self,
-        runpod: RunPod,
-        shelf: HomeShelf,
-        clock: Clock,
-        secrets: Mapping[str, str],
-        limits: Limits,
-        owner_says_yes: Callable[[str], bool],
-    ) -> None:
-        self._rentals = BenchRentals(runpod, shelf, clock, limits, owner_says_yes)
+    def __init__(self, rentals: BenchRentals, secrets: Mapping[str, str]) -> None:
+        self._rentals = rentals
         self._secrets = secrets
 
-    def remake(self, fingerprint: str, orders: Sequence[Order], card_kind: str | None, logs: Path) -> Remade | Stopped:
+    def remake(self, fingerprint: str, orders: Sequence[Order], card_kind: str | None, logs: Path) -> Receipt | Stopped:
         """Remakes, for each of `orders`, the Recorded hearing of each Test clip it names, of the set kept under
         `fingerprint`, whole, every Phone in it (ADR 36), heard by the code it gives, each file at its path in the
         checkout: main's or a branch's (spec #58, story 60). Every order is heard in one Bench rental of up to 4
@@ -93,11 +67,12 @@ class Remaking:
         asked about "A remake of <n> Test clips". Each GPU's work is stopped once its time since it was asked for, at
         its Card's price, reaches its share of the quote, each order's part in turn. As it ends each GPU, it keeps in
         `logs` `gpu-1.log` and on, what each printed, its App log entries among it (ADR 36), in the order they were
-        rented, nothing from a run stopped at its quote or failed.
+        rented, nothing from a run stopped at its quote or failed. Answers the rental's receipt, which says whether it
+        stopped at its quote, the clips it finished kept.
 
         Stopped, saying why, when the rental rented nothing, as `BenchRentals.rent` says; or when any GPU's work
-        failed, with what each such GPU printed last and what the rental cost, and where its logs are, as
-        `where_gpu_logs_are` says; the clips finished stay kept. Stopped by the terminate or hang-up signal, it stops
+        failed, with what each such GPU printed last and what the rental cost, and where its logs are, as the receipt
+        says them; the clips finished stay kept. Stopped by the terminate or hang-up signal, it stops
         as at Ctrl-C, as `BenchRentals.rent` does.
         """
         # Every clip to hear, with the code of the order that names it.
@@ -171,23 +146,16 @@ class Remaking:
         if isinstance(rental, Stopped):
             return rental
         if failed := [(card, done) for card, done in rental.used if done is not None and done.exit_code != 0]:
+            receipt = rental.receipt
             return Stopped(
-                f"The remake stopped, and its {counted(rental.gpus, 'GPU')} ended, about ${rental.cost:.2f} spent by "
-                "price × time. "
+                f"The remake stopped, and its {counted(receipt.gpus, 'GPU')} ended, {receipt.spent()}. "
                 + " ".join(
                     f"A GPU on a {card.name} failed; what it printed last:\n{done.output[-4000:]}"
                     for card, done in failed
                 )
-                + f" {where_gpu_logs_are(logs, rental.runpod_logs_not_kept)}"
+                + f" {receipt.where_logs_are()}"
             )
-        return Remade(
-            rental.quote,
-            rental.gpus,
-            rental.cost,
-            rental.billed_so_far,
-            stopped_at_its_quote=any(done is None for _, done in rental.used),
-            runpod_logs_not_kept=rental.runpod_logs_not_kept,
-        )
+        return rental.receipt
 
 
 def hear_on_this_gpu(
@@ -230,12 +198,3 @@ def _order(fingerprint: str, test_clips: Sequence[TestClip], card: Card) -> byte
             "dollars_per_hour": str(card.dollars_per_hour),
         }
     ).encode()
-
-
-def code_of(checkout: Path) -> dict[str, bytes]:
-    """The code a GPU is sent from `checkout`, each file at its path there: the Python project and its lock file."""
-    files = {name: (checkout / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
-    for path in (checkout / "src").rglob("*"):
-        if path.is_file() and "__pycache__" not in path.parts:
-            files[str(path.relative_to(checkout))] = path.read_bytes()
-    return files

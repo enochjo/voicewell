@@ -19,6 +19,7 @@ import soundfile
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.test_clip_set.composing import compose
+from voicewell.bench.stopped import Stopped
 from voicewell.bench.replaying.test_clip_set.definitions import (
     PHONE_RATE,
     SOURCE_RATE,
@@ -39,7 +40,6 @@ __all__ = [
     "SimulatedPhone",
     "SourcePerson",
     "Span",
-    "Stopped",
     "TestClip",
     "Turn",
     "Word",
@@ -156,13 +156,6 @@ class Ready:
     """The set the code names, matching its recipes, in this machine's own copy."""
 
     test_clips: tuple[TestClip, ...]
-
-
-@dataclass(frozen=True)
-class Stopped:
-    """Nothing can be played, and `reason` says why and what to do, in plain English."""
-
-    reason: str
 
 
 def remake_test_clip_set(
