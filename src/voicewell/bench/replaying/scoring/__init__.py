@@ -2,9 +2,9 @@
 text clean-up on both sides that CHiME-8 uses, so the score means what published ones mean, with the measures that
 explain it and speed beside it (ADR 66)."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from meeteval.io import SegLST
@@ -45,9 +45,10 @@ class ClipScore:
     """One Test clip's score. Of the `words_said` in its Answer key, after the clean-up, the Transcript has
     `wrong_words` by tcpWER and `wrong_words_whoever_said_them` by greedy tcORC-WER, never more than tcpWER's.
     tcpWER's wrong words are the `missed_words` said but not in the Transcript, the `extra_words` in it but not said,
-    of which `overheard_words` match a word someone else said at that moment, and the `misheard_words` in it as a
-    different word. Each word tcpWER counts as right became final `delays` seconds after it was said, in no
-    particular order."""
+    of which `overheard_copy_words` are Overheard copies, words said at that moment that the Transcript keeps more than
+    once, and the `misheard_words` in it as a different word. `wrong_phone_words` of the Transcript's words were taken
+    from a Phone other than the one that heard whoever said them best. Each word tcpWER counts as right became final
+    `delays` seconds after it was said, in no particular order."""
 
     words_said: int
     wrong_words: int
@@ -55,7 +56,8 @@ class ClipScore:
     missed_words: int
     extra_words: int
     misheard_words: int
-    overheard_words: int
+    overheard_copy_words: int
+    wrong_phone_words: int
     delays: tuple[float, ...]
 
     @property
@@ -91,9 +93,15 @@ class ClipScore:
         return self.misheard_words / self.words_said
 
     @property
-    def overheard(self) -> float:
-        """The Overheard words within extra, as a share of the words said."""
-        return self.overheard_words / self.words_said
+    def overheard_copies(self) -> float:
+        """The Overheard copies within extra, as a share of the words said."""
+        return self.overheard_copy_words / self.words_said
+
+    @property
+    def wrong_phone(self) -> float:
+        """The words taken from a Phone other than the one that heard whoever said them best, as a share of the words
+        said."""
+        return self.wrong_phone_words / self.words_said
 
     @property
     def speed_median_s(self) -> float | None:
@@ -107,26 +115,34 @@ class ClipScore:
         return float(np.percentile(self.delays, 90)) if self.delays else None
 
 
-def score(transcript: Sequence[SavedLine], answer_key: Sequence[AnswerLine]) -> ClipScore:
+def score(
+    transcript: Sequence[SavedLine],
+    answer_key: Sequence[AnswerLine],
+    heard_best: Callable[[str, float], int | None],
+) -> ClipScore:
     """`transcript` scored against `answer_key` by tcpWER, greedy tcORC-WER and speed (ADR 66, ADR 71), however many
-    people said it and however many Temporary voices it is credited to.
+    people said it and however many Temporary voices it is credited to, and by its wrong Phone choices against
+    `heard_best`, which gives the Phone that heard a person of `answer_key` best at a moment, or None when none did.
 
     For tcpWER every Temporary voice is paired with the Answer key person it fits best, and a word is wrong when
     misheard, missed, extra, credited to the wrong person, or placed more than 5 seconds from when it was said.
     Greedy tcORC-WER is the same whoever each word is credited to. Both sides are cleaned up by CHiME-8's English text
     clean-up first, each word on its own with its own timing, so a word the clean-up drops, such as "um", is neither
-    said nor heard. An extra word is Overheard when someone other than the person its voice is paired with said the
-    same word over any of the time the Transcript says it was said. A right word's delay runs from the end of its
-    saying in the Answer key to when it became final, on the audio's own clock. An Answer key with no words left is a
-    bug.
+    said nor heard. An extra word is an Overheard copy when someone said the same word over any of the time the
+    Transcript says it was said, and the Transcript keeps that word more than once over that time, in any voice, as
+    when a second Phone overheard it: a word credited to the wrong person but kept once is not. A right word's delay
+    runs from the end of its saying in the Answer key to when it became final, on the audio's own clock. A word of the
+    Transcript is a wrong Phone choice when someone said it over any of the time the Transcript says it was said, the
+    first such in the Answer key, and it was taken from a Phone other than the one that heard them best as they
+    started saying it; whoever it is credited to. An Answer key with no words left is a bug.
     """
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
     # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
     said = _segments(
-        (line.speaker, word.text, word.start_s, word.end_s, None) for line in answer_key for word in line.words
+        _Spoken(line.speaker, word.text, word.start_s, word.end_s) for line in answer_key for word in line.words
     )
     heard = _segments(
-        (f"voice {line.voice}", word.text, word.start, word.end, word.final)
+        _Spoken(f"voice {line.voice}", word.text, word.start, word.end, word.final, word.phone)
         for line in transcript
         for word in line.words
     )
@@ -149,20 +165,28 @@ def score(transcript: Sequence[SavedLine], answer_key: Sequence[AnswerLine]) -> 
             style="seglst",
         )
     ]
-    paired_with = {voice: person for person, voice in pairs}
     said_words = [word for word, _ in aligned if word is not None]
 
-    def said_by_someone_else_then(extra: dict[str, Any]) -> bool:
-        """Whether someone other than the person `extra`'s voice is paired with said it over any of its time."""
-        return any(
-            other["words"] == extra["words"]
-            and other["speaker"] != paired_with[extra["speaker"]]
-            and other["said"][0] < extra["said"][1]
-            and extra["said"][0] < other["said"][1]
-            for other in said_words
+    def the_same_word_then(one: dict[str, Any], other: dict[str, Any]) -> bool:
+        """Whether `one` and `other` are the same word over any of the same time."""
+        return bool(
+            one["words"] == other["words"] and one["said"][0] < other["said"][1] and other["said"][0] < one["said"][1]
         )
 
-    overheard = [extra for nobody, extra in aligned if nobody is None and said_by_someone_else_then(extra)]
+    def an_overheard_copy(extra: dict[str, Any]) -> bool:
+        """Whether someone said `extra` over any of its time and the Transcript keeps it more than once then, itself
+        one of them."""
+        return any(the_same_word_then(extra, said) for said in said_words) and (
+            sum(the_same_word_then(extra, other) for other in heard) > 1
+        )
+
+    overheard = [extra for nobody, extra in aligned if nobody is None and an_overheard_copy(extra)]
+
+    def from_a_wrong_phone(word: dict[str, Any]) -> bool:
+        """Whether `word` was taken from a Phone other than the one that heard whoever said it best."""
+        sayer = next((one for one in said if the_same_word_then(one, word)), None)
+        return sayer is not None and heard_best(sayer["speaker"], sayer["said"][0]) not in (None, word["phone"])
+
     return ClipScore(
         words_said=scored.length,
         wrong_words=scored.errors,
@@ -170,7 +194,8 @@ def score(transcript: Sequence[SavedLine], answer_key: Sequence[AnswerLine]) -> 
         missed_words=scored.deletions,
         extra_words=scored.insertions,
         misheard_words=scored.substitutions,
-        overheard_words=len(overheard),
+        overheard_copy_words=len(overheard),
+        wrong_phone_words=sum(from_a_wrong_phone(word) for word in heard),
         delays=tuple(
             word["final"] - person["said"][1]
             for person, word in aligned
@@ -243,21 +268,35 @@ def _greedy_tcorc_wer_errors(said: list[dict[str, Any]], heard: list[dict[str, A
     return int(errors)
 
 
-def _segments(words: Iterable[tuple[str, str, float, float, float | None]]) -> list[dict[str, Any]]:
-    """Each word, cleaned up, as one of MeetEval's segments of one session, with when it was said kept beside the
-    timing MeetEval works on, and when it became final, if it did; leaving out words cleaned up to nothing."""
+class _Spoken(NamedTuple):
+    """One word as said or as heard: who said it, or the voice credited with it, its text and when it was said; and
+    when it became final and the Phone it was taken from, if it was heard."""
+
+    speaker: str
+    text: str
+    start: float
+    end: float
+    final: float | None = None
+    phone: int | None = None
+
+
+def _segments(words: Iterable[_Spoken]) -> list[dict[str, Any]]:
+    """Each word, cleaned up, as one of MeetEval's segments of one session, which MeetEval takes as a dict, with when
+    it was said kept beside the timing MeetEval works on, and when it became final and the Phone it was taken from, if
+    it was heard; leaving out words cleaned up to nothing."""
     segments = []
-    for speaker, text, start, end, final in words:
-        if cleaned := _clean_up(text):
+    for word in words:
+        if cleaned := _clean_up(word.text):
             segments.append(
                 {
                     "session_id": SESSION,
-                    "speaker": speaker,
+                    "speaker": word.speaker,
                     "words": cleaned,
-                    "start_time": start,
-                    "end_time": end,
-                    "said": (start, end),
-                    "final": final,
+                    "start_time": word.start,
+                    "end_time": word.end,
+                    "said": (word.start, word.end),
+                    "final": word.final,
+                    "phone": word.phone,
                 }
             )
     return segments

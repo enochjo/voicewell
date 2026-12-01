@@ -1,6 +1,6 @@
 # 36. Every Phone is heard in Shared trips on one shared clock
 
-**Status:** Fixed by the owner: every Phone is always heard. The rest is today's approach, open to change by a new ADR (ADR 61).
+**Status:** Replaced by ADR 78, which keeps its Shared trips, one a beat, but has them carry every Phone for listening and only the chosen Phones' Grid runs for the speech model. How a trip waits, catches up and hears windows unpadded stands as written here.
 
 The models are asked only in Shared trips. At each beat of the Hearing grid, every Phone's Grid run and the audio the Diarizer is owed for each Phone go to the GPU together, in one trip. Hearing's interface towards the models is "hear every Phone at this beat"; nothing can ask the speech model or the Diarizer about one Phone alone. Every Phone is always heard. The beats are those of the session's clock on the GPU (ADR 23), so every Phone's window at a beat hears the same moment and the windows can travel together.
 

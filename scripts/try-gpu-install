@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Install trial (ADR 62), run by hand and never part of scripts/check: rents one real RunPod GPU as a Bench rental,
-# installs both of the GPU listener's models on it on Python 3.12, loads them, prints the PyTorch it used, where that
+# installs the GPU listener's three models on it on Python 3.12, loads them, prints the PyTorch it used, where that
 # came from and how long each install took, and what the rental cost. Costs a few cents.
 # It follows the owner's money rules for everything the Bench rents (ADR 45), each limit's value set in OWNERS_LIMITS
 # in src/voicewell/bench/bench_rental.py:

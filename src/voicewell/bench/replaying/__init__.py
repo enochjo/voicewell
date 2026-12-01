@@ -21,8 +21,17 @@ that can move a score.
 # load among them (ADR 72).
 from voicewell.bench.replaying import files_loaded  # noqa: F401  # isort: skip
 from voicewell.bench.replaying.playing import play
-from voicewell.bench.replaying.recorded_hearings import HEARINGS, Unheard, hearing_folder, kept_name, version_of
+from voicewell.bench.replaying.recorded_hearings import (
+    DOLLARS_AN_HOUR_ALLOWED,
+    HEARINGS,
+    ROOM_PHONES,
+    Unheard,
+    hearing_folder,
+    kept_name,
+    version_of,
+)
 from voicewell.bench.replaying.sides import (
+    COST,
     MEASURES,
     ClipResult,
     Edited,
@@ -71,6 +80,9 @@ from voicewell.bench.replaying.test_clip_set import (
 )
 
 __all__ = [
+    "COST",
+    "DOLLARS_AN_HOUR_ALLOWED",
+    "ROOM_PHONES",
     "HEARINGS",
     "MEASURES",
     "SOURCE_RATE",

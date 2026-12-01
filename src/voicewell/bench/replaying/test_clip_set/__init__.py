@@ -8,7 +8,7 @@ import json
 import math
 import os
 import shutil
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,8 +80,8 @@ class SimulatedPhone:
         """How long its audio lasts, in seconds, without reading it."""
         return float(soundfile.info(self._audio).duration)
 
-    def clock(self, t: float) -> float:
-        """What its own clock reads at clip time `t`, in seconds."""
+    def clock[T: (float, np.ndarray)](self, t: T) -> T:
+        """What its own clock reads at clip time `t`, in seconds, or at each of several."""
         return self.offset_s + t * (1 + self.drift_ppm / 1e6)
 
     def samples_heard_by(self, t: float) -> int:
@@ -100,6 +100,55 @@ class TestClip:
     answer_key: tuple[AnswerLine, ...]
     # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
     audio: str
+
+    def heard_best(self, tapped: Sequence[str]) -> Callable[[str, float], int | None]:
+        """Which of its Phones heard each person best, in hindsight: given a person of its Answer key and a moment of
+        clip time, the Phone sending then where they rose furthest above that Phone's own noise, numbered from 1 in
+        the order of the Phones' names in `tapped`; None when no Phone sending then heard them talk alone and heard
+        the table quiet. How far a
+        person rises on a Phone is its audio's mean power over all the time they talked alone while it sent, against
+        its mean power over all the time it sent while nobody at the table talked, by the Answer key; so neither a
+        Phone's own hiss nor its mic's sensitivity makes it seem to hear anyone better (ADR 65).
+
+        Judged from the Phones' own audio and the Answer key alone, not by any rule the Transcript chooses by, so a
+        wrong choice by that rule shows. Every person sits still all through a clip, so their best Phone changes only
+        as Phones tap in or miss audio."""
+        spans = [(line.start_s, line.end_s) for line in self.answer_key]
+        # The first Phone is on the clip's own clock and sends all of it (ADR 22).
+        nobody_talks = _apart_from(0.0, self.phones[0].seconds(), spans)
+        alone = {line.speaker: np.zeros(0) for line in self.answer_key}
+        for line in self.answer_key:
+            others = [(other.start_s, other.end_s) for other in self.answer_key if other.speaker != line.speaker]
+            alone[line.speaker] = np.concatenate([alone[line.speaker], _apart_from(line.start_s, line.end_s, others)])
+        rises: dict[str, dict[int, float]] = {person: {} for person in alone}
+        # Each Phone, by its number, and which of its samples it sent, Missing audio not.
+        sent: dict[int, tuple[SimulatedPhone, np.ndarray]] = {}
+        for phone in self.phones:
+            number = tapped.index(phone.name) + 1
+            power = phone.audio().astype(np.float64) ** 2
+            sending = np.ones(len(power), dtype=bool)
+            for start, end in phone.missing:
+                sending[round(start * PHONE_RATE) : round(end * PHONE_RATE)] = False
+            sent[number] = (phone, sending)
+            quiet = _samples_sent(phone, sending, nobody_talks)
+            # A Phone that tapped in late enough to never hear the table quiet can't be judged.
+            if not len(quiet):
+                continue
+            noise = float(power[quiet].mean())
+            for person, moments in alone.items():
+                heard = _samples_sent(phone, sending, moments)
+                if len(heard):
+                    rises[person][number] = float(power[heard].mean()) / noise
+
+        def best(person: str, t: float) -> int | None:
+            sending_then = {
+                number: rise
+                for number, rise in rises[person].items()
+                if len(_samples_sent(*sent[number], np.array([t])))
+            }
+            return max(sending_then, key=lambda number: sending_then[number], default=None)
+
+        return best
 
 
 @dataclass(frozen=True)
@@ -282,6 +331,22 @@ def _audio_fingerprint(clip: dict[str, Any]) -> str:
     """A fingerprint of every Phone's audio file, rate and Missing audio in `clip`'s description."""
     sent = [[phone["sha256"], phone["rate"], phone["missing"]] for phone in clip["phones"]]
     return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
+
+
+def _samples_sent(phone: SimulatedPhone, sending: np.ndarray, moments: np.ndarray) -> np.ndarray:
+    """The samples of `phone`'s audio heard at each of `moments`, in clip time, that it sent, as `sending` marks them."""
+    samples = np.floor((phone.clock(moments) - phone.taps_at_s) * PHONE_RATE).astype(int)
+    heard: np.ndarray = samples[(samples >= 0) & (samples < len(sending))]
+    sent: np.ndarray = heard[sending[heard]]
+    return sent
+
+
+def _apart_from(start_s: float, end_s: float, others: Sequence[Span]) -> np.ndarray:
+    """Every moment from `start_s` to `end_s`, one a sample apart at PHONE_RATE, that lies in none of `others`."""
+    moments = np.arange(start_s, end_s, 1 / PHONE_RATE)
+    for other_start, other_end in others:
+        moments = moments[(moments < other_start) | (moments >= other_end)]
+    return moments
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:

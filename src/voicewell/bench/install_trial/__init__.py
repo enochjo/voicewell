@@ -1,9 +1,9 @@
-"""The Install trial: a Bench rental run by hand, never part of the checks, proving that the GPU listener's two models
-install together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
+"""The Install trial: a Bench rental run by hand, never part of the checks, proving that the GPU listener's three
+models install together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
 
 Run it as scripts/try-gpu-install. It rents one GPU through the Bench rental, as a remake does, so it follows the
 owner's money rules (ADR 45); installs the GPU's group of libraries on it from the lock file both ways ADR 35 weighs,
-loads both models, prints the GPU's report and what the rental cost, and always ends the GPU.
+loads the three models as a session's GPU does, times a busy beat's voiceprints, prints the GPU's report and what the rental cost, and always ends the GPU.
 """
 
 import traceback
@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.bench.bench_rental import BenchRentals, RentedGpu, where_gpu_logs_are
+from voicewell.bench.remaking import code_of
 from voicewell.bench.replaying import Stopped
 from voicewell.clock import Clock
 from voicewell.renting.runpod import Ran
@@ -46,8 +47,10 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
         print(
             f"Rented GPU {gpu.name} on {card.name} at ${card.dollars_per_hour}/h, quoted at ${gpu.quote:.2f} at most."
         )
-        print("Installing and loading both models on it; this takes about 10 minutes, and the report comes at the end.")
-        files = {name: (REPOSITORY / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
+        print(
+            "Installing and loading the three models on it; this takes about 10 minutes, and the report comes at the end."
+        )
+        files = code_of(REPOSITORY)
         files |= {name: (HERE / name).read_bytes() for name in ("on_gpu.sh", "load_models.py")}
         ran = None
         printed = ""

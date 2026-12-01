@@ -195,17 +195,29 @@ How loud a Phone is when nobody near it talks. Each person is transcribed from t
 _Avoid_: Quiet floor
 
 **Overheard**:
-Speech a Phone hears from someone whose own Phone picked it up louder. Picking cuts overheard words from a line, and withdraws a Live line it finds was overheard.
-_Avoid_: copy, leak, echo, duplicate
+Speech a Phone hears from someone another Phone hears better. Every Phone is listened to, but each person is transcribed once, from the Phone chosen for them, so overheard speech is not kept.
+_Avoid_: leak, echo, duplicate
+
+**Overheard copy**:
+A word the Transcript keeps more than once at the moment it was said, as when a second Phone overheard it and both kept it. The Bench counts them per Scenario, a check reported but not limited: transcribing each person once should leave none.
+_Avoid_: duplicate
 
 ### Who said it
 
 **Diarizer**:
-The model that says, moment by moment, which speakers are talking in one Phone's audio. Its speakers belong to that Phone's audio only, and each is linked to a Temporary voice.
+The model that finds the turns in one Phone's audio: where one speaker starts talking and stops. It says where turns are, never who is talking; that comes from each turn's Voiceprint.
 _Avoid_:
 
+**Turn**:
+One stretch of one speaker's talking without a break, as the Diarizer hears it on one Phone. Each turn is credited to a Temporary voice by how it sounds.
+_Avoid_: Segment
+
+**Voiceprint**:
+How one person's voice sounded over a stretch of their speech, given for each of every Phone's Diarizer turns. Two voiceprints, from any Phones, can be compared for how alike the voices sound.
+_Avoid_: Embedding, speaker vector
+
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session.
 _Avoid_: Voice (alone)
 
 **Remembered voice**:
@@ -218,10 +230,10 @@ _Avoid_: Label
 
 ### How the models hear
 
-These words name parts of the app's current way of hearing (ADRs 13, 23, 36). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
+These words name parts of the app's current way of hearing (ADRs 13, 23, 78). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
 
 **Listener**:
-The pair of models that hears every Phone: one speech model and one Diarizer that belong together. The GPU listener, the full-size pair the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
+The models that hear every Phone and belong together: one speech model, one Diarizer and one voiceprint model. The GPU listener, the full-size set the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
 _Avoid_: Engine, model (alone)
 
 **Hearing grid**:
@@ -233,7 +245,7 @@ One run of the speech model on its window at one beat of the Hearing grid. Its w
 _Avoid_: Run (alone), pass
 
 **Shared trip**:
-One trip to the GPU at a beat of the Hearing grid, carrying every Phone's Grid run there and the audio the Diarizer is owed for each Phone.
+One trip to the GPU at a beat of the Hearing grid, carrying the audio the Diarizer and voiceprint model are owed for every Phone, and the Grid runs of only the Phones chosen to be transcribed there.
 _Avoid_: Batch, request, call
 
 **Times heard**:
@@ -333,5 +345,5 @@ The scores of a past Bench run's side, main's or a branch's, that a later run sh
 _Avoid_: Cache, baseline
 
 **Install trial**:
-A Bench rental run by hand that proves the GPU listener's two models install and load together on a real GPU, and reports how long each step took. It is never part of the Full checks.
+A Bench rental run by hand that proves the GPU listener's three models install and load together on a real GPU, and reports how long each step took. It is never part of the Full checks.
 _Avoid_: GPU smoke test, install check

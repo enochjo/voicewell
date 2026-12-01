@@ -18,16 +18,25 @@ from voicewell.transcript import SavedLine
 # Where hearings sit in the Bench's folder on the Home shelf: in a folder for each clip's audio and what it was heard
 # with, one file for each set of beats and places asked.
 HEARINGS = "recorded-hearings/"
+# ADR 76's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
+# the Host. Set here alone; the summary reads them from here.
+ROOM_PHONES = 10
+DOLLARS_AN_HOUR_ALLOWED = 1
 
 
 @dataclass(frozen=True)
 class PlayedBack:
-    """A Test clip played from its Recorded hearing: the session's Transcript, how the replay went, and the kind of
-    Card that heard it."""
+    """A Test clip played from its Recorded hearing: the session's Transcript, how the replay went, the kind of Card
+    that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
+    Card's price and how much of its GPU the hearing used, or None when the hearing doesn't say (ADR 76), and the
+    names of the clip's Phones in the order they
+    tapped to record, as the Transcript numbers them from 1."""
 
     transcript: tuple[SavedLine, ...]
     replayed: Replayed
     card: str
+    dollars_an_hour_for_a_room: float | None
+    phones: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -69,12 +78,21 @@ def replay(
         transcript, tapped = asyncio.run(play(clip, answering, round_trip_seconds))
         match answering.outcome():
             case Replayed() as replayed:
-                return PlayedBack(transcript, replayed, hearing.card)
+                return PlayedBack(transcript, replayed, hearing.card, _dollars_an_hour_for_a_room(hearing), tapped)
             case Refused(phone, why):
                 refusals.append(f"{clip.name} {tapped[phone - 1]} {why}")
     if not refusals:
         return _none_kept(clip, card_kind)
     return Unheard("; ".join(refusals))
+
+
+def _dollars_an_hour_for_a_room(hearing: RecordedHearing) -> float | None:
+    """What a room of ROOM_PHONES Phones would cost an hour on one GPU of the kind that made `hearing`: the Card's
+    price for the share of its GPU that many Phones keep busy, each Phone as busy as the hearing's were; None when
+    the hearing doesn't say how much of its GPU it used."""
+    if hearing.dollars_per_hour is None or hearing.gpu_seconds_per_phone_second is None:
+        return None
+    return float(hearing.dollars_per_hour) * hearing.gpu_seconds_per_phone_second * ROOM_PHONES
 
 
 def _none_kept(clip: TestClip, card_kind: str | None) -> Unheard:

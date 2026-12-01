@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The install trial's part on a rented GPU running RunPod's template (ADR 35). Run from a folder holding
-# pyproject.toml, uv.lock and load_models.py, with HF_TOKEN set. It installs the GPU's group from the lock file
-# both ways ADR 35 weighs, timing each, and loads both models with each. It prints its report as it goes and
+# the app's code laid out as in the checkout, and load_models.py, with HF_TOKEN set. It installs the GPU's group from
+# the lock file both ways ADR 35 weighs, timing each, and loads the GPU listener's three models with each. It prints its report as it goes and
 # exits 1 if any step failed, after trying every step.
 set -uo pipefail
 
@@ -45,11 +45,11 @@ timed "way 2 install" env UV_CACHE_DIR=/tmp/uv-way-2 UV_PROJECT_ENVIRONMENT=/tmp
 tail -n 3 way-2.log
 echo "PyTorch and CUDA libraries way 2 installed:"; changed_pytorch way-2.log
 
-heading "Loading both models with way 1's Python (downloads them first)"
-timed "way 1 download and load" python3 load_models.py
+heading "Loading the three models with way 1's Python (downloads them first)"
+timed "way 1 download and load" env PYTHONPATH=src python3 load_models.py
 
-heading "Loading both models with way 2's Python (already downloaded)"
-timed "way 2 load" /tmp/way-2/bin/python load_models.py
+heading "Loading the three models with way 2's Python (already downloaded)"
+timed "way 2 load" env PYTHONPATH=src /tmp/way-2/bin/python load_models.py
 
 heading "Done in $SECONDS s on the GPU"
 exit "$failed"

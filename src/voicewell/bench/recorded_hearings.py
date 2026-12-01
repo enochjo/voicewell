@@ -21,6 +21,7 @@ from voicewell.bench.replaying import (
     version_of,
 )
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
+from voicewell.renting import Card
 
 # Where the hearing versions each branch needs are noted, in a file named for the branch, with when a Bench run last
 # saw the branch open.
@@ -36,12 +37,12 @@ def record_hearings(
     shelf: HomeShelf,
     local_copies: Path,
     listener_for: Callable[[TestClip], Listener],
-    card: str,
+    card: Card,
 ) -> Stopped | None:
     """Plays each Test clip named in `test_clips`, of `scenarios` in the set kept under `fingerprint`, opened as
     `open_test_clips` opens them, through a session that hears it through its own Listener from `listener_for`, on a
-    Card of kind `card`, and keeps what was heard as the clip's Recorded hearing on `shelf` as soon as the clip is
-    heard, one clip at a time. A hearing already kept, of the same audio heard with the same things at the same beats
+    `card`, and keeps what was heard as the clip's Recorded hearing on `shelf` as soon as the clip is heard, one clip
+    at a time, with the Card's price and how much of its GPU the hearing used. A hearing already kept, of the same audio heard with the same things at the same beats
     and places on the same kind of Card, is left as it is, so no branch's hearing ever replaces main's (ADR 46); one
     made on another kind of Card is kept beside it, so the Card noise can be measured (spec #58, story 64).
     Stopped, with nothing recorded, when the set can't be opened."""
@@ -52,7 +53,14 @@ def record_hearings(
     for clip in opened.test_clips:
         recording = RecordingListener(listener_for(clip))
         asyncio.run(play(clip, recording, round_trips[clip.scenario]))
-        hearing = RecordedHearing(heard_with(recording.builds), clip.audio, card, recording.kept())
+        hearing = RecordedHearing(
+            heard_with(recording.builds),
+            clip.audio,
+            card.name,
+            recording.kept(),
+            card.dollars_per_hour,
+            recording.gpu_seconds_per_phone_second(),
+        )
         name = kept_name(clip, hearing)
         if name not in shelf.names(version_of(name)):
             shelf.put(name, hearing.written())

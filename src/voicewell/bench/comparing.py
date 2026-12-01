@@ -6,11 +6,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.bench.replaying import MEASURES, ClipResult, not_measured
+from voicewell.bench.replaying import COST, MEASURES, ClipResult, not_measured
 
 # Only these are marked, the headline and speed: marking every number would mark one in twenty by luck (ADR 66).
 MARKED = ("tcpwer", "speed_median_s", "speed_90th_percentile_s")
-UNMARKED = tuple(measure for measure in MEASURES if measure not in MARKED)
+# The measures shown without a mark: all but those and the cost, which is held to its limit rather (ADR 76).
+UNMARKED = tuple(measure for measure in MEASURES if measure not in (*MARKED, COST))
 # The confidence range a real move's must exclude no change from (ADR 66), and how many times whole clips are
 # resampled for it: an unmeasured starting value (ADR 61).
 CONFIDENCE = 0.95
@@ -70,11 +71,10 @@ def compare(scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipR
         measure: NotOnMain(_mean([branch for _, branch in pairs], measure))
         if measure in not_on_main
         else _move(pairs, measure, measure in MARKED)
-        for measure in (*MARKED, *UNMARKED)
+        for measure in MEASURES
     }
     differences = {
-        branch.name: {measure: _difference(main, branch, measure) for measure in (*MARKED, *UNMARKED)}
-        for main, branch in pairs
+        branch.name: {measure: _difference(main, branch, measure) for measure in MEASURES} for main, branch in pairs
     }
     return ScenarioComparison(scenario, len(pairs), moves, differences)
 

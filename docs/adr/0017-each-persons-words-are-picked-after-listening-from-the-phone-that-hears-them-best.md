@@ -1,6 +1,6 @@
 # 17. Each person's words are picked, after listening, from the Phone that hears them best
 
-**Status:** Fixed by the owner: every Phone is always heard. The rest is today's approach, open to change by a new ADR (ADR 61).
+**Status:** Replaced by ADR 78: every Phone is listened to, and each person is transcribed once, from the Phone chosen before the speech model hears it. Picking and Overheard handling are deleted.
 
 Every Phone is heard on the Hearing grid and followed by the Diarizer (ADRs 18 and 23). After listening, each person's words are taken from the Phone that hears them best, judged by how far their speech rises above that Phone's Background noise level rather than by raw loudness. Picking uses one Phone while one person talks, and a second Phone as soon as someone talks over them. Overheard words are handled the same way: they are dropped after listening rather than silenced in the audio before the speech model, and the Bench judges it as a trade. There is no mute for a person to tap.
 

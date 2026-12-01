@@ -38,7 +38,7 @@ class SessionApp:
         # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 49).
         self._invite = secrets.token_urlsafe(16)
         self._transcript = Transcript(spoken_languages)
-        self._hearing = Hearing(listener, clock, self._transcript.take)
+        self._hearing = Hearing(listener, clock, self._transcript)
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass, which lets the one Phone that first arrives with it into the session as the Host's Phone."""

@@ -4,7 +4,7 @@
 
 The Phone recorder asks the browser to switch off its own clean-up: automatic volume levelling, noise removal and echo removal, which phone browsers otherwise switch on. Each Phone sends what its mic hears. The Bench's simulated Phones are raw to match, each with only its own mic sensitivity and hiss (ADR 64).
 
-We chose this because the clean-up changes each Phone's audio by itself, differently from Phone to Phone and from moment to moment. That works against three things that compare Phones. The Clock match lines Phones up by their shared sound (ADR 32). Picking judges how far speech rises above each Phone's Background noise level (ADR 17). The Diarizer tells voices apart by how they sound (ADR 18). The Bench and the Phones must hear alike, or the Bench tunes the app for audio no session sends.
+We chose this because the clean-up changes each Phone's audio by itself, differently from Phone to Phone and from moment to moment. That works against three things that compare Phones. The Clock match lines Phones up by their shared sound (ADR 32). Choosing which Phone transcribes a person judges how far speech rises above each Phone's Background noise level (ADR 78). Each turn is credited to a voice by how it sounds (ADR 77). The Bench and the Phones must hear alike, or the Bench tunes the app for audio no session sends.
 
 ## Considered options
 

@@ -199,10 +199,17 @@ def hear_on_this_gpu(
 ) -> None:
     """The GPU's end of a remake, given the `files` a Remaking sent it: fetches the set it names, of `scenarios`,
     from `shelf` into `local_copies`, and hears each Test clip it names through its Listener from `listener_for`,
-    keeping each clip's Recorded hearing on `shelf` as soon as it is heard, as made on the Card it names."""
+    keeping each clip's Recorded hearing on `shelf` as soon as it is heard, as made on the Card it names, at the price
+    it gives."""
     order = json.loads(files[ORDER])
     outcome = record_hearings(
-        scenarios, order["test_clip_set"], order["test_clips"], shelf, local_copies, listener_for, order["card"]
+        scenarios,
+        order["test_clip_set"],
+        order["test_clips"],
+        shelf,
+        local_copies,
+        listener_for,
+        Card(order["card"], Decimal(order["dollars_per_hour"])),
     )
     # The Mac opened this very set from the Home shelf, with this very code, before renting.
     assert outcome is None, outcome
@@ -216,7 +223,12 @@ def counted(number: int, thing: str) -> str:
 def _order(fingerprint: str, test_clips: Sequence[TestClip], card: Card) -> bytes:
     """What a GPU on `card` is told to remake: `test_clips`, of the set kept under `fingerprint`."""
     return json.dumps(
-        {"test_clip_set": fingerprint, "test_clips": [clip.name for clip in test_clips], "card": card.name}
+        {
+            "test_clip_set": fingerprint,
+            "test_clips": [clip.name for clip in test_clips],
+            "card": card.name,
+            "dollars_per_hour": str(card.dollars_per_hour),
+        }
     ).encode()
 
 

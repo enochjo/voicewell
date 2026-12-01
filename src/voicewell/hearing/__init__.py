@@ -1,23 +1,23 @@
 """Hearing: every Phone's Recording converted to the models' rate in one place (ADR 67), placed on the session's clock
 by the Clock match (ADR 32), heard by the Listener at the beats of the Hearing grid (ADR 23), every placed Phone in
-Shared trips (ADR 36), and what was heard handed on.
+Shared trips, each Phone listened to and only the chosen ones transcribed (ADR 78), and what was heard handed on.
 
-Its interface towards the models is the Listener's port, which hears every Phone's Grid runs at a beat together;
-nothing here asks about one Phone alone.
+Its interface towards the models is the Listener's port, which listens to every Phone at a beat together and
+transcribes the chosen Phones' Grid runs in the same trip; nothing here asks about one Phone alone.
 """
 
 import json
 import logging
 import math
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from typing import Protocol
 
 import torch
 import torchaudio.transforms
 
 from voicewell.clock import Clock
 from voicewell.hearing.clock_match import ClockMatch, PhoneAudio
-from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Window
+from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
 from voicewell.hearing.listener.replay import (
     PLACE_LIMIT_SAMPLES,
     HeardWith,
@@ -39,6 +39,7 @@ __all__ = [
     "Replayed",
     "heard_with",
     "Heard",
+    "BeatToHear",
     "HeardBeat",
     "HeardToTheEnd",
     "Levels",
@@ -48,6 +49,8 @@ __all__ = [
     "Guess",
     "Guesses",
     "SpeakerTurn",
+    "Transcribing",
+    "Voiceprint",
 ]
 
 log = logging.getLogger(__name__)
@@ -89,25 +92,34 @@ class Levels:
 
 
 @dataclass(frozen=True)
-class HeardBeat:
-    """What the Listener heard of every placed Phone heard at one beat of the Hearing grid, and the Missing audio in
-    what they heard.
+class BeatToHear:
+    """One beat of the Hearing grid about to be heard for some placed Phones, before the Listener hears it.
 
     Times are on the session's clock, in seconds from the session's start. The beat is `at`. Each Grid run's window
-    ends there, and every Grid run at the beat heard the stretch from `middle_from` to `middle_to`, one grid spacing
+    ends there, and every Grid run at the beat hears the stretch from `middle_from` to `middle_to`, one grid spacing
     long, in the middle of a full window. One beat's middle stretch ends where the next one's starts, so together they
-    cover the session's clock without gaps or overlaps. `missing` holds each stretch of Missing audio in a Phone heard
-    here that starts within the middle stretch. `levels` holds, for each Phone heard here, how loud its audio was
-    since its last beat, or since it was first heard, up to this one, so each Phone's levels follow on from beat to
-    beat without gaps or overlaps.
+    cover the session's clock without gaps or overlaps. `levels` holds, for each Phone about to be heard here, how loud
+    its audio was since its last beat, or since it was first heard, up to this one, so each Phone's levels follow on
+    from beat to beat without gaps or overlaps.
     """
+
+    at: float
+    middle_from: float
+    middle_to: float
+    levels: tuple[Levels, ...]
+
+
+@dataclass(frozen=True)
+class HeardBeat:
+    """What the Listener heard of some placed Phones at the beat `at`, as BeatToHear gives it, and the Missing audio
+    in what they heard: `missing` holds each stretch of Missing audio in a Phone heard here that starts within the
+    beat's middle stretch."""
 
     at: float
     middle_from: float
     middle_to: float
     heard: tuple[Heard, ...]
     missing: tuple[MissingAudio, ...]
-    levels: tuple[Levels, ...]
 
 
 @dataclass(frozen=True)
@@ -117,26 +129,46 @@ class HeardToTheEnd:
     phone: int
 
 
+class Transcribing(Protocol):
+    """What Hearing hands what it hears to, and asks which Phones the speech model hears."""
+
+    def choose(self, beat: BeatToHear) -> frozenset[int]:
+        """The Phones, of those about to be heard at `beat`, whose Grid runs the speech model is to hear, given how
+        loud each of them was since its last beat. Asked once for each Phone at each beat, each Phone's beats in
+        order, before the Listener hears them. A trip carrying several beats asks for each of them, in order, before
+        any is taken, so a beat may be chosen for before what was heard at the beat before it is taken."""
+        ...
+
+    def take(self, heard: HeardBeat | HeardToTheEnd) -> None:
+        """Takes what was heard of the Phones chosen for at a beat, every Phone heard there with its turns and only
+        those chosen with the speech model's guesses; or that a Phone was heard to the end. Each beat is taken once
+        chosen for, each Phone's beats in order."""
+        ...
+
+
 class Hearing:
     """Hears every Phone's Recording on the Hearing grid, from the moment it taps to record, through `listener`.
 
     The session's clock starts when Hearing is made, read from `clock`. Its beats fall a grid spacing apart from then
     on. A Phone is heard once the Clock match has placed it, at every beat from the start of the audio kept for it,
     in the Shared trips of the beats it has sent audio up to. A trip waits for every placed Phone to send audio up to
-    its beat, but at most STALL_SECONDS past the beat, and a Phone it went without catches up in later trips. What
-    the Listener heard of the Phones at each beat is handed to `hand_on`, each Phone's beats in order, and once a
-    Phone's Recording has ended and its last beat has been handed on, that it was heard to the end.
+    its beat, but at most STALL_SECONDS past the beat, and a Phone it went without catches up in later trips. Every
+    Phone in a trip is listened to, and the speech model hears the Grid runs `transcribing` chooses, asked for each
+    beat the trip carries. What the Listener heard of the Phones at each beat is handed to `transcribing`, each
+    Phone's beats in order, and once a Phone's Recording has ended and its last beat has been handed on, that it was
+    heard to the end.
 
     Each Shared trip writes one App log entry, "Shared trip " and then a JSON object: `beats`, the beats it carried,
-    in session seconds; `windows`, how many Grid runs; `waited`, how long it waited for Phones that hadn't reached
+    in session seconds; `windows`, how many Grid runs; `transcribed`, how many of them the speech model heard;
+    `waited`, how long it waited for Phones that hadn't reached
     its beat, in seconds; `behind`, for each Phone being heard, by its number, how far its audio lagged the session's
-    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADR 36).
+    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADRs 36, 78).
     """
 
-    def __init__(self, listener: Listener, clock: Clock, hand_on: Callable[[HeardBeat | HeardToTheEnd], None]) -> None:
+    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
         self._listener = listener
         self._clock = clock
-        self._hand_on = hand_on
+        self._transcribing = transcribing
         self._started = clock.now()
         self._clock_match = ClockMatch()
         # Phones getting ready, until the Clock match places them, and Phones being heard, while they have more to hear.
@@ -201,26 +233,31 @@ class Hearing:
                 ready.append((phone.next_beat, phone))
                 phone.next_beat += 1
         trip = [(beat, *self._window(phone, beat)) for beat, phone in sorted(ready, key=lambda r: (r[0], r[1].number))]
-        heard = await self._hear_trip([window for _, window, _, _ in trip]) if trip else []
-        for beat in sorted({beat for beat, _, _, _ in trip}):
-            at_beat = [
-                (heard, missing, levels)
-                for (b, _, missing, levels), heard in zip(trip, heard, strict=True)
-                if b == beat
-            ]
-            self._hand_on(
+        beats = sorted({beat for beat, _, _, _ in trip})
+        chosen = {
+            beat: self._transcribing.choose(
+                BeatToHear(
+                    beat * SPACING_SECONDS, *_middle(beat), tuple(levels for b, _, _, levels in trip if b == beat)
+                )
+            )
+            for beat in beats
+        }
+        windows = [replace(window, transcribed=window.phone in chosen[beat]) for beat, window, _, _ in trip]
+        heard = await self._hear_trip(windows) if trip else []
+        for beat in beats:
+            at_beat = [(heard, missing) for (b, _, missing, _), heard in zip(trip, heard, strict=True) if b == beat]
+            self._transcribing.take(
                 HeardBeat(
                     beat * SPACING_SECONDS,
                     *_middle(beat),
-                    tuple(heard for heard, _, _ in at_beat),
-                    tuple(gap for _, missing, _ in at_beat for gap in missing),
-                    tuple(levels for _, _, levels in at_beat),
+                    tuple(heard for heard, _ in at_beat),
+                    tuple(gap for _, missing in at_beat for gap in missing),
                 )
             )
         self._getting_ready = [phone for phone in self._getting_ready if not phone.left]
         for phone in [phone for phone in self._heard if phone.left and not self._has_reached(phone, phone.next_beat)]:
             self._heard.remove(phone)
-            self._hand_on(HeardToTheEnd(phone.number))
+            self._transcribing.take(HeardToTheEnd(phone.number))
 
     async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
         """What the Listener heard in `windows`, one Shared trip, writing where the trip's time went as an App log
@@ -236,6 +273,7 @@ class Hearing:
         entry = {
             "beats": sorted({window.beat * SPACING_SECONDS for window in windows}),
             "windows": len(windows),
+            "transcribed": sum(window.transcribed for window in windows),
             "waited": round(waited, 3),
             "behind": {phone: round(seconds, 3) for phone, seconds in behind.items()},
             **(asdict(trip.spent) if trip.spent else {}),
@@ -273,6 +311,7 @@ class Hearing:
             place - phone.last_place,
             beat,
             place,
+            transcribed=False,
         )
         since_last_beat = window.samples[len(window.samples) - window.diarizer_owed :]
         powers = [

@@ -259,7 +259,7 @@ def _run(
     comparison = None
     card_noise: list[str] = []
     if main is None:
-        lines = _scoreboard(branch, when, remake, results)
+        lines = [*_scoreboard(branch, when, remake, results), *_cost(results, None)]
     else:
         main_results, main_unscored = _scored(scenarios, opened.test_clips, played[main.name], main.name)
         unscored += main_unscored
@@ -278,9 +278,12 @@ def _run(
             compare(mine.scenario, theirs.test_clips, mine.test_clips)
             for mine, theirs in zip(results, main_results, strict=True)
         ]
-        lines = _comparison(
-            branch, when, remake, clips_remade[main.name], comparison, not_measured(played[main.name].values())
-        )
+        lines = [
+            *_comparison(
+                branch, when, remake, clips_remade[main.name], comparison, not_measured(played[main.name].values())
+            ),
+            *_cost(results, comparison),
+        ]
         card_noise = [
             f"- {name} was played from a hearing made on {_a(mine.card)} for main and on {_a(theirs.card)} for "
             f"{branch}, so its move holds the two Cards' noise."
@@ -564,13 +567,21 @@ def _scoreboard(branch: str, ran_at: str, remake: _RemakeResults | None, results
             else f"Words became final typically {result.speed_median_s:.2f} s after being said, and the slowest one "
             f"in ten {result.speed_90th_percentile_s:.2f} s after."
         )
+        # Beside the headline, a check reported but not limited.
+        copies = "" if result.overheard_copy_words is None else f", with {_counted_copies(result.overheard_copy_words)}"
         lines.append(
-            f"- {result.scenario}: {result.tcpwer:.1%} of words wrong, over {clips}. {result.greedy_tcorc_wer:.1%} wrong "
+            f"- {result.scenario}: {result.tcpwer:.1%} of words wrong, over {clips}{copies}. "
+            f"{result.greedy_tcorc_wer:.1%} wrong "
             f"whoever said them (greedy tcORC-WER), {result.wrong_person:.1%} credited to the wrong person; "
-            f"{result.missed:.1%} missed, {result.extra:.1%} extra ({result.overheard:.1%} Overheard), "
-            f"{result.misheard:.1%} misheard. {speed}"
+            f"{result.missed:.1%} missed, {result.extra:.1%} extra ({result.overheard_copies:.1%} Overheard copies), "
+            f"{result.misheard:.1%} misheard; {result.wrong_phone:.1%} {_UNMARKED_AS['wrong_phone']}. {speed}"
         )
     return lines
+
+
+def _counted_copies(copies: int) -> str:
+    """`copies` Overheard copies, in words, as "1 Overheard copy" or "6 Overheard copies"."""
+    return f"{copies} Overheard {'copy' if copies == 1 else 'copies'}"
 
 
 def _a(card: str) -> str:
@@ -611,7 +622,8 @@ _UNMARKED_AS = {
     "missed": "missed",
     "extra": "extra",
     "misheard": "misheard",
-    "overheard": "Overheard",
+    "overheard_copies": "Overheard copies",
+    "wrong_phone": "taken from a Phone other than the one that heard its speaker best",
 }
 
 
@@ -692,6 +704,37 @@ def _comparison(
     return lines
 
 
+def _cost(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioComparison] | None) -> list[str]:
+    """What a room of ROOM_PHONES Phones would cost an hour on one rented GPU, in plain English, beside the headline
+    (ADR 76): a blank line, then for each Scenario of `results` with a Test clip scored the branch's figure and the
+    kinds of Card it was worked out on, or why it can't be told; and, when the run is `comparison` with main, main's figure beside it, "—" when
+    main's code doesn't have it yet (ADR 75)."""
+    room = f"{replaying.ROOM_PHONES} Phones"
+    lines = [
+        "",
+        f"Cost: what a room of {room} would cost an hour on one rented GPU, from its price and how much of it the "
+        f"hearing used. ADR 76 allows ${replaying.DOLLARS_AN_HOUR_ALLOWED}.",
+        "",
+    ]
+    moves = [None] * len(results) if comparison is None else [c.moves[replaying.COST] for c in comparison]
+    for result, move in zip(results, moves, strict=True):
+        if not result.test_clips:
+            # Said above to be not scored.
+            continue
+        if result.dollars_an_hour_for_a_room is None:
+            lines.append(
+                f"- {result.scenario}: can't be told, as its Recorded hearings don't say how busy the GPU was."
+            )
+            continue
+        cards = sorted({clip.card for clip in result.test_clips if clip.dollars_an_hour_for_a_room is not None})
+        mains = "" if move is None else f", against {_or_dash(move.main, '${:.2f}')} on main"
+        lines.append(
+            f"- {result.scenario}: ${result.dollars_an_hour_for_a_room:.2f} an hour for {room}, worked out on "
+            f"{' and '.join(_a(card) for card in cards)}{mains}."
+        )
+    return lines
+
+
 # How the summary names each measure when it says main's code doesn't have it yet.
 _NAMED = {
     "tcpwer": "the words wrong by tcpWER",
@@ -700,9 +743,11 @@ _NAMED = {
     "missed": "the words missed",
     "extra": "the extra words",
     "misheard": "the words misheard",
-    "overheard": "the words Overheard",
+    "overheard_copies": "the Overheard copies",
+    "wrong_phone": "wrong Phone choices",
     "speed_median_s": "typical speed",
     "speed_90th_percentile_s": "the slowest one word in ten's speed",
+    "dollars_an_hour_for_a_room": "the cost per hour for a room",
 }
 
 

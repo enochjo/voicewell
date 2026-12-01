@@ -1,21 +1,24 @@
 """The Listener's Replay (ADR 39): Recorded hearings, made by a Listener that keeps what it heard, and answered from
 on the Mac for the Bench, refused when the session asks other beats or places than were kept (ADRs 46, 68)."""
 
+import base64
 import gzip
 import json
 import sys
+from array import array
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
-from voicewell.hearing.listener import Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Window
+from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Voiceprint, Window
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
 # replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 68;
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 2"
+FORMAT = "recorded hearing 3"
 
 
 @dataclass(frozen=True)
@@ -44,12 +47,17 @@ class KeptBeat:
 @dataclass(frozen=True)
 class RecordedHearing:
     """One Test clip's Recorded hearing: what was heard at every beat of every Phone, what it was heard with, a
-    fingerprint of the clip's audio given by whoever made it, and the kind of Card that heard it."""
+    fingerprint of the clip's audio given by whoever made it, and the kind of Card that heard it; with that Card's
+    price in dollars an hour, given by whoever made it, and how many seconds its GPU worked for each second of Phone
+    audio heard, as RecordingListener's `gpu_seconds_per_phone_second` gives it. A hearing kept in this format
+    before either was kept, as the Bench kept them while voiceprints were added (#255), has None for it."""
 
     heard_with: HeardWith
     audio: str
     card: str
     beats: tuple[KeptBeat, ...]
+    dollars_per_hour: Decimal | None
+    gpu_seconds_per_phone_second: float | None
 
     def written(self) -> bytes:
         """The hearing as it is kept, read back whole by `read`."""
@@ -65,6 +73,8 @@ class RecordedHearing:
                     },
                     "audio": self.audio,
                     "card": self.card,
+                    "dollars_per_hour": None if self.dollars_per_hour is None else str(self.dollars_per_hour),
+                    "gpu_seconds_per_phone_second": self.gpu_seconds_per_phone_second,
                     "beats": [
                         [
                             beat.phone,
@@ -74,7 +84,7 @@ class RecordedHearing:
                                 [g.start, g.end, [[guess.spelling, guess.score] for guess in g.likeliest]]
                                 for g in beat.heard.guesses
                             ],
-                            [[t.speaker, t.start, t.end] for t in beat.heard.turns],
+                            [[t.speaker, t.start, t.end, _written(t.voiceprint)] for t in beat.heard.turns],
                         ]
                         for beat in self.beats
                     ],
@@ -117,12 +127,29 @@ class RecordedHearing:
                             )
                             for start, end, likeliest in guesses
                         ),
-                        tuple(SpeakerTurn(speaker, start, end) for speaker, start, end in turns),
+                        tuple(
+                            SpeakerTurn(speaker, start, end, _read(voiceprint))
+                            for speaker, start, end, voiceprint in turns
+                        ),
                     ),
                 )
                 for phone, beat, place, guesses, turns in _letting_go(beats)
             ),
+            None if (price := kept.get("dollars_per_hour")) is None else Decimal(price),
+            kept.get("gpu_seconds_per_phone_second"),
         )
+
+
+# A voiceprint's numbers kept as single-precision floats, as the voiceprint model gives them, in text: about a
+# quarter of the room written out as decimals takes.
+def _written(voiceprint: Voiceprint) -> str:
+    return base64.b64encode(array("f", voiceprint.values).tobytes()).decode()
+
+
+def _read(written: str) -> Voiceprint:
+    numbers = array("f")
+    numbers.frombytes(base64.b64decode(written))
+    return Voiceprint(tuple(numbers))
 
 
 def _letting_go(rows: list[Any]) -> Iterator[Any]:
@@ -133,24 +160,43 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
 
 
 class RecordingListener:
-    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it."""
+    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Its
+    speech model transcribes every window, whether asked to or not, so that any choice of which to transcribe replays
+    from what it kept (ADR 78); it answers with guesses only for the windows asked."""
 
     def __init__(self, listener: Listener) -> None:
         self._listener = listener
         self.builds = listener.builds
         self._kept: list[KeptBeat] = []
+        # The GPU's seconds of work and the seconds of Phone audio heard so far.
+        self._gpu_seconds = 0.0
+        self._phone_seconds = 0.0
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
-        trip = await self._listener.hear(windows)
+        trip = await self._listener.hear([replace(window, transcribed=True) for window in windows])
         self._kept.extend(
             KeptBeat(window.phone, window.beat, window.place, what)
             for window, what in zip(windows, trip.heard, strict=True)
         )
-        return trip
+        # Hearings are recorded only through the GPU listener or the Listener's fake, both of which spend on a GPU.
+        assert trip.spent is not None, "a Recorded hearing made through a Listener that spends nothing"
+        self._gpu_seconds += trip.spent.gpu
+        self._phone_seconds += sum(window.diarizer_owed for window in windows) / RATE
+        return Trip([_as_asked(window, what) for window, what in zip(windows, trip.heard, strict=True)], trip.spent)
 
     def kept(self) -> tuple[KeptBeat, ...]:
         """Every beat heard so far, in the order heard."""
         return tuple(self._kept)
+
+    def gpu_seconds_per_phone_second(self) -> float:
+        """How many seconds the GPU worked, so far, for each second of Phone audio heard, each Phone's counted once
+        as the Diarizer was owed it."""
+        return self._gpu_seconds / self._phone_seconds
+
+
+def _as_asked(window: Window, heard: Heard) -> Heard:
+    """`heard`, with the speech model's guesses only if `window` was asked to be transcribed."""
+    return heard if window.transcribed else replace(heard, guesses=())
 
 
 @dataclass(frozen=True)
@@ -174,7 +220,7 @@ class Refused:
 class Replay:
     """A Listener that answers from `hearing` alone, whatever the audio holds, as its Listener heard it.
 
-    Each window is answered with what was kept for its Phone at its beat. Once the session asks a beat the hearing
+    Each window is answered with what was kept for its Phone at its beat, its guesses only if it is transcribed. Once the session asks a beat the hearing
     never kept, or one whose place lies more than PLACE_LIMIT_SAMPLES from where it was kept, the replay is refused
     and every window from then on is heard as nothing. Its builds are those the hearing was heard with.
     """
@@ -206,7 +252,7 @@ class Replay:
         self._asked.add((window.phone, window.beat))
         if self._refused is not None or kept is None:
             return Heard(window.phone, (), ())
-        return kept.heard
+        return _as_asked(window, kept.heard)
 
     def outcome(self) -> Replayed | Refused:
         """How the replay went, once the session is over: refused too when a beat kept was never asked."""

@@ -1,16 +1,27 @@
 """The Transcript: all of a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing
-heard at each beat. Each word is taken from the Grid run that heard it in the middle of its window (ADR 13), is
-written only in the scripts of the Spoken languages (ADR 12), and is kept only from the Phone that hears its speaker
-best (ADR 17)."""
+heard at each beat. Each person is transcribed once, from the Phone chosen for them before the speech model hears it
+(ADR 78); each word is taken from the Grid run that heard it in the middle of its window (ADR 13) and is written only
+in the scripts of the Spoken languages (ADR 12)."""
 
+import bisect
+import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import regex
 
-from voicewell.hearing import Guesses, HeardBeat, HeardToTheEnd, Levels, MissingAudio, SpeakerTurn
+from voicewell.hearing import (
+    BeatToHear,
+    Guesses,
+    HeardBeat,
+    HeardToTheEnd,
+    Levels,
+    MissingAudio,
+    SpeakerTurn,
+    Voiceprint,
+)
 
 __all__ = ["SavedLine", "Transcript", "Word"]
 
@@ -33,35 +44,40 @@ LONGEST_LINE_SECONDS = 20.0
 # starting values (docs/research/picking-settings.md: the 10th percentile over 120 s).
 BACKGROUND_SHARE = 0.1
 BACKGROUND_SECONDS = 120.0
-# Two Phones' Diarizer speakers are one Temporary voice when, since the newer was first heard and up to the beat both
-# Phones have been heard to, both talk for at least this share of the time either talks. An unmeasured starting value.
-LINKED_SHARE = 0.5
-# How long, in seconds, what was heard is remembered for picking. Longer than any word and than LONGEST_LINE_SECONDS.
+# A turn is credited to a Temporary voice whose voiceprint is at least this like the turn's. A starting value, to be
+# tuned: the likeness at which 1 in 500 comparisons of a stretch with someone else's 5 s voice sample passes
+# (docs/research/voiceprint-models-on-test-clips.md); here a turn is compared with a voice's pooled turns.
+SAME_VOICE_LIKENESS = 0.38
+# How long, in seconds, turns and the Phones chosen at each beat are remembered. Longer than any word, than a beat's
+# window and than LONGEST_LINE_SECONDS.
 REMEMBERED_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
 class Word:
     """One word of a Saved line, with when it was said, from `start` to `end`, and when it became `final`, all on the
-    session's clock, the audio's own, in seconds from the session's start (ADR 66)."""
+    session's clock, the audio's own, in seconds from the session's start (ADR 66); and the Phone it was taken from,
+    numbered from 1 in the order Phones tapped to record."""
 
     text: str
     start: float
     end: float
     final: float
+    phone: int
 
 
 @dataclass(frozen=True)
 class SavedLine:
-    """One stretch of one person's speech, cut from one Recording: its words in the order said, which never change
-    once saved, and the Temporary voice credited with it, numbered from 1 in the order voices were first credited."""
+    """One stretch of one person's speech: its words in the order said, which never change once saved, and the
+    Temporary voice credited with it, numbered from 1 in the order voices were first credited."""
 
     voice: int
     words: tuple[Word, ...]
 
 
 class Transcript:
-    """The Saved lines made so far from the beats Hearing hands it, in order, held to `spoken_languages`.
+    """The Saved lines made so far from the beats Hearing hands it, in order, held to `spoken_languages`; and, before
+    each beat is heard, the choice of which Phones' Grid runs the speech model hears there.
 
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
     or "kor_Hang". From the speech model's guesses over each stretch of a Grid run's window, the likeliest is taken
@@ -69,22 +85,29 @@ class Transcript:
     stretch with no such guess is heard as nothing (ADR 12). A word becomes final at the beat whose Grid run heard its
     start in the middle stretch of its window.
 
-    Each Diarizer speaker of each Phone is linked to a Temporary voice when first heard saying a word: to the voice of
-    another Phone's speaker who, since then and up to the beat both Phones have been heard to, talks for at least
-    LINKED_SHARE of the time either talks, the likeliest such, so one person heard by several Phones is one voice,
-    however far behind the other a Phone is heard; otherwise to a voice of its own. Two speakers of one
-    Phone are never one voice. A word is said by a speaker whose turn it falls in. A speaker's rise on a Phone is how
-    far the Phone's mean level over the words it said there alone stands above the Phone's Background noise level;
-    until it has said one alone, its level is what it added over the words it said while others talked too, beyond
-    their levels alone (ADR 17). A word is kept only
-    from a Phone that hears its voice best: none whose speaker of that voice talks over it rises further, and none has
-    already kept a word of that voice over it. Of the speakers a Phone hears best over the word, it is credited to the
-    one whose turn started last, so a reply inside someone's turn is theirs (ADR 18). Words no Phone hears best, being
-    Overheard, are dropped.
+    Who is talking is decided by sound, whichever Phone hears them (ADR 77). A turn sounds like the Temporary voice
+    whose voiceprint is likeliest its own, if at least SAME_VOICE_LIKENESS like it. Each of a Phone's Diarizer turns
+    is credited to that voice when a word is first heard in it, or to a voice of its own if it sounds like none, and
+    its voiceprint is pooled into the voice's.
 
-    A Saved line is one Phone's kept words, cut at a pause, at a change of Temporary voice, at Missing audio or before
-    its longest line length. It is saved once a pause after it is certain, or at once when its voice changes,
-    Missing audio cuts it or its Phone has been heard to the end. Only final words are saved.
+    Each person is transcribed once (ADR 78). Before a beat is heard, each voice whose turns heard so far have it
+    talking in the beat's middle stretch, or less than a pause before it, is chosen the Phone, of those about to be
+    heard there, where such a turn of its rises furthest above the Phone's Background noise level: its mean level
+    while that voice talks there alone, or while it talks at all if never alone. Turns talking then that sound like
+    no voice, but at least SAME_VOICE_LIKENESS like each other, are one new person's, chosen the Phone where their
+    turn rises furthest. So is the Phone, of the rest, whose level over the middle stretch rises furthest above its
+    Background noise level, for anyone starting to talk. At each beat a voice's words are kept from one Phone only:
+    the one chosen for it or, for a voice not chosen for, the first transcribed Phone that heard it, those chosen for
+    new people or anyone starting to talk first. A word is credited to the voice of a turn it falls in on its Phone,
+    of those whose words are kept there the one whose turn started last, so a reply inside someone's turn is theirs.
+    A word in no turn is credited as if it fell in the turn on its Phone nearest it, since the Diarizer's turns start
+    and end a little off the words; on a Phone with no turn heard yet, it is kept for no one, as only a turn's
+    voiceprint says who is talking (ADR 77).
+
+    A Saved line is one Temporary voice's kept words, in the order said, cut at a pause, before its longest line
+    length, at Missing audio in the Phone its last word came from, or where another voice's word is kept from that
+    Phone. It is saved once it is cut, once a pause after it is certain on that Phone, or once that Phone has been
+    heard to the end. Only final words are saved.
     """
 
     def __init__(self, spoken_languages: frozenset[str]) -> None:
@@ -99,63 +122,86 @@ class Transcript:
         )
         self._saved: list[SavedLine] = []
         self._phones: dict[int, _Phone] = {}
-        # Each Phone's speaker's Temporary voice, and each voice's number once a word is credited to it.
-        self._voices: dict[tuple[int, int | None], int] = {}
+        # Each Temporary voice's voiceprint, its turns' pooled, and each voice's number once a word is credited to it.
+        self._voiceprints: dict[int, Voiceprint] = {}
         self._numbers: dict[int, int] = {}
+        self._voices_made = 0
+        # Each open line, by its Temporary voice.
+        self._lines: dict[int, _Line] = {}
+        # What was chosen at each beat, by when the beat falls.
+        self._chosen: dict[float, _Chosen] = {}
+
+    def choose(self, beat: BeatToHear) -> frozenset[int]:
+        """Keeps the Transcribing promise: the Phone chosen for each voice talking, and the one for anyone starting to
+        talk."""
+        for levels in beat.levels:
+            self._phone(levels.phone).add_levels(levels)
+        chosen = self._chosen.setdefault(beat.at, _Chosen())
+        # Each voice talking, with how far it rises on the Phone about to be heard that it rises furthest on; and each
+        # turn talking that sounds like no voice, with how far it rises and its Phone.
+        loudest_for: dict[int, tuple[float, int]] = {}
+        unknown: list[tuple[float, int, Voiceprint]] = []
+        for levels in beat.levels:
+            phone = self._phones[levels.phone]
+            for turn in phone.turns_between(beat.middle_from - PAUSE_SECONDS, beat.middle_to):
+                voice = turn.voice if turn.voice is not None else self._sounds_like(turn.voiceprint)
+                rise = phone.rise(turn)
+                if voice is None:
+                    unknown.append((rise, levels.phone, turn.voiceprint))
+                elif rise > loudest_for.get(voice, (-math.inf, 0))[0]:
+                    loudest_for[voice] = (rise, levels.phone)
+        transcribed: set[int] = set()
+        for voice, (_, number) in sorted(loudest_for.items()):
+            if voice not in chosen.kept_from:
+                chosen.kept_from[voice] = number
+                transcribed.add(number)
+        # Turns sounding like no voice but like each other are one new person's, heard loudest on the first of them.
+        loudest_first: list[Voiceprint] = []
+        for _, number, voiceprint in sorted(unknown, key=lambda turn: (-turn[0], turn[1])):
+            if all(voiceprint.likeness(louder) < SAME_VOICE_LIKENESS for louder in loudest_first):
+                loudest_first.append(voiceprint)
+                chosen.for_anyone.append(number)
+                transcribed.add(number)
+        if rest := [levels.phone for levels in beat.levels if levels.phone not in transcribed]:
+            loudest = max(rest, key=lambda number: self._phones[number].rise_over(beat.middle_from, beat.middle_to))
+            chosen.for_anyone.append(loudest)
+            transcribed.add(loudest)
+        return frozenset(transcribed)
 
     def take(self, heard: HeardBeat | HeardToTheEnd) -> None:
-        """Adds what was heard at the next beat of the Hearing grid, or that a Phone was heard to the end."""
+        """Keeps the Transcribing promise: adds what was heard at a beat already chosen for, or that a Phone was heard to
+        the end."""
         match heard:
             case HeardBeat():
                 self._take_beat(heard)
             case HeardToTheEnd(phone):
-                self._save(self._phone(phone))
+                self._save_where(lambda line: line.phone == phone)
 
     def _take_beat(self, beat: HeardBeat) -> None:
-        for levels in beat.levels:
-            self._phone(levels.phone).add_levels(levels)
         for heard in beat.heard:
-            self._phone(heard.phone).add_turns(heard.turns, beat.at)
-        owned: dict[int, list[_HeardWord]] = {}
-        for heard in beat.heard:
+            self._phone(heard.phone).add_turns(heard.turns)
+        chosen = self._chosen[beat.at]
+        kept: list[_Kept] = []
+        first = [*chosen.for_anyone, *(heard.phone for heard in beat.heard)]
+        for heard in sorted(beat.heard, key=lambda heard: first.index(heard.phone)):
             phone = self._phones[heard.phone]
-            owned[heard.phone] = [
-                phone.hear(word)
-                for word in self._words(heard.guesses, final=beat.at)
-                if beat.middle_from <= word.start < beat.middle_to
-            ]
-        for number, words in owned.items():
-            for word in words:
-                for speaker in word.speakers:
-                    self._link(number, speaker)
-        for number, words in owned.items():
-            phone = self._phones[number]
-            heard_in_order: list[_HeardWord | MissingAudio] = [
-                *words,
-                *(gap for gap in beat.missing if gap.phone == number),
-            ]
-            for word_or_gap in sorted(heard_in_order, key=lambda word_or_gap: word_or_gap.start):
-                match word_or_gap:
-                    case MissingAudio():
-                        self._save(phone)
-                    case _HeardWord():
-                        voice = self._credit(number, word_or_gap)
-                        if voice is None:
-                            continue
-                        kept = word_or_gap.word
-                        line = phone.line
-                        if line and (
-                            voice != phone.voice
-                            or kept.start - line[-1].end >= PAUSE_SECONDS
-                            or kept.end - line[0].start > LONGEST_LINE_SECONDS
-                        ):
-                            self._save(phone)
-                        phone.voice = voice
-                        self._numbers.setdefault(voice, len(self._numbers) + 1)
-                        line.append(kept)
-                        phone.kept.append(_KeptWord(kept.start, kept.end, voice))
-            if phone.line and beat.middle_to - phone.line[-1].end >= PAUSE_SECONDS:
-                self._save(phone)
+            for word in self._words(heard.guesses, final=beat.at, phone=heard.phone):
+                if beat.middle_from <= word.start < beat.middle_to and (voice := self._credit(phone, word, chosen)):
+                    kept.append(_Kept(word, voice))
+        heard_in_order: list[_Kept | MissingAudio] = [*kept, *beat.missing]
+        for kept_or_gap in sorted(heard_in_order, key=lambda kept_or_gap: kept_or_gap.start):
+            match kept_or_gap:
+                case MissingAudio(phone=number):
+                    self._save_where(lambda line: line.phone == number)
+                case _Kept(word, voice):
+                    self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
+                    self._save_where(lambda line: line.voice == voice and line.cut_before(word))
+                    self._numbers.setdefault(voice, len(self._numbers) + 1)
+                    self._lines.setdefault(voice, _Line(voice)).words.append(word)
+        heard_here = {heard.phone for heard in beat.heard}
+        self._save_where(lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS)
+        for at in [at for at in self._chosen if at < beat.at - REMEMBERED_SECONDS]:
+            del self._chosen[at]
 
     def so_far(self) -> tuple[SavedLine, ...]:
         """Every Saved line so far, in the order said."""
@@ -164,8 +210,26 @@ class Transcript:
     def _phone(self, number: int) -> "_Phone":
         return self._phones.setdefault(number, _Phone())
 
-    def _words(self, window: Sequence[Guesses], final: float) -> list[Word]:
-        """The words written from the guesses over `window`'s stretches, in order, each becoming `final` then."""
+    def _credit(self, phone: "_Phone", word: Word, chosen: "_Chosen") -> int | None:
+        """The Temporary voice `word`, heard on `phone`, is credited to, or None when its words are kept from another
+        Phone at this beat or no turn was heard on `phone`; crediting each turn it is credited by that isn't yet."""
+        # Each voice talking over the word here, with when its turn started.
+        started: dict[int, float] = {}
+        for turn in phone.turns_between(word.start, word.end) or phone.turns_nearest(word.start, word.end):
+            if turn.voice is None:
+                turn.voice = self._voice_of(turn.voiceprint)
+            started[turn.voice] = max(turn.start, started.get(turn.voice, turn.start))
+        kept_here = []
+        for voice in started:
+            if voice not in chosen.kept_from:
+                chosen.kept_from[voice] = word.phone
+            if chosen.kept_from[voice] == word.phone:
+                kept_here.append(voice)
+        return max(kept_here, key=lambda voice: started[voice], default=None)
+
+    def _words(self, window: Sequence[Guesses], final: float, phone: int) -> list[Word]:
+        """The words Phone `phone` heard, written from the guesses over `window`'s stretches, in order, each becoming
+        `final` then."""
         words: list[Word] = []
         text, start, end, picked_before = "", 0.0, 0.0, ""
         for stretch in window:
@@ -178,7 +242,7 @@ class Transcript:
                 "",
             )
             if picked == " " and text:
-                words.append(Word(text, start, end, final))
+                words.append(Word(text, start, end, final, phone))
                 text = ""
             elif picked not in ("", " "):
                 if not text:
@@ -188,75 +252,99 @@ class Transcript:
                 end = stretch.end
             picked_before = picked
         if text:
-            words.append(Word(text, start, end, final))
+            words.append(Word(text, start, end, final, phone))
         return words
 
-    def _link(self, number: int, speaker: int) -> None:
-        """Links Phone `number`'s `speaker` to a Temporary voice, if it isn't linked yet."""
-        if (number, speaker) in self._voices:
-            return
-        phone = self._phones[number]
-        turns = phone.turns[speaker]
-        since = turns[0].start
-        taken = {voice for (other, _), voice in self._voices.items() if other == number}
-        shares: dict[int, float] = {}
-        for (other, other_speaker), voice in self._voices.items():
-            if other != number and other_speaker is not None and voice not in taken:
-                other_phone = self._phones[other]
-                until = min(phone.heard_to, other_phone.heard_to)
-                share = _shared_share(turns, other_phone.turns[other_speaker], since, until)
-                shares[voice] = max(share, shares.get(voice, 0.0))
-        likeliest = max(shares, key=lambda voice: shares[voice], default=None)
-        if likeliest is not None and shares[likeliest] >= LINKED_SHARE:
-            self._voices[(number, speaker)] = likeliest
-        else:
-            self._voices[(number, speaker)] = self._new_voice()
+    def _sounds_like(self, voiceprint: Voiceprint) -> int | None:
+        """The Temporary voice whose voiceprint is likeliest `voiceprint`, if at least SAME_VOICE_LIKENESS like it."""
+        likenesses = {voice: voiceprint.likeness(pooled) for voice, pooled in self._voiceprints.items()}
+        likeliest = max(likenesses, key=lambda voice: likenesses[voice], default=None)
+        return likeliest if likeliest is not None and likenesses[likeliest] >= SAME_VOICE_LIKENESS else None
 
-    def _credit(self, number: int, heard: "_HeardWord") -> int | None:
-        """The Temporary voice Phone `number`'s `heard` word is credited to, or None when it is Overheard."""
-        if not heard.speakers:
-            return self._voices.setdefault((number, None), self._new_voice())
-        word = heard.word
-        best = [speaker for speaker in heard.speakers if self._hears_best(number, speaker, word)]
-        if not best:
-            return None
-        latest = max(best, key=lambda speaker: heard.speakers[speaker])
-        return self._voices[(number, latest)]
+    def _voice_of(self, voiceprint: Voiceprint) -> int:
+        """The Temporary voice a turn sounding like `voiceprint` is credited to, its voiceprint pooled into the voice's."""
+        voice = self._sounds_like(voiceprint)
+        if voice is None:
+            self._voices_made += 1
+            voice = self._voices_made
+            self._voiceprints[voice] = Voiceprint((0.0,) * len(voiceprint.values))
+        self._voiceprints[voice] = self._voiceprints[voice].pooled_with(voiceprint)
+        return voice
 
-    def _hears_best(self, number: int, speaker: int, word: Word) -> bool:
-        """Whether no other Phone hears Phone `number`'s `speaker` better over `word`."""
-        voice = self._voices[(number, speaker)]
-        rise = self._phones[number].rise(speaker)
-        for (other, other_speaker), other_voice in self._voices.items():
-            if other == number or other_voice != voice or other_speaker is None:
-                continue
-            phone = self._phones[other]
-            if any(_over(word, kept.start, kept.end) and kept.voice == voice for kept in phone.kept):
-                return False
-            if phone.turn_over(other_speaker, word) is not None and phone.rise(other_speaker) > rise:
-                return False
-        return True
-
-    def _new_voice(self) -> int:
-        return len(set(self._voices.values())) + 1
-
-    def _save(self, phone: "_Phone") -> None:
-        if not phone.line:
-            return
-        self._saved.append(SavedLine(self._numbers[phone.voice], tuple(phone.line)))
-        phone.line.clear()
+    def _save_where(self, cut: Callable[["_Line"], bool]) -> None:
+        """Saves every open line `cut` holds true for."""
+        for line in [line for line in self._lines.values() if cut(line)]:
+            self._saved.append(SavedLine(self._numbers[line.voice], tuple(line.words)))
+            del self._lines[line.voice]
 
 
-@dataclass(frozen=True)
-class _HeardWord:
-    """A word one Phone heard, and the speakers talking over it there, each with when its turn started."""
+@dataclass
+class _Chosen:
+    """What was chosen at one beat: the Phone each voice's words are kept from, and the Phones chosen for new people
+    and then anyone starting to talk, in the order their words are kept first."""
+
+    kept_from: dict[int, int] = field(default_factory=dict)
+    for_anyone: list[int] = field(default_factory=list)
+
+
+class _Kept(NamedTuple):
+    """A word kept, and the Temporary voice it is credited to."""
 
     word: Word
-    speakers: dict[int, float]
+    voice: int
 
     @property
     def start(self) -> float:
         return self.word.start
+
+
+@dataclass
+class _Line:
+    """One Temporary voice's open line: its words so far, in the order said."""
+
+    voice: int
+    words: list[Word] = field(default_factory=list)
+
+    @property
+    def phone(self) -> int:
+        """The Phone its last word was taken from."""
+        return self.words[-1].phone
+
+    def cut_before(self, word: Word) -> bool:
+        """Whether the line ends before its voice's next kept word, `word`: after a pause, past the longest line length,
+        or where a Phone heard late keeps a word said before the line's last."""
+        last = self.words[-1]
+        return (
+            word.start - last.end >= PAUSE_SECONDS
+            or word.end - self.words[0].start > LONGEST_LINE_SECONDS
+            or word.start < last.start
+        )
+
+
+@dataclass
+class _Powers:
+    """Powers, not in decibels, summed with how many were summed."""
+
+    summed: float = 0.0
+    counted: int = 0
+
+    def add(self, power: float) -> None:
+        self.summed += power
+        self.counted += 1
+
+
+@dataclass
+class _Turn:
+    """One of a Phone's Diarizer turns, its pieces heard at each beat joined, on the session's clock: the voiceprint of
+    its latest piece, its powers while its speaker talked alone and at all, and the Temporary voice it is credited to
+    once a word is heard in it."""
+
+    start: float
+    end: float
+    voiceprint: Voiceprint
+    alone: _Powers = field(default_factory=_Powers)
+    talking: _Powers = field(default_factory=_Powers)
+    voice: int | None = None
 
 
 class _Power(NamedTuple):
@@ -267,34 +355,17 @@ class _Power(NamedTuple):
     power: float
 
 
-class _KeptWord(NamedTuple):
-    """When a word kept from a Phone was said, and the Temporary voice it was credited to."""
-
-    start: float
-    end: float
-    voice: int
-
-
 @dataclass
 class _Phone:
     """What the Transcript remembers of one Phone."""
 
-    # Its levels' powers, each with the stretch it was measured over on the session's clock, and its Background noise
-    # level, in decibels.
+    # Its levels' powers, in the order measured, each with the stretch it was measured over on the session's clock,
+    # and its Background noise level, in decibels.
     powers: list[_Power] = field(default_factory=list)
     background: float = 0.0
-    # The beat it has been heard up to, on the session's clock.
-    heard_to: float = 0.0
-    # Each speaker's turns, joined where one follows straight on from another.
-    turns: dict[int, list[SpeakerTurn]] = field(default_factory=dict)
-    # Each speaker's powers here, summed with how many words they were summed over: over words it said alone, and
-    # what it added over words said while others talked too.
-    alone: dict[int, tuple[float, int]] = field(default_factory=dict)
-    together: dict[int, tuple[float, int]] = field(default_factory=dict)
-    # The open line, its Temporary voice, and every word kept from this Phone, with its voice.
-    line: list[Word] = field(default_factory=list)
-    voice: int = 0
-    kept: list[_KeptWord] = field(default_factory=list)
+    # Each Diarizer speaker's turns, joined where one follows straight on from another. The speaker tells only where
+    # one turn ends and the next starts.
+    turns: dict[int, list[_Turn]] = field(default_factory=dict)
 
     def add_levels(self, levels: Levels) -> None:
         length = (levels.end - levels.start) / len(levels.decibels)
@@ -303,74 +374,50 @@ class _Phone:
             for stretch, decibels in enumerate(levels.decibels)
         )
         self.powers = [heard for heard in self.powers if heard.end > levels.end - BACKGROUND_SECONDS]
-        self.kept = [kept for kept in self.kept if kept.end > levels.end - REMEMBERED_SECONDS]
         quiet_first = sorted(heard.power for heard in self.powers)
         self.background = 10 * math.log10(quiet_first[int(BACKGROUND_SHARE * len(quiet_first))])
 
-    def add_turns(self, turns: Sequence[SpeakerTurn], heard_to: float) -> None:
-        """Adds `turns`, heard here at the beat `heard_to`."""
-        self.heard_to = heard_to
+    def add_turns(self, turns: Sequence[SpeakerTurn]) -> None:
+        """Adds `turns`, heard here at a beat, with the powers measured over them."""
         for turn in turns:
             joined = self.turns.setdefault(turn.speaker, [])
             if joined and joined[-1].end >= turn.start:
-                joined[-1] = SpeakerTurn(turn.speaker, joined[-1].start, max(joined[-1].end, turn.end))
+                joined[-1].end = max(joined[-1].end, turn.end)
+                joined[-1].voiceprint = turn.voiceprint
             else:
-                joined.append(turn)
+                joined.append(_Turn(turn.start, turn.end, turn.voiceprint))
             joined[:] = [kept for kept in joined if kept.end > turn.end - REMEMBERED_SECONDS]
+            others = [other for speaker, kept in self.turns.items() if speaker != turn.speaker for other in kept]
+            heard_in = joined[-1]
+            for heard in self._powers_over(turn.start, turn.end):
+                heard_in.talking.add(heard.power)
+                if not any(other.start < heard.end and heard.start < other.end for other in others):
+                    heard_in.alone.add(heard.power)
 
-    def hear(self, word: Word) -> _HeardWord:
-        """`word`, heard here, with its speakers and rise, counted towards their rises here."""
-        speakers = {
-            speaker: turn.start for speaker in self.turns if (turn := self.turn_over(speaker, word)) is not None
-        }
-        powers = [heard.power for heard in self.powers if _over(word, heard.start, heard.end)]
-        power = sum(powers) / len(powers)
-        for speaker in speakers:
-            if len(speakers) == 1:
-                _add(self.alone, speaker, power)
-            else:
-                # What the speaker adds over the others as heard alone, at least the Background noise level (ADR 17).
-                others = sum(_mean(self.alone, other) for other in speakers if other != speaker and other in self.alone)
-                _add(self.together, speaker, max(power - others, 10 ** (self.background / 10)))
-        return _HeardWord(word, speakers)
+    def turns_between(self, start: float, end: float) -> list[_Turn]:
+        """The turns partly within the stretch from `start` to `end`."""
+        return [turn for joined in self.turns.values() for turn in joined if turn.start < end and start < turn.end]
 
-    def rise(self, speaker: int) -> float:
-        """How far `speaker`'s words rise above the Background noise level here, in decibels; -inf before any."""
-        for powers in (self.alone, self.together):
-            if speaker in powers:
-                return 10 * math.log10(_mean(powers, speaker)) - self.background
-        return -math.inf
+    def turns_nearest(self, start: float, end: float) -> list[_Turn]:
+        """The one turn nearest the stretch from `start` to `end`, or none when no turn was heard here."""
+        everyone = [turn for joined in self.turns.values() for turn in joined]
+        return sorted(everyone, key=lambda turn: max(turn.start - end, start - turn.end))[:1]
 
-    def turn_over(self, speaker: int, word: Word) -> SpeakerTurn | None:
-        """`speaker`'s turn that `word` falls in, if any."""
-        return next((turn for turn in self.turns.get(speaker, ()) if _over(word, turn.start, turn.end)), None)
+    def rise(self, turn: _Turn) -> float:
+        """How far `turn` rises above the Background noise level here, in decibels: its mean level while its speaker
+        talks alone, or while they talk at all if never alone; -inf where nothing was measured."""
+        powers = turn.alone if turn.alone.counted else turn.talking
+        if not powers.counted:
+            return -math.inf
+        return 10 * math.log10(powers.summed / powers.counted) - self.background
 
+    def rise_over(self, start: float, end: float) -> float:
+        """How far the mean level from `start` to `end` rises above the Background noise level here, in decibels;
+        -inf where nothing was measured."""
+        powers = [heard.power for heard in self._powers_over(start, end)]
+        return 10 * math.log10(sum(powers) / len(powers)) - self.background if powers else -math.inf
 
-def _over(word: Word, start: float, end: float) -> bool:
-    """Whether `word` was said partly within the stretch from `start` to `end`."""
-    return start < word.end and word.start < end
-
-
-def _add(powers: dict[int, tuple[float, int]], speaker: int, power: float) -> None:
-    summed, words = powers.get(speaker, (0.0, 0))
-    powers[speaker] = (summed + power, words + 1)
-
-
-def _mean(powers: dict[int, tuple[float, int]], speaker: int) -> float:
-    summed, words = powers[speaker]
-    return summed / words
-
-
-def _shared_share(turns: Sequence[SpeakerTurn], others: Sequence[SpeakerTurn], since: float, until: float) -> float:
-    """Of the time from `since` to `until` that either `turns` or `others` talk, the share both do."""
-
-    def talking(turns: Sequence[SpeakerTurn]) -> float:
-        return sum(max(0.0, min(turn.end, until) - max(turn.start, since)) for turn in turns)
-
-    both = sum(
-        max(0.0, min(turn.end, other.end, until) - max(turn.start, other.start, since))
-        for turn in turns
-        for other in others
-    )
-    either = talking(turns) + talking(others) - both
-    return both / either if either else 0.0
+    def _powers_over(self, start: float, end: float) -> list[_Power]:
+        """The powers measured over stretches partly within `start` to `end`."""
+        first = bisect.bisect_right(self.powers, start, key=lambda heard: heard.end)
+        return list(itertools.takewhile(lambda heard: heard.start < end, self.powers[first:]))

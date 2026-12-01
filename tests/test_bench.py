@@ -266,10 +266,15 @@ TINY_TABLE_OF_FOUR = replace(tiny(TABLE_OF_FOUR), clip_seconds=5.0, phones=(2, 2
 DAY = 24 * 60 * 60
 
 
-def heard_as_said(clip: Clip, phone: int = 1) -> list[Said]:
-    """A script in which Phone `phone` hears every word of `clip`'s Answer key, from whoever said it, when they said
-    it."""
-    return [Said(phone, line.speaker, word.start_s, word.text) for line in clip.answer_key for word in line.words]
+def heard_as_said(clip: Clip, phone: int | None = None) -> list[Said]:
+    """A script in which Phone `phone`, or every Phone of `clip` when none is given, hears every word of `clip`'s
+    Answer key, from whoever said it, when they said it, every word as loud as the next on every Phone."""
+    phones = [phone] if phone else range(1, len(clip.phones) + 1)
+    return [
+        Said(line.speaker, word.start_s, word.text, heard_by=dict.fromkeys(phones, 0.1))
+        for line in clip.answer_key
+        for word in line.words
+    ]
 
 
 # The models' builds the Listener's fake gives, unless a test stands in for others.
@@ -516,19 +521,62 @@ class TestScoring:
         assert (clip["tcpwer"], clip["greedy_tcorc_wer"], clip["wrong_person"]) == (0.1, 0.0, 0.1)
         assert (clip["missed_words"], clip["extra_words"], clip["misheard_words"]) == (1, 1, 0)
 
-    def test_an_extra_word_that_someone_else_said_at_that_moment_counts_as_overheard(self, tmp_path: Path) -> None:
-        # Bob's last word is heard on the second Phone too, from someone who isn't at the table, who goes on to say
-        # four words nobody said: five extra words, one of them Overheard.
-        def juniper_heard_again(clip: Clip) -> list[Said]:
-            (juniper,) = [said for said in heard_as_said(clip) if said.words == "juniper"]
-            return [*heard_as_said(clip), Said(2, "nobody", juniper.at, "juniper oak pine elm yew")]
+    def test_overheard_copies_are_counted_per_scenario_and_shown_beside_the_headline_without_a_mark(
+        self, tmp_path: Path
+    ) -> None:
+        # In each of two clips the first Phone alone hears the table, and the second hears someone who isn't at the
+        # table repeat the last word of each of the first three turns as it is said, then say four words nobody said:
+        # 3 Overheard copies a clip, 6 in the Scenario; the words nobody said are extra, but not copies. The first Phone
+        # also credits the clip's last word to the first speaker: extra, and said by someone else then, but kept only
+        # once, so not a copy. Of each clip's 20 words said, 3 are Overheard copies.
+        def three_copies_and_a_word_to_the_wrong_person(clip: Clip) -> list[Said]:
+            *heard, last_word = heard_as_said(clip, phone=1)
+            first, second, third, _ = clip.answer_key
+            return [
+                *heard,
+                replace(last_word, speaker=first.speaker),
+                *(
+                    Said("nobody", turn.words[-1].start_s, f"{turn.words[-1].text} oak pine elm yew", heard_by={2: 0.1})
+                    for turn in (first, second, third)
+                ),
+            ]
 
-        results, _ = played([TABLE_OF_FOUR], tmp_path, juniper_heard_again)
+        results, summary = played(
+            [replace(TABLE_OF_FOUR, clips=2)], tmp_path, three_copies_and_a_word_to_the_wrong_person
+        )
 
         (scenario,) = results["scenarios"]
-        (clip,) = scenario["test_clips"]
-        assert (clip["extra_words"], clip["overheard_words"], clip["tcpwer"]) == (5, 1, 0.25)
-        assert (scenario["extra"], scenario["overheard"]) == (0.25, 0.05)
+        assert [clip["overheard_copy_words"] for clip in scenario["test_clips"]] == [3, 3]
+        assert (scenario["overheard_copy_words"], scenario["overheard_copies"]) == (6, 0.15)
+        # Beside the headline, with no mark of a limit passed or broken.
+        (line,) = [
+            line for line in summary.splitlines() if line.startswith("- Typical table: ") and "of words wrong" in line
+        ]
+        assert "% of words wrong, over 2 Test clips, with 6 Overheard copies. " in line
+
+    def test_words_taken_from_a_phone_where_their_speaker_rose_less_far_above_its_own_noise_count_as_wrong_phone_choices(
+        self, tmp_path: Path
+    ) -> None:
+        # The same quiet room played twice, its Phones each with a hiss of its own. This seed puts the first Phone
+        # nearer Ann, so it hears her louder, but its hiss is far louder too: she rises about 3 dB above it there and
+        # about 19 dB above the second Phone's quiet hiss. Ann sits still, so the second Phone heard her best all
+        # through. Only her five words of the twenty said are heard, from the first Phone in one run and from the
+        # second in the other: none are wrong Phone choices from the second, and all from the first, but for her first
+        # word, which the session hears from the second Phone as she starts talking, where the fake hears nothing.
+        hissing_phones = replace(TABLE_OF_FOUR, seed=0, room_noise_db=(-60.0, -60.0), phone_hiss_dbfs=(-45.0, -15.0))
+
+        def anns_words_from(phone: int) -> Callable[[Clip], list[Said]]:
+            return lambda clip: [said for said in heard_as_said(clip, phone) if said.speaker == "ann"]
+
+        runs = [played([hissing_phones], tmp_path / f"phone {phone}", anns_words_from(phone)) for phone in (1, 2)]
+
+        scenarios = [results["scenarios"][0] for results, _ in runs]
+        clips = [scenario["test_clips"][0] for scenario in scenarios]
+        assert [(clip["wrong_phone_words"], clip["wrong_phone"]) for clip in clips] == [(4, 0.2), (0, 0.0)]
+        assert [scenario["wrong_phone"] for scenario in scenarios] == [0.2, 0.0]
+        assert all(
+            "taken from a Phone other than the one that heard its speaker best" in summary for _, summary in runs
+        )
 
     def test_speed_is_the_median_and_90th_percentile_delay_to_final_of_the_words_the_headline_counts_as_right(
         self, tmp_path: Path
@@ -539,7 +587,12 @@ class TestScoring:
         misheard = {"damson": "dragon", "grape": "grope", "nutmeg": "notmeg", "quince": "quincy"}
 
         def slowest_misheard(clip: Clip) -> list[Said]:
-            return [replace(said, first_guess=misheard.get(said.words)) for said in heard_as_said(clip)]
+            return [
+                replace(said, misheard_by=dict.fromkeys(said.heard_by, misheard[said.words]))
+                if said.words in misheard
+                else said
+                for said in heard_as_said(clip)
+            ]
 
         results, _ = played([TABLE_OF_FOUR], tmp_path, slowest_misheard)
 
@@ -598,12 +651,13 @@ class TestSimulatedPhones:
     def test_a_guests_phone_joins_with_the_invite_and_its_words_are_placed_on_the_sessions_clock(
         self, tmp_path: Path
     ) -> None:
-        # Only the second Phone, on its own made-up clock, hears anyone: every word is right only if it joined the
-        # session and the Clock match placed it.
+        # Only the second Phone, on its own made-up clock, hears anyone: a word is right only if it joined the
+        # session and the Clock match placed it. Bob starts talking where the first Phone, which this seed seats him
+        # nearer, is louder, so his first word is heard from it alone, where the fake hears nothing: missed.
         results, _ = played([TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip, phone=2))
 
         (clip,) = results["scenarios"][0]["test_clips"]
-        assert clip["tcpwer"] == 0.0
+        assert (clip["missed_words"], clip["extra_words"], clip["misheard_words"]) == (1, 0, 0)
 
 
 class TestTheScoreboard:
@@ -632,7 +686,9 @@ class TestTheScoreboard:
             ("Talking over each other", 0.0, [("talking-over-each-other-1", 0.0)]),
         ]
         # Every measure, per Scenario and per clip. The first clip's words become final 1 to 2.5 s after they end;
-        # the second has no right words, so no speed.
+        # the second has no right words, so no speed. Both Phones hear every word, and each is taken from the Phone
+        # that heard its speaker best. The Listener's fake's GPU, on an NVIDIA RTX A4000 at $0.60 an hour, is kept half
+        # busy by 10 Phones, so a room of 10 costs $0.30 an hour.
         typical_table, _ = results["scenarios"]
         assert {name: value for name, value in typical_table.items() if name != "test_clips"} == {
             "scenario": "Typical table",
@@ -642,9 +698,12 @@ class TestTheScoreboard:
             "missed": 0.5,
             "extra": 0.0,
             "misheard": 0.0,
-            "overheard": 0.0,
+            "overheard_copies": 0.0,
+            "wrong_phone": 0.0,
             "speed_median_s": 1.75,
             "speed_90th_percentile_s": 2.5,
+            "dollars_an_hour_for_a_room": pytest.approx(0.30),
+            "overheard_copy_words": 0,
         }
         assert typical_table["test_clips"][1] == {
             "name": "typical-table-2",
@@ -654,15 +713,18 @@ class TestTheScoreboard:
             "missed": 1.0,
             "extra": 0.0,
             "misheard": 0.0,
-            "overheard": 0.0,
+            "overheard_copies": 0.0,
+            "wrong_phone": 0.0,
             "speed_median_s": None,
             "speed_90th_percentile_s": None,
+            "dollars_an_hour_for_a_room": pytest.approx(0.30),
             "words_said": 20,
             "wrong_words": 20,
             "missed_words": 20,
             "extra_words": 0,
             "misheard_words": 0,
-            "overheard_words": 0,
+            "overheard_copy_words": 0,
+            "wrong_phone_words": 0,
             "largest_place_gap_samples": 0,
             "place_gap_warning": False,
             "card": "NVIDIA RTX A4000",
@@ -670,12 +732,41 @@ class TestTheScoreboard:
         assert "Typical table: 50.0% of words wrong" in summary
         assert (
             "50.0% wrong whoever said them (greedy tcORC-WER), 0.0% credited to the wrong person; 50.0% missed, 0.0% extra "
-            "(0.0% Overheard), 0.0% misheard. Words became final typically 1.75 s after being said, and the slowest "
+            "(0.0% Overheard copies), 0.0% misheard; 0.0% taken from a Phone other than the one that heard its speaker best. "
+            "Words became final typically 1.75 s after being said, and the slowest "
             "one in ten 2.50 s after" in summary
         )
         assert "Talking over each other: 0.0% of words wrong" in summary
         # No average across Scenarios, which would be 25%.
-        assert "25.0%" not in summary
+        assert "25.0% of words wrong" not in summary
+
+
+class TestCostPerHour:
+    def test_each_scenario_shows_the_cost_per_hour_for_10_phones_from_the_gpus_price_and_how_much_of_it_the_hearing_used(
+        self, tmp_path: Path
+    ) -> None:
+        # The Listener's fake's GPU, on an NVIDIA RTX A4000 at $0.60 an hour, works 0.05 s for each second of a Phone's
+        # audio: 10 Phones keep it half busy, so a room of 10 costs $0.30 an hour.
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+        runpod = rented_gpus(
+            SteppedClock(),
+            shelf,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            lambda clip: FakeListener(heard_as_said(clip), BUILDS),
+            cards=(A4000,),
+        )
+
+        scoreboard = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod)
+
+        assert isinstance(scoreboard, Scoreboard), scoreboard
+        results = json.loads((scoreboard.folder / "results.json").read_text())
+        (scenario,) = results["scenarios"]
+        (clip,) = scenario["test_clips"]
+        assert (round(clip["dollars_an_hour_for_a_room"], 4), clip["card"]) == (0.30, "NVIDIA RTX A4000")
+        assert round(scenario["dollars_an_hour_for_a_room"], 4) == 0.30
+        assert "- Typical table: $0.30 an hour for 10 Phones, worked out on an NVIDIA RTX A4000." in scoreboard.summary
 
 
 class TestRecordedHearings:
@@ -722,6 +813,25 @@ class TestRecordedHearings:
         assert (Guess("z", 0.0), Guess("", -1.0)) in guessed
         assert (Guess(" ", 0.0), Guess("", -1.0)) in guessed
         assert (Guess("", 0.0),) in guessed
+
+    def test_a_recorded_hearing_keeps_a_voiceprint_of_every_phones_turns_alike_only_for_the_same_person(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, _ = recorded(
+            [SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: [*heard_as_said(clip, phone=1), *heard_as_said(clip, phone=2)]
+        )
+
+        (kept,) = hearings_on(shelf).values()
+        turns = [(beat.phone, turn) for beat in RecordedHearing.read(kept).beats for turn in beat.heard.turns]
+
+        # Both Phones hear both people who talk; each Phone numbers them in the order it first hears them, so here
+        # alike. The fake's voiceprints of one person are alike on any Phone, and of two people not at all.
+        assert {(phone, turn.speaker) for phone, turn in turns} == {(1, 0), (1, 1), (2, 0), (2, 1)}
+        likenesses = {
+            (one.speaker == other.speaker, one.voiceprint.likeness(other.voiceprint))
+            for (_, one), (_, other) in itertools.combinations(turns, 2)
+        }
+        assert likenesses == {(True, 1.0), (False, 0.0)}
 
     def test_a_stale_test_clip_is_remade_on_a_rented_gpu_kept_on_the_home_shelf_and_scored_with_what_it_cost(
         self, tmp_path: Path

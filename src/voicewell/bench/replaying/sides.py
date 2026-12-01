@@ -32,28 +32,35 @@ from voicewell.bench.replaying.test_clip_set import (
     TestClip,
     open_test_clip_set,
 )
-from voicewell.hearing import Replayed, heard_with
+from voicewell.hearing import heard_with
 
-# Every measure a Test clip is scored by, each a field of its ClipResult that a Scenario's mean is taken of and a
-# comparison moves on (ADRs 66, 71): the headline, greedy tcORC-WER, what makes up the headline, then speed.
-MEASURES = (
+# Every measure a Test clip's Transcript is scored by (ADRs 66, 71): the headline, greedy tcORC-WER, what makes up the
+# headline, then speed.
+_SCORED = (
     "tcpwer",
     "greedy_tcorc_wer",
     "wrong_person",
     "missed",
     "extra",
     "misheard",
-    "overheard",
+    "overheard_copies",
+    "wrong_phone",
     "speed_median_s",
     "speed_90th_percentile_s",
 )
+# What a room of ROOM_PHONES Phones costs an hour on one rented GPU, held to ADR 76's limit.
+COST = "dollars_an_hour_for_a_room"
+# Every measure of a Test clip, each a field of its ClipResult that a Scenario's mean is taken of and a comparison
+# moves on: those its Transcript is scored by, then the cost.
+MEASURES = (*_SCORED, COST)
 # The counts behind each measure that has any, which code that doesn't have the measure doesn't have either (ADR 75).
 _COUNTS_BEHIND = {
     "tcpwer": ("wrong_words",),
     "missed": ("missed_words",),
     "extra": ("extra_words",),
     "misheard": ("misheard_words",),
-    "overheard": ("overheard_words",),
+    "overheard_copies": ("overheard_copy_words",),
+    "wrong_phone": ("wrong_phone_words",),
 }
 
 
@@ -72,10 +79,12 @@ class Unscored:
 @dataclass(frozen=True)
 class ClipResult:
     """One Test clip's measures, as the results file holds them (ADR 66): tcpWER, greedy tcORC-WER (ADR 71) and the wrong
-    share, and the words missed, extra, Overheard within extra, and misheard by tcpWER, each as a share of the words
-    said; speed, the median and 90th percentile delay in seconds from a word being said to it becoming final, of the
-    words tcpWER counts as right, or None when none was; and the counts behind the shares. Each measure named in
-    `not_measured`, and each count behind it, is None, as the code that played the clip doesn't have it yet (ADR 75).
+    share, and the words missed, extra, Overheard copies within extra, and misheard by tcpWER, and taken from a Phone other
+    than the one that heard whoever said them best, each as a share of the words said; speed, the median and 90th
+    percentile delay in seconds from a word being said to it becoming final, of the words tcpWER counts as right, or
+    None when none was; what a room of ROOM_PHONES Phones would cost an hour, in dollars, on one GPU of the kind of
+    Card that heard the clip, or None when its Recorded hearing doesn't say; and the counts behind the shares. Each measure named
+    in `not_measured`, and each count behind it, is None, as the code that played the clip doesn't have it yet (ADR 75).
     Only a scored clip read back from what a side wrote has any not measured."""
 
     name: str
@@ -85,15 +94,18 @@ class ClipResult:
     missed: float | None
     extra: float | None
     misheard: float | None
-    overheard: float | None
+    overheard_copies: float | None
+    wrong_phone: float | None
     speed_median_s: float | None
     speed_90th_percentile_s: float | None
+    dollars_an_hour_for_a_room: float | None
     words_said: int
     wrong_words: int | None
     missed_words: int | None
     extra_words: int | None
     misheard_words: int | None
-    overheard_words: int | None
+    overheard_copy_words: int | None
+    wrong_phone_words: int | None
     # The largest gap, in samples, between where a beat fell and where the clip's Recorded hearing kept it, whether
     # it passed half the limit (ADR 68), and the kind of Card that heard the clip.
     largest_place_gap_samples: int
@@ -106,20 +118,23 @@ class ClipResult:
         assert all(getattr(self, field) is None for measure in self.not_measured for field in _fields_of(measure)), self
 
     @classmethod
-    def of(cls, name: str, scored: ClipScore, replayed: Replayed, card: str) -> "ClipResult":
-        """Test clip `name`'s measures from its score, how its Recorded hearing `replayed`, and its `card`."""
+    def of(cls, name: str, scored: ClipScore, played_back: PlayedBack) -> "ClipResult":
+        """Test clip `name`'s measures from its score and how it was `played_back` from its Recorded hearing."""
+        replayed = played_back.replayed
         return cls(
             name=name,
-            **{measure: getattr(scored, measure) for measure in MEASURES},
+            **{measure: getattr(scored, measure) for measure in _SCORED},
+            dollars_an_hour_for_a_room=played_back.dollars_an_hour_for_a_room,
             words_said=scored.words_said,
             wrong_words=scored.wrong_words,
             missed_words=scored.missed_words,
             extra_words=scored.extra_words,
             misheard_words=scored.misheard_words,
-            overheard_words=scored.overheard_words,
+            overheard_copy_words=scored.overheard_copy_words,
+            wrong_phone_words=scored.wrong_phone_words,
             largest_place_gap_samples=replayed.largest_place_gap,
             place_gap_warning=replayed.near_the_limit,
-            card=card,
+            card=played_back.card,
         )
 
 
@@ -469,9 +484,11 @@ def read_played(text: str) -> Played:
 class ScenarioResult:
     """One Scenario's measures, each the mean of its scored clips' so every clip weighs the same, or None when no
     clip was scored, as the results file holds them: tcpWER, greedy tcORC-WER (ADR 71) and the wrong person's share,
-    and the shares of the words said that were missed, extra, Overheard within extra, and misheard; speed's median and
-    90th percentile, each the mean of the clips with any right words, or None when none had any; and each scored
-    clip's."""
+    and the shares of the words said that were missed, extra, Overheard copies within extra, misheard, and taken from a
+    Phone other than the one that heard whoever said them best; speed's median and 90th percentile, each the mean of
+    the clips with any right words, or None when none had any; what a room of ROOM_PHONES Phones costs an hour, the
+    mean of the clips whose hearings say, or None when none does; the Overheard copies counted over the clips, or
+    None when none counted them; and each scored clip's."""
 
     scenario: str
     tcpwer: float | None
@@ -480,15 +497,24 @@ class ScenarioResult:
     missed: float | None
     extra: float | None
     misheard: float | None
-    overheard: float | None
+    overheard_copies: float | None
+    wrong_phone: float | None
     speed_median_s: float | None
     speed_90th_percentile_s: float | None
+    dollars_an_hour_for_a_room: float | None
+    overheard_copy_words: int | None
     test_clips: list[ClipResult]
 
     @classmethod
     def of(cls, scenario: str, clips: list[ClipResult]) -> "ScenarioResult":
         """Scenario `scenario`'s measures from its `clips`'."""
-        return cls(scenario=scenario, **{measure: _mean_of(measure, clips) for measure in MEASURES}, test_clips=clips)
+        copies = [clip.overheard_copy_words for clip in clips if clip.overheard_copy_words is not None]
+        return cls(
+            scenario=scenario,
+            **{measure: _mean_of(measure, clips) for measure in MEASURES},
+            overheard_copy_words=sum(copies) if copies else None,
+            test_clips=clips,
+        )
 
 
 def _mean_of(measure: str, clips: list[ClipResult]) -> float | None:
@@ -737,11 +763,11 @@ def _outcome(
     match replay(clip, builds, round_trip_seconds, _shelf, card_kind, first_on):
         case Unheard() as unheard:
             return unheard
-        case PlayedBack(transcript, replayed, card):
+        case PlayedBack(transcript, phones=phones) as played_back:
             try:
-                scored = score(transcript, clip.answer_key)
+                scored = score(transcript, clip.answer_key, clip.heard_best(phones))
             # Rather than lose the run's other scores and what its remake cost (ADR 71).
             except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
                 traceback.print_exc()
                 return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-            return ClipResult.of(clip.name, scored, replayed, card)
+            return ClipResult.of(clip.name, scored, played_back)
