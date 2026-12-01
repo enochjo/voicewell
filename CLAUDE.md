@@ -10,7 +10,7 @@ Before the first task that touches an outside service, run `scripts/check-accoun
 
 ## The Bench
 
-Before trying a change that could move a score, or opening a pull request, read `scripts/bench --help`.
+The Bench is paused during the refactor: don't run scripts/bench.
 
 ## Checks
 
