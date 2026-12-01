@@ -3,16 +3,19 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from datetime import timedelta
 from decimal import Decimal
+from functools import partial
 
 from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.gpu_startup import HOST_PASS_ASK, HostPassAnswer, SessionGpus
 from voicewell.renting.gpu_startup.fake import FakeSessionGpus
-from voicewell.renting.runpod import Card, RunPod
+from voicewell.renting.runpod import SESSION, BenchJob, Card, RunPod
 from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
 
 __all__ = [
     "HOST_PASS_ASK",
+    "SESSION",
+    "BenchJob",
     "Card",
     "FakeRunPod",
     "FakeSessionGpus",
@@ -61,7 +64,9 @@ class Renting:
         Card is free or the session doesn't answer within 10 minutes. On any failure, cancelling included, no GPU is
         left running.
         """
-        cheapest = rent_on_the_cheapest_cards(self._runpod.rent, await self._runpod.cards(), self._price_limit)
+        cheapest = rent_on_the_cheapest_cards(
+            partial(self._runpod.rent, rented_for=SESSION), await self._runpod.cards(), self._price_limit
+        )
         gpu, _ = await anext(cheapest, (None, None))
         if gpu is None:
             return StartFailed("No GPU is free right now. Please try again later.")
@@ -80,7 +85,7 @@ class Renting:
         It is asked of RunPod each time, so it holds across a restart of the Front desk.
         """
         # Each session runs on a GPU of its own (ADR 26).
-        return bool(await self._runpod.rented())
+        return SESSION in (await self._runpod.rented()).values()
 
     async def _way_in_once_ready(self, gpu: str) -> WayIn | None:
         deadline = self._clock.now() + START_LIMIT

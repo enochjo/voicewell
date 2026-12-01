@@ -18,6 +18,7 @@ from pathlib import Path
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Protocol
 
+from voicewell.bench.replaying.hearings_shelf import WayOfHearing
 from voicewell.bench.replaying.measures import ClipResult, ScenarioResult, Unreadable, not_measured
 from voicewell.bench.replaying.recorded_hearings import Unheard
 from voicewell.bench.replaying.sides import (
@@ -129,7 +130,7 @@ class FinishedRun:
     not_scored: Sequence[NotScored]
     comparison: "Sequence[ScenarioComparison] | None"
     home_shelf_bytes: int
-    hearing_versions_deleted: Sequence[str]
+    hearing_versions_deleted: Sequence[WayOfHearing]
 
 
 def keep(folder: Path, run: FinishedRun) -> None:

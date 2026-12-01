@@ -127,7 +127,7 @@ def fresh_scores(
     logs = may_rent.logs
     by_name = {clip.name: clip for clip in test_clips}
     orders = [Order(side.code(), [by_name[name] for name in stale[side.name]]) for side in sides]
-    receipt = may_rent.remaking.remake(playing.fingerprint, orders, playing.card_kind, logs)
+    receipt = may_rent.remaking.remake(playing.test_clip_set, orders, playing.card_kind, logs)
     if isinstance(receipt, Stopped):
         return Stopped(f"{_whys(stale)}. Remaking them stopped: {receipt.reason}")
     played_again = _played_where_kept(playing, again)

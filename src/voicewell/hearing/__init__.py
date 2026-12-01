@@ -19,6 +19,7 @@ from voicewell.clock import Clock
 from voicewell.hearing.clock_match import ClockMatch, PhoneAudio
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
 from voicewell.hearing.listener.replay import (
+    FORMAT as RECORDED_HEARING_FORMAT,
     PLACE_LIMIT_SAMPLES,
     HeardWith,
     RecordedHearing,
@@ -31,6 +32,7 @@ from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
 __all__ = [
     "PLACE_LIMIT_SAMPLES",
+    "RECORDED_HEARING_FORMAT",
     "HeardWith",
     "RecordedHearing",
     "RecordingListener",

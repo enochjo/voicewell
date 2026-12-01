@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 
 from voicewell.clock import SteppedClock
 from voicewell.phone_link import START_SESSION, StartFailed, WayIn
-from voicewell.renting import HOST_PASS_ASK, Card, FakeRunPod, FakeSessionGpus, HostPassAnswer, Renting
+from voicewell.renting import HOST_PASS_ASK, BenchJob, Card, FakeRunPod, FakeSessionGpus, HostPassAnswer, Renting
 from voicewell.startups.front_desk import front_desk
 
 
@@ -56,6 +56,22 @@ class TestWaitingToDeploy:
         assert before == {"live_or_starting": False}
         assert during == {"live_or_starting": True}
         assert after == {"live_or_starting": False}
+
+    def test_a_bench_jobs_gpu_is_never_taken_for_a_sessions_nor_ended_with_one(self, tmp_path: Path) -> None:
+        clock = SteppedClock()
+        a4000 = Card("NVIDIA RTX A4000", Decimal("0.25"))
+        runpod = FakeRunPod([a4000], clock)
+        gpus = FakeSessionGpus(runpod, "https://session.voicewell.test")
+        desk = TestClient(front_desk(Renting(runpod, gpus, clock, price_limit=Decimal("1")), tmp_path))
+        bench_jobs_gpu = asyncio.run(runpod.rent(a4000, BenchJob("remake1")))
+
+        before = desk.get("/sessions").json()
+        # The session's GPU never answers, so it is ended.
+        desk.post("/sessions")
+
+        assert before == {"live_or_starting": False}
+        assert list(runpod.running) == [bench_jobs_gpu]
+        assert list(runpod.ended) == ["gpu-2"]
 
 
 class TestThePhonePage:

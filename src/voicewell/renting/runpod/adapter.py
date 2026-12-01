@@ -15,7 +15,7 @@ from typing import Any
 import httpx2
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import Card, Ran
+from voicewell.renting.runpod import SESSION, BenchJob, Card, Ran, RentedFor, Session
 
 log = logging.getLogger(__name__)
 
@@ -30,12 +30,12 @@ DISK_GB = 50
 # What RunPod charges for a running GPU's disk, $0.10 a GB a month, by the second (docs.runpod.io/pods/pricing), as an
 # hourly price over the shortest month, 28 days, so it is never under; unmeasured on the bill.
 DISK_DOLLARS_PER_HOUR = Decimal("0.10") * DISK_GB / (28 * 24)
-# The name every session's GPU is rented with, so the account's other GPUs, if any, are never taken for the app's;
-# and the start of the name every Bench job's GPU is rented with, followed by its job's, so none is ever taken for a
-# session's.
-GPU_NAME = "voicewell"
-JOB_GPU_NAME = "voicewell-bench"
-# RunPod's states of a GPU that is still a session's, starting or running; an ended or stopped one is no session.
+# Whom a GPU is rented for is marked in the name it is rented with, as every version of the app has marked it: the name
+# every session's GPU is rented with, so the account's other GPUs, if any, are never taken for the app's; and the start
+# of the name every Bench job's GPU is rented with, followed by its job's, so none is ever taken for a session's.
+SESSION_GPU_NAME = "voicewell"
+BENCH_JOB_GPU_NAME = "voicewell-bench"
+# RunPod's states of a GPU that is still the app's, starting or running; an ended or stopped one is no longer rented.
 LIVE_STATES = {"PROVISIONING", "STARTING", "RUNNING"}
 # How RunPod says no GPU of a Card is free: in words alone, in an answer it also gives to a wrong request.
 NONE_FREE = "no longer any instances available"
@@ -80,15 +80,9 @@ class RunPodAdapter:
             if gpu["secure"]
         ]
 
-    async def rent(self, card: Card) -> str | None:
-        return await self._rent(card, GPU_NAME)
-
-    async def rent_for_a_job(self, card: Card, job: str) -> str | None:
-        return await self._rent(card, f"{JOB_GPU_NAME}-{job}")
-
-    async def _rent(self, card: Card, name: str) -> str | None:
+    async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
         pod = {
-            "name": name,
+            "name": _named_for(rented_for),
             "image": TEMPLATE_IMAGE,
             "cloud": "SECURE",
             "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
@@ -156,23 +150,15 @@ class RunPodAdapter:
         answer: dict[str, Any] = response.raise_for_status().json()
         return answer
 
-    async def rented(self) -> list[str]:
-        return [gpu for gpu, name in (await self._live()).items() if name == GPU_NAME]
-
-    async def rented_for_jobs(self) -> dict[str, str]:
-        # A GPU named without a job, by a Bench run before jobs were named, belongs to a job no run holds.
-        return {
-            gpu: name.removeprefix(JOB_GPU_NAME).removeprefix("-")
-            for gpu, name in (await self._live()).items()
-            if name.startswith(JOB_GPU_NAME)
-        }
-
-    async def _live(self) -> dict[str, str]:
-        """Every GPU on the account starting or running, with the name it was rented with."""
+    async def rented(self) -> dict[str, RentedFor]:
         # One page holds up to 1000 GPUs, far more than the app ever has at once.
         async with self._client() as client:
             response = (await client.get("/pods")).raise_for_status()
-        return {pod["id"]: pod["name"] for pod in response.json()["pods"] if pod["status"] in LIVE_STATES}
+        return {
+            pod["id"]: rented_for
+            for pod in response.json()["pods"]
+            if pod["status"] in LIVE_STATES and (rented_for := _rented_for(pod["name"])) is not None
+        }
 
     async def runpod_log(self, gpu: str) -> str | None:
         lines: list[str] = []
@@ -234,6 +220,28 @@ class RunPodAdapter:
         async with self._client() as client:
             response = (await client.get("/billing", params=ask)).raise_for_status()
         return Decimal(str(response.json()["metadata"]["totals"]["totalAmount"]))
+
+
+def _named_for(rented_for: RentedFor) -> str:
+    """The name a GPU is rented with on RunPod, marking whom it is for."""
+    match rented_for:
+        case Session():
+            return SESSION_GPU_NAME
+        case BenchJob(job):
+            return f"{BENCH_JOB_GPU_NAME}-{job}"
+
+
+def _rented_for(name: str) -> RentedFor | None:
+    """Whom the GPU rented with the name `name` is for, by the mark `_named_for` gives, or None when it isn't the app's.
+
+    Every name the app has ever rented with is still read, so no GPU of an earlier version is left running unseen.
+    """
+    if name == SESSION_GPU_NAME:
+        return SESSION
+    # A GPU named without a job, by a Bench run before jobs were named, belongs to a job no run holds.
+    if name.startswith(BENCH_JOB_GPU_NAME):
+        return BenchJob(name.removeprefix(BENCH_JOB_GPU_NAME).removeprefix("-"))
+    return None
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:

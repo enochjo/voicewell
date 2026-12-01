@@ -9,7 +9,7 @@ from typing import Protocol
 
 from voicewell.bench.comparing import MarkedMove, NotOnMain, ScenarioComparison, compare
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.recorded_hearings import clear_unused_hearing_versions
+from voicewell.bench.recorded_hearings import clear_unused_ways_of_hearing
 from voicewell.bench.bench_rental import Receipt
 from voicewell.bench.fresh_scores import MAY_NOT_RENT, FreshSide, MayRent, NotRemade, fresh_scores
 from voicewell.bench.remaking import Remaking, counted
@@ -28,6 +28,7 @@ from voicewell.bench.replaying import (
     Unchanged,
     Unheard,
     Unscored,
+    WayOfHearing,
     open_test_clip_set,
 )
 from voicewell.bench.replaying.mains_kept_scores import (
@@ -137,7 +138,7 @@ def play_the_scenarios(
     label null when the side isn't kept, and says whether its scores were "played" or "reused"; the summary warns of a
     side not kept because its code was edited while the run played, and reads alike whether a side's scores were played
     or reused. Then clears the Home shelf of hearing versions unused for 30 days, as
-    `clear_unused_hearing_versions` does, `here`'s branch needing the versions it played from while `open_branches` are
+    `clear_unused_ways_of_hearing` does, `here`'s branch needing the versions it played from while `open_branches` are
     open; both files name each version deleted, and say how full the Home shelf is, the summary warning past 15 GB
     (ADR 67). Stopped, with nothing played, when the set can't be opened.
     """
@@ -186,6 +187,7 @@ def _run(
     opened = open_test_clip_set(scenarios, fingerprint, machine.shelf, machine.local_copies)
     if isinstance(opened, Stopped):
         return opened
+    test_clips = opened.test_clips()
     ran_at = machine.clock.now()
     branch = here.name
     sides: list[Side] = [here] if main is None else [main, here]
@@ -193,8 +195,8 @@ def _run(
     folder = run_folder(machine.runs, ran_at, branch)
     turn = TurnToPlay(machine.turns, Lane.FULL_RUNS, branch, when)
     fresh = fresh_scores(
-        Playing(sides, fingerprint, card_kind, MainsKeptScores.read(machine.runs), turn),
-        opened.test_clips,
+        Playing(sides, opened, card_kind, MainsKeptScores.read(machine.runs), turn),
+        test_clips,
         MayRent(remaking, folder),
     )
     if isinstance(fresh, Stopped):
@@ -205,9 +207,9 @@ def _run(
             folder, "\n".join(_unchanged(f"# The Bench on {branch} against main, {when}", branch)) + "\n"
         )
     remake = fresh.remake
-    every_clip = len(opened.test_clips)
+    every_clip = len(test_clips)
     branchs_side = fresh.sides[branch]
-    results, unscored = _scored(scenarios, opened.test_clips, branchs_side.played, branch)
+    results, unscored = _scored(scenarios, test_clips, branchs_side.played, branch)
     # Every side's results, for the warnings.
     every_result = list(results)
     mains: FinishedSide | None = None
@@ -220,7 +222,7 @@ def _run(
         ]
     else:
         mains_side = fresh.sides[main.name]
-        main_results, main_unscored = _scored(scenarios, opened.test_clips, mains_side.played, main.name)
+        main_results, main_unscored = _scored(scenarios, test_clips, mains_side.played, main.name)
         unscored += main_unscored
         every_result += main_results
         mains = _finished(main.name, mains_side, main_results)
@@ -249,9 +251,7 @@ def _run(
             and isinstance(theirs := branchs_side.played[name], ClipResult)
             and mine.card != theirs.card
         ]
-    deleted = clear_unused_hearing_versions(
-        machine.shelf, opened.test_clips, here.builds, branch, open_branches, ran_at
-    )
+    deleted = clear_unused_ways_of_hearing(machine.shelf, test_clips, here.builds, branch, open_branches, ran_at)
     home_shelf_bytes = machine.shelf.size_in_bytes()
     keep(
         folder,
@@ -430,8 +430,8 @@ def _comparison(
 def _cost(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioComparison] | None) -> list[str]:
     """What a room of ROOM_PHONES Phones would cost an hour on one rented GPU, in plain English, beside the headline
     (ADR 76): a blank line, then for each Scenario of `results` with a Test clip scored the branch's figure and the
-    kinds of Card it was worked out on, or why it can't be told; and, when the run is `comparison` with main, main's figure beside it, "—" when
-    main's code doesn't have it yet (ADR 75)."""
+    kinds of Card it was worked out on; and, when the run is `comparison` with main, main's figure beside it,
+    "—" when main's code doesn't have it yet (ADR 75)."""
     room = f"{ROOM_PHONES} Phones"
     lines = [
         "",
@@ -444,15 +444,10 @@ def _cost(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioCompar
         if not result.test_clips:
             # Said above to be not scored.
             continue
-        if (cost := result[COST]) is None:
-            lines.append(
-                f"- {result.scenario}: can't be told, as its Recorded hearings don't say how busy the GPU was."
-            )
-            continue
-        cards = sorted({clip.card for clip in result.test_clips if clip[COST] is not None})
+        cards = sorted({clip.card for clip in result.test_clips})
         mains = "" if move is None else f", against {COST.figure_of(move.main)} on main"
         lines.append(
-            f"- {result.scenario}: {COST.figure_of(cost)} an hour for {room}, worked out on "
+            f"- {result.scenario}: {COST.figure_of(result[COST])} an hour for {room}, worked out on "
             f"{' and '.join(_a(card) for card in cards)}{mains}."
         )
     return lines
@@ -496,7 +491,7 @@ def _summary(
     edited: list[str],
     rental_warnings: list[str],
     home_shelf_bytes: int,
-    deleted: list[str],
+    deleted: Sequence[WayOfHearing],
 ) -> str:
     """The run in plain English for the owner, `lines` followed by how full the Home shelf is and how many hearing
     versions unused for 30 days were deleted from it; then warnings: Bench bugs first, then clips not scored and why, place gaps past half
@@ -577,14 +572,15 @@ def quick_look(
     opened = open_test_clip_set(scenarios, fingerprint, machine.shelf, machine.local_copies)
     if isinstance(opened, Stopped):
         return opened
-    firsts = [next(clip for clip in opened.test_clips if clip.scenario == recipe.scenario) for recipe in scenarios]
+    test_clips = opened.test_clips()
+    firsts = [next(clip for clip in test_clips if clip.scenario == recipe.scenario) for recipe in scenarios]
     ran_at = machine.clock.now()
     branch = here.name
     when = _when(ran_at)
     heading = f"# Quick look on {branch} against main, {when}"
     turn = TurnToPlay(machine.turns, Lane.QUICK_LOOKS, branch, when)
     fresh = fresh_scores(
-        Playing([main, here], fingerprint, None, MainsKeptScores.read(machine.runs), turn), firsts, MAY_NOT_RENT
+        Playing([main, here], opened, None, MainsKeptScores.read(machine.runs), turn), firsts, MAY_NOT_RENT
     )
     if isinstance(fresh, Stopped):
         return fresh

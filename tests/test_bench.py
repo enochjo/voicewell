@@ -34,9 +34,10 @@ from voicewell.bench import (
     BenchRentals,
     FakeHomeShelf,
     FakeSide,
+    HearingsShelf,
+    KeptHearing,
     Limits,
     Machine,
-    Ready,
     Recipe,
     Remaking,
     Scoreboard,
@@ -59,9 +60,9 @@ from voicewell.bench import (
     try_install,
 )
 from voicewell.clock import Clock, SteppedClock
-from voicewell.hearing import Listener, RecordedHearing
+from voicewell.hearing import Listener
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
-from voicewell.renting import Card, FakeRunPod, NeverEnds
+from voicewell.renting import SESSION, BenchJob, Card, FakeRunPod, NeverEnds
 
 
 def stretch_of(speech: np.ndarray, from_s: float, to_s: float) -> np.ndarray:
@@ -114,16 +115,22 @@ def tiny(recipe: Recipe) -> Recipe:
 
 
 class TestTheTestClipSet:
-    def test_the_bench_stops_when_the_recipes_no_longer_match_the_stored_set(self, tmp_path: Path) -> None:
+    def test_a_bench_run_on_a_set_made_from_other_recipes_than_the_code_has_plays_and_rents_nothing_and_says_how_to_put_it_right(
+        self, tmp_path: Path
+    ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
         made = remake_test_clip_set([TINY_TABLE], source_meetings(), shelf, tmp_path / "remaking machine")
+        runpod = FakeRunPod([A4000], SteppedClock())
 
-        outcome = open_test_clip_set(
-            [replace(TINY_TABLE, seed=TINY_TABLE.seed + 1)], made, shelf, tmp_path / "bench machine"
+        outcome = bench_run(shelf, made, [replace(TINY_TABLE, seed=TINY_TABLE.seed + 1)], tmp_path, runpod)
+
+        assert outcome == Stopped(
+            f"The Test clip set {made[:8]} was made from other recipes than the code's for Typical table, so nothing "
+            "was played. Either remake the set with scripts/remake-test-clip-set and record its fingerprint as "
+            "TEST_CLIP_SET, or put the recipes back."
         )
-
-        assert isinstance(outcome, Stopped)
-        assert "Typical table" in outcome.reason
+        assert runpod.ended == {}
+        assert not (tmp_path / "runs").exists()
 
 
 class TestTheScenarios:
@@ -133,8 +140,8 @@ class TestTheScenarios:
 
         opened = open_test_clip_set([tiny(recipe) for recipe in SCENARIOS], made, shelf, tmp_path / "m")
 
-        assert isinstance(opened, Ready)
-        assert [(clip.scenario, clip.name) for clip in opened.test_clips] == [
+        assert not isinstance(opened, Stopped), opened
+        assert [(clip.scenario, clip.name) for clip in opened.test_clips()] == [
             ("Typical table", "typical-table-1"),
             ("Talking over each other", "talking-over-each-other-1"),
             ("Big table", "big-table-1"),
@@ -279,42 +286,56 @@ def rented_gpus(
     return runpod
 
 
+def played_here(
+    shelf: FakeHomeShelf,
+    tmp_path: Path,
+    builds: tuple[str, ...] = BUILDS,
+    branch: str = "main",
+    checkout: Path | None = None,
+) -> PlayedHere:
+    """The branch named `branch`, played in the test's process from the Recorded hearings on `shelf` that the
+    Listener's fake of `builds` would make; its code is `checkout`, by default one shared by the test's runs."""
+    checkout = checkout or checkout_in(tmp_path / "branch's checkout")
+    return PlayedHere(branch, "the branch's commit", shelf, builds, checkout)
+
+
+def mains_side(shelf: FakeHomeShelf, tmp_path: Path, lacking: Sequence[str] = ()) -> FakeSide:
+    """Main's side, its code main's checkout, from the Recorded hearings on `shelf` that the Listener's fake of
+    `BUILDS` would make, answering lacking the measures named in `lacking`, as main's code would before it has them."""
+    return FakeSide("main", "main's commit", shelf, BUILDS, mains_checkout(tmp_path), lacking)
+
+
 def bench_run(
     shelf: FakeHomeShelf,
     made: str,
     scenarios: Sequence[Recipe],
     tmp_path: Path,
     runpod: FakeRunPod,
-    builds: tuple[str, ...] = BUILDS,
-    branch: str = "main",
-    open_branches: tuple[str, ...] = ("main",),
+    here: PlayedHere | None = None,
+    main: PlayedHere | None = None,
+    open_branches: Sequence[str] | None = None,
     owner: Callable[[str], bool] = lambda question: False,
     limits: Limits = OWNERS_LIMITS,
-    main: PlayedHere | None = None,
-    checkout: Path | None = None,
     runs: Path | None = None,
-    here: PlayedHere | None = None,
+    card_kind: str | None = None,
 ) -> Scoreboard | Stopped:
-    """A Bench run of `scenarios` in the set `made`, on a machine of its own, on `branch` while `open_branches` are
-    open, on `runpod`'s clock, from the Recorded hearings on `shelf` that the Listener's fake of `builds` would make,
-    remaking stale ones on GPUs rented from `runpod` within the owner's `limits`, asking `owner` for a yes when a remake's
-    quote doesn't fit the limits; by default no one is at the keyboard. Asked for no kind of Card, and compared with
-    `main` when given. The branch's code is `checkout`, by default one shared by the test's
-    runs; or `here`, when given, plays the branch. Each run is kept apart, unless it is given the folder of `runs` to
-    keep its results in beside others'. Every run of a test takes turns on one machine."""
+    """A Bench run of `scenarios` in the set `made`, on a machine of its own, on `runpod`'s clock, of `here`, by
+    default main as `played_here` plays it, compared with `main` when given, while `open_branches` are open, by default
+    main and `here`'s branch. Stale Recorded hearings on `shelf` are remade on GPUs rented from `runpod` within the
+    owner's `limits`, asking `owner` for a yes when a remake's quote doesn't fit the limits; by default no one is at the
+    keyboard. Asked for the kind of Card named `card_kind`, by default none. Each run is kept apart, unless it is given
+    the folder of `runs` to keep its results in beside others'. Every run of a test takes turns on one machine."""
     if runs is None:
         # The stepped clock names every run alike, so each run of a test gets a folder of its own, numbered.
         every_run = tmp_path / "runs"
         runs = every_run / str(len(list(every_run.glob("*"))) if every_run.exists() else 0)
     machine = Machine(shelf, tmp_path / "bench machine", runs, runpod.clock, tmp_path / "bench machine" / "turns")
-    checkout = checkout or checkout_in(tmp_path / "branch's checkout")
-    here = here or PlayedHere(
-        branch, "the branch's commit", scenarios, shelf, tmp_path / "bench machine", builds, checkout
-    )
+    here = here or played_here(shelf, tmp_path)
+    open_branches = open_branches or sorted({"main", here.name})
     remaking = Remaking(BenchRentals(runpod, shelf, runpod.clock, limits, owner), {})
     if main is None:
-        return play_the_scenarios(machine, scenarios, made, None, here, open_branches, remaking)
-    return compare_with_main(machine, scenarios, made, None, here, main, open_branches, remaking)
+        return play_the_scenarios(machine, scenarios, made, card_kind, here, open_branches, remaking)
+    return compare_with_main(machine, scenarios, made, card_kind, here, main, open_branches, remaking)
 
 
 def played_from(
@@ -335,7 +356,8 @@ def played_from(
     runpod = rented_gpus(
         clock or SteppedClock(), shelf, scenarios, tmp_path, lambda clip: FakeListener(script(clip), builds)
     )
-    scoreboard = bench_run(shelf, made, scenarios, tmp_path, runpod, builds, branch, open_branches)
+    here = played_here(shelf, tmp_path, builds, branch)
+    scoreboard = bench_run(shelf, made, scenarios, tmp_path, runpod, here, open_branches=open_branches)
     assert isinstance(scoreboard, Scoreboard), scoreboard
     assert runpod.running == {}
     return json.loads((scoreboard.folder / "results.json").read_text()), scoreboard.summary
@@ -370,11 +392,18 @@ def played(
 
 
 # The Recorded hearings kept on the Home shelf are the state the Bench leaves its fake shelf in, which a test may check
-# (CODING_STANDARDS.md, Tests). The Bench's interface offers no way to list them, and one would be offered only for
-# tests, so their folder's name is known here as well as in the Bench.
-def hearings_on(shelf: FakeHomeShelf) -> dict[str, bytes]:
-    """Every Recorded hearing kept on `shelf`, by its name."""
-    return {name: content for name, content in shelf.files.items() if name.startswith("recorded-hearings/")}
+# (CODING_STANDARDS.md, Tests), through the Hearings shelf, as the Bench sees them.
+def hearings_on(shelf: FakeHomeShelf) -> list[KeptHearing]:
+    """Every Recorded hearing kept on `shelf`."""
+    hearings = HearingsShelf(shelf)
+    return [kept for way in hearings.ways_kept() for kept in hearings.kept_of(way)]
+
+
+def let_go_of_every_hearing(shelf: FakeHomeShelf) -> None:
+    """Lets go of every Recorded hearing kept on `shelf`."""
+    hearings = HearingsShelf(shelf)
+    for way in hearings.ways_kept():
+        hearings.let_go(way)
 
 
 # Reaches inside the kept hearings, through Hearing's interface, because nothing at the seam makes a hearing whose
@@ -382,14 +411,17 @@ def hearings_on(shelf: FakeHomeShelf) -> dict[str, bytes]:
 # for a hearing kept by an older Bench that placed Phones another way.
 def with_phone_moved(shelf: FakeHomeShelf, phone: int, samples: int) -> None:
     """Moves every place kept for Phone `phone`, numbered in the order the Phones tapped to record, by `samples` in
-    each Recorded hearing on `shelf`, which is kept as a version of its own, as a hearing made at other places is."""
-    for name, content in hearings_on(shelf).items():
-        hearing = RecordedHearing.read(content)
-        moved = tuple(
+    each Recorded hearing on `shelf`, which is kept in its place, as a hearing made at other places is."""
+    moved = []
+    for kept in hearings_on(shelf):
+        hearing = kept.read()
+        beats = tuple(
             replace(beat, place=beat.place + samples) if beat.phone == phone else beat for beat in hearing.beats
         )
-        shelf.delete(name)
-        shelf.put(name.replace(".json.gz", "-moved.json.gz"), replace(hearing, beats=moved).written())
+        moved.append((replace(hearing, beats=beats), kept.heard_on()))
+    let_go_of_every_hearing(shelf)
+    for hearing, heard_on in moved:
+        HearingsShelf(shelf).keep(hearing, heard_on)
 
 
 def compared(
@@ -416,19 +448,9 @@ def compared(
         lambda clip: FakeListener(branchs_script(clip), branchs_builds),
         mains_listener_for=lambda clip: FakeListener(mains_script(clip), BUILDS),
     )
-    main = FakeSide(
-        "main",
-        "main's commit",
-        scenarios,
-        shelf,
-        tmp_path / "main's checkout",
-        BUILDS,
-        mains_checkout(tmp_path),
-        mains_lacking,
-    )
-    scoreboard = bench_run(
-        shelf, made, scenarios, tmp_path, runpod, branchs_builds, "try-it", ("main", "try-it"), main=main
-    )
+    here = played_here(shelf, tmp_path, branchs_builds, "try-it")
+    main = mains_side(shelf, tmp_path, mains_lacking)
+    scoreboard = bench_run(shelf, made, scenarios, tmp_path, runpod, here, main)
     assert isinstance(scoreboard, Scoreboard), scoreboard
     assert runpod.running == {}
     return json.loads((scoreboard.folder / "results.json").read_text()), scoreboard.summary, runpod
@@ -695,6 +717,52 @@ class TestRecordedHearings:
         assert set(before) < set(hearings_on(shelf))
         assert "Remade 1 of 1 Test clips on 1 rented GPU, about $0.01 by price × time." in summary
 
+    def test_a_remake_keeps_one_hearing_for_each_way_of_hearing_and_card_and_never_a_duplicate(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = remake_test_clip_set([SHORT_TABLE_OF_FOUR], table_of(), shelf, tmp_path / "remaking machine")
+
+        # Main and a branch on the same model builds both find the clip unheard, so one remake hears it twice on the
+        # A4000, once by each side's code on a GPU of its own, alike.
+        same_way, _, _ = compared(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, branchs_script=heard_as_said, mains_script=heard_as_said
+        )
+        once = hearings_on(shelf)
+        # A branch with a new model build hears it a way of its own.
+        compared(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, MODEL_2, heard_as_said, heard_as_said)
+        twice = hearings_on(shelf)
+
+        # A run asking for hearings made on an L4 hears it again there, beside the A4000's, and a second such run
+        # finds it kept.
+        runpod = rented_gpus(
+            SteppedClock(),
+            shelf,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            lambda clip: FakeListener(heard_as_said(clip), BUILDS),
+            cards=(A4000, L4),
+        )
+        on_an_l4 = []
+        for _ in range(2):
+            run = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, card_kind=L4.name)
+            assert isinstance(run, Scoreboard), run
+            on_an_l4.append(run)
+        thrice = hearings_on(shelf)
+
+        assert same_way["remake"]["gpus"] == 2
+        assert len(once) == 1
+        assert len(twice) == 2
+        assert set(once) < set(twice)
+        assert len({kept.way for kept in twice}) == 2
+        assert [kept.heard_on().card for kept in twice] == ["NVIDIA RTX A4000"] * 2
+        assert ["Remade" in run.summary for run in on_an_l4] == [True, False]
+        assert len(thrice) == 3
+        assert set(twice) < set(thrice)
+        assert len({kept.way for kept in thrice}) == 2
+        assert sorted(kept.heard_on().card for kept in thrice) == ["NVIDIA L4", "NVIDIA RTX A4000", "NVIDIA RTX A4000"]
+        assert runpod.running == {}
+
     def test_a_branchs_remade_hearings_never_overwrite_mains_on_the_home_shelf(self, tmp_path: Path) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
         mains = hearings_on(shelf)
@@ -702,7 +770,7 @@ class TestRecordedHearings:
         # A branch with a new model build remakes its hearings, on a Card that hears nothing.
         played_from(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, builds=("speech model 2", "diarizer 1"))
 
-        assert {name: hearings_on(shelf)[name] for name in mains} == mains
+        assert set(mains) <= set(hearings_on(shelf))
         results, summary = played_from(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path)
         (clip,) = results["scenarios"][0]["test_clips"]
         assert clip["tcpwer"] == 0.0
@@ -771,8 +839,8 @@ class TestRemaking:
         assert runpod.running == {}
         # A stopped run's result doesn't say which clips' hearings it kept, so the kept hearing is read through
         # Hearing's interface to see that it is the finished clip's, heard on the A4000.
-        (kept,) = hearings_on(shelf).values()
-        assert RecordedHearing.read(kept).card == "NVIDIA RTX A4000"
+        (kept,) = hearings_on(shelf)
+        assert kept.heard_on().card == "NVIDIA RTX A4000"
 
     def test_a_gpu_whose_runpod_log_cant_be_read_is_still_ended_and_the_runs_results_say_its_runpod_log_wasnt_kept(
         self, tmp_path: Path
@@ -847,9 +915,9 @@ class TestRemaking:
         def hear(files: Mapping[str, bytes], _secrets: Mapping[str, str]) -> None:
             builds = BUILDS if next(commands) == 0 else MODEL_2
             if builds == BUILDS:
-                second_runs.append(
-                    bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path / "second", runpod, MODEL_2, "try-it")
-                )
+                second = tmp_path / "second"
+                here = played_here(shelf, second, MODEL_2, "try-it")
+                second_runs.append(bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], second, runpod, here))
                 running_once_the_second_run_ended.extend(runpod.running)
             listener = FakeListener([], builds)
             hear_on_this_gpu(files, [SHORT_TABLE_OF_FOUR], shelf, tmp_path / f"gpu-{builds}", lambda clip: listener)
@@ -875,8 +943,8 @@ class TestRemaking:
             lambda clip: FakeListener(heard_as_said(clip), BUILDS),
         )
         # An earlier run was killed outright while its GPU worked, and a session is live.
-        asyncio.run(runpod.rent_for_a_job(A4000, "killed"))
-        session = asyncio.run(runpod.rent(H100))
+        asyncio.run(runpod.rent(A4000, BenchJob("killed")))
+        session = asyncio.run(runpod.rent(H100, SESSION))
 
         outcome = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod)
 
@@ -990,7 +1058,7 @@ class TestTheOwnersLimits:
             clock, shelf, [SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: FakeListener(heard_as_said(clip), BUILDS)
         )
         # A session has run 3 hours 20 minutes today on a $3 Card: $10 charged, so any remake would pass the limit.
-        session = asyncio.run(runpod.rent(H100))
+        session = asyncio.run(runpod.rent(H100, SESSION))
         asyncio.run(clock.sleep(200 * 60))
         charged = asyncio.run(runpod.charged_today())
         asked: list[str] = []
@@ -1032,7 +1100,16 @@ class TestTheOwnersLimits:
         first = bench_run(
             shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, owner=lambda _: True, limits=on_the_b200
         )
-        second = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, MODEL_2, owner=no, limits=on_the_b200)
+        second = bench_run(
+            shelf,
+            made,
+            [SHORT_TABLE_OF_FOUR],
+            tmp_path,
+            runpod,
+            played_here(shelf, tmp_path, MODEL_2),
+            owner=no,
+            limits=on_the_b200,
+        )
 
         # The first GPU ran its whole quote, about 182.7 s at $120 an hour, which RunPod hasn't billed yet.
         assert isinstance(first, Scoreboard), first
@@ -1072,7 +1149,7 @@ class TestTheInstallTrial:
         runpod = FakeRunPod([H100, A4000], SteppedClock())
         # A session has run 3 hours 20 minutes today on a $3 Card: $10 charged, so any trial would pass the Day limit;
         # and a Rental limit of 10 cents is passed too.
-        asyncio.run(runpod.rent(H100))
+        asyncio.run(runpod.rent(H100, SESSION))
         asyncio.run(runpod.clock.sleep(200 * 60))
         asked: list[str] = []
 
@@ -1188,9 +1265,9 @@ class TestTheInstallTrial:
             for builds in (BUILDS, MODEL_2):
                 if builds == MODEL_2:
                     asyncio.run(runpod.clock.sleep(40 * 60))
-                remakes.append(
-                    bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path / str(builds), runpod, builds, "try-it")
-                )
+                runs_here = tmp_path / str(builds)
+                here = played_here(shelf, runs_here, builds, "try-it")
+                remakes.append(bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], runs_here, runpod, here))
                 running_after_each_remake.append(list(runpod.running))
 
         runpod.runs_commands_as(on_the_gpu)
@@ -1355,10 +1432,12 @@ class TestHomeShelfHousekeeping:
         assert clip["tcpwer"] == 0.0
 
 
-# Two files every replay loads, and one no replay does: the script a rented GPU starts with.
+# Two files every replay loads, and two no replay does: the script a rented GPU starts with, and the 30-day clearing of
+# Recorded hearings, kept outside Replaying (ADR 72), which only a side played in a process of its own shows.
 LOADED = "src/voicewell/bench/replaying/scoring/__init__.py"
 ALSO_LOADED = "src/voicewell/session_app/__init__.py"
 NEVER_LOADED = "src/voicewell/bench/on_a_rented_gpu.sh"
+CLEARING = "src/voicewell/bench/recorded_hearings.py"
 
 
 def changed_branch(tmp_path: Path) -> Path:
@@ -1382,21 +1461,9 @@ def beside_main(
     compared with main's checkout, a second after the test's last, its results kept beside every earlier such run's,
     remaking stale hearings on GPUs rented from `runpod`."""
     asyncio.run(runpod.clock.sleep(1))
-    main = FakeSide(
-        "main", "main's commit", scenarios, shelf, tmp_path / "main's checkout", BUILDS, mains_checkout(tmp_path)
-    )
-    ran = bench_run(
-        shelf,
-        made,
-        scenarios,
-        tmp_path,
-        runpod,
-        branch="try-it",
-        open_branches=("main", "try-it"),
-        main=main,
-        checkout=checkout or changed_branch(tmp_path),
-        runs=tmp_path / "kept runs",
-    )
+    here = played_here(shelf, tmp_path, branch="try-it", checkout=checkout or changed_branch(tmp_path))
+    main = mains_side(shelf, tmp_path)
+    ran = bench_run(shelf, made, scenarios, tmp_path, runpod, here, main, runs=tmp_path / "kept runs")
     assert isinstance(ran, Scoreboard), ran
     return json.loads((ran.folder / "results.json").read_text()), ran.summary
 
@@ -1477,40 +1544,30 @@ class TestNothingTheBenchPlaysChanged:
         beside_main(shelf, made, tmp_path, runpod, branch)
 
         # Were anything played or looked up, every hearing would be found missing and remade on a rented GPU.
-        for name in hearings_on(shelf):
-            shelf.delete(name)
+        let_go_of_every_hearing(shelf)
         results, summary = beside_main(shelf, made, tmp_path, runpod, branch)
 
         assert "Nothing was played, as nothing the Bench plays changed" in summary
         assert results["nothing_the_bench_plays_changed"] is True
         assert runpod.ended == {}
-        assert hearings_on(shelf) == {}
+        assert hearings_on(shelf) == []
 
 
 def try_it_paused(shelf: FakeHomeShelf, made: str, tmp_path: Path, paused: str, signals: Path) -> Scoreboard | Stopped:
     """A run on the branch "try-it" compared with main's checkout, of the table of four in the set `made` on `shelf`,
     whose `paused` side, "main" or "try-it", fetches its Recorded hearings from the Home shelf held as
     `holding_fetches` holds it, with `signals`: it makes `fetching` there once it plays, and waits for `go`."""
-    scenarios = [SHORT_TABLE_OF_FOUR]
 
-    def side(name: str, local_copies: Path, checkout: Path) -> PlayedHere:
-        held = shelf.holding_fetches("recorded-hearings/", signals) if name == paused else shelf
-        return PlayedHere(name, f"{name}'s commit", scenarios, held, local_copies, BUILDS, checkout)
+    def side(name: str, checkout: Path) -> PlayedHere:
+        # The run opens the set, and fetches its files, from the Home shelf `shelf` itself, never held, so the only
+        # fetches held are the paused side's Recorded hearings'.
+        held = shelf.holding_fetches(signals) if name == paused else shelf
+        return PlayedHere(name, f"{name}'s commit", held, BUILDS, checkout)
 
-    main = side("main", tmp_path / "main's checkout", mains_checkout(tmp_path))
-    here = side("try-it", tmp_path / "bench machine", checkout_in(tmp_path / "branch's checkout"))
+    main = side("main", mains_checkout(tmp_path))
+    here = side("try-it", checkout_in(tmp_path / "branch's checkout"))
     runpod = FakeRunPod([A4000], SteppedClock())
-    return bench_run(
-        shelf,
-        made,
-        scenarios,
-        tmp_path,
-        runpod,
-        branch="try-it",
-        open_branches=("main", "try-it"),
-        main=main,
-        here=here,
-    )
+    return bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, here, main)
 
 
 def starts_playing(signals: Path) -> bool:
@@ -1663,13 +1720,8 @@ def quick_look_at(
     machine = Machine(
         shelf, tmp_path / "bench machine", tmp_path / "kept runs", clock, tmp_path / "bench machine" / "turns"
     )
-    main = FakeSide(
-        "main", "main's commit", scenarios, shelf, tmp_path / "main's checkout", BUILDS, mains_checkout(tmp_path)
-    )
-    here = PlayedHere(
-        "try-it", "the branch's commit", scenarios, shelf, tmp_path / "bench machine", builds, changed_branch(tmp_path)
-    )
-    return quick_look(machine, scenarios, made, here, main)
+    here = played_here(shelf, tmp_path, builds, "try-it", changed_branch(tmp_path))
+    return quick_look(machine, scenarios, made, here, mains_side(shelf, tmp_path))
 
 
 def looked(ran: Scoreboard | Stopped) -> tuple[dict[str, Any], str]:
@@ -1717,14 +1769,11 @@ class TestQuickLook:
         assert hearings_on(shelf) == hearings
 
 
-def committed(checkout: Path, commit: str, shelf: FakeHomeShelf, tmp_path: Path) -> Commit:
+def committed(checkout: Path, commit: str, shelf: FakeHomeShelf) -> Commit:
     """The commit named `commit`, its code in `checkout`, whose side plays the Typical table of four from the Recorded
     hearings on `shelf` as they are when its `bench-side` is handed it, which the Listener's fake of `BUILDS` would
     make."""
-    return Commit(
-        checkout,
-        SideHere("this checkout", commit, [SHORT_TABLE_OF_FOUR], shelf, tmp_path / f"{commit}'s copies", BUILDS),
-    )
+    return Commit(checkout, SideHere("this checkout", commit, shelf, BUILDS), [SHORT_TABLE_OF_FOUR])
 
 
 def on_the_machine(shelf: FakeHomeShelf, tmp_path: Path, clock: Clock) -> Machine:
@@ -1749,15 +1798,31 @@ def started_on_a_branch(shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod:
     asyncio.run(runpod.clock.sleep(1))
     mac = FakeSurroundings(
         "try-it",
-        committed(changed_branch(tmp_path), "the branch's commit", shelf, tmp_path),
+        committed(changed_branch(tmp_path), "the branch's commit", shelf),
         ("main", "try-it"),
-        committed(mains_checkout(tmp_path), "main's latest commit", shelf, tmp_path),
+        committed(mains_checkout(tmp_path), "main's latest commit", shelf),
         tmp_path / "checkouts",
     )
     return started(shelf, made, tmp_path, runpod, mac)
 
 
 class TestStartingABenchRun:
+    def test_a_change_to_the_clearing_of_recorded_hearings_leaves_mains_label_alone_so_its_kept_scores_are_reused(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        first = started_on_a_branch(shelf, made, tmp_path, runpod)
+
+        edit(mains_checkout(tmp_path), CLEARING)
+        second = started_on_a_branch(shelf, made, tmp_path, runpod)
+
+        assert isinstance(first, Scoreboard), first
+        assert isinstance(second, Scoreboard), second
+        results = json.loads((second.folder / "results.json").read_text())
+        assert results["main"]["scores"] == "reused"
+        assert results["main"]["label"] == json.loads((first.folder / "results.json").read_text())["main"]["label"]
+
     def test_on_a_branch_mains_latest_commit_is_played_in_a_checkout_of_its_own_beside_the_branch_and_the_checkout_removed_once_played(
         self, tmp_path: Path
     ) -> None:

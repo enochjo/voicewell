@@ -5,10 +5,10 @@ import dataclasses
 import hashlib
 import io
 import json
-import math
 import os
 import shutil
-from collections.abc import Callable, Collection, Sequence
+import zlib
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +20,7 @@ import soundfile
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.test_clip_set.composing import compose
 from voicewell.bench.stopped import Stopped
+from voicewell.phone_link.stand_in_phone import SimulatedPhone
 from voicewell.bench.replaying.test_clip_set.definitions import (
     PHONE_RATE,
     SOURCE_RATE,
@@ -35,16 +36,14 @@ __all__ = [
     "PHONE_RATE",
     "SOURCE_RATE",
     "AnswerLine",
-    "Ready",
     "Recipe",
-    "SimulatedPhone",
     "SourcePerson",
     "Span",
     "TestClip",
+    "TestClipSet",
     "Turn",
     "Word",
     "open_test_clip_set",
-    "open_test_clips",
     "remake_test_clip_set",
 ]
 
@@ -56,50 +55,57 @@ FORMAT = "test clip set 2"
 FETCHES_AT_ONCE = 16
 
 
-@dataclass(frozen=True)
-class SimulatedPhone:
-    """One simulated Phone of a Test clip, which sends its audio from the moment it taps to record (ADR 65)."""
+class _Recording:
+    """What one Phone of a Test clip records from the moment it taps to record, kept in the file `file`, at PHONE_RATE
+    on its own clock, as 16-bit samples, its Missing audio as silence; as its mic, it hears that, sample for sample.
+    The file is read whole when first heard, and kept from then on."""
 
-    name: str
-    # Its own made-up clock's offset, in seconds, and drift, in parts per million, against the clip's (ADR 22).
-    offset_s: float
-    drift_ppm: float
-    # When it tapped to record, in seconds of clip time, and as its own clock read it.
-    joins_at_s: float
-    taps_at_s: float
-    # The stretches of its audio it never sends, as Missing audio, in seconds from its tap.
-    missing: tuple[tuple[float, float], ...]
-    _audio: Path
+    def __init__(self, file: Path) -> None:
+        self._file = file
+        self._samples: np.ndarray | None = None
 
-    def audio(self) -> np.ndarray:
-        """Everything it sends, at PHONE_RATE on its own clock, as 16-bit samples, the Missing audio as silence."""
-        samples, _ = soundfile.read(self._audio, dtype="int16")
-        return np.asarray(samples)
+    def samples(self) -> np.ndarray:
+        """Everything it records."""
+        if self._samples is None:
+            self._samples = np.asarray(soundfile.read(self._file, dtype="int16")[0])
+        return self._samples
 
     def seconds(self) -> float:
-        """How long its audio lasts, in seconds, without reading it."""
-        return float(soundfile.info(self._audio).duration)
+        """How long it lasts, in seconds, without reading it."""
+        return float(soundfile.info(self._file).duration)
 
-    def clock[T: (float, np.ndarray)](self, t: T) -> T:
-        """What its own clock reads at clip time `t`, in seconds, or at each of several."""
-        return self.offset_s + t * (1 + self.drift_ppm / 1e6)
+    def __getstate__(self) -> dict[str, object]:
+        # A clip handed to a clip player carries its file's name, never audio read already (#105's memory).
+        return {"_file": self._file, "_samples": None}
 
-    def samples_heard_by(self, t: float) -> int:
-        """How many samples of its audio it has heard by clip time `t`, counting from its tap; more than it sent
-        once the clip is over."""
-        return max(0, math.floor((self.clock(t) - self.taps_at_s) * PHONE_RATE))
+    def __call__(self, first: int, moments: np.ndarray) -> np.ndarray:
+        """As a Simulated Phone's mic: its samples from the `first`, one for each of `moments`; fewer, or none, past
+        its end."""
+        return self.samples()[first : first + len(moments)]
 
 
 @dataclass(frozen=True)
 class TestClip:
-    """One Test clip of one Scenario, with its Answer key in seconds of the first Phone's audio (ADR 22)."""
+    """One Test clip of one Scenario, with its Answer key in seconds of the first Phone's audio (ADR 22).
+
+    Each of its Phones, by name, in order, is a Simulated Phone that hears what it recorded when the clip was made,
+    with the clock and tap it was made up with, and answers timing checks as its Scenario's recipe says, alike in
+    every run of the clip (ADR 65)."""
 
     name: str
     scenario: str
-    phones: tuple[SimulatedPhone, ...]
+    phones: Mapping[str, SimulatedPhone]
     answer_key: tuple[AnswerLine, ...]
     # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
     audio: str
+
+    def seconds(self) -> float:
+        """How long the clip lasts, in seconds, as long as its first Phone records, which records all of it."""
+        return self.phone_seconds()[0]
+
+    def phone_seconds(self) -> tuple[float, ...]:
+        """How long each of its Phones records, in seconds, in order."""
+        return tuple(_recorded(phone).seconds() for phone in self.phones.values())
 
     def heard_best(self, tapped: Sequence[str]) -> Callable[[str, float], int | None]:
         """Which of its Phones heard each person best, in hindsight: given a person of its Answer key and a moment of
@@ -115,28 +121,25 @@ class TestClip:
         as Phones tap in or miss audio."""
         spans = [(line.start_s, line.end_s) for line in self.answer_key]
         # The first Phone is on the clip's own clock and sends all of it (ADR 22).
-        nobody_talks = _apart_from(0.0, self.phones[0].seconds(), spans)
+        nobody_talks = _apart_from(0.0, self.seconds(), spans)
         alone = {line.speaker: np.zeros(0) for line in self.answer_key}
         for line in self.answer_key:
             others = [(other.start_s, other.end_s) for other in self.answer_key if other.speaker != line.speaker]
             alone[line.speaker] = np.concatenate([alone[line.speaker], _apart_from(line.start_s, line.end_s, others)])
         rises: dict[str, dict[int, float]] = {person: {} for person in alone}
-        # Each Phone, by its number, and which of its samples it sent, Missing audio not.
-        sent: dict[int, tuple[SimulatedPhone, np.ndarray]] = {}
-        for phone in self.phones:
-            number = tapped.index(phone.name) + 1
-            power = phone.audio().astype(np.float64) ** 2
-            sending = np.ones(len(power), dtype=bool)
-            for start, end in phone.missing:
-                sending[round(start * PHONE_RATE) : round(end * PHONE_RATE)] = False
-            sent[number] = (phone, sending)
-            quiet = _samples_sent(phone, sending, nobody_talks)
+        # Each Phone, by its number, and how many samples it records.
+        recorded: dict[int, tuple[SimulatedPhone, int]] = {}
+        for name, phone in self.phones.items():
+            number = tapped.index(name) + 1
+            power = _recorded(phone).samples().astype(np.float64) ** 2
+            recorded[number] = (phone, len(power))
+            quiet = _samples_sent(phone, len(power), nobody_talks)
             # A Phone that tapped in late enough to never hear the table quiet can't be judged.
             if not len(quiet):
                 continue
             noise = float(power[quiet].mean())
             for person, moments in alone.items():
-                heard = _samples_sent(phone, sending, moments)
+                heard = _samples_sent(phone, len(power), moments)
                 if len(heard):
                     rises[person][number] = float(power[heard].mean()) / noise
 
@@ -144,18 +147,11 @@ class TestClip:
             sending_then = {
                 number: rise
                 for number, rise in rises[person].items()
-                if len(_samples_sent(*sent[number], np.array([t])))
+                if len(_samples_sent(*recorded[number], np.array([t])))
             }
             return max(sending_then, key=lambda number: sending_then[number], default=None)
 
         return best
-
-
-@dataclass(frozen=True)
-class Ready:
-    """The set the code names, matching its recipes, in this machine's own copy."""
-
-    test_clips: tuple[TestClip, ...]
 
 
 def remake_test_clip_set(
@@ -216,31 +212,12 @@ def remake_test_clip_set(
 
 def open_test_clip_set(
     scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
-) -> Ready | Stopped:
-    """The set kept under `fingerprint`, from this machine's copy in `local_copies`, fetched from `shelf` first if
-    this machine has none. Stopped, with nothing fetched but the set's description, when the set was made from other
-    recipes than `scenarios` (ADR 22)."""
-    return _open(scenarios, fingerprint, shelf, local_copies, None)
-
-
-def open_test_clips(
-    scenarios: Sequence[Recipe], fingerprint: str, test_clips: Collection[str], shelf: HomeShelf, local_copies: Path
-) -> Ready | Stopped:
-    """As `open_test_clip_set`, but just the Test clips named in `test_clips`, fetching only theirs when this machine
-    has no whole copy, as a rented GPU does with its share (spec #58, story 58)."""
-    return _open(scenarios, fingerprint, shelf, local_copies, test_clips)
-
-
-def _open(
-    scenarios: Sequence[Recipe],
-    fingerprint: str,
-    shelf: HomeShelf,
-    local_copies: Path,
-    only: Collection[str] | None,
-) -> Ready | Stopped:
-    """`open_test_clip_set`'s work, for every Test clip when `only` is None, else for those it names."""
-    copy = local_copies / fingerprint
-    description_file = copy / DESCRIPTION
+) -> "TestClipSet | Stopped":
+    """The set kept under `fingerprint`, opened for the code whose recipes are `scenarios`, its copy on this machine
+    in `local_copies`: its description is read from that copy, or from `shelf` when this machine has no whole copy,
+    and checked against the recipes, here alone. Stopped, with nothing fetched but the set's description, when the set
+    was made from other recipes than `scenarios` (ADR 22). A Bench command opens the set once, at its start."""
+    description_file = local_copies / fingerprint / DESCRIPTION
     kept_bytes = (
         description_file.read_bytes() if description_file.exists() else shelf.get(f"{SETS}{fingerprint}/{DESCRIPTION}")
     )
@@ -260,52 +237,81 @@ def _open(
             f"{', '.join(differing)}, so nothing was played. Either remake the set with scripts/remake-test-clip-set "
             "and record its fingerprint as TEST_CLIP_SET, or put the recipes back."
         )
-    clips = [clip for clip in description["test_clips"] if only is None or clip["name"] in only]
-    if not description_file.exists():
-        _fetch(clips, fingerprint, shelf, local_copies)
-        if only is None:
+    return TestClipSet(tuple(scenarios), fingerprint, kept_bytes, shelf, local_copies)
+
+
+class TestClipSet:
+    """An opened Test clip set, as `open_test_clip_set` opens it: the set kept under `fingerprint`, made from the
+    recipes `scenarios`, which gives its Test clips from this machine's own copy, fetching their files into it from the
+    Home shelf first, each file once (ADR 67)."""
+
+    def __init__(
+        self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
+    ) -> None:
+        self._scenarios = scenarios
+        self.fingerprint = fingerprint
+        self._description = description
+        self._test_clips: list[dict[str, Any]] = json.loads(description)["test_clips"]
+        self._shelf = shelf
+        self._copy = local_copies / fingerprint
+
+    def test_clips(self) -> tuple[TestClip, ...]:
+        """Every Test clip of the set, in its order, this machine's copy made whole first when it isn't."""
+        if not self._whole():
+            _fetch(self._test_clips, self.fingerprint, self._shelf, self._copy)
             # The description goes last, so a copy holding it is whole (ADR 67).
-            description_file.write_bytes(kept_bytes)
-    return Ready(
-        tuple(
-            TestClip(
-                clip["name"],
-                clip["scenario"],
-                tuple(
-                    SimulatedPhone(
-                        phone["name"],
-                        phone["offset_s"],
-                        phone["drift_ppm"],
-                        phone["joins_at_s"],
-                        phone["taps_at_s"],
-                        tuple(map(tuple, phone["missing"])),
-                        copy / phone["file"],
-                    )
-                    for phone in clip["phones"]
-                ),
-                tuple(
-                    AnswerLine(
-                        line["speaker"],
-                        line["start_s"],
-                        line["end_s"],
-                        tuple(Word(**word) for word in line["words"]),
-                    )
-                    for line in clip["answer_key"]
-                ),
-                _audio_fingerprint(clip),
-            )
-            for clip in clips
+            (self._copy / DESCRIPTION).write_bytes(self._description)
+        return tuple(self._test_clip(clip) for clip in self._test_clips)
+
+    def test_clips_named(self, names: Collection[str]) -> tuple[TestClip, ...]:
+        """The Test clips of the set named in `names`, in its order; when this machine has no whole copy, only their
+        files are fetched first, as a rented GPU fetches its share (spec #58, story 58)."""
+        clips = [clip for clip in self._test_clips if clip["name"] in names]
+        if not self._whole():
+            _fetch(clips, self.fingerprint, self._shelf, self._copy)
+        return tuple(self._test_clip(clip) for clip in clips)
+
+    def _whole(self) -> bool:
+        """Whether this machine's copy of the set is whole, as it is once it holds the description."""
+        return (self._copy / DESCRIPTION).exists()
+
+    def _test_clip(self, clip: dict[str, Any]) -> TestClip:
+        """The Test clip the set's description gives as `clip`, its Phones' files in this machine's copy."""
+        (recipe,) = (recipe for recipe in self._scenarios if recipe.scenario == clip["scenario"])
+        return TestClip(
+            clip["name"],
+            clip["scenario"],
+            {
+                phone["name"]: SimulatedPhone(
+                    _Recording(self._copy / phone["file"]),
+                    PHONE_RATE,
+                    taps_at_own_clock=phone["taps_at_s"],
+                    clock_offset=phone["offset_s"],
+                    drift_ppm=phone["drift_ppm"],
+                    missing=tuple(map(tuple, phone["missing"])),
+                    round_trips=recipe.timing_check_round_trip_seconds,
+                    seed=zlib.crc32(f"{clip['name']} {phone['name']}".encode()),
+                )
+                for phone in clip["phones"]
+            },
+            tuple(
+                AnswerLine(
+                    line["speaker"], line["start_s"], line["end_s"], tuple(Word(**word) for word in line["words"])
+                )
+                for line in clip["answer_key"]
+            ),
+            _audio_fingerprint(clip),
         )
-    )
 
 
-def _fetch(clips: list[dict[str, Any]], fingerprint: str, shelf: HomeShelf, local_copies: Path) -> None:
-    """Fetches each Phone's file of `clips` into this machine's copy that it doesn't hold yet, each counting only once
-    it is whole, so runs fetching at once, or a crash, leave no half file in it. Several files are fetched at once,
-    since one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
+def _fetch(clips: list[dict[str, Any]], fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
+    """Fetches each Phone's file of `clips`, of the set kept under `fingerprint`, into this machine's `copy` that it
+    doesn't hold yet, each counting only once it is whole, so runs fetching at once, or a crash, leave no half
+    file in it. Several files are fetched at once, since one at a time left a rented GPU idle for most of its first 20
+    minutes (spec #58, #81)."""
 
     def fetch(phone: dict[str, Any]) -> None:
-        file = local_copies / fingerprint / phone["file"]
+        file = copy / phone["file"]
         if file.exists():
             # Already fetched, as when a GPU hears both main's and a branch's clips (spec #58, story 60).
             return
@@ -326,11 +332,18 @@ def _audio_fingerprint(clip: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
 
 
-def _samples_sent(phone: SimulatedPhone, sending: np.ndarray, moments: np.ndarray) -> np.ndarray:
-    """The samples of `phone`'s audio heard at each of `moments`, in clip time, that it sent, as `sending` marks them."""
-    samples = np.floor((phone.clock(moments) - phone.taps_at_s) * PHONE_RATE).astype(int)
-    heard: np.ndarray = samples[(samples >= 0) & (samples < len(sending))]
-    sent: np.ndarray = heard[sending[heard]]
+def _recorded(phone: SimulatedPhone) -> _Recording:
+    """What `phone`, a Phone of a Test clip, recorded, which is what its mic hears."""
+    assert isinstance(phone.hears, _Recording), "a Test clip's Phone hears only what it recorded"
+    return phone.hears
+
+
+def _samples_sent(phone: SimulatedPhone, recorded: int, moments: np.ndarray) -> np.ndarray:
+    """The samples of `phone`'s audio, of the `recorded` it records, heard at each of `moments`, in clip time, that it
+    sent."""
+    samples = phone.heard_at(moments)
+    heard = samples[samples < recorded]
+    sent: np.ndarray = heard[phone.sends(heard)]
     return sent
 
 

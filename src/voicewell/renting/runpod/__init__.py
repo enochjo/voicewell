@@ -17,6 +17,23 @@ class Card:
 
 
 @dataclass(frozen=True)
+class Session:
+    """Whom a session's GPU is rented for: a session, any of them, as each runs on a GPU of its own (ADR 26)."""
+
+
+@dataclass(frozen=True)
+class BenchJob:
+    """Whom a Bench job's GPU is rented for: the Bench job named `name`, a short name of letters and digits."""
+
+    name: str
+
+
+# Whom a GPU is rented for: a session or a named Bench job, never both, so ending one's GPUs never ends the other's.
+type RentedFor = Session | BenchJob
+SESSION = Session()
+
+
+@dataclass(frozen=True)
 class Ran:
     """How a command run on a GPU ended."""
 
@@ -33,16 +50,12 @@ class RunPod(Protocol):
         """Every Card RunPod offers now, with its price, in no particular order."""
         ...
 
-    async def rent(self, card: Card) -> str | None:
-        """Starts one GPU on `card` and returns the GPU's name, which no other GPU has had.
+    async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
+        """Starts one GPU on `card` for `rented_for`, a session or a Bench job, and returns the GPU's name, which no
+        other GPU has had.
 
         Returns None when RunPod has no GPU of that Card free; nothing is then rented.
         """
-        ...
-
-    async def rent_for_a_job(self, card: Card, job: str) -> str | None:
-        """Starts one GPU on `card` for the Bench job named `job`, a short name of letters and digits, as `rent` does,
-        and returns its name; it is never taken for a session's GPU, so `rented` never lists it."""
         ...
 
     async def run(
@@ -57,13 +70,9 @@ class RunPod(Protocol):
         """
         ...
 
-    async def rented(self) -> list[str]:
-        """The name of every session's GPU rented through this port and not yet ended, in no particular order."""
-        ...
-
-    async def rented_for_jobs(self) -> dict[str, str]:
-        """The name of every Bench job's GPU rented through this port and not yet ended, whichever run of the program
-        rented it, each with the name of the job it was rented for, in no particular order."""
+    async def rented(self) -> dict[str, RentedFor]:
+        """The name of every GPU rented through this port and not yet ended, whichever run of the program rented it,
+        each with whom it was rented for, in no particular order. The account's other GPUs, if any, are never listed."""
         ...
 
     async def runpod_log(self, gpu: str) -> str | None:

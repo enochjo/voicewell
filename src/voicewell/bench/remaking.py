@@ -13,7 +13,7 @@ from pathlib import Path
 from voicewell.bench.bench_rental import BenchRentals, Receipt, RentedGpu
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.recorded_hearings import record_hearings
-from voicewell.bench.replaying import Recipe, TestClip
+from voicewell.bench.replaying import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.bench.stopped import Stopped
 from voicewell.hearing import Listener
 from voicewell.renting import Card
@@ -53,10 +53,12 @@ class Remaking:
         self._rentals = rentals
         self._secrets = secrets
 
-    def remake(self, fingerprint: str, orders: Sequence[Order], card_kind: str | None, logs: Path) -> Receipt | Stopped:
-        """Remakes, for each of `orders`, the Recorded hearing of each Test clip it names, of the set kept under
-        `fingerprint`, whole, every Phone in it (ADR 36), heard by the code it gives, each file at its path in the
-        checkout: main's or a branch's (spec #58, story 60). Every order is heard in one Bench rental of up to 4
+    def remake(
+        self, test_clip_set: TestClipSet, orders: Sequence[Order], card_kind: str | None, logs: Path
+    ) -> Receipt | Stopped:
+        """Remakes, for each of `orders`, the Recorded hearing of each Test clip it names, of `test_clip_set`, whole,
+        every Phone in it (ADR 36), heard by the code it gives, each file at its path in the checkout: main's or a
+        branch's (spec #58, story 60). Every order is heard in one Bench rental of up to 4
         GPUs, and no more GPUs than clips, sharing the clips among them; a GPU given clips of several orders hears
         each order's by its own code in turn. Each GPU keeps each clip's hearing on the Home shelf as soon as it is
         heard (story 58).
@@ -94,7 +96,7 @@ class Remaking:
         def run_seconds(test_clips: Sequence[TestClip]) -> Decimal:
             """A GPU's quoted time for one order's clips: a start of its code, and hearing them."""
             return START_SECONDS + GPU_SECONDS_PER_PHONE_SECOND * Decimal(
-                sum(phone.seconds() for clip in test_clips for phone in clip.phones)
+                sum(seconds for clip in test_clips for seconds in clip.phone_seconds())
             )
 
         def gpu_seconds(share: Sequence[Order]) -> Decimal:
@@ -113,7 +115,7 @@ class Remaking:
                 for order in share:
                     until += timedelta(seconds=float(run_seconds(order.test_clips)))
                     ran = await gpu.run(
-                        {**order.code, ORDER: _order(fingerprint, order.test_clips, gpu.card)},
+                        {**order.code, ORDER: _order(test_clip_set, order.test_clips, gpu.card)},
                         COMMAND,
                         self._secrets,
                         until,
@@ -165,22 +167,16 @@ def hear_on_this_gpu(
     local_copies: Path,
     listener_for: Callable[[TestClip], Listener],
 ) -> None:
-    """The GPU's end of a remake, given the `files` a Remaking sent it: fetches the set it names, of `scenarios`,
-    from `shelf` into `local_copies`, and hears each Test clip it names through its Listener from `listener_for`,
-    keeping each clip's Recorded hearing on `shelf` as soon as it is heard, as made on the Card it names, at the price
-    it gives."""
+    """The GPU's end of a remake, given the `files` a Remaking sent it: opens the set it names against `scenarios`,
+    from `shelf` into `local_copies`, fetching only the Test clips it names, and hears each through its Listener from
+    `listener_for`, keeping each clip's Recorded hearing on `shelf` as soon as it is heard, as made on the Card it
+    names, at the price it gives."""
     order = json.loads(files[ORDER])
-    outcome = record_hearings(
-        scenarios,
-        order["test_clip_set"],
-        order["test_clips"],
-        shelf,
-        local_copies,
-        listener_for,
-        Card(order["card"], Decimal(order["dollars_per_hour"])),
-    )
+    opened = open_test_clip_set(scenarios, order["test_clip_set"], shelf, local_copies)
     # The Mac opened this very set from the Home shelf, with this very code, before renting.
-    assert outcome is None, outcome
+    assert not isinstance(opened, Stopped), opened
+    card = Card(order["card"], Decimal(order["dollars_per_hour"]))
+    record_hearings(opened, order["test_clips"], shelf, listener_for, card)
 
 
 def counted(number: int, thing: str) -> str:
@@ -188,11 +184,11 @@ def counted(number: int, thing: str) -> str:
     return f"{number} {thing}{'s' if number > 1 else ''}"
 
 
-def _order(fingerprint: str, test_clips: Sequence[TestClip], card: Card) -> bytes:
-    """What a GPU on `card` is told to remake: `test_clips`, of the set kept under `fingerprint`."""
+def _order(test_clip_set: TestClipSet, test_clips: Sequence[TestClip], card: Card) -> bytes:
+    """What a GPU on `card` is told to remake: `test_clips`, of `test_clip_set`."""
     return json.dumps(
         {
-            "test_clip_set": fingerprint,
+            "test_clip_set": test_clip_set.fingerprint,
             "test_clips": [clip.name for clip in test_clips],
             "card": card.name,
             "dollars_per_hour": str(card.dollars_per_hour),

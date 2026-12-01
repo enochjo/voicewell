@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
-from voicewell.renting import Card, RunPod, rent_on_the_cheapest_cards
+from voicewell.renting import BenchJob, Card, RunPod, rent_on_the_cheapest_cards
 from voicewell.renting.runpod import Ran
 
 log = logging.getLogger(__name__)
@@ -238,7 +238,11 @@ class BenchRentals:
     ) -> Rented[T] | Stopped:
         # RunPod's GPUs are listed before the runs' holds are read: a run records its hold before renting, so any GPU
         # listed here whose run is still at work is held in what is read after.
-        runs_of_gpus = await self._runpod.rented_for_jobs()
+        runs_of_gpus = {
+            gpu: rented_for.name
+            for gpu, rented_for in (await self._runpod.rented()).items()
+            if isinstance(rented_for, BenchJob)
+        }
         now = self._clock.now()
         records = _records(self._shelf, now)
         for leftover, run in runs_of_gpus.items():
@@ -300,7 +304,7 @@ class BenchRentals:
 
         async def rent(card: Card) -> str | None:
             asked_at = self._clock.now()
-            gpu = await self._runpod.rent_for_a_job(card, record.run)
+            gpu = await self._runpod.rent(card, BenchJob(record.run))
             if gpu is not None:
                 record.rented(gpu, card, asked_at)
             return gpu

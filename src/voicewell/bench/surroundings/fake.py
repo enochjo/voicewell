@@ -8,12 +8,14 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from voicewell.bench.replaying import SideHere
+from voicewell.bench.replaying import Recipe, SideHere
 
-# The file in a checkout holding the side its `bench-side` plays, as `_BENCH_SIDE_HANDED_ITS_SIDE` reads it.
+# The file in a checkout holding the side its `bench-side` plays and its recipes, as `_BENCH_SIDE_HANDED_ITS_SIDE`
+# reads them.
 _ITS_SIDE = "its side.pickle"
-# A checkout's `bench-side` in a test: its own code, from its own `src`, answers as the side handed to it, and refuses
-# to answer if its code came from anywhere else.
+# A checkout's `bench-side` in a test: its own code, from its own `src`, answers as the side handed to it, opening the
+# Test clip set against the recipes handed to it, its copy in the checkout's own folder, and refuses to answer if its
+# code came from anywhere else.
 _BENCH_SIDE_HANDED_ITS_SIDE = """
 import pickle
 import sys
@@ -24,17 +26,20 @@ from voicewell.bench.replaying import bench_side
 
 if not Path(sys.modules[bench_side.__module__].__file__).is_relative_to(Path.cwd()):
     sys.exit("This side was played by code outside its checkout")
-side, *arguments = sys.argv[1:]
-bench_side(pickle.loads(Path(side).read_bytes()), arguments)
+handed, *arguments = sys.argv[1:]
+side, scenarios = pickle.loads(Path(handed).read_bytes())
+bench_side(side, scenarios, Path("test-clip-sets"), arguments)
 """
 
 
 @dataclass(frozen=True)
 class Commit:
-    """A commit's code, in the checkout `code`, and the side its `bench-side` plays, `side`."""
+    """A commit's code, in the checkout `code`, the side its `bench-side` plays, `side`, and its recipes,
+    `scenarios`."""
 
     code: Path
     side: SideHere
+    scenarios: Sequence[Recipe]
 
 
 class FakeSurroundings:
@@ -47,7 +52,7 @@ class FakeSurroundings:
     def __init__(
         self, branch: str, here: Commit, open_branches: Sequence[str], mains_latest: Commit | None, checkouts: Path
     ) -> None:
-        self.checkout = _handed(here.code, here.side)
+        self.checkout = _handed(here.code, here)
         self.branch = branch
         self.bench_side = (sys.executable, "-c", _BENCH_SIDE_HANDED_ITS_SIDE, _ITS_SIDE)
         self.builds = here.side.builds
@@ -70,7 +75,7 @@ class FakeSurroundings:
             shutil.copy(mains.code / name, folder / name)
         shutil.copytree(mains.code / "src", folder / "src", ignore=shutil.ignore_patterns("__pycache__"))
         try:
-            yield _handed(folder, mains.side)
+            yield _handed(folder, mains)
         finally:
             shutil.rmtree(folder)
 
@@ -79,7 +84,7 @@ class FakeSurroundings:
         return False
 
 
-def _handed(checkout: Path, side: SideHere) -> Path:
-    """`checkout`, its `bench-side` handed `side` to play."""
-    (checkout / _ITS_SIDE).write_bytes(pickle.dumps(side))
+def _handed(checkout: Path, commit: Commit) -> Path:
+    """`checkout`, its `bench-side` handed `commit`'s side to play and its recipes."""
+    (checkout / _ITS_SIDE).write_bytes(pickle.dumps((commit.side, commit.scenarios)))
     return checkout

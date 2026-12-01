@@ -88,6 +88,7 @@ PYTHON_SEAMS = {
                 "voicewell.renting",
                 "voicewell.clock",
                 "voicewell.phone_link",
+                "voicewell.phone_link.stand_in_phone",
             }
         ),
     ),

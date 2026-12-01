@@ -8,7 +8,6 @@ import sys
 from array import array
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal
 from typing import Any
 
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Voiceprint, Window
@@ -18,7 +17,7 @@ from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, Sp
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 3"
+FORMAT = "recorded hearing 4"
 
 
 @dataclass(frozen=True)
@@ -46,18 +45,12 @@ class KeptBeat:
 
 @dataclass(frozen=True)
 class RecordedHearing:
-    """One Test clip's Recorded hearing: what was heard at every beat of every Phone, what it was heard with, a
-    fingerprint of the clip's audio given by whoever made it, and the kind of Card that heard it; with that Card's
-    price in dollars an hour, given by whoever made it, and how many seconds its GPU worked for each second of Phone
-    audio heard, as RecordingListener's `gpu_seconds_per_phone_second` gives it. A hearing kept in this format
-    before either was kept, as the Bench kept them while voiceprints were added (#255), has None for it."""
+    """One Test clip's Recorded hearing: what was heard at every beat of every Phone, what it was heard with, and a
+    fingerprint of the clip's audio given by whoever made it."""
 
     heard_with: HeardWith
     audio: str
-    card: str
     beats: tuple[KeptBeat, ...]
-    dollars_per_hour: Decimal | None
-    gpu_seconds_per_phone_second: float | None
 
     def written(self) -> bytes:
         """The hearing as it is kept, read back whole by `read`."""
@@ -72,9 +65,6 @@ class RecordedHearing:
                         "converter": self.heard_with.converter,
                     },
                     "audio": self.audio,
-                    "card": self.card,
-                    "dollars_per_hour": None if self.dollars_per_hour is None else str(self.dollars_per_hour),
-                    "gpu_seconds_per_phone_second": self.gpu_seconds_per_phone_second,
                     "beats": [
                         [
                             beat.phone,
@@ -111,7 +101,6 @@ class RecordedHearing:
                 heard_with["converter"],
             ),
             kept["audio"],
-            kept["card"],
             tuple(
                 KeptBeat(
                     phone,
@@ -135,8 +124,6 @@ class RecordedHearing:
                 )
                 for phone, beat, place, guesses, turns in _letting_go(beats)
             ),
-            None if (price := kept.get("dollars_per_hour")) is None else Decimal(price),
-            kept.get("gpu_seconds_per_phone_second"),
         )
 
 

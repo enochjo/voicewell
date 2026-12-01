@@ -13,9 +13,14 @@ its own (`PlayedInCheckout`), whose `bench-side` answers with `bench_side` playe
 asked one question and hands its answer over as one text. A checkout's code, as a side's is read and a rented GPU is
 sent it, is `code_of` it.
 
-A Bench run opens the Test clip set (`open_test_clip_set`), or making Recorded hearings opens some of its clips
-(`open_test_clips`), each clip played through a session as Replaying plays it (`play`) and kept on the Home shelf where
-Replaying looks for it (`kept_name`, `hearing_folder`, `version_of`, under `HEARINGS`).
+Each Bench command opens the Test clip set once, at its start (`open_test_clip_set`), checking it against the code's
+recipes there alone, and passes on the opened `TestClipSet`, which gives all its Test clips or some named ones: the
+sides play from it, and making Recorded hearings plays some of its clips, each clip played through a session as
+Replaying plays it (`play`) and kept on the Hearings shelf
+(`HearingsShelf`), the one part of the Bench that knows where Recorded hearings sit on the Home shelf, where Replaying
+finds the hearing each clip needs, and which keeps beside each hearing what it was heard on (`HeardOn`): the Card, its
+price and the GPU time, for the cost. Clearing hearings no branch needs is outside Replaying, so its rule is in no side's
+label (ADR 72); it asks the Hearings shelf which ways of hearing (`WayOfHearing`) are kept, and when each was last.
 
 Three modules inside it are used through interfaces of their own: `voicewell.bench.replaying.measures`, every Measure
 a Test clip is scored on, described once, and the results that hold them, read by measure name by whichever version of
@@ -36,15 +41,8 @@ It never imports Renting or any adapter, so the code it loads is only code that 
 from voicewell.bench.replaying import files_loaded  # noqa: F401  # isort: skip
 from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.playing import play
-from voicewell.bench.replaying.recorded_hearings import (
-    DOLLARS_AN_HOUR_ALLOWED,
-    HEARINGS,
-    ROOM_PHONES,
-    Unheard,
-    hearing_folder,
-    kept_name,
-    version_of,
-)
+from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing, WayOfHearing
+from voicewell.bench.replaying.recorded_hearings import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, Unheard
 from voicewell.bench.replaying.side_playing import PlayedHere, PlayedInCheckout, SideHere, bench_side, code_of
 from voicewell.bench.replaying.sides import (
     Edited,
@@ -60,16 +58,18 @@ from voicewell.bench.replaying.sides import (
     Unscored,
     scores,
 )
-from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, open_test_clip_set, open_test_clips
+from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.bench.replaying.turns import Lane, TurnToPlay
 
 __all__ = [
     "DOLLARS_AN_HOUR_ALLOWED",
-    "HEARINGS",
     "ROOM_PHONES",
     "ClipResult",
     "Edited",
+    "HeardOn",
+    "HearingsShelf",
     "Kept",
+    "KeptHearing",
     "Lane",
     "Played",
     "PlayedHere",
@@ -82,18 +82,16 @@ __all__ = [
     "SideHere",
     "Stale",
     "TestClip",
+    "TestClipSet",
     "TurnToPlay",
     "Unchanged",
     "Unheard",
     "Unlabelled",
     "Unscored",
+    "WayOfHearing",
     "bench_side",
     "code_of",
-    "hearing_folder",
-    "kept_name",
     "open_test_clip_set",
-    "open_test_clips",
     "play",
     "scores",
-    "version_of",
 ]

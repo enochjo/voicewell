@@ -4,11 +4,12 @@ import asyncio
 import itertools
 import traceback
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import Card, Ran
+from voicewell.renting.runpod import Card, Ran, RentedFor
 
 # How long every command takes on a fake GPU, in seconds of the fake's clock.
 COMMAND_SECONDS = 60
@@ -18,6 +19,18 @@ READ_TURNS = 20
 
 class NeverEnds(Exception):
     """Raised by the program a fake GPU's command runs as, to stand for a command that never ends on its own."""
+
+
+@dataclass
+class _Gpu:
+    """One GPU the fake has rented: on which Card, for whom, when, and when it ended and how many GPUs had ended
+    before it, once it has."""
+
+    card: Card
+    rented_for: RentedFor
+    rented_at: datetime
+    ended_at: datetime | None = None
+    ended_after: int = 0
 
 
 class FakeRunPod:
@@ -30,7 +43,7 @@ class FakeRunPod:
     RunPod's billing day is the day on `clock`, in UTC.
 
     It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented. `running` holds every GPU rented
-    and not yet ended, sessions' and jobs' alike, by its name, with the Card it is on, and `ended` every GPU
+    and not yet ended, sessions' and Bench jobs' alike, by its name, with the Card it is on, and `ended` every GPU
     rented and since ended, in the order they were ended.
 
     Each GPU's Runpod log reads as a System line and a Container line naming it, unless `has_runpod_log` says
@@ -42,23 +55,26 @@ class FakeRunPod:
         self._cards = cards
         self.clock = clock
         self._names = (f"gpu-{number}" for number in itertools.count(1))
-        self.running: dict[str, Card] = {}
-        self.ended: dict[str, Card] = {}
+        # Every GPU ever rented, by its name, in the order rented.
+        self._gpus: dict[str, _Gpu] = {}
         # How many GPUs of each Card, by its name, may run at once, where `has_free` limits it.
         self._free: dict[str, int] = {}
-        # The job each job's GPU was rented for, by the GPU's name.
-        self._jobs: dict[str, str] = {}
         self._answers_after = 0.0
         self._posted_until: datetime | None = None
-        # When each GPU ever rented was rented, and when it ended, once it has.
-        self._rented_at: dict[str, datetime] = {}
-        self._ended_at: dict[str, datetime] = {}
-        self._cards_of: dict[str, Card] = {}
         # Each GPU's Runpod log where a test set one, by the GPU's name, and the GPUs whose Runpod log can't be read.
         self._runpod_logs: dict[str, str] = {}
         self._unreadable_runpod_logs: set[str] = set()
         self._while_reading_runpod_log: Callable[[str], None] = lambda _gpu: None
         self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None] = lambda _files, _secrets: None
+
+    @property
+    def running(self) -> dict[str, Card]:
+        return {name: gpu.card for name, gpu in self._gpus.items() if gpu.ended_at is None}
+
+    @property
+    def ended(self) -> dict[str, Card]:
+        ended = sorted((gpu.ended_after, name) for name, gpu in self._gpus.items() if gpu.ended_at is not None)
+        return {name: self._gpus[name].card for _, name in ended}
 
     def runs_commands_as(self, program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None]) -> None:
         """From now on, every command run on a GPU is `program`, run in this process but apart from its caller, as a GPU
@@ -96,18 +112,12 @@ class FakeRunPod:
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
-    async def rent(self, card: Card) -> str | None:
+    async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
         if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
             return None
         gpu = next(self._names)
-        self.running[gpu] = self._cards_of[gpu] = card
-        self._rented_at[gpu] = self.clock.now()
+        self._gpus[gpu] = _Gpu(card, rented_for, self.clock.now())
         await self.clock.sleep(self._answers_after)
-        return gpu
-
-    async def rent_for_a_job(self, card: Card, job: str) -> str | None:
-        if gpu := await self.rent(card):
-            self._jobs[gpu] = job
         return gpu
 
     async def run(
@@ -129,11 +139,8 @@ class FakeRunPod:
             return Ran(1, traceback.format_exc())
         return Ran(0, printed or "")
 
-    async def rented(self) -> list[str]:
-        return [gpu for gpu in self.running if gpu not in self._jobs]
-
-    async def rented_for_jobs(self) -> dict[str, str]:
-        return {gpu: self._jobs[gpu] for gpu in self.running if gpu in self._jobs}
+    async def rented(self) -> dict[str, RentedFor]:
+        return {name: gpu.rented_for for name, gpu in self._gpus.items() if gpu.ended_at is None}
 
     async def runpod_log(self, gpu: str) -> str | None:
         self._while_reading_runpod_log(gpu)
@@ -147,16 +154,16 @@ class FakeRunPod:
         )
 
     async def end(self, gpu: str) -> None:
-        if card := self.running.pop(gpu, None):
-            self._ended_at[gpu] = self.clock.now()
-            self.ended[gpu] = card
+        if gpu in self.running:
+            self._gpus[gpu].ended_after = len(self.ended)
+            self._gpus[gpu].ended_at = self.clock.now()
 
     async def spent(self, gpu: str) -> Decimal:
-        return self._billed(gpu, self._rented_at[gpu])
+        return self._billed(gpu, self._gpus[gpu].rented_at)
 
     async def charged_today(self) -> Decimal:
         midnight = self.clock.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        return sum((self._billed(gpu, midnight) for gpu in self._rented_at), Decimal(0))
+        return sum((self._billed(gpu, midnight) for gpu in self._gpus), Decimal(0))
 
     async def _sleep_until(self, moment: datetime) -> None:
         """Sleeps on `clock` until `moment`, unless another GPU's command already moved it past."""
@@ -164,9 +171,10 @@ class FakeRunPod:
 
     def _billed(self, gpu: str, since: datetime) -> Decimal:
         """What the GPU named `gpu` has been billed for its time since `since`, in dollars."""
-        start = max(self._rented_at[gpu], since)
-        until = self._ended_at.get(gpu, self.clock.now())
+        rented = self._gpus[gpu]
+        start = max(rented.rented_at, since)
+        until = rented.ended_at or self.clock.now()
         if self._posted_until is not None:
             until = min(until, self._posted_until)
         seconds = max((until - start).total_seconds(), 0)
-        return self._cards_of[gpu].dollars_per_hour * Decimal(seconds) / 3600
+        return rented.card.dollars_per_hour * Decimal(seconds) / 3600

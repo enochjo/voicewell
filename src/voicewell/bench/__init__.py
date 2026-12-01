@@ -16,7 +16,9 @@ remake a Bench rental held to `Limits`), with a side played in this process (`Pl
 its one GPU a Bench rental from `BenchRentals`; with the Test clip set's own command, its recipes and what a run ends
 in. Beside the Home shelf's fake, it offers the Surroundings' fake (`FakeSurroundings`), which plays each side by its
 own checkout's `bench-side` as the `SideHere` of its `Commit`, and the fake of a side played by another version of
-the code (`FakeSide`), lacking some measures or having ones this code doesn't know (ADR 75).
+the code (`FakeSide`), lacking some measures or having ones this code doesn't know (ADR 75); and the Hearings shelf
+(`HearingsShelf`), through which a test sees, and sets up, the Recorded hearings the Bench left on the Home shelf's
+fake, in the Bench's own terms rather than its folder names (spec #300).
 """
 
 import importlib
@@ -28,8 +30,16 @@ if TYPE_CHECKING:
     from voicewell.bench.bench_rental import OWNERS_LIMITS, BenchRentals, Limits
     from voicewell.bench.install_trial import try_install
     from voicewell.bench.remaking import Remaking, hear_on_this_gpu
-    from voicewell.bench.replaying import PlayedHere, Recipe, SideHere, TestClip, open_test_clip_set
-    from voicewell.bench.replaying.test_clip_set import Ready, SourcePerson, Turn, Word, remake_test_clip_set
+    from voicewell.bench.replaying import (
+        HearingsShelf,
+        KeptHearing,
+        PlayedHere,
+        Recipe,
+        SideHere,
+        TestClip,
+        open_test_clip_set,
+    )
+    from voicewell.bench.replaying.test_clip_set import SourcePerson, Turn, Word, remake_test_clip_set
     from voicewell.bench.start_up import start_a_bench_run, start_a_quick_look
     from voicewell.bench.surroundings.fake import Commit, FakeSurroundings
     from voicewell.bench.stopped import Stopped
@@ -50,11 +60,11 @@ _DEFINED_IN = {
     "try_install": "voicewell.bench.install_trial",
     **dict.fromkeys(["Remaking", "hear_on_this_gpu"], "voicewell.bench.remaking"),
     **dict.fromkeys(
-        ["PlayedHere", "Recipe", "SideHere", "TestClip", "open_test_clip_set"],
+        ["HearingsShelf", "KeptHearing", "PlayedHere", "Recipe", "SideHere", "TestClip", "open_test_clip_set"],
         "voicewell.bench.replaying",
     ),
     **dict.fromkeys(
-        ["Ready", "SourcePerson", "Turn", "Word", "remake_test_clip_set"], "voicewell.bench.replaying.test_clip_set"
+        ["SourcePerson", "Turn", "Word", "remake_test_clip_set"], "voicewell.bench.replaying.test_clip_set"
     ),
     **dict.fromkeys(
         ["NOISY_ROOM", "SCENARIOS", "TALKING_OVER_EACH_OTHER", "TEST_CLIP_SET", "TYPICAL_TABLE"],
@@ -89,10 +99,11 @@ __all__ = [
     "FakeHomeShelf",
     "FakeSide",
     "FakeSurroundings",
+    "HearingsShelf",
+    "KeptHearing",
     "Limits",
     "Machine",
     "PlayedHere",
-    "Ready",
     "Recipe",
     "Remaking",
     "Scoreboard",

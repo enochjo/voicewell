@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.recorded_hearings import Unheard
+from voicewell.bench.replaying.test_clip_set import TestClipSet
 from voicewell.bench.replaying.turns import TurnToPlay, taking
 from voicewell.bench.stopped import Stopped
 
@@ -135,32 +136,34 @@ class Side(Protocol):
         ...
 
     def stale(
-        self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
+        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
     ) -> dict[str, Unheard] | Stopped:
-        """Each Test clip named in `test_clips`, of the set kept under `fingerprint`, for which the Home shelf keeps no
-        Recorded hearing made as this side's code would hear it, on the kind of Card named `card_kind` when it names
-        one: Unheard, saying why, by the clip's name; none when every clip has one. Nothing is played. Stopped when the
-        set can't be opened."""
+        """Each Test clip named in `test_clips`, of `test_clip_set`, for which the Home shelf keeps no Recorded hearing
+        made as this side's code would hear it, on the kind of Card named `card_kind` when it names one: Unheard,
+        saying why, by the clip's name; none when every clip has one. Nothing is played. Stopped when a side played by
+        code of its own can't open the set."""
         ...
 
-    def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
-        """What this side played with, and each Test clip named in `test_clips`, of the set kept under `fingerprint`,
-        played on this machine from this side's Recorded hearing, made on the kind of Card named `card_kind` when it
-        names one, as `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it
-        gives one; and scored by tcpWER against its Answer key (ADR 66), by its name; Unheard, saying why, when it has
-        no Recorded hearing that replays; Unscored, saying why, when its Transcript can't be scored, its traceback
-        printed; with every file of its code loaded to play them. Stopped when the set can't be opened."""
+    def play(
+        self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None
+    ) -> Played | Stopped:
+        """What this side played with, and each Test clip named in `test_clips`, of `test_clip_set`, played on this
+        machine from this side's Recorded hearing, made on the kind of Card named `card_kind` when it names one, as
+        `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it gives one; and
+        scored by tcpWER against its Answer key (ADR 66), by its name; Unheard, saying why, when it has no Recorded
+        hearing that replays; Unscored, saying why, when its Transcript can't be scored, its traceback printed; with
+        every file of its code loaded to play them. Stopped when a side played by code of its own can't open the set."""
         ...
 
 
 @dataclass(frozen=True)
 class Playing:
-    """What is played: Test clips of the set kept under `fingerprint`, on every one of `sides`, main's first and this
-    run's last, from hearings on the kind of Card named `card_kind` when it names one, main's shown from `kept` when
-    one holds for its code now, in `turn`."""
+    """What is played: Test clips of `test_clip_set`, on every one of `sides`, main's first and this run's last, from
+    hearings on the kind of Card named `card_kind` when it names one, main's shown from `kept` when one holds for its
+    code now, in `turn`."""
 
     sides: Sequence[Side]
-    fingerprint: str
+    test_clip_set: TestClipSet
     card_kind: str | None
     kept: "MainsKeptScores"
     turn: TurnToPlay
@@ -184,13 +187,14 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
 
     Sides are played only in `turn`, taken as `taking` takes it once nothing is Stale or Unchanged, so a run waits for
     every earlier run in its lane on this machine, and held for every side until the answer is given (#117)."""
-    sides, fingerprint, card_kind, kept, turn = (
+    sides, test_clip_set, card_kind, kept, turn = (
         playing.sides,
-        playing.fingerprint,
+        playing.test_clip_set,
         playing.card_kind,
         playing.kept,
         playing.turn,
     )
+    fingerprint = test_clip_set.fingerprint
     reused = None
     main_beside_a_branch = len(sides) == 2
     if card_kind is None and main_beside_a_branch:
@@ -199,7 +203,7 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
         if reused is not None and reused.label.holds_for(branchs.code(), fingerprint):
             return Unchanged()
     to_play = sides[1:] if reused is not None else sides
-    stale = _at_once(to_play, lambda side: side.stale(fingerprint, clip_names[side.name], card_kind))
+    stale = _at_once(to_play, lambda side: side.stale(test_clip_set, clip_names[side.name], card_kind))
     if isinstance(stale, Stopped):
         return stale
     if any(stale.values()):
@@ -220,7 +224,7 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
         played_now = _at_once(
             to_play,
             lambda side: side.play(
-                fingerprint, {name: first_on.get(name) for name in clip_names[side.name]}, card_kind
+                test_clip_set, {name: first_on.get(name) for name in clip_names[side.name]}, card_kind
             ),
         )
         if isinstance(played_now, Stopped):
@@ -237,8 +241,8 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
                 )
             }
             if again:
-                replayed = side.play(fingerprint, again, card_kind)
-                assert not isinstance(replayed, Stopped), "the set opened a moment ago"
+                replayed = side.play(test_clip_set, again, card_kind)
+                assert not isinstance(replayed, Stopped), "the side opened the set a moment ago"
                 before = played[side.name]
                 played[side.name] = Played(
                     before.played_with, before.clips | replayed.clips, before.loaded | replayed.loaded

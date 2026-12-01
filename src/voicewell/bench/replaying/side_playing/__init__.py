@@ -27,6 +27,7 @@ import torch
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.files_loaded import files_loaded, modules_loaded
+from voicewell.bench.replaying.hearings_shelf import HearingsShelf
 from voicewell.bench.replaying.recorded_hearings import PlayedBack, Unheard, replay, unkept
 from voicewell.bench.replaying.scoring import score
 from voicewell.bench.replaying.measures import ClipResult
@@ -34,8 +35,8 @@ from voicewell.bench.replaying.sides import Played, Unscored
 from voicewell.bench.replaying.test_clip_set import (
     FETCHES_AT_ONCE,
     Recipe,
-    Span,
     TestClip,
+    TestClipSet,
     open_test_clip_set,
 )
 from voicewell.bench.stopped import Stopped
@@ -69,42 +70,36 @@ class _SideOfARun:
         return code_of(self._checkout)
 
     def stale(
-        self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
+        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
     ) -> dict[str, Unheard] | Stopped:
-        answer = self._answer(_Ask(fingerprint, dict.fromkeys(test_clips), card_kind, stale_only=True))
+        ask = _Ask(test_clip_set.fingerprint, dict.fromkeys(test_clips), card_kind, stale_only=True)
+        answer = self._answer(ask, test_clip_set)
         return answer if isinstance(answer, Stopped) else read_stale(answer)
 
-    def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
-        answer = self._answer(_Ask(fingerprint, test_clips, card_kind, stale_only=False))
+    def play(
+        self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None
+    ) -> Played | Stopped:
+        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind, stale_only=False), test_clip_set)
         return answer if isinstance(answer, Stopped) else read_played(answer)
 
-    def _answer(self, ask: "_Ask") -> str | Stopped:
-        """`ask`'s answer, as `written` writes it; Stopped when the side can't answer."""
+    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
+        """`ask`'s answer, of `test_clip_set`, as `written` writes it; Stopped when the side can't answer."""
         raise NotImplementedError
 
 
 class PlayedHere(_SideOfARun):
     """The side of a Bench run named `name`, played by the code of this process, as a `SideHere` of the commit named
-    `commit` on `scenarios`, from the Recorded hearings on `shelf` made by a Listener whose models are at `builds`,
-    keeping its copies of Test clip sets in `local_copies`; its code is that of `checkout`, read whole as it is made,
-    at the start of the run. Its answer reaches the run just as a side played in its own checkout hands one over."""
+    `commit`, from the Recorded hearings on `shelf` made by a Listener whose models are at `builds`, on the run's own
+    opened Test clip set; its code is that of `checkout`, read whole as it is made, at the start of the run. Its answer
+    reaches the run just as a side played in its own checkout hands one over."""
 
-    def __init__(
-        self,
-        name: str,
-        commit: str,
-        scenarios: Sequence[Recipe],
-        shelf: HomeShelf,
-        local_copies: Path,
-        builds: tuple[str, ...],
-        checkout: Path,
-    ) -> None:
+    def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...], checkout: Path) -> None:
         super().__init__(name, checkout)
         self.builds = builds
-        self._side = SideHere(name, commit, scenarios, shelf, local_copies, builds)
+        self._side = SideHere(name, commit, shelf, builds)
 
-    def _answer(self, ask: "_Ask") -> str | Stopped:
-        return ask.answered_by(self._side)
+    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
+        return ask.answered_by(self._side, test_clip_set)
 
 
 class PlayedInCheckout(_SideOfARun):
@@ -117,7 +112,8 @@ class PlayedInCheckout(_SideOfARun):
         super().__init__(name, folder)
         self._bench_side = bench_side
 
-    def _answer(self, ask: "_Ask") -> str | Stopped:
+    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
+        # Its own code opens the set by its fingerprint, against its own recipes.
         with tempfile.TemporaryDirectory() as answering:
             answer = Path(answering) / "answer.json"
             ran = subprocess.run(
@@ -128,19 +124,21 @@ class PlayedInCheckout(_SideOfARun):
             return answer.read_text()
 
 
-def bench_side(side: "SideHere", arguments: Sequence[str]) -> None:
-    """The command a checkout's `bench-side` runs, `side` the code of that checkout: answers the ask put as
-    `arguments`, `[--card <kind>] [--stale] <fingerprint> <file> <Test clip>[=<kind>]...`. Of the set kept under the
-    fingerprint, with `--stale`, finds which Test clips named have no Recorded hearing kept as `side`'s code would hear
-    them, made on the kind of Card named after `--card` when one is, playing nothing; without it, plays each clip named
-    from `side`'s Recorded hearings, made on that kind of Card, trying first those made on the kind named after the
-    clip's name when one is, and scores it, noting every file of its code loaded to play them. Writes its answer to the
-    file, as `written` writes it. Exits 1 saying why when the set can't be opened."""
+def bench_side(side: "SideHere", scenarios: Sequence[Recipe], local_copies: Path, arguments: Sequence[str]) -> None:
+    """The command a checkout's `bench-side` runs, `side` the code of that checkout, whose recipes are `scenarios`:
+    answers the ask put as `arguments`, `[--card <kind>] [--stale] <fingerprint> <file> <Test clip>[=<kind>]...`. It
+    first opens the set kept under the fingerprint on `side`'s Home shelf, its copy on this machine in `local_copies`,
+    as `open_test_clip_set` opens it. Then, with `--stale`, finds which Test clips named have no Recorded hearing kept
+    as `side`'s code would hear them, made on the kind of Card named after `--card` when one is, playing nothing;
+    without it, plays each clip named from `side`'s Recorded hearings, made on that kind of Card, trying first those
+    made on the kind named after the clip's name when one is, and scores it, noting every file of its code loaded to
+    play them. Writes its answer to the file, as `written` writes it. Exits 1 saying why when the set can't be
+    opened."""
     ask, answer_file = _Ask.read(arguments)
-    answer = ask.answered_by(side)
-    if isinstance(answer, Stopped):
-        sys.exit(answer.reason)
-    Path(answer_file).write_text(answer)
+    opened = open_test_clip_set(scenarios, ask.fingerprint, side.shelf, local_copies)
+    if isinstance(opened, Stopped):
+        sys.exit(opened.reason)
+    Path(answer_file).write_text(ask.answered_by(side, opened))
 
 
 @dataclass(frozen=True)
@@ -173,14 +171,12 @@ class _Ask:
         first_on = {name: card or None for name, _, card in (clip.partition("=") for clip in test_clips)}
         return cls(fingerprint, first_on, card_kind, stale_only), answer_file
 
-    def answered_by(self, side: "SideHere") -> str | Stopped:
-        """`side`'s answer to this ask, as `written` writes it; Stopped when the set can't be opened."""
-        answer = (
-            side.stale(self.fingerprint, self.test_clips, self.card_kind)
-            if self.stale_only
-            else side.play(self.fingerprint, self.test_clips, self.card_kind)
-        )
-        return answer if isinstance(answer, Stopped) else written(answer)
+    def answered_by(self, side: "SideHere", test_clip_set: TestClipSet) -> str:
+        """`side`'s answer to this ask, of `test_clip_set`, the set kept under this ask's fingerprint, as `written`
+        writes it."""
+        if self.stale_only:
+            return written(side.stale(test_clip_set, self.test_clips, self.card_kind))
+        return written(side.play(test_clip_set, self.test_clips, self.card_kind))
 
 
 def written(answer: Played | dict[str, Unheard]) -> str:
@@ -225,45 +221,30 @@ def read_played(text: str) -> Played:
 
 
 class SideHere:
-    """A side named `name` played by the code of this process, of the commit named `commit`, on `scenarios`, from the
-    Recorded hearings on `shelf` made by a Listener whose models are at `builds`, keeping its copies of Test clip sets
-    in `local_copies`: what answers each ask of a side, as `Side`'s `stale` and `play` promise, whether `PlayedHere`
-    asks it in a run's own process or `bench_side` in a checkout's `bench-side`."""
+    """A side named `name` played by the code of this process, of the commit named `commit`, from the Recorded hearings
+    on the Home shelf `shelf` made by a Listener whose models are at `builds`: what answers each ask of a side, as
+    `Side`'s `stale` and `play` promise, whether `PlayedHere` asks it in a run's own process or `bench_side` in a
+    checkout's `bench-side`, each with the Test clip set it opened."""
 
-    def __init__(
-        self,
-        name: str,
-        commit: str,
-        scenarios: Sequence[Recipe],
-        shelf: HomeShelf,
-        local_copies: Path,
-        builds: tuple[str, ...],
-    ) -> None:
+    def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...]) -> None:
         self.name = name
         self.builds = builds
+        # Offered, as `bench_side` opens the Test clip set from the side's own Home shelf before it has an ask's set.
+        self.shelf = shelf
         self._commit = commit
-        self._scenarios = scenarios
-        self._shelf = shelf
-        self._local_copies = local_copies
+        self._hearings = HearingsShelf(shelf)
 
     def stale(
-        self, fingerprint: str, test_clips: Collection[str], card_kind: str | None
-    ) -> dict[str, Unheard] | Stopped:
-        opened = open_test_clip_set(self._scenarios, fingerprint, self._shelf, self._local_copies)
-        if isinstance(opened, Stopped):
-            return opened
-        clips = [clip for clip in opened.test_clips if clip.name in test_clips]
+        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
+    ) -> dict[str, Unheard]:
+        clips = test_clip_set.test_clips_named(test_clips)
         # Each clip's hearings are looked up on the Home shelf at once, as the set's files are fetched.
         with ThreadPoolExecutor(FETCHES_AT_ONCE) as looking_up:
-            outcomes = looking_up.map(lambda clip: unkept(clip, self.builds, self._shelf, card_kind), clips)
+            outcomes = looking_up.map(lambda clip: unkept(clip, self.builds, self._hearings, card_kind), clips)
             return {clip.name: unheard for clip, unheard in zip(clips, outcomes, strict=True) if unheard is not None}
 
-    def play(self, fingerprint: str, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played | Stopped:
-        opened = open_test_clip_set(self._scenarios, fingerprint, self._shelf, self._local_copies)
-        if isinstance(opened, Stopped):
-            return opened
-        round_trips = {recipe.scenario: recipe.timing_check_round_trip_seconds for recipe in self._scenarios}
-        clips = [clip for clip in opened.test_clips if clip.name in test_clips]
+    def play(self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played:
+        clips = test_clip_set.test_clips_named(test_clips)
         played = {}
         # The modules this process imported count too: values it hands its clip players, as the Listener's builds
         # and the Scenarios' round trips, come from files they may never load.
@@ -277,14 +258,13 @@ class SideHere:
                 closing(side_alive),
                 closing(held_by_side),
                 ProcessPoolExecutor(
-                    min(_CLIP_PLAYERS_EACH, len(clips)), _CLIP_PLAYERS_START, _start_playing, (self._shelf, side_alive)
+                    min(_CLIP_PLAYERS_EACH, len(clips)), _CLIP_PLAYERS_START, _start_playing, (self.shelf, side_alive)
                 ) as players,
             ):
                 outcomes = players.map(
                     _clip_played,
                     clips,
                     [self.builds] * len(clips),
-                    [round_trips[clip.scenario] for clip in clips],
                     [card_kind] * len(clips),
                     [test_clips[clip.name] for clip in clips],
                 )
@@ -303,15 +283,15 @@ _CLIP_PLAYERS_EACH = 4
 # side starts its players in a moment rather than each loading the code afresh.
 _CLIP_PLAYERS_START = multiprocessing.get_context("forkserver")
 _CLIP_PLAYERS_START.set_forkserver_preload([__name__])
-# The Home shelf a clip player fetches Recorded hearings from, handed to it as it starts.
-_shelf: HomeShelf
+# The Hearings shelf a clip player fetches Recorded hearings from, its Home shelf handed to it as it starts.
+_hearings: HearingsShelf
 
 
 def _start_playing(shelf: HomeShelf, side_alive: Connection) -> None:
     """Readies a clip player to play clips from Recorded hearings on `shelf` for the side that holds the other end of
     `side_alive`, and to end itself once that side has ended, whether between clips or in the middle of one."""
-    global _shelf
-    _shelf = shelf
+    global _hearings
+    _hearings = HearingsShelf(shelf)
     threading.Thread(target=_end_with, args=(side_alive,), daemon=True).start()
     # The clip players already fill the Mac's cores, so each plays on one.
     torch.set_num_threads(1)
@@ -328,18 +308,18 @@ def _end_with(side_alive: Connection) -> None:
 
 
 def _clip_played(
-    clip: TestClip, builds: tuple[str, ...], round_trip_seconds: Span, card_kind: str | None, first_on: str | None
+    clip: TestClip, builds: tuple[str, ...], card_kind: str | None, first_on: str | None
 ) -> tuple[ClipResult | Unheard | Unscored, frozenset[str]]:
     """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises, and every file of
     Voicewell's code the clip player has loaded once it has."""
-    return _outcome(clip, builds, round_trip_seconds, card_kind, first_on), files_loaded()
+    return _outcome(clip, builds, card_kind, first_on), files_loaded()
 
 
 def _outcome(
-    clip: TestClip, builds: tuple[str, ...], round_trip_seconds: Span, card_kind: str | None, first_on: str | None
+    clip: TestClip, builds: tuple[str, ...], card_kind: str | None, first_on: str | None
 ) -> ClipResult | Unheard | Unscored:
     """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises."""
-    match replay(clip, builds, round_trip_seconds, _shelf, card_kind, first_on):
+    match replay(clip, builds, _hearings, card_kind, first_on):
         case Unheard() as unheard:
             return unheard
         case PlayedBack(transcript, phones=phones) as played_back:

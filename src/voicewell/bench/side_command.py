@@ -13,12 +13,13 @@ from voicewell.hearing.listener.adapter import GpuListener
 
 def main() -> None:
     """One side of a Bench run, as Replaying's `bench_side` answers it, its side the code of this checkout, of the
-    commit git names, on its Scenarios, from the Recorded hearings on the Home shelf the Bench's settings name, made by
-    the GPU listener, keeping its copies of Test clip sets in the Mac's Bench folder. A Bench run runs it in its own
+    commit git names, from the Recorded hearings on the Home shelf the Bench's settings name, made by the GPU listener,
+    opening the Test clip set against its Scenarios, into the Mac's Bench folder. A Bench run runs it in its own
     checkout for its branch's side, and in a clean checkout of main for main's. Exits 1 saying which settings are
     missing, or as `bench_side` does."""
     shelf, local_copies, _ = shelf_and_folders()
-    bench_side(SideHere("this checkout", _commit(), SCENARIOS, shelf, local_copies, GpuListener.builds), sys.argv[1:])
+    side = SideHere("this checkout", _commit(), shelf, GpuListener.builds)
+    bench_side(side, SCENARIOS, local_copies, sys.argv[1:])
 
 
 def _commit() -> str:
