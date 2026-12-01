@@ -31,8 +31,12 @@ One live link from a Phone's page to the Session app, either its text connection
 _Avoid_: Socket, websocket
 
 **Stand-in Phone**:
-A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It differs from a Test clip's simulated Phone, which only describes a Phone (when it taps, what it hears, its offset and drift) and connects to nothing: a Stand-in Phone plays it.
+A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It differs from a Simulated Phone, which only describes a Phone and connects to nothing: a Stand-in Phone plays it.
 _Avoid_: Fake Phone, simulated Phone
+
+**Simulated Phone**:
+A short description of how one Phone behaves, which a Stand-in Phone plays through a session: what it hears on its own clock, its offset and drift, when it taps, its gaps of Missing audio, its stalls, when it leaves, and how quickly it answers timing checks. Each Phone in a Test clip is one, and a session test describes its Phones the same way, so the Bench and the tests play Phones alike.
+_Avoid_: Phone script, Phone description, fake Phone
 
 **Phone recorder**:
 The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps.
@@ -343,6 +347,10 @@ _Avoid_:
 **Recorded hearing**:
 What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear changes (ADRs 46 and 68).
 _Avoid_: Cache
+
+**Hearings shelf**:
+The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, that Card's price and the GPU time it took, which the Bench needs for cost but the models do not. Clearing hearings after 30 days asks it what is kept and never reads a folder name itself.
+_Avoid_: Hearing store, hearings folder
 
 **Main's kept scores**:
 The scores of a past Bench run's side, main's or a branch's, that a later run shows as main's instead of playing main again, because main's code that the play used, its library versions and the Test clip set are all the same as that side's were.
