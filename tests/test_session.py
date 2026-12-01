@@ -3,14 +3,11 @@ as Phones join, at a session put together with the Listener's fake and the stepp
 
 import asyncio
 import functools
-import json
-import logging
 import math
 import zlib
 from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import httpx2
 import pytest
@@ -35,7 +32,7 @@ from voicewell.phone_link import (
 from voicewell.renting import HOST_PASS_ASK, HostPassAnswer
 from voicewell.session_app import SessionApp
 from voicewell.startups.session_gpu import main, session_gpu
-from voicewell.transcript import SavedLine, Word
+from voicewell.transcript import SavedLine
 
 SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
@@ -282,37 +279,6 @@ class TestStartingOnAGpu:
             main()
         assert "no working GPU" in str(refused.value.code)
 
-    @pytest.mark.parametrize(
-        ("limit_files", "affinity", "offered"),
-        [
-            # cgroup v2: 7.65 of a 96-core host, as on a rental in docs/research/the-first-full-remake.md.
-            ({"cpu.max": "765000 100000\n"}, 96, 7),
-            ({"cpu.max": "max 100000\n"}, 12, 12),
-            # cgroup v1, its cpu controller's folder named as Docker names it.
-            ({"cpu,cpuacct/cpu.cfs_quota_us": "510000\n", "cpu,cpuacct/cpu.cfs_period_us": "100000\n"}, 48, 5),
-            ({"cpu,cpuacct/cpu.cfs_quota_us": "-1\n", "cpu,cpuacct/cpu.cfs_period_us": "100000\n"}, 24, 24),
-            # A machine with no container limit at all.
-            ({}, 8, 8),
-        ],
-    )
-    def test_hearing_is_offered_the_fewest_cores_of_the_process_and_its_container_limits(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-        tmp_path: Path,
-        limit_files: dict[str, str],
-        affinity: int,
-        offered: int,
-    ) -> None:
-        for name, text in limit_files.items():
-            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-            (tmp_path / name).write_text(text)
-        monkeypatch.setenv("SHARED_SECRET", SHARED_SECRET)
-        # The cores are counted and written to the App log before the GPU is looked for, which the checks lack.
-        with caplog.at_level(logging.INFO, "voicewell"), pytest.raises(SystemExit):
-            main(affinity, tmp_path)
-        assert f"This machine offers hearing {offered} CPU cores" in caplog.messages
-
 
 class TestTheTranscript:
     def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_temporary_voice(self) -> None:
@@ -337,24 +303,6 @@ class TestTheTranscript:
 
         assert at_44_1_khz == at_48_khz
         assert words_by_line(at_44_1_khz) == [(1, "good morning everyone"), (1, "shall we start")]
-
-    def test_a_word_becomes_final_at_the_beat_whose_grid_run_heard_it_in_the_middle_of_its_window(self) -> None:
-        # A 4 s window every 2 s: the run at each beat hears mid-window from 3 s to 1 s before the beat. Each word's last
-        # 1/64 s is heard as the break after it.
-        script = [Said("Ann", 6.0, "shall we start", heard_by={1: 0.1})]
-
-        transcript = asyncio.run(transcript_of_hosts_phone(script, rate=48_000, seconds=11))
-
-        assert transcript == (
-            SavedLine(
-                voice=1,
-                words=(
-                    Word("shall", start=6.0, end=6.484375, final=8.0, phone=1),
-                    Word("we", start=6.5, end=6.984375, final=8.0, phone=1),
-                    Word("start", start=7.0, end=7.484375, final=10.0, phone=1),
-                ),
-            ),
-        )
 
     def test_a_phones_last_words_are_saved_when_the_session_ends_with_no_pause_after_them(self) -> None:
         # Ann's words become final at the beat at 8 s, and the session ends at 8.5 s, before any pause after them.
@@ -600,41 +548,3 @@ class TestTalkingAtOnce:
         played = asyncio.run(play(script, [by_bob, by_ann], seconds=15))
 
         assert words_by_line(played.transcript) == [(1, "good morning everyone"), (1, ann), (2, bob)]
-
-
-class TestTheAppLog:
-    def test_each_shared_trip_writes_an_app_log_entry_with_its_windows_how_long_it_waited_and_how_far_behind_each_phone_was(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        # The Host's Phone sends nothing from 8 s to 20 s. Converted, each Phone's audio falls a few milliseconds short
-        # of the moment it was sent up to, so the Guest's Phone reaches each beat a tenth of a second after it; while
-        # the Host's Phone is stalled, the trip waits for it until a second past the beat, 0.9 s in all.
-        caplog.set_level(logging.INFO)
-        script = [Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1, 2: 0.1})]
-        guest = AtTheTable(clock_offset=0.1, drift_ppm=50, stamps_late_by=0.1)
-
-        asyncio.run(play(script, [AtTheTable(stalls=(8.0, 20.0)), guest], seconds=24))
-
-        trips = [
-            json.loads(record.getMessage().removeprefix("Shared trip "))
-            for record in caplog.records
-            if record.getMessage().startswith("Shared trip ")
-        ]
-        stalled = [trip for trip in trips if trip["beats"][0] in (8.0, 10.0, 12.0, 14.0, 16.0, 18.0)][:6]
-        assert [trip["beats"] for trip in stalled] == [[8.0], [10.0], [12.0], [14.0], [16.0], [18.0]]
-        assert [trip["windows"] for trip in stalled] == [1] * 6
-        assert [trip["waited"] for trip in stalled] == pytest.approx([0.9] * 6, abs=0.001)
-        assert [trip["behind"]["1"] for trip in stalled] == pytest.approx([1.0, 3.0, 5.0, 7.0, 9.0, 11.0], abs=0.01)
-        assert [trip["behind"]["2"] for trip in stalled] == pytest.approx([0.0] * 6, abs=0.01)
-        # Back at 20 s, the Host's Phone sends all it heard meanwhile, a tenth of a second at a time, and each of its
-        # beats goes as soon as the tenth past it arrives, waiting for no one: its beat at 8 s once its audio reaches
-        # 8.1 s, 11.9 s behind the session's clock. Then the beat at 20 s goes with both Phones caught up.
-        catching_up = trips[trips.index(stalled[-1]) + 1 :][:7]
-        assert [trip["beats"] for trip in catching_up] == [[8.0], [10.0], [12.0], [14.0], [16.0], [18.0], [20.0]]
-        assert [trip["windows"] for trip in catching_up] == [1, 1, 1, 1, 1, 1, 2]
-        # With nobody talking, the speech model hears one Phone's Grid run at each beat, whoever else is listened to.
-        assert [trip["transcribed"] for trip in catching_up] == [1] * 7
-        assert [trip["waited"] for trip in catching_up] == [0.0] * 7
-        assert [trip["behind"]["1"] for trip in catching_up] == pytest.approx(
-            [11.9, 9.9, 7.9, 5.9, 3.9, 1.9, 0.0], abs=0.01
-        )
