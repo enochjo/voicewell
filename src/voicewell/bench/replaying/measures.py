@@ -1,28 +1,31 @@
-"""Measures (ADRs 66, 71, 75): every Measure the Bench scores a Test clip on, each described once, and a Test clip's
+"""Measures (ADR 142): every Measure the Bench scores a Test clip on, each described once, and a Test clip's
 and a Scenario's results, which hold them.
 
 A Measure is described by its name, which is its field in a clip's and a Scenario's results; the counts behind it,
 which code that doesn't have the measure doesn't have either; how a Scenario's mean of it is taken; whether a move in
-it can be marked a Real move, which only the headline's and speed's can (ADR 66); and how the summary names it.
-Results hold every Measure in `MEASURES`, in its order, and are read by measure name, by whichever version of the code
-wrote them (ADR 75): a measure written results lack is not measured, and one this code doesn't know is left out. So
-adding a Measure to `MEASURES` adds it to every result, written and read, to every comparison and to the summary."""
+it can be marked a Real move, which only the headline's and speed's can (ADR 142); and how the summary names it.
+Results hold every Measure in `MEASURES`, in its order. Adding a Measure to `MEASURES` adds it to every result, to every
+comparison and to the summary; where a result is written down is the results file's and a side's answer's own
+business."""
 
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
+from voicewell.bench.replaying.replay import PlayedBack, Unheard
 from voicewell.bench.replaying.scoring import ClipScore
 
-if TYPE_CHECKING:
-    from voicewell.bench.replaying.replay import PlayedBack, Unheard
-    from voicewell.bench.replaying.sides import Unscored
+
+@dataclass(frozen=True)
+class Unscored:
+    """A Test clip whose Recorded hearing replayed but whose Transcript couldn't be scored, and why (ADR 142)."""
+
+    why: str
 
 
 @dataclass(frozen=True)
 class Marked:
-    """A Measure whose moves are marked real or not (ADR 66), as the summary words it: the `sentence` its figure is
+    """A Measure whose moves are marked real or not (ADR 142), as the summary words it: the `sentence` its figure is
     said in, in place of its {}; how a `difference` of it is written, in its `unit`, once multiplied by `scale`."""
 
     sentence: str
@@ -33,7 +36,7 @@ class Marked:
 
 @dataclass(frozen=True)
 class Unmarked:
-    """A Measure shown without a mark, beside the headline (ADR 66), as the summary words it: the `phrase` after its
+    """A Measure shown without a mark, beside the headline (ADR 142), as the summary words it: the `phrase` after its
     figure; whether, in a Scenario's line of a run without main, it `opens_a_clause`, after a semicolon, rather than
     following a comma; and the measure it counts a part of, if any, `within`, after whose words it is said, in
     brackets."""
@@ -46,7 +49,7 @@ class Unmarked:
 @dataclass(frozen=True)
 class OnItsOwn:
     """A Measure the summary shows in a part of its own, neither marked nor beside the headline, as the cost, held to
-    its limit rather (ADR 76)."""
+    its limit rather (ADR 100)."""
 
 
 @dataclass(frozen=True)
@@ -66,9 +69,9 @@ class Total:
 @dataclass(frozen=True, eq=False)
 class Measure:
     """One thing the Bench scores a Test clip on: its `name`, its field in a clip's and a Scenario's results; how the
-    summary `named` it when main's code doesn't have it yet (ADR 75), and how a `figure` of it is written, in place of
+    summary `named` it when main's code doesn't have it yet (ADR 142), and how a `figure` of it is written, in place of
     its {}; how the summary `shown` it, as `Marked`, `Unmarked` or `OnItsOwn`; the `counts` behind it, each a field of a
-    clip's results and of its ClipScore, which code that doesn't have the measure doesn't have either (ADR 75); the
+    clip's results and of its ClipScore, which code that doesn't have the measure doesn't have either (ADR 142); the
     count behind it, if any, a Scenario's results `total` over its clips; and whether its value is the Recorded
     hearing's own, `of_the_hearing`, rather than its ClipScore's, each by its name."""
 
@@ -85,14 +88,14 @@ class Measure:
         """This measure's fields in a clip's results: the measure, then the counts behind it."""
         return (self.name, *self.counts)
 
-    def taken(self, scored: ClipScore, played_back: "PlayedBack") -> float | None:
+    def taken(self, scored: ClipScore, played_back: PlayedBack) -> float | None:
         """This measure of a Test clip, from its score and how it was `played_back` from its Recorded hearing."""
         value: float | None = getattr(played_back if self.of_the_hearing else scored, self.name)
         return value
 
     def scenario_mean(self, clips: Iterable["ClipResult"]) -> float | None:
         """A Scenario's mean of this measure: the mean over those of its scored `clips` that have it, so every clip
-        weighs the same (ADR 66), or None when none has."""
+        weighs the same (ADR 142), or None when none has."""
         there = [value for clip in clips if (value := clip[self]) is not None]
         return statistics.mean(there) if there else None
 
@@ -127,7 +130,7 @@ class Measure:
 # A share of the words said, as the summary writes it.
 _SHARE = "{:.1%}"
 _SECONDS = "{:.2f} s"
-# The headline, tcpWER (ADR 66).
+# The headline, tcpWER (ADR 142).
 HEADLINE = Measure(
     "tcpwer",
     "the words wrong by tcpWER",
@@ -135,7 +138,7 @@ HEADLINE = Measure(
     Marked("{} of words wrong", "{:+.1f}", "points", scale=100),
     counts=("wrong_words",),
 )
-# Speed (ADR 66): the typical delay from a word being said to it becoming final, and the slowest one word in ten.
+# Speed (ADR 142): the typical delay from a word being said to it becoming final, and the slowest one word in ten.
 TYPICAL_SPEED = Measure(
     "speed_median_s",
     "typical speed",
@@ -148,15 +151,11 @@ SLOWEST_SPEED = Measure(
     _SECONDS,
     Marked("the slowest one word in ten became final {} after being said", "{:+.2f}", "s"),
 )
-# Extra words, which Overheard copies are counted within (ADR 66).
+# Extra words, which Overheard copies are counted within (ADR 142).
 _EXTRA = Measure("extra", "the extra words", _SHARE, Unmarked("extra"), counts=("extra_words",))
-# ADR 76's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
-# the Host. Set here alone, beside the Measure held to it; replaying and the summary read them from here.
-ROOM_PHONES = 10
-DOLLARS_AN_HOUR_ALLOWED = 1
-# What a room of ROOM_PHONES Phones costs an hour on one rented GPU, held to ADR 76's limit.
+# What a room of Phones costs an hour on one rented GPU, as replay prices it, held to ADR 100's limit.
 COST = Measure("dollars_an_hour_for_a_room", "the cost per hour for a room", "${:.2f}", OnItsOwn(), of_the_hearing=True)
-# Every Measure, in the order results hold them and the summary says them: the headline, greedy tcORC-WER (ADR 71),
+# Every Measure, in the order results hold them and the summary says them: the headline, greedy tcORC-WER (ADR 142),
 # what makes up the headline, then speed, then the cost.
 MEASURES = (
     HEADLINE,
@@ -185,7 +184,7 @@ MEASURES = (
     COST,
 )
 # The measures whose moves are marked real or not, the headline and speed: marking every number would mark one in
-# twenty by luck (ADR 66).
+# twenty by luck (ADR 142).
 MARKED = tuple(measure for measure in MEASURES if isinstance(measure.shown, Marked))
 # The measures shown without a mark, beside the headline.
 UNMARKED = tuple(measure for measure in MEASURES if isinstance(measure.shown, Unmarked))
@@ -227,7 +226,7 @@ def speed_said(result: "ScenarioResult") -> str:
 
 def speeds_said(mine: "ClipResult", theirs: "ClipResult") -> str:
     """A Test clip's speed on the branch, `mine`, beside main's, `theirs`, in a sentence of its own, as a Quick look's
-    line says it: both speed measures' figures, "—" on main's for one its code doesn't have yet (ADR 75); or that no
+    line says it: both speed measures' figures, "—" on main's for one its code doesn't have yet (ADR 142); or that no
     word was right on one side."""
     if mine[TYPICAL_SPEED] is None or (theirs[TYPICAL_SPEED] is None and TYPICAL_SPEED not in theirs.not_measured):
         return "No word was right on one side, so speed can't be told apart."
@@ -245,11 +244,11 @@ def _opening(said: str) -> str:
 
 @dataclass(frozen=True)
 class ClipResult:
-    """One Test clip's results (ADR 66): its `name`; each of `MEASURES`, `measures`, in `MEASURES`' order, as the
+    """One Test clip's results (ADR 142): its `name`; each of `MEASURES`, `measures`, in `MEASURES`' order, as the
     measure describes it; how many words its Answer key says, `words_said`; each count behind a measure, `counts`, by
     its name; the largest gap, in samples, between where a beat fell and where its Recorded hearing kept it, and
-    whether it passed half the limit (ADR 68); and the kind of `card` that heard it. Each measure `not_measured`, and
-    each count behind it, is None, as the code that played the clip doesn't have it yet (ADR 75). Only a scored clip
+    whether it passed half the limit (ADR 141); and the kind of `card` that heard it. Each measure `not_measured`, and
+    each count behind it, is None, as the code that played the clip doesn't have it yet (ADR 142). Only a scored clip
     read back from what a side wrote has any not measured."""
 
     name: str
@@ -264,7 +263,7 @@ class ClipResult:
     def __post_init__(self) -> None:
         assert list(self.measures) == list(MEASURES), self
         assert list(self.counts) == [count for measure in MEASURES for count in measure.counts], self
-        # A measure not measured has no value, nor does a count behind it (ADR 75).
+        # A measure not measured has no value, nor does a count behind it (ADR 142).
         assert all(
             self.measures[measure] is None and all(self.counts[count] is None for count in measure.counts)
             for measure in self.not_measured
@@ -275,7 +274,7 @@ class ClipResult:
         return self.measures[measure]
 
     @classmethod
-    def of(cls, name: str, scored: ClipScore, played_back: "PlayedBack") -> "ClipResult":
+    def of(cls, name: str, scored: ClipScore, played_back: PlayedBack) -> "ClipResult":
         """Test clip `name`'s results from its score and how it was `played_back` from its Recorded hearing."""
         replayed = played_back.replayed
         return cls(
@@ -287,19 +286,6 @@ class ClipResult:
             place_gap_warning=replayed.near_the_limit,
             card=played_back.card,
         )
-
-    def as_results(self) -> dict[str, object]:
-        """This clip's results as a results file shows them, each measure not measured, and each count behind it, as
-        null (ADR 75)."""
-        return {
-            "name": self.name,
-            **{measure.name: value for measure, value in self.measures.items()},
-            "words_said": self.words_said,
-            **self.counts,
-            "largest_place_gap_samples": self.largest_place_gap_samples,
-            "place_gap_warning": self.place_gap_warning,
-            "card": self.card,
-        }
 
 
 @dataclass(frozen=True)
@@ -327,19 +313,10 @@ class ScenarioResult:
                 totals[measure.total.count] = sum(counted) if counted else None
         return cls(scenario, {measure: measure.scenario_mean(clips) for measure in MEASURES}, totals, clips)
 
-    def as_results(self) -> dict[str, object]:
-        """This Scenario's results as a results file holds them, each clip's as `ClipResult.as_results` writes it."""
-        return {
-            "scenario": self.scenario,
-            **{measure.name: value for measure, value in self.means.items()},
-            **self.totals,
-            "test_clips": [clip.as_results() for clip in self.test_clips],
-        }
-
 
 def not_measured(outcomes: Iterable["ClipResult | Unheard | Unscored"]) -> list[Measure]:
     """Each measure the code that played `outcomes`, one side's, doesn't have yet, as its scored clips say, in the
-    order of `MEASURES` (ADR 75)."""
+    order of `MEASURES` (ADR 142)."""
     missing = {measure for outcome in outcomes if isinstance(outcome, ClipResult) for measure in outcome.not_measured}
     return [measure for measure in MEASURES if measure in missing]
 

@@ -1,5 +1,5 @@
 {
-  // The Phone page's type check, run by scripts/check (ADR 38). Strict, plus the checks that catch bugs
+  // The Phone page's type check, run by scripts/check (ADR 110). Strict, plus the checks that catch bugs
   // strict leaves out, as mypy's are in pyproject.toml.
   "compilerOptions": {
     "strict": true,

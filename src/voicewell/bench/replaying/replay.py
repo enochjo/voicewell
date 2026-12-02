@@ -6,17 +6,22 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing, WayOfHearing
-from voicewell.bench.replaying.measures import ROOM_PHONES
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import Refused, Replay, Replayed
 from voicewell.transcript import SavedLine
+
+# ADR 100's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
+# the Host. Set here alone, where a played-back clip is priced; the cost Measure scores that price, and the summary
+# holds it to the limit.
+ROOM_PHONES = 10
+DOLLARS_AN_HOUR_ALLOWED = 1
 
 
 @dataclass(frozen=True)
 class PlayedBack:
     """A Test clip played from its Recorded hearing: the session's Transcript, how the replay went, the kind of Card
     that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
-    Card's price and how much of its GPU the hearing used (ADR 76), and the `way` of hearing it played from."""
+    Card's price and how much of its GPU the hearing used (ADR 100), and the `way` of hearing it played from."""
 
     transcript: tuple[SavedLine, ...]
     replayed: Replayed

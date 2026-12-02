@@ -6,7 +6,7 @@ Spec #92's one full remake (#102), 29 November 2026, after the work around the m
 
 ## How it was run
 
-Both remakes ran the Bench's own path: the Remaking within the owner's limits (ADR 45), `--card` naming the kind of Card, and every clip replayed and scored on the Mac. The Bench was played on this branch alone, as `scripts/bench` plays main, rather than against main. Main's code is the CPU-bound hearing of `the-first-full-remake.md`, so the same rental would have remade main's 180 clips too, at 0.34 GPU seconds per Phone second against a quote at 0.07: each GPU hears main's share first, would have stopped at its quote, and so never reached the branch's clips.
+Both remakes ran the Bench's own path: the Remaking within the owner's limits (ADR 132), `--card` naming the kind of Card, and every clip replayed and scored on the Mac. The Bench was played on this branch alone, as `scripts/bench` plays main, rather than against main. Main's code is the CPU-bound hearing of `the-first-full-remake.md`, so the same rental would have remade main's 180 clips too, at 0.34 GPU seconds per Phone second against a quote at 0.07: each GPU hears main's share first, would have stopped at its quote, and so never reached the branch's clips.
 
 No run asked for the owner's yes. RunPod had only 3 RTX 2000 Adas and 2 RTX 4000 Adas free, so each remake took about an hour rather than the 45 minutes 4 GPUs would.
 
@@ -46,7 +46,7 @@ A Bench run replays every clip before it rents, so the third run's first 33 minu
 
 ## The scoreboard per Scenario
 
-The share of the words said that the Transcript got wrong, by tcpWER (ADR 66), each Scenario's mean over its 30 clips, on each Card; and beside it, from the RTX 2000 Ada run, what makes it up. Speed is when a word became final after being said, the typical delay and the slowest word in ten, the same on both Cards to 0.01 s.
+The share of the words said that the Transcript got wrong, by tcpWER (ADR 142), each Scenario's mean over its 30 clips, on each Card; and beside it, from the RTX 2000 Ada run, what makes it up. Speed is when a word became final after being said, the typical delay and the slowest word in ten, the same on both Cards to 0.01 s.
 
 | Scenario | RTX 2000 Ada | RTX 4000 Ada | Wrong person | Missed | Extra (of it Overheard) | Misheard | Speed |
 |---|---|---|---|---|---|---|---|
@@ -64,7 +64,7 @@ The share of the words said that the Transcript got wrong, by tcpWER (ADR 66), e
 
 ## The Card noise
 
-The same code's scores on the two Cards, compared clip by clip as the Bench compares a branch with main (ADR 66):
+The same code's scores on the two Cards, compared clip by clip as the Bench compares a branch with main (ADR 142):
 
 | Scenario | RTX 4000 Ada less RTX 2000 Ada | 95% range | Spread of the per-clip difference, in 100 |
 |---|---|---|---|
@@ -79,7 +79,7 @@ Hearing the same clip on another kind of Card changes a clip's score by about a 
 
 ## Can each Scenario show a change of 2 wrong words in 100?
 
-**Yes, all six, as far as the Card noise goes; not yet tested against a real change.** The Bench marks a move real when the 95% range of the mean per-clip difference excludes zero (ADR 66). With 30 clips, a move of 2 in 100 is marked real when the change's effect differs from clip to clip by less than about 5.6 points (the spread of the per-clip difference). The Card noise's spread is 0.2–0.6 points, a tenth of that or less, in every Scenario.
+**Yes, all six, as far as the Card noise goes; not yet tested against a real change.** The Bench marks a move real when the 95% range of the mean per-clip difference excludes zero (ADR 142). With 30 clips, a move of 2 in 100 is marked real when the change's effect differs from clip to clip by less than about 5.6 points (the spread of the per-clip difference). The Card noise's spread is 0.2–0.6 points, a tenth of that or less, in every Scenario.
 
 How evenly a real change acts across clips is not measured yet. The first change compared with main, linking and picking (#91), will show its spread, and with it whether 30 clips are enough. **No clips were added**: no Scenario falls short on what is measured, and adding clips means remaking the Test clip set on the Mac (40 minutes) and its hearings (about $0.80 a Card) to size a spread no one has measured.
 

@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
-# The Bench (ADR 22), run by hand on the Mac and never part of scripts/check or the push gate: fetches the Test clip set
+# The Bench (ADR 140), run by hand on the Mac and never part of scripts/check or the push gate: fetches the Test clip set
 # the code names from the Home shelf when this Mac has no copy, and checks it against the Scenarios' recipes, stopping if
 # they differ; then plays every Test clip through a session from its Recorded hearing on the Home shelf, scores it by
 # tcpWER and prints a plain-English summary.
-# On a branch, it plays main too, from a clean checkout of main's latest commit on GitHub with main's own hearings, and
-# compares the two clip by clip, marking the moves in the headline and speed that are real (ADR 66). Main's kept
-# scores from an earlier run stand in for main's when nothing main plays has changed since, and when the branch changed
-# nothing the Bench plays either, it says so in seconds and plays nothing (ADR 72).
+# On a branch, it plays only the branch and compares it clip by clip with main's newest result, the main side of the
+# newest full run on this Mac that played main's code, marking the moves in the headline and speed that are real (ADR
+# 142); its summary names that result's commit and the commits main has gained since. With no usable main result, it
+# plays main too, from a clean checkout of main's latest commit on GitHub with main's own hearings, and says why.
 # Clips whose hearings are stale, on either side, are remade first on up to 4 GPUs rented from RunPod, each side's
 # running its own code, within the Rental limit; every GPU is always ended, and the summary says what it cost. A run
 # with nothing stale is free.
 # With --card "NVIDIA L4" (RunPod's name for a kind of Card) it plays and remakes hearings made on that kind alone.
-# With --quick-look it takes a Quick look instead: the first Test clip of each Scenario against main's, in about a
-# minute, a hint and never a verdict; it stops rather than rent a GPU, and its results go in bench/runs/quick-looks/.
+# With --with-main it plays main's latest commit beside the branch even when main's newest result could be reused,
+# and, without --card, keeps that as main's newest result for later runs.
+# With --quick-look it takes a Quick look instead: the first Test clip of each Scenario against main's newest result for
+# them, or main's latest commit with --with-main or when there is none, in about a minute, a hint and never a
+# verdict; it stops rather than rent a GPU, and its results go in bench/runs/quick-looks/.
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
 # and summary in bench/runs/, in a folder named by the time and the branch.
 # scripts/bench --help says when to take a Quick look and when a full run, and how to start each.
 # The Bench's two other commands start here too, each taking nothing more, as remake_main and install_trial_main in
 # src/voicewell/bench/commands.py say: scripts/bench remake remakes the Test clip set, and scripts/bench install-trial
-# runs the Install trial (ADR 62), renting one GPU for a few cents.
+# runs the Install trial (ADR 130), renting one GPU for a few cents.
 # Keys are read from the Mac's Keychain, here alone for all three, as scripts/accounts.sh reads one; a missing key
 # is handed over empty, and the command names it. scripts/set-up-accounts puts missing ones there.
 set -euo pipefail

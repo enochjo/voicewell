@@ -1,6 +1,6 @@
 """The settings the Bench's commands read, each kind read only by the commands that need it, all in one call to
-`voicewell.settings.read_settings` per command: the Home shelf's and the Mac's Bench folder. A side loads
-this file, so renting's settings sit in `voicewell.bench.commands`, which no side loads (ADR 72)."""
+`voicewell.settings.read_settings` per command: the Home shelf's and the Mac's Bench folder. Renting's settings
+sit in `voicewell.bench.commands`, the only commands that rent."""
 
 from dataclasses import dataclass
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""The Home shelf port's one fake, for tests (ADR 39)."""
+"""The Home shelf port's one fake, for tests (ADR 150)."""
 
 import time
 from datetime import datetime

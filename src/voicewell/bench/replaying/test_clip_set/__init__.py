@@ -1,4 +1,4 @@
-"""The Test clip set (ADRs 22, 67): composed only when someone deliberately remakes it, by code outside Replaying, kept
+"""The Test clip set (ADRs 140, 120): composed only when someone deliberately remakes it, by code outside Replaying, kept
 on the Home shelf under its fingerprint, and played by every machine from its own identical copy."""
 
 import dataclasses
@@ -18,7 +18,7 @@ import numpy as np
 import soundfile
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.stopped import Stopped
+from voicewell.bench.bench_rental import Stopped
 from voicewell.hearing import Listener
 from voicewell.phone_link.stand_in_phone import SimulatedPhone
 from voicewell.session_app.playing_a_table import Played, play_table
@@ -51,7 +51,7 @@ __all__ = [
 SETS = "test-clip-sets/"
 DESCRIPTION = "set.json"
 FORMAT = "test clip set 2"
-# How many of a set's files a machine fetches from the Home shelf at once: an unmeasured starting value (ADR 61).
+# How many of a set's files a machine fetches from the Home shelf at once: an unmeasured starting value (ADR 101).
 FETCHES_AT_ONCE = 16
 
 
@@ -98,7 +98,7 @@ class _ClipPhone:
 
 
 class BestHearing:
-    """Which of a Test clip's Phones heard each person best, in hindsight (ADR 65), as `TestClip.best_hearing` judges
+    """Which of a Test clip's Phones heard each person best, in hindsight (ADR 120), as `TestClip.best_hearing` judges
     it."""
 
     def __init__(self, phones: Mapping[str, _ClipPhone], rises: Mapping[str, Mapping[str, float]]) -> None:
@@ -118,11 +118,11 @@ class BestHearing:
 
 @dataclass(frozen=True)
 class TestClip:
-    """One Test clip of one Scenario, with its Answer key in seconds of the first Phone's audio (ADR 22).
+    """One Test clip of one Scenario, with its Answer key in seconds of the first Phone's audio (ADR 140).
 
     Each of its Phones, by name, in order, is played by a Simulated Phone that hears what it recorded when the clip was
     made, with the clock and tap it was made up with, and answers timing checks as its Scenario's recipe says, alike in
-    every run of the clip (ADR 65)."""
+    every run of the clip (ADR 120)."""
 
     name: str
     scenario: str
@@ -151,13 +151,13 @@ class TestClip:
         where they rose furthest above that Phone's own noise. How far a person rises on a Phone is its audio's mean
         power over all the time they talked alone while it sent, against its mean power over all the time it sent
         while nobody at the table talked, by the Answer key; so neither a Phone's own hiss nor its mic's sensitivity
-        makes it seem to hear anyone better (ADR 65). A Phone that never heard the table quiet is never the one.
+        makes it seem to hear anyone better (ADR 120). A Phone that never heard the table quiet is never the one.
 
         Judged from the Phones' own audio and the Answer key alone, not by any rule the Transcript chooses by, so a
         wrong choice by that rule shows. Every person sits still all through a clip, so their best Phone changes only
         as Phones tap in or miss audio."""
         spans = [(line.start_s, line.end_s) for line in self.answer_key]
-        # The first Phone is on the clip's own clock and sends all of it (ADR 22).
+        # The first Phone is on the clip's own clock and sends all of it (ADR 140).
         nobody_talks = _apart_from(0.0, self.seconds(), spans)
         alone = {line.speaker: np.zeros(0) for line in self.answer_key}
         for line in self.answer_key:
@@ -248,7 +248,7 @@ def keep_test_clip_set(
 ) -> str:
     """Keeps the set of every Test clip of `scenarios`, each as `compose` composes it from its recipe and seed, on
     `shelf` and a copy in `local_copies`, and returns its fingerprint, which the code then records. The same clips
-    composed make the same set (ADR 22). A set already kept under that fingerprint is replaced by its identical
+    composed make the same set (ADR 140). A set already kept under that fingerprint is replaced by its identical
     self."""
     making = local_copies / f"making-{os.getpid()}"
     shutil.rmtree(making, ignore_errors=True)
@@ -306,7 +306,7 @@ def open_test_clip_set(
     """The set kept under `fingerprint`, opened for the code whose recipes are `scenarios`, its copy on this machine
     in `local_copies`: its description is read from that copy, or from `shelf` when this machine has no whole copy,
     and checked against the recipes, here alone. Stopped, with nothing fetched but the set's description, when the set
-    was made from other recipes than `scenarios` (ADR 22). A Bench command opens the set once, at its start."""
+    was made from other recipes than `scenarios` (ADR 140). A Bench command opens the set once, at its start."""
     description_file = local_copies / fingerprint / DESCRIPTION
     kept_bytes = (
         description_file.read_bytes() if description_file.exists() else shelf.get(f"{SETS}{fingerprint}/{DESCRIPTION}")
@@ -331,7 +331,7 @@ def open_test_clip_set(
 class TestClipSet:
     """An opened Test clip set, as `open_test_clip_set` opens it: the set kept under `fingerprint`, made from the
     recipes `scenarios`, which gives its Test clips from this machine's own copy, fetching their files into it from the
-    Home shelf first, each file once (ADR 67)."""
+    Home shelf first, each file once (ADR 120)."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
@@ -347,7 +347,7 @@ class TestClipSet:
         """Every Test clip of the set, in its order, this machine's copy made whole first when it isn't."""
         if not self._whole():
             _fetch(self._test_clips, self.fingerprint, self._shelf, self._copy)
-            # The description goes last, so a copy holding it is whole (ADR 67).
+            # The description goes last, so a copy holding it is whole (ADR 120).
             (self._copy / DESCRIPTION).write_bytes(self._description)
         return tuple(self._test_clip(clip) for clip in self._test_clips)
 
@@ -414,7 +414,7 @@ def _apart_from(start_s: float, end_s: float, others: Sequence[Span]) -> np.ndar
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
-    """Each Test clip's name and seed, which with its recipe define it alone (ADR 22)."""
+    """Each Test clip's name and seed, which with its recipe define it alone (ADR 140)."""
     slug = recipe.scenario.lower().replace(" ", "-")
     return [
         (f"{slug}-{number}", int(np.random.SeedSequence([recipe.seed, number]).generate_state(1)[0]))

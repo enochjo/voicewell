@@ -1,6 +1,6 @@
 # Clock match on real Phones
 
-Measurements behind ADR 32, from issues #169 and #176 (November 2026). The full notes were deleted with the other research notes and are in git history: `docs/research/lining-up-phone-recordings.md` and `docs/research/lining-up-real-recordings.md`, before commit 3db2199. Issues #212, #281 and #283 followed up.
+Measurements behind ADR 120, from issues #169 and #176 (November 2026). The full notes were deleted with the other research notes and are in git history: `docs/research/lining-up-phone-recordings.md` and `docs/research/lining-up-real-recordings.md`, before commit 3db2199. Issues #212, #281 and #283 followed up.
 
 ## What the literature says (#169)
 

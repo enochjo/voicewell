@@ -1,4 +1,4 @@
-"""Composing one Test clip from its recipe and seed (ADRs 63, 64, 65): real turns dealt to a table of people in a
+"""Composing one Test clip from its recipe and seed (ADRs 140 and 120): real turns dealt to a table of people in a
 simulated room, heard by raw simulated Phones on their own made-up clocks."""
 
 from collections import Counter
@@ -21,10 +21,10 @@ from voicewell.bench.replaying.test_clip_set import (
 from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
 
 # Every number in this module is an unmeasured starting value, judged by listening and moved by pull request
-# (spec #58, ADR 61); none is measured yet. Numbers left bare are arithmetic: units, rounding and full scale.
+# (spec #58, ADR 101); none is measured yet. Numbers left bare are arithmetic: units, rounding and full scale.
 
 # The table's talk.
-# A turn this short with this few words is a short reply, dealt inside someone else's turn (ADR 64).
+# A turn this short with this few words is a short reply, dealt inside someone else's turn (ADR 140).
 BACKCHANNEL_SECONDS = 1.0
 BACKCHANNEL_WORDS = 2
 # The shortest turn, in seconds, that a short reply is dealt inside, as the Recipe's backchannel_share says.
@@ -297,7 +297,7 @@ def _seat(rng: np.random.Generator, pool: list[SourcePerson], count: int) -> lis
 
 def _meeting_gaps(pool: list[SourcePerson]) -> np.ndarray:
     """Every pause, or overlap as a negative pause, between one person's turn and the next person's in the Source
-    meetings, in seconds, so dealt turns start from the meetings' own timing (ADR 64)."""
+    meetings, in seconds, so dealt turns start from the meetings' own timing (ADR 140)."""
     gaps = []
     for meeting in sorted({person.meeting for person in pool}):
         turns = sorted(
@@ -319,7 +319,7 @@ def _deal(
     rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], few_lines: set[int], gaps: np.ndarray
 ) -> list[_Placed]:
     """Deals whole turns among the seated people, with uneven shares, and places them in clip time with their pauses
-    pushed toward the clip's level of talking over each other (ADR 64). The people in `few_lines` get one or two
+    pushed toward the clip's level of talking over each other (ADR 140). The people in `few_lines` get one or two
     short turns each, dealt early enough to fit."""
     shares = rng.dirichlet(np.ones(len(seated)))
     turns_left = [
@@ -468,7 +468,7 @@ def _seats(
 
 
 def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int, phones: int) -> list[list[float]]:
-    """Phones lying at random spots on the table, none belonging to anyone (ADR 63)."""
+    """Phones lying at random spots on the table, none belonging to anyone (ADR 140)."""
     x, y, half_length, half_width = _table(room_size, people)
     return [
         [
@@ -512,7 +512,7 @@ def _other_sounds(
     room_size: list[float],
     samples: int,
 ) -> tuple[list[tuple[list[float], np.ndarray]], dict[str, Any]]:
-    """Every sound in the room but the table's talk, each at its own spot (ADR 64): the faint hum; other tables, each a
+    """Every sound in the room but the table's talk, each at its own spot (ADR 140): the faint hum; other tables, each a
     stretch of a Source meeting none of the table's people sat in, with its cutlery and laughter; and the door. Also
     where each was, for the clip's layout."""
     hum_spot, hum = _room_hum(rng, recipe, room_size, samples)
@@ -678,7 +678,7 @@ def _door_shutting(rng: np.random.Generator) -> np.ndarray:
 
 def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list[ComposedPhone]:
     """Each Phone's audio as it sends it: from its tap, on its own made-up clock, with its own hiss and any gap. The
-    first is the reference: on the clip's own clock, from its start (ADR 22)."""
+    first is the reference: on the clip's own clock, from its start (ADR 140)."""
     count = len(heard)
     joins = np.concatenate([[0.0], rng.uniform(0, TAPS_IN_WITHIN_SECONDS, count - 1)])
     if rng.random() < recipe.late_phones_share:

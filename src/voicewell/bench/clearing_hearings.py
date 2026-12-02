@@ -1,6 +1,6 @@
 """Clearing Recorded hearings (spec #58): ways of hearing no branch has needed for 30 days let go of from the Hearings
 shelf, which keeps the notes of which ways each branch needs and alone knows where hearings sit. The rule is here,
-outside Replaying, so a change to it changes no side's label (ADR 72)."""
+outside Replaying."""
 
 from collections.abc import Collection, Mapping
 from datetime import datetime, timedelta

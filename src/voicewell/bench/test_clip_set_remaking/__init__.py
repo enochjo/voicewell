@@ -1,6 +1,6 @@
-"""Remaking the Test clip set (ADRs 22, 64, 67): composing every Scenario's Test clips from the Source meetings, in a
-simulated room heard by simulated Phones, and keeping them as the set Replaying opens. It is here, outside Replaying,
-so a change to composing changes no side's label (ADR 72): it can only move a score through a new set's fingerprint.
+"""Remaking the Test clip set (ADRs 140 and 120): composing every Scenario's Test clips from the Source meetings, in a
+simulated room heard by simulated Phones, and keeping them as the set Replaying opens. It is outside Replaying: it
+can only move a score through a new set's fingerprint.
 """
 
 from collections.abc import Sequence
@@ -18,5 +18,5 @@ def remake_test_clip_set(
     scenarios: Sequence[Recipe], sources: list[SourcePerson], shelf: HomeShelf, local_copies: Path
 ) -> str:
     """Composes every Test clip of `scenarios` from `sources` and keeps the set as `keep_test_clip_set` keeps it,
-    returning its fingerprint. The same recipes and Source meetings make the same set on the same machine (ADR 22)."""
+    returning its fingerprint. The same recipes and Source meetings make the same set on the same machine (ADR 140)."""
     return keep_test_clip_set(scenarios, lambda recipe, seed: compose(recipe, seed, sources), shelf, local_copies)

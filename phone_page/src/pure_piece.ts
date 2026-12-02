@@ -2,7 +2,7 @@
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
 // The runner, main.tsx, only does those things and draws the screen: what arrives comes here as it was received, and
 // what is sent leaves here finished. The Phone link's browser half holds the rules of every connection, reading what
-// arrives and writing what is sent, and this piece only calls them (ADR 40).
+// arrives and writing what is sent, and this piece only calls them (ADR 111).
 import {
   type Arrival,
   answerTimingCheck,
@@ -204,12 +204,12 @@ const unreached: Step = {
   effects: [],
 };
 
-// The mic with the browser's own clean-up switched off (ADR 65), and no rate asked, so it records at the phone's own
-// (ADR 67).
+// The mic with the browser's own clean-up switched off (ADR 120), and no rate asked, so it records at the phone's own
+// (ADR 120).
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 // What the person is told when a Phone connection closes as `closed` and the page can't go on in the session. Every
-// close is named, so a new one fails the type check until it has its words (ADR 40).
+// close is named, so a new one fails the type check until it has its words (ADR 111).
 const lostBecause: { readonly [Closed in ClosedAs]: string } = {
   NOT_LET_IN: "This link doesn't let you into the session.",
   DROPPED: "The connection to the session was lost. Please try again.",
@@ -260,7 +260,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
 
 function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
   switch (message.kind) {
-    // Answered at once, so the round trip measures the network rather than the page (ADR 32).
+    // Answered at once, so the round trip measures the network rather than the page (ADR 120).
     case "timing_check":
       return {
         screen,

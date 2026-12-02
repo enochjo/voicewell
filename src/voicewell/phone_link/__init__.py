@@ -1,5 +1,5 @@
 """The Phone link: both ends of every Phone connection, with every message between the Session app and a Phone
-defined once, here (ADR 40). At the Session app's end it serves each Phone connection and asks the Session app
+defined once, here (ADR 111). At the Session app's end it serves each Phone connection and asks the Session app
 one question about each caller, whether it is let in as the Host's Phone or a Guest's Phone, through the interface the
 Session app hands it.
 
@@ -12,13 +12,13 @@ deploys never load: a Phone played by code instead of a person, joining a sessio
 a Phone page does, for the session tests and the Bench, which plays Simulated Phones.
 
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
-it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
+it and every answer it may get, each answer named by its kind (ADR 111). At the Front desk's end it answers each ask
 through the job its definition names, from the jobs the Front desk's startup hands it. A new ask is its definition, its
 place in PHONE_PAGE_ASKS and the job that answers it, and nothing else. Beside them is the one other ask the Front desk
-answers, the deploy gate's, which the Phone page never makes (ADR 87).
+answers, the deploy gate's, which the Phone page never makes (ADR 111).
 
 Every ask, a Front desk ask too, is built by its one mechanism, Ask, which reads exactly and writes as every message
-here is read and written, and is answered by `answering` (ADR 80).
+here is read and written, and is answered by `answering` (ADR 111).
 """
 
 import asyncio
@@ -92,7 +92,7 @@ __all__ = [
 
 # Where a Phone opens its text connection, under the Session address.
 TEXT_CONNECTION_PATH = "/phone"
-# Where a Phone opens its audio connection, under the Session address, with the key its state gives (ADR 8).
+# Where a Phone opens its audio connection, under the Session address, with the key its state gives (ADR 110).
 AUDIO_CONNECTION_PATH = "/phone/audio"
 # Where, on the path of its audio connection, a Phone that names itself gives its name.
 _PHONES_NAME = "phone"
@@ -125,7 +125,7 @@ class GuestsPhone:
     kind: Literal["guests_phone"] = "guests_phone"
 
 
-# Every message the Session app sends a Phone: its state, one kind for each state a Phone can be in (ADR 40).
+# Every message the Session app sends a Phone: its state, one kind for each state a Phone can be in (ADR 111).
 type ToPhone = HostsPhone | GuestsPhone
 
 
@@ -145,7 +145,7 @@ type ToRecorder = TimingCheck
 @dataclass(frozen=True)
 class TappedToRecord:
     """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
-    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
+    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120). The Phone's Recording starts
     here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
 
     A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
@@ -180,7 +180,7 @@ def kinds_of(messages: TypeAliasType | type) -> list[type]:
 @dataclass(frozen=True)
 class FieldType:
     """One type a field of a message or an answer may have besides its kind, as both halves of the Phone link read it
-    from JSON, which has one kind of number; no field is true or false (ADR 87)."""
+    from JSON, which has one kind of number; no field is true or false (ADR 111)."""
 
     # Its name in the browser half.
     name: str
@@ -278,7 +278,7 @@ class AudioFrame:
 
 class Close(enum.Enum):
     """Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
-    the Session app closes with no other, but drops every connection when its session is lost (ADR 85). Its value is
+    the Session app closes with no other, but drops every connection when its session is lost (ADR 120). Its value is
     the close's code, as a Phone receives it.
     """
 
@@ -332,7 +332,7 @@ class PhoneRecorder:
 
 
 # The code of a server's failure, 1011, which is no Close, so a Phone takes it as it takes a network drop: the Session
-# app drops every Phone connection with it when its session is lost (ADR 85), and a web server closes a connection with
+# app drops every Phone connection with it when its session is lost (ADR 120), and a web server closes a connection with
 # it when the app serving that connection fails.
 SERVER_FAILED = 1011
 
@@ -413,7 +413,7 @@ class NoSessionLiveOrStarting:
     kind: Literal["no_session_live_or_starting"] = "no_session_live_or_starting"
 
 
-# Every answer to the deploy gate: a session is live or starting, or none is (ADR 28).
+# Every answer to the deploy gate: a session is live or starting, or none is (ADR 110).
 type DeployGateAnswer = SessionLiveOrStarting | NoSessionLiveOrStarting
 
 
@@ -432,7 +432,7 @@ class FrontDeskJobs(Protocol):
 
 @dataclass(frozen=True)
 class Ask[Jobs, Answer]:
-    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike (ADR 80):
+    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike (ADR 111):
     where it is asked, and the job that answers it, whose answers are every answer the ask may get, each named by its
     kind. It reads an answer exactly, as every message is read, writes one, and is answered at its place by `answering`.
 
@@ -489,7 +489,7 @@ def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable
 
 
 # One Phone page ask: where on the Front desk it is asked and the job of the Front desk's that answers it, as
-# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind (ADR 69).
+# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind (ADR 111).
 type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
 
 
@@ -506,7 +506,7 @@ async def _start_session(jobs: FrontDeskJobs) -> SessionStart:
 # Starting a session, for the Host's Phone: answered with the Host's way in, or that the session couldn't start.
 START_SESSION: PhonePageAsk[SessionStart] = Ask("/sessions", _start_session)
 
-# Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half (ADR 69).
+# Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half (ADR 111).
 PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION,)
 
 
@@ -514,8 +514,8 @@ async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs) -> Deplo
     return SessionLiveOrStarting() if await jobs.any_session_live_or_starting() else NoSessionLiveOrStarting()
 
 
-# The deploy gate: whether any session is live or starting, asked by a merge before it deploys the Front desk (ADR 28).
-# The Phone page never makes it, so the browser half doesn't carry it (ADR 87).
+# The deploy gate: whether any session is live or starting, asked by a merge before it deploys the Front desk (ADR 110).
+# The Phone page never makes it, so the browser half doesn't carry it (ADR 111).
 DEPLOY_GATE: Ask[FrontDeskJobs, DeployGateAnswer] = Ask("/deploy-gate", _whether_any_session_is_live_or_starting)
 
 
@@ -589,7 +589,7 @@ class Recording:
 
 
 class PhoneJobs(Protocol):
-    """The jobs the Session app offers the Phone link, handed to it when it is built (ADR 40): the one question about
+    """The jobs the Session app offers the Phone link, handed to it when it is built (ADR 111): the one question about
     each Phone that connects, and hearing each Recording."""
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
@@ -625,7 +625,7 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
     TappedToRecord is dropped, and from then on its Recording is handed to `jobs` to hear, as it arrives, named as
     `named_audio_path` names it, or by a name made for it. An audio connection at any other key, or naming its
     Recording as an earlier audio connection did, is closed as NOT_LET_IN. Once the session is lost, as `jobs` says, every connection is dropped, those opened later too
-    (ADR 85).
+    (ADR 120).
     """
     audio_keys: set[str] = set()
     # Every name a Recording has been given, so none is given twice.

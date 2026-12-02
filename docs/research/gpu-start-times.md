@@ -1,6 +1,6 @@
 # How long a session's GPU takes to start
 
-Measurements behind ADR 35, read from the Front desk's record of its recent starts on 2026-11-21, with one start's GPU log. Times are in seconds, rounded, as the Front desk timed each Startup step.
+Measurements behind ADR 130, read from the Front desk's record of its recent starts on 2026-11-21, with one start's GPU log. Times are in seconds, rounded, as the Front desk timed each Startup step.
 
 ## Starts from our own ready-made image versus RunPod's template
 
@@ -45,7 +45,7 @@ RunPod's cached models and FlashBoot are for Serverless endpoints only; nothing 
 
 ## The start with the 3B at half precision
 
-Read from one Bench start on 2026-11-21, on an RTX 5080 (community), timed from the GPU's "Getting ready" lines as they reached the Mac. A Bench start gets ready the same way as a session's (ADR 35), but sends the code over its remote login rather than fetching it from the Front desk, so the code step and what sessions keep are left out.
+Read from one Bench start on 2026-11-21, on an RTX 5080 (community), timed from the GPU's "Getting ready" lines as they reached the Mac. A Bench start gets ready the same way as a session's (ADR 130), but sends the code over its remote login rather than fetching it from the Front desk, so the code step and what sessions keep are left out.
 
 | Startup step | The 1B, one session's start above | The 3B at half precision, one Bench start |
 |---|---|---|
@@ -94,4 +94,4 @@ Read from the output of one run of `scripts/try-gpu-install` on 2026-11-28, the 
 | Downloading and loading both models | 38 s, models loaded in 30 s | — |
 | Loading both models, already downloaded | — | 18 s, models loaded in 8 s |
 
-Installing uv took 1 s. Both models, the 3B at half precision and the Diarizer at full precision, heard 2 s of silence in both environments; GPU memory peaked at 6.2 GiB of the Card's 16 GiB. Conclusion: the template carries the pin, and keeping its PyTorch saves about 40 s of downloading on every start, so a GPU gets PyTorch from the template (ADR 35). One machine's download speed is not a promise.
+Installing uv took 1 s. Both models, the 3B at half precision and the Diarizer at full precision, heard 2 s of silence in both environments; GPU memory peaked at 6.2 GiB of the Card's 16 GiB. Conclusion: the template carries the pin, and keeping its PyTorch saves about 40 s of downloading on every start, so a GPU gets PyTorch from the template (ADR 130). One machine's download speed is not a promise.

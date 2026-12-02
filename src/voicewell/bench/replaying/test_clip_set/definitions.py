@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-# The rate every simulated Phone sends, in samples a second (ADR 67).
+# The rate every simulated Phone sends, in samples a second (ADR 120).
 PHONE_RATE = 48_000
 
 type Span = tuple[float, float]
@@ -13,8 +13,8 @@ type Span = tuple[float, float]
 
 @dataclass(frozen=True)
 class Recipe:
-    """Everything that decides one Scenario's Test clips but the composing code itself (ADR 22). Each `(low, high)` is
-    the range a clip draws its own value from. Every value here is an unmeasured starting point (spec #58, ADR 61)."""
+    """Everything that decides one Scenario's Test clips but the composing code itself (ADR 140). Each `(low, high)` is
+    the range a clip draws its own value from. Every value here is an unmeasured starting point (spec #58, ADR 101)."""
 
     # The Scenario's name, such as "Typical table".
     scenario: str
@@ -26,14 +26,14 @@ class Recipe:
     clip_seconds: float
     # The Source meetings its people are drawn from, by AMI's name, such as "IS1001b".
     source_meetings: tuple[str, ...]
-    # How many people sit at the table, and how many Phones lie on it (ADR 63).
+    # How many people sit at the table, and how many Phones lie on it (ADR 140).
     people: tuple[int, int]
     phones: tuple[int, int]
-    # The share of speaking time with two or more people talking at once that turn-taking is pushed toward (ADR 64).
+    # The share of speaking time with two or more people talking at once that turn-taking is pushed toward (ADR 140).
     overlap_share: Span
     # The longest turn dealt, in seconds, so a Scenario can keep its turns quick.
     longest_turn_seconds: float
-    # The chance that a turn of 3 seconds or more has someone else's short reply land inside it (ADR 64).
+    # The chance that a turn of 3 seconds or more has someone else's short reply land inside it (ADR 140).
     backchannel_share: float
     # How many of the people say only a line or two, one or two short turns each, all of it inside the clip.
     few_lines_people: tuple[int, int]
@@ -49,10 +49,10 @@ class Recipe:
     talker_level_db: Span
     quiet_talkers: tuple[int, int]
     quiet_talker_db: Span
-    # How loud the room's one faint hum is at its spot, in dB against the table's usual talking level (ADR 64).
+    # How loud the room's one faint hum is at its spot, in dB against the table's usual talking level (ADR 140).
     room_noise_db: Span
     # How many other tables chatter in the room, each from its own spot, and how loud each table's talk is there, in dB
-    # against the table's usual talking level. Their words are in no Answer key (ADR 64).
+    # against the table's usual talking level. Their words are in no Answer key (ADR 140).
     other_tables: tuple[int, int]
     other_table_db: Span
     # How often, in times a minute, each other table's cutlery clinks or someone there laughs, and the room's door
@@ -60,10 +60,10 @@ class Recipe:
     clatter_per_minute: Span
     door_per_minute: Span
     clatter_db: Span
-    # Each Phone's own mic sensitivity, in dB, and its own hiss, in dB below full scale (ADR 65).
+    # Each Phone's own mic sensitivity, in dB, and its own hiss, in dB below full scale (ADR 120).
     phone_sensitivity_db: Span
     phone_hiss_dbfs: Span
-    # Each Phone but the first gets a made-up clock: its offset, in seconds, and drift, in parts per million (ADR 22),
+    # Each Phone but the first gets a made-up clock: its offset, in seconds, and drift, in parts per million (ADR 140),
     # the ranges the earlier build's set used (docs/research/test-clips-and-ami-transcripts.md).
     phone_offset_seconds: Span
     phone_drift_ppm: Span
@@ -91,7 +91,7 @@ class Word:
 
 @dataclass(frozen=True)
 class AnswerLine:
-    """One turn of a Test clip's Answer key: who said it and their words, in seconds of the clip (ADR 22)."""
+    """One turn of a Test clip's Answer key: who said it and their words, in seconds of the clip (ADR 140)."""
 
     speaker: str
     start_s: float
@@ -119,7 +119,7 @@ class ComposedPhone:
 @dataclass(frozen=True)
 class ComposedClip:
     """One composed Test clip: each Phone in order, the first being the reference, and the Answer key in clip time,
-    which is the reference Phone's own time (ADR 22)."""
+    which is the reference Phone's own time (ADR 140)."""
 
     phones: list[ComposedPhone]
     answer_key: list[AnswerLine]

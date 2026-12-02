@@ -1,9 +1,9 @@
-"""The Session app: the app a session runs in, on the GPU started for that session (ADR 26).
+"""The Session app: the app a session runs in, on the GPU started for that session (ADR 130).
 
 It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, for a GPU and
 for the Mac, and playing a table, for the Bench and the session tests, each handing it its Listener, its clock and its
-Spoken languages. It offers its jobs to them, and through them to the Front desk asks' GPU end (ADRs 42, 79) and to the
-Phone link (ADR 40). It knows neither the Front desk asks nor the Shared secret.
+Spoken languages. It offers its jobs to them, and through them to the Front desk asks' GPU end (ADR 131) and to the
+Phone link (ADR 111). It knows neither the Front desk asks nor the Shared secret.
 """
 
 import secrets
@@ -24,18 +24,18 @@ from voicewell.transcript import SavedLine, Transcript
 
 __all__ = ["ENGLISH", "SessionApp"]
 
-# The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first (ADR 60).
+# The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first (ADR 100).
 ENGLISH = frozenset({"eng_Latn"})
 
 
 class SessionApp:
     """One session, from its start until its GPU is ended, hearing every Phone through `listener`, on the session's
     clock started from `clock` now, its transcription held to the scripts of `spoken_languages`, each written as its
-    ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn" or "kor_Hang" (ADR 12)."""
+    ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn" or "kor_Hang" (ADR 121)."""
 
     def __init__(self, listener: Listener, clock: Clock, spoken_languages: frozenset[str]) -> None:
         self._unused_host_passes: set[str] = set()
-        # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 49).
+        # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 132).
         self._invite = secrets.token_urlsafe(16)
         self._transcript = Transcript(spoken_languages)
         self._hearing = Hearing(listener, clock, self._transcript)
@@ -68,7 +68,7 @@ class SessionApp:
 
     async def lost(self) -> None:
         """Keeps the PhoneJobs promise: the session is lost once hearing fails, such as when its Listener does
-        (ADR 85)."""
+        (ADR 120)."""
         await self._hearing.lost()
 
     async def transcript_so_far(self) -> tuple[SavedLine, ...]:

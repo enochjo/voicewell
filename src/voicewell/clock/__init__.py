@@ -1,4 +1,4 @@
-"""The one shared clock: every reading of the time, and every wait, goes through it (ADR 39)."""
+"""The one shared clock: every reading of the time, and every wait, goes through it (ADR 150)."""
 
 from datetime import datetime
 from typing import Protocol

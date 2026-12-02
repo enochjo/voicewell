@@ -6,9 +6,9 @@ Issue #148, researched 30 November 2026, for map #146. Primary sources only: off
 
 ## Where Voicewell is today
 
-- `scripts/check_tests.py` times the suite with `time.monotonic()`, the wall clock, from before pytest starts to after Vitest ends. It hands each test runner a timeout of whatever is left of 120 seconds, and a run that overruns fails with "Prune it; the budget is never raised (ADR 39)". The journeys have their own 120-second limit, measured the same way, and are stopped with Ctrl-C when they overrun.
+- `scripts/check_tests.py` times the suite with `time.monotonic()`, the wall clock, from before pytest starts to after Vitest ends. It hands each test runner a timeout of whatever is left of 120 seconds, and a run that overruns fails with "Prune it; the budget is never raised (ADR 150)". The journeys have their own 120-second limit, measured the same way, and are stopped with Ctrl-C when they overrun.
 - After a passing run it saves each seam's seconds to `.check-timings.json`, overwritten each time, for the Module map. Nothing keeps earlier runs.
-- ADR 39 says the budget is "the decision, not a tuning": it exists so the suite stays cheap to run on every change, and so pruning happens before the suite grows large.
+- ADR 150 says the budget is "the decision, not a tuning": it exists so the suite stays cheap to run on every change, and so pruning happens before the suite grows large.
 - The trip in map #146: several agents ran the suite at once on one Mac, and a re-run passed. On a wall clock, the time a run takes depends on everything else the machine is doing.
 
 ## What the tools do with time limits
@@ -63,7 +63,7 @@ The suite runs pytest and Vitest as child processes, and the journeys run Playwr
 
 - **What it is.** Each test has its own limit (pytest-timeout, Vitest's and Jest's 5 s, Playwright's 30 s, Bazel's limit by size).
 - **Under load.** Same weakness as the whole-suite clock limit, but projects set these generously, as hang detectors (pytest-timeout says so outright, above). Bazel's limits are 60 seconds even for its smallest tests.
-- **Stops quiet growth?** It stops one test getting slow. It does not stop many fast tests piling up, which is the growth ADR 39 worries about ("small fast tests still piled up under a time budget alone"). [Inference.]
+- **Stops quiet growth?** It stops one test getting slow. It does not stop many fast tests piling up, which is the growth ADR 150 worries about ("small fast tests still piled up under a time budget alone"). [Inference.]
 - **Common practice.** Yes, as a safety net for hangs; not as a speed budget.
 
 ### 4. Slow-test reports on every run

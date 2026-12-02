@@ -2,7 +2,7 @@
 
 > **History, not requirements.** This note records what the earlier build did and measured. Nothing here has to be built again. Build the simplest thing the ADRs describe, and add one of these rules only when the Bench or a real session shows what goes wrong without it (`CODING_STANDARDS.md`, Handle only the cases that happen). The note keeps some of the earlier build's words; the glossary's words are the ones to use.
 
-How the Clock match was built and run before this rewrite, and what it learned, so that a rule the new one turns out to need doesn't have to be rediscovered. The reasons are in ADR 32; the measurements behind the main numbers are in `clock-match-on-real-phones.md` and `clock-match-on-test-clips.md`. Every number below is marked **measured**, when a measurement lies behind it, or **unmeasured**, when it was a reasoned first choice. Unmeasured numbers are starting values for the Bench to tune, not findings.
+How the Clock match was built and run before this rewrite, and what it learned, so that a rule the new one turns out to need doesn't have to be rediscovered. The reasons are in ADR 120; the measurements behind the main numbers are in `clock-match-on-real-phones.md` and `clock-match-on-test-clips.md`. Every number below is marked **measured**, when a measurement lies behind it, or **unmeasured**, when it was a reasoned first choice. Unmeasured numbers are starting values for the Bench to tune, not findings.
 
 ## On the Phone
 
@@ -10,7 +10,7 @@ How the Clock match was built and run before this rewrite, and what it learned, 
 - A run of exact zeros inside sound, of at least **128 frames** (unmeasured), is reported as the mic dropping out, not as silence. Real silence is never exactly zero.
 - Every **2 s** (unmeasured) the page sends a mark tying its audio clock to its wall clock: which capture this is (a capture starts every time the mic starts), the audio frame now, and the page's time now.
 - The page answers each timing check at once with its own time, so the round trip measures the network rather than the page.
-- Each audio piece travels with its number, its capture, its first frame and its rate, then 16-bit samples, on the Phone's own audio connection (ADR 8).
+- Each audio piece travels with its number, its capture, its first frame and its rate, then 16-bit samples, on the Phone's own audio connection (ADR 110).
 
 ## Timing checks, the rough place
 
@@ -56,9 +56,9 @@ How the Clock match was built and run before this rewrite, and what it learned, 
 - **The literature's ±150 ms search.** Too narrow for real Phones (**measured**, above).
 - **Long windows far apart from the start.** Placed no short Test clip (**measured**, above).
 - **Falling back to timing checks, or to the new reference's timing checks, when the reference drops out.** The session's clock would jump by as much as the checks are off.
-- **Mixing Phones' audio together, or delay-and-sum.** Needs alignment to about a sample, which drifting Phones never give (ADR 17).
-- **Merging the same speech's words across Phones by how alike the text is.** Near and far Phones heard the same speech differently, sometimes in different scripts. Replaced by picking (ADR 17).
-- **Choosing Phones before hearing them, or hearing only the loudest few.** Sessions could no longer be replayed (ADR 23).
+- **Mixing Phones' audio together, or delay-and-sum.** Needs alignment to about a sample, which drifting Phones never give (ADR 120).
+- **Merging the same speech's words across Phones by how alike the text is.** Near and far Phones heard the same speech differently, sometimes in different scripts. Replaced by picking (ADR 120).
+- **Choosing Phones before hearing them, or hearing only the loudest few.** Sessions could no longer be replayed (ADR 120).
 
 ## Open problems
 

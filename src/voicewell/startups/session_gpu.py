@@ -1,4 +1,4 @@
-"""A session's GPU's startup: puts the session's program together and serves it (ADR 51). Run it as `uv run session-gpu`."""
+"""A session's GPU's startup: puts the session's program together and serves it (ADR 102). Run it as `uv run session-gpu`."""
 
 import os
 from dataclasses import dataclass
@@ -21,7 +21,7 @@ from voicewell.startups import log_to_output
 class SessionGpuSettings:
     """The session's settings, each read from the variable of its name in capitals, such as SHARED_SECRET."""
 
-    # This session's Shared secret, which every Front desk ask it answers carries (ADR 42).
+    # This session's Shared secret, which every Front desk ask it answers carries (ADR 131).
     shared_secret: str
 
 
@@ -39,8 +39,8 @@ def session_gpu(shared_secret: str, listener: Listener, clock: Clock, spoken_lan
 def main() -> None:
     """Sends the App log to the program's output, reads every setting, stopping with each missing or wrong one named,
     then loads the GPU listener's models and serves the session on port 8080, on the machine's own clock, held to
-    English (ADR 60). Hearing is offered the cores the machine offers, and their number is written to the App log.
-    Stops before serving, saying why, when the machine has no working GPU (ADR 24)."""
+    English (ADR 100). Hearing is offered the cores the machine offers, and their number is written to the App log.
+    Stops before serving, saying why, when the machine has no working GPU (ADR 130)."""
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
     web_interface = session_gpu(settings.shared_secret, GpuListener(GpuModels()), SystemClock(), ENGLISH)

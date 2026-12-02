@@ -1,11 +1,11 @@
-"""The Scenarios the Bench plays, by their recipes, and the Test clip set made from them (ADRs 22, 63)."""
+"""The Scenarios the Bench plays, by their recipes, and the Test clip set made from them (ADR 140)."""
 
 from dataclasses import replace
 
 from voicewell.bench.replaying import Recipe
 
 # The Source meetings every Scenario draws from: one meeting from each of AMI's sets recorded in Edinburgh and at
-# IDIAP, and two from a set recorded at TNO, holding 131 people, 57 of them women (ADR 64). Each set's people are
+# IDIAP, and two from a set recorded at TNO, holding 131 people, 57 of them women (ADR 140). Each set's people are
 # the same in all its meetings, so a second meeting of a set adds speech but no voice.
 SOURCE_MEETINGS = (
     "EN2001a", "EN2002a", "EN2002b", "EN2003a", "EN2004a", "EN2005a", "EN2006a", "EN2009d",
@@ -15,10 +15,10 @@ SOURCE_MEETINGS = (
     "TS3003b", "TS3003c",
 )  # fmt: skip
 
-# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 61).
+# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 101).
 # About 30 clips of about 2 minutes each, the starting size (spec #58, story 38).
 
-# The Typical table (ADR 63): 8 to 10 people and 6 to 8 Phones in a quiet ordinary room, about 10 to 15% of
+# The Typical table (ADR 140): 8 to 10 people and 6 to 8 Phones in a quiet ordinary room, about 10 to 15% of
 # speaking time talked over.
 TYPICAL_TABLE = Recipe(
     scenario="Typical table",
@@ -57,7 +57,7 @@ TYPICAL_TABLE = Recipe(
     gap_seconds=(0.5, 3.0),
 )
 
-# Each other Scenario is the Typical table with one hard thing turned up (ADR 63). Where the hard thing needs more
+# Each other Scenario is the Typical table with one hard thing turned up (ADR 140). Where the hard thing needs more
 # floor, such as more chairs or other tables, the room grows to hold it and keeps the Typical table's echo.
 
 # About 30 to 40% of speaking time talked over, with quick turns, more short replies inside others' turns, and
@@ -111,9 +111,9 @@ ECHOEY_ROOM = replace(
     reverberation_seconds=(1.2, 1.8),
 )
 
-# Every Scenario the Bench plays, each weighed the same (ADR 63).
+# Every Scenario the Bench plays, each weighed the same (ADR 140).
 SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
 
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
-# new one here, in the same pull request as the recipes it was made from (ADR 22).
+# new one here, in the same pull request as the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "20ac32aa74e5b930c24c6fce8569f13a465867bb85689eaab98eb3d08bf4fd3a"

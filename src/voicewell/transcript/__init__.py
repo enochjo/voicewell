@@ -1,7 +1,7 @@
 """The Transcript: all of a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing
 heard at each beat. Each person is transcribed once, from the Phone chosen for them before the speech model hears it
-(ADR 78); each word is taken from the Grid run that heard it in the middle of its window (ADR 13) and is written only
-in the scripts of the Spoken languages (ADR 12)."""
+(ADR 120); each word is taken from the Grid run that heard it in the middle of its window (ADR 121) and is written only
+in the scripts of the Spoken languages (ADR 121)."""
 
 import math
 from collections.abc import Callable, Iterable, Sequence
@@ -48,7 +48,7 @@ REMEMBERED_SECONDS = 60.0
 @dataclass(frozen=True)
 class Word:
     """One word of a Saved line, with when it was said, from `start` to `end`, and when it became `final`, all on the
-    session's clock, the audio's own, in seconds from the session's start (ADR 66); and the name of the Phone it was
+    session's clock, the audio's own, in seconds from the session's start (ADR 142); and the name of the Phone it was
     taken from."""
 
     text: str
@@ -74,15 +74,15 @@ class Transcript:
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
     or "kor_Hang". From the speech model's guesses over each stretch of a Grid run's window, the likeliest is taken
     whose every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a
-    stretch with no such guess is heard as nothing (ADR 12). A word becomes final at the beat whose Grid run heard its
+    stretch with no such guess is heard as nothing (ADR 121). A word becomes final at the beat whose Grid run heard its
     start in the middle stretch of its window.
 
-    Who is talking is decided by sound, whichever Phone hears them (ADR 77), as Temporary voices tell: what a turn's
+    Who is talking is decided by sound, whichever Phone hears them (ADR 121), as Temporary voices tell: what a turn's
     voiceprint sounds like, if anyone, and whether two turns' sound like one person's. Each of a Phone's Diarizer
     turns is credited to the voice it sounds like when a word is first heard in it, or to a voice of its own if it
     sounds like none, and its voiceprint is pooled into the voice's.
 
-    Each person is transcribed once (ADR 78). Before a beat is heard, each voice whose turns heard so far have it
+    Each person is transcribed once (ADR 120). Before a beat is heard, each voice whose turns heard so far have it
     talking in the beat's middle stretch, or less than a pause before it, is chosen the Phone, of those about to be
     heard there, where such a turn of its rises furthest above the Phone's Background noise level: its mean level
     while that voice talks there alone, or while it talks at all if never alone. Turns talking then that sound like
@@ -93,7 +93,7 @@ class Transcript:
     of those whose words are kept there the one whose turn started last, so a reply inside someone's turn is theirs.
     A word in no turn is credited as if it fell in the turn on its Phone nearest it, since the Diarizer's turns start
     and end a little off the words; on a Phone with no turn heard yet, it is kept for no one, as only a turn's
-    voiceprint says who is talking (ADR 77).
+    voiceprint says who is talking (ADR 121).
 
     A Saved line is one Temporary voice's kept words, in the order said, cut at a pause, before its longest line
     length, at Missing audio in the Phone its last word came from, or where another voice's word is kept from that
@@ -119,7 +119,7 @@ class Transcript:
         # Each open line, by its Temporary voice.
         self._lines: dict[int, _Line] = {}
         # What was chosen at each beat, by its place on the Hearing grid. A Phone heard late is chosen for at a beat
-        # after the other Phones were, and adds to what was chosen there (ADR 78).
+        # after the other Phones were, and adds to what was chosen there (ADR 120).
         self._chosen: dict[Beat, _Chosen] = {}
 
     def choose(self, to_hear: BeatToHear) -> "_BeatChoice":
@@ -176,7 +176,7 @@ class Transcript:
             for word in self._words(heard.guesses, final=beat.at, phone=heard.phone):
                 if not beat.middle_from <= word.start < beat.middle_to:
                     continue
-                # Each turn the word falls in, or nearest it, is credited once a word is heard in it (ADR 77).
+                # Each turn the word falls in, or nearest it, is credited once a word is heard in it (ADR 121).
                 turns = phone.turns_between(word.start, word.end) or phone.turns_nearest(word.start, word.end)
                 for turn in turns:
                     if turn.voice is None:
@@ -277,7 +277,7 @@ class _Chosen:
 
     def keep_from(self, phone: str, voices: Iterable[int]) -> list[int]:
         """Keeps the words of each of `voices` not yet kept from any Phone at this beat from `phone`, the first
-        transcribed Phone that heard it (ADR 78); and gives those of `voices` whose words are kept from `phone`."""
+        transcribed Phone that heard it (ADR 120); and gives those of `voices` whose words are kept from `phone`."""
         kept_here = []
         for voice in voices:
             self.kept_from.setdefault(voice, phone)

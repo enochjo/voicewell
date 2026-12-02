@@ -1,4 +1,4 @@
-"""Bench runs taking turns on one machine (#117, ADR 72): two runs playing at once push the owner's 8 GB Mac into swap,
+"""Bench runs taking turns on one machine (#117, ADR 142): two runs playing at once push the owner's 8 GB Mac into swap,
 so both finish later than if they had taken turns."""
 
 import contextlib

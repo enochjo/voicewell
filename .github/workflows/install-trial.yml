@@ -1,0 +1,58 @@
+# The Install trial (ADR 130), started only by hand: a paid check that the real RunPod connection and the real models
+# work, renting one GPU for a few cents. Nothing starts it but the owner:
+#   gh workflow run install-trial.yml
+# and it is switched off and on with `gh workflow disable install-trial.yml` and `gh workflow enable install-trial.yml`.
+# It runs the trial as scripts/bench install-trial does on the Mac, held to the owner's limits (ADR 132), with a scratch
+# folder standing in for the Mac's Bench folder. No one is at a keyboard here, so a quote past the limits is never
+# agreed to, and the trial stops before renting anything.
+# The trial's logs are kept as the run's files, on its page under Artifacts.
+# Its keys are GitHub secrets, stored by scripts/set-up-accounts and checked by scripts/check-accounts.
+name: Install trial
+
+on:
+  workflow_dispatch:
+
+# One trial at a time: a second waits for the first rather than renting beside it.
+concurrency:
+  group: install-trial
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  install-trial:
+    runs-on: ubuntu-24.04
+    # A little above the trial's own 30-minute limit on its GPU, plus installing; cancelling sends Ctrl-C, on which
+    # the trial ends its GPU.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python and its libraries from the lock files, as the Full checks install them.
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: Install Python and the libraries
+        run: uv sync --locked
+
+      - name: Run the Install trial
+        env:
+          RUNPOD_API_KEY: ${{ secrets.RUNPOD_API_KEY }}
+          HUGGINGFACE_TOKEN: ${{ secrets.HUGGINGFACE_TOKEN }}
+          TIGRIS_HOME_BUCKET: ${{ secrets.TIGRIS_HOME_BUCKET }}
+          TIGRIS_HOME_KEY_ID: ${{ secrets.TIGRIS_HOME_KEY_ID }}
+          TIGRIS_HOME_SECRET: ${{ secrets.TIGRIS_HOME_SECRET }}
+          MAC_BENCH_FOLDER: ${{ runner.temp }}/bench
+        # The "never agree": with no terminal for its input, the trial asked for a yes finds no one at the keyboard.
+        run: uv run --locked bench-install-trial < /dev/null
+
+      - name: Keep the trial's logs with the run
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: install-trial-logs
+          path: ${{ runner.temp }}/bench/install-trials/
+          if-no-files-found: warn

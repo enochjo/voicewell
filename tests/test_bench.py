@@ -1,6 +1,6 @@
 """The Bench, from the outside: its commands, on a tiny Test clip set each test makes for itself, with the Home shelf,
 RunPod and the clock faked, and the Listener's fake hearing a script the test writes on the GPUs the Bench rents
-(ADR 70)."""
+(ADR 150)."""
 
 import asyncio
 import contextlib
@@ -156,17 +156,25 @@ def bench_run(
     limits: Limits = OWNERS_LIMITS,
     bench: Path | None = None,
     card_kind: str | None = None,
+    main_gained: Sequence[str] = (),
+    with_main: bool = False,
+    holds_mains_latest: bool = True,
 ) -> Report | Stopped:
     """What a full Bench run ends in, started by the Bench command on `branch`, by default main, or "try-it" when
     `main` is given, of `scenarios` in the set `made` on `shelf`: its own commit `here`, beside main's latest commit
     `main` on a branch, each this checkout's code by default, while `open_branches` are open, by default main and the
-    branch; asked for the kind of Card named `card_kind` if any; its runs kept in the Mac's Bench folder `bench`, by
-    default one of its own. Stale Recorded hearings are remade on GPUs rented from `runpod`, on its clock, asking
-    `owner` for a yes when a remake's quote doesn't fit `limits`; by default no one is at the keyboard."""
+    branch, main having gained the commits titled `main_gained` since main's commit, and this run's checkout holding
+    main's latest commit unless `holds_mains_latest` says not; asked for the kind of Card named `card_kind` if any, and
+    to play main too if `with_main`; its runs kept in the Mac's Bench folder `bench`, by default one of its own.
+    Stale Recorded hearings are remade on GPUs rented from `runpod`, on its clock, asking `owner` for a yes when a
+    remake's quote doesn't fit `limits`; by default no one is at the keyboard."""
     branch = branch or ("main" if main is None else "try-it")
-    surroundings = FakeSurroundings(shelf, branch, here or Commit(), main or Commit(), open_branches, owner)
+    surroundings = FakeSurroundings(
+        shelf, branch, here or Commit(), main or Commit(), open_branches, owner, main_gained, holds_mains_latest
+    )
     mac = Mac(shelf, bench or a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-    return start_a_bench_run(mac, GpuRenting(runpod, {}, limits), ToPlay(scenarios, made, card_kind), surroundings)
+    to_play = ToPlay(scenarios, made, card_kind, with_main)
+    return start_a_bench_run(mac, GpuRenting(runpod, {}, limits), to_play, surroundings)
 
 
 class TestTheTestClipSet:
@@ -621,7 +629,7 @@ class TestRecordedHearings:
     def test_a_recorded_hearing_whose_places_are_within_the_place_limit_replays_and_one_a_sample_beyond_it_is_remade(
         self, tmp_path: Path
     ) -> None:
-        # The place limit is a tuned value, open to change with measurements (ADR 68), so it is read from the results
+        # The place limit is a tuned value, open to change with measurements (ADR 141), so it is read from the results
         # file the first run keeps.
         shelf, made = set_made([SHORT_TABLE_OF_FOUR], table_of(), tmp_path)
         first, _ = played_from(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, script=heard_as_said)
@@ -1285,14 +1293,11 @@ class TestMainsCodeOlderThanTheBranchs:
         runpod = FakeRunPod([A4000], SteppedClock())
         branch = changed_branch(tmp_path)
 
-        # First from main's own answer, then from the results file that run kept, then from that file as the Bench
-        # wrote it before a side's scores were kept one way (#347).
+        # First from main's own answer, then from the results file that run kept.
         runs = [beside_main(shelf, made, tmp_path, runpod, branch, MODEL_2, mains_lacking=("greedy_tcorc_wer",))]
         runs.append(beside_main(shelf, made, tmp_path, runpod, branch, MODEL_2))
-        written_before_one_format(tmp_path / ONE_MACHINE)
-        runs.append(beside_main(shelf, made, tmp_path, runpod, branch, MODEL_2))
 
-        for (results_file, said), mains_scores in zip(runs, ["played", "reused", "reused"], strict=True):
+        for (results_file, said), mains_scores in zip(runs, ["played", "reused"], strict=True):
             # Main's code doesn't have greedy tcORC-WER yet; everything else is compared as usual.
             assert results_file["main"]["scores"] == mains_scores
             assert "main doesn't measure greedy tcORC-WER yet; its column shows —" in said
@@ -1347,14 +1352,8 @@ class TestHomeShelfHousekeeping:
         assert clip["tcpwer"] == 0.0
 
 
-# Two files every replay loads, and three no replay does: the script a rented GPU starts with, and the 30-day clearing of
-# Recorded hearings and the composing of the Test clip set's room sound, both kept outside Replaying (ADR 72), which
-# only a side played in a process of its own shows.
+# A file every replay loads, which the branch "try-it" changes.
 LOADED = "src/voicewell/bench/replaying/scoring/__init__.py"
-ALSO_LOADED = "src/voicewell/session_app/__init__.py"
-NEVER_LOADED = "src/voicewell/bench/on_a_rented_gpu.sh"
-CLEARING = "src/voicewell/bench/clearing_hearings.py"
-COMPOSING = "src/voicewell/bench/test_clip_set_remaking/composing.py"
 
 
 def changed_branch(tmp_path: Path) -> Path:
@@ -1374,34 +1373,145 @@ def beside_main(
     checkout: Path | None = None,
     builds: tuple[str, ...] = BUILDS,
     mains_lacking: Sequence[str] = (),
+    scenarios: Sequence[Recipe] = (SHORT_TABLE_OF_FOUR,),
+    branch: str = "try-it",
+    main_gained: Sequence[str] = (),
+    mains_builds: tuple[str, ...] = BUILDS,
+    with_main: bool = False,
 ) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of a run of the table of four on the branch "try-it" of `checkout`, by
-    default `changed_branch`, its side played from the Recorded hearings the Listener's fake of `builds` would make,
-    compared with main's checkout, answering lacking the measures named in `mains_lacking` when it plays, a second
-    after the test's last, on the machine `ONE_MACHINE`, remaking stale hearings on GPUs rented from `runpod`."""
+    """The results file and the summary of a run of `scenarios`, by default the table of four, on `branch`, by default
+    "try-it", of `checkout`, by default `changed_branch`, its side played from the Recorded hearings the Listener's
+    fake of `builds` would make, compared with main's checkout, whose Listener's models are at `mains_builds`,
+    answering lacking the measures named in `mains_lacking` when it plays, main having gained the commits titled
+    `main_gained` since main's commit, main played too if `with_main`, a second after the test's last, on the machine
+    `ONE_MACHINE`, remaking stale hearings on GPUs rented from `runpod`."""
     asyncio.run(runpod.clock.sleep(1))
     here = Commit(builds, checkout or changed_branch(tmp_path))
-    main = Commit(code=mains_checkout(tmp_path), lacking=mains_lacking)
-    ran = bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, here, main, bench=tmp_path / ONE_MACHINE)
+    main = Commit(mains_builds, mains_checkout(tmp_path), mains_lacking)
+    ran = bench_run(
+        shelf,
+        made,
+        scenarios,
+        tmp_path,
+        runpod,
+        here,
+        main,
+        branch,
+        bench=tmp_path / ONE_MACHINE,
+        main_gained=main_gained,
+        with_main=with_main,
+    )
     return results_of(ran)
 
 
-# The one block a side's scores are kept in, in a results file (#347), which results files the Bench wrote before lack.
-SIDES_KEPT = "sides"
+def on_main(
+    shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod: FakeRunPod, holds_mains_latest: bool = True
+) -> tuple[dict[str, Any], str]:
+    """The results file and the summary of a run of the table of four on main, from a checkout holding main's latest
+    commit unless `holds_mains_latest` says not, a second after the test's last, on the machine `ONE_MACHINE`,
+    remaking stale hearings on GPUs rented from `runpod`."""
+    asyncio.run(runpod.clock.sleep(1))
+    ran = bench_run(
+        shelf,
+        made,
+        [SHORT_TABLE_OF_FOUR],
+        tmp_path,
+        runpod,
+        bench=tmp_path / ONE_MACHINE,
+        holds_mains_latest=holds_mains_latest,
+    )
+    return results_of(ran)
 
 
-def written_before_one_format(bench: Path) -> None:
-    """Rewrites each results file kept in the Mac's Bench folder `bench` as the Bench wrote it before a side's scores
-    were kept one way (#347): the same, without the one block each side is kept in. Nothing at the seam writes a
-    results file as older code did, so this stands in for one kept on the Mac before."""
+# Where a results file says which layout it is written in.
+LAYOUT = "layout"
+
+
+def written_in_an_older_layout(bench: Path) -> None:
+    """Rewrites each results file kept in the Mac's Bench folder `bench` as one written in an older layout: the same,
+    with a layout number before any the Bench writes now. Nothing at the seam writes a results file as older code did,
+    so this stands in for one kept on the Mac before."""
     for results_file in (bench / "runs").glob("*/results.json"):
         results = json.loads(results_file.read_text())
-        del results[SIDES_KEPT]
+        results[LAYOUT] -= 1
         results_file.write_text(json.dumps(results, indent=1))
 
 
-class TestMainsKeptScores:
-    def test_a_second_run_on_a_branch_shows_mains_kept_scores_from_the_first_and_the_same_summary(
+def written_by_code_with_other_measures(bench: Path) -> None:
+    """Rewrites each results file kept in the Mac's Bench folder `bench` as code with other measures would have written
+    it in this layout: the same, without greedy tcORC-WER anywhere, and with a measure the Bench no longer has,
+    "retired_measure", in each clip's results. Nothing at the seam plays code with other measures, so this stands in
+    for a results file kept by such code."""
+
+    def without(written: object) -> object:
+        match written:
+            case dict() if "words_said" in written:
+                kept = {key: value for key, value in written.items() if key != "greedy_tcorc_wer"}
+                return kept | {"retired_measure": 0.5}
+            case dict():
+                return {key: without(value) for key, value in written.items() if key != "greedy_tcorc_wer"}
+            case list():
+                return [without(value) for value in written if value != "greedy_tcorc_wer"]
+            case _:
+                return written
+
+    for results_file in (bench / "runs").glob("*/results.json"):
+        results_file.write_text(json.dumps(without(json.loads(results_file.read_text())), indent=1))
+
+
+# What a summary's first line says when a branch's run played main for want of a usable main result.
+NO_MAIN_RESULT = "Main was played: no earlier full run on this Mac played main's code."
+IN_AN_OLDER_LAYOUT = (
+    "Main was played: main's newest result is in an older layout of the results file, which is no longer read."
+)
+ON_ANOTHER_SET = "Main was played: main's newest result was played on another Test clip set."
+MADE_WITH_OTHER_MEASURES = (
+    "Main was played: main's newest result was made by code with other Measures than this code's, so it isn't read."
+)
+# What a run on main's summary's first line says when its checkout isn't main's latest commit on GitHub.
+NOT_MAINS_LATEST = (
+    "This run isn't kept as main's newest result: this checkout isn't main's latest commit on GitHub, as it has "
+    "commits or edits main doesn't."
+)
+# Main's commit, as the Surroundings' fake names it.
+MAINS_COMMIT = "main's commit"
+
+
+class TestMainsNewestResult:
+    def test_a_branch_run_plays_only_the_branch_against_mains_newest_result_naming_its_commit_and_the_commits_since(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        # No GPU is offered, so a side with no Recorded hearing kept couldn't be played.
+        runpod = FakeRunPod([], SteppedClock())
+        first, _ = on_main(shelf, made, tmp_path, runpod)
+
+        # Main's code is now at a model build with no Recorded hearing, which it couldn't play.
+        gained = ["Hear with speech model 2", "Tidy the Front desk"]
+        second, summary = beside_main(shelf, made, tmp_path, runpod, mains_builds=MODEL_2, main_gained=gained)
+
+        assert first["scores"] == "played"
+        assert (second["main"]["scores"], second["scores"]) == ("reused", "played")
+        assert second["main"]["played_with"]["commit"] == MAINS_COMMIT
+        assert second["main"]["scenarios"] == first["scenarios"]
+        assert second["comparison"]["scenarios"][0]["tcpwer"]["main"] == 0.0
+        assert (
+            f"Main's scores are main's newest result, played from {MAINS_COMMIT}; main has gained 2 commits since:\n\n"
+            "- Hear with speech model 2\n- Tidy the Front desk\n" in summary
+        )
+        assert "Main was played" not in summary
+        assert runpod.ended == {}
+
+    def test_a_branch_run_against_mains_latest_commit_says_main_has_gained_nothing_since(self, tmp_path: Path) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        on_main(shelf, made, tmp_path, runpod)
+
+        _, summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert f"Main's scores are main's newest result, played from {MAINS_COMMIT}, main's latest commit." in summary
+
+    def test_with_no_main_result_a_branch_run_plays_main_says_why_first_and_keeps_it_for_the_next_run(
         self, tmp_path: Path
     ) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
@@ -1411,75 +1521,133 @@ class TestMainsKeptScores:
         second, second_summary = beside_main(shelf, made, tmp_path, runpod)
 
         assert (first["main"]["scores"], first["scores"]) == ("played", "played")
-        assert (second["main"]["scores"], second["scores"]) == ("reused", "played")
-        assert first["main"]["label"] is not None
-        assert second["main"]["label"] == first["main"]["label"]
+        assert first_summary.startswith(f"{NO_MAIN_RESULT}\n\n# The Bench on try-it against main, ")
+        assert second["main"]["scores"] == "reused"
         assert second["main"]["scenarios"] == first["main"]["scenarios"]
-        assert second_summary == first_summary
+        assert not second_summary.startswith("Main was played")
+        assert runpod.ended == {}
 
-    @pytest.mark.parametrize(
-        ("change", "mains_scores"),
-        [(ALSO_LOADED, "played"), (NEVER_LOADED, "reused")],
-    )
-    def test_main_is_played_again_once_a_file_its_replay_loads_the_lock_file_or_the_test_clip_set_changes_and_not_for_a_file_it_never_loads(
-        self, tmp_path: Path, change: str, mains_scores: str
+    def test_mains_newest_result_in_an_older_layout_isnt_read_so_main_is_played_and_the_summary_says_why_first(
+        self, tmp_path: Path
     ) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
-        runpod = rented_gpus(shelf, [SHORT_TABLE_OF_FOUR], hearing(nothing))
+        runpod = FakeRunPod([A4000], SteppedClock())
+        first, _ = beside_main(shelf, made, tmp_path, runpod)
+
+        written_in_an_older_layout(tmp_path / ONE_MACHINE)
+        second, second_summary = beside_main(shelf, made, tmp_path, runpod)
+        third, third_summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert second["main"]["scores"] == "played"
+        assert second_summary.startswith(f"{IN_AN_OLDER_LAYOUT}\n\n")
+        assert second["main"]["scenarios"] == first["main"]["scenarios"]
+        # The second run's results file is in this layout, so the next run reuses it and has nothing to explain.
+        assert third["main"]["scores"] == "reused"
+        assert not third_summary.startswith("Main was played")
+
+    def test_mains_newest_result_made_by_code_with_other_measures_isnt_read_so_main_is_played_once_and_says_why_first(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        first, _ = beside_main(shelf, made, tmp_path, runpod)
+
+        written_by_code_with_other_measures(tmp_path / ONE_MACHINE)
+        second, second_summary = beside_main(shelf, made, tmp_path, runpod)
+        third, third_summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert second["main"]["scores"] == "played"
+        assert second_summary.startswith(f"{MADE_WITH_OTHER_MEASURES}\n\n")
+        assert second["main"]["scenarios"] == first["main"]["scenarios"]
+        # The second run's results file holds this code's Measures, so the next run reuses it.
+        assert third["main"]["scores"] == "reused"
+        assert not third_summary.startswith("Main was played")
+
+    def test_a_branch_run_that_reused_mains_newest_result_is_never_itself_taken_as_mains_newest_result(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        on_main(shelf, made, tmp_path, runpod)
+        reused, _ = beside_main(shelf, made, tmp_path, runpod)
+
+        # The run on main that played main's code is gone; only the branch run that reused its result is left.
+        (mains_run,) = [
+            folder for folder in (tmp_path / ONE_MACHINE / "runs").iterdir() if folder.name.endswith("-main")
+        ]
+        shutil.rmtree(mains_run)
+        later, summary = beside_main(shelf, made, tmp_path, runpod)
+
+        assert reused["main"]["scores"] == "reused"
+        assert later["main"]["scores"] == "played"
+        assert summary.startswith(f"{NO_MAIN_RESULT}\n\n")
+
+    def test_mains_newest_result_on_another_test_clip_set_isnt_used_so_main_is_played_and_the_summary_says_why_first(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        other = replace(SHORT_TABLE_OF_FOUR, seed=SHORT_TABLE_OF_FOUR.seed + 1)
+        _, other_made = recorded([other], tmp_path, heard_as_said, shelf=shelf)
+        runpod = FakeRunPod([A4000], SteppedClock())
         beside_main(shelf, made, tmp_path, runpod)
 
-        edit(mains_checkout(tmp_path), change)
-        second, _ = beside_main(shelf, made, tmp_path, runpod)
+        results, summary = beside_main(shelf, other_made, tmp_path, runpod, scenarios=[other])
 
-        assert second["main"]["scores"] == mains_scores
+        assert results["main"]["scores"] == "played"
+        assert summary.startswith(f"{ON_ANOTHER_SET}\n\n")
 
-    def test_code_edited_while_a_run_plays_leaves_its_scores_shown_but_not_kept_and_the_summary_says_why(
+    def test_with_main_plays_mains_current_code_beside_the_branch_and_the_next_run_reuses_its_result(
         self, tmp_path: Path
     ) -> None:
-        shelf, made = set_made([SHORT_TABLE_OF_FOUR], table_of(), tmp_path)
+        # Main's newest result heard every word; main's code now hears with speech model 2, which misses the last 2 of
+        # each clip's.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
         runpod = FakeRunPod([A4000], SteppedClock())
-        branch = changed_branch(tmp_path)
+        on_main(shelf, made, tmp_path, runpod)
 
-        on_the_gpu = on_a_rented_gpu(
-            [SHORT_TABLE_OF_FOUR], shelf, {"main": hearing(nothing), "try-it": hearing(nothing)}
-        )
+        played, played_summary = beside_main(shelf, made, tmp_path, runpod, mains_builds=MODEL_2, with_main=True)
+        later, later_summary = beside_main(shelf, made, tmp_path, runpod, mains_builds=MODEL_2)
 
-        # The branch's code is edited while each rented GPU remakes the hearings the run then plays.
-        def edited_while_hearing(sent: Mapping[str, bytes], secrets: Mapping[str, str]) -> str | None:
-            edit(branch, ALSO_LOADED)
-            return on_the_gpu(sent, secrets)
+        assert (played["main"]["scores"], played["scores"]) == ("played", "played")
+        assert played["comparison"]["scenarios"][0]["tcpwer"]["main"] == 0.2
+        assert played_summary.startswith("# The Bench on try-it against main, ")
+        assert later["main"]["scores"] == "reused"
+        assert later["main"]["scenarios"] == played["main"]["scenarios"]
+        assert later["comparison"]["scenarios"][0]["tcpwer"]["main"] == 0.2
+        assert f"Main's scores are main's newest result, played from {MAINS_COMMIT}" in later_summary
+        assert runpod.ended == {}
 
-        runpod.runs_commands_as(edited_while_hearing)
-        results, summary = beside_main(shelf, made, tmp_path, runpod, branch)
-
-        assert results["scenarios"][0]["tcpwer"] is not None
-        assert results["label"] is None
-        assert results["main"]["label"] is not None
-        assert (
-            "- try-it's code was edited while this run played, so its scores are shown but not kept for later runs "
-            "(ADR 72). Run the Bench again, without editing while it plays, to keep them." in summary
-        )
-
-
-class TestNothingTheBenchPlaysChanged:
-    def test_a_branch_matching_mains_kept_label_says_nothing_the_bench_plays_changed_and_plays_fetches_and_rents_nothing(
+    def test_a_run_on_main_from_a_checkout_that_isnt_mains_latest_commit_isnt_kept_and_says_so_first(
         self, tmp_path: Path
     ) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
         runpod = FakeRunPod([A4000], SteppedClock())
-        # The branch changes only the script a rented GPU starts with.
-        branch = checkout_in(tmp_path / "try-it's code")
-        edit(branch, NEVER_LOADED)
-        beside_main(shelf, made, tmp_path, runpod, branch)
 
-        # Were anything played or looked up, every hearing would be found missing and remade on a rented GPU.
-        let_go_of_every_hearing(shelf)
-        results, summary = beside_main(shelf, made, tmp_path, runpod, branch)
+        mains, mains_summary = on_main(shelf, made, tmp_path, runpod, holds_mains_latest=False)
+        later, later_summary = beside_main(shelf, made, tmp_path, runpod)
 
-        assert "Nothing was played, as nothing the Bench plays changed" in summary
-        assert results["nothing_the_bench_plays_changed"] is True
-        assert runpod.ended == {}
-        assert hearings_on(shelf) == []
+        assert mains["scores"] == "played"
+        assert mains_summary.startswith(f"{NOT_MAINS_LATEST}\n\n# The Bench on main, ")
+        assert later["main"]["scores"] == "played"
+        assert later_summary.startswith(f"{NO_MAIN_RESULT}\n\n")
+
+    def test_a_branchs_scores_are_never_used_as_mains(self, tmp_path: Path) -> None:
+        # Main hears every word; the branch "try-model-2"'s new model build misses the last 2 of each clip's.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        mains, _ = on_main(shelf, made, tmp_path, runpod)
+        branchs, _ = beside_main(shelf, made, tmp_path, runpod, builds=MODEL_2, branch="try-model-2")
+
+        # Merged, the branch's code is main's; another branch's run still compares with what main itself played.
+        later, summary = beside_main(shelf, made, tmp_path, runpod, builds=MODEL_2, mains_builds=MODEL_2)
+
+        assert branchs["scenarios"][0]["tcpwer"] == 0.2
+        assert later["main"]["scores"] == "reused"
+        assert later["main"]["scenarios"] == mains["scenarios"]
+        assert later["comparison"]["scenarios"][0]["tcpwer"]["main"] == 0.0
+        assert f"played from {MAINS_COMMIT}" in summary
 
 
 def try_it_paused(shelf: FakeHomeShelf, made: str, tmp_path: Path, paused: str, signals: Path) -> Report | Stopped:
@@ -1619,6 +1787,8 @@ class TestTakingTurns:
 
 # What a Quick look's output opens and closes with.
 HINT = "Quick look: a hint, not a verdict. Only a full Bench run judges a change."
+# What a Quick look's summary says after its first hint line when it played main for want of a usable main result.
+QUICK_LOOK_NO_MAIN_RESULT = "Main was played: no earlier full run or Quick look on this Mac played main's code."
 
 
 def quick_look_at(
@@ -1628,14 +1798,20 @@ def quick_look_at(
     tmp_path: Path,
     clock: Clock,
     builds: tuple[str, ...] = BUILDS,
+    mains_builds: tuple[str, ...] = BUILDS,
+    main_gained: Sequence[str] = (),
+    with_main: bool = False,
+    branch: str = "try-it",
 ) -> Report | Stopped:
-    """A Quick look on the branch "try-it" of `changed_branch`, whose Listener's models are at `builds`, against
-    main's checkout, of `scenarios` in the set `made` on `shelf`, a second after the test's last run on `clock`, on
-    the machine `ONE_MACHINE`."""
+    """A Quick look on `branch`, by default "try-it", of `changed_branch`, whose Listener's models are at `builds`,
+    against main's checkout, whose Listener's models are at `mains_builds`, main having gained the commits titled
+    `main_gained` since main's commit, main played too if `with_main`, of `scenarios` in the set `made` on `shelf`, a
+    second after the test's last run on `clock`, on the machine `ONE_MACHINE`."""
     asyncio.run(clock.sleep(1))
-    surroundings = FakeSurroundings(shelf, "try-it", Commit(builds, changed_branch(tmp_path)))
+    here, main = Commit(builds, changed_branch(tmp_path)), Commit(mains_builds, mains_checkout(tmp_path))
+    surroundings = FakeSurroundings(shelf, branch, here, main, main_gained=main_gained)
     mac = Mac(shelf, tmp_path / ONE_MACHINE, tmp_path / "bench machine", clock)
-    return start_a_quick_look(mac, scenarios, made, surroundings)
+    return start_a_quick_look(mac, scenarios, made, surroundings, with_main)
 
 
 class TestQuickLook:
@@ -1676,6 +1852,95 @@ class TestQuickLook:
         assert "this change needs a full Bench run" in ran.reason
         assert hearings_on(shelf) == hearings
 
+    def test_a_quick_look_reuses_mains_newest_result_for_its_clips_naming_its_commit_and_the_commits_since(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        # No GPU is offered, and a Quick look never rents.
+        runpod = FakeRunPod([], SteppedClock())
+        mains, _ = on_main(shelf, made, tmp_path, runpod)
+
+        # Main's code is now at a model build with no Recorded hearing, which it couldn't play.
+        gained = ["Hear with speech model 2"]
+        looked = quick_look_at(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod.clock, mains_builds=MODEL_2, main_gained=gained
+        )
+        results, summary = results_of(looked)
+
+        assert results["main"]["scores"] == "reused"
+        assert results["main"]["played_with"]["commit"] == MAINS_COMMIT
+        assert results["scenarios"][0]["main"] == mains["scenarios"][0]["test_clips"][0]
+        assert (
+            f"Main's scores are main's newest result, played from {MAINS_COMMIT}; main has gained 1 commit since:\n\n"
+            "- Hear with speech model 2\n" in summary
+        )
+        assert "Main was played" not in summary
+
+    def test_with_main_a_quick_look_plays_mains_clips_and_the_next_quick_look_reuses_them(self, tmp_path: Path) -> None:
+        # Main's newest full run heard every word; main's code now hears with speech model 2, which misses the last 2
+        # of each clip's.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+        runpod = FakeRunPod([], SteppedClock())
+        on_main(shelf, made, tmp_path, runpod)
+
+        def looked(with_main: bool) -> tuple[dict[str, Any], str]:
+            return results_of(
+                quick_look_at(
+                    shelf,
+                    made,
+                    [SHORT_TABLE_OF_FOUR],
+                    tmp_path,
+                    runpod.clock,
+                    mains_builds=MODEL_2,
+                    with_main=with_main,
+                )
+            )
+
+        played, played_summary = looked(with_main=True)
+        later, later_summary = looked(with_main=False)
+
+        assert played["main"]["scores"] == "played"
+        assert played["scenarios"][0]["main"]["tcpwer"] == 0.2
+        assert "Main was played" not in played_summary
+        assert later["main"]["scores"] == "reused"
+        assert later["scenarios"][0]["main"] == played["scenarios"][0]["main"]
+        assert f"Main's scores are main's newest result, played from {MAINS_COMMIT}" in later_summary
+
+    def test_with_no_main_result_a_quick_look_plays_main_says_why_and_keeps_it_for_the_next(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        clock = SteppedClock()
+
+        first, first_summary = results_of(quick_look_at(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, clock))
+        second, second_summary = results_of(quick_look_at(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, clock))
+
+        assert first["main"]["scores"] == "played"
+        assert first_summary.startswith(
+            f"{HINT}\n\n{QUICK_LOOK_NO_MAIN_RESULT}\n\n# Quick look on try-it against main, "
+        )
+        assert second["main"]["scores"] == "reused"
+        assert "Main was played" not in second_summary
+
+    def test_a_quick_looks_branch_scores_are_never_used_as_mains(self, tmp_path: Path) -> None:
+        # Main hears every word; the branch "try-model-2"'s new model build misses the last 2 of each clip's.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        recorded([SHORT_TABLE_OF_FOUR], tmp_path, lambda clip: heard_as_said(clip)[:-2], MODEL_2, shelf)
+        clock = SteppedClock()
+        branchs, _ = results_of(
+            quick_look_at(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, clock, builds=MODEL_2, branch="try-model-2")
+        )
+
+        # Merged, the branch's code is main's; another Quick look still compares with what main itself played.
+        later, _ = results_of(
+            quick_look_at(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, clock, builds=MODEL_2, mains_builds=MODEL_2)
+        )
+
+        assert branchs["scenarios"][0]["branch"]["tcpwer"] == 0.2
+        assert later["main"]["scores"] == "reused"
+        assert later["scenarios"][0]["main"]["tcpwer"] == 0.0
+
 
 def started_on_a_branch(shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod: FakeRunPod) -> Report | Stopped:
     """What a full Bench run ends in, started by the Bench command on the branch "try-it" of `changed_branch`, a
@@ -1689,20 +1954,18 @@ def started_on_a_branch(shelf: FakeHomeShelf, made: str, tmp_path: Path, runpod:
 
 
 class TestStartingABenchRun:
-    def test_a_change_to_the_clearing_of_recorded_hearings_or_to_composing_test_clips_leaves_mains_label_alone_so_its_kept_scores_are_reused(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_branch_run_with_a_usable_main_result_never_checks_main_out(self, tmp_path: Path) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
         runpod = FakeRunPod([A4000], SteppedClock())
         first = started_on_a_branch(shelf, made, tmp_path, runpod)
 
-        edit(mains_checkout(tmp_path), CLEARING)
-        edit(mains_checkout(tmp_path), COMPOSING)
+        # Were main checked out again, there would be no code to check out.
+        shutil.rmtree(mains_checkout(tmp_path))
         second = started_on_a_branch(shelf, made, tmp_path, runpod)
 
         (first_results, _), (second_results, _) = results_of(first), results_of(second)
         assert second_results["main"]["scores"] == "reused"
-        assert second_results["main"]["label"] == first_results["main"]["label"]
+        assert second_results["main"]["scenarios"] == first_results["main"]["scenarios"]
 
     def test_on_a_branch_mains_latest_commit_is_played_in_a_checkout_of_its_own_beside_the_branch_and_the_checkout_removed_once_played(
         self, tmp_path: Path
@@ -1716,10 +1979,9 @@ class TestStartingABenchRun:
         # Main played its own Recorded hearings, every word right, as the branch did, and kept its scores.
         assert results["main"]["played_with"]["commit"] == "main's commit"
         assert (results["main"]["scores"], results["scores"]) == ("played", "played")
-        assert results["main"]["label"] is not None
         (clip,) = results["main"]["scenarios"][0]["test_clips"]
         assert clip["tcpwer"] == 0.0
         assert results["remake"] is None
-        assert summary.startswith("# The Bench on try-it against main, ")
+        assert summary.startswith(f"{NO_MAIN_RESULT}\n\n# The Bench on try-it against main, ")
         assert "- Typical table: 0.0% of words wrong, as on main" in summary
         assert list((tmp_path / "checkouts").iterdir()) == []

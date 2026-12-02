@@ -1,6 +1,6 @@
-"""The Bench rental (ADR 45): every GPU the Bench rents for one job, rented, recorded on the Home shelf, priced and
+"""The Bench rental (ADR 132): every GPU the Bench rents for one job, rented, recorded on the Home shelf, priced and
 always ended within the owner's limits, so a job that rents through it, as a remake does, follows the owner's money
-rules without knowing them. It stays inside the Bench, as its limits and records are the Bench's own (ADRs 45, 51);
+rules without knowing them. It stays inside the Bench, as its limits and records are the Bench's own (ADRs 132, 102);
 Renting keeps the RunPod port and the Card picker, which sessions share.
 
 A job hands the rental its work, each task with the GPU time it takes, and the rental shares the work over the GPUs
@@ -24,20 +24,31 @@ from typing import Any
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.rental_records import RunsRentals, clear_old_rental_records, cost, read_rental_records
-from voicewell.bench.said import counted
-from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
 from voicewell.renting import BenchJob, Card, Ran, RunPod, rent_on_the_cheapest_cards
 
 log = logging.getLogger(__name__)
 
-# How long past a GPU's quoted time its run may still hold it, while ending it: an unmeasured starting value (ADR 61).
+# How long past a GPU's quoted time its run may still hold it, while ending it: an unmeasured starting value (ADR 101).
 _ENDING = timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
+class Stopped:
+    """What the Bench was asked to do can't be done or carried on, and `reason` says why and what to do, in plain
+    English. Every part of the Bench may end in it, a Bench rental first among them."""
+
+    reason: str
+
+
+def counted(number: int, thing: str) -> str:
+    """`number` of `thing`, as the Bench's summaries say it, as "1 GPU" or "3 GPUs"."""
+    return f"{number} {thing}{'s' if number > 1 else ''}"
+
+
+@dataclass(frozen=True)
 class Limits:
-    """The owner's limits on what the Bench rents, in dollars (ADR 45). `price` is the Bench's Price limit, the most a
+    """The owner's limits on what the Bench rents, in dollars (ADR 132). `price` is the Bench's Price limit, the most a
     GPU it rents may cost an hour. `rental` is the Rental limit, the most one Bench rental may be quoted to cost and
     still start without the owner's yes. `day` is the Day limit, the most the account may have been charged today, by
     RunPod's billing day, the new quote included, for a Bench rental to start without the owner's yes."""
@@ -54,8 +65,8 @@ OWNERS_LIMITS = Limits(price=Decimal("1.00"), rental=Decimal("5"), day=Decimal("
 
 @dataclass(frozen=True)
 class GpuRenting:
-    """How a Bench command rents GPUs: from `runpod`, each GPU sent `gpu_secrets`, the keys its command needs (ADR 35),
-    every Bench rental held to `limits` (ADR 45)."""
+    """How a Bench command rents GPUs: from `runpod`, each GPU sent `gpu_secrets`, the keys its command needs (ADR 130),
+    every Bench rental held to `limits` (ADR 132)."""
 
     runpod: RunPod
     gpu_secrets: Mapping[str, str]
@@ -112,7 +123,7 @@ class _AskTheOwner:
 def _within_the_limits(
     quoted: str, cards: Sequence[Card], limits: Limits, charged: _ChargedToday, seconds_of_each_gpu: Sequence[Decimal]
 ) -> list[Card] | _AskTheOwner:
-    """The owner's money rules for a Bench rental (ADR 45), of the work named `quoted`, as "A remake of 3 Test
+    """The owner's money rules for a Bench rental (ADR 132), of the work named `quoted`, as "A remake of 3 Test
     clips", on as many GPUs as `seconds_of_each_gpu` gives the GPU time of, from `cards`. Its quote on a Card is each
     GPU's time at that Card's price.
 
@@ -242,7 +253,7 @@ class Receipt:
         return [_runpod_logs_not_kept_said(self.runpod_logs_not_kept)] if self.runpod_logs_not_kept else []
 
     def what_it_cost(self) -> str:
-        """What it cost, by price and time as RunPod bills late (ADR 45), and whether it stopped at its quote, ending
+        """What it cost, by price and time as RunPod bills late (ADR 132), and whether it stopped at its quote, ending
         with a full stop, as "about $0.12 by price × time, stopping at its $0.30 quote."."""
         return f"about ${self.cost:.2f} by price × time" + (
             f", stopping at its ${self.quote:.2f} quote." if self.stopped_at_its_quote else "."
@@ -310,13 +321,13 @@ class BenchRentals:
         quotes the rental: each GPU's time at its Card's price. Each GPU is on the cheapest Card free within the
         Price limit, of the kind named `card_kind` alone when it names one, picked by the Card picker sessions use, and
         rented as a Bench job, never as a session; and on a Card at whose price the quote on the most GPUs fits the
-        Rental limit and, with what the account has been charged today, the Day limit (ADR 45): what RunPod has
+        Rental limit and, with what the account has been charged today, the Day limit (ADR 132): what RunPod has
         charged it, or what every Bench run's own rentals today have cost by price and time when that is more, as
         RunPod bills late. It goes ahead on fewer GPUs when fewer are free. When no Card's quote fits, it asks the
         owner, the question beginning with `quoted`, as "A remake of 3 Test clips", naming the limits passed and the
         most it might cost, and only on their yes rents on any Card within the Price limit. Each GPU may be used until
         its time since it was asked for, at its Card's price, reaches its share of the quote; and every GPU is ended
-        on every way out, failure and cancelling included (ADR 45).
+        on every way out, failure and cancelling included (ADR 132).
 
         As it ends each GPU it rented it keeps, in the folder `logs`, made if need be, read just before the GPU is
         ended, `gpu-1.runpod.log` and on, its Runpod log (spec #191), and what it printed as the caller hands it on
@@ -393,7 +404,7 @@ class BenchRentals:
             record.holds_until(max(gpu.until for gpu in rented_gpus) + _ENDING)
             used = await use(rented_gpus)
         finally:
-            # Every rented GPU is ended, even on failure (ADR 45), each asked at once so one failing to end stops none.
+            # Every rented GPU is ended, even on failure (ADR 132), each asked at once so one failing to end stops none.
             await asyncio.gather(*(ending.end(gpu, number) for number, (gpu, _) in enumerate(gpus, start=1)))
             record.holds_until(self._clock.now())
         receipt = Receipt(

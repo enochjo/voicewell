@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the checks (ADRs 39, 73). Prints one line per check, ✅ or ❌ with what it said,
+# Runs the checks (ADRs 150, 151). Prints one line per check, ✅ or ❌ with what it said,
 # and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
 # like uv run --locked, it only brings the installed libraries to the lock files.
 # With no option it runs the Full checks, which GitHub runs on every pull request. With --fast it runs the
@@ -29,7 +29,7 @@ run_check() {
     failed=1
   fi
 }
-# The Front desk installs only its own group, which must hold no machine-learning library (ADR 62).
+# The Front desk installs only its own group, which must hold no machine-learning library (ADR 130).
 # The models run on torch, so torch's absence is what's checked.
 front_desk_has_no_ml() {
   local libraries
@@ -44,7 +44,7 @@ phone_page_libraries_match_lock() {
   uv run --locked npm ls --all >/dev/null 2>&1 || uv run --locked npm ci --no-audit --no-fund
 }
 
-# Most of the scripts have no .sh name, so a script is known by its first line too (ADR 86). Run from the root, where
+# Most of the scripts have no .sh name, so a script is known by its first line too (ADR 150). Run from the root, where
 # their `# shellcheck source=` paths start.
 shell_scripts_pass_shellcheck() {
   local file scripts=()

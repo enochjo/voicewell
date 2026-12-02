@@ -1,6 +1,6 @@
 """Hearing: every Phone's Recording laid on the session's clock by the Timeline, heard by the Listener at the beats of
-the Hearing grid (ADR 23), every placed Phone in Shared trips, each Phone listened to and only the chosen ones
-transcribed (ADR 78), and what was heard handed on.
+the Hearing grid (ADR 120), every placed Phone in Shared trips, each Phone listened to and only the chosen ones
+transcribed (ADR 120), and what was heard handed on.
 
 Its interface towards the models is the Listener's port, which listens to every Phone at a beat together and
 transcribes the chosen Phones' Grid runs in the same trip; nothing here asks about one Phone alone.
@@ -66,7 +66,7 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 # How long past a beat, in session seconds, a Shared trip waits for a Phone that hasn't sent audio up to it before
-# going without it (ADR 36). An unmeasured starting value.
+# going without it (ADR 120). An unmeasured starting value.
 STALL_SECONDS = 1.0
 
 
@@ -138,7 +138,7 @@ class Hearing:
     Each Phone's Recording only hands its arrivals and its end in, each as it arrives, on the session's clock, so its
     timing checks go out on time whatever is being heard. One hearing task, running while any Phone records or is
     still to be heard, makes every Shared trip, one after another, so their order holds however long the Listener
-    takes or however often it waits (ADR 85). If hearing fails, such as when the Listener does, nothing more is heard
+    takes or however often it waits (ADR 120). If hearing fails, such as when the Listener does, nothing more is heard
     and the session is lost: `lost` returns.
 
     Each Phone is known by its Recording's name, and the Phones in a trip come in the order they tapped to record.
@@ -147,7 +147,7 @@ class Hearing:
     in session seconds; `windows`, how many Grid runs; `transcribed`, how many of them the speech model heard;
     `waited`, how long it waited for Phones that hadn't reached
     its beat, in seconds; `behind`, for each Phone being heard, by its name, how far its audio lagged the session's
-    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADRs 36, 78).
+    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADR 120).
     """
 
     def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
@@ -271,7 +271,7 @@ class Hearing:
 
     async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
         """What the Listener heard in `windows`, one Shared trip, writing where the trip's time went as an App log
-        entry (ADR 36)."""
+        entry (ADR 120)."""
         now = self._now()
         waited, self._waiting_since = now - (self._waiting_since or now), None
         behind = {
@@ -292,5 +292,5 @@ class Hearing:
 
 def heard_with(builds: tuple[str, ...]) -> HeardWith:
     """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
-    `builds` gives them, hears in a session (ADRs 46, 68)."""
+    `builds` gives them, hears in a session (ADR 141)."""
     return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION)

@@ -1,6 +1,6 @@
 """The Timeline, a part of Hearing with an interface of its own: every Phone's Recording laid on the session's clock,
-converted to the models' rate in one place (ADR 67), placed by the Clock match (ADR 32), and the beats of the Hearing
-grid (ADR 23) placed in it. It alone holds each Phone's audio and decides how much of it is kept."""
+converted to the models' rate in one place, placed by the Clock match, and the beats of the Hearing
+grid placed in it (ADR 120). It alone holds each Phone's audio and decides how much of it is kept."""
 
 import math
 from dataclasses import dataclass, field
@@ -14,14 +14,14 @@ from voicewell.hearing.timeline.clock_match import ClockMatch
 from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
 # The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Chosen on the
-# Bench as showing words soonest for the same words (ADR 13; docs/research/windows-and-speech-models.md).
+# Bench as showing words soonest for the same words (ADR 121; docs/research/windows-and-speech-models.md).
 WINDOW_SECONDS = 4.0
 TIMES_HEARD = 2
 SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
-# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard (ADR 32).
+# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard (ADR 120).
 KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes every Recorded hearing stale
-# (ADR 68).
+# (ADR 141).
 CONVERTING_VERSION = 1
 
 
@@ -56,7 +56,7 @@ class Beat:
     @property
     def middle_from(self) -> float:
         """Where the beat's middle stretch starts: the stretch, one grid spacing long, that every Grid run at the beat
-        hears in the middle of its window (ADR 13). One beat's middle stretch ends where the next one's starts, so
+        hears in the middle of its window (ADR 121). One beat's middle stretch ends where the next one's starts, so
         together they cover the session's clock without gaps or overlaps."""
         return self.middle_to - SPACING_SECONDS
 
@@ -145,7 +145,7 @@ class Timeline:
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
         timed.next_beat = beat.next()
-        # Where the beat falls in the Phone's audio: an exact sample, which never moves once given (ADR 23).
+        # Where the beat falls in the Phone's audio: an exact sample, which never moves once given (ADR 120).
         place = timed.places.pop(beat)
         timed.places = {later: at for later, at in timed.places.items() if later > beat}
         start = max(timed.heard_from, place - round(WINDOW_SECONDS * RATE))
@@ -189,7 +189,7 @@ class Timeline:
 
     def _start_hearing(self, phone: str, timed: "_Phone") -> None:
         # Once some was let go, its first window is a full one, since only a Phone's first window-length of audio may
-        # be heard in a shorter one (ADRs 23, 32, 36).
+        # be heard in a shorter one (ADR 120).
         heard_from = timed.audio.first
         first_window_ends = heard_from + (round(WINDOW_SECONDS * RATE) if heard_from else 1)
         beat = Beat.first_from(self._clock_match.time(phone, first_window_ends))

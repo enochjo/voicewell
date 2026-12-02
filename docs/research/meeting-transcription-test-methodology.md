@@ -1,6 +1,6 @@
 # How meeting-transcription benchmarks build and judge their tests
 
-Researched November 2026 to design the Bench's Scenarios (ADR 22): how the established distant, many-speaker meeting benchmarks build their test sets, which hard factors they find cause errors, how credible simulated rooms are, how big a test set must be to tell two systems apart, and what they score. Primary sources only: challenge and dataset papers, official dataset pages and official repositories. Every claim carries its source. **[Inference]** marks conclusions drawn for Voicewell that no source states.
+Researched November 2026 to design the Bench's Scenarios (ADR 140): how the established distant, many-speaker meeting benchmarks build their test sets, which hard factors they find cause errors, how credible simulated rooms are, how big a test set must be to tell two systems apart, and what they score. Primary sources only: challenge and dataset papers, official dataset pages and official repositories. Every claim carries its source. **[Inference]** marks conclusions drawn for Voicewell that no source states.
 
 Words used below:
 - **Overlap ratio**: the share of speech time when more than one person talks.
@@ -144,7 +144,7 @@ All directly sourced:
 - **LibriCSS** reports a no-overlap baseline (0S and 0L) beside stress levels of 10–40% overlap, on the same speakers, room and mics ([Chen et al. 2020](https://arxiv.org/abs/2001.11482)).
 - **MMS-MSG** builds "no", "normal" and "high" overlap scenarios that use "the same configuration except for the overlap sampling … so that the scenarios only differ in the amount of overlap", "to accurately determine the impact an increasing overlap has" ([Cord-Landwehr et al. 2022](https://arxiv.org/abs/2209.11494)). This is the closest published match to one-hard-factor-per-Scenario.
 - **NOTSOFAR** says that "to truly evaluate a system's accuracy, it is essential to test it not only in typical scenarios but also in rare events". It makes some meetings "purposefully dominated by rare events … for testing algorithms under those conditions in an isolated manner", and reports results "both averaged across all meetings and within each data vertical" ([Vinnikov et al. 2024](https://arxiv.org/abs/2401.08887)). Its tags include a baseline (`#NaturalMeeting`, `#TurnsNoOverlap`) and stress tags (`#DebateOverlaps`, `#Crowded`, `#FarLowTalker`, `#TransientNoise`, `#WalkAndTalk`, `#TalkNearWhiteboard`, `#LeaveAndJoin`, …) ([data page](https://www.chimechallenge.org/challenges/chime8/task2/data)).
-- **CHiME-7/8** score each scenario separately and rank by their plain average, "to encourage participants to develop a model whose performance is consistent across all three scenarios" ([Cornell et al. 2023](https://arxiv.org/abs/2306.13734)). The review describes this as "stress-testing" robustness ([Cornell et al. 2025](https://arxiv.org/abs/2507.18161)). This matches ADR 22's equal weighting of Scenarios.
+- **CHiME-7/8** score each scenario separately and rank by their plain average, "to encourage participants to develop a model whose performance is consistent across all three scenarios" ([Cornell et al. 2023](https://arxiv.org/abs/2306.13734)). The review describes this as "stress-testing" robustness ([Cornell et al. 2025](https://arxiv.org/abs/2507.18161)). This matches ADR 140's equal weighting of Scenarios.
 
 ## What this means for Voicewell's Bench
 
@@ -158,7 +158,7 @@ Everything in this section is **[Inference]** built on the sourced points above.
 4. **No Phone nearby.** Speakers seated 1.5–3 m from the nearest Phone, plus a quiet talker. This covers distance (§2.3) and Voicewell's version of "fewer mics" (§2.4), and stresses picking the Phone that heard someone best.
 5. **Noisy room.** Café-style babble plus transient sounds such as cutlery, a door or a laugh, at low SNR (§2.5). Draw the noise from MUSAN or WHAM!-type recordings, and place it as a point source in the simulated room so each Phone hears it differently (§3).
 6. **Echoey room.** A large or hard-walled room with long reverberation (§2.3, §3).
-- *Optional later:* people moving or turning (§2.7). Fixed RIRs cannot model this well, and NOTSOFAR names fixed acoustics as its simulation's main limit. Phone clock offsets and drift already belong in every Test clip (ADR 22) rather than a Scenario of their own, since CHiME-6 shows they are always present on real devices.
+- *Optional later:* people moving or turning (§2.7). Fixed RIRs cannot model this well, and NOTSOFAR names fixed acoustics as its simulation's main limit. Phone clock offsets and drift already belong in every Test clip (ADR 140) rather than a Scenario of their own, since CHiME-6 shows they are always present on real devices.
 
 **Credibility of the simulated room**
 - Mix a set of **measured** RIRs into the image-method rooms, for example BUT ReverbDB. A few matched real RIRs perform as well as many simulated ones (§3).
@@ -179,5 +179,5 @@ Everything in this section is **[Inference]** built on the sourced points above.
 **Deciding whether a move is real**
 - For each Scenario, compute branch minus main **per Test clip**, using the same clips and the same Recorded hearings.
 - Report the mean difference with a 95% confidence interval: Student's t, or a bootstrap that resamples **whole clips**, never single lines (NOTSOFAR code; Liu & Peng).
-- A move is "beyond what the Test clips can tell apart" only when the interval excludes 0. Otherwise it is "within" (ADR 22's wording).
+- A move is "beyond what the Test clips can tell apart" only when the interval excludes 0. Otherwise it is "within" (ADR 140's wording).
 - Record σ_d from the first few comparisons and use it to resize Scenarios that cannot resolve the moves people care about (§4).

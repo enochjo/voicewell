@@ -151,7 +151,7 @@ class TestStartingOnAGpu:
     def test_a_session_started_without_a_working_gpu_refuses_to_start_and_says_why(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The checks run on a machine with no GPU the GPU listener can use (ADR 24).
+        # The checks run on a machine with no GPU the GPU listener can use (ADR 130).
         monkeypatch.setenv("SHARED_SECRET", SHARED_SECRET)
         with pytest.raises(SystemExit) as refused:
             main()

@@ -1,4 +1,4 @@
-"""The shape check: tests live only at their seams and enter only through them (ADRs 39, 70, 86;
+"""The shape check: tests live only at their seams and enter only through them (ADR 150;
 CODING_STANDARDS.md, Tests).
 Run by scripts/check, as `python scripts/shape.py`.
 

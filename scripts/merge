@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The one way agents merge a pull request to main (ADR 73). It runs nothing on the Mac: GitHub runs the Full checks
-# on every pull request (.github/workflows/full-checks.yml), and this waits for their result.
+# The one way agents merge a pull request to main (ADR 151). It runs nothing on the Mac: GitHub runs the Full checks
+# on every pull request (.github/workflows/full-checks.yml), and this waits for their result. While the owner has
+# switched the Full checks off (gh workflow disable), it merges without waiting for a run that never comes.
 # The owner's merge button on GitHub is unchanged, and GitHub doesn't refuse a red merge; this command is what does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +19,9 @@ with the branch it merges into (main, in real use). It runs nothing on this Mac.
      run is needed (PR #163's first run), a few seconds for a documents-only pull request.
   3. If a check is red, it refuses, saying which check failed and where to read it.
   4. If every check is green, it merges in the repo's usual way (squash).
+
+While the Full checks workflow is switched off on GitHub, it still does step 1, then says
+"Full checks are switched off; merging without them" and merges at once, skipping 2 and 3.
 
 It refuses, without merging, when the update hits a conflict (fix it on the branch and push),
 when the pull request is a draft, closed or already merged, or when no check starts.
@@ -42,7 +46,7 @@ head_sha() { gh pr view "$pr" --json headRefOid --jq .headRefOid; }
 # The checks reported on a documents-only pull request within 20 seconds of its update (PR #167), so 3 minutes with
 # nothing started means no run is coming. The wait for a running one ends past the Full checks' own guard
 # (timeout-minutes in .github/workflows/full-checks.yml); scripts/check_runs.py limits, a Fast check, holds it so.
-# Asking every 15 s, an unmeasured starting value (ADR 61), is little beside a run of minutes,
+# Asking every 15 s, an unmeasured starting value (ADR 101), is little beside a run of minutes,
 # and an hour's wait at two calls an ask uses 480 of the 5,000 calls an hour GitHub allows a signed-in user
 # (GitHub's documentation, "Rate limits for the REST API").
 start_wait=180 run_wait=3600 poll=15
@@ -53,6 +57,11 @@ read -r state draft base url < <(gh pr view "$pr" --json state,isDraft,baseRefNa
 [[ $state == OPEN ]] || refuse "#$pr is $state, not open."
 [[ $draft == false ]] || refuse "#$pr is a draft. Mark it ready first: gh pr ready $pr"
 say "Merging #$pr into $base: $url"
+
+# Whether the Full checks workflow is switched on ("true" or "false"): GitHub names its state "active", or
+# "disabled_manually" once the owner switches it off.
+full_checks_on=$(gh api "repos/{owner}/{repo}/actions/workflows/full-checks.yml" --jq '.state == "active"') \
+  || refuse "can't ask GitHub whether the Full checks are switched on."
 look="Look at $url/checks"
 
 # How many of the base branch's commits the pull request's latest commit lacks.
@@ -97,6 +106,11 @@ Merge $base into the branch, resolve the conflict, push, and run this again."
     say "The branch is now at $short; a fresh run starts on it."
   fi
 
+  if [[ $full_checks_on != true ]]; then
+    say "Full checks are switched off; merging without them."
+    break
+  fi
+
   # 2. Wait for GitHub's checks on the latest commit. A failed call here is asked again at the next poll, so one
   # network blip doesn't throw away a long wait.
   say "Waiting for GitHub's checks on $short."
@@ -131,7 +145,12 @@ Fix the branch, push, and run this again."
   break
 done
 
-# 4. Green and up to date: merge in the repo's usual way. GitHub refuses if the branch moved since the checks ran.
-say "Green on $short and up to date with $base: merging (squash)."
+# 4. Green (or Full checks switched off) and up to date: merge in the repo's usual way. GitHub refuses if the branch
+# moved since the checks ran, or since it was brought up to date.
+if [[ $full_checks_on == true ]]; then
+  say "Green on $short and up to date with $base: merging (squash)."
+else
+  say "$short is up to date with $base: merging (squash)."
+fi
 gh pr merge "$pr" --squash --match-head-commit "$sha" || refuse "GitHub would not merge #$pr; see the message above."
 say "Merged #$pr into $base."

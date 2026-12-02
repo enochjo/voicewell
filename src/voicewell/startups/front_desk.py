@@ -1,6 +1,6 @@
-"""The Front desk's startup: puts the Front desk together and serves it (ADR 27). Run it as `uv run front-desk`.
+"""The Front desk's startup: puts the Front desk together and serves it (ADR 110). Run it as `uv run front-desk`.
 
-It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-gate` (ADR 28).
+It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-gate` (ADR 110).
 """
 
 import os
@@ -28,7 +28,7 @@ from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 
-# Where the Phone page's built files are, as vite.config.ts builds them (ADR 54).
+# Where the Phone page's built files are, as vite.config.ts builds them (ADR 110).
 PHONE_PAGE_FILES = Path(__file__).resolve().parents[3] / "phone_page/dist"
 
 
@@ -38,7 +38,7 @@ class FrontDeskSettings:
 
     # The RunPod account's API key, which rents and ends every session's GPU.
     runpod_api_key: str
-    # The Price limit: the most a session's GPU may cost, in dollars an hour (ADR 26).
+    # The Price limit: the most a session's GPU may cost, in dollars an hour (ADR 130).
     price_limit: Decimal
 
 
@@ -49,8 +49,8 @@ def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
     `phone_page_files`, the folder of the page's built files, is served at its path under the address.
 
     Every Phone page ask, such as starting a session, and the deploy gate, which `deploy-gate` asks and a merge waits
-    on before deploying the Front desk (ADR 28), is answered where the Phone link defines it, through `renting`'s job
-    for it (ADRs 69, 87).
+    on before deploying the Front desk (ADR 110), is answered where the Phone link defines it, through `renting`'s job
+    for it (ADR 111).
     """
     return Starlette(
         routes=[
@@ -71,8 +71,8 @@ def main() -> None:
     clock = SystemClock()
     renting = Renting(
         RunPodAdapter(settings.runpod_api_key, clock),
-        # GPU startup isn't built yet, so there are no Session GPUs: sessions can't start and no GPU is rented for
-        # one (issue #311; ADR 83). Reaching sessions' GPUs, and the settings for it, come with GPU startup.
+        # No Session GPUs: Session GPUs has no production adapter yet, and GPU startup is built as that adapter and
+        # nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
         None,
         clock,
         settings.price_limit,

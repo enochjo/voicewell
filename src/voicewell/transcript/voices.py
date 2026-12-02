@@ -1,5 +1,5 @@
 """Temporary voices, a part of the Transcript with an interface of its own: who a turn's Voiceprint sounds like, how
-alike two voices are, how a voice's turns are pooled, and the Same-voice line, in one place (ADR 77)."""
+alike two voices are, how a voice's turns are pooled, and the Same-voice line, in one place (ADR 121)."""
 
 import math
 from collections.abc import Sequence

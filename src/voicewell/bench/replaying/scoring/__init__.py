@@ -1,6 +1,6 @@
 """Scoring one Test clip's Transcript against its Answer key by tcpWER with a 5-second collar, after the same English
 text clean-up on both sides that CHiME-8 uses, so the score means what published ones mean, with the measures that
-explain it and speed beside it (ADR 66)."""
+explain it and speed beside it (ADR 142)."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -27,13 +27,13 @@ from voicewell.transcript import SavedLine
 
 __all__ = ["ClipScore", "score"]
 
-# A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 66).
+# A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 142).
 COLLAR_SECONDS = 5.0
 
 # MeetEval scores sessions; each Test clip is scored alone, as one.
 SESSION = "test clip"
 
-# CHiME-8's copy is untyped, and kept unchanged (ADR 66).
+# CHiME-8's copy is untyped, and kept unchanged (ADR 142).
 _clean_up = EnglishTextNormalizer()  # type: ignore[no-untyped-call]
 
 
@@ -65,7 +65,7 @@ class ClipScore:
     @property
     def greedy_tcorc_wer(self) -> float:
         """The share of the words said that the Transcript got wrong, whoever it credited them to, by a fast reckoning
-        of tcORC-WER that can come out a little above the exact one but never below (ADR 71)."""
+        of tcORC-WER that can come out a little above the exact one but never below (ADR 142)."""
         return self.wrong_words_whoever_said_them / self.words_said
 
     @property
@@ -117,7 +117,7 @@ def score(
     answer_key: Sequence[AnswerLine],
     best_hearing: BestHearing,
 ) -> ClipScore:
-    """`transcript` scored against `answer_key` by tcpWER, greedy tcORC-WER and speed (ADR 66, ADR 71), however many
+    """`transcript` scored against `answer_key` by tcpWER, greedy tcORC-WER and speed (ADR 142), however many
     people said it and however many Temporary voices it is credited to, and by its wrong Phone choices against
     `best_hearing`, which gives the Phone that heard a person of `answer_key` best at a moment, or None when none did.
 
@@ -202,7 +202,7 @@ def score(
 
 
 # MeetEval's meeteval.wer.tcpwer and meeteval.wer.greedy_tcorcwer for one session, from its own public parts and
-# settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 71).
+# settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 142).
 
 
 def _tcpwer(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> tuple[list[tuple[Any, Any]], ErrorRate]:

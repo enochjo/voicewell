@@ -1,4 +1,4 @@
-"""The Bench's own record of its rentals on the Home shelf (ADR 45), one record per Bench run: until when the run holds
+"""The Bench's own record of its rentals on the Home shelf (ADR 132), one record per Bench run: until when the run holds
 its GPUs, and each GPU it rented, on which Card, when it was asked for and when it was ended. A run writes its own
 record as it rents; any run reads every run's, to know which GPUs are still held and what the Bench's rentals have cost
 today by price and time, as RunPod posts its billing late (#78, #81); and records that no longer count are cleared as a
@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.clock import Clock
-from voicewell.card import Card
+from voicewell.renting import Card
 
 # Where each run's record sits in the Bench's folder on the Home shelf, one file named for the run.
 _RENTALS = "bench-rentals/"

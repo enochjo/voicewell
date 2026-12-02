@@ -29,7 +29,7 @@ class Turn:
 
 @dataclass(frozen=True)
 class SourcePerson:
-    """One person as heard by their own headset in one Source meeting (ADR 64).
+    """One person as heard by their own headset in one Source meeting (ADR 140).
 
     `person` names them across meetings, so one person is never seated twice at a table. `laughs` are the stretches,
     in seconds of the meeting, where they laugh without words. `speech(from_s, to_s)` is their headset's audio between

@@ -181,7 +181,7 @@ paste_tigris_key() {
 works() { "$(dirname "$0")/check-accounts" "$1" >/dev/null; }
 
 # Stages one Front desk setting on Fly, read from stdin so no value reaches the process list. Staged settings go
-# live with the next deploy, which waits for no session to be live or starting (ADR 28).
+# live with the next deploy, which waits for no session to be live or starting (ADR 110).
 stage_setting() {
   fly secrets import --stage -a "$(front_desk_app)" >/dev/null
   printf '  %s✓ staged%s %s on the Front desk\n' "$GREEN" "$RESET" "$1"
@@ -208,7 +208,7 @@ point_domain() {
 
 run_wizard() {
 
-TOTAL_STAGES=11
+TOTAL_STAGES=12
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -291,7 +291,7 @@ stage "Cloudflare: the tunnel each session's GPU dials out through"
 if works tunnel; then
   say "The tunnel's token is already saved and Cloudflare knows the tunnel. Nothing to do here."
 else
-  say "Each session's GPU dials out through this tunnel, so Phones reach it at session.voicewell.stream (ADR 27)."
+  say "Each session's GPU dials out through this tunnel, so Phones reach it at session.voicewell.stream (ADR 110)."
   open_url "https://one.dash.cloudflare.com"
   step "Pick your account, then Networks > Tunnels (it may sit under Connectors). Create a tunnel: Cloudflared."
   step "Name: voicewell-session. Save tunnel."
@@ -313,7 +313,7 @@ stage "Hugging Face: a read-only token"
 if works hugging-face; then
   say "Hugging Face's token is already saved and works. Nothing to do here."
 else
-  say "A GPU downloads the speech models from Hugging Face as it starts, with this token (ADR 35)."
+  say "A GPU downloads the speech models from Hugging Face as it starts, with this token (ADR 130)."
   say "It only reads: it can't change anything on your Hugging Face account."
   open_url "https://huggingface.co/settings/tokens"
   step "Create new token. Token type: Read. Name: voicewell. Create token, then copy it."
@@ -346,7 +346,7 @@ stage "Google: the sign-in, in Testing mode"
 if works google; then
   say "Google's sign-in client is already saved and works. Nothing to do here."
 else
-  say "Guests sign in with Google. Until launch, only the testers you list can (ADR 59)."
+  say "Guests sign in with Google. Until launch, only the testers you list can (ADR 110)."
   open_url "https://console.cloud.google.com/auth/overview"
   step "Pick or create a project named Voicewell. If Google asks you to get started: app name Voicewell, your email."
   step "Audience: External. Leave it in Testing, and add yourself and your testers as test users."
@@ -380,8 +380,24 @@ else
 fi
 pause
 
+stage "GitHub: the Install trial's keys"
+say "The Install trial can be started by hand on GitHub: gh workflow run install-trial.yml. It rents one GPU, for"
+say "a few cents, to check the real RunPod connection and models work. GitHub holds copies of the keys it needs:"
+say "RunPod's, Hugging Face's, and the Home shelf's bucket and Tigris key, copied from this Mac's Keychain."
+if [[ -z "$(install_trial_secrets_missing)" ]] && ! confirm "GitHub holds them all. Copy them again, as after a key changed?"; then
+  say "Nothing to do here."
+else
+  for pair in "${INSTALL_TRIAL_KEYS[@]}"; do
+    # A key the Keychain lacks is never stored empty: its stage above saves it on the next run.
+    if [[ -n "$(key "${pair#*:}")" ]]; then set_secret "${pair%%:*}" "$(key "${pair#*:}")"
+    else SKIPPED+=("GitHub secret ${pair%%:*}: save ${pair#*:} first, then run scripts/set-up-accounts again"); fi
+  done
+fi
+note "Switch the trial off with gh workflow disable install-trial.yml, and on with gh workflow enable install-trial.yml."
+pause
+
 stage "Fly: the Front desk's settings, and GitHub's key to deploy it"
-say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it (ADR 28)."
+say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it (ADR 110)."
 say "Run this stage again whenever a setting or the RunPod key changes."
 app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
@@ -389,7 +405,7 @@ held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(key runpod-api-key)" | stage_setting RUNPOD_API_KEY
 if ! grep -qx PRICE_LIMIT <<< "$held" || confirm "Change the Price limit?"; then
-  say "The Price limit is the most a session's GPU may cost, in dollars an hour (ADR 26). 0 refuses every start."
+  say "The Price limit is the most a session's GPU may cost, in dollars an hour (ADR 130). 0 refuses every start."
   until ask PL "Price limit, in dollars an hour:" && [[ "$PL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; do warn "A number, such as 0.6"; done
   printf 'PRICE_LIMIT=%s\n' "$PL" | stage_setting PRICE_LIMIT
 fi

@@ -1,8 +1,8 @@
 """The Install trial: a Bench rental run by hand, never part of the checks, proving that the GPU listener's three
-models install together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
+models install together on a real GPU on Python 3.12, and measuring the two ways a GPU can get PyTorch (ADR 130).
 
 Run it as scripts/bench install-trial. It rents one GPU through the Bench rental, as a remake does, so it follows the
-owner's money rules (ADR 45); installs the GPU's group of libraries on it from the lock file both ways ADR 35 weighs,
+owner's money rules (ADR 132); installs the GPU's group of libraries on it from the lock file both ways ADR 130 weighs,
 loads the three models as a session's GPU does, times a busy beat's voiceprints, prints the GPU's report and what the rental cost, and always ends the GPU.
 """
 
@@ -12,10 +12,9 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, GpuRenting, Interrupted, RentedGpu, Start, Task
+from voicewell.bench.bench_rental import BenchRentals, GpuRenting, Interrupted, RentedGpu, Start, Stopped, Task
 from voicewell.bench.replaying import CHECKOUT, code_of
-from voicewell.bench.stopped import Stopped
-from voicewell.bench.the_mac import Mac
+from voicewell.bench.start_up import Mac
 from voicewell.renting import Ran
 
 # The longest the GPU is kept, and what its quote is for. A whole trial on a slow machine is about 10 minutes:

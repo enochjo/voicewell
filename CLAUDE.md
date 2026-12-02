@@ -10,7 +10,7 @@ Before the first task that touches an outside service, run `scripts/check-accoun
 
 ## The Bench
 
-The Bench is paused during the refactor: don't run scripts/bench.
+The Bench is paused during the refactor: leave scripts/bench unrun. Its switch is the set of `deny` rules for the Bench's commands in `.claude/settings.json`; moving those rules from `deny` to `allow` switches it back on. The Bench is still the work while paused, so the Phone page keeps no browser checks (ADR 151).
 
 ## Checks
 

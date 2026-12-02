@@ -10,7 +10,7 @@ opaque `WayOfHearing`, which may be written down and handed back later.
 It also keeps, for clearing, a note for each branch of the ways of hearing that branch was last noted as needing, and
 when (`InUse`): each Bench run notes the ways each side it played actually played from, as the side's answer carries
 them back. Clearing hearings no branch needs asks it for those notes and for the ways kept; its rule sits outside
-Replaying, so it is in no side's label (ADR 72).
+Replaying.
 """
 
 import hashlib
@@ -23,12 +23,12 @@ from typing import NewType
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
-from voicewell.card import Card
+from voicewell.renting import Card
 
 # A way of hearing a Test clip's audio: the clip's audio heard with one set of model builds, window, Times heard and
 # converter, and kept in one format of Recorded hearing. The format is part of it so that a Bench whose hearings are
 # kept another way, such as main's while a branch changes the format, never reads, lists or writes over the other's
-# (ADR 46). Its text is kept in notes on the Home shelf, so a format's change leaves the old ways to clearing.
+# (ADR 141). Its text is kept in notes on the Home shelf, so a format's change leaves the old ways to clearing.
 WayOfHearing = NewType("WayOfHearing", str)
 
 # Where Recorded hearings sit in the Bench's folder on the Home shelf: a folder for each clip's audio, inside it one
@@ -103,7 +103,7 @@ class HearingsShelf:
     def keep(self, hearing: RecordedHearing, heard_on: HeardOn) -> None:
         """Keeps `hearing`, `heard_on` beside it, unless one like it is already kept: of the same audio, heard the
         same way, at the same beats and places, on the same kind of Card. One like it is left as it is, so no branch's
-        hearing ever replaces main's (ADR 46); one made on another kind of Card is kept beside it (spec #58, story
+        hearing ever replaces main's (ADR 141); one made on another kind of Card is kept beside it (spec #58, story
         64). A hearing with nothing kept beside it, left by a Bench stopped while keeping, was never kept, so it is
         written over."""
         places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]

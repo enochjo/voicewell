@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A remake's work on a GPU the Bench rented, running RunPod's template (ADR 35). Run from the folder holding the code
+# A remake's work on a GPU the Bench rented, running RunPod's template (ADR 130). Run from the folder holding the code
 # the Bench sent from the Mac, laid out as in the checkout, and the remake's order, with the Home shelf's keys and
 # HF_TOKEN set. It installs the session's and the Bench's libraries from the lock file into the template's own Python,
 # keeping the template's PyTorch, then hears each Test clip the order names and keeps its Recorded hearing on the

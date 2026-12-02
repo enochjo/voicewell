@@ -1,5 +1,5 @@
 # Every pull request, drafts included, runs the Full checks (scripts/check, as the owner runs it on the Mac) on
-# GitHub's standard Linux machine, and shows a green or red result on the pull request (ADR 73).
+# GitHub's standard Linux machine, and shows a green or red result on the pull request (ADR 151).
 # GitHub is not set to refuse a red merge: the plan doesn't allow it, and the owner keeps the choice to merge anyway.
 name: Full checks
 

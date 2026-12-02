@@ -1,4 +1,4 @@
-"""The check runs, each defined once, on the clock (ADRs 39, 73): today only the suite.
+"""The check runs, each defined once, on the clock (ADRs 150, 151): today only the suite.
 
 `python scripts/check_runs.py <name>` runs one, as scripts/check does, by the name CHECK_RUNS gives it: `suite` runs
 pytest's seams and then Vitest's. A run fails when a test fails, or when a seam file is missing or holds no tests. On success it prints its time against
@@ -41,7 +41,7 @@ SETUP_SECONDS_ON_GITHUB = 3 * 60
 SLOWEST_SHOWN = 5
 # The check runs' times in their last passing runs, kept for the Slow-line issue; the repository ignores it.
 TIMINGS = ROOT / ".check-timings.json"
-# Who acts on a run over its Slow line, and how, wherever such a run is told of (ADR 73).
+# Who acts on a run over its Slow line, and how, wherever such a run is told of (ADR 151).
 OVER_THE_LINE_ADVICE = (
     "The owner decides, from the Slow-line issue, whether to trim the tests or deliberately raise the line, with the "
     "reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."
@@ -94,7 +94,7 @@ class CheckRun:
     # How long the whole run may take on the clock before it warns that it has grown; a run over it passes. The owner
     # decides whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three Full-check runs on
     # GitHub, whose run a merge waits for: the slowest of the three plus 25%, rounded up to a whole minute (#159, ADR
-    # 73). The Mac uses the same lines.
+    # 151). The Mac uses the same lines.
     slow_line_seconds: int
     # A run still going this long is stuck rather than slow, and is stopped and fails.
     hang_stop_seconds: int
@@ -259,8 +259,8 @@ def readable_feature(test_class: str) -> str:
     return " ".join(words[:1] + later) if words else test_class
 
 
-# Every check run, in the order scripts/check runs them. Each Hang stop is an unmeasured starting value (ADR 61), well
-# above any run seen so far (ADR 73).
+# Every check run, in the order scripts/check runs them. Each Hang stop is an unmeasured starting value (ADR 101), well
+# above any run seen so far (ADR 151).
 CHECK_RUNS = {
     check_run.name: check_run
     for check_run in (

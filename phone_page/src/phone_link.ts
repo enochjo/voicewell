@@ -1,5 +1,5 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
-// scripts/check fails when this differs from what the Phone link generates (ADR 40).
+// scripts/check fails when this differs from what the Phone link generates (ADR 111).
 
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
 export type FieldType = "string" | "number" | "whole number";
@@ -117,7 +117,7 @@ export function readToRecorder(text: string): ToRecorder | undefined {
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
- * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
+ * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120). The Phone's Recording starts
  * here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
  *
  * A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
@@ -232,7 +232,7 @@ export function connectionAddress(sessionAddress: string, path: string): string 
 
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
- * the Session app closes with no other, but drops every connection when its session is lost (ADR 85). Its value is
+ * the Session app closes with no other, but drops every connection when its session is lost (ADR 120). Its value is
  * the close's code, as a Phone receives it.
  */
 const closeCodes = {

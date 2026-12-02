@@ -1,7 +1,7 @@
 """The Phone link's browser half: the Phone page's message types, the address each Phone connection opens at, the
 readers that check each arriving message, how a stretch of the mic's audio is sent, and the name of each close (ADR
-40); and, for every Phone page ask, where it is asked, the type of each answer and the reader that checks an arriving
-answer (ADR 69). All are written from their one definition in the Phone link, so the Phone page's pure piece holds
+111); and, for every Phone page ask, where it is asked, the type of each answer and the reader that checks an arriving
+answer (ADR 111). All are written from their one definition in the Phone link, so the Phone page's pure piece holds
 none of the Phone link's rules and only calls them.
 """
 
@@ -41,7 +41,7 @@ def browser_half() -> str:
     audio connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
     connection; and, for every Phone page ask, a type
     for each of its answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader
-    of an arriving answer (ADR 69). The same definitions always give the same text.
+    of an arriving answer (ADR 111). The same definitions always give the same text.
     """
     parts = [_reading_rule()]
     parts.extend(_sent_to_a_phone(ToPhone, "text connection"))

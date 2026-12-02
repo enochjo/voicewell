@@ -1,4 +1,4 @@
-"""The Listener's one fake, for tests, and the Models' seam's one fake inside it (ADRs 39, 84): Listening over
+"""The Listener's one fake, for tests, and the Models' seam's one fake inside it (ADRs 150, 121): Listening over
 scripted models, which hear a script, and the sound of that script at each Phone, so one script drives both what a
 table's Phones hear and what the models say of it."""
 
@@ -25,7 +25,7 @@ SOUND = 0.01
 # How many seconds the fake's GPU works for each second of audio a trip owes the Diarizer: a made-up figure, so tests
 # can work out a cost by hand.
 GPU_SECONDS_PER_PHONE_SECOND = 0.05
-# How the real Diarizer steps through a Phone's audio in the low-latency mode ADR 18 pins, as its processor gives it
+# How the real Diarizer steps through a Phone's audio in the low-latency mode ADR 121 pins, as its processor gives it
 # at the GPU listener's pinned revision: 10 ms frames, 72 to a step, each step heard once about a third of a second
 # past its last frame has arrived, so talking is known about a second behind the sound.
 REAL_STREAMING = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)

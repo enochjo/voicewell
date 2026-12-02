@@ -1,5 +1,5 @@
 """Keeps the Phone page's copy of the Phone link's browser half, phone_page/src/phone_link.ts, generated from the Phone
-link's definitions and never edited by hand (ADR 40).
+link's definitions and never edited by hand (ADR 111).
 
 `write` regenerates the file. `check`, run by scripts/check, changes no file: it prints what differs and exits 1
 when the file isn't exactly what `write` would make, whether a definition changed or the file was edited by hand.
@@ -16,7 +16,7 @@ GENERATED = ROOT / "phone_page/src/phone_link.ts"
 WRITE_COMMAND = "uv run python scripts/phone_link_browser_half.py write"
 HEADER = (
     f"// Generated from voicewell.phone_link by `{WRITE_COMMAND}`. Not edited by hand:\n"
-    "// scripts/check fails when this differs from what the Phone link generates (ADR 40).\n\n"
+    "// scripts/check fails when this differs from what the Phone link generates (ADR 111).\n\n"
 )
 
 

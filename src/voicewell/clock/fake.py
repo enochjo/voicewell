@@ -1,4 +1,4 @@
-"""The shared clock's one fake, for tests (ADR 39)."""
+"""The shared clock's one fake, for tests (ADR 150)."""
 
 from datetime import UTC, datetime, timedelta
 

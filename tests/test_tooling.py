@@ -1,4 +1,4 @@
-"""The tooling, from the outside (ADR 86): the scripts that decide which checks run and whether code reaches main, run
+"""The tooling, from the outside (ADR 150): the scripts that decide which checks run and whether code reaches main, run
 as commands on a scratch copy of the repository, with GitHub faked by a fake gh and the clock by a fake sleep."""
 
 import json
@@ -113,6 +113,8 @@ match sys.argv[1:]:
         answer({"behind_by": github["base"].index(compared[1]) - github["base"].index(head["took_in"])}, rest)
     case ["api", path, *rest] if (runs := re.fullmatch(place + r"commits/(\w+)/check-runs\?per_page=100", path)):
         answer({"check_runs": github["check_runs"].get(runs[1], [])}, rest)
+    case ["api", path, *rest] if re.fullmatch(place + r"actions/workflows/full-checks\.yml", path):
+        answer({"state": github["full_checks"]}, rest)
     case ["pr", "update-branch", number] if int(number) == pull_request["number"]:
         if github["update_conflicts"]:
             sys.exit("merge conflict between base and head")
@@ -179,6 +181,8 @@ class FakeGitHub:
             "check_runs": {},
             "update_conflicts": False,
             "sha_after_update": UPDATED_TIP,
+            # The Full checks workflow's state as GitHub's API names it: "active", or "disabled_manually" once switched off.
+            "full_checks": "active",
         }
 
     def merge(self) -> subprocess.CompletedProcess[str]:
@@ -205,6 +209,10 @@ class FakeGitHub:
 
     def updating_the_branch_hits_a_conflict(self) -> None:
         self.github["update_conflicts"] = True
+
+    def full_checks_are_switched_off(self) -> None:
+        """The owner has switched the Full checks workflow off (gh workflow disable)."""
+        self.github["full_checks"] = "disabled_manually"
 
     def pull_request_is(self, **fields: Any) -> None:
         """Sets the pull request's fields as gh names them, such as isDraft."""
@@ -285,6 +293,22 @@ class TestMerging:
         assert "conflict" in merging.stderr
         assert github.branch_tip() == BRANCH_TIP
         assert github.merged() is None
+
+    def test_with_full_checks_switched_off_a_branch_behind_main_is_brought_up_to_date_and_merged_without_waiting(
+        self, tmp_path: Path
+    ) -> None:
+        github = FakeGitHub(tmp_path)
+        github.full_checks_are_switched_off()
+        github.main_moves_on("a2" * 20)
+
+        merging = github.merge()
+
+        assert merging.returncode == 0, merging.stderr
+        assert "Full checks are switched off; merging without them" in merging.stdout
+        assert github.branch_tip() == UPDATED_TIP
+        assert github.merged() == {"how": "squash", "commit": UPDATED_TIP}
+        # No check ever starts, yet nothing waited for one.
+        assert github.seconds_slept() < 60
 
     def test_a_draft_or_a_pull_request_not_open_is_refused_before_any_wait(self, tmp_path: Path) -> None:
         refused: list[dict[str, Any]] = [{"isDraft": True}, {"state": "CLOSED"}, {"state": "MERGED"}]

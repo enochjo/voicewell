@@ -1,7 +1,7 @@
-"""The Front desk asks, each defined once for both ends (ADR 79).
+"""The Front desk asks, each defined once for both ends (ADR 131).
 
-Each ask is built by the one mechanism of every ask (ADR 80), and its definition makes it at the Front desk's end, for
-Session GPUs' adapter (ADR 83). The GPU end, in `gpu_end`, answers every ask in FRONT_DESK_ASKS in the session's own
+Each ask is built by the one mechanism of every ask (ADR 111), and its definition makes it at the Front desk's end, for
+Session GPUs' adapter (ADR 131). The GPU end, in `gpu_end`, answers every ask in FRONT_DESK_ASKS in the session's own
 program, each through the Session app's job its definition names. A new ask is its definition, its place in
 FRONT_DESK_ASKS and the Session app's job for it, and nothing else.
 """
@@ -20,13 +20,13 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# The header every Front desk ask carries its Shared secret in (ADR 42).
+# The header every Front desk ask carries its Shared secret in (ADR 131).
 SHARED_SECRET_HEADER = "Authorization"
 
 
 class SessionJobs(Protocol):
     """The jobs the Session app offers for the Front desk asks, one per ask, handed to the GPU end by the program's
-    startup. The Session app knows neither the asks nor the Shared secret (ADR 42)."""
+    startup. The Session app knows neither the asks nor the Shared secret (ADR 131)."""
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass, which works once."""
@@ -36,7 +36,7 @@ class SessionJobs(Protocol):
 @dataclass(frozen=True)
 class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
     """One Front desk ask: where on a session's GPU it is asked, and the answer it gets, built by the one mechanism of
-    every ask (ADR 80) and made carrying the Shared secret of the GPU asked.
+    every ask (ADR 111) and made carrying the Shared secret of the GPU asked.
 
     Building one registers it nowhere; FRONT_DESK_ASKS lists every ask the GPU end answers.
     """
@@ -63,7 +63,7 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
         try:
             return self.read(response.raise_for_status().text)
         except (httpx2.HTTPStatusError, ValueError) as unreadable:
-            # A refused or unreadable answer is recorded and counts as no answer (ADR 42).
+            # A refused or unreadable answer is recorded and counts as no answer (ADR 131).
             log.warning("No answer to %s %s: %s", self.method, self.path, unreadable)
             return None
 
@@ -94,5 +94,5 @@ async def _give_host_pass(jobs: SessionJobs) -> HostPassAnswer:
 # The ask for a Host pass, to send the Host's Phone into the session.
 HOST_PASS_ASK = FrontDeskAsk("/front-desk/host-pass", _give_host_pass)
 
-# Every Front desk ask, in the order defined, each answered by the GPU end (ADR 42).
+# Every Front desk ask, in the order defined, each answered by the GPU end (ADR 131).
 FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK,)

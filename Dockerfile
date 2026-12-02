@@ -1,5 +1,5 @@
-# The Front desk's image, which Fly builds on every merge to main (ADR 28).
-# The Phone page is built here and served by the Front desk; Node runs only in the first stage (ADRs 38, 54).
+# The Front desk's image, which Fly builds on every merge to main (ADR 110).
+# The Phone page is built here and served by the Front desk; Node runs only in the first stage (ADR 110).
 
 FROM python:3.12-slim-bookworm AS phone-page
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
@@ -21,7 +21,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
 WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./
-# Only the Front desk's own group, so no machine-learning library is installed (ADR 62).
+# Only the Front desk's own group, so no machine-learning library is installed (ADR 130).
 RUN uv sync --locked --no-default-groups --group front-desk --no-install-project
 COPY src src
 RUN uv sync --locked --no-default-groups --group front-desk

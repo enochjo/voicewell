@@ -1,4 +1,4 @@
-"""The Source meetings kept on the Mac: AMI's headset audio and its human word-timed transcripts (ADR 64)."""
+"""The Source meetings kept on the Mac: AMI's headset audio and its human word-timed transcripts (ADR 140)."""
 
 import re
 import xml.etree.ElementTree as ElementTree
@@ -27,7 +27,7 @@ def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiMir
     meetings. Headset audio missing from `folder` is first fetched from `mirror`.
 
     Each turn is one of AMI's segments, holding its timed words and cut tightly from its first word's start to its
-    last word's end (ADR 64); segments with no word, or with an untimed one, are left out
+    last word's end (ADR 140); segments with no word, or with an untimed one, are left out
     (docs/research/test-clips-and-ami-transcripts.md). Each laugh is one AMI marks as the person's own, by its times, and lasts long enough to be heard."""
     people = []
     with zipfile.ZipFile(folder / ANNOTATIONS) as annotations:

@@ -1,12 +1,13 @@
 """One side of a Bench run, played by the code of the checkout it runs in, as `bench-side`. It loads Replaying and only
 what reading Recorded hearings needs besides, the Bench's settings with the Home shelf's adapter, and the GPU
-listener's builds, so a side's label holds no other code, Renting least of all (ADR 72)."""
+listener's builds."""
 
+import logging
 import os
 import subprocess
 import sys
 
-from voicewell.bench.app_log import log_to_output
+from voicewell.startups import log_to_output
 from voicewell.bench.replaying import SideHere, bench_side
 from voicewell.bench.scenarios import SCENARIOS
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
@@ -20,7 +21,8 @@ def main() -> None:
     opening the Test clip set against its Scenarios, into the Mac's Bench folder. A Bench run runs it in its own
     checkout for its branch's side, and in a clean checkout of main for main's. Exits 1 saying which settings are
     missing, or as `bench_side` does."""
-    log_to_output()
+    # Warnings only, so a replayed session's entry for every Shared trip doesn't bury them.
+    log_to_output(logging.WARNING)
     home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
     side = SideHere("this checkout", _commit(), home.shelf(), GpuListener.builds)
     bench_side(side, SCENARIOS, mac.local_copies(), sys.argv[1:])

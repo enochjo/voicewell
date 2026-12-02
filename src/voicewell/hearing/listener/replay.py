@@ -1,5 +1,5 @@
-"""The Listener's Replay (ADR 39): Recorded hearings, made by a Listener that keeps what it heard, and answered from
-on the Mac for the Bench, refused when the session asks other beats or places than were kept (ADRs 46, 68)."""
+"""The Listener's Replay (ADR 150): Recorded hearings, made by a Listener that keeps what it heard, and answered from
+on the Mac for the Bench, refused when the session asks other beats or places than were kept (ADR 141)."""
 
 import base64
 import gzip
@@ -13,7 +13,7 @@ from typing import Any
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Voiceprint, Window
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
-# replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 68;
+# replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 141;
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
@@ -23,8 +23,8 @@ FORMAT = "recorded hearing 5"
 @dataclass(frozen=True)
 class HeardWith:
     """Everything besides a Phone's audio that changes what the models hear in it: each model's build, the Grid run's
-    window in seconds, Times heard and the converter's version. A Recorded hearing made with others is stale (ADRs
-    46, 68)."""
+    window in seconds, Times heard and the converter's version. A Recorded hearing made with others is stale (ADR
+    141)."""
 
     builds: tuple[str, ...]
     window_seconds: float
@@ -149,7 +149,7 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
 class RecordingListener:
     """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Its
     speech model transcribes every window, whether asked to or not, so that any choice of which to transcribe replays
-    from what it kept (ADR 78); it answers with guesses only for the windows asked."""
+    from what it kept (ADR 120); it answers with guesses only for the windows asked."""
 
     def __init__(self, listener: Listener) -> None:
         self._listener = listener
@@ -189,7 +189,7 @@ def _as_asked(window: Window, heard: Heard) -> Heard:
 @dataclass(frozen=True)
 class Replayed:
     """A replay that answered every beat from its Recorded hearing: the largest gap, in samples, between where a beat
-    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 68)."""
+    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141)."""
 
     largest_place_gap: int
     near_the_limit: bool

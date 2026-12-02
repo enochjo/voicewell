@@ -15,7 +15,7 @@ import time
 
 import torch
 
-from voicewell.bench.app_log import log_to_output
+from voicewell.startups import log_to_output
 from voicewell.hearing.listener import RATE, Window
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 

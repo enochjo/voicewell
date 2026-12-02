@@ -34,9 +34,9 @@ Sources: sizes and licences from the Hugging Face API for each repo; compute and
 
 **[inferred]** Even making a voiceprint of every second of every Phone would be under 4% of the Diarizer's arithmetic, depending on the model. The app needs far less: one voiceprint per Diarizer speaker, refreshed every few seconds while they talk. Today's whole hearing costs 0.063 GPU seconds per Phone second on the RTX 2000 Ada (`a-full-table-on-the-smallest-card.md`). The extra would likely be under 0.005, too small to change how many Phones a Card holds. Small networks use a GPU less efficiently than the Diarizer's big matrix sums, so this should be measured on one Bench rental before deciding.
 
-### Start time (ADR 35)
+### Start time (ADR 130)
 
-**[inferred]** The download is the small part: 27 MB beside the Diarizer's 397 MB adds well under a second. The library is the big part. TitaNet needs NVIDIA NeMo, and SpeechBrain and pyannote are libraries of their own, each a new install at every start. WeSpeaker's ResNet34 is a plain PyTorch network a few hundred lines long. It can be copied into the app and loaded from its weights file, as the app already copies parts of the Diarizer (ADR 36), so no new library is installed. That is the main reason to prefer it over TitaNet.
+**[inferred]** The download is the small part: 27 MB beside the Diarizer's 397 MB adds well under a second. The library is the big part. TitaNet needs NVIDIA NeMo, and SpeechBrain and pyannote are libraries of their own, each a new install at every start. WeSpeaker's ResNet34 is a plain PyTorch network a few hundred lines long. It can be copied into the app and loaded from its weights file, as the app already copies parts of the Diarizer (ADR 120), so no new library is installed. That is the main reason to prefer it over TitaNet.
 
 ### Licence for paid use
 
@@ -44,7 +44,7 @@ All the leading candidates allow paid use. WeSpeaker's VoxCeleb models are CC BY
 
 ## How much speech it needs
 
-- NeMo's own diarizer makes voiceprints from 1.5 s windows ([NeMo configs](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/speaker_diarization/configs.html)), the "about 1.5 s" ADR 18 noted.
+- NeMo's own diarizer makes voiceprints from 1.5 s windows ([NeMo configs](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/speaker_diarization/configs.html)), the "about 1.5 s" ADR 121 noted.
 - Errors rise quickly below about 3 s. A strong recent model, ERes2NetV2, goes from 0.61% wrong on whole recordings to 0.98% on 3 s and 1.48% on 2 s ([arXiv 2406.02167](https://arxiv.org/abs/2406.02167)). A standard ECAPA model is wrong about 18% of the time on 1 s, against 2.4% on 3 s (baseline in [arXiv 2609.25007](https://arxiv.org/abs/2609.25007)).
 - **[inferred]** So a voiceprint is worth trusting once a Diarizer speaker has said about 2–3 s alone, not overlapping anyone. A 1–2 s reply can't be linked by sound. It has to be linked by timing, as today, or wait.
 

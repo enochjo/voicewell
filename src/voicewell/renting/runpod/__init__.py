@@ -1,16 +1,16 @@
-"""Renting's RunPod port: the one way the app rents and ends GPUs (ADR 39). Its adapter and its fake sit beside it."""
+"""Renting's RunPod port: the one way the app rents and ends GPUs (ADR 150). Its adapter and its fake sit beside it."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
 
-from voicewell.card import Card
+from voicewell.renting.card import Card
 
 
 @dataclass(frozen=True)
 class Session:
-    """Whom a session's GPU is rented for: a session, any of them, as each runs on a GPU of its own (ADR 26)."""
+    """Whom a session's GPU is rented for: a session, any of them, as each runs on a GPU of its own (ADR 130)."""
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class Ran:
 
 
 class RunPod(Protocol):
-    """RunPod, as Renting uses it. Every GPU it rents is on a Secure machine (ADR 49) and runs RunPod's template (ADR 35)."""
+    """RunPod, as Renting uses it. Every GPU it rents is on a Secure machine (ADR 132) and runs RunPod's template (ADR 130)."""
 
     async def cards(self) -> list[Card]:
         """Every Card RunPod offers now, with its price, in no particular order."""

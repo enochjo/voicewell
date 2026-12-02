@@ -1,4 +1,4 @@
-"""Tells the owner, in one issue, when a GitHub run of the Full checks went over a Slow line (ADR 73).
+"""Tells the owner, in one issue, when a GitHub run of the Full checks went over a Slow line (ADR 151).
 
 Run by the Full checks' workflow (.github/workflows/full-checks.yml) after scripts/check, never by scripts/check
 itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.

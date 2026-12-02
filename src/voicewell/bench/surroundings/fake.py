@@ -1,4 +1,4 @@
-"""The Surroundings port's one fake, for the Bench's tests (ADRs 39, 70)."""
+"""The Surroundings port's one fake, for the Bench's tests (ADR 150)."""
 
 import contextlib
 import pickle
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying import CHECKOUT, PlayedInCheckout, Recipe, Side, SideHere
-from voicewell.bench.replaying.side_playing.fake import FakeSide
+from voicewell.bench.replaying.sides.fake import FakeSide
 
 # The models' builds a side's Listener is at unless a test stands in for others, as the Listener's fake is given them.
 BUILDS = ("speech model 1", "diarizer 1")
@@ -42,7 +42,7 @@ class Commit:
     """A commit's code, in the checkout `code`, by default the one this code runs from, its side played in the test's
     process, finding the Recorded hearings that a Listener whose models are at `builds` would make on `shelf`, by
     default the run's, and answering lacking the measures named in `lacking`, as code that doesn't have them yet would
-    (ADR 75)."""
+    (ADR 142)."""
 
     builds: tuple[str, ...] = BUILDS
     code: Path = CHECKOUT
@@ -67,8 +67,11 @@ class FakeSurroundings:
     """Where a test's Bench run starts, its sides finding their Recorded hearings on the Home shelf `shelf`: on
     `branch`, by default main, while `open_branches` are open on GitHub, by default main and `branch`. This run's side
     is `here`, by default this checkout's code, and main's latest commit is `main`, by default this checkout's code
-    too, each played in the test's process; each side's commit is named for its side, as "main's commit". `owner`
-    answers whether the owner typed yes to each question put to them; by default no one is at the keyboard to."""
+    too, each played in the test's process; each side's commit is named for its side, as "main's commit", and main has
+    gained the commits titled `main_gained`, newest first, since main's commit, none by default; this run's checkout
+    holds main's latest commit unless `holds_mains_latest` says not, as when it has commits or edits main on GitHub
+    doesn't. `owner` answers
+    whether the owner typed yes to each question put to them; by default no one is at the keyboard to."""
 
     def __init__(
         self,
@@ -78,6 +81,8 @@ class FakeSurroundings:
         main: Commit | CheckedOut = Commit(),
         open_branches: Collection[str] | None = None,
         owner: Callable[[str], bool] = lambda question: False,
+        main_gained: Sequence[str] = (),
+        holds_mains_latest: bool = True,
     ) -> None:
         self.branch = branch
         self._shelf = shelf
@@ -85,6 +90,8 @@ class FakeSurroundings:
         self._main = main
         self._open_branches = sorted({"main", branch}) if open_branches is None else open_branches
         self._owner = owner
+        self._main_gained = main_gained
+        self._holds_mains_latest = holds_mains_latest
 
     def this_runs_side(self) -> Side:
         return self._played_here(self.branch, self._here)
@@ -108,6 +115,13 @@ class FakeSurroundings:
             yield PlayedInCheckout("main", folder, _BENCH_SIDE)
         finally:
             shutil.rmtree(folder)
+
+    def mains_commits_since(self, commit: str) -> Sequence[str] | None:
+        # Main's history holds main's commit alone.
+        return self._main_gained if commit == _commit_named("main") else None
+
+    def holds_mains_latest(self) -> bool:
+        return self._holds_mains_latest
 
     def open_branches(self) -> Collection[str]:
         return self._open_branches

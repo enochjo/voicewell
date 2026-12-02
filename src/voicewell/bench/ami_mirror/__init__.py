@@ -1,4 +1,4 @@
-"""AMI's mirror's port: where the Bench fetches the Source meetings' headset audio it lacks (ADR 64). Its adapter sits
+"""AMI's mirror's port: where the Bench fetches the Source meetings' headset audio it lacks (ADR 140). Its adapter sits
 beside it; nothing tested fetches, so it has no fake."""
 
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""The Home shelf's port: the one way the Bench keeps files between machines (ADR 39). Its adapter and its fake sit
+"""The Home shelf's port: the one way the Bench keeps files between machines (ADR 150). Its adapter and its fake sit
 beside it. It lives in the Bench while nothing else uses the Home shelf (spec #58)."""
 
 from datetime import datetime

@@ -1,8 +1,8 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  // The Phone page's tool (ADR 38): its code, its tests and the configs beside them. Documents are left as written,
-  // and so is the Phone link's browser half, which is generated and checked against its definitions (ADR 40).
+  // The Phone page's tool (ADR 110): its code, its tests and the configs beside them. Documents are left as written,
+  // and so is the Phone link's browser half, which is generated and checked against its definitions (ADR 111).
   "files": {
     "includes": ["phone_page/**", "!phone_page/src/phone_link.ts", "tests/**", "*.ts", "*.json", "*.jsonc"]
   },

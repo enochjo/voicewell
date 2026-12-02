@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The install trial's part on a rented GPU running RunPod's template (ADR 35). Run from a folder holding
+# The install trial's part on a rented GPU running RunPod's template (ADR 130). Run from a folder holding
 # the app's code laid out as in the checkout, and load_models.py, with HF_TOKEN set. It installs the GPU's group from
-# the lock file both ways ADR 35 weighs, timing each, and loads the GPU listener's three models with each. It prints its report as it goes and
+# the lock file both ways ADR 130 weighs, timing each, and loads the GPU listener's three models with each. It prints its report as it goes and
 # exits 1 if any step failed, after trying every step.
 set -uo pipefail
 

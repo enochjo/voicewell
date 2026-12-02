@@ -1,19 +1,20 @@
 """The Surroundings port: what a Bench run or a Quick look finds around it as its command starts one on the Mac, the
-branch it runs on and the sides it plays, git's and GitHub's answers and the owner at the keyboard (ADR 39). Its
-adapter and its fake sit beside it. It lives in the Bench, its only user."""
+branch it runs on and the sides it plays, git's and GitHub's answers and the owner at the keyboard (ADR 150).
+It hands Sides main's code beside a branch, as Sides' `MainsCode` asks, the part of this port Sides declares, as it
+is the only part Sides uses. Its adapter and its fake sit beside it. It lives in the Bench, its only user."""
 
 from collections.abc import Collection
-from contextlib import AbstractContextManager
 from typing import Protocol
 
-from voicewell.bench.replaying import Side
+from voicewell.bench.replaying import MainsCode, Side
 
 __all__ = ["Surroundings"]
 
 
-class Surroundings(Protocol):
+class Surroundings(MainsCode, Protocol):
     """Where a Bench run starts: on the branch named `branch`; and, found as it starts, this run's side, main's latest
-    commit as a side, the open branches and the owner's answer."""
+    commit as a side, the commits main has gained since main's newest result, whether this run's checkout holds main's
+    latest commit, the open branches and the owner's answer."""
 
     @property
     def branch(self) -> str: ...
@@ -21,11 +22,6 @@ class Surroundings(Protocol):
     def this_runs_side(self) -> Side:
         """This run's own side, named for its branch: the code of the checkout the run starts in, read whole as it is
         handed out, at the start of the run."""
-        ...
-
-    def mains_latest(self) -> AbstractContextManager[Side]:
-        """Main's side, named "main", played by the code of main's latest commit on GitHub, kept out of every branch
-        and given up once played."""
         ...
 
     def open_branches(self) -> Collection[str]:

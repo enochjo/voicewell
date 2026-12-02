@@ -1,4 +1,4 @@
-"""The Clock match (ADR 32), the part of the Timeline that learns where each moment of the session's clock falls in each
+"""The Clock match (ADR 120), the part of the Timeline that learns where each moment of the session's clock falls in each
 Phone's audio, drift included. Timing checks give a Phone a rough place, which narrows the search; its sound, matched
 against the reference Phone's, gives the place the Timeline uses. Only the Timeline uses it."""
 
@@ -10,7 +10,7 @@ import torch
 
 from voicewell.hearing.listener import RATE
 
-# Starting values, each to be tuned on the Bench; unmeasured unless said (ADR 32;
+# Starting values, each to be tuned on the Bench; unmeasured unless said (ADR 120;
 # docs/research/clock-match-in-detail.md).
 # A Phone getting ready is sent a timing check this often, in session seconds, while it sends audio.
 CHECK_SECONDS = 1.0

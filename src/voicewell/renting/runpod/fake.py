@@ -1,4 +1,4 @@
-"""The RunPod port's one fake, for tests (ADR 39)."""
+"""The RunPod port's one fake, for tests (ADR 150)."""
 
 import asyncio
 import itertools
@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from voicewell.clock import Clock
-from voicewell.card import Card
+from voicewell.renting.card import Card
 from voicewell.renting.runpod import Ran, RentedFor, rental_name, rented_for_by_name
 
 # How long every command takes on a fake GPU, in seconds of the fake's clock.
