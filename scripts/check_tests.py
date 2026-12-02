@@ -11,10 +11,9 @@ name once and where its screenshots are.
 A run over its Slow line still passes, with a warning; only a run still going at its Hang stop is stopped, and fails as
 stuck (ADR 73).
 Each prints what is wrong and exits 1 on a breach; none changes any kept file.
-After a passing run, `suite` and `journeys` each also save how long each seam's tests, or the journeys, took, against
-their Slow line, with their slowest tests, in .check-timings.json, which git ignores, for the Module map
-(scripts/module-map) to read, and, after a run on GitHub, for scripts/slow_line_issue.py to tell the owner of a run over
-its line. Saving them prints nothing, and an unreadable file is written afresh.
+After a passing run, `suite` and `journeys` each also save how long the run took, against its Slow line, with its
+slowest tests, in .check-timings.json, which git ignores, for scripts/slow_line_issue.py, after a run on GitHub, to tell
+the owner of a run over its line. Saving them prints nothing, and an unreadable file is written afresh.
 """
 
 import ast
@@ -48,8 +47,8 @@ JOURNEYS_SLOW_LINE_SECONDS = 1 * 60
 HANG_STOP_SECONDS = 10 * 60
 # How many of the slowest tests, or journeys, each run prints and saves.
 SLOWEST_SHOWN = 5
-# Each seam's time, and the journeys', in the last passing run, kept for the Module map and the Slow-line issue; the
-# repository ignores it.
+# The suite's and the journeys' times in their last passing runs, kept for the Slow-line issue; the repository ignores
+# it.
 TIMINGS = ROOT / ".check-timings.json"
 # Who acts on a run over its Slow line, and how, wherever such a run is told of (ADR 73).
 OVER_THE_LINE_ADVICE = (
@@ -68,9 +67,6 @@ class PythonSeam:
     interface: frozenset[str]
 
 
-# The Module map reads PYTHON_SEAMS (each title as its PythonSeam's first argument), PHONE_PAGE_SEAM, PHONE_PAGE_TITLE,
-# JOURNEY_FOLDER and JOURNEYS_TITLE from this file's source by name, at every merge, so renaming one means updating
-# scripts/module_map.py too.
 PYTHON_SEAMS = {
     "tests/test_front_desk.py": PythonSeam(
         "The Front desk",
@@ -283,8 +279,7 @@ def check_suite() -> int:
     hang_stop = started + HANG_STOP_SECONDS
     try:
         with tempfile.TemporaryDirectory() as scratch:
-            python, seams, python_times = python_tests(Path(scratch), hang_stop)
-            phone_page_started = time.monotonic()
+            python, python_times = python_tests(Path(scratch), hang_stop)
             phone_page, phone_page_times = phone_page_tests(Path(scratch), hang_stop)
     except Stuck as stuck:
         print(stuck)
@@ -294,12 +289,9 @@ def check_suite() -> int:
         print(failure)
         return 1
     ended = time.monotonic()
-    if (ROOT / PHONE_PAGE_SEAM).is_file():
-        # The only seam Vitest runs, so its whole run, starting Vitest included, is the Phone page's.
-        seams[PHONE_PAGE_SEAM] = ended - phone_page_started
     tests = python + phone_page
     timed_run = TimedRun("suite", ended - started, SUITE_SLOW_LINE_SECONDS, slowest_of(python_times + phone_page_times))
-    keep_timings(timed_run, seams)
+    keep_timings(timed_run)
     print_time(timed_run, "tests")
     print(f"\nWhat the product promises: {len(tests)} tests")
     print_test_names(tests)
@@ -339,18 +331,15 @@ def as_duration(seconds: float) -> str:
     return f"{minutes} min {rest} s" if rest else f"{minutes} min"
 
 
-def keep_timings(run: TimedRun, places: dict[str, float]) -> None:
+def keep_timings(run: TimedRun) -> None:
     """Saves one passing run's time, the suite's or the journeys', beside the other's last one, printing nothing: its
-    Slow line, the time of each place its tests enter, by the seam file or the journey tests' folder the shape check
-    names, the rest of the run, the test runners starting and loading the code, and its slowest tests. A run over its
-    line is saved like any other, so what crossed it, and by how much, can be read here after the run."""
+    Slow line and its slowest tests. A run over its line is saved like any other, so what crossed it, and by how much,
+    can be read here after the run."""
     saved = saved_timings()
     saved[run.saved_as] = {
         "taken": datetime.now().astimezone().isoformat(timespec="seconds"),
         "slow_line_seconds": run.slow_line,
         "seconds": round(run.seconds, 2),
-        "places": {place: round(spent, 2) for place, spent in places.items()},
-        "rest_seconds": round(run.seconds - sum(places.values()), 2),
         "slowest": [{"name": timed.name, "seconds": round(timed.seconds, 2)} for timed in run.slowest],
     }
     TIMINGS.write_text(json.dumps(saved, indent=2) + "\n")
@@ -358,12 +347,12 @@ def keep_timings(run: TimedRun, places: dict[str, float]) -> None:
 
 def saved_timings() -> dict[str, Any]:
     """The last passing runs' timings, as `keep_timings` saved them under "suite" and "journeys", each with when it was
-    taken, its Slow line, its time, each place's time, the rest and its slowest tests; empty until a run has saved one.
-    The Module map reads them here, and `saved_crossings` for the Slow-line issue."""
+    taken, its Slow line, its time and its slowest tests; empty until a run has saved one. `saved_crossings` reads them
+    for the Slow-line issue."""
     try:
         timings = json.loads(TIMINGS.read_text())
-    # A file cut short or edited by hand counts as none saved: the timings are only for the Module map and the
-    # Slow-line issue, and they never change whether the checks pass (spec #135).
+    # A file cut short or edited by hand counts as none saved: the timings are only for the Slow-line issue, and they
+    # never change whether the checks pass (spec #135).
     except (FileNotFoundError, ValueError):
         return {}
     return timings if isinstance(timings, dict) else {}
@@ -412,7 +401,7 @@ def check_journeys() -> int:
         journeys, times = journey_tests(json.loads(report.read_text()))
     # Building the page and starting the programs are part of the journeys' run, so of their time.
     timed_run = TimedRun("journeys", seconds, JOURNEYS_SLOW_LINE_SECONDS, slowest_of(times))
-    keep_timings(timed_run, {JOURNEY_FOLDER: seconds})
+    keep_timings(timed_run)
     print_time(timed_run, "journeys, each in one browser")
     print(f"\nWhat a person can do, start to finish: {len(journeys)}, each in Safari's engine and Android's Chrome")
     print_test_names(journeys)
@@ -473,24 +462,21 @@ def journey_tests(report: Any) -> tuple[list[Test], list[Timed]]:
     return journeys, times
 
 
-def python_tests(scratch: Path, hang_stop: float) -> tuple[list[Test], dict[str, float], list[Timed]]:
-    """The Python seams' tests, each seam's time, its tests' own from pytest's report without pytest starting, and each
-    test's time."""
+def python_tests(scratch: Path, hang_stop: float) -> tuple[list[Test], list[Timed]]:
+    """The Python seams' tests and each test's time, from pytest's report."""
     seams = [path for path in PYTHON_SEAMS if (ROOT / path).is_file()]
     if not seams:
-        return [], {}, []
+        return [], []
     report = scratch / "pytest.xml"
     # pytest's exit code 5 means a seam file holds no tests yet.
     run_seam_tests([sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *seams], hang_stop, passing={0, 5})
     tests = []
     times = []
-    seconds = dict.fromkeys(seams, 0.0)
     for case in ElementTree.parse(report).getroot().iter("testcase"):
         # pytest names a test's place "tests.test_front_desk.TestRefunds": its folder, file and class.
         folder, file, *test_class = case.attrib["classname"].split(".")
         seam = f"{folder}/{file}.py"
         took = float(case.attrib["time"])
-        seconds[seam] += took
         test = Test(
             PYTHON_SEAMS[seam].title,
             readable_feature("".join(test_class)),
@@ -498,7 +484,7 @@ def python_tests(scratch: Path, hang_stop: float) -> tuple[list[Test], dict[str,
         )
         tests.append(test)
         times.append(Timed(full_name(test), took))
-    return tests, seconds, times
+    return tests, times
 
 
 def full_name(test: Test) -> str:

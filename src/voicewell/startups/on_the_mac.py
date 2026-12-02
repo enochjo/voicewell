@@ -2,9 +2,6 @@
 paid for (issue #21). Run it with scripts/run-on-the-mac, which builds the Phone page first.
 """
 
-# The Module map (scripts/module_map.py, its JOURNEYS_DRIVE) reads this file by its path, as the program the Phone
-# page's journey tests drive, so moving it means updating that too.
-
 import asyncio
 import errno
 import secrets
