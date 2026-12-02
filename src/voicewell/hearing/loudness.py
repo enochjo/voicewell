@@ -28,13 +28,13 @@ class Levels:
     start, measured over short stretches one after another spread evenly from `start` to `end`. Made by `measured`,
     and read only by a Phone's Loudness."""
 
-    phone: int
+    phone: str
     start: float
     end: float
     powers: tuple[float, ...]
 
     @staticmethod
-    def measured(phone: int, start: float, end: float, samples: torch.Tensor) -> "Levels":
+    def measured(phone: str, start: float, end: float, samples: torch.Tensor) -> "Levels":
         """The levels of Phone `phone`'s `samples`, at the models' rate, which fall from `start` to `end`."""
         return Levels(
             phone,

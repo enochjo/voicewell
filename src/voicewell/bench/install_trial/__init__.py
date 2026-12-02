@@ -12,12 +12,11 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, Interrupted, Limits, RentedGpu, Start, Task
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.bench.bench_rental import BenchRentals, GpuRenting, Interrupted, RentedGpu, Start, Task
 from voicewell.bench.replaying import CHECKOUT, code_of
 from voicewell.bench.stopped import Stopped
-from voicewell.clock import Clock
-from voicewell.renting import Ran, RunPod
+from voicewell.bench.the_mac import Mac
+from voicewell.renting import Ran
 
 # The longest the GPU is kept, and what its quote is for. A whole trial on a slow machine is about 10 minutes:
 # up to 3.5 to start the machine, about 1 per install and 0.5 per load (docs/research/gpu-start-times.md).
@@ -25,28 +24,21 @@ TRIAL_LIMIT = timedelta(minutes=30)
 HERE = Path(__file__).parent
 
 
-def try_install(
-    runpod: RunPod,
-    shelf: HomeShelf,
-    clock: Clock,
-    limits: Limits,
-    owner_types_yes: Callable[[str], bool],
-    huggingface_token: str,
-    trials: Path,
-) -> bool:
-    """Runs one Install trial on a GPU of a Bench rental from `runpod`, on `clock`, its record kept on `shelf`, within
-    `limits`, asking `owner_types_yes` for a yes when its quote doesn't fit them; giving its model downloads
-    `huggingface_token`, prints its report and what the rental cost, and answers whether every step on the GPU
-    succeeded; False, too, when nothing was rented, the trial outran `TRIAL_LIMIT` or RunPod failed to run it.
+def try_install(mac: Mac, renting: GpuRenting, owner_types_yes: Callable[[str], bool]) -> bool:
+    """Runs one Install trial from `mac` on a GPU of a Bench rental as `renting` rents it, asking `owner_types_yes`
+    for a yes when its quote doesn't fit its limits; prints its report and what the rental cost, and answers whether
+    every step on the GPU succeeded; False, too, when nothing was rented, the trial outran `TRIAL_LIMIT` or RunPod
+    failed to run it. Its model downloads are given the GPU's secrets, the Hugging Face key among them.
 
     It rents, asks the owner, records, ends and keeps logs as `BenchRentals.rent` promises, for one GPU quoted at its
     Card's price for `TRIAL_LIMIT`, and asks the owner about "An Install trial". Its logs, what its GPU printed as
-    `gpu-1.log` and its Runpod log as `gpu-1.runpod.log`, go in a folder of its own in `trials`, named for when it ran
-    on `clock`, which it names at the end with any Runpod log that couldn't be kept. Stopped at Ctrl-C or by the
-    terminate or hang-up signal, it stops as `BenchRentals.rent` does, saying so, and naming that folder and any
-    Runpod log not kept once its GPU was ended."""
-    rentals = BenchRentals(runpod, shelf, clock, limits, owner_types_yes)
-    logs = trials / f"{clock.now():%Y-%m-%d-%H%M%S}"
+    `gpu-1.log` and its Runpod log as `gpu-1.runpod.log`, go in a folder of its own in the Mac's Bench folder's
+    `install-trials`, named for when it ran on the Mac's clock, which it names at the end with any Runpod log that
+    couldn't be kept. Stopped at Ctrl-C or by the terminate or hang-up signal, it stops as `BenchRentals.rent` does,
+    saying so, and naming that folder and any Runpod log not kept once its GPU was ended."""
+    clock = mac.clock
+    rentals = BenchRentals(renting.runpod, mac.shelf, clock, renting.limits, owner_types_yes)
+    logs = mac.bench_folder / "install-trials" / f"{clock.now():%Y-%m-%d-%H%M%S}"
     # The trial's GPU, once the rental hands it over.
     handed: list[RentedGpu[None]] = []
 
@@ -65,7 +57,7 @@ def try_install(
         ran = None
         printed = ""
         try:
-            ran = await gpu.run(files, "bash on_gpu.sh", {"HF_TOKEN": huggingface_token}, gpu.until)
+            ran = await gpu.run(files, "bash on_gpu.sh", renting.gpu_secrets, gpu.until)
             printed = "" if ran is None else ran.output
         except Exception:  # noqa: BLE001 - RunPod failing to run it fails the trial, its cost and logs still told.
             ran = Ran(1, f"RunPod couldn't run the trial on its GPU:\n{traceback.format_exc()}")

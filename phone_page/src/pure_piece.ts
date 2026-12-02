@@ -1,16 +1,25 @@
 // The Phone page's pure piece: every decision the page makes, as one function from what it shows and what just
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
-// The runner, main.tsx, only does those things and draws the screen. The Phone link's browser half holds the rules of
-// every connection, reading what arrives and writing what is sent, so this piece deals only in typed messages (ADR 40).
+// The runner, main.tsx, only does those things and draws the screen: what arrives comes here as it was received, and
+// what is sent leaves here finished. The Phone link's browser half holds the rules of every connection, reading what
+// arrives and writing what is sent, and this piece only calls them (ADR 40).
 import {
   type Arrival,
+  answerTimingCheck,
   arrivalPath,
+  audioFrame,
   type ClosedAs,
   connectionAddress,
   type FromPhone,
+  heard,
+  type PhoneRecorder,
+  readSessionStart,
+  readToPhone,
+  readToRecorder,
   type SessionStart,
   type ToPhone,
   type ToRecorder,
+  tapToRecord,
 } from "./phone_link";
 
 /** One of the page's Phone connections, by name: its text connection, "text", or its audio connection, "audio". */
@@ -34,26 +43,26 @@ export type Screen =
   | { readonly kind: "ready"; readonly audioAddress: string }
   // The person tapped to record, and the page waits for the mic and the audio connection to open.
   | { readonly kind: "record_starting"; readonly audioAddress: string }
-  // The Phone records, and the next sample it sends is numbered `nextSample` within its Recording.
-  | { readonly kind: "recording"; readonly nextSample: number };
+  // The Phone records, its Phone recorder held to its duties as the Phone link states them.
+  | { readonly kind: "recording"; readonly recorder: PhoneRecorder };
 
 /** Something that happened to the page. */
 export type Happening =
   // The person tapped to start a session.
   | { readonly kind: "start_tapped" }
-  // The Front desk answered the page's ask to start a session with `answer`.
-  | { readonly kind: "front_desk_answered"; readonly answer: SessionStart }
-  // The page's ask to start a session got no answer the page could read, such as when the Phone lost its connection.
+  // The Front desk answered the page's ask to start a session with `text`, as received.
+  | { readonly kind: "front_desk_answered"; readonly text: string }
+  // The page's ask to start a session got no answer, such as when the Phone lost its connection.
   | { readonly kind: "front_desk_unreached" }
-  // `message` arrived on the page's text connection.
-  | { readonly kind: "message_arrived"; readonly message: ToPhone }
+  // `text` arrived on the page's text connection, as received.
+  | { readonly kind: "message_arrived"; readonly text: string }
   // The person tapped to record.
   | { readonly kind: "record_tapped" }
   // The mic and the audio connection opened, the mic recording at `rate` samples a second from when the page's own
   // clock read `at`, in seconds. The page's own clock is one that never goes back, read the same way every time.
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
-  // `message` arrived on the page's audio connection when the page's own clock read `at`.
-  | { readonly kind: "recorder_message_arrived"; readonly message: ToRecorder; readonly at: number }
+  // `text` arrived on the page's audio connection, as received, when the page's own clock read `at`.
+  | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
   // The mic or the audio connection couldn't be opened, such as when the person refused the mic.
   | { readonly kind: "recorder_failed" }
   // The mic heard `samples`, the next stretch since the last, one channel, each from -1 to 1 of its full scale.
@@ -70,24 +79,23 @@ export type Effect =
   // close as connection_closed.
   | { readonly kind: "connect"; readonly connection: "text"; readonly address: string }
   // Ask the browser for the mic as `mic` says, and open the Phone connection `connection` at `address`; once both are
-  // open it comes back as recorder_started, or as recorder_failed, with the mic let go, if either can't be opened; then
-  // what the mic hears comes back as mic_heard, each message on the connection as recorder_message_arrived, and its
-  // close as connection_closed.
+  // open it comes back as recorder_started, or as recorder_failed, with the mic let go, if either can't be opened. From
+  // then on the connection's close comes back as connection_closed, and the recorder is held, hearing nothing, until
+  // it is kept or let go.
   | {
       readonly kind: "record";
       readonly connection: "audio";
       readonly mic: MediaTrackConstraints;
       readonly address: string;
     }
+  // Keep the recorder just started on the Phone connection `connection`: from now, what the mic hears comes back as
+  // mic_heard, and each message on the connection as recorder_message_arrived.
+  | { readonly kind: "keep_recording"; readonly connection: "audio" }
   // Send `message` as text on the Phone connection `connection`.
   | { readonly kind: "tell_session"; readonly connection: "audio"; readonly message: FromPhone }
-  // Send one stretch of the Recording on the Phone connection `connection`, as the Phone link's audioFrame makes it.
-  | {
-      readonly kind: "send_audio";
-      readonly connection: "audio";
-      readonly firstSample: number;
-      readonly samples: Float32Array;
-    }
+  // Send `frame`, one stretch of the Recording as the Phone link's audioFrame makes it, as one binary message on the
+  // Phone connection `connection`.
+  | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
   // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
   | { readonly kind: "let_go"; readonly connection: Connection };
 
@@ -121,54 +129,80 @@ export function next(screen: Screen, happening: Happening): Step {
   switch (happening.kind) {
     case "start_tapped":
       return { screen: { kind: "starting" }, effects: [{ kind: "start_session" }] };
-    case "front_desk_answered":
-      return afterStarting(happening.answer);
+    case "front_desk_answered": {
+      // An answer the page can't read, such as an error page from on the way, is taken as no answer.
+      const answer = readSessionStart(happening.text);
+      return answer === undefined ? unreached : afterStarting(answer);
+    }
     case "front_desk_unreached":
-      return { screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." }, effects: [] };
-    case "message_arrived":
-      return afterTold(screen, happening.message);
+      return unreached;
+    case "message_arrived": {
+      const message = readToPhone(happening.text);
+      return message === undefined ? unchanged(screen) : afterTold(screen, message);
+    }
     case "record_tapped":
       assertShowing(screen, "ready");
       return {
         screen: { kind: "record_starting", audioAddress: screen.audioAddress },
         effects: [{ kind: "record", connection: "audio", mic: rawMic, address: screen.audioAddress }],
       };
-    case "recorder_started":
-      if (screen.kind === "session_lost") {
+    case "recorder_started": {
+      if (movedOnSinceItsSessionWasLost.has(screen.kind)) {
         return { screen, effects: [{ kind: "let_go", connection: "audio" }] };
       }
       assertShowing(screen, "record_starting");
+      const { recorder, message } = tapToRecord(happening.rate, happening.at);
       return {
-        screen: { kind: "recording", nextSample: 0 },
+        screen: { kind: "recording", recorder },
         effects: [
-          {
-            kind: "tell_session",
-            connection: "audio",
-            message: { kind: "tapped_to_record", rate: happening.rate, at: happening.at },
-          },
+          { kind: "tell_session", connection: "audio", message },
+          { kind: "keep_recording", connection: "audio" },
         ],
       };
-    case "recorder_message_arrived":
+    }
+    case "recorder_message_arrived": {
+      const message = readToRecorder(happening.text);
+      if (message === undefined) {
+        return unchanged(screen);
+      }
       assertShowing(screen, "recording");
-      return afterRecorderTold(screen, happening.message, happening.at);
+      return afterRecorderTold(screen, message, happening.at);
+    }
     case "recorder_failed":
-      if (screen.kind === "session_lost") {
-        return { screen, effects: [] };
+      if (movedOnSinceItsSessionWasLost.has(screen.kind)) {
+        return unchanged(screen);
       }
       assertShowing(screen, "record_starting");
       return { screen: { kind: "ready", audioAddress: screen.audioAddress }, effects: [] };
-    case "mic_heard":
+    case "mic_heard": {
       assertShowing(screen, "recording");
+      const { recorder, firstSample } = heard(screen.recorder, happening.samples.length);
       return {
-        screen: { kind: "recording", nextSample: screen.nextSample + happening.samples.length },
-        effects: [
-          { kind: "send_audio", connection: "audio", firstSample: screen.nextSample, samples: happening.samples },
-        ],
+        screen: { kind: "recording", recorder },
+        effects: [{ kind: "send_audio", connection: "audio", frame: audioFrame(firstSample, happening.samples) }],
       };
+    }
     case "connection_closed":
       return afterClosed(screen, happening.connection, happening.closed);
   }
 }
+
+// Each screen the page may show once the session a recorder was starting for is lost, the person perhaps having tapped
+// to start again: a recorder of that session that only then finishes starting is let go, and one that only then fails
+// changes nothing.
+const movedOnSinceItsSessionWasLost: ReadonlySet<Screen["kind"]> = new Set([
+  "session_lost",
+  "starting",
+  "start_failed",
+  "joining",
+  "ready",
+]);
+
+// What the page shows when its ask to start a session got no answer it could read.
+const unreached: Step = {
+  screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." },
+  effects: [],
+};
 
 // The mic with the browser's own clean-up switched off (ADR 65), and no rate asked, so it records at the phone's own
 // (ADR 67).
@@ -230,13 +264,7 @@ function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Ste
     case "timing_check":
       return {
         screen,
-        effects: [
-          {
-            kind: "tell_session",
-            connection: "audio",
-            message: { kind: "timing_check_answered", number: message.number, at },
-          },
-        ],
+        effects: [{ kind: "tell_session", connection: "audio", message: answerTimingCheck(message, at) }],
       };
   }
 }
@@ -257,6 +285,12 @@ function join(sessionAddress: string, arrival: Arrival): Step {
       { kind: "connect", connection: "text", address: connectionAddress(sessionAddress, arrivalPath(arrival)) },
     ],
   };
+}
+
+// The page goes on showing `screen` and does nothing, as for a message it can't read, so one bad message never breaks
+// the screen.
+function unchanged(screen: Screen): Step {
+  return { screen, effects: [] };
 }
 
 // What the page does on a happening holds only while it shows `kind`; on any other screen the happening is a bug.

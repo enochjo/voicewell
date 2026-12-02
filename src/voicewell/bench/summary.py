@@ -1,23 +1,19 @@
 """A Bench run's or Quick look's summary (ADR 22): the run in plain English for the owner, a scoreboard per Scenario with
-no average across them, and nothing passing or failing. It only writes the words; the Report keeps them in the run's
-folder."""
+no average across them, and nothing passing or failing. It only words what the run found, as its Findings hold it; the
+Report keeps the words in the run's folder."""
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
-from voicewell.bench.bench_rental import Receipt
-from voicewell.bench.comparing import MarkedMove, NotOnMain, ScenarioComparison
+from voicewell.bench.remaking import Remade
+from voicewell.bench.comparing import MarkedMove, Move, NotOnMain, ScenarioComparison
+from voicewell.bench.findings import AgainstMain, FullRunFound, LookedAtClip, NotScored, QuickLookFound
 from voicewell.bench.replaying import (
     DOLLARS_AN_HOUR_ALLOWED,
     ROOM_PHONES,
     ClipResult,
-    Edited,
-    Kept,
     Unchanged,
-    Unheard,
-    Unscored,
     WayOfHearing,
 )
 from voicewell.bench.replaying.measures import (
@@ -29,7 +25,6 @@ from voicewell.bench.replaying.measures import (
     Measure,
     ScenarioResult,
     beside_the_headline,
-    not_measured,
     speed_said,
     speeds_said,
 )
@@ -42,61 +37,6 @@ HOME_SHELF_WARNING_BYTES = 15_000_000_000
 HINT = "Quick look: a hint, not a verdict. Only a full Bench run judges a change."
 
 
-@dataclass(frozen=True)
-class ScoredSide:
-    """One side of a full run, as its summary says it: its `name`; how it `played` each Test clip, by name; how many
-    of them the run's remake brought home for it, `clips_remade`; its `scenarios`' scores, of the clips it scored; and
-    how it is `kept`."""
-
-    name: str
-    played: Mapping[str, ClipResult | Unheard | Unscored]
-    clips_remade: int
-    scenarios: Sequence[ScenarioResult]
-    kept: Kept
-
-
-@dataclass(frozen=True)
-class NotScored:
-    """A Test clip of a Scenario a `side` didn't score, and why: for want of a Recorded hearing that replays, or, a
-    `bench_bug`, because its Transcript couldn't be scored, which correct scoring never meets (ADR 71)."""
-
-    name: str
-    scenario: str
-    side: str
-    why: str
-    bench_bug: bool
-
-
-@dataclass(frozen=True)
-class AgainstMain:
-    """Main's side, played beside the branch's in a full run, and each Scenario's `comparison` with it."""
-
-    side: ScoredSide
-    comparison: Sequence[ScenarioComparison]
-
-
-@dataclass(frozen=True)
-class LookedAtClip:
-    """The one Test clip of a Scenario a Quick look played: its `scenario` and `name`, and how it played on `main` and
-    on the `branch`."""
-
-    scenario: str
-    name: str
-    main: ClipResult | Unheard | Unscored
-    branch: ClipResult | Unheard | Unscored
-
-    @property
-    def better(self) -> bool:
-        """Whether it got better on the branch: its headline down, scored on both."""
-        return (
-            isinstance(self.branch, ClipResult)
-            and isinstance(self.main, ClipResult)
-            and (my_headline := self.branch[HEADLINE]) is not None
-            and (their_headline := self.main[HEADLINE]) is not None
-            and my_headline < their_headline
-        )
-
-
 def when_said(ran_at: datetime) -> str:
     """When a run started at `ran_at`, as a person reads a time, as "2 December 2026 at 14:05 UTC"."""
     return f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
@@ -104,61 +44,44 @@ def when_said(ran_at: datetime) -> str:
 
 def full_run_said(
     when: str,
-    remake: Receipt | None,
+    remake: Remade | None,
     in_set: int,
-    branch: ScoredSide,
-    main: AgainstMain | None,
-    not_scored: Sequence[NotScored],
+    found: FullRunFound,
     home_shelf_bytes: int,
     deleted: Sequence[WayOfHearing],
 ) -> str:
-    """The summary of a full run that started `when` on the `branch`'s side, and on `main`'s beside it when main
-    played, each Scenario compared with main's: its remake's rental, as its receipt `remake` says
-    it, of how many of the `in_set` Test clips for each side, None when there was none; each Scenario's scores, or
-    against main's, the headline's and speed's moves marked real or not as the comparison marks them, and whether that
+    """The summary of a full run that started `when`, as it `found`: its remake, as `remake` says it, of how many of
+    the `in_set` Test clips for each side, None when there was none; each Scenario's scores, or against main's when
+    main played, the headline's and speed's moves marked real or not as the comparison marks them, and whether that
     makes a trade, the owner's call (spec #58), with "—" for a measure main's code doesn't have yet, named once (ADR
-    75); what a room of Phones would cost an hour (ADR 76); how full the Home shelf is, `home_shelf_bytes`, and how many
-    hearing versions were `deleted` from it; then warnings: Bench bugs first, then the clips `not_scored` and why, place
-    gaps past half the limit (ADR 68), each clip the two sides played from different Cards' hearings, each side whose
-    code was edited while the run played (ADR 72), the remake's own warnings, and the Home shelf past 15 GB (ADR 67)."""
+    75); what a room of Phones would cost an hour (ADR 76); how full the Home shelf is, `home_shelf_bytes`, and how
+    many hearing versions were `deleted` from it; then warnings: Bench bugs first, then the clips not scored and why,
+    place gaps past half the limit (ADR 68), each clip the two sides played from different Cards' hearings, each side
+    whose code was edited while the run played (ADR 72), the remake's own warnings, and the Home shelf past 15 GB (ADR
+    67)."""
+    branch, main = found.branch, found.main
     if main is None:
         lines = [
             *_scoreboard(branch.name, when, remake, branch.clips_remade, in_set, branch.scenarios),
             *_cost(branch.scenarios, None),
         ]
-        card_noise: list[str] = []
     else:
-        mains, comparison = main.side, main.comparison
         lines = [
-            *_comparison(
-                branch.name,
-                when,
-                remake,
-                branch.clips_remade,
-                in_set,
-                mains.clips_remade,
-                comparison,
-                not_measured(mains.played.values()),
-            ),
-            *_cost(branch.scenarios, comparison),
+            *_comparison(branch.name, when, remake, branch.clips_remade, in_set, main),
+            *_cost(branch.scenarios, main.comparison),
         ]
-        card_noise = [
-            f"- {name} was played from a hearing made on {_a(mine.card)} for main and on {_a(theirs.card)} for "
-            f"{branch.name}, so its move holds the two Cards' noise."
-            for name, mine in mains.played.items()
-            if isinstance(mine, ClipResult)
-            and isinstance(theirs := branch.played[name], ClipResult)
-            and mine.card != theirs.card
-        ]
-    # Main's side first, as it plays first.
-    sides = [branch] if main is None else [main.side, branch]
+    card_noise = [
+        f"- {clip.name} was played from a hearing made on {_a(clip.mains)} for main and on {_a(clip.branchs)} for "
+        f"{branch.name}, so its move holds the two Cards' noise."
+        for clip in found.on_other_cards
+    ]
     return _summary(
         lines,
         [*branch.scenarios, *([] if main is None else main.side.scenarios)],
-        not_scored,
+        found.not_scored,
         card_noise,
-        [side.name for side in sides if isinstance(side.kept, Edited)],
-        [] if remake is None else remake.warnings(),
+        found.edited,
+        [] if remake is None else remake.receipt.warnings(),
         home_shelf_bytes,
         deleted,
     )
@@ -170,12 +93,12 @@ def unchanged_said(branch: str, when: str) -> str:
     return "\n".join(_unchanged(f"# The Bench on {branch} against main, {when}", branch)) + "\n"
 
 
-def quick_look_said(branch: str, when: str, looked: Sequence[LookedAtClip] | Unchanged, folder: Path) -> str:
-    """The summary of a Quick look on `branch` that started `when`, kept in `folder`: each Scenario's clip it `looked`
-    at, the branch's headline and speed beside main's, and how many of them got better, marking no move real, as so few
-    clips can't tell one apart (ADR 66), and naming a measure main's code doesn't have yet, showing it as "—" (ADR 75);
-    or that nothing was played, as nothing the Bench plays changed. It opens and closes with the line saying it is a
-    hint, not a verdict, and says inside them where it is kept (#116)."""
+def quick_look_said(branch: str, when: str, looked: QuickLookFound | Unchanged, folder: Path) -> str:
+    """The summary of a Quick look on `branch` that started `when`, kept in `folder`: as it `looked`, each Scenario's
+    clip it looked at, the branch's headline and speed beside main's, and how many of them got better, marking no move
+    real, as so few clips can't tell one apart (ADR 66), and naming a measure main's code doesn't have yet, showing it
+    as "—" (ADR 75); or that nothing was played, as nothing the Bench plays changed. It opens and closes with the line
+    saying it is a hint, not a verdict, and says inside them where it is kept (#116)."""
     heading = f"# Quick look on {branch} against main, {when}"
     lines = _unchanged(heading, branch) if isinstance(looked, Unchanged) else _looked_at_both(heading, looked)
     where = f"The results file and this summary are in {folder}."
@@ -183,7 +106,7 @@ def quick_look_said(branch: str, when: str, looked: Sequence[LookedAtClip] | Unc
 
 
 def _scoreboard(
-    branch: str, ran_at: str, remake: Receipt | None, remade: int, in_set: int, results: Sequence[ScenarioResult]
+    branch: str, ran_at: str, remake: Remade | None, remade: int, in_set: int, results: Sequence[ScenarioResult]
 ) -> list[str]:
     """The run's scoreboard in plain English, as main's runs give it: its remake, if any, of `remade` of the `in_set`
     Test clips in the set, and what it really cost (ADR 45); then one line per Scenario and no average across them (ADR 22)."""
@@ -228,18 +151,17 @@ def _a(card: str) -> str:
 def _comparison(
     branch: str,
     ran_at: str,
-    remake: Receipt | None,
+    remake: Remade | None,
     remade: int,
     in_set: int,
-    mains_remade: int,
-    comparison: Sequence[ScenarioComparison],
-    not_on_main: Sequence[Measure],
+    against: AgainstMain,
 ) -> list[str]:
-    """The branch against main in plain English (spec #58, story 84): which measures main's code doesn't have yet,
-    `not_on_main`, if any, shown as "—" on main (ADR 75); its remake, if any, of `remade` of the `in_set` Test clips
-    in the set for the branch and `mains_remade` for main, and what it really cost (ADR 45); what got better and what got worse beyond what the Test clips can tell apart, and what stayed within, on the headline
-    and speed, saying first that no Real move can be judged on whichever of them main lacks, with the branch's figure
-    for it against "—"; whether that makes a trade, the owner's call; then the other numbers, unmarked."""
+    """The branch against main in plain English (spec #58, story 84), as the run found it `against` main: which
+    measures main's code doesn't have yet, if any, shown as "—" on main (ADR 75); its remake, if any, of `remade` of
+    the `in_set` Test clips in the set for the branch and as many as main's side had remade for main, and what it really cost (ADR 45); what got better and
+    what got worse beyond what the Test clips can tell apart, and what stayed within, on the headline and speed, saying
+    first that no Real move can be judged on whichever of them main lacks, with the branch's figure for it against
+    "—"; whether that makes a trade, the owner's call; then the other numbers, unmarked."""
     lines = [
         f"# The Bench on {branch} against main, {ran_at}",
         "",
@@ -248,61 +170,54 @@ def _comparison(
         "the 95% confidence range of that difference excludes no change (ADR 66). Lower is better for both. Nothing "
         "passes or fails.",
         "",
-        *_not_on_main_said(not_on_main),
+        *_not_on_main_said(against.not_on_main),
     ]
     if remake is not None:
         lines += [
             remake.remade_the_recorded_hearings_of(
-                f"{remade} of {in_set} Test clips for {branch} and {mains_remade} for main"
+                f"{remade} of {in_set} Test clips for {branch} and {against.side.clips_remade} for main"
             ),
             "",
         ]
-    better: list[str] = []
-    worse: list[str] = []
-    within: list[str] = []
-    for compared in comparison:
-        for measure in MARKED:
-            if not isinstance(move := compared.moves[measure], MarkedMove):
-                continue
-            line = f"- {compared.scenario}: {_marked(measure, move)}"
-            if not move.real:
-                within.append(line)
-            elif move.difference < 0:
-                better.append(line)
-            else:
-                worse.append(line)
-    if unjudged := [measure for measure in MARKED if measure in not_on_main]:
+    better, worse = against.better, against.worse
+    if unjudged := against.unjudged:
         them = "it" if len(unjudged) == 1 else "them"
         lines += [
             f"No Real move can be judged on {_named(unjudged)} until main measures {them}"
             + ("." if len(unjudged) == len(MARKED) else f"; the moves below are judged without {them}."),
-            *(
-                f"- {compared.scenario}: {_marked(measure, move)}"
-                for compared in comparison
-                for measure in unjudged
-                if isinstance(move := compared.moves[measure], NotOnMain) and move.branch is not None
-            ),
+            *(f"- {one.scenario}: {_marked(one.measure, one.move)}" for one in against.unjudged_moves),
             "",
         ]
     if len(unjudged) < len(MARKED):
         for heading, moves in (("Better", better), ("Worse", worse)):
             title = f"{heading} beyond what the Test clips can tell apart"
-            lines += [f"{title}: nothing.", ""] if not moves else [f"{title}:", "", *moves, ""]
-        lines += ["Within what the Test clips can tell apart:", "", *within, ""]
-    if uncompared := [compared.scenario for compared in comparison if not compared.test_clips]:
+            said = [f"- {one.scenario}: {_marked(one.measure, one.move)}" for one in moves]
+            lines += [f"{title}: nothing.", ""] if not said else [f"{title}:", "", *said, ""]
+        lines += [
+            "Within what the Test clips can tell apart:",
+            "",
+            *(f"- {one.scenario}: {_marked(one.measure, one.move)}" for one in against.within),
+            "",
+        ]
+    if uncompared := against.uncompared:
         lines += [f"Not compared, as no Test clip was scored on both: {', '.join(uncompared)}.", ""]
     if better and worse:
         lines += ["Some moves are better and some worse: a trade, and the owner's call.", ""]
     lines += ["Not marked, since at 95% one number in twenty would be marked by luck (ADR 66):", ""]
-    for compared in comparison:
+    for compared in against.comparison:
         unmarked = [
-            f"{measure.said(move.branch)} against {measure.figure_of(move.main)}"
+            f"{measure.said(move.branch)} against {measure.figure_of(_mains(move))}"
             for measure in UNMARKED
             if (move := compared.moves[measure]) is not None and move.branch is not None
         ]
         if unmarked:
             lines.append(f"- {compared.scenario}, the branch against main: {', '.join(unmarked)}.")
     return lines
+
+
+def _mains(move: Move | NotOnMain | None) -> float | None:
+    """Main's mean in `move`: None when there is no move, or main's code doesn't have its measure yet (ADR 75)."""
+    return move.main if isinstance(move, Move) else None
 
 
 def _cost(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioComparison] | None) -> list[str]:
@@ -317,13 +232,13 @@ def _cost(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioCompar
         f"hearing used. ADR 76 allows ${DOLLARS_AN_HOUR_ALLOWED}.",
         "",
     ]
-    moves = [None] * len(results) if comparison is None else [c.moves[COST] for c in comparison]
-    for result, move in zip(results, moves, strict=True):
+    for number, result in enumerate(results):
         if not result.test_clips:
             # Said above to be not scored.
             continue
         cards = sorted({clip.card for clip in result.test_clips})
-        mains = "" if move is None else f", against {COST.figure_of(move.main)} on main"
+        move = None if comparison is None else comparison[number].moves[COST]
+        mains = "" if move is None else f", against {COST.figure_of(_mains(move))} on main"
         lines.append(
             f"- {result.scenario}: {COST.figure_of(result[COST])} an hour for {room}, worked out on "
             f"{' and '.join(_a(card) for card in cards)}{mains}."
@@ -366,7 +281,7 @@ def _summary(
     results: Sequence[ScenarioResult],
     unscored: Sequence[NotScored],
     card_noise: list[str],
-    edited: list[str],
+    edited: Sequence[str],
     rental_warnings: list[str],
     home_shelf_bytes: int,
     deleted: Sequence[WayOfHearing],
@@ -428,10 +343,9 @@ def _unchanged(heading: str, branch: str) -> list[str]:
     ]
 
 
-def _looked_at_both(heading: str, looked: Sequence[LookedAtClip]) -> list[str]:
+def _looked_at_both(heading: str, looked: QuickLookFound) -> list[str]:
     """A Quick look's summary, under `heading` and before its hint lines, of the clips it `looked` at on both sides."""
-    not_on_main = not_measured(clip.main for clip in looked)
-    better = sum(clip.better for clip in looked)
+    not_on_main = looked.not_on_main
     return [
         heading,
         "",
@@ -440,9 +354,9 @@ def _looked_at_both(heading: str, looked: Sequence[LookedAtClip]) -> list[str]:
         "so none is marked.",
         "",
         *_not_on_main_said(not_on_main),
-        *(_looked_at(clip) for clip in looked),
+        *(_looked_at(clip) for clip in looked.clips),
         # Better is counted on the headline, so not while main's code doesn't have it (ADR 75).
-        *([] if HEADLINE in not_on_main else ["", f"{better} of {len(looked)} better."]),
+        *([] if HEADLINE in not_on_main else ["", f"{looked.better} of {len(looked.clips)} better."]),
     ]
 
 

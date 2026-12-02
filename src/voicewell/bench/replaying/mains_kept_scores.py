@@ -1,6 +1,8 @@
 """Main's kept scores (ADR 72): every side a past full run kept, newest first, finding the kept side whose label holds
-for a side now. The Report reads them back from past runs' results files, whose layout it alone knows. A side's process
-never loads this module, so editing it never makes main play again (ADR 72)."""
+for a side now. The Report reads them back from past runs' results files, each side's block as `read_kept` reads it,
+and a results file written before the blocks (#347) as `voicewell.bench.results_before_the_blocks` reads it, so Main's
+kept scores kept then still hold (ADR 75). A side's process never loads this module, so editing it never makes main
+play again (ADR 72)."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass

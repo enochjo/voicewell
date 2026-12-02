@@ -1,9 +1,9 @@
 """Side playing: both ends of playing one side of a Bench run, its code main's or the branch's, as Replaying's `Side`
-promises (ADR 72). A side is played in this process (`PlayedHere`), or by the code of a checkout of its own in a
-process of its own (`PlayedInCheckout`), as a Bench run on the Mac plays each side. Either way it is asked the same
-question, answered by a `SideHere` playing, and hands its answer over as the same written text, read back by whichever
-version of the code asked (ADR 75). In a checkout of its own, the question is put as `bench-side`'s arguments and
-answered by `bench_side`, the command that checkout's `bench-side` runs.
+promises (ADR 72). A side is played by the code of a checkout of its own in a process of its own (`PlayedInCheckout`),
+as a Bench run on the Mac plays each side. It is asked its question as `bench-side`'s arguments, answered by
+`bench_side`, the command that checkout's `bench-side` runs, with a `SideHere` playing, and hands its answer over as
+written text, a side's kept scores as `kept_side` writes them, read back by whichever version of the code asked
+(ADR 75).
 
 The question and the written answer are read by every version of this code still played as main, so whoever changes
 either keeps older and newer versions able to read each other (ADR 75)."""
@@ -30,6 +30,7 @@ from voicewell.bench.replaying.files_loaded import files_loaded, modules_loaded
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, WayOfHearing
 from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay, unkept
 from voicewell.bench.replaying.scoring import score
+from voicewell.bench.replaying.kept_side import Unreadable, read_kept, side_kept
 from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.sides import Played, Unscored
 from voicewell.bench.replaying.test_clip_set import (
@@ -40,6 +41,7 @@ from voicewell.bench.replaying.test_clip_set import (
     open_test_clip_set,
 )
 from voicewell.bench.stopped import Stopped
+from voicewell.card import card_named
 from voicewell.hearing import heard_with
 
 # The checkout this code runs from: main's or a branch's, whose code a GPU the Bench rents for its side runs (ADR 35).
@@ -56,15 +58,18 @@ def code_of(checkout: Path) -> dict[str, bytes]:
     return files
 
 
-class _SideOfARun:
-    """The side of a Bench run named `name`, whose code is that of the checkout in `checkout`, read whole as it is
-    made, at the start of the run; asked as `Side` promises by putting each ask to whatever plays it, its answer read
-    back from the text that hands it over."""
+class PlayedInCheckout:
+    """The side of a Bench run named `name`, played by the code of the checkout in `folder`, by that checkout's own
+    `bench-side` in a process of its own, started there by the command `bench_side` with each ask's arguments after
+    it; asked as `Side` promises, its answer read back as that `bench-side` writes it. Its code is read whole as it is
+    made, at the start of the run. Stopped, with what `bench-side` said, when it exits other than cleanly; and, as a
+    Bench bug, when its answer can't be read (ADR 75)."""
 
-    def __init__(self, name: str, checkout: Path) -> None:
+    def __init__(self, name: str, folder: Path, bench_side: Sequence[str]) -> None:
         self.name = name
-        self._checkout = checkout
-        self._code = code_of(checkout)
+        self._checkout = folder
+        self._code = code_of(folder)
+        self._bench_side = bench_side
 
     def code(self) -> Mapping[str, bytes]:
         return self._code
@@ -75,46 +80,17 @@ class _SideOfARun:
     def stale(
         self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
     ) -> dict[str, Unheard] | Stopped:
-        ask = _Ask(test_clip_set.fingerprint, dict.fromkeys(test_clips), card_kind, stale_only=True)
-        answer = self._answer(ask, test_clip_set)
+        answer = self._answer(_Ask(test_clip_set.fingerprint, dict.fromkeys(test_clips), card_kind, stale_only=True))
         return answer if isinstance(answer, Stopped) else read_stale(answer)
 
     def play(
         self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None
     ) -> Played | Stopped:
-        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind, stale_only=False), test_clip_set)
-        return answer if isinstance(answer, Stopped) else read_played(answer)
+        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind, stale_only=False))
+        return answer if isinstance(answer, Stopped) else read_played(self.name, answer)
 
-    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
-        """`ask`'s answer, of `test_clip_set`, as `written` writes it; Stopped when the side can't answer."""
-        raise NotImplementedError
-
-
-class PlayedHere(_SideOfARun):
-    """The side of a Bench run named `name`, played by the code of this process, as a `SideHere` of the commit named
-    `commit`, from the Recorded hearings on `shelf` made by a Listener whose models are at `builds`, on the run's own
-    opened Test clip set; its code is that of `checkout`, read whole as it is made, at the start of the run. Its answer
-    reaches the run just as a side played in its own checkout hands one over."""
-
-    def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...], checkout: Path) -> None:
-        super().__init__(name, checkout)
-        self._side = SideHere(name, commit, shelf, builds)
-
-    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
-        return ask.answered_by(self._side, test_clip_set)
-
-
-class PlayedInCheckout(_SideOfARun):
-    """The side of a Bench run named `name`, played by the code of the checkout in `folder`, by that checkout's own
-    `bench-side` in a process of its own, started there by the command `bench_side` with each ask's arguments after
-    it; its answer read back as that `bench-side` writes it. Its code is read whole as it is made, at the start of the
-    run. Stopped, with what `bench-side` said, when it exits other than cleanly."""
-
-    def __init__(self, name: str, folder: Path, bench_side: Sequence[str]) -> None:
-        super().__init__(name, folder)
-        self._bench_side = bench_side
-
-    def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
+    def _answer(self, ask: "_Ask") -> str | Stopped:
+        """`ask`'s answer, as `written` writes it; Stopped when `bench-side` exits other than cleanly."""
         # Its own code opens the set by its fingerprint, against its own recipes.
         with tempfile.TemporaryDirectory() as answering:
             answer = Path(answering) / "answer.json"
@@ -167,7 +143,7 @@ class _Ask:
     @classmethod
     def read(cls, arguments: Sequence[str]) -> tuple["_Ask", str]:
         """The ask `arguments` put, as `arguments` writes it, and the file its answer is to be written to."""
-        card_kind, rest = card_kind_in(arguments)
+        card_kind, rest = card_named(arguments)
         stale_only = rest[:1] == ["--stale"]
         fingerprint, answer_file, *test_clips = rest[1:] if stale_only else rest
         first_on = {name: card or None for name, _, card in (clip.partition("=") for clip in test_clips)}
@@ -181,32 +157,13 @@ class _Ask:
         return written(side.play(test_clip_set, self.test_clips, self.card_kind))
 
 
-def card_kind_in(arguments: Sequence[str]) -> tuple[str | None, list[str]]:
-    """The kind of Card a command's `arguments` name, as `--card <kind>` first, as `scripts/bench` and `bench-side`
-    take it, or None when they name none; and the arguments after it."""
-    if arguments[:1] == ["--card"] and len(arguments) > 1:
-        return arguments[1], list(arguments[2:])
-    return None, list(arguments)
-
-
 def written(answer: Played | dict[str, Unheard]) -> str:
-    """One side's answer, as one side hands it to the Bench run that asked: how it played, or which of its Test clips'
-    hearings are stale, as `Side` promises; `read_played` or `read_stale` reads it back."""
+    """One side's answer, as one side hands it to the Bench run that asked: how it played, as a side's kept scores
+    are written with no label (`side_kept`), or which of its Test clips' hearings are stale, as `Side` promises;
+    `read_played` or `read_stale` reads it back."""
     if not isinstance(answer, Played):
         return json.dumps({"stale": {name: unheard.why for name, unheard in answer.items()}})
-    return json.dumps(
-        {
-            "played_with": answer.played_with,
-            "loaded": sorted(answer.loaded),
-            "heard_from": sorted(answer.heard_from),
-            "clips": {
-                name: {"scored": outcome.as_written()}
-                if isinstance(outcome, ClipResult)
-                else {"unheard" if isinstance(outcome, Unheard) else "unscored": outcome.why}
-                for name, outcome in answer.clips.items()
-            },
-        }
-    )
+    return json.dumps(side_kept(answer, None))
 
 
 def read_stale(text: str) -> dict[str, Unheard]:
@@ -214,30 +171,22 @@ def read_stale(text: str) -> dict[str, Unheard]:
     return {name: Unheard(why) for name, why in json.loads(text)["stale"].items()}
 
 
-def read_played(text: str) -> Played:
-    """How one side played, from what `written` wrote; played from no way of hearing it names when an older version of
-    this code, which named none, wrote it (ADR 75)."""
-    kept = json.loads(text)
-    played: dict[str, ClipResult | Unheard | Unscored] = {}
-    for name, outcome in kept["clips"].items():
-        match outcome:
-            case {"scored": measures}:
-                played[name] = ClipResult.read(measures)
-            case {"unheard": why}:
-                played[name] = Unheard(why)
-            case {"unscored": why}:
-                played[name] = Unscored(why)
-            case _:
-                raise AssertionError(f"{name} was written as no side writes: {outcome}")
-    heard_from = frozenset(map(WayOfHearing, kept.get("heard_from", ())))
-    return Played(kept["played_with"], played, frozenset(kept["loaded"]), heard_from)
+def read_played(side: str, text: str) -> Played | Stopped:
+    """How the side named `side` played, from what `written` wrote, by any version of this code, as `read_kept` reads
+    it (ADR 75); Stopped, as a Bench bug, when it can't be read."""
+    try:
+        played, _ = read_kept(json.loads(text))
+    # Correct code on either side never writes it (ADR 75).
+    except (ValueError, Unreadable) as unreadable:
+        return Stopped(f"A Bench bug: {side}'s answer couldn't be read ({unreadable}).")
+    return played
 
 
 class SideHere:
     """A side named `name` played by the code of this process, of the commit named `commit`, from the Recorded hearings
     on the Home shelf `shelf` made by a Listener whose models are at `builds`: what answers each ask of a side, as
-    `Side`'s `stale` and `play` promise, whether `PlayedHere` asks it in a run's own process or `bench_side` in a
-    checkout's `bench-side`, each with the Test clip set it opened."""
+    `Side`'s `stale` and `play` promise, as `bench_side` asks it in a checkout's `bench-side`, with the Test clip set it
+    opened."""
 
     def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...]) -> None:
         self.name = name

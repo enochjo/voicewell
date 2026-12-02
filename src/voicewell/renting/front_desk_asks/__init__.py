@@ -1,10 +1,9 @@
-"""The Front desk asks, each defined once for both ends (ADR 79), and the Front desk's port to a session's GPU.
+"""The Front desk asks, each defined once for both ends (ADR 79).
 
-Each ask is built by the one mechanism of every ask (ADR 80), and its definition makes it at the Front desk's end.
-The port's adapter makes the asks of the sessions' GPUs through it; its fake answers them from a short script (ADR 39).
-The GPU end, in `gpu_end`, answers every ask in FRONT_DESK_ASKS in the session's own program, each through the Session
-app's job its definition names. A new ask is its definition, its place in FRONT_DESK_ASKS and the Session app's job for
-it, and nothing else.
+Each ask is built by the one mechanism of every ask (ADR 80), and its definition makes it at the Front desk's end, for
+Session GPUs' adapter (ADR 83). The GPU end, in `gpu_end`, answers every ask in FRONT_DESK_ASKS in the session's own
+program, each through the Session app's job its definition names. A new ask is its definition, its place in
+FRONT_DESK_ASKS and the Session app's job for it, and nothing else.
 """
 
 import hmac
@@ -62,7 +61,7 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
             # A GPU that is still starting can't be reached yet.
             return None
         try:
-            return self.read(response.raise_for_status().json())
+            return self.read(response.raise_for_status().text)
         except (httpx2.HTTPStatusError, ValueError) as unreadable:
             # A refused or unreadable answer is recorded and counts as no answer (ADR 42).
             log.warning("No answer to %s %s: %s", self.method, self.path, unreadable)
@@ -97,23 +96,3 @@ HOST_PASS_ASK = FrontDeskAsk("/front-desk/host-pass", _give_host_pass)
 
 # Every Front desk ask, in the order defined, each answered by the GPU end (ADR 42).
 FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK,)
-
-
-class SessionGpus(Protocol):
-    """The Front desk's port to its sessions' GPUs: any Front desk ask, made of one GPU with its Shared secret.
-
-    Every session's GPU is reached at the one Session address (ADR 27), and only the GPU named in an ask
-    holds the Shared secret it carries, so no other GPU answers it. A new ask needs no change here.
-    """
-
-    # The Session address: where every session's GPU is reached, by Phones as by the Front desk asks.
-    @property
-    def session_address(self) -> str: ...
-
-    async def ask[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], gpu: str) -> Answer | None:
-        """Makes `front_desk_ask` of the session on the GPU named `gpu`, once, and returns its answer.
-
-        Returns None when that GPU gives no answer that reads as the ask's, such as while it is still starting,
-        or when another GPU answers at the Session address.
-        """
-        ...

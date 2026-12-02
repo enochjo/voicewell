@@ -8,10 +8,14 @@ the branch would play just what Main's kept scores were played with; or Stale, w
 on any side whose Recorded hearing is stale or missing (Unheard), which the Bench remakes on rented GPUs and asks
 again; or Stopped when the Test clip set can't be opened. Runs on one machine take turns to play, one at a time in
 each lane, full runs' or Quick looks' (`Lane`), each ask waiting for its `TurnToPlay` only once nothing it asks for is
-stale. A side is played by this process's code (`PlayedHere`), or by the code of a checkout of its own in a process of
-its own (`PlayedInCheckout`), whose `bench-side` answers with `bench_side` played by a `SideHere`; either way it is
-asked one question and hands its answer over as one text. A checkout's code, as a side's is read and a rented GPU is
-sent it, is `code_of` it.
+stale. A side is played by the code of a checkout of its own in a process of its own (`PlayedInCheckout`), whose
+`bench-side` answers with `bench_side` played by a `SideHere`; it is asked one question and hands its answer over as
+one text. A checkout's code, as a side's is read and a rented GPU is sent it, is `code_of` it.
+
+A side's scores are written down one way, as one block (`side_kept`), read back by measure name by whichever version of the
+code reads them (`read_kept`, ADR 75): a side's answer is that block, and the Report places one for each side in a
+results file, with its label, which Main's kept scores are read from. A block that can't be read is `Unreadable`: a past results file is then skipped, and a live answer stops the
+run as a Bench bug.
 
 Each Bench command opens the Test clip set once, at its start (`open_test_clip_set`), checking it against the code's
 recipes there alone, and passes on the opened `TestClipSet`, which gives all its Test clips or some named ones: the
@@ -24,11 +28,11 @@ which ways of hearing (`WayOfHearing`) are kept, and when each was last, and whi
 notes them: each side's answer carries back the ways it played from (`Played.heard_from`), and the run hands them on.
 
 Three modules inside it are used through interfaces of their own: `voicewell.bench.replaying.measures`, every Measure
-a Test clip is scored on, described once, and the results that hold them, read by measure name by whichever version of
-the code reads them (ADR 75), which comparing and the summary go through; `voicewell.bench.replaying.test_clip_set`,
-the set itself, with the command that remakes it and what it is remade from; and
-`voicewell.bench.replaying.mains_kept_scores`, the sides past runs kept, which the Report reads back from their
-results files by measure name (ADR 75). It is imported by that path alone, so a side's process, which loads this
+a Test clip is scored on, described once, and the results that hold them, which comparing and the summary go through;
+`voicewell.bench.replaying.test_clip_set`, the set itself, what it is made from and holds, and how a composed set is
+kept, composing being outside Replaying so it is in no side's label (ADR 72); and
+`voicewell.bench.replaying.mains_kept_scores`, the sides past runs kept, which the Report reads back from their results
+files, each as `read_kept` reads it (ADR 75). It is imported by that path alone, so a side's process, which loads this
 interface, never loads it, and its label never holds it (ADR 72).
 
 The summary reads ADR 76's limit on cost from here, as `measures` sets it beside the cost Measure: a room of
@@ -42,19 +46,19 @@ It never imports Renting or any adapter, so the code it loads is only code that 
 from voicewell.bench.replaying import files_loaded  # noqa: F401  # isort: skip
 from voicewell.bench.replaying.measures import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, ClipResult
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing, WayOfHearing
+from voicewell.bench.replaying.kept_side import Unreadable, read_kept, side_kept
 from voicewell.bench.replaying.replay import Unheard
 from voicewell.bench.replaying.side_playing import (
     CHECKOUT,
-    PlayedHere,
     PlayedInCheckout,
     SideHere,
     bench_side,
-    card_kind_in,
     code_of,
 )
 from voicewell.bench.replaying.sides import (
     Edited,
     Kept,
+    Labelled,
     Played,
     Playing,
     Reused,
@@ -78,10 +82,10 @@ __all__ = [
     "HeardOn",
     "HearingsShelf",
     "Kept",
+    "Labelled",
     "KeptHearing",
     "Lane",
     "Played",
-    "PlayedHere",
     "PlayedInCheckout",
     "Playing",
     "Recipe",
@@ -96,11 +100,13 @@ __all__ = [
     "Unchanged",
     "Unheard",
     "Unlabelled",
+    "Unreadable",
     "Unscored",
     "WayOfHearing",
     "bench_side",
-    "card_kind_in",
     "code_of",
+    "side_kept",
     "open_test_clip_set",
+    "read_kept",
     "scores",
 ]

@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { next, opened } from "../phone_page/src/pure_piece";
+import { next, opened, type Step } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -14,7 +14,7 @@ function hostStarting() {
 function hostJoining() {
   return next(hostStarting().screen, {
     kind: "front_desk_answered",
-    answer: { kind: "way_in", session_address: "https://session.voicewell.test", host_pass: "host-pass-1" },
+    text: '{"kind": "way_in", "session_address": "https://session.voicewell.test", "host_pass": "host-pass-1"}',
   });
 }
 
@@ -27,8 +27,15 @@ function guestJoining() {
 function readyToRecord() {
   return next(guestJoining().screen, {
     kind: "message_arrived",
-    message: { kind: "guests_phone", audio_path: "/phone/audio?key=audio-key-2" },
+    text: '{"kind": "guests_phone", "audio_path": "/phone/audio?key=audio-key-2"}',
   });
+}
+
+// What `step` does, each audio frame it sends written out as its bytes, so the frame is compared byte for byte.
+function doneWithBytes(step: Step) {
+  return step.effects.map((effect) =>
+    effect.kind === "send_audio" ? { ...effect, frame: [...new Uint8Array(effect.frame)] } : effect,
+  );
 }
 
 describe("Joining a session", () => {
@@ -38,7 +45,7 @@ describe("Joining a session", () => {
 
     const told = next(sentIn.screen, {
       kind: "message_arrived",
-      message: { kind: "hosts_phone", invite: "invite-1", audio_path: "/phone/audio?key=audio-key-1" },
+      text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1"}',
     });
 
     expect(started.effects).toEqual([{ kind: "start_session" }]);
@@ -65,6 +72,36 @@ describe("Joining a session", () => {
       kind: "ready",
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
     });
+  });
+
+  test("a message the page can't read is ignored", () => {
+    const joining = guestJoining();
+
+    const notJson = next(joining.screen, { kind: "message_arrived", text: "guests_phone" });
+    const fieldMissing = next(joining.screen, { kind: "message_arrived", text: '{"kind": "guests_phone"}' });
+    const unknownKind = next(joining.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "talk_louder", "audio_path": "/phone/audio?key=audio-key-2"}',
+    });
+
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const recording = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+    const notWhole = next(recording.screen, {
+      kind: "recorder_message_arrived",
+      text: '{"kind": "timing_check", "number": 7.5}',
+      at: 4.25,
+    });
+    const extraField = next(recording.screen, {
+      kind: "recorder_message_arrived",
+      text: '{"kind": "timing_check", "number": 7, "at": 4}',
+      at: 4.25,
+    });
+
+    expect(notJson).toEqual({ screen: joining.screen, effects: [] });
+    expect(fieldMissing).toEqual({ screen: joining.screen, effects: [] });
+    expect(unknownKind).toEqual({ screen: joining.screen, effects: [] });
+    expect(notWhole).toEqual({ screen: recording.screen, effects: [] });
+    expect(extraField).toEqual({ screen: recording.screen, effects: [] });
   });
 
   test("a page the session doesn't let in says its link doesn't let it in, and can start a session instead", () => {
@@ -98,13 +135,18 @@ describe("Starting a session", () => {
 
     const failed = next(started.screen, {
       kind: "front_desk_answered",
-      answer: { kind: "start_failed", why: "No GPU is free right now. Please try again later." },
+      text: '{"kind": "start_failed", "why": "No GPU is free right now. Please try again later."}',
     });
     const unreached = next(started.screen, { kind: "front_desk_unreached" });
+    const unreadable = next(started.screen, { kind: "front_desk_answered", text: "<html>Bad Gateway</html>" });
 
     expect(failed.screen).toEqual({ kind: "start_failed", why: "No GPU is free right now. Please try again later." });
     expect(failed.effects).toEqual([]);
     expect(unreached.screen).toEqual({ kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." });
+    expect(unreadable).toEqual({
+      screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." },
+      effects: [],
+    });
     expect(next(failed.screen, { kind: "start_tapped" }).effects).toEqual([{ kind: "start_session" }]);
   });
 });
@@ -131,16 +173,35 @@ describe("Recording", () => {
 
     const started = next(tapped.screen, { kind: "recorder_started", rate: 44100, at: 12.5 });
     const first = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(0.5, 0, -0.25) });
-    const second = next(first.screen, { kind: "mic_heard", samples: Float32Array.of(0, 1) });
+    const second = next(first.screen, { kind: "mic_heard", samples: Float32Array.of(0, 0.25) });
 
     expect(started.effects).toEqual([
       { kind: "tell_session", connection: "audio", message: { kind: "tapped_to_record", rate: 44100, at: 12.5 } },
+      { kind: "keep_recording", connection: "audio" },
     ]);
-    expect(first.effects).toEqual([
-      { kind: "send_audio", connection: "audio", firstSample: 0, samples: Float32Array.of(0.5, 0, -0.25) },
+    // Each frame: its first sample's number in 4 bytes, then each sample in 2, little-endian; 0.5 of full scale is
+    // 16384 (0x4000), -0.25 is -8192 (0xE000), and 0.25 is 8192 (0x2000).
+    expect(doneWithBytes(first)).toEqual([
+      { kind: "send_audio", connection: "audio", frame: [0, 0, 0, 0, 0x00, 0x40, 0x00, 0x00, 0x00, 0xe0] },
     ]);
-    expect(second.effects).toEqual([
-      { kind: "send_audio", connection: "audio", firstSample: 3, samples: Float32Array.of(0, 1) },
+    expect(doneWithBytes(second)).toEqual([
+      { kind: "send_audio", connection: "audio", frame: [3, 0, 0, 0, 0x00, 0x00, 0x00, 0x20] },
+    ]);
+  });
+
+  test("a sound past the mic's full scale is sent clipped, not wrapped round", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+
+    const loud = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(1, 1.5, -1, -2) });
+
+    // Full scale up is 32767 (0x7FFF), full scale down -32768 (0x8000), and nothing goes past either.
+    expect(doneWithBytes(loud)).toEqual([
+      {
+        kind: "send_audio",
+        connection: "audio",
+        frame: [0, 0, 0, 0, 0xff, 0x7f, 0xff, 0x7f, 0x00, 0x80, 0x00, 0x80],
+      },
     ]);
   });
 
@@ -150,7 +211,7 @@ describe("Recording", () => {
 
     const checked = next(started.screen, {
       kind: "recorder_message_arrived",
-      message: { kind: "timing_check", number: 7 },
+      text: '{"kind": "timing_check", "number": 7}',
       at: 4.25,
     });
 
@@ -173,5 +234,30 @@ describe("Recording", () => {
     const failed = next(tapped.screen, { kind: "recorder_failed" });
 
     expect(failed).toEqual({ screen: ready.screen, effects: [] });
+  });
+
+  test("a recorder started after the session was lost is let go, mic and all, even once the person tapped to start again", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
+    const startingAgain = next(lost.screen, { kind: "start_tapped" });
+
+    const started = next(lost.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+    const startedLater = next(startingAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+
+    expect(lost.effects).toEqual([{ kind: "let_go", connection: "text" }]);
+    expect(started).toEqual({ screen: lost.screen, effects: [{ kind: "let_go", connection: "audio" }] });
+    expect(startedLater).toEqual({ screen: startingAgain.screen, effects: [{ kind: "let_go", connection: "audio" }] });
+  });
+
+  test("a recorder that fails to start after the session was lost changes nothing, even once the person tapped to start again", () => {
+    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
+    const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
+    const startingAgain = next(lost.screen, { kind: "start_tapped" });
+
+    const failed = next(lost.screen, { kind: "recorder_failed" });
+    const failedLater = next(startingAgain.screen, { kind: "recorder_failed" });
+
+    expect(failed).toEqual({ screen: lost.screen, effects: [] });
+    expect(failedLater).toEqual({ screen: startingAgain.screen, effects: [] });
   });
 });

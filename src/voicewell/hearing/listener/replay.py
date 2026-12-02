@@ -6,7 +6,7 @@ import gzip
 import json
 import sys
 from array import array
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -17,7 +17,7 @@ from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, Sp
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 4"
+FORMAT = "recorded hearing 5"
 
 
 @dataclass(frozen=True)
@@ -34,10 +34,10 @@ class HeardWith:
 
 @dataclass(frozen=True)
 class KeptBeat:
-    """What the Listener heard of Phone `phone`, numbered from 1 in the order Phones tapped to record, at the `beat`th
-    beat of the Hearing grid, and where that beat fell in its audio, as Window gives it."""
+    """What the Listener heard of the Phone named `phone` at the `beat`th beat of the Hearing grid, and where that beat
+    fell in its audio, as Window gives it."""
 
-    phone: int
+    phone: str
     beat: int
     place: int
     heard: Heard
@@ -205,19 +205,17 @@ class Refused:
 
 
 class Replay:
-    """A Listener that answers from `hearing` alone, whatever the audio holds, as its Listener heard it, knowing the
-    Phone a window is of by the name `named` gives it.
+    """A Listener that answers from `hearing` alone, whatever the audio holds, as its Listener heard it.
 
-    Each window is answered with what was kept for its Phone at its beat, its guesses only if it is transcribed. Once the session asks a beat the hearing
+    Each window is answered with what was kept for its Phone, by name, at its beat, its guesses only if it is transcribed. Once the session asks a beat the hearing
     never kept, or one whose place lies more than PLACE_LIMIT_SAMPLES from where it was kept, the replay is refused
     and every window from then on is heard as nothing. Its builds are those the hearing was heard with.
     """
 
-    def __init__(self, hearing: RecordedHearing, named: Callable[[int], str]) -> None:
-        self._named = named
+    def __init__(self, hearing: RecordedHearing) -> None:
         self.builds = hearing.heard_with.builds
         self._kept = {(beat.phone, beat.beat): beat for beat in hearing.beats}
-        self._asked: set[tuple[int, int]] = set()
+        self._asked: set[tuple[str, int]] = set()
         self._largest_gap = 0
         self._refused: Refused | None = None
 
@@ -228,15 +226,13 @@ class Replay:
         kept = self._kept.get((window.phone, window.beat))
         if self._refused is None:
             if kept is None:
-                self._refused = Refused(
-                    self._named(window.phone), f"was asked beat {window.beat}, which the hearing never kept"
-                )
+                self._refused = Refused(window.phone, f"was asked beat {window.beat}, which the hearing never kept")
             else:
                 gap = abs(window.place - kept.place)
                 self._largest_gap = max(self._largest_gap, gap)
                 if gap > PLACE_LIMIT_SAMPLES:
                     self._refused = Refused(
-                        self._named(window.phone),
+                        window.phone,
                         f"had beat {window.beat} fall {gap} samples from where the hearing kept it, past the limit "
                         f"of {PLACE_LIMIT_SAMPLES}",
                     )
@@ -251,5 +247,5 @@ class Replay:
             return self._refused
         if unasked := sorted(set(self._kept) - self._asked):
             phone, beat = unasked[0]
-            return Refused(self._named(phone), f"was never asked beat {beat}, which the hearing kept")
+            return Refused(phone, f"was never asked beat {beat}, which the hearing kept")
         return Replayed(self._largest_gap, self._largest_gap > PLACE_LIMIT_SAMPLES / 2)

@@ -1,16 +1,19 @@
-"""The GPU listener (ADRs 18, 24, 37): the Listener's adapter, hearing every Phone with the app's pinned models on this
-machine's GPU, in Shared trips (ADR 36), and giving each of every Phone's turns a voiceprint (#225)."""
+"""The GPU listener (ADRs 18, 24, 37, 84): the Listener's adapter, Listening over the app's pinned models on this
+machine's GPU, in Shared trips (ADR 36); and those models, the Models' seam's adapter, which only loads and calls
+them."""
 
-import bisect
+import asyncio
 import contextlib
 import logging
+import math
 import os
 import sys
+import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import torch
 import torchaudio.compliance.kaldi
@@ -20,8 +23,15 @@ from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization im
     Nemotron3DiarizationSpeakerCache,
 )
 
-from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, SpeakerTurn, Spent, Trip, Voiceprint, Window
-from voicewell.hearing.listener.cores import cores_offered
+from voicewell.hearing.listener import RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
+from voicewell.hearing.listener.listening import (
+    SHORTEST_VOICEPRINT,
+    TALKING,
+    DiarizerStep,
+    Listening,
+    Streaming,
+    Stretch,
+)
 
 log = logging.getLogger(__name__)
 
@@ -41,8 +51,6 @@ GUESSES = 16
 # The shortest window, in samples, the speech model can hear at all: 25 ms, its first layers' reach, from the kernels
 # and strides in its pinned build's config.
 SHORTEST_WINDOW = 400
-# A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
-TALKING = 0.5
 # The audio, in samples, behind each frame of the Diarizer's: 10 ms.
 DIARIZER_FRAME_SAMPLES = 160
 # The voiceprint model's pinned build, WeSpeaker's ResNet34-LM trained on VoxCeleb, at full precision: its weights
@@ -50,10 +58,6 @@ DIARIZER_FRAME_SAMPLES = 160
 VOICEPRINT_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 VOICEPRINT_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 VOICEPRINT_MODEL_PRECISION = torch.float32
-# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 61), above
-# the 0.11 s the model needs to pool over at all; no measurement yet says how a shorter or longer one tells voices
-# apart.
-SHORTEST_VOICEPRINT = 4000
 # How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi's filter banks, this many, over
 # frames this many milliseconds long and this many apart, through this window, with no dither and no energy, of sound
 # scaled as 16-bit samples.
@@ -77,16 +81,33 @@ CGROUPS = Path("/sys/fs/cgroup")
 
 
 class GpuModels:
-    """The GPU listener's three models, each at its pinned build, loaded once on this machine's GPU and shared by
-    every session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
-    program: first it counts the CPU cores this machine offers, by `cores_offered`, from the cores the process may run
-    on and the container limits kept under CGROUPS; writes that number as an App log entry and keeps it as
+    """The GPU listener's three models, each at its pinned build, loaded once on this machine's GPU and shared by every
+    session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
+    program: first it counts the CPU cores this machine offers, the fewest of the cores the process may run on and
+    every container CPU limit kept under CGROUPS; writes that number as an App log entry and keeps it as
     `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the models' work to
     it.
 
     Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
     the models never run on a CPU (ADR 24).
     """
+
+    # Made from the numbers that change what the models hear, so changing any of them makes every Recorded hearing
+    # stale (ADRs 46, 68).
+    builds: tuple[str, ...] = (
+        f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
+        f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
+        f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
+        f"{SPEECH_NORM_GUARD}",
+        f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
+        f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
+        f"frames of {DIARIZER_FRAME_SAMPLES} samples, talking above {TALKING}",
+        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, "
+        f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, over each turn's talking without a break in its window, at least "
+        f"{SHORTEST_VOICEPRINT} samples, hearing {VOICEPRINT_BANDS} Kaldi filter banks over {VOICEPRINT_FRAME_MS} ms "
+        f"{VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, of sound scaled by "
+        f"{VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
+    )
 
     def __init__(self) -> None:
         # Linux alone offers the affinity, and a machine with a GPU to hear on runs Linux; elsewhere, such as the Mac
@@ -96,9 +117,12 @@ class GpuModels:
             if hasattr(os, "sched_getaffinity")
             else os.cpu_count() or 1
         )
-        cores = cores_offered(affinity, CGROUPS)
+        cores = _cores_offered(affinity, CGROUPS)
         log.info("This machine offers hearing %d CPU cores", cores)
         self.cores_offered = cores
+        # Held through each trip, so the sessions sharing these models hear one trip at a time, as when every trip
+        # ran on the event loop, and each trip's measures are its own.
+        self.in_use = threading.Lock()
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
@@ -125,9 +149,18 @@ class GpuModels:
         )
         self.diarizer.to(self.device).eval()
         # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU (ADR 36).
-        self.diarizer_processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)  # type: ignore[no-untyped-call]
-        self.diarizer_processor.set_streaming_mode(DIARIZER_MODE)
-        self.diarizer_view = _DiarizerView(self.diarizer_processor, self.device)
+        processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)  # type: ignore[no-untyped-call]
+        processor.set_streaming_mode(DIARIZER_MODE)
+        # A step's own frames, without the look-ahead after them that its next step opens with.
+        self.chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
+        self.streaming = Streaming(
+            frame_samples=DIARIZER_FRAME_SAMPLES,
+            frames_per_step=processor.num_mel_frames_per_step,
+            first_chunk=processor.num_samples_first_audio_chunk,
+            chunk=processor.num_samples_per_audio_chunk,
+            reach_back=-processor.audio_chunk_start(0),
+        )
+        self.diarizer_view = _DiarizerView(processor, self.device)
         weights = torch.load(
             hf_hub_download(VOICEPRINT_MODEL, "avg_model", revision=VOICEPRINT_MODEL_REVISION),
             map_location="cpu",
@@ -157,55 +190,35 @@ class GpuModels:
         return voiceprint
 
 
-class GpuListener:
-    """The Listener the app is tuned for: one session's hearing through `models`, each Phone with a Diarizer stream
-    of its own.
+def _inferring(models: GpuModels, hear: Callable[[], list[Heard]]) -> list[Heard]:
+    """What `hear` heard, once no other session's trip holds `models`, with torch keeping no record for training,
+    which holds only in the thread it is set in."""
+    with models.in_use, torch.inference_mode():
+        return hear()
 
-    The speech model hears each window transcribed whole, windows of one length together and never padded, and passes on its GUESSES
-    likeliest guesses at each of its moments, spread evenly over the window, each scored by its log-softmax; where
-    several of its tokens spell the same, as its silent ones do, the likeliest's score stands for them. The Diarizer
-    hears each Phone's audio once, in its streaming steps, every Phone's next step in one run, and says who talked in
-    each of its 10 ms frames once it has heard the look-ahead after it, about a second later; so a Phone's last second
-    is never diarized, as the Listener isn't told when a Phone's Recording ends. The voiceprint model hears each turn
-    alone, over its speaker's talking without a break up to the turn's end, as far back as the turn's window holds,
-    and at least SHORTEST_VOICEPRINT samples, reaching back before the turn where that is shorter, or past its end
-    when it ends nearer than that to the Phone's first sample.
-    """
 
-    # Made from the numbers that change what the models hear, so changing any of them makes every Recorded hearing
-    # stale (ADRs 46, 68).
-    builds: tuple[str, ...] = (
-        f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
-        f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
-        f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
-        f"{SPEECH_NORM_GUARD}",
-        f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
-        f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
-        f"frames of {DIARIZER_FRAME_SAMPLES} samples, talking above {TALKING}",
-        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, "
-        f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, over each turn's talking without a break in its window, at least "
-        f"{SHORTEST_VOICEPRINT} samples, hearing {VOICEPRINT_BANDS} Kaldi filter banks over {VOICEPRINT_FRAME_MS} ms "
-        f"{VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, of sound scaled by "
-        f"{VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
-    )
+class _GpuSessionModels:
+    """The Models' seam's adapter: `models`, shared by every session on this machine, as one session hears through
+    them, with each of its Phones' Diarizer memory of its speakers and the end of its last trip its own. A trip's GPU
+    work is timed by marks the GPU passes, so nothing waits for the GPU to time it (ADR 36). A trip runs off the event
+    loop, so the session's arrivals and timing checks go on while the models work (ADR 85)."""
 
     def __init__(self, models: GpuModels) -> None:
         self._models = models
-        self._streams: dict[int, _DiarizerStream] = {}
+        self.builds = models.builds
+        self.streaming = models.streaming
+        self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
+        self._watch = _Stopwatch()
         # Where the last trip ended, on this machine's own counters of time passed and of the CPU time this program
         # used; before the first, where the session started.
         self._last_ended = time.perf_counter()
         self._cpu_used = time.process_time()
 
-    async def hear(self, windows: Sequence[Window]) -> Trip:
-        """Keeps the Listener's promise, with every measure of how this machine spent the trip; the GPU's work is
-        timed by marks the GPU passes, so nothing waits for the GPU to time it (ADR 36)."""
+    async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
+        """What `hear` heard, with every measure of how this machine spent the trip."""
         started = time.perf_counter()
-        watch = _Stopwatch()
-        # Heard where the session runs, so a session's trips stay one after another (ADR 36).
-        with torch.inference_mode():
-            guesses = self._guesses(windows, watch)
-            turns = self._turns(windows, watch)
+        self._watch = watch = _Stopwatch()
+        heard = await asyncio.to_thread(_inferring, self._models, hear)
         ended, cpu_used = time.perf_counter(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
@@ -220,28 +233,28 @@ class GpuListener:
             gpu_busy=round(gpu / since, 3),
         )
         self._last_ended, self._cpu_used = ended, cpu_used
-        heard = [
-            Heard(window.phone, guessed, turned)
-            for window, guessed, turned in zip(windows, guesses, turns, strict=True)
-        ]
         return Trip(heard, spent)
 
-    def _guesses(self, windows: Sequence[Window], watch: "_Stopwatch") -> list[tuple[Guesses, ...]]:
-        models = self._models
-        guesses: list[tuple[Guesses, ...]] = [() for _ in windows]
+    def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
+        """The speech model hears windows of one length together, never padded, and passes on its GUESSES likeliest
+        tokens at each of its moments, each scored by its log-softmax."""
+        watch = self._watch
+        ranked_of: list[tuple[tuple[Guess, ...], ...]] = [() for _ in windows]
         by_length: dict[int, list[int]] = {}
         for number, window in enumerate(windows):
-            if window.transcribed and len(window.samples) >= SHORTEST_WINDOW:
+            if len(window.samples) >= SHORTEST_WINDOW:
                 by_length.setdefault(len(window.samples), []).append(number)
         for length, numbers in by_length.items():
             with watch.preparing:
                 heard = torch.stack([windows[number].samples for number in numbers]).to(
-                    models.device, SPEECH_NORM_PRECISION
+                    self._models.device, SPEECH_NORM_PRECISION
                 )
             with watch.on_gpu():
                 # Each window to zero mean and unit variance, as the speech model's own processor does.
                 heard = torch.nn.functional.layer_norm(heard, (length,), eps=SPEECH_NORM_GUARD)
-                logits = models.speech_model(input_values=heard[:, None].to(models.speech_model.dtype)).logits
+                logits = self._models.speech_model(
+                    input_values=heard[:, None].to(self._models.speech_model.dtype)
+                ).logits
                 # Log scores, never plain chances, which a word-statistics decoder misreads (issue #94).
                 scores = logits.float().log_softmax(dim=-1)
                 # Likeliest first, equal scores by the lowest token, so a GPU picks the same guesses every time.
@@ -252,90 +265,31 @@ class GpuListener:
                 # Scores and tokens copied back in one go.
                 picked = together.cpu()
                 for number, scored, tokens in zip(numbers, picked[0].tolist(), picked[1].tolist(), strict=True):
-                    window = windows[number]
-                    moment = length / RATE / len(scored)
-                    moments = []
-                    for n, (scores_at, tokens_at) in enumerate(zip(scored, tokens, strict=True)):
-                        # Each spelling once, at its likeliest token's score.
-                        spelt: dict[str, float] = {}
-                        for token, score in zip(tokens_at, scores_at, strict=True):
-                            spelt.setdefault(models.spellings[int(token)], score)
-                        moments.append(
-                            Guesses(
-                                window.starts_at + n * moment,
-                                window.starts_at + (n + 1) * moment,
-                                tuple(Guess(spelling, score) for spelling, score in spelt.items()),
-                            )
+                    ranked_of[number] = tuple(
+                        tuple(
+                            Guess(self._models.spellings[int(token)], score)
+                            for token, score in zip(tokens_at, scores_at, strict=True)
                         )
-                    guesses[number] = tuple(moments)
-        return guesses
+                        for scores_at, tokens_at in zip(scored, tokens, strict=True)
+                    )
+        return ranked_of
 
-    def _turns(self, windows: Sequence[Window], watch: "_Stopwatch") -> list[tuple[SpeakerTurn, ...]]:
-        """Each window's Diarizer turns with their voiceprints, every Phone's steps taken in order and each Phone's
-        next step heard in one run with the other Phones' next steps."""
-        steps_of_window: list[list[_Step]] = []
-        steps_of_phone: dict[int, list[_Step]] = {}
+    def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
+        """Every step in one run of the Diarizer, each hearing what it would alone: its own memory of its speakers,
+        then its chunk, lined up from the start, with the shorter ones' ends masked from them and silenced before the
+        one layer that looks at a frame's neighbours (ADR 36)."""
+        watch = self._watch
+        diarizer = self._models.diarizer
+        chunk_frames = self._models.chunk_frames
         with watch.preparing:
-            for window in windows:
-                stream = self._streams.setdefault(window.phone, _DiarizerStream(self._models.diarizer_processor))
-                steps = stream.steps(window)
-                steps_of_window.append(steps)
-                steps_of_phone.setdefault(window.phone, []).extend(steps)
-        rounds = max((len(steps) for steps in steps_of_phone.values()), default=0)
-        for round_number in range(rounds):
-            together = [steps[round_number] for steps in steps_of_phone.values() if round_number < len(steps)]
-            self._step_together(together, watch)
-        with watch.reading_out:
-            talks = [[talk for step in steps for talk in step.talks()] for steps in steps_of_window]
-            for stream in self._streams.values():
-                stream.forget_heard()
-        return self._with_voiceprints(windows, talks, watch)
-
-    def _with_voiceprints(
-        self, windows: Sequence[Window], talks: Sequence[Sequence["_Talk"]], watch: "_Stopwatch"
-    ) -> list[tuple[SpeakerTurn, ...]]:
-        """Each window's `talks` as turns, each with the voiceprint of its stretch of the window's audio."""
-        models = self._models
-        with watch.preparing:
-            stretches = []
-            for window, talked in zip(windows, talks, strict=True):
-                for talk in talked:
-                    end = round((talk.end - window.starts_at) * RATE)
-                    start = max(min(round((talk.since - window.starts_at) * RATE), end - SHORTEST_VOICEPRINT), 0)
-                    # Only a turn ending in a Phone's first 0.25 s reaches past its end instead; the Diarizer has
-                    # heard over a second of the window before it gives any turn.
-                    end = max(end, start + SHORTEST_VOICEPRINT)
-                    stretches.append(window.samples[start:end].to(models.device, torch.float32))
-        with watch.on_gpu():
-            vectors = [models.voiceprint(stretch) for stretch in stretches]
-        with watch.reading_out:
-            # Every voiceprint copied back in one go.
-            numbers = iter(torch.stack(vectors).cpu().tolist() if vectors else [])
-            return [
-                tuple(
-                    SpeakerTurn(talk.speaker, talk.start, talk.end, Voiceprint(tuple(next(numbers)))) for talk in talked
-                )
-                for talked in talks
-            ]
-
-    def _step_together(self, steps: Sequence["_Step"], watch: "_Stopwatch") -> None:
-        """One streaming step of each of several Phones' Diarizer streams in one run of the Diarizer, each hearing
-        what it would alone: its own memory of its speakers, then its chunk, lined up from the start, with the shorter
-        ones' ends masked from them and silenced before the one layer that looks at a frame's neighbours (ADR 36)."""
-        models = self._models
-        diarizer = models.diarizer
-        processor = models.diarizer_processor
-        with watch.preparing:
-            rows = models.diarizer_view.rows(steps)
-            # A step's own frames, without the look-ahead after them that its next step opens with.
-            chunk_frames = processor.num_mel_frames_per_step // processor.subsampling_factor
+            rows = self._models.diarizer_view.rows(steps)
             memories = [
-                step.stream.memory or Nemotron3DiarizationSpeakerCache(diarizer.config.streaming_config)
+                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(diarizer.config.streaming_config)
                 for step in steps
             ]
         # The memories' updates stay in the GPU's stretch: each is the GPU's work, given one Phone at a time.
         with watch.on_gpu():
-            chunk_embeds = diarizer.model.audio_tower.embedder(models.diarizer_view(rows))
+            chunk_embeds = diarizer.model.audio_tower.embedder(self._models.diarizer_view(rows))
             _, frames, hidden = chunk_embeds.shape
             remembered = [memory.get_embeds(chunk_embeds[n : n + 1]) for n, memory in enumerate(memories)]
             lengths = [each.shape[1] + frames for each in remembered]
@@ -353,7 +307,7 @@ class GpuListener:
             per_frame = logits.shape[1] // longest
             chances = []
             for n, (step, memory) in enumerate(zip(steps, memories, strict=True)):
-                step.stream.memory = memory
+                self._memories[step.phone] = memory
                 memory.update(
                     heard[n : n + 1, : lengths[n]],
                     logits[n : n + 1, : lengths[n] * per_frame],
@@ -363,8 +317,46 @@ class GpuListener:
                 start = remembered[n].shape[1] * per_frame
                 chances.append(logits[n, start : start + chunk_frames * per_frame].sigmoid())
         with watch.reading_out:
-            for step, chance in zip(steps, chances, strict=True):
-                step.chances = chance.cpu()
+            return [chance.cpu() for chance in chances]
+
+    def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
+        watch = self._watch
+        with watch.preparing:
+            on_gpu = [stretch.samples.to(self._models.device, torch.float32) for stretch in stretches]
+        with watch.on_gpu():
+            vectors = [self._models.voiceprint(stretch) for stretch in on_gpu]
+        with watch.reading_out:
+            # Every voiceprint copied back in one go.
+            return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
+
+
+class GpuListener(Listening):
+    """The Listener the app is tuned for: one session's hearing, Listening over `models`, which every session on this
+    machine shares. Its Diarizer says who talked in each 10 ms frame once it has heard the look-ahead after it, about
+    a second later; so a Phone's last second is never diarized."""
+
+    builds = GpuModels.builds
+
+    def __init__(self, models: GpuModels) -> None:
+        super().__init__(_GpuSessionModels(models))
+
+
+def _cores_offered(affinity: int, cgroups: Path) -> int:
+    """The whole cores the process may use: the fewest of `affinity`, the cores it may run on, and every container
+    CPU limit kept under `cgroups`, the folder the machine mounts its cgroups at, in cgroup v2's layout or v1's.
+    A limit of part of a core counts as the whole cores below it."""
+    limits = [affinity]
+    # cgroup v2: "<quota> <period>", or "max <period>" for no limit.
+    for v2 in cgroups.glob("cpu.max"):
+        quota, period = v2.read_text().split()
+        if quota != "max":
+            limits.append(math.floor(int(quota) / int(period)))
+    # cgroup v1: a folder for each set of controllers holding the cpu one; a quota of -1 is no limit.
+    for v1 in cgroups.glob("*/cpu.cfs_quota_us"):
+        microseconds = int(v1.read_text())
+        if microseconds > 0:
+            limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))
+    return min(limits)
 
 
 class _DiarizerView:
@@ -386,7 +378,7 @@ class _DiarizerView:
         # Each chunk is laid in a row a later chunk's length, so every chunk's view is made in one transform.
         self._row: int = processor.num_samples_per_audio_chunk
 
-    def rows(self, steps: Sequence["_Step"]) -> "_Rows":
+    def rows(self, steps: Sequence[DiarizerStep]) -> "_Rows":
         """Each of `steps`' chunks laid in a row, in the order given, sent to the device: the CPU's part."""
         rows = torch.zeros(len(steps), self._row)
         ends = []
@@ -424,104 +416,6 @@ class _Rows:
 
     rows: torch.Tensor
     ends: torch.Tensor
-
-
-class _DiarizerStream:
-    """One Phone's Diarizer stream: the audio it is owed, cut into the Diarizer's streaming steps, and its memory of
-    the Phone's speakers between them."""
-
-    def __init__(self, processor: Any) -> None:
-        self._processor = processor
-        self.memory: Nemotron3DiarizationSpeakerCache | None = None
-        self._audio = torch.zeros(0)
-        # The number, in the stream, of the first sample still held, and of the sample after the last received.
-        self._audio_from = 0
-        self._received = 0
-        # The first frame of the next step, None before the first step.
-        self._next_frame: int | None = None
-        # Where on the session's clock each window's owed audio began: its number in the stream, and its time.
-        self._anchors: list[tuple[int, float]] = []
-        # For each speaker, the frame their last turn ended at, and where on the session's clock they began talking
-        # without a break up to it.
-        self._talking: dict[int, tuple[int, float]] = {}
-
-    def steps(self, window: Window) -> list["_Step"]:
-        """The steps the audio `window` owes the Diarizer completes, in order."""
-        owed = window.samples[len(window.samples) - window.diarizer_owed :]
-        self._anchors.append((self._received, window.starts_at + (len(window.samples) - len(owed)) / RATE))
-        self._audio = torch.cat([self._audio, owed])
-        self._received += len(owed)
-        processor = self._processor
-        steps: list[_Step] = []
-        while True:
-            if self._next_frame is None:
-                begin, end, frame = 0, processor.num_samples_first_audio_chunk, 0
-            else:
-                begin = processor.audio_chunk_start(self._next_frame)
-                end, frame = begin + processor.num_samples_per_audio_chunk, self._next_frame
-            if end > self._received:
-                return steps
-            steps.append(_Step(self, self._audio[begin - self._audio_from : end - self._audio_from], frame))
-            self._next_frame = frame + processor.num_mel_frames_per_step
-            forget = processor.audio_chunk_start(self._next_frame)
-            self._audio = self._audio[forget - self._audio_from :]
-            self._audio_from = forget
-
-    def time(self, frame: int) -> float:
-        """Where the start of the stream's `frame` falls on the session's clock, in seconds from the session's start:
-        placed by the window whose owed audio held it."""
-        sample = frame * DIARIZER_FRAME_SAMPLES
-        received, at = self._anchors[bisect.bisect_right(self._anchors, sample, key=lambda anchor: anchor[0]) - 1]
-        return at + (sample - received) / RATE
-
-    def talk(self, speaker: int, first: int, last: int) -> "_Talk":
-        """`speaker`'s turn from the stream's frame `first` to just before `last`, on the session's clock, with where
-        they began talking without a break up to its end, carried on from a turn of theirs that ended at `first`;
-        asked for each turn in the order the stream heard them."""
-        began = self.time(first)
-        ended_at, since = self._talking.get(speaker, (-1, began))
-        since = since if ended_at == first else began
-        self._talking[speaker] = (last, since)
-        return _Talk(speaker, began, self.time(last), since)
-
-    def forget_heard(self) -> None:
-        """Forgets where the windows began whose audio every step yet to come starts after."""
-        sample = (self._next_frame or 0) * DIARIZER_FRAME_SAMPLES
-        while len(self._anchors) > 1 and self._anchors[1][0] <= sample:
-            self._anchors.pop(0)
-
-
-class _Step:
-    """One streaming step of a Diarizer stream: its chunk of audio, the stream's frame it starts at, and, once heard,
-    each speaker's chance of talking in each of its frames."""
-
-    def __init__(self, stream: _DiarizerStream, samples: torch.Tensor, first_frame: int) -> None:
-        self.stream = stream
-        self.samples = samples
-        self.first_frame = first_frame
-        self.chances = torch.zeros(0)
-
-    def talks(self) -> list["_Talk"]:
-        """Every stretch of the step's frames in which a speaker talked, on the session's clock, with where they began
-        talking without a break up to its end, within this step or carried on from the stream's steps before; asked
-        once per step, each stream's steps in order."""
-        talking = self.chances > TALKING
-        talks = []
-        for speaker in range(talking.shape[1]):
-            edges = torch.diff(torch.nn.functional.pad(talking[:, speaker].int(), (1, 1))).nonzero()[:, 0].tolist()
-            for start, end in zip(edges[::2], edges[1::2], strict=True):
-                talks.append(self.stream.talk(speaker, self.first_frame + start, self.first_frame + end))
-        return sorted(talks, key=lambda talk: (talk.start, talk.speaker))
-
-
-class _Talk(NamedTuple):
-    """A Diarizer turn on the session's clock before its voiceprint, and where its speaker began talking without a
-    break up to its end."""
-
-    speaker: int
-    start: float
-    end: float
-    since: float
 
 
 class _ResNet34(torch.nn.Module):

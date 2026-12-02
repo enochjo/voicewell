@@ -1,22 +1,45 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
 // scripts/check fails when this differs from what the Phone link generates (ADR 40).
 
-/** The JSON type a field of a message arrives as. */
-export type FieldType = "string" | "number" | "boolean";
+/** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
+export type FieldType = "string" | "number" | "whole number";
 
-// `value` as the named shape its kind gives, when it has exactly that kind's `fields`, each of its JSON type.
+// Whether `field`, JSON as read, is of each FieldType.
+const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
+  "string": (field) => typeof field === "string",
+  "number": (field) => typeof field === "number",
+  "whole number": (field) => Number.isInteger(field),
+};
+
+// `text`, as received, as the named shape its kind gives, when it is JSON of an object with exactly that kind's
+// `fields`, each of its FieldType.
 function readNamed<Named extends { readonly kind: string }>(
-  value: unknown,
+  text: string,
   fields: { readonly [Kind in Named["kind"]]: Readonly<Record<string, FieldType>> },
 ): Named | undefined {
-  if (typeof value !== "object" || value === null || !("kind" in value) || !Object.hasOwn(fields, String(value.kind))) {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value) ||
+    typeof value.kind !== "string" ||
+    !Object.hasOwn(fields, value.kind)
+  ) {
     return undefined;
   }
   const expected: Readonly<Record<string, FieldType>> = fields[value.kind as Named["kind"]];
   const arrived = Object.entries(value).filter(([name]) => name !== "kind");
   const matches =
     arrived.length === Object.keys(expected).length &&
-    arrived.every(([name, field]) => Object.hasOwn(expected, name) && typeof field === expected[name]);
+    arrived.every(([name, field]) => {
+      const type = Object.hasOwn(expected, name) ? expected[name] : undefined;
+      return type !== undefined && holds[type](field);
+    });
   return matches ? (value as Named) : undefined;
 }
 
@@ -56,10 +79,10 @@ const toPhoneFields = {
 
 /**
  * The message that arrived as `text` on a Phone's text connection, or undefined when it is no ToPhone,
- * field for field, and the Phone connection refuses it. Text that isn't JSON is never sent, so it throws.
+ * field for field, and the Phone connection refuses it.
  */
 export function readToPhone(text: string): ToPhone | undefined {
-  return readNamed<ToPhone>(JSON.parse(text), toPhoneFields);
+  return readNamed<ToPhone>(text, toPhoneFields);
 }
 
 /**
@@ -79,24 +102,24 @@ export type ToRecorder = TimingCheck;
  * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
 const toRecorderFields = {
-  timing_check: { number: "number" },
+  timing_check: { number: "whole number" },
 } as const satisfies {
   readonly [Kind in ToRecorder["kind"]]: Readonly<Record<string, FieldType>>;
 };
 
 /**
  * The message that arrived as `text` on a Phone's audio connection, or undefined when it is no ToRecorder,
- * field for field, and the Phone connection refuses it. Text that isn't JSON is never sent, so it throws.
+ * field for field, and the Phone connection refuses it.
  */
 export function readToRecorder(text: string): ToRecorder | undefined {
-  return readNamed<ToRecorder>(JSON.parse(text), toRecorderFields);
+  return readNamed<ToRecorder>(text, toRecorderFields);
 }
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
  * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 67). The Phone's Recording starts
  * here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
- * 
+ *
  * A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
  */
 export interface TappedToRecord {
@@ -123,8 +146,9 @@ export type FromPhone = TappedToRecord | TimingCheckAnswered;
  *
  * Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
  * is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
- * -32768 to 32767, the mic's full scale being 32768, kept as 16-bit numbers in the machine's own byte order, so they
- * can be read straight from their bytes.
+ * -32768 to 32767, the mic's full scale being 32768; a sample the mic hears past its full scale is sent as the nearer
+ * of those two, never wrapped round. It is sent as one binary message: its first sample's number in 4 bytes, then
+ * each sample in 2, every number little-endian, whatever the machine.
  *
  * Made from `samples` as the mic heard them, each from -1 to 1 of its full scale, and returned as the one
  * binary message a Phone sends it as.
@@ -133,12 +157,51 @@ export function audioFrame(firstSample: number, samples: Float32Array): ArrayBuf
   const frame = new DataView(new ArrayBuffer(4 + samples.length * 2));
   frame.setUint32(0, firstSample, true);
   samples.forEach((sample, index) => {
-    // A sample at the mic's full scale, 1, is 32768, one past the largest a sample can be sent as; the browser
-    // can hand on samples past full scale, which a whole number would otherwise wrap round into a loud click.
     const whole = Math.max(-32768, Math.min(Math.round(sample * 32768), 32767));
     frame.setInt16(4 + index * 2, whole, true);
   });
   return frame.buffer;
+}
+
+/**
+ * A Phone recorder held to its duties on its Phone's audio connection, stated once here for both halves of the
+ * Phone link, so the Phone page's pure piece and the Stand-in Phone both follow them: the tap goes first, as
+ * TappedToRecord, so a Phone recorder exists only once it is sent; then its samples are numbered from 0 at the tap and
+ * run on without a gap, each stretch sent starting where the last one ended; and a timing check is answered at once
+ * with its own number.
+ *
+ * Each duty gives what the Phone sends and, where its numbering moves on, the Phone recorder after it. The browser
+ * half is generated from this definition.
+ */
+export interface PhoneRecorder {
+  readonly nextSample: number;
+}
+
+/**
+ * The person tapped to record, and the Phone's mic records at `rate` from when its own clock read `at`: its
+ * Phone recorder, which numbers its first sample 0, and what the Phone sends first.
+ */
+export function tapToRecord(
+  rate: number,
+  at: number,
+): { readonly recorder: PhoneRecorder; readonly message: TappedToRecord } {
+  return { recorder: { nextSample: 0 }, message: { kind: "tapped_to_record", rate, at } };
+}
+
+/**
+ * The mic heard `count` samples, the next stretch since the last: the Phone recorder after it, and the number
+ * the stretch is sent with, on from the last.
+ */
+export function heard(
+  recorder: PhoneRecorder,
+  count: number,
+): { readonly recorder: PhoneRecorder; readonly firstSample: number } {
+  return { recorder: { nextSample: recorder.nextSample + count }, firstSample: recorder.nextSample };
+}
+
+/** The answer to `check`, sent as soon as it arrived, when the Phone's own clock read `at`. */
+export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAnswered {
+  return { kind: "timing_check_answered", number: check.number, at };
 }
 
 /** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */
@@ -169,7 +232,8 @@ export function connectionAddress(sessionAddress: string, path: string): string 
 
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
- * the Session app closes with no other. Its value is the close's code, as a Phone receives it.
+ * the Session app closes with no other, but drops every connection when its session is lost (ADR 85). Its value is
+ * the close's code, as a Phone receives it.
  */
 const closeCodes = {
   NOT_LET_IN: 4003,
@@ -232,9 +296,9 @@ export const startSession = {
 } as const satisfies PhonePageAsk<SessionStart>;
 
 /**
- * `answer`, the JSON the Front desk answered startSession with, as the SessionStart it is, or undefined when it is none
+ * `answer`, the text the Front desk answered startSession with, as the SessionStart it is, or undefined when it is none
  * of the ask's answers, field for field.
  */
-export function readSessionStart(answer: unknown): SessionStart | undefined {
+export function readSessionStart(answer: string): SessionStart | undefined {
   return readNamed<SessionStart>(answer, startSession.answers);
 }

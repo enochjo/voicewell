@@ -24,6 +24,36 @@ class BenchJob:
 type RentedFor = Session | BenchJob
 SESSION = Session()
 
+# Whom a GPU is rented for is marked in the name it is rented with on RunPod, as every version of the app has marked it:
+# the name every session's GPU is rented with, so the account's other GPUs, if any, are never taken for the app's; and
+# the start of the name every Bench job's GPU is rented with, followed by its job's, so none is ever taken for a
+# session's. The adapter and the fake both name and read names by this one rule.
+_SESSION_GPU_NAME = "voicewell"
+_BENCH_JOB_GPU_NAME = "voicewell-bench"
+
+
+def rental_name(rented_for: RentedFor) -> str:
+    """The name a GPU is rented with on RunPod, marking whom it is for."""
+    match rented_for:
+        case Session():
+            return _SESSION_GPU_NAME
+        case BenchJob(job):
+            return f"{_BENCH_JOB_GPU_NAME}-{job}"
+
+
+def rented_for_by_name(name: str) -> RentedFor | None:
+    """Whom the GPU rented on RunPod with the name `name` is for, by the mark `rental_name` gives, or None when it isn't
+    the app's.
+
+    Every name the app has ever rented with is still read, so no GPU of an earlier version is left running unseen.
+    """
+    if name == _SESSION_GPU_NAME:
+        return SESSION
+    # A GPU named without a job, by a Bench run before jobs were named, belongs to a job no run holds.
+    if name.startswith(_BENCH_JOB_GPU_NAME):
+        return BenchJob(name.removeprefix(_BENCH_JOB_GPU_NAME).removeprefix("-"))
+    return None
+
 
 @dataclass(frozen=True)
 class Ran:

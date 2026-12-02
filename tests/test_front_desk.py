@@ -7,18 +7,19 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from voicewell.clock import SteppedClock
-from voicewell.phone_link import START_SESSION, StartFailed, WayIn
-from voicewell.renting import (
-    HOST_PASS_ASK,
-    BenchJob,
-    Card,
-    FakeGpuStartup,
-    FakeRunPod,
-    FakeSessionGpus,
-    HostPassAnswer,
-    Renting,
+from voicewell.clock.fake import SteppedClock
+from voicewell.phone_link import (
+    DEPLOY_GATE,
+    DeployGateAnswer,
+    START_SESSION,
+    NoSessionLiveOrStarting,
+    SessionLiveOrStarting,
+    StartFailed,
+    WayIn,
 )
+from voicewell.renting import HOST_PASS_ASK, BenchJob, Card, HostPassAnswer, Renting
+from voicewell.renting.runpod.fake import FakeRunPod
+from voicewell.renting.session_gpus.fake import FakeSessionGpus
 from voicewell.startups.front_desk import front_desk, main
 
 A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"))
@@ -28,17 +29,12 @@ def a_front_desk(
     runpod: FakeRunPod, phone_page_files: Path, *, host_pass: str | None = None, sessions_can_start: bool = True
 ) -> TestClient:
     """The Front desk renting from `runpod` and showing the Phone page in `phone_page_files`. Its sessions' GPUs answer
-    the Host pass ask with `host_pass`, or never when it is None; while not `sessions_can_start`, no session's GPU can
-    be started, as in production until GPU startup is built."""
-    startup = FakeGpuStartup()
-    gpus = FakeSessionGpus(runpod, startup, "https://session.voicewell.test")
+    the Host pass ask with `host_pass`, or never when it is None; while not `sessions_can_start`, there is no session's
+    GPU to start, as in production until GPU startup is built."""
+    gpus = FakeSessionGpus(runpod, "https://session.voicewell.test")
     if host_pass is not None:
         gpus.answer(HOST_PASS_ASK, HostPassAnswer(host_pass))
-    renting = (
-        Renting(runpod, startup, gpus, runpod.clock, price_limit=Decimal("1"))
-        if sessions_can_start
-        else Renting(runpod, None, None, runpod.clock, price_limit=Decimal("1"))
-    )
+    renting = Renting(runpod, gpus if sessions_can_start else None, runpod.clock, price_limit=Decimal("1"))
     return TestClient(front_desk(renting, phone_page_files))
 
 
@@ -47,9 +43,9 @@ class TestStartingASession:
         runpod = FakeRunPod([A4000], SteppedClock())
         desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
 
-        response = desk.post("/sessions")
+        response = desk.request(START_SESSION.method, START_SESSION.path)
 
-        assert START_SESSION.read(response.json()) == WayIn("https://session.voicewell.test", "host-pass-1")
+        assert START_SESSION.read(response.text) == WayIn("https://session.voicewell.test", "host-pass-1")
         assert len(runpod.running) == 1
 
     def test_while_sessions_cant_start_starting_one_is_refused_at_once_and_rents_no_gpu(self, tmp_path: Path) -> None:
@@ -57,12 +53,17 @@ class TestStartingASession:
         desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1", sessions_can_start=False)
         asked_at = runpod.clock.now()
 
-        response = desk.post("/sessions")
+        response = desk.request(START_SESSION.method, START_SESSION.path)
 
-        assert START_SESSION.read(response.json()) == StartFailed("Sessions can't start yet. Please try again later.")
+        assert START_SESSION.read(response.text) == StartFailed("Sessions can't start yet. Please try again later.")
         assert runpod.clock.now() == asked_at
         assert runpod.running == {}
         assert runpod.ended == {}
+
+
+def ask_the_deploy_gate(desk: TestClient) -> DeployGateAnswer:
+    """The Front desk's answer to the deploy gate, read as its definition reads it."""
+    return DEPLOY_GATE.read(desk.request(DEPLOY_GATE.method, DEPLOY_GATE.path).text)
 
 
 class TestWaitingToDeploy:
@@ -70,28 +71,30 @@ class TestWaitingToDeploy:
         runpod = FakeRunPod([A4000], SteppedClock())
         desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
 
-        before = desk.get("/sessions").json()
-        desk.post("/sessions")
-        during = desk.get("/sessions").json()
+        before = ask_the_deploy_gate(desk)
+        desk.request(START_SESSION.method, START_SESSION.path)
+        during = ask_the_deploy_gate(desk)
         asyncio.run(runpod.end("gpu-1"))
-        after = desk.get("/sessions").json()
+        after = ask_the_deploy_gate(desk)
 
-        assert before == {"live_or_starting": False}
-        assert during == {"live_or_starting": True}
-        assert after == {"live_or_starting": False}
+        assert before == NoSessionLiveOrStarting()
+        assert during == SessionLiveOrStarting()
+        assert after == NoSessionLiveOrStarting()
 
     def test_a_bench_jobs_gpu_is_never_taken_for_a_sessions_nor_ended_with_one(self, tmp_path: Path) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
         desk = a_front_desk(runpod, tmp_path)
         bench_jobs_gpu = asyncio.run(runpod.rent(A4000, BenchJob("remake1")))
+        # Named as a Bench run named its GPU before Bench jobs had names.
+        older_bench_runs_gpu = runpod.left_running_by_an_earlier_version(A4000, "voicewell-bench")
 
-        before = desk.get("/sessions").json()
+        before = ask_the_deploy_gate(desk)
         # The session's GPU never answers, so it is ended.
-        desk.post("/sessions")
+        desk.request(START_SESSION.method, START_SESSION.path)
 
-        assert before == {"live_or_starting": False}
-        assert list(runpod.running) == [bench_jobs_gpu]
-        assert list(runpod.ended) == ["gpu-2"]
+        assert before == NoSessionLiveOrStarting()
+        assert list(runpod.running) == [bench_jobs_gpu, older_bench_runs_gpu]
+        assert list(runpod.ended) == ["gpu-3"]
 
 
 class TestThePhonePage:
@@ -122,12 +125,11 @@ class TestStartingUp:
     def test_a_front_desk_reads_no_setting_for_reaching_sessions_while_none_can_start(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for name in ("RUNPOD_API_KEY", "SHARED_SECRET_KEY", "SESSION_ADDRESS", "PRICE_LIMIT"):
+        for name in ("RUNPOD_API_KEY", "PRICE_LIMIT"):
             monkeypatch.delenv(name, raising=False)
 
         with pytest.raises(SystemExit) as stopped:
             main()
 
-        said = str(stopped.value.code)
-        assert "SHARED_SECRET_KEY" not in said
-        assert "SESSION_ADDRESS" not in said
+        # Its own two settings are all it misses: none for reaching a session's GPU.
+        assert stopped.value.code == "The program can't start: RUNPOD_API_KEY is missing; PRICE_LIMIT is missing."

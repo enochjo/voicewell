@@ -19,8 +19,8 @@ permissions:
 jobs:
   full-checks:
     runs-on: ubuntu-24.04
-    # A last guard against a run that hangs, a little above the suite's and the journeys' Hang stops together (10 minutes
-    # each, scripts/timed_runs.py) plus about 3 minutes of installing and the other checks (PR #163).
+    # A last guard against a run that hangs, a little above every check run's Hang stop together plus the installing and
+    # the other checks; scripts/check_runs.py limits, a Fast check, fails if it is ever written below that.
     timeout-minutes: 25
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
@@ -97,7 +97,7 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: uv run --locked python scripts/slow_line_issue.py
 
-      # How long the suite and the journeys took, saved by a passing run of each.
+      # How long each check run took, saved by a passing run of it (scripts/check_runs.py).
       - name: Show the tests' times
         if: always() && steps.changed.outputs.what != 'documents'
-        run: cat .check-timings.json || echo "No passing run of the suite or the journeys saved a time."
+        run: cat .check-timings.json || echo "No passing check run saved a time."

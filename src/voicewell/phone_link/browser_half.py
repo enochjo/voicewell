@@ -2,7 +2,7 @@
 readers that check each arriving message, how a stretch of the mic's audio is sent, and the name of each close (ADR
 40); and, for every Phone page ask, where it is asked, the type of each answer and the reader that checks an arriving
 answer (ADR 69). All are written from their one definition in the Phone link, so the Phone page's pure piece holds
-none of the Phone link's rules and deals only in typed messages.
+none of the Phone link's rules and only calls them.
 """
 
 import dataclasses
@@ -12,15 +12,18 @@ import typing
 from typing import Any, TypeAliasType
 
 from voicewell.phone_link import (
-    _FRAME_NUMBER,
-    _FRAME_SAMPLE,
+    FIELD_TYPES,
     PHONE_PAGE_ASKS,
+    FieldType,
     TEXT_CONNECTION_PATH,
+    DROPPED,
     Arrival,
     AudioFrame,
     Close,
     FromPhone,
     PhonePageAsk,
+    PhoneRecorder,
+    TimingCheckAnswered,
     ToPhone,
     ToRecorder,
     kind_of,
@@ -29,21 +32,18 @@ from voicewell.phone_link import (
 
 __all__ = ["browser_half"]
 
-_JSON_TYPES: dict[object, str] = {str: "string", int: "number", float: "number", bool: "boolean"}
-
 
 def browser_half() -> str:
     """The browser half as TypeScript. It holds, for every message the Session app sends a Phone on its text
     connection and on its audio connection, a type and a reader that refuses any arrival that isn't one, field for
     field; each thing a Phone may arrive with, the path it gives, and the address of a Phone connection; the name of
     every close, and how a Phone connection names a close by its code; every message a Phone sends as text on its
-    audio connection, and how it writes each stretch of the mic's audio there; and, for every Phone page ask, a type
+    audio connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
+    connection; and, for every Phone page ask, a type
     for each of its answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader
     of an arriving answer (ADR 69). The same definitions always give the same text.
     """
-    field_types = " | ".join(json.dumps(json_type) for json_type in dict.fromkeys(_JSON_TYPES.values()))
-    parts = [f"/** The JSON type a field of a message arrives as. */\nexport type FieldType = {field_types};\n"]
-    parts.append(_READ_NAMED)
+    parts = [_reading_rule()]
     parts.extend(_sent_to_a_phone(ToPhone, "text connection"))
     parts.extend(_sent_to_a_phone(ToRecorder, "audio connection"))
     from_phone = kinds_of(FromPhone)
@@ -53,13 +53,14 @@ def browser_half() -> str:
         f"export type FromPhone = {' | '.join(message.__name__ for message in from_phone)};\n"
     )
     parts.append(_audio_frame())
+    parts.append(_phone_recorder())
     parts.append(_arrival())
     codes = "".join(f"  {close.name}: {close.value},\n" for close in Close)
     parts.append(
         f"{_doc_comment(Close)}const closeCodes = {{\n{codes}}} as const;\n\n"
         "/** The name of a close the Session app makes. */\nexport type Close = keyof typeof closeCodes;\n\n"
         "/** How a Phone connection closed: as a close the Session app makes, by its name, or DROPPED for any other. */\n"
-        'export type ClosedAs = Close | "DROPPED";\n\n'
+        f"export type ClosedAs = Close | {json.dumps(DROPPED)};\n\n"
         "/**\n"
         " * How a Phone connection that closed with `code` closed: the name of the Session app's close with that code, or\n"
         " * DROPPED for any close the Session app doesn't make, such as a network drop or a connection that never opened.\n"
@@ -67,7 +68,7 @@ def browser_half() -> str:
         " */\n"
         "export function closedAs(code: number): ClosedAs {\n"
         "  const named = Object.entries(closeCodes).find(([, closeCode]) => closeCode === code);\n"
-        '  return named === undefined ? "DROPPED" : (named[0] as Close);\n'
+        f"  return named === undefined ? {json.dumps(DROPPED)} : (named[0] as Close);\n"
         "}\n"
     )
     parts.append(
@@ -85,21 +86,54 @@ def browser_half() -> str:
     return "\n".join(parts)
 
 
-# The one check of every arriving message and answer: exactly its kind's fields, each of its JSON type.
+def _reading_rule() -> str:
+    """The Phone link's one reading rule, which every reader in the browser half reads by: the type of each field, how
+    each type is checked, and the check of every arriving message and answer, from FIELD_TYPES."""
+    field_types = " | ".join(json.dumps(field_type.name) for field_type in FIELD_TYPES.values())
+    holds = "".join(
+        f"  {json.dumps(field_type.name)}: (field) => {field_type.holds_in_typescript},\n"
+        for field_type in FIELD_TYPES.values()
+    )
+    return (
+        "/** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */\n"
+        f"export type FieldType = {field_types};\n\n"
+        "// Whether `field`, JSON as read, is of each FieldType.\n"
+        f"const holds: {{ readonly [Type in FieldType]: (field: unknown) => boolean }} = {{\n{holds}}};\n\n"
+        + _READ_NAMED
+    )
+
+
+# The one check of every arriving message and answer, which the Phone link's Python half makes by the same rule.
 _READ_NAMED = """\
-// `value` as the named shape its kind gives, when it has exactly that kind's `fields`, each of its JSON type.
+// `text`, as received, as the named shape its kind gives, when it is JSON of an object with exactly that kind's
+// `fields`, each of its FieldType.
 function readNamed<Named extends { readonly kind: string }>(
-  value: unknown,
+  text: string,
   fields: { readonly [Kind in Named["kind"]]: Readonly<Record<string, FieldType>> },
 ): Named | undefined {
-  if (typeof value !== "object" || value === null || !("kind" in value) || !Object.hasOwn(fields, String(value.kind))) {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value) ||
+    typeof value.kind !== "string" ||
+    !Object.hasOwn(fields, value.kind)
+  ) {
     return undefined;
   }
   const expected: Readonly<Record<string, FieldType>> = fields[value.kind as Named["kind"]];
   const arrived = Object.entries(value).filter(([name]) => name !== "kind");
   const matches =
     arrived.length === Object.keys(expected).length &&
-    arrived.every(([name, field]) => Object.hasOwn(expected, name) && typeof field === expected[name]);
+    arrived.every(([name, field]) => {
+      const type = Object.hasOwn(expected, name) ? expected[name] : undefined;
+      return type !== undefined && holds[type](field);
+    });
   return matches ? (value as Named) : undefined;
 }
 """
@@ -128,10 +162,10 @@ def _sent_to_a_phone(union: TypeAliasType, connection: str) -> list[str]:
     parts.append(
         "/**\n"
         f" * The message that arrived as `text` on a Phone's {connection}, or undefined when it is no {union.__name__},\n"
-        " * field for field, and the Phone connection refuses it. Text that isn't JSON is never sent, so it throws.\n"
+        " * field for field, and the Phone connection refuses it.\n"
         " */\n"
         f"export function read{union.__name__}(text: string): {union.__name__} | undefined {{\n"
-        f"  return readNamed<{union.__name__}>(JSON.parse(text), {fields_name});\n"
+        f"  return readNamed<{union.__name__}>(text, {fields_name});\n"
         "}\n"
     )
     return parts
@@ -146,8 +180,7 @@ def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
         f"export type {union} = {' | '.join(answer.__name__ for answer in answers)};\n"
     )
     checked_fields = "".join(f"    {kind_of(answer)}: {_field_checks(answer)},\n" for answer in answers)
-    first, *rest = ask.name.split("_")
-    name = first + "".join(word.title() for word in rest)
+    name = _camel(ask.name)
     parts.append(
         f"/** The Phone page ask {ask.name}, answered with a {union}. */\n"
         f"export const {name} = {{\n"
@@ -156,10 +189,10 @@ def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
     )
     parts.append(
         "/**\n"
-        f" * `answer`, the JSON the Front desk answered {name} with, as the {union} it is, or undefined when it is none\n"
+        f" * `answer`, the text the Front desk answered {name} with, as the {union} it is, or undefined when it is none\n"
         " * of the ask's answers, field for field.\n"
         " */\n"
-        f"export function read{union}(answer: unknown): {union} | undefined {{\n"
+        f"export function read{union}(answer: string): {union} | undefined {{\n"
         f"  return readNamed<{union}>(answer, {name}.answers);\n"
         "}\n"
     )
@@ -167,25 +200,55 @@ def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
 
 
 def _audio_frame() -> str:
-    assert (_FRAME_NUMBER.format, _FRAME_SAMPLE.format) == ("<I", "<h"), "the browser half writes another frame layout"
-    lines = inspect.cleandoc(AudioFrame.__doc__ or "").splitlines()
-    doc = "".join(f" * {line}\n" if line else " *\n" for line in lines)
+    number, sample = AudioFrame.NUMBER, AudioFrame.SAMPLE
+    assert (number.format, sample.format) == ("<I", "<h"), "the browser half writes another frame layout"
     return (
-        f"/**\n{doc} *\n"
+        f"/**\n{_comment_lines(AudioFrame)} *\n"
         " * Made from `samples` as the mic heard them, each from -1 to 1 of its full scale, and returned as the one\n"
         " * binary message a Phone sends it as.\n */\n"
         "export function audioFrame(firstSample: number, samples: Float32Array): ArrayBuffer {\n"
-        f"  const frame = new DataView(new ArrayBuffer({_FRAME_NUMBER.size} + samples.length * {_FRAME_SAMPLE.size}));\n"
+        f"  const frame = new DataView(new ArrayBuffer({number.size} + samples.length * {sample.size}));\n"
         "  frame.setUint32(0, firstSample, true);\n"
         "  samples.forEach((sample, index) => {\n"
-        "    // A sample at the mic's full scale, 1, is 32768, one past the largest a sample can be sent as; the browser\n"
-        "    // can hand on samples past full scale, which a whole number would otherwise wrap round into a loud click.\n"
-        "    const whole = Math.max(-32768, Math.min(Math.round(sample * 32768), 32767));\n"
-        f"    frame.setInt16({_FRAME_NUMBER.size} + index * {_FRAME_SAMPLE.size}, whole, true);\n"
+        f"    const whole = Math.max({AudioFrame.LEAST}, Math.min(Math.round(sample * {AudioFrame.FULL_SCALE}), "
+        f"{AudioFrame.MOST}));\n"
+        f"    frame.setInt16({number.size} + index * {sample.size}, whole, true);\n"
         "  });\n"
         "  return frame.buffer;\n"
         "}\n"
     )
+
+
+def _phone_recorder() -> str:
+    """A Phone recorder's duties, each a function of the same name and inputs as its duty in the Phone link, with the
+    same words, giving what it gives as named fields."""
+    (field,) = dataclasses.fields(PhoneRecorder)
+    next_sample = _camel(field.name)
+    first, tapped = PhoneRecorder.tap_to_record(0, 0.0)
+    first_sample = first.next_sample
+    assert PhoneRecorder(first_sample).heard(3) == (PhoneRecorder(first_sample + 3), first_sample), (
+        "the browser half numbers stretches another way"
+    )
+    tap, heard, answer = PhoneRecorder.tap_to_record, PhoneRecorder.heard, PhoneRecorder.answer_timing_check
+    return (
+        f"{_doc_comment(PhoneRecorder)}export interface PhoneRecorder {{\n  readonly {next_sample}: number;\n}}\n\n"
+        f"{_doc_comment(tap)}export function {_camel(tap.__name__)}(\n  rate: number,\n  at: number,\n"
+        "): { readonly recorder: PhoneRecorder; readonly message: TappedToRecord } {\n"
+        f"  return {{ recorder: {{ {next_sample}: {first_sample} }}, message: "
+        f"{{ kind: {json.dumps(kind_of(type(tapped)))}, rate, at }} }};\n}}\n\n"
+        f"{_doc_comment(heard)}export function {_camel(heard.__name__)}(\n  recorder: PhoneRecorder,\n"
+        "  count: number,\n): { readonly recorder: PhoneRecorder; readonly firstSample: number } {\n"
+        f"  return {{ recorder: {{ {next_sample}: recorder.{next_sample} + count }}, "
+        f"firstSample: recorder.{next_sample} }};\n}}\n\n"
+        f"{_doc_comment(answer)}export function {_camel(answer.__name__)}(check: TimingCheck, at: number): "
+        "TimingCheckAnswered {\n"
+        f"  return {{ kind: {json.dumps(kind_of(TimingCheckAnswered))}, number: check.number, at }};\n}}\n"
+    )
+
+
+def _camel(name: str) -> str:
+    first, *rest = name.split("_")
+    return first + "".join(word.title() for word in rest)
 
 
 def _arrival() -> str:
@@ -223,7 +286,9 @@ def _arrival() -> str:
 
 
 def _message_type(message: type) -> str:
-    fields = "".join(f"  readonly {name}: {json_type};\n" for name, json_type in _other_fields(message).items())
+    fields = "".join(
+        f"  readonly {name}: {field_type.typescript_type};\n" for name, field_type in _other_fields(message).items()
+    )
     return (
         f"{_doc_comment(message)}export interface {message.__name__} {{\n"
         f"  readonly kind: {json.dumps(kind_of(message))};\n{fields}}}\n"
@@ -234,22 +299,27 @@ def _field_checks(message: type) -> str:
     fields = _other_fields(message)
     if not fields:
         return "{}"
-    return "{ " + ", ".join(f"{name}: {json.dumps(json_type)}" for name, json_type in fields.items()) + " }"
+    return "{ " + ", ".join(f"{name}: {json.dumps(field_type.name)}" for name, field_type in fields.items()) + " }"
 
 
-def _other_fields(message: type) -> dict[str, str]:
+def _other_fields(message: type) -> dict[str, FieldType]:
     hints = typing.get_type_hints(message)
     fields = {}
     for field in dataclasses.fields(message):
         if field.name == "kind":
             continue
-        assert hints[field.name] in _JSON_TYPES, f"{message.__name__}.{field.name} has no JSON type in the browser half"
-        fields[field.name] = _JSON_TYPES[hints[field.name]]
+        assert hints[field.name] in FIELD_TYPES, f"{message.__name__}.{field.name} has no type the Phone link reads"
+        fields[field.name] = FIELD_TYPES[hints[field.name]]
     return fields
 
 
-def _doc_comment(definition: type) -> str:
-    lines = inspect.cleandoc(definition.__doc__ or "").splitlines()
+def _doc_comment(definition: object) -> str:
+    lines = inspect.cleandoc(getattr(definition, "__doc__", None) or "").splitlines()
     if len(lines) == 1:
         return f"/** {lines[0]} */\n"
-    return "/**\n" + "".join(f" * {line}\n" for line in lines) + " */\n"
+    return f"/**\n{_comment_lines(definition)} */\n"
+
+
+def _comment_lines(definition: object) -> str:
+    lines = inspect.cleandoc(getattr(definition, "__doc__", None) or "").splitlines()
+    return "".join(f" * {line}\n" if line else " *\n" for line in lines)

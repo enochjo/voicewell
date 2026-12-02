@@ -1,20 +1,20 @@
-"""The shape check: tests live only at their seams and enter only through them (ADRs 39, 70; CODING_STANDARDS.md, Tests).
+"""The shape check: tests live only at their seams and enter only through them (ADRs 39, 70, 86;
+CODING_STANDARDS.md, Tests).
+Run by scripts/check, as `python scripts/shape.py`.
 
 `check_shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the seam files
 or the Phone page's journey-test folder, when a seam test imports past its seam's interface, when a seam's file or the
 journey-test folder is missing, or when vitest.config.ts or playwright.config.ts, which can't read pyproject.toml's
-table of seams, disagree with it. It also fails when .dockerignore lets into the Front desk's image a module that only
-the session tests and the Bench play Phones with, which pyproject.toml's contract keeps every deployed program from
-loading.
+table of seams, disagree with it. It prints what is wrong and exits 1 on a breach.
 """
 
 import ast
 import re
 import subprocess
-import tomllib
+import sys
 from pathlib import Path
 
-from seams import JOURNEYS, PHONE_PAGE_SEAM, ROOT, SEAMS, Seam
+from project_settings import JOURNEYS, PHONE_PAGE_SEAM, ROOT, SEAMS, Seam
 
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
@@ -131,23 +131,6 @@ def test_runner_config_breaches() -> list[str]:
     return breaches
 
 
-# The contract listing the modules only the session tests and the Bench play Phones with (pyproject.toml).
-KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Stand-in Phone or Playing a table"
-
-
-def deployed_image_breaches() -> list[str]:
-    """Each module the KEPT_OUT_OF_THE_IMAGE contract names whose file .dockerignore doesn't leave out of the image."""
-    contracts = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["importlinter"]["contracts"]
-    kept_out = next(contract for contract in contracts if contract["name"] == KEPT_OUT_OF_THE_IMAGE)
-    ignored = set((ROOT / ".dockerignore").read_text().splitlines())
-    files = (f"src/{module.replace('.', '/')}.py" for module in kept_out["forbidden_modules"])
-    return [
-        f"{file} would be in the Front desk's image: .dockerignore must leave it out, as only tests and the Bench load it"
-        for file in files
-        if file not in ignored
-    ]
-
-
 def check_shape() -> int:
     files = project_files()
     breaches = [
@@ -165,7 +148,6 @@ def check_shape() -> int:
     if not any(path.startswith(f"{JOURNEYS.folder}/") for path in files):
         breaches.append(f"{JOURNEYS.folder}/, the folder of {JOURNEYS.title} in pyproject.toml, is missing")
     breaches += test_runner_config_breaches()
-    breaches += deployed_image_breaches()
     for breach in breaches:
         print(breach)
     if breaches:
@@ -174,3 +156,7 @@ def check_shape() -> int:
             "(CODING_STANDARDS.md)."
         )
     return 1 if breaches else 0
+
+
+if __name__ == "__main__":
+    sys.exit(check_shape())

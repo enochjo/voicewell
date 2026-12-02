@@ -4,9 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 const frontDesk = "http://localhost:8080";
 
 // The Phone page's journey tests (ADR 52; CODING_STANDARDS.md), run by scripts/check through
-// scripts/check_tests.py journeys, which holds them to their own time limit. Each runs in Safari's engine on an
+// scripts/check_runs.py journeys, which holds them to their own time limit. Each runs in Safari's engine on an
 // iPhone's screen and in Android's Chrome on an Android phone's screen. testDir and outputDir must match pyproject.toml's
-// [tool.voicewell.journeys], which scripts/check_tests.py shape holds them to.
+// [tool.voicewell.journeys], which scripts/shape.py holds them to.
 export default defineConfig({
   testDir: "tests/phone_page_journeys",
   // Every step's screenshot, and the screen a journey failed at, one folder per journey and browser. Emptied on each

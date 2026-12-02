@@ -1,5 +1,5 @@
-"""The Test clip set (ADRs 22, 67): composed only when someone deliberately remakes it, kept on the Home shelf under its
-fingerprint, and played by every machine from its own identical copy."""
+"""The Test clip set (ADRs 22, 67): composed only when someone deliberately remakes it, by code outside Replaying, kept
+on the Home shelf under its fingerprint, and played by every machine from its own identical copy."""
 
 import dataclasses
 import hashlib
@@ -18,37 +18,33 @@ import numpy as np
 import soundfile
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.replaying.test_clip_set.composing import compose
 from voicewell.bench.stopped import Stopped
 from voicewell.hearing import Listener
 from voicewell.phone_link.stand_in_phone import SimulatedPhone
-from voicewell.session_app.playing_a_table import PhoneNames, Played, play_table
+from voicewell.session_app.playing_a_table import Played, play_table
 from voicewell.bench.replaying.test_clip_set.definitions import (
     PHONE_RATE,
-    SOURCE_RATE,
     AnswerLine,
+    ComposedClip,
+    ComposedPhone,
     Recipe,
-    SourcePerson,
     Span,
-    Turn,
     Word,
 )
 
 __all__ = [
     "PHONE_RATE",
-    "SOURCE_RATE",
     "AnswerLine",
     "BestHearing",
-    "PhoneNames",
+    "ComposedClip",
+    "ComposedPhone",
     "Recipe",
-    "SourcePerson",
     "Span",
     "TestClip",
     "TestClipSet",
-    "Turn",
     "Word",
+    "keep_test_clip_set",
     "open_test_clip_set",
-    "remake_test_clip_set",
 ]
 
 # Where sets sit in the Bench's folder on the Home shelf, each in a folder named by its fingerprint.
@@ -135,8 +131,8 @@ class TestClip:
     # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
     audio: str
 
-    async def play[L: Listener](self, listener: Callable[[PhoneNames], L]) -> Played[L]:
-        """The clip played through a session that hears through the Listener `listener` makes, as `play_table` plays
+    async def play(self, listener: Listener) -> Played:
+        """The clip played through a session that hears through `listener`, as `play_table` plays
         its Phones, from the clip's start to its end; the session's clock runs on the clip's own time, as the first
         Phone hears it."""
         phones = {name: phone.simulated for name, phone in self.phones.items()}
@@ -247,20 +243,21 @@ def _read(description: bytes) -> tuple[_KeptClip, ...]:
     )
 
 
-def remake_test_clip_set(
-    scenarios: Sequence[Recipe], sources: list[SourcePerson], shelf: HomeShelf, local_copies: Path
+def keep_test_clip_set(
+    scenarios: Sequence[Recipe], compose: Callable[[Recipe, int], ComposedClip], shelf: HomeShelf, local_copies: Path
 ) -> str:
-    """Composes every Test clip of `scenarios` from `sources`, keeps the set on `shelf` and a copy in `local_copies`,
-    and returns its fingerprint, which the code then records. The same recipes and Source meetings make the same
-    set on the same machine (ADR 22). A set already kept under that fingerprint is replaced by its identical self."""
+    """Keeps the set of every Test clip of `scenarios`, each as `compose` composes it from its recipe and seed, on
+    `shelf` and a copy in `local_copies`, and returns its fingerprint, which the code then records. The same clips
+    composed make the same set (ADR 22). A set already kept under that fingerprint is replaced by its identical
+    self."""
     making = local_copies / f"making-{os.getpid()}"
     shutil.rmtree(making, ignore_errors=True)
     clips = []
     for recipe in scenarios:
         for name, seed in _clips_of(recipe):
-            composed = compose(recipe, seed, sources)
+            clip = compose(recipe, seed)
             phones = []
-            for number, phone in enumerate(composed.phones, start=1):
+            for number, phone in enumerate(clip.phones, start=1):
                 file = f"{name}/phone-{number}.flac"
                 flac = io.BytesIO()
                 soundfile.write(flac, phone.audio, PHONE_RATE, format="FLAC", subtype="PCM_16")
@@ -286,8 +283,8 @@ def remake_test_clip_set(
                     _as_json(recipe),
                     seed,
                     tuple(phones),
-                    tuple(composed.answer_key),
-                    composed.layout,
+                    tuple(clip.answer_key),
+                    clip.layout,
                 )
             )
     description = _written(clips)

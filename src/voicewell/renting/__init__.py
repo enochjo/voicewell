@@ -6,25 +6,17 @@ from decimal import Decimal
 from functools import partial
 from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
-from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer, SessionGpus
-from voicewell.renting.front_desk_asks.fake import FakeSessionGpus
-from voicewell.renting.gpu_startup import GpuStartup
-from voicewell.renting.gpu_startup.fake import FakeGpuStartup
+from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
 from voicewell.card import Card
 from voicewell.renting.runpod import SESSION, BenchJob, Ran, RunPod
-from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
+from voicewell.renting.session_gpus import SessionGpus
 
 __all__ = [
     "HOST_PASS_ASK",
     "SESSION",
     "BenchJob",
     "Card",
-    "FakeGpuStartup",
-    "FakeRunPod",
-    "FakeSessionGpus",
-    "GpuStartup",
     "HostPassAnswer",
-    "NeverEnds",
     "Ran",
     "Renting",
     "RunPod",
@@ -54,20 +46,11 @@ async def rent_on_the_cheapest_cards(
 
 class Renting:
     """Starts sessions' GPUs on RunPod, each costing no more an hour than the Price limit, `price_limit` dollars, and
-    each started by `gpu_startup` and then asked through `session_gpus`. While there is no `gpu_startup`, sessions
-    can't start, no GPU is ever rented for one, and nothing is asked of a session, so there need be no
-    `session_gpus` either."""
+    each started and then asked through `session_gpus`. While there are no `session_gpus`, sessions can't start, and
+    no GPU is ever rented for one (ADRs 79, 83)."""
 
-    def __init__(
-        self,
-        runpod: RunPod,
-        gpu_startup: GpuStartup | None,
-        session_gpus: SessionGpus | None,
-        clock: Clock,
-        price_limit: Decimal,
-    ) -> None:
+    def __init__(self, runpod: RunPod, session_gpus: SessionGpus | None, clock: Clock, price_limit: Decimal) -> None:
         self._runpod = runpod
-        self._gpu_startup = gpu_startup
         self._session_gpus = session_gpus
         self._clock = clock
         self._price_limit = price_limit
@@ -80,7 +63,8 @@ class Renting:
         renting nothing while sessions can't start, and when no such Card is free or the session doesn't answer
         within 10 minutes. On any failure, cancelling included, no GPU is left running.
         """
-        if self._gpu_startup is None or self._session_gpus is None:
+        session_gpus = self._session_gpus
+        if session_gpus is None:
             return StartFailed("Sessions can't start yet. Please try again later.")
         cheapest = rent_on_the_cheapest_cards(
             partial(self._runpod.rent, rented_for=SESSION), await self._runpod.cards(), self._price_limit
@@ -90,8 +74,8 @@ class Renting:
             return StartFailed("No GPU is free right now. Please try again later.")
         way_in = None
         try:
-            await self._gpu_startup.start(gpu)
-            way_in = await self._way_in_once_ready(self._session_gpus, gpu)
+            await session_gpus.start(gpu)
+            way_in = await self._way_in_once_ready(session_gpus, gpu)
         finally:
             if way_in is None:
                 # Every GPU is ended, even on failure, cancelling included (ADR 26).

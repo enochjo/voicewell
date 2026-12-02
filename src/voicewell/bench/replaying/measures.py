@@ -11,7 +11,7 @@ adding a Measure to `MEASURES` adds it to every result, written and read, to eve
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from voicewell.bench.replaying.scoring import ClipScore
 
@@ -243,11 +243,6 @@ def _opening(said: str) -> str:
     return said[:1].upper() + said[1:]
 
 
-class Unreadable(Exception):
-    """A side's scores were written without what this code must read in them, as a Test clip's name or Card, so they
-    can't be read at all (ADR 75)."""
-
-
 @dataclass(frozen=True)
 class ClipResult:
     """One Test clip's results (ADR 66): its `name`; each of `MEASURES`, `measures`, in `MEASURES`' order, as the
@@ -294,8 +289,8 @@ class ClipResult:
         )
 
     def as_results(self) -> dict[str, object]:
-        """This clip's results as a results file holds them, each measure not measured, and each count behind it, as
-        null (ADR 75), which `read` reads back."""
+        """This clip's results as a results file shows them, each measure not measured, and each count behind it, as
+        null (ADR 75)."""
         return {
             "name": self.name,
             **{measure.name: value for measure, value in self.measures.items()},
@@ -305,41 +300,6 @@ class ClipResult:
             "place_gap_warning": self.place_gap_warning,
             "card": self.card,
         }
-
-    def as_written(self) -> dict[str, object]:
-        """This clip's results as a side writes them in its answer: as the results file holds them, with the names of
-        the measures not measured, which `read` reads back."""
-        return self.as_results() | {"not_measured": [measure.name for measure in self.not_measured]}
-
-    @classmethod
-    def read(cls, written: Mapping[str, Any]) -> "ClipResult":
-        """A scored Test clip's results, as a side's answer or a results file holds them, written by any version of
-        this code (ADR 75): each measure it lacks, or a count behind it, or names not measured, is not measured;
-        whatever this code doesn't know is left out. Raises Unreadable when it lacks anything else a result holds."""
-        listed = written.get("not_measured", ())
-        unmeasured = tuple(
-            measure for measure in MEASURES if measure.name in listed or not set(measure.fields) <= written.keys()
-        )
-        if missing := sorted(_BESIDE_THE_MEASURES - written.keys()):
-            raise Unreadable(f"a Test clip's result without {missing}")
-        return cls(
-            name=written["name"],
-            measures={measure: None if measure in unmeasured else written[measure.name] for measure in MEASURES},
-            words_said=written["words_said"],
-            counts={
-                count: None if measure in unmeasured else written[count]
-                for measure in MEASURES
-                for count in measure.counts
-            },
-            largest_place_gap_samples=written["largest_place_gap_samples"],
-            place_gap_warning=written["place_gap_warning"],
-            card=written["card"],
-            not_measured=unmeasured,
-        )
-
-
-# What a clip's results hold besides its measures, which every version of this code writes.
-_BESIDE_THE_MEASURES = {"name", "words_said", "largest_place_gap_samples", "place_gap_warning", "card"}
 
 
 @dataclass(frozen=True)
@@ -399,7 +359,6 @@ __all__ = [
     "ScenarioResult",
     "Total",
     "Unmarked",
-    "Unreadable",
     "beside_the_headline",
     "not_measured",
     "speed_said",

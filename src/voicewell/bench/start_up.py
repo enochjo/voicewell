@@ -3,13 +3,12 @@ the owner asked to type yes for a remake quoted outside their limits, from what 
 the Surroundings port. Every Bench run and Quick look starts here, a test's too."""
 
 import contextlib
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from collections.abc import Sequence
+from dataclasses import dataclass
 
-from voicewell.bench.bench_rental import BenchRentals, Limits
+from voicewell.bench.bench_rental import BenchRentals, GpuRenting
 from voicewell.bench.clearing_hearings import clear_unused_ways_of_hearing
 from voicewell.bench.fresh_scores import MAY_NOT_RENT, MayRent, NotRemade, fresh_scores
-from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.remaking import Remaking
 from voicewell.bench.replaying import (
     HearingsShelf,
@@ -24,38 +23,34 @@ from voicewell.bench.replaying import (
 from voicewell.bench.report import FullRunReport, QuickLookReport, Report, mains_kept_scores
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.surroundings import Surroundings
-from voicewell.clock import Clock
-from voicewell.renting import RunPod
+from voicewell.bench.the_mac import Mac
 
 
-def start_a_bench_run(
-    shelf: HomeShelf,
-    local_copies: Path,
-    bench_folder: Path,
-    clock: Clock,
-    scenarios: Sequence[Recipe],
-    made: str,
-    card_kind: str | None,
-    runpod: RunPod,
-    gpu_secrets: Mapping[str, str],
-    limits: Limits,
-    surroundings: Surroundings,
-) -> Report | Stopped:
-    """A full Bench run of `scenarios` in the set `made`, asked for the kind of Card named `card_kind` if any, as the
-    Bench command starts one in `surroundings`, on the machine with the Home shelf `shelf`, its copies of Test clip
-    sets in `local_copies`, and `clock`, its Report kept in the Mac's Bench folder `bench_folder`'s `runs`, where its
-    runs take turns in `turns`. Its own side is the one `surroundings` hands out as this run's. On main that side is
-    main, played alone. On a branch, main's latest commit, as `surroundings` hands it out, plays the same Test clips
-    beside it, from its own Recorded hearings, its stale ones remade in the same rental by its own code; both sides
-    play at once, and the branch plays each clip from a hearing made on the Card main's was, where it has one.
+@dataclass(frozen=True)
+class ToPlay:
+    """What a full Bench run plays: the Test clips of `scenarios` in the set `made`, from Recorded hearings made on the
+    kind of Card named `card_kind`, RunPod's own name for it, when it names one, on any otherwise."""
 
-    Every Test clip of `scenarios` in the set, opened as `open_test_clip_set` opens it, is played by each side from a
-    Recorded hearing on the Home shelf, on the kind of Card named `card_kind` when it names one, and scored by tcpWER
-    against its Answer key (ADR 66), however many people and Temporary voices it has; a clip whose Transcript still
-    can't be scored is left unscored, a Bench bug, and the run goes on (ADR 71).
+    scenarios: Sequence[Recipe]
+    made: str
+    card_kind: str | None = None
+
+
+def start_a_bench_run(mac: Mac, renting: GpuRenting, to_play: ToPlay, surroundings: Surroundings) -> Report | Stopped:
+    """A full Bench run of what `to_play` names, as the Bench command starts one in `surroundings`, on `mac`, its
+    Report kept in the Mac's Bench folder's `runs`, where its runs take turns in `turns`. Its own side is the one
+    `surroundings` hands out as this run's. On main that side is main, played alone. On a branch, main's latest
+    commit, as `surroundings` hands it out, plays the same Test clips beside it, from its own Recorded hearings, its
+    stale ones remade in the same rental by its own code; both sides play at once, and the branch plays each clip
+    from a hearing made on the Card main's was, where it has one.
+
+    Every Test clip of the Scenarios in the set, opened as `open_test_clip_set` opens it, is played by each side from a
+    Recorded hearing on the Mac's Home shelf, on the kind of Card `to_play` names when it names one, and scored by
+    tcpWER against its Answer key (ADR 66), however many people and Temporary voices it has; a clip whose Transcript
+    still can't be scored is left unscored, a Bench bug, and the run goes on (ADR 71).
 
     Before any clip is played, the clips with no Recorded hearing kept are found, and only they are remade, all in one
-    rental on GPUs rented from `runpod`, sent `gpu_secrets`, within `limits`, asking the owner to type yes for a quote
+    rental on GPUs as `renting` rents them, asking the owner to type yes for a quote
     outside them (ADR 45), on GPUs of that kind if one is named, by each side's code; then every clip is played (ADR
     46). A clip whose hearing is kept but refuses to replay is remade the same way once played, and played again; when
     one is first found so after the clips with none were remade, it is left unscored, named with why, for the next run
@@ -79,24 +74,26 @@ def start_a_bench_run(
 
     Once played, the Home shelf is cleared of ways of hearing unused for 30 days, as `clear_unused_ways_of_hearing`
     does, each side's branch needing the ways it played from while the open branches `surroundings` finds are open,
-    and the run is kept in its `FullRunReport`, named by the time on `clock` and this run's branch, as `finished` keeps
-    it. Stopped, with nothing played, when the set can't be opened on either side."""
-    opened = open_test_clip_set(scenarios, made, shelf, local_copies)
+    and the run is kept in its `FullRunReport`, named by the time on the Mac's clock and this run's branch, as
+    `finished` keeps it. Stopped, with nothing played, when the set can't be opened on either side."""
+    shelf, scenarios, made = mac.shelf, to_play.scenarios, to_play.made
+    opened = open_test_clip_set(scenarios, made, shelf, mac.local_copies)
     if isinstance(opened, Stopped):
         return opened
     test_clips = opened.test_clips()
-    runs = bench_folder / "runs"
+    runs = mac.bench_folder / "runs"
     here = surroundings.this_runs_side()
-    report = FullRunReport.of(runs, clock.now(), here.name, made)
-    turn = TurnToPlay(bench_folder / "turns", Lane.FULL_RUNS, here.name, report.when)
-    remaking = Remaking(BenchRentals(runpod, shelf, clock, limits, surroundings.owner_types_yes), gpu_secrets)
+    report = FullRunReport.of(runs, mac.clock.now(), here.name, made)
+    turn = TurnToPlay(mac.bench_folder / "turns", Lane.FULL_RUNS, here.name, report.when)
+    rentals = BenchRentals(renting.runpod, shelf, mac.clock, renting.limits, surroundings.owner_types_yes)
+    remaking = Remaking(rentals, renting.gpu_secrets)
     open_branches = surroundings.open_branches()
     mains_latest: contextlib.AbstractContextManager[Side | None] = (
         contextlib.nullcontext() if surroundings.branch == "main" else surroundings.mains_latest()
     )
     with mains_latest as main:
         fresh = fresh_scores(
-            Playing(main, here, opened, card_kind, mains_kept_scores(runs), turn),
+            Playing(main, here, opened, to_play.card_kind, mains_kept_scores(runs), turn),
             test_clips,
             MayRent(remaking, report.folder),
         )
@@ -112,37 +109,31 @@ def start_a_bench_run(
 
 
 def start_a_quick_look(
-    shelf: HomeShelf,
-    local_copies: Path,
-    bench_folder: Path,
-    clock: Clock,
-    scenarios: Sequence[Recipe],
-    made: str,
-    surroundings: Surroundings,
+    mac: Mac, scenarios: Sequence[Recipe], made: str, surroundings: Surroundings
 ) -> Report | Stopped:
     """A Quick look at `scenarios` in the set `made` (ADR 72), as the Bench command starts one in `surroundings`, on
-    the machine `start_a_bench_run` plays on: a hint, in about a minute, of which way a change points. Of the set,
+    `mac`, as `start_a_bench_run` plays on it: a hint, in about a minute, of which way a change points. Of the set,
     opened as `open_test_clip_set` opens it, only the first Test clip of each of `scenarios`, in the set's order, is
     played and scored, on this run's side and on main's latest commit, each as `surroundings` hands it out, as
     `start_a_bench_run` plays them, main's shown from Main's kept scores when a side a full run kept holds for main's
     code now; and when that holds for this run's code too, nothing is played. It is kept in its `QuickLookReport`, named
-    by the time on `clock` and the branch, as `looked` keeps it. Quick looks take turns among themselves as full runs
-    do, and never wait for a full run (#117).
+    by the time on the Mac's clock and the branch, as `looked` keeps it. Quick looks take turns among themselves as
+    full runs do, and never wait for a full run (#117).
 
     Refused on main, which has no change to look at. Stopped, saying this change needs a full Bench run, when any clip
     it would play has no Recorded hearing that replays, on either side: it never remakes or rents. Stopped, with
     nothing played, when the set can't be opened."""
     if surroundings.branch == "main":
         return Stopped("A Quick look compares a branch's change with main: run it on a branch.")
-    opened = open_test_clip_set(scenarios, made, shelf, local_copies)
+    opened = open_test_clip_set(scenarios, made, mac.shelf, mac.local_copies)
     if isinstance(opened, Stopped):
         return opened
     test_clips = opened.test_clips()
     firsts = [next(clip for clip in test_clips if clip.scenario == recipe.scenario) for recipe in scenarios]
-    runs = bench_folder / "runs"
+    runs = mac.bench_folder / "runs"
     here = surroundings.this_runs_side()
-    report = QuickLookReport.of(runs, clock.now(), here.name, made)
-    turn = TurnToPlay(bench_folder / "turns", Lane.QUICK_LOOKS, here.name, report.when)
+    report = QuickLookReport.of(runs, mac.clock.now(), here.name, made)
+    turn = TurnToPlay(mac.bench_folder / "turns", Lane.QUICK_LOOKS, here.name, report.when)
     with surroundings.mains_latest() as main:
         fresh = fresh_scores(
             Playing(main, here, opened, None, mains_kept_scores(runs), turn),

@@ -4,13 +4,12 @@ which of those kept a clip plays from on the Mac, in seconds, free."""
 import asyncio
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from functools import partial
 
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing, WayOfHearing
 from voicewell.bench.replaying.measures import ROOM_PHONES
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import Refused, Replay, Replayed
-from voicewell.session_app.playing_a_table import PlayedLine
+from voicewell.transcript import SavedLine
 
 
 @dataclass(frozen=True)
@@ -19,7 +18,7 @@ class PlayedBack:
     that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
     Card's price and how much of its GPU the hearing used (ADR 76), and the `way` of hearing it played from."""
 
-    transcript: tuple[PlayedLine, ...]
+    transcript: tuple[SavedLine, ...]
     replayed: Replayed
     card: str
     dollars_an_hour_for_a_room: float
@@ -60,8 +59,9 @@ def replay(
     refused (#105)."""
     refusals = []
     for kept, heard_on in _in_turn(hearings.kept_of(hearings.way_needed(clip, builds)), card_kind, first_on):
-        played = asyncio.run(clip.play(partial(Replay, kept.read())))
-        match played.listener.outcome():
+        replaying = Replay(kept.read())
+        played = asyncio.run(clip.play(replaying))
+        match replaying.outcome():
             case Replayed() as replayed:
                 return PlayedBack(
                     played.transcript, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on), kept.way

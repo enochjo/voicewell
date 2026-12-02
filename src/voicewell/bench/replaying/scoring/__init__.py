@@ -7,26 +7,23 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 import numpy as np
+import scipy.optimize
 from meeteval.io import SegLST
 from meeteval.wer import ErrorRate, combine_error_rates
+from meeteval.wer.matching import time_constrained_levenshtein_distance_with_alignment
 from meeteval.wer.matching.greedy_combination_matching import (
     greedy_time_constrained_combination_matching,
     initialize_assignment,
 )
 from meeteval.wer.preprocess import preprocess
-from meeteval.wer.wer.cp import _minimum_permutation_assignment
-from meeteval.wer.wer.time_constrained import (
-    _time_constrained_siso_error_rate,
-    align,
-    time_constrained_siso_levenshtein_distance,
-)
+from meeteval.wer.wer.time_constrained import align, time_constrained_siso_levenshtein_distance
 
 # CHiME-8's own clean-up, copied unchanged from chime-utils at commit 1528824 (github.com/chimechallenge/chime-utils,
 # chime_utils/text_norm/whisper_like, MIT licence): that package can't be installed without its tools for other
 # challenges.
 from voicewell.bench.replaying.scoring.chime8_text_cleanup import EnglishTextNormalizer
 from voicewell.bench.replaying.test_clip_set import AnswerLine, BestHearing
-from voicewell.session_app.playing_a_table import PlayedLine
+from voicewell.transcript import SavedLine
 
 __all__ = ["ClipScore", "score"]
 
@@ -116,7 +113,7 @@ class ClipScore:
 
 
 def score(
-    transcript: Sequence[PlayedLine],
+    transcript: Sequence[SavedLine],
     answer_key: Sequence[AnswerLine],
     best_hearing: BestHearing,
 ) -> ClipScore:
@@ -204,8 +201,8 @@ def score(
     )
 
 
-# MeetEval's meeteval.wer.tcpwer and meeteval.wer.greedy_tcorcwer for one session, from its own parts and settings,
-# without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 71).
+# MeetEval's meeteval.wer.tcpwer and meeteval.wer.greedy_tcorcwer for one session, from its own public parts and
+# settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 71).
 
 
 def _tcpwer(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> tuple[list[tuple[Any, Any]], ErrorRate]:
@@ -224,15 +221,51 @@ def _tcpwer(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> tuple[li
         segment_representation="word",
     )
     people, voices = people.groupby("speaker"), voices.groupby("speaker")
-    pairs, _, _ = _minimum_permutation_assignment(people, voices, time_constrained_siso_levenshtein_distance)
+    pairs = _paired(people, voices)
     nobody = SegLST([])
     errors = combine_error_rates(
-        *(
-            _time_constrained_siso_error_rate(people.get(person, nobody), voices.get(voice, nobody))
-            for person, voice in pairs
-        )
+        *(_error_rate(people.get(person, nobody), voices.get(voice, nobody)) for person, voice in pairs)
     )
-    return list(pairs), errors
+    return pairs, errors
+
+
+def _paired(people: dict[Any, SegLST], voices: dict[Any, SegLST]) -> list[tuple[Any, Any]]:
+    """Each person paired with a voice so the fewest words are wrong over all the pairs, by the time-constrained
+    distance tcpWER counts, as MeetEval pairs them; the person or voice None when there are fewer of one than the
+    other."""
+    side = max(len(people), len(voices))
+    padded_people = [*people, *[None] * (side - len(people))]
+    padded_voices = [*voices, *[None] * (side - len(voices))]
+    nobody = SegLST([])
+    distances = np.array(
+        [
+            [
+                time_constrained_siso_levenshtein_distance(people.get(person, nobody), voices.get(voice, nobody))
+                for voice in padded_voices
+            ]
+            for person in padded_people
+        ]
+    )
+    rows, columns = scipy.optimize.linear_sum_assignment(distances)
+    return [(padded_people[row], padded_voices[column]) for row, column in zip(rows, columns, strict=True)]
+
+
+def _error_rate(said: SegLST, heard: SegLST) -> ErrorRate:
+    """The errors in one voice's words, `heard`, against one person's, `said`, by the time-constrained distance
+    tcpWER counts, as MeetEval counts them."""
+    said, heard = said.filter(lambda word: word["words"]), heard.filter(lambda word: word["words"])
+    counted = time_constrained_levenshtein_distance_with_alignment(
+        said.T["words"], heard.T["words"], said.T["start_time", "end_time"], heard.T["start_time", "end_time"]
+    )
+    return ErrorRate(
+        counted["total"],
+        len(said),
+        insertions=counted["insertions"],
+        deletions=counted["deletions"],
+        substitutions=counted["substitutions"],
+        reference_self_overlap=None,
+        hypothesis_self_overlap=None,
+    )
 
 
 def _greedy_tcorc_wer_errors(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> int:

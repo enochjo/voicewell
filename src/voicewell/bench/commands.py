@@ -12,8 +12,11 @@ from voicewell.bench import (
     OWNERS_LIMITS,
     SCENARIOS,
     TEST_CLIP_SET,
+    GpuRenting,
+    Mac,
     Report,
     Stopped,
+    ToPlay,
     hear_on_this_gpu,
     remake_test_clip_set,
     start_a_bench_run,
@@ -21,12 +24,11 @@ from voicewell.bench import (
     try_install,
 )
 from voicewell.bench.ami_mirror.adapter import AmiDownloadSite
-from voicewell.bench.remaking import REMAKE_ORDER
 from voicewell.bench.app_log import log_to_output
-from voicewell.bench.replaying import card_kind_in
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.source_meetings import count_people, read_source_meetings
 from voicewell.bench.surroundings.adapter import OnThisMac
+from voicewell.card import card_named
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.renting.runpod.adapter import RunPodAdapter
@@ -108,7 +110,7 @@ def main() -> None:
     looking = "--quick-look" in arguments
     if looking:
         arguments.remove("--quick-look")
-    card_kind, rest = card_kind_in(arguments)
+    card_kind, rest = card_named(arguments)
     if looking and card_kind is not None:
         sys.exit(
             "A Quick look plays without --card: it is the same few clips every time, for a hint while trying ideas. "
@@ -119,29 +121,17 @@ def main() -> None:
     clock = SystemClock()
     on_this_mac = OnThisMac()
     if looking:
-        home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
-        outcome = start_a_quick_look(
-            home.shelf(), mac.local_copies(), mac.folder, clock, SCENARIOS, TEST_CLIP_SET, on_this_mac
-        )
+        home, bench_folder = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
+        mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
+        outcome = start_a_quick_look(mac, SCENARIOS, TEST_CLIP_SET, on_this_mac)
     else:
-        home, mac, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
+        home, bench_folder, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
+        mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
         # Only the GPU's command sees these: the Home shelf's settings, by the names it reads them from, and the
         # Hugging Face key as HF_TOKEN, the name the models' downloads read it from (ADR 35).
         gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-        runpod = RunPodAdapter(renting.runpod_api_key, clock)
-        outcome = start_a_bench_run(
-            home.shelf(),
-            mac.local_copies(),
-            mac.folder,
-            clock,
-            SCENARIOS,
-            TEST_CLIP_SET,
-            card_kind,
-            runpod,
-            gpu_secrets,
-            OWNERS_LIMITS,
-            on_this_mac,
-        )
+        gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key, clock), gpu_secrets, OWNERS_LIMITS)
+        outcome = start_a_bench_run(mac, gpus, ToPlay(SCENARIOS, TEST_CLIP_SET, card_kind), on_this_mac)
     branch = on_this_mac.branch
     match outcome:
         case Stopped(reason):
@@ -171,11 +161,8 @@ def hear_on_this_gpu_main() -> None:
     log_to_output(logging.INFO)
     home = read_settings(os.environ, HomeShelfSettings)
     models = GpuModels()
-    shelf = home.shelf()
-    order = Path(REMAKE_ORDER)
-    local_copies = Path("test-clip-sets")
-    local_copies.mkdir(exist_ok=True)
-    hear_on_this_gpu(order.read_bytes(), SCENARIOS, shelf, local_copies, lambda clip, named: GpuListener(models))
+    # This GPU runs one side's code, which hears only that side's Test clips.
+    hear_on_this_gpu(Path.cwd(), SCENARIOS, home.shelf(), lambda _side, _clip: GpuListener(models))
 
 
 def remake_main() -> None:
@@ -201,11 +188,12 @@ def install_trial_main() -> None:
     the owner's limits, waiting for a typed yes at the keyboard when its quote passes them, its logs in the Mac's Bench
     folder's `install-trials`; exits 1 if it failed or rented nothing."""
     log_to_output()
-    home, mac, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
+    home, bench_folder, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
     clock = SystemClock()
-    runpod = RunPodAdapter(renting.runpod_api_key, clock)
-    trials = mac.folder / "install-trials"
-    if not try_install(
-        runpod, home.shelf(), clock, OWNERS_LIMITS, OnThisMac.owner_types_yes, renting.huggingface_token, trials
-    ):
+    mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
+    # Only the trial's model downloads need a key: the Hugging Face key, as HF_TOKEN, the name they read (ADR 35).
+    gpus = GpuRenting(
+        RunPodAdapter(renting.runpod_api_key, clock), {"HF_TOKEN": renting.huggingface_token}, OWNERS_LIMITS
+    )
+    if not try_install(mac, gpus, OnThisMac.owner_types_yes):
         sys.exit(1)

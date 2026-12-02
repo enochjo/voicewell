@@ -53,6 +53,10 @@ dev = [
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
     "types-regex==2026.11.25.20261127",
+    # Checks every shell script, in the Fast checks.
+    "shellcheck-py==0.11.0.1",
+    # Reads GitHub's answers in the tooling tests' fake gh as gh's own --jq does.
+    "jq==1.13.0",
 ]
 # PyTorch, pinned by ADR 62 to match RunPod's template, so a GPU keeps the template's copy (ADR 35); torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
@@ -167,29 +171,36 @@ ignore_errors = true
 module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*"]
 ignore_missing_imports = true
 
-# The test seams, the one place they are listed (ADRs 39, 70; CODING_STANDARDS.md, Tests): each seam's one test file,
+# The test seams, the one place they are listed (ADRs 39, 70, 86; CODING_STANDARDS.md, Tests): each seam's one test file,
 # the program its tests are printed under, and what its test may import. For a Python seam, the Voicewell modules: the
-# program's startup, and the interfaces of the modules that offer the fakes and definitions it enters with (ADR 42),
-# nothing deeper. For the Phone page, the path of its pure piece, and its test library. scripts/seams.py reads
-# this; the shape check fails when a seam's file is missing or vitest.config.ts or playwright.config.ts disagrees.
+# program's startup, the interfaces of the modules that offer the definitions it enters with (ADR 42), and each fake it
+# enters with from the fake's own module, as no interface but the Bench's offers one (ADR 88); nothing deeper. For the
+# Phone page, the path of its pure piece, and its test library. scripts/project_settings.py reads this; the shape check
+# fails when a seam's file is missing or vitest.config.ts or playwright.config.ts disagrees.
 [[tool.voicewell.test-seams]]
 path = "tests/test_front_desk.py"
 title = "The Front desk"
-interface = ["voicewell.startups.front_desk", "voicewell.renting", "voicewell.clock", "voicewell.phone_link"]
+interface = [
+    "voicewell.startups.front_desk",
+    "voicewell.renting",
+    "voicewell.renting.runpod.fake",
+    "voicewell.renting.session_gpus.fake",
+    "voicewell.clock.fake",
+    "voicewell.phone_link",
+]
 
+# A session is entered two ways: by its startup, for joining and the Front desk asks, and by playing a table of Simulated
+# Phones, for everything heard (#346). With them, the definitions it speaks, and the fakes it is entered with.
 [[tool.voicewell.test-seams]]
 path = "tests/test_session.py"
 title = "A session"
 interface = [
     "voicewell.startups.session_gpu",
-    "voicewell.session_app",
     "voicewell.session_app.playing_a_table",
-    "voicewell.hearing",
-    "voicewell.hearing.listener.fake",
-    "voicewell.transcript",
-    "voicewell.renting",
-    "voicewell.clock",
     "voicewell.phone_link",
+    "voicewell.renting",
+    "voicewell.hearing.listener.fake",
+    "voicewell.clock.fake",
     "voicewell.phone_link.stand_in_phone",
 ]
 
@@ -201,10 +212,19 @@ title = "The Bench"
 interface = [
     "voicewell.bench",
     "voicewell.renting",
+    "voicewell.renting.runpod.fake",
     "voicewell.clock",
+    "voicewell.clock.fake",
     "voicewell.hearing",
     "voicewell.hearing.listener.fake",
 ]
+
+# The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
+# GitHub faked by a fake gh (ADR 86). Its test imports nothing from Voicewell.
+[[tool.voicewell.test-seams]]
+path = "tests/test_tooling.py"
+title = "The tooling"
+interface = []
 
 # Vitest runs it (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]
@@ -219,6 +239,12 @@ libraries = ["vitest"]
 folder = "tests/phone_page_journeys"
 title = "The Phone page's journeys"
 screenshots = "journey-screenshots"
+
+# The Bench's own files: its code, its tests and its command. A change to these and documents alone can't affect the
+# journeys, since the layers check keeps everything they run from importing the Bench (scripts/what-changed, ADR 74).
+# A path ending in / is a folder and everything in it.
+[tool.voicewell.bench]
+paths = ["src/voicewell/bench/", "tests/test_bench.py", "scripts/bench"]
 
 # Run one seam's tests by hand as `uv run pytest tests/<file>`.
 [tool.pytest.ini_options]
@@ -256,18 +282,26 @@ layers = [
 
 # Replaying, inside the Bench, loads only code that can move a score (ADR 72).
 [[tool.importlinter.contracts]]
-name = "Replaying never imports Renting or any adapter"
+name = "Replaying never imports Renting, any adapter, or the composing of the Test clip set"
 type = "forbidden"
 source_modules = ["voicewell.bench.replaying"]
-forbidden_modules = ["voicewell.renting", "voicewell.**.adapter"]
+forbidden_modules = ["voicewell.renting", "voicewell.**.adapter", "voicewell.bench.test_clip_set_remaking"]
 
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
-# no deployed program loads it; the shape check (scripts/shape.py) holds .dockerignore to this list.
+# no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.
 [[tool.importlinter.contracts]]
 name = "No deployed program loads the Stand-in Phone or Playing a table"
 type = "forbidden"
 source_modules = ["voicewell.startups"]
 forbidden_modules = ["voicewell.phone_link.stand_in_phone", "voicewell.session_app.playing_a_table"]
+
+# Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
+# uses offers one, so its program, as deployed, loads no test code (ADR 88).
+[[tool.importlinter.contracts]]
+name = "The Front desk's program loads no fake"
+type = "forbidden"
+source_modules = ["voicewell.startups.front_desk"]
+forbidden_modules = ["voicewell.**.fake"]
 
 [[tool.importlinter.contracts]]
 name = "The Session app knows neither the Front desk asks nor the Shared secret"

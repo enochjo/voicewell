@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from voicewell.clock import Clock
 from voicewell.card import Card
-from voicewell.renting.runpod import Ran, RentedFor
+from voicewell.renting.runpod import Ran, RentedFor, rental_name, rented_for_by_name
 
 # How long every command takes on a fake GPU, in seconds of the fake's clock.
 COMMAND_SECONDS = 60
@@ -24,11 +24,11 @@ class NeverEnds(Exception):
 
 @dataclass
 class _Gpu:
-    """One GPU the fake has rented: on which Card, for whom, when, and when it ended and how many GPUs had ended
-    before it, once it has."""
+    """One GPU the fake has rented: on which Card, with what name on RunPod, marking whom it is for, when, and when it
+    ended and how many GPUs had ended before it, once it has."""
 
     card: Card
-    rented_for: RentedFor
+    runpod_name: str
     rented_at: datetime
     ended_at: datetime | None = None
     ended_after: int = 0
@@ -43,9 +43,10 @@ class FakeRunPod:
     billed its Card's price for the time from its rental to its end, or to now while it runs, on `clock`, and
     RunPod's billing day is the day on `clock`, in UTC.
 
-    It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented. `running` holds every GPU rented
-    and not yet ended, sessions' and Bench jobs' alike, by its name, with the Card it is on, and `ended` every GPU
-    rented and since ended, in the order they were ended.
+    It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented, and rents each with the name on RunPod
+    that marks whom it is for, by the RunPod port's one rule, which `rented` reads back. `running` holds every GPU
+    rented and not yet ended, sessions' and Bench jobs' alike, and any `left_running_by_an_earlier_version`, by its
+    name, with the Card it is on, and `ended` every GPU rented and since ended, in the order they were ended.
 
     Each GPU's Runpod log reads as a System line and a Container line naming it, unless `has_runpod_log` says
     otherwise, and is lost once it is ended; `cant_read_runpod_log` makes one GPU's unreadable, and
@@ -113,11 +114,18 @@ class FakeRunPod:
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
+    def left_running_by_an_earlier_version(self, card: Card, runpod_name: str) -> str:
+        """Has a GPU on `card` running from now on, rented with the name `runpod_name` on RunPod, as an earlier version
+        of the app named the GPUs it rented, and returns its name."""
+        gpu = next(self._names)
+        self._gpus[gpu] = _Gpu(card, runpod_name, self.clock.now())
+        return gpu
+
     async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
         if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
             return None
         gpu = next(self._names)
-        self._gpus[gpu] = _Gpu(card, rented_for, self.clock.now())
+        self._gpus[gpu] = _Gpu(card, rental_name(rented_for), self.clock.now())
         await self.clock.sleep(self._answers_after)
         return gpu
 
@@ -141,7 +149,12 @@ class FakeRunPod:
         return Ran(0, printed or "")
 
     async def rented(self) -> dict[str, RentedFor]:
-        return {name: gpu.rented_for for name, gpu in self._gpus.items() if gpu.ended_at is None}
+        # Read from each GPU's name on RunPod, by the one rule the adapter reads it by.
+        return {
+            name: rented_for
+            for name, gpu in self._gpus.items()
+            if gpu.ended_at is None and (rented_for := rented_for_by_name(gpu.runpod_name)) is not None
+        }
 
     async def runpod_log(self, gpu: str) -> str | None:
         self._while_reading_runpod_log(gpu)

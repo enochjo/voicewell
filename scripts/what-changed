@@ -6,8 +6,8 @@
 # Usage: scripts/what-changed <commit> [<later commit>]. Compares the files of the two commits, the later one HEAD
 # unless named, and prints one word:
 #   documents  only documents changed (Markdown files, or anything under docs/), or nothing: no check is needed
-#   bench      only the Bench (its code, its tests and its command) and documents: the journeys can't be affected,
-#              as the layers check keeps everything they run from importing the Bench
+#   bench      only the Bench's own files, as pyproject.toml's [tool.voicewell.bench] lists them, and documents: the
+#              journeys can't be affected, as the layers check keeps everything they run from importing the Bench
 #   other      anything else, a new folder included: everything runs
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,8 +16,25 @@ changed=$(git diff --name-only "$1" "${2:-HEAD}")
 not_documents=$(grep -vE '\.md$|^docs/' <<< "$changed" || true)
 if [[ -z "$not_documents" ]]; then
   echo documents
-elif ! grep -qvE '^src/voicewell/bench/|^tests/test_bench\.py$|^scripts/bench$' <<< "$not_documents"; then
-  echo bench
-else
-  echo other
+  exit 0
 fi
+
+# Read by scripts/project_settings.py, the one reader of pyproject.toml, on uv's Python 3.12 where uv is installed, as
+# on the Mac. GitHub's machine asks before installing uv, so there it is the system's Python, 3.12 on Ubuntu 24.04.
+if command -v uv >/dev/null; then
+  bench_paths=$(uv run --quiet --no-project --python 3.12 python -I scripts/project_settings.py bench-paths)
+else
+  bench_paths=$(python3 -I scripts/project_settings.py bench-paths)
+fi
+is_bench() {
+  local path
+  while IFS= read -r path; do
+    # A path ending in / is a folder and everything in it.
+    if [[ $path == */ ]]; then [[ $1 == "$path"* ]] && return 0; else [[ $1 == "$path" ]] && return 0; fi
+  done <<< "$bench_paths"
+  return 1
+}
+while IFS= read -r file; do
+  is_bench "$file" || { echo other; exit 0; }
+done <<< "$not_documents"
+echo bench

@@ -40,7 +40,8 @@ trap 'refuse "a call to GitHub failed (scripts/merge line $LINENO); see its mess
 head_sha() { gh pr view "$pr" --json headRefOid --jq .headRefOid; }
 
 # The checks reported on a documents-only pull request within 20 seconds of its update (PR #167), so 3 minutes with
-# nothing started means no run is coming. The wait for a running one ends past the Full checks' own 25-minute guard.
+# nothing started means no run is coming. The wait for a running one ends past the Full checks' own guard
+# (timeout-minutes in .github/workflows/full-checks.yml); scripts/check_runs.py limits, a Fast check, holds it so.
 # Asking every 15 s, an unmeasured starting value (ADR 61), is little beside a run of minutes,
 # and an hour's wait at two calls an ask uses 480 of the 5,000 calls an hour GitHub allows a signed-in user
 # (GitHub's documentation, "Rate limits for the REST API").
@@ -63,6 +64,7 @@ behind() {
 
 # Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page.
 checks() {
+  # shellcheck disable=SC2016 # the $ names are jq's, which gh reads, not the shell's
   gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '
     .check_runs as $runs
     | if ($runs | length) == 0 then "none"

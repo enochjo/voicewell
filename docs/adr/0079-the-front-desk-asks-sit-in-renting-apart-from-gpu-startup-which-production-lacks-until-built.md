@@ -1,6 +1,6 @@
 # 79. The Front desk asks sit in Renting apart from GPU startup, which production lacks until it is built
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61). It amends ADR 42: the asks' definitions, both their ends and the Front desk's port to a session's GPU live in Renting's own package for the Front desk asks, not in GPU startup. The rest of ADR 42 stands.
+**Status:** Today's approach, open to change by a new ADR (ADR 61). It amends ADR 42: the asks' definitions, both their ends and the Front desk's port to a session's GPU live in Renting's own package for the Front desk asks, not in GPU startup. The rest of ADR 42 stands. ADR 83 amends it: GPU startup, as far as a session needs it, and the Front desk's port to a session's GPU are one port, Session GPUs, apart from the asks' package; production still has no adapter for it.
 
 GPU startup is not built yet: nothing gets a rented GPU running a session, and there is no Boot token or Startup step. The package ADR 42 called GPU startup held only the Front desk asks, so it is named after them, and GPU startup, as far as a session needs it, is one port Renting asks after renting a session's GPU: that GPU gets its Session app running.
 

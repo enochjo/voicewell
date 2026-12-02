@@ -1,12 +1,13 @@
-"""A Card, the kind of GPU a GPU is rented on, and the one way a Card is written down wherever it is kept or sent. It
-sits below every module, shared by all (ADR 81)."""
+"""A Card, the kind of GPU a GPU is rented on, and the one way a Card is written down wherever it is kept or sent; and
+the one way a command is told a kind of Card, `--card <kind>` first among its arguments (`card_named`). It sits below
+every module, shared by all (ADR 81)."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-__all__ = ["Card"]
+__all__ = ["Card", "card_named"]
 
 
 @dataclass(frozen=True)
@@ -27,3 +28,11 @@ class Card:
     def read(written: Mapping[str, Any]) -> "Card":
         """The Card `written` gives, as `Card.written` writes it, whatever else is written beside it."""
         return Card(written["card"], Decimal(written["dollars_per_hour"]))
+
+
+def card_named(arguments: Sequence[str]) -> tuple[str | None, list[str]]:
+    """The kind of Card, RunPod's own name for it, that `arguments` name first, as `--card <kind>`, and the arguments
+    after it; None and all of `arguments` when they don't start so, a `--card` with no kind after it among them."""
+    if arguments[:1] == ["--card"] and len(arguments) > 1:
+        return arguments[1], list(arguments[2:])
+    return None, list(arguments)

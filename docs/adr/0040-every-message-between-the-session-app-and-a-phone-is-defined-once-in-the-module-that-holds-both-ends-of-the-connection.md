@@ -1,6 +1,6 @@
 # 40. Every message between the Session app and a Phone is defined once, in the module that holds both ends of the connection
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61).
+**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 85 amends it: when a session is lost, the Session app drops every Phone connection with a code that is no close of the set, which a Phone takes as dropped.
 
 Every message between the Session app and a Phone is defined once, in the module that holds both ends of the connection, the Phone link, and offered through its interface (ADR 21). That covers every message the Session app sends a Phone and every message a Phone sends it, over the text connection and the audio connection alike. Nothing else keeps a copy. The Session app builds and reads every message in those shapes, and the Phone page's message types, and the data a Phone connection checks each arrival against, are generated from them as the Phone link's browser half. A Phone reads and sends messages only through its Phone connection, which refuses any arrival it can't read as one of those messages. What a line shows is still decided in the Session app (ADR 2). The definitions give its shape, not its rules.
 

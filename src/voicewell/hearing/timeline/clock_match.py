@@ -112,11 +112,11 @@ class ClockMatch:
     """
 
     def __init__(self) -> None:
-        self._phones: dict[int, _Phone] = {}
+        self._phones: dict[str, _Phone] = {}
         self._reference: _Phone | None = None
         self._checks_sent = 0
 
-    def tapped(self, phone: int, audio: Audio, at: float, tapped_at: float) -> None:
+    def tapped(self, phone: str, audio: Audio, at: float, tapped_at: float) -> None:
         """Phone `phone` tapped to record, its tap arriving at `at`; its own clock heard its first sample at
         `tapped_at`. Its Recording arrives into `audio`, whose arrivals are passed on through `heard`."""
         matched = _Phone(audio, tapped_at, at)
@@ -125,14 +125,14 @@ class ClockMatch:
             self._reference = matched
             matched.line = _Line(-at * RATE, RATE)
 
-    def heard(self, phone: int, at: float) -> None:
+    def heard(self, phone: str, at: float) -> None:
         """Phone `phone`'s audio grew at `at`; matches whatever can now be matched."""
         self._phones[phone].heard_at = at
         self._hand_over_a_silent_reference(at)
         for other in self._phones.values():
             self._match(other)
 
-    def timing_check(self, phone: int, at: float) -> int | None:
+    def timing_check(self, phone: str, at: float) -> int | None:
         """The number of a timing check to send Phone `phone` now, at `at`, or None when none is due."""
         matched = self._phones[phone]
         if matched.line is not None or (
@@ -143,7 +143,7 @@ class ClockMatch:
         matched.checks_sent[self._checks_sent] = matched.last_check_at = at
         return self._checks_sent
 
-    def answered(self, phone: int, number: int, phone_at: float, at: float) -> None:
+    def answered(self, phone: str, number: int, phone_at: float, at: float) -> None:
         """Phone `phone` answered the timing check numbered `number`, its own clock reading `phone_at`, the answer
         arriving at `at`."""
         matched = self._phones[phone]
@@ -158,16 +158,16 @@ class ClockMatch:
             matched.doubt = fastest[0][0] / 2
             self._match(matched)
 
-    def left(self, phone: int, at: float) -> None:
+    def left(self, phone: str, at: float) -> None:
         """Phone `phone`'s Recording ended at `at`. Its place stays as it last was."""
         self._phones[phone].left = True
         self._hand_over_a_silent_reference(at)
 
-    def placed(self, phone: int) -> bool:
+    def placed(self, phone: str) -> bool:
         """Whether Phone `phone` is placed, which it stays from then on."""
         return self._phones[phone].line is not None
 
-    def place(self, phone: int, at: float) -> int:
+    def place(self, phone: str, at: float) -> int:
         """Where session time `at` falls in placed Phone `phone`'s audio, as the number of an exact sample. Asked again
         after more of the Phones' audio has arrived, it may differ by a few samples as the Phone's drift is followed,
         so a caller keeps a place it has used."""
@@ -175,7 +175,7 @@ class ClockMatch:
         assert line is not None, "only a placed Phone's audio has places on the session's clock"
         return round(line.place(at))
 
-    def time(self, phone: int, place: float) -> float:
+    def time(self, phone: str, place: float) -> float:
         """The session time at which placed Phone `phone`'s audio reaches sample number `place`."""
         line = self._phones[phone].line
         assert line is not None, "only a placed Phone's audio has a time on the session's clock"

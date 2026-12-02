@@ -1,9 +1,9 @@
 // The Phone page's thin runner: it does what the pure piece decides and draws the screen it gives, deciding nothing
-// itself (CODING_STANDARDS.md, functional core, imperative shell). It reads what arrives and writes what it sends only
-// through the Phone link's browser half.
+// itself (CODING_STANDARDS.md, functional core, imperative shell). It hands on what arrives as it was received, and
+// sends what the pure piece gives as it is.
 /// <reference types="vite/client" />
 import { createRoot } from "react-dom/client";
-import { audioFrame, closedAs, readSessionStart, readToPhone, readToRecorder, startSession } from "./phone_link";
+import { closedAs, startSession } from "./phone_link";
 import { type Connection, type Effect, type Happening, next, opened, type Screen, type Step } from "./pure_piece";
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
@@ -18,6 +18,8 @@ interface Held {
   readonly letGo: () => void;
 }
 const held = new Map<Connection, Held>();
+// How to keep the recorder just started on each Phone connection, until the pure piece keeps it or lets it go.
+const justStarted = new Map<Connection, () => void>();
 
 function happen(happening: Happening): void {
   take(next(screen, happening));
@@ -35,12 +37,9 @@ function perform(effect: Effect): void {
   switch (effect.kind) {
     case "start_session":
       void fetch(startSession.path, { method: startSession.method })
-        .then((response) => response.json())
+        .then((response) => response.text())
         .then(
-          (json: unknown) => {
-            const answer = readSessionStart(json);
-            happen(answer === undefined ? { kind: "front_desk_unreached" } : { kind: "front_desk_answered", answer });
-          },
+          (text) => happen({ kind: "front_desk_answered", text }),
           () => happen({ kind: "front_desk_unreached" }),
         );
       return;
@@ -48,10 +47,7 @@ function perform(effect: Effect): void {
       const socket = new WebSocket(effect.address);
       hold(effect.connection, socket, () => socket.close());
       whileHeld(effect.connection, socket, "message", (event: MessageEvent<string>) => {
-        const message = readToPhone(event.data);
-        if (message !== undefined) {
-          happen({ kind: "message_arrived", message });
-        }
+        happen({ kind: "message_arrived", text: event.data });
       });
       return;
     }
@@ -65,9 +61,13 @@ function perform(effect: Effect): void {
       heldSocket(effect.connection).send(JSON.stringify(effect.message));
       return;
     case "send_audio":
-      heldSocket(effect.connection).send(audioFrame(effect.firstSample, effect.samples));
+      heldSocket(effect.connection).send(effect.frame);
+      return;
+    case "keep_recording":
+      keepRecording(effect.connection);
       return;
     case "let_go":
+      justStarted.delete(effect.connection);
       held.get(effect.connection)?.letGo();
       held.delete(effect.connection);
       return;
@@ -92,6 +92,16 @@ function heldSocket(connection: Connection): WebSocket {
     throw new Error(`The page sent on its ${connection} connection, which it doesn't hold`);
   }
   return socket;
+}
+
+// Keeps the recorder just started on the Phone connection `connection`, which the pure piece keeps only once.
+function keepRecording(connection: Connection): void {
+  const keep = justStarted.get(connection);
+  if (keep === undefined) {
+    throw new Error(`The page kept a recorder on its ${connection} connection, which has none just started`);
+  }
+  justStarted.delete(connection);
+  keep();
 }
 
 // Whether `socket` is the Phone connection `connection` the page holds, rather than one it let go of.
@@ -146,35 +156,34 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
   }
 }
 
+// Holds the just-started recorder as the Phone connection `connection`, hearing nothing until the pure piece keeps it.
 function record(connection: Connection, { mic, audio, recorder, socket }: OpenRecorder): void {
-  hold(connection, socket, () => {
+  const letGo = () => {
     recorder.port.close();
     for (const track of mic.getTracks()) {
       track.stop();
     }
     void audio.close();
     socket.close();
-  });
+  };
+  const keep = () => {
+    whileHeld(connection, socket, "message", (event: MessageEvent<string>) => {
+      happen({ kind: "recorder_message_arrived", text: event.data, at: pageClock() });
+    });
+    recorder.port.addEventListener("message", (event: MessageEvent<Float32Array>) => {
+      if (holds(connection, socket)) {
+        happen({ kind: "mic_heard", samples: event.data });
+      }
+    });
+    recorder.port.start();
+    audio.createMediaStreamSource(mic).connect(recorder);
+    // The recorder writes no sound, so joining it to the speaker plays nothing; it only keeps the browser running it.
+    recorder.connect(audio.destination);
+    void audio.resume();
+  };
+  hold(connection, socket, letGo);
+  justStarted.set(connection, keep);
   happen({ kind: "recorder_started", rate: audio.sampleRate, at: pageClock() });
-  if (!holds(connection, socket)) {
-    return;
-  }
-  whileHeld(connection, socket, "message", (event: MessageEvent<string>) => {
-    const message = readToRecorder(event.data);
-    if (message !== undefined) {
-      happen({ kind: "recorder_message_arrived", message, at: pageClock() });
-    }
-  });
-  recorder.port.addEventListener("message", (event: MessageEvent<Float32Array>) => {
-    if (holds(connection, socket)) {
-      happen({ kind: "mic_heard", samples: event.data });
-    }
-  });
-  recorder.port.start();
-  audio.createMediaStreamSource(mic).connect(recorder);
-  // The recorder writes no sound, so joining it to the speaker plays nothing; it only keeps the browser running it.
-  recorder.connect(audio.destination);
-  void audio.resume();
 }
 
 function Page({ screen }: { readonly screen: Screen }) {

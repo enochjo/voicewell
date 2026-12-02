@@ -23,15 +23,19 @@ Any Phone in the session other than the Host's Phone. It joins by the Invite lin
 _Avoid_: Satellite phone
 
 **Phone link**:
-Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite. It also holds the one mechanism every ask is built by, a Front desk ask's too: reading an answer exactly, writing it, and answering it at its address (ADR 80).
+Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite. It also holds the one mechanism every ask is built by, a Front desk ask's too: reading an answer exactly, writing it, and answering it at its address (ADR 80), and the deploy gate, the one other ask the Front desk answers (ADR 87).
 _Avoid_: Wire, protocol, messages module
 
 **Phone connection**:
 One live link from a Phone's page to the Session app, either its text connection or its audio connection; it belongs to the Phone link.
 _Avoid_: Socket, websocket
 
+**Reading rule**:
+The one rule by which both halves of the Phone link read every message and every answer to an ask: it is exactly one of the kinds expected, an object with its kind and every other field that kind defines, each of its type, and no other field; anything else is none of them. A field's type is text, a number, or a whole number, which is a number with no fraction however it was written; no field is true or false. It is stated once, in the Phone link, and the Phone page's half is written from it, so the page and the Session app accept exactly the same things.
+_Avoid_: Validation, parsing, schema
+
 **Stand-in Phone**:
-A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It differs from a Simulated Phone, which only describes a Phone and connects to nothing: a Stand-in Phone plays it.
+A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It reacts as the page does to whatever arrives: what it can't read it drops, and a close the Session app doesn't make it takes as dropped. It differs from a Simulated Phone, which only describes a Phone and connects to nothing: a Stand-in Phone plays it.
 _Avoid_: Fake Phone, simulated Phone
 
 **Simulated Phone**:
@@ -43,7 +47,7 @@ Named Simulated Phones played by Stand-in Phones through one whole session, put 
 _Avoid_: Table run, playback, simulation
 
 **Phone recorder**:
-The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps.
+The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps. Its duties are stated once in the Phone link, and the Phone page and the Stand-in Phone both follow them: the tap goes first, its samples are numbered from 0 at the tap and run on without a gap, and a timing check is answered with its own number.
 _Avoid_: Recording (that is the audio kept), mic surface
 
 **Phone page**:
@@ -67,7 +71,7 @@ The languages the Host's Phone says will be spoken, which hold transcription to 
 _Avoid_:
 
 **Recording**:
-Everything one Phone hears in a session, kept as one audio file.
+Everything one Phone hears in a session, kept as one audio file. A session knows each Recording's Phone by a name of its own: the one a Stand-in Phone gives its Simulated Phone, or one made for a Phone page, which gives none. That name travels with the Phone's audio to the Listener, and a Recorded hearing keeps what was heard by it.
 _Avoid_: Track, stream
 
 **Recording limit**:
@@ -133,12 +137,16 @@ One thing the Phone page asks the Front desk, such as starting a session, with t
 _Avoid_: Endpoint, API, request, Front desk ask
 
 **Deploy gate**:
-The one question a merge asks the running Front desk before deploying it: is any session live or starting? Only a plain no lets the deploy go. It is defined once, in the Front desk's startup, and asked by one small command, which the account scripts use too to see that the domain reaches the Front desk.
+The one question a merge asks the running Front desk before deploying it: is any session live or starting? Only a plain no lets the deploy go. It is an ask the Front desk answers, built by the Phone link's one mechanism for every ask and defined once in the Phone link beside the Phone page asks, though the Phone page never makes it (ADR 87). Its answer is one of two kinds: a session is live or starting, or none is. It is asked by one small command, which the account scripts use too to see that the domain reaches the Front desk.
 _Avoid_: Busy check, health check, Phone page ask
 
 **Boot token**:
 What a session's GPU is handed when it is started, used once to fetch from the Front desk everything else it needs.
 _Avoid_: Secret, credential
+
+**Session GPUs**:
+Renting's one way to reach the GPUs it rents for sessions: it gets a GPU just rented running its Session app, then makes the Front desk asks of it. A Front desk without it can't start sessions, and rents no GPU for one (ADR 83).
+_Avoid_: GPU startup port, session GPU client
 
 **GPU startup**:
 What takes a rented GPU from its machine to running a session or a paid Bench job, reporting each Startup step as it goes.
@@ -237,8 +245,12 @@ How one person's voice sounded over a stretch of their speech, given for each of
 _Avoid_: Embedding, speaker vector
 
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to a new one, and each voice grows steadier the more its person talks.
 _Avoid_: Voice (alone)
+
+**Same-voice line**:
+How alike two Voiceprints must be for the app to take them for one person's. A turn sounds like a Temporary voice only if its Voiceprint is at least this like the voice's.
+_Avoid_: Threshold, cutoff
 
 **Remembered voice**:
 The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
@@ -256,13 +268,25 @@ These words name parts of the app's current way of hearing (ADRs 13, 23, 78). Th
 The models that hear every Phone and belong together: one speech model, one Diarizer and one voiceprint model. The GPU listener, the full-size set the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
 _Avoid_: Engine, model (alone)
 
+**Listening**:
+The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 84).
+_Avoid_: Listener core, decoder
+
+**Models' seam**:
+The port inside the Listener through which Listening asks its three models for their raw outputs: each Diarizer frame's chance of each speaker talking, the speech model's ranked tokens, and a Voiceprint for a stretch of audio. It has one adapter, the real models on a GPU, and one fake, scripted models; no test enters there (ADR 84).
+_Avoid_: Model interface, backend
+
 **Timeline**:
 Every Phone's audio laid on the session's clock: it takes each Phone's Recording as it arrives, places it by the Clock match, keeps only the audio hearing may still need, and tells, for each beat of the Hearing grid, whether a Phone has reached it and what its window, Missing audio and levels are there. Where a beat falls in a Phone's audio never moves once given.
 _Avoid_: Buffer, clock (alone)
 
 **Hearing grid**:
-The schedule of beats on the session's clock at which the speech model and the Diarizer hear every Phone, each beat placed in every Phone's audio by the Timeline.
+The schedule of beats on the session's clock at which the speech model and the Diarizer hear every Phone, each beat placed in every Phone's audio by the Timeline. A beat is known by its place on the grid, counted from 1, and the Timeline alone says when it falls and which middle stretch of a Grid run's window is heard at it.
 _Avoid_: Step, tick
+
+**Beat**:
+One beat of the Hearing grid, as one value the Timeline owns: its number, counted from 1, by which it is always known; its moment on the session's clock, where every Grid run at it has its window end; and its middle stretch, one grid spacing long, the part of each such window heard in its middle. One beat's middle stretch ends where the next one's starts, so together they cover the session's clock without gaps or overlaps.
+_Avoid_: Step, tick, frame
 
 **Grid run**:
 One run of the speech model on its window at one beat of the Hearing grid. Its window is the stretch of a Phone's audio ending at that beat.
@@ -271,6 +295,10 @@ _Avoid_: Run (alone), pass
 **Shared trip**:
 One trip to the GPU at a beat of the Hearing grid, carrying the audio the Diarizer and voiceprint model are owed for every Phone, and the Grid runs of only the Phones chosen to be transcribed there.
 _Avoid_: Batch, request, call
+
+**Hearing task**:
+The one task in each session that makes every Shared trip, one after another, from what the Phones' connections hand in. If it fails, such as when the Listener does, the session is lost and every Phone's connections are dropped (ADR 85).
+_Avoid_: Worker, hearing loop
 
 **Times heard**:
 How many Grid runs hear each moment of a Phone's audio: the window's length divided by the Hearing grid's spacing. A setting.
@@ -309,8 +337,12 @@ Every check the code must pass, including the tests and the Phone page's journey
 _Avoid_: CI, the suite, scripts/check
 
 **Fast checks**:
-The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries, every GPU install asking for PyTorch's CUDA build, and the tests' shape. They take seconds and give the same answer however busy the machine is.
+The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries and from what only tests and the Bench load, every GPU install asking for PyTorch's CUDA build, the tests' shape, GitHub's guard and the merge's wait outlasting every **Hang stop**, and every shell script passing shellcheck. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
+
+**Check run**:
+One of the timed runs of the Full checks: the suite, which runs the tests at every seam, or the journeys. Each is defined once, with its name, its Slow line, its Hang stop and how it is started and its report read, so adding a run is one entry.
+_Avoid_: Test job, timed run, suite (for both)
 
 **Slow line**:
 How long the tests, and separately the journeys, may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
@@ -357,8 +389,12 @@ A piece of audio composed from the speech of Source meetings, spoken by a full t
 _Avoid_: Case, moment
 
 **Test clip set**:
-The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. A test of the Bench makes a tiny one of its own (ADR 70).
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside Replaying, so changing that changes no side's label. A test of the Bench makes a tiny one of its own (ADR 70).
 _Avoid_: Corpus, fixtures
+
+**Test clip set remaking**:
+Composing every Scenario's Test clips afresh from the Source meetings and keeping them as a new Test clip set, done only when someone deliberately asks for it, as `scripts/bench remake`. It sits outside Replaying, so changing it changes no side's label; it can only move a score through the new set's fingerprint. It differs from remaking Recorded hearings, which a full Bench run does on rented GPUs for the Test clips of the set already kept whose hearings are stale, and which never changes the set: always say which of the two is meant.
+_Avoid_: Recomposing, regenerating the set, remake (alone)
 
 **Answer key**:
 What was really said in a Test clip, by whom and when, word by word.
@@ -380,9 +416,21 @@ _Avoid_: Garbage collection, pruning, cache eviction
 The scores of a past Bench run's side, main's or a branch's, that a later run shows as main's instead of playing main again, because main's code that the play used, its library versions and the Test clip set are all the same as that side's were.
 _Avoid_: Cache, baseline
 
+**Kept side**:
+How one side of a Bench run played its Test clips, with its label, written down the one way Replaying writes it. A side's answer to the run that asked it is one, and a full run's results file holds one for each side, which Main's kept scores are read from. It is read by measure name by whichever version of the code reads it (ADR 75).
+_Avoid_: Side's answer format, results section
+
+**Findings**:
+What a full Bench run or Quick look found, worked out once from its scores: each Scenario's scores, each compared with main's, what got better or worse beyond what the Test clips can tell apart, what wasn't scored and why, and the Bench bugs. The Report lays them out in the results file and the summary words them.
+_Avoid_: Results, verdict
+
 **Report**:
 The folder a Bench run or Quick look leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, a plain-English summary for the owner, and the logs of each GPU its remake rented. Only a full run's Report is read again later, for Main's kept scores; a Quick look's never is.
 _Avoid_: Run folder, output, results
+
+**Mac**:
+The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where full runs and Quick looks take turns and keep their Reports and Install trials keep their logs, its own copies of Test clip sets, and its clock. A full Bench run, a Quick look and an Install trial each take it as one value.
+_Avoid_: Local machine, host, environment
 
 **Summary**:
 A Bench run's or Quick look's account in plain English for the owner, kept in its Report beside the results file: a scoreboard per Scenario with no average across them, and nothing passing or failing.

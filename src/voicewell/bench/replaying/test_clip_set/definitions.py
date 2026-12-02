@@ -1,12 +1,10 @@
-"""What a Test clip set is made from and holds: Scenarios' recipes, Source meetings' turns, and Answer keys."""
+"""What a Test clip set is made from and holds: Scenarios' recipes, each composed Test clip's Phones, and Answer keys."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
-# The rate of a Source meeting's speech, as AMI's headsets recorded it, in samples a second.
-SOURCE_RATE = 16_000
 # The rate every simulated Phone sends, in samples a second (ADR 67).
 PHONE_RATE = 48_000
 
@@ -92,37 +90,6 @@ class Word:
 
 
 @dataclass(frozen=True)
-class Turn:
-    """One stretch of one person's speech, cut where the meeting's human transcript cuts it, in seconds of the meeting.
-    Every word in it is timed and lies within it."""
-
-    start_s: float
-    end_s: float
-    words: tuple[Word, ...]
-
-    @property
-    def seconds(self) -> float:
-        """How long the turn lasts, in seconds."""
-        return self.end_s - self.start_s
-
-
-@dataclass(frozen=True)
-class SourcePerson:
-    """One person as heard by their own headset in one Source meeting (ADR 64).
-
-    `person` names them across meetings, so one person is never seated twice at a table. `laughs` are the stretches,
-    in seconds of the meeting, where they laugh without words. `speech(from_s, to_s)` is their headset's audio between
-    two moments of the meeting, at SOURCE_RATE, as floats between -1 and 1.
-    """
-
-    person: str
-    meeting: str
-    turns: tuple[Turn, ...]
-    laughs: tuple[Span, ...]
-    speech: Callable[[float, float], np.ndarray]
-
-
-@dataclass(frozen=True)
 class AnswerLine:
     """One turn of a Test clip's Answer key: who said it and their words, in seconds of the clip (ADR 22)."""
 
@@ -130,3 +97,31 @@ class AnswerLine:
     start_s: float
     end_s: float
     words: tuple[Word, ...]
+
+
+@dataclass(frozen=True)
+class ComposedPhone:
+    """One simulated Phone's audio as it sends it, at PHONE_RATE, and its made-up clock.
+
+    Its own clock reads `offset_s + t * (1 + drift_ppm / 1e6)` at clip time `t`. It taps to record at clip time
+    `joins_at_s`, which its clock reads as `taps_at_s`, and each sample follows at PHONE_RATE on that clock.
+    `missing` lists the stretches it never sends, in seconds of its own audio; they hold silence.
+    """
+
+    audio: np.ndarray
+    taps_at_s: float
+    joins_at_s: float
+    offset_s: float
+    drift_ppm: float
+    missing: tuple[Span, ...]
+
+
+@dataclass(frozen=True)
+class ComposedClip:
+    """One composed Test clip: each Phone in order, the first being the reference, and the Answer key in clip time,
+    which is the reference Phone's own time (ADR 22)."""
+
+    phones: list[ComposedPhone]
+    answer_key: list[AnswerLine]
+    # Where everything was, for anyone listening to or checking the clip: the room, the seats, the Phones and turns.
+    layout: dict[str, Any]

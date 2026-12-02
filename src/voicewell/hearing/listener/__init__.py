@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, Protocol
 
-import math
-
 import torch
 
 # The models' rate, in samples a second, that every Phone's audio is converted to (ADR 67).
@@ -19,8 +17,8 @@ RATE = 16_000
 class Window:
     """One Phone's Grid run at a beat: the window of its audio ending at the beat, and what of it the Diarizer is owed."""
 
-    # The Phone, numbered from 1 in the order Phones tapped to record.
-    phone: int
+    # The Phone's name, as its Recording gives it, a name of its own in the session.
+    phone: str
     # The window's audio at RATE, at most the Hearing grid's window long; shorter only in the Phone's first window.
     samples: torch.Tensor
     # Where the window's first sample falls on the session's clock, in seconds from the session's start.
@@ -65,21 +63,10 @@ class Guesses:
 @dataclass(frozen=True)
 class Voiceprint:
     """How one person's voice sounded over a stretch of speech, as numbers that compare with any other voiceprint from
-    the same Listener, whichever Phone heard either (#225)."""
+    the same Listener, whichever Phone heard either (#225): the more alike two voices, the more nearly their numbers
+    point the same way."""
 
     values: tuple[float, ...]
-
-    def likeness(self, other: "Voiceprint") -> float:
-        """How alike the two voices sound, from -1 to 1: 1 for voiceprints pointing the same way, higher the likelier
-        both are one person's (docs/research/voiceprint-models-on-test-clips.md)."""
-        dot = sum(a * b for a, b in zip(self.values, other.values, strict=True))
-        return dot / math.sqrt(sum(a * a for a in self.values) * sum(b * b for b in other.values))
-
-    def pooled_with(self, other: "Voiceprint") -> "Voiceprint":
-        """One voiceprint of the speech pooled into this one and `other`'s, `other` counting as much as each voiceprint
-        already pooled into this one, however loud. A voiceprint of all 0s has none pooled into it."""
-        length = math.sqrt(sum(value * value for value in other.values))
-        return Voiceprint(tuple(mine + value / length for mine, value in zip(self.values, other.values, strict=True)))
 
 
 @dataclass(frozen=True)
@@ -100,7 +87,7 @@ class Heard:
     window, in order, none when the window wasn't transcribed, and every turn the Diarizer heard in the audio it was
     owed, each with its voiceprint."""
 
-    phone: int
+    phone: str
     guesses: tuple[Guesses, ...]
     turns: tuple[SpeakerTurn, ...]
 
@@ -144,8 +131,10 @@ class Listener(Protocol):
         """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid
         run at each beat ready to be heard, usually one beat, more when a Phone or the Listener catches up. Every
         window is listened to by the Diarizer and the voiceprint model, and only those `transcribed` by the speech
-        model (ADR 78). Each Phone's windows arrive beat after beat, within a trip and from one trip to the next, so
-        its Diarizer's memory of its speakers carries on from its last window. A Phone's first windows may be shorter than the rest and
+        model (ADR 78). Trips are asked one after another, the next only once the last is answered, so a Listener
+        may wait, or hear off the event loop, during one (ADR 85). Each Phone's windows arrive beat after beat,
+        within a trip and from one trip to the next, so its Diarizer's memory of its speakers carries on from its last
+        window. A Phone's first windows may be shorter than the rest and
         share a trip with full ones; each window is heard as it is, never padded, so what is heard in it doesn't
         depend on which trip carried it (ADR 36)."""
         ...

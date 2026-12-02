@@ -8,19 +8,25 @@ import logging
 import secrets
 import socket
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
+import httpx2
 import uvicorn
 from starlette.applications import Starlette
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.fake import FakeListener
-from voicewell.renting import Card, FakeRunPod, Renting
-from voicewell.renting.front_desk_asks.adapter import FrontDeskEnd
-from voicewell.session_app import ENGLISH, SessionApp
+from voicewell.renting import Card, Renting
+from voicewell.renting.runpod.fake import FakeRunPod
+from voicewell.renting.front_desk_asks import FrontDeskAsk
+from voicewell.session_app import ENGLISH
 from voicewell.startups import log_to_output
 from voicewell.startups.front_desk import PHONE_PAGE_FILES, front_desk
 from voicewell.startups.session_gpu import session_gpu
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 FRONT_DESK_PORT = 8080
 SESSION_PORT = 8081
@@ -39,9 +45,8 @@ def main() -> None:
     log_to_output(logging.WARNING)
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"))], clock)
-    session_gpus = FrontDeskEnd(f"http://localhost:{SESSION_PORT}", secrets.token_hex(32))
-    sessions = SessionsOnTheMac(session_gpus)
-    desk = front_desk(Renting(runpod, sessions, session_gpus, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES)
+    sessions = SessionsOnTheMac(f"http://localhost:{SESSION_PORT}")
+    desk = front_desk(Renting(runpod, sessions, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES)
 
     async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
         app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions
@@ -59,27 +64,31 @@ def main() -> None:
 
 
 class SessionsOnTheMac:
-    """Renting's GpuStartup on the Mac: each session's GPU gets its session's program in this one, a session that hears
-    nothing, holding the Shared secret `session_gpus` asks it with. Called as a web app, it is the Session address,
-    which reaches the newest session, as the real one does (ADR 27), and refuses all that arrives before the first."""
+    """Renting's Session GPUs on the Mac (ADR 83): each session's GPU gets its session's program in this one, a session
+    that hears nothing, holding a fresh Shared secret, and is asked over the web at `session_address`. Called as a web
+    app, it is the Session address, which reaches the newest session, as the real one does (ADR 27), and refuses all
+    that arrives before the first."""
 
-    def __init__(self, session_gpus: FrontDeskEnd) -> None:
-        self._session_gpus = session_gpus
+    def __init__(self, session_address: str) -> None:
+        self.session_address = session_address
+        self._shared_secrets: dict[str, str] = {}
         # Sessions aren't ended yet, so the newest started is the one the Session address reaches. Before the first,
         # an app with no routes refuses whatever arrives.
         self._newest: ASGIApp = Starlette()
 
     async def start(self, gpu: str) -> None:
-        self._newest = session_gpu(self._session_gpus.shared_secret(gpu), session_hearing_nothing())
+        self._shared_secrets[gpu] = secrets.token_hex(32)
+        # A session on the Mac never listens (ADR 24), and is held to English (ADR 60).
+        self._newest = session_gpu(
+            self._shared_secrets[gpu], FakeListener([], ("the Listener's fake",)), SystemClock(), ENGLISH
+        )
+
+    async def ask[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], gpu: str) -> Answer | None:
+        # A connection of its own per ask, so no ask depends on another or on the event loop of one before it.
+        return await front_desk_ask.make(self.session_address, self._shared_secrets[gpu], httpx2.AsyncHTTPTransport())
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         await self._newest(scope, receive, send)
-
-
-def session_hearing_nothing() -> SessionApp:
-    """A new session on the machine's own clock, held to English (ADR 60), that hears nothing, as a session on the Mac
-    does, which never listens (ADR 24)."""
-    return SessionApp(FakeListener([], ("the Listener's fake",), lambda _: "a Phone"), SystemClock(), ENGLISH)
 
 
 def listen(address: str, family: socket.AddressFamily, port: int) -> socket.socket:

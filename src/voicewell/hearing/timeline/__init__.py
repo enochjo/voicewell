@@ -30,16 +30,44 @@ class MissingAudio:
     """A stretch of Phone `phone`'s Recording with no audio, from `start` to `end` on the session's clock, in seconds
     from the session's start. It is heard as silence."""
 
-    phone: int
+    phone: str
     start: float
     end: float
 
 
-def middle(beat: int) -> tuple[float, float]:
-    """The stretch of the session's clock, in seconds, that every Grid run at `beat` hears in the middle of its window
-    (ADR 13). One beat's middle stretch ends where the next one's starts."""
-    middle_to = beat * SPACING_SECONDS - (WINDOW_SECONDS - SPACING_SECONDS) / 2
-    return middle_to - SPACING_SECONDS, middle_to
+@dataclass(frozen=True, order=True)
+class Beat:
+    """One beat of the Hearing grid, known by its place on it, `number`, beats falling one grid spacing apart from the
+    session's start, beat 0, so the first heard is beat 1 (#327). Times are on the session's clock, in seconds from
+    the session's start."""
+
+    number: int
+
+    @staticmethod
+    def first_from(seconds: float) -> "Beat":
+        """The first beat falling at `seconds` or after it."""
+        return Beat(max(1, math.ceil(seconds / SPACING_SECONDS)))
+
+    @property
+    def at(self) -> float:
+        """Where the beat falls: every Grid run at it has its window end there."""
+        return self.number * SPACING_SECONDS
+
+    @property
+    def middle_from(self) -> float:
+        """Where the beat's middle stretch starts: the stretch, one grid spacing long, that every Grid run at the beat
+        hears in the middle of its window (ADR 13). One beat's middle stretch ends where the next one's starts, so
+        together they cover the session's clock without gaps or overlaps."""
+        return self.middle_to - SPACING_SECONDS
+
+    @property
+    def middle_to(self) -> float:
+        """Where the beat's middle stretch ends."""
+        return self.at - (WINDOW_SECONDS - SPACING_SECONDS) / 2
+
+    def next(self) -> "Beat":
+        """The beat after it."""
+        return Beat(self.number + 1)
 
 
 class Timeline:
@@ -52,23 +80,24 @@ class Timeline:
     there, with the Missing audio and levels that go with it. Where a beat falls in a Phone's audio, once the Phone
     has reached it, never moves; audio a Phone's Grid run at its next beat may still need is kept.
 
-    Phones are numbered by the caller. Times are session seconds, read by the caller from the session's clock and
+    Phones are known by the names of their Recordings, each a name of its own. Times are session seconds, read by the caller from the session's clock and
     passed in, never going back.
     """
 
     def __init__(self) -> None:
         self._clock_match = ClockMatch()
-        self._phones: dict[int, _Phone] = {}
+        self._phones: dict[str, _Phone] = {}
 
-    async def tapped(self, phone: int, recording: Recording, at: float) -> None:
-        """Phone `phone` tapped to record `recording`, its tap arriving at `at`. Every arrival of `recording` is
-        passed on through `arrived` and its end through `left`."""
+    async def tapped(self, recording: Recording, at: float) -> None:
+        """The Phone of `recording` tapped to record it, its tap arriving at `at`. Every arrival of `recording` is
+        passed on through `arrived` and its end through `left`, by its name."""
+        phone = recording.name
         timed = _Phone(recording, _Converter(recording.rate))
         self._phones[phone] = timed
         self._clock_match.tapped(phone, timed.audio, at, recording.at)
         await self._after_arrival(phone, at)
 
-    async def arrived(self, phone: int, arrival: AudioFrame | TimingCheckAnswered, at: float) -> None:
+    async def arrived(self, phone: str, arrival: AudioFrame | TimingCheckAnswered, at: float) -> None:
         """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`."""
         match arrival:
             case AudioFrame():
@@ -78,44 +107,44 @@ class Timeline:
                 self._clock_match.answered(phone, number, phone_at, at)
         await self._after_arrival(phone, at)
 
-    def left(self, phone: int, at: float) -> None:
+    def left(self, phone: str, at: float) -> None:
         """Phone `phone`'s Recording ended at `at`. Its places stay as they last were."""
         self._phones[phone].left = True
         self._clock_match.left(phone, at)
 
-    def sending(self, phone: int) -> bool:
+    def sending(self, phone: str) -> bool:
         """Whether Phone `phone`'s Recording hasn't ended."""
         return not self._phones[phone].left
 
-    def next_beat(self, phone: int) -> int | None:
+    def next_beat(self, phone: str) -> Beat | None:
         """The next beat Phone `phone` is heard at, or None while it gets ready. Once placed, it is heard from the start
         of the audio kept for it as it was placed, and its next beat moves on only by `window`."""
         return self._phones[phone].next_beat
 
-    def reached(self, phone: int, beat: int) -> bool:
+    def reached(self, phone: str, beat: Beat) -> bool:
         """Whether placed Phone `phone`'s audio has reached `beat`, one not yet heard at, which it stays from then
         on."""
         timed = self._phones[phone]
         if beat in timed.places:
             return True
-        place = self._clock_match.place(phone, beat * SPACING_SECONDS)
+        place = self._clock_match.place(phone, beat.at)
         if timed.audio.end < place:
             return False
         timed.places[beat] = place
         return True
 
-    def heard_until(self, phone: int) -> float:
+    def heard_until(self, phone: str) -> float:
         """Where the end of placed Phone `phone`'s audio so far falls on the session's clock."""
         return self._clock_match.time(phone, self._phones[phone].audio.end)
 
-    def window(self, phone: int) -> tuple[Window, tuple[MissingAudio, ...], Levels]:
+    def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...], Levels]:
         """Placed Phone `phone`'s Grid run at its next beat, which it has reached, not yet transcribed; the Missing
         audio in its audio that starts within the beat's middle stretch; and its levels since its last beat, or since
         it was first heard. Its next beat is then the one after."""
         timed = self._phones[phone]
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
-        timed.next_beat += 1
+        timed.next_beat = beat.next()
         # Where the beat falls in the Phone's audio: an exact sample, which never moves once given (ADR 23).
         place = timed.places.pop(beat)
         timed.places = {later: at for later, at in timed.places.items() if later > beat}
@@ -125,7 +154,7 @@ class Timeline:
             timed.audio.between(start, place),
             self._clock_match.time(phone, start),
             place - timed.last_place,
-            beat,
+            beat.number,
             place,
             transcribed=False,
         )
@@ -138,18 +167,19 @@ class Timeline:
         timed.last_place = place
         # The next window starts a grid spacing after this one, give or take the few samples drift may move it.
         timed.audio.needed_from = start
-        middle_from, middle_to = middle(beat)
         missing = [
             MissingAudio(phone, self._clock_match.time(phone, first), self._clock_match.time(phone, end))
             for first, end in timed.missing
         ]
         # Missing audio that starts before this middle stretch can't start in a later one.
         timed.missing = [
-            (first, end) for (first, end), gap in zip(timed.missing, missing, strict=True) if gap.start >= middle_to
+            (first, end)
+            for (first, end), gap in zip(timed.missing, missing, strict=True)
+            if gap.start >= beat.middle_to
         ]
-        return window, tuple(gap for gap in missing if middle_from <= gap.start < middle_to), levels
+        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.middle_to), levels
 
-    async def _after_arrival(self, phone: int, at: float) -> None:
+    async def _after_arrival(self, phone: str, at: float) -> None:
         """Starts hearing every Phone placed since last asked, and sends Phone `phone` a timing check if one is due."""
         for placed, timed in self._phones.items():
             if timed.next_beat is None and self._clock_match.placed(placed):
@@ -157,14 +187,14 @@ class Timeline:
         if (number := self._clock_match.timing_check(phone, at)) is not None:
             await self._phones[phone].recording.check_timing(number)
 
-    def _start_hearing(self, phone: int, timed: "_Phone") -> None:
+    def _start_hearing(self, phone: str, timed: "_Phone") -> None:
         # Once some was let go, its first window is a full one, since only a Phone's first window-length of audio may
         # be heard in a shorter one (ADRs 23, 32, 36).
         heard_from = timed.audio.first
         first_window_ends = heard_from + (round(WINDOW_SECONDS * RATE) if heard_from else 1)
-        beat = max(1, math.ceil(self._clock_match.time(phone, first_window_ends) / SPACING_SECONDS))
-        while self._clock_match.place(phone, beat * SPACING_SECONDS) < first_window_ends:
-            beat += 1
+        beat = Beat.first_from(self._clock_match.time(phone, first_window_ends))
+        while self._clock_match.place(phone, beat.at) < first_window_ends:
+            beat = beat.next()
         timed.next_beat = beat
         timed.heard_from = timed.last_place = timed.audio.needed_from = heard_from
 
@@ -240,10 +270,10 @@ class _Phone:
     left: bool = False
     # Once heard: its next beat, the first sample heard, where its last beat fell, and where each beat it has
     # reached but not yet been heard at falls.
-    next_beat: int | None = None
+    next_beat: Beat | None = None
     heard_from: int = 0
     last_place: int = 0
-    places: dict[int, int] = field(default_factory=dict)
+    places: dict[Beat, int] = field(default_factory=dict)
 
     def add(self, frame: AudioFrame) -> None:
         gap = frame.first_sample - self.received

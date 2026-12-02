@@ -1,6 +1,6 @@
 # 69. Every Phone page ask of the Front desk is defined once, in the Phone link, and generated for the Phone page
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 80 amends how its asks are built and listed: by the one mechanism every ask shares, and in an explicit list, not by being defined. The rest stands.
+**Status:** Today's approach, open to change by a new ADR (ADR 61). ADR 80 amends how its asks are built and listed: by the one mechanism every ask shares, and in an explicit list, not by being defined. ADR 87 amends its last consequence: the deploy gate is an ask built by that mechanism, defined beside the Phone page asks. The rest stands.
 
 Every Phone page ask, one thing the Phone page asks the Front desk, is defined once, in the Phone link, which holds both ends of everything the Phone page says to anyone. An ask's definition gives where on the Front desk it is asked, how, and every answer it may get. Each answer carries its name, its kind, as the Session app's messages to a Phone carry theirs (ADR 40), and the Phone page chooses what to show by that name. Today there is one ask, starting a session, with two answers: the Host's way in, `way_in`, with the Session address and a Host pass, and that the session couldn't start, `start_failed`, with why in words for the Host.
 

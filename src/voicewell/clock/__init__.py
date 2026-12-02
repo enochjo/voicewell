@@ -3,9 +3,8 @@
 from datetime import datetime
 from typing import Protocol
 
-from voicewell.clock.fake import SteppedClock
 
-__all__ = ["Clock", "SteppedClock"]
+__all__ = ["Clock"]
 
 
 class Clock(Protocol):

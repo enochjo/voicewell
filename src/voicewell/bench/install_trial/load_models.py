@@ -35,7 +35,10 @@ def main() -> None:
     models = GpuModels()
     print(f"all three models loaded in {time.monotonic() - began:.0f} s")
 
-    silence = [Window(phone, torch.zeros(4 * RATE), 0.0, 4 * RATE, 0, 4 * RATE, transcribed=True) for phone in (1, 2)]
+    silence = [
+        Window(phone, torch.zeros(4 * RATE), 0.0, 4 * RATE, 0, 4 * RATE, transcribed=True)
+        for phone in ("a Phone", "another Phone")
+    ]
     trip = asyncio.run(GpuListener(models).hear(silence))
     print(f"heard 4 s of silence on 2 Phones: {len(trip.heard[0].guesses)} stretches of guesses, {trip.spent}")
 

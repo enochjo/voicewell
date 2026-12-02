@@ -9,16 +9,16 @@ import numpy as np
 import pyroomacoustics as pra
 from scipy.signal import lfilter, resample_poly
 
-from voicewell.bench.replaying.test_clip_set.definitions import (
+from voicewell.bench.replaying.test_clip_set import (
     PHONE_RATE,
-    SOURCE_RATE,
     AnswerLine,
+    ComposedClip,
+    ComposedPhone,
     Recipe,
-    SourcePerson,
     Span,
-    Turn,
     Word,
 )
+from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
 
 # Every number in this module is an unmeasured starting value, judged by listening and moved by pull request
 # (spec #58, ADR 61); none is measured yet. Numbers left bare are arithmetic: units, rounding and full scale.
@@ -132,34 +132,6 @@ LOUDEST = 0.5
 TAPS_IN_WITHIN_SECONDS = 1.0
 # A level taken as silence, so a silent sound is never divided by zero.
 NEAR_SILENCE = 1e-9
-
-
-@dataclass(frozen=True)
-class ComposedPhone:
-    """One simulated Phone's audio as it sends it, at PHONE_RATE, and its made-up clock.
-
-    Its own clock reads `offset_s + t * (1 + drift_ppm / 1e6)` at clip time `t`. It taps to record at clip time
-    `joins_at_s`, which its clock reads as `taps_at_s`, and each sample follows at PHONE_RATE on that clock.
-    `missing` lists the stretches it never sends, in seconds of its own audio; they hold silence.
-    """
-
-    audio: np.ndarray
-    taps_at_s: float
-    joins_at_s: float
-    offset_s: float
-    drift_ppm: float
-    missing: tuple[Span, ...]
-
-
-@dataclass(frozen=True)
-class ComposedClip:
-    """One composed Test clip: each Phone in order, the first being the reference, and the Answer key in clip time,
-    which is the reference Phone's own time (ADR 22)."""
-
-    phones: list[ComposedPhone]
-    answer_key: list[AnswerLine]
-    # Where everything was, for anyone listening to or checking the clip: the room, the seats, the Phones and turns.
-    layout: dict[str, Any]
 
 
 @dataclass(frozen=True)

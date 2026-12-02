@@ -16,8 +16,8 @@ RESAMPLES = 10_000
 
 @dataclass(frozen=True)
 class Move:
-    """One measure of one Scenario on both sides, over the Test clips both sides scored it on, as the results file
-    holds it: main's mean and the branch's, and the mean per-clip difference, branch minus main."""
+    """One measure of one Scenario on both sides, over the Test clips both sides scored it on: main's mean
+    and the branch's, and the mean per-clip difference, branch minus main."""
 
     main: float
     branch: float
@@ -35,19 +35,16 @@ class MarkedMove(Move):
 
 @dataclass(frozen=True)
 class NotOnMain:
-    """A measure main's code doesn't have yet, so nothing is compared (ADR 75), as the results file holds it, in a
-    Move's shape: main's mean and the difference, None, and the branch's mean over the Test clips both sides scored,
-    None when none had it."""
+    """A measure main's code doesn't have yet, so nothing is compared (ADR 75): the branch's mean over the Test clips
+    both sides scored, None when none had it."""
 
     branch: float | None
-    main: None = None
-    difference: None = None
 
 
 @dataclass(frozen=True)
 class ScenarioComparison:
-    """One Scenario's comparison, as the results file holds it: how many Test clips both sides scored, each measure's
-    move by its name, and each clip's difference in each measure, by the clip's name."""
+    """One Scenario's comparison: how many Test clips both sides scored, each measure's move by its name, and
+    each clip's difference in each measure, by the clip's name."""
 
     scenario: str
     test_clips: int

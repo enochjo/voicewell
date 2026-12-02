@@ -6,6 +6,7 @@ Its interface towards the models is the Listener's port, which listens to every 
 transcribes the chosen Phones' Grid runs in the same trip; nothing here asks about one Phone alone.
 """
 
+import asyncio
 import json
 import logging
 from dataclasses import asdict, dataclass, replace
@@ -25,12 +26,11 @@ from voicewell.hearing.listener.replay import (
 )
 from voicewell.hearing.timeline import (
     CONVERTING_VERSION,
-    SPACING_SECONDS,
     TIMES_HEARD,
     WINDOW_SECONDS,
+    Beat,
     MissingAudio,
     Timeline,
-    middle,
 )
 from voicewell.hearing.loudness import Levels, Loudness, TurnLoudness
 from voicewell.phone_link import Recording
@@ -46,6 +46,7 @@ __all__ = [
     "Replayed",
     "heard_with",
     "Heard",
+    "Beat",
     "BeatChoice",
     "BeatToHear",
     "HeardBeat",
@@ -71,33 +72,23 @@ STALL_SECONDS = 1.0
 
 @dataclass(frozen=True)
 class BeatToHear:
-    """One beat of the Hearing grid about to be heard for some placed Phones, before the Listener hears it.
-
-    `beat` is its place on the Hearing grid, counted from 1, the same each time it is about to be heard for more
-    Phones. Times are on the session's clock, in seconds from the session's start. The beat falls at `at`. Each Grid
-    run's window ends there, and every Grid run at the beat hears the stretch from `middle_from` to `middle_to`, one grid spacing
-    long, in the middle of a full window. One beat's middle stretch ends where the next one's starts, so together they
-    cover the session's clock without gaps or overlaps. `levels` holds, for each Phone about to be heard here, how loud
-    its audio was since its last beat, or since it was first heard, up to this one, so each Phone's levels follow on
-    from beat to beat without gaps or overlaps, ready to add to its Loudness.
+    """The beat `beat` of the Hearing grid about to be heard for some placed Phones, before the Listener hears it, the
+    same beat each time it is about to be heard for more Phones. `levels` holds, for each Phone about to be heard here,
+    how loud its audio was since its last beat, or since it was first heard, up to this one, so each Phone's levels
+    follow on from beat to beat without gaps or overlaps, ready to add to its Loudness.
     """
 
-    beat: int
-    at: float
-    middle_from: float
-    middle_to: float
+    beat: Beat
     levels: tuple[Levels, ...]
 
 
 @dataclass(frozen=True)
 class HeardBeat:
-    """What the Listener heard of some placed Phones at the beat `at`, as BeatToHear gives it, and the Missing audio
-    in what they heard: `missing` holds each stretch of Missing audio in a Phone heard here that starts within the
-    beat's middle stretch."""
+    """What the Listener heard of some placed Phones at the beat `beat`, and the Missing audio in what they heard:
+    `missing` holds each stretch of Missing audio in a Phone heard here that starts within the beat's middle
+    stretch."""
 
-    at: float
-    middle_from: float
-    middle_to: float
+    beat: Beat
     heard: tuple[Heard, ...]
     missing: tuple[MissingAudio, ...]
 
@@ -106,7 +97,7 @@ class BeatChoice(Protocol):
     """What was chosen at one beat, before the Listener hears it, and where what it heard there goes."""
 
     @property
-    def transcribed(self) -> frozenset[int]:
+    def transcribed(self) -> frozenset[str]:
         """The Phones, of those about to be heard at the beat, whose Grid runs the speech model is to hear."""
         ...
 
@@ -126,9 +117,9 @@ class Transcribing(Protocol):
         once for each Phone at each beat, each Phone's beats in order, before the Listener hears them."""
         ...
 
-    def heard_to_the_end(self, phone: int) -> None:
-        """Phone `phone`'s Recording has ended and every beat of it has been taken: nothing more of it will be
-        heard."""
+    def heard_to_the_end(self, phone: str) -> None:
+        """The Recording of the Phone named `phone` has ended and every beat of it has been taken: nothing more of it
+        will be heard."""
         ...
 
 
@@ -144,10 +135,18 @@ class Hearing:
     Phone's beats in order, and once a Phone's Recording has ended and its last beat has been handed on, that it was
     heard to the end.
 
+    Each Phone's Recording only hands its arrivals and its end in, each as it arrives, on the session's clock, so its
+    timing checks go out on time whatever is being heard. One hearing task, running while any Phone records or is
+    still to be heard, makes every Shared trip, one after another, so their order holds however long the Listener
+    takes or however often it waits (ADR 85). If hearing fails, such as when the Listener does, nothing more is heard
+    and the session is lost: `lost` returns.
+
+    Each Phone is known by its Recording's name, and the Phones in a trip come in the order they tapped to record.
+
     Each Shared trip writes one App log entry, "Shared trip " and then a JSON object: `beats`, the beats it carried,
     in session seconds; `windows`, how many Grid runs; `transcribed`, how many of them the speech model heard;
     `waited`, how long it waited for Phones that hadn't reached
-    its beat, in seconds; `behind`, for each Phone being heard, by its number, how far its audio lagged the session's
+    its beat, in seconds; `behind`, for each Phone being heard, by its name, how far its audio lagged the session's
     clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADRs 36, 78).
     """
 
@@ -157,66 +156,85 @@ class Hearing:
         self._transcribing = transcribing
         self._started = clock.now()
         self._timeline = Timeline()
-        # Phones getting ready, until the Timeline places them, and Phones being heard, while they have more to hear.
-        self._getting_ready: list[int] = []
-        self._heard: list[int] = []
-        self._phones_tapped = 0
+        # Every Phone in the order it tapped to record; Phones getting ready, until the Timeline places them; and
+        # Phones being heard, while they have more to hear.
+        self._tapped: list[str] = []
+        self._getting_ready: list[str] = []
+        self._heard: list[str] = []
         # The last beat every placed Phone may be heard up to; a trip never goes past it.
-        self._last_beat_released = 0
+        self._last_beat_released = Beat(0)
         # When the next trip first waited for a Phone that hadn't reached its beat, on the session's clock.
         self._waiting_since: float | None = None
+        # The hearing task, while one runs; something handed in since it last looked; and whether the session is lost.
+        self._hearing: asyncio.Task[None] | None = None
+        self._handed_in = asyncio.Event()
+        self._lost = asyncio.Event()
 
     async def record(self, recording: Recording) -> None:
-        """Hears `recording`, which starts now, until it ends. Its Phone is numbered from 1 in the order Phones tapped
-        to record."""
-        self._phones_tapped += 1
-        phone = self._phones_tapped
+        """Hears `recording`, which starts now, until it ends, its Phone known by the Recording's name."""
+        phone = recording.name
+        assert phone not in self._tapped, "the Phone link gives every Recording a name of its own"
+        self._tapped.append(phone)
         self._getting_ready.append(phone)
+        if self._hearing is None:
+            self._hearing = asyncio.create_task(self._hear())
         try:
-            await self._timeline.tapped(phone, recording, self._now())
+            await self._timeline.tapped(recording, self._now())
+            self._handed_in.set()
             async for arrived in recording:
                 await self._timeline.arrived(phone, arrived, self._now())
-                await self._hear_ready_beats()
+                self._handed_in.set()
         finally:
             self._timeline.left(phone, self._now())
-            await self._hear_ready_beats()
+            self._handed_in.set()
+
+    async def lost(self) -> None:
+        """Returns once hearing has failed and the session is lost; never otherwise."""
+        await self._lost.wait()
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()
+
+    async def _hear(self) -> None:
+        """The hearing task: hears every beat ready, each time something is handed in, until no Phone records or is
+        still to be heard."""
+        try:
+            while self._getting_ready or self._heard:
+                await self._handed_in.wait()
+                self._handed_in.clear()
+                await self._hear_ready_beats()
+        except Exception:
+            log.exception("Hearing failed, so the session is lost")
+            self._lost.set()
+            return
+        self._hearing = None
 
     async def _hear_ready_beats(self) -> None:
         timeline = self._timeline
         for phone in [phone for phone in self._getting_ready if timeline.next_beat(phone) is not None]:
             self._getting_ready.remove(phone)
             self._heard.append(phone)
-        while any(timeline.reached(phone, self._last_beat_released + 1) for phone in self._heard):
-            beat = self._last_beat_released + 1
+        while any(timeline.reached(phone, self._last_beat_released.next()) for phone in self._heard):
+            beat = self._last_beat_released.next()
             lagging = [
                 phone
                 for phone in self._heard
                 if timeline.sending(phone) and self._next_beat(phone) <= beat and not timeline.reached(phone, beat)
             ]
-            if lagging and self._now() - beat * SPACING_SECONDS < STALL_SECONDS:
+            if lagging and self._now() - beat.at < STALL_SECONDS:
                 if self._waiting_since is None:
                     self._waiting_since = self._now()
                 break
             self._last_beat_released = beat
         trip = [
-            (window.beat, window, missing, levels)
+            (beat, window, missing, levels)
             for phone in self._heard
-            for window, missing, levels in self._windows_released(phone)
+            for beat, (window, missing, levels) in self._windows_released(phone)
         ]
-        trip.sort(key=lambda run: (run[0], run[1].phone))
+        trip.sort(key=lambda run: (run[0], self._tapped.index(run[1].phone)))
         beats = sorted({beat for beat, _, _, _ in trip})
         chosen = {
-            beat: self._transcribing.choose(
-                BeatToHear(
-                    beat,
-                    beat * SPACING_SECONDS,
-                    *middle(beat),
-                    tuple(levels for b, _, _, levels in trip if b == beat),
-                )
-            )
+            beat: self._transcribing.choose(BeatToHear(beat, tuple(levels for b, _, _, levels in trip if b == beat)))
             for beat in beats
         }
         windows = [replace(window, transcribed=window.phone in chosen[beat].transcribed) for beat, window, _, _ in trip]
@@ -225,8 +243,7 @@ class Hearing:
             at_beat = [(heard, missing) for (b, _, missing, _), heard in zip(trip, heard, strict=True) if b == beat]
             chosen[beat].take(
                 HeardBeat(
-                    beat * SPACING_SECONDS,
-                    *middle(beat),
+                    beat,
                     tuple(heard for heard, _ in at_beat),
                     tuple(gap for _, missing in at_beat for gap in missing),
                 )
@@ -240,18 +257,16 @@ class Hearing:
             self._heard.remove(phone)
             self._transcribing.heard_to_the_end(phone)
 
-    def _next_beat(self, phone: int) -> int:
+    def _next_beat(self, phone: str) -> Beat:
         beat = self._timeline.next_beat(phone)
         assert beat is not None, "a Phone being heard is placed"
         return beat
 
-    def _windows_released(self, phone: int) -> list[tuple[Window, tuple[MissingAudio, ...], Levels]]:
-        """The Phone's Grid runs at every beat it has reached up to the last beat released."""
+    def _windows_released(self, phone: str) -> list[tuple[Beat, tuple[Window, tuple[MissingAudio, ...], Levels]]]:
+        """The Phone's Grid runs at every beat it has reached up to the last beat released, each with its beat."""
         runs = []
-        while self._next_beat(phone) <= self._last_beat_released and self._timeline.reached(
-            phone, self._next_beat(phone)
-        ):
-            runs.append(self._timeline.window(phone))
+        while (beat := self._next_beat(phone)) <= self._last_beat_released and self._timeline.reached(phone, beat):
+            runs.append((beat, self._timeline.window(phone)))
         return runs
 
     async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
@@ -264,7 +279,7 @@ class Hearing:
         }
         trip = await self._listener.hear(windows)
         entry = {
-            "beats": sorted({window.beat * SPACING_SECONDS for window in windows}),
+            "beats": sorted({Beat(window.beat).at for window in windows}),
             "windows": len(windows),
             "transcribed": sum(window.transcribed for window in windows),
             "waited": round(waited, 3),

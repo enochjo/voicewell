@@ -1,9 +1,9 @@
 """The Session app: the app a session runs in, on the GPU started for that session (ADR 26).
 
-It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, the Bench and
-the session tests, each handing it its Listener, its clock and its Spoken languages. It offers its jobs to them, and
-through them to the Front desk asks' GPU end (ADRs 42, 79) and to the Phone link (ADR 40). It knows neither the Front desk asks nor
-the Shared secret.
+It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, for a GPU and
+for the Mac, and playing a table, for the Bench and the session tests, each handing it its Listener, its clock and its
+Spoken languages. It offers its jobs to them, and through them to the Front desk asks' GPU end (ADRs 42, 79) and to the
+Phone link (ADR 40). It knows neither the Front desk asks nor the Shared secret.
 """
 
 import secrets
@@ -65,6 +65,11 @@ class SessionApp:
     async def record(self, recording: Recording) -> None:
         """Keeps the PhoneJobs promise: every Recording is heard into the session's Transcript."""
         await self._hearing.record(recording)
+
+    async def lost(self) -> None:
+        """Keeps the PhoneJobs promise: the session is lost once hearing fails, such as when its Listener does
+        (ADR 85)."""
+        await self._hearing.lost()
 
     async def transcript_so_far(self) -> tuple[SavedLine, ...]:
         """The session's Transcript so far: every Saved line made from what was heard, in the order said."""

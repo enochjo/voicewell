@@ -52,6 +52,16 @@ class Limits:
 OWNERS_LIMITS = Limits(price=Decimal("1.00"), rental=Decimal("5"), day=Decimal("10"))
 
 
+@dataclass(frozen=True)
+class GpuRenting:
+    """How a Bench command rents GPUs: from `runpod`, each GPU sent `gpu_secrets`, the keys its command needs (ADR 35),
+    every Bench rental held to `limits` (ADR 45)."""
+
+    runpod: RunPod
+    gpu_secrets: Mapping[str, str]
+    limits: Limits
+
+
 @dataclass(frozen=True, eq=False)
 class Start:
     """What a GPU starts before some of a rental's tasks, as one side's code is started before it hears clips, taking
@@ -218,37 +228,10 @@ class Receipt:
     logs: Path
     runpod_logs_not_kept: tuple[str, ...]
 
-    def remade(self, test_clips: str) -> str:
-        """That it remade `test_clips`, as "1 of 2 Test clips", on how many GPUs and at what cost, by price and time
-        as RunPod bills late (ADR 45), and whether it stopped at its quote, as "Remade 1 of 2 Test clips on 2 rented
-        GPUs, about $0.12 by price × time, stopping at its $0.30 quote."."""
-        return f"Remade {test_clips} on {self._on_gpus()}, {self._what_it_cost()}"
-
-    def remade_the_recorded_hearings_of(self, test_clips: str) -> str:
-        """As `remade` says it, putting the GPUs first, for the Recorded hearings of `test_clips`, as "1 of 1 Test
-        clips for try-it and 1 for main"."""
-        return f"Remade on {self._on_gpus()} the Recorded hearings of {test_clips}, {self._what_it_cost()}"
-
     def stopped(self) -> str:
         """That its job stopped and its GPUs were ended, and what it spent, as "The remake stopped, and its 2 GPUs
         ended, about $0.02 spent by price × time."."""
-        return f"The {self.job} stopped, and its {counted(self.gpus, 'GPU')} ended, {self._spent()}."
-
-    def remade_yet_wont_replay(self, whys: str) -> str:
-        """That Recorded hearings it just remade, and what it spent, still won't replay on this machine, `whys` saying
-        why, and where its GPUs' logs are."""
-        return (
-            f"Recorded hearings just remade on rented GPUs, {self._spent()}, still won't replay on this machine: "
-            f"{whys}. {self.where_logs_are()}"
-        )
-
-    def didnt_reach(self, test_clip: str) -> str:
-        """That it stopped at its quote before reaching the Test clip named `test_clip`, which the next Bench run
-        remakes, without a full stop."""
-        return (
-            f"{test_clip} wasn't reached by the {self.job}, which stopped at its ${self.quote:.2f} quote; the next "
-            "Bench run remakes it"
-        )
+        return f"The {self.job} stopped, and its {counted(self.gpus, 'GPU')} ended, {self.spent()}."
 
     def where_logs_are(self) -> str:
         """Where its GPUs' logs are kept, and whose Runpod log couldn't be kept, a sentence or two."""
@@ -258,15 +241,15 @@ class Receipt:
         """What the owner is warned of, a sentence each: that a Runpod log couldn't be kept, when one couldn't."""
         return [_runpod_logs_not_kept_said(self.runpod_logs_not_kept)] if self.runpod_logs_not_kept else []
 
-    def _on_gpus(self) -> str:
-        return counted(self.gpus, "rented GPU")
-
-    def _what_it_cost(self) -> str:
+    def what_it_cost(self) -> str:
+        """What it cost, by price and time as RunPod bills late (ADR 45), and whether it stopped at its quote, ending
+        with a full stop, as "about $0.12 by price × time, stopping at its $0.30 quote."."""
         return f"about ${self.cost:.2f} by price × time" + (
             f", stopping at its ${self.quote:.2f} quote." if self.stopped_at_its_quote else "."
         )
 
-    def _spent(self) -> str:
+    def spent(self) -> str:
+        """What it spent, by price and time, as "about $0.02 spent by price × time", without a full stop."""
         return f"about ${self.cost:.2f} spent by price × time"
 
 

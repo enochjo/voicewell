@@ -155,7 +155,8 @@ class Side(Protocol):
         `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it gives one; and
         scored by tcpWER against its Answer key (ADR 66), by its name; Unheard, saying why, when it has no Recorded
         hearing that replays; Unscored, saying why, when its Transcript can't be scored, its traceback printed; with
-        every file of its code loaded to play them. Stopped when a side played by code of its own can't open the set."""
+        every file of its code loaded to play them. Stopped when a side played by code of its own can't open the set, or
+        when its answer can't be read, a Bench bug (ADR 75)."""
         ...
 
 
