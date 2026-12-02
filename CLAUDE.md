@@ -8,13 +8,10 @@
 
 Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
 
-## The Bench
-
-The Bench is paused during the refactor: leave scripts/bench unrun. Its switch is the set of `deny` rules for the Bench's commands in `.claude/settings.json`; moving those rules from `deny` to `allow` switches it back on. The Bench is still the work while paused, so the Phone page keeps no browser checks (ADR 151).
-
 ## Checks
 
-Before running any test, read `docs/agents/testing.md`. Merge to main only with `scripts/merge <pull request>`.
+- Before running any test or the Bench, read `docs/agents/testing.md`.
+- Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills
 

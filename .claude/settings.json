@@ -13,7 +13,7 @@
     ]
   },
   "permissions": {
-    "deny": [
+    "allow": [
       "Bash(scripts/bench)",
       "Bash(scripts/bench:*)",
       "Bash(./scripts/bench)",
