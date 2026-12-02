@@ -12,5 +12,4 @@ __pycache__/
 .claude/settings.local.json
 node_modules/
 phone_page/dist/
-/journey-screenshots/
 /.check-timings.json

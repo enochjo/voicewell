@@ -333,28 +333,24 @@ _Avoid_: Output, log
 ### Checking quality
 
 **Full checks**:
-Every check the code must pass, including the tests and the Phone page's journeys. They take minutes and their speed depends on how busy the machine is. Unlike the **Bench**, they pass or fail a change.
+Every check the code must pass, including the tests. They take minutes and their speed depends on how busy the machine is. Unlike the **Bench**, they pass or fail a change.
 _Avoid_: CI, the suite, scripts/check
 
 **Fast checks**:
-The **Full checks** without the tests and journeys: the lock files, format, lint and types (the Python's and the Phone page's), layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries and from what only tests and the Bench load, every GPU install asking for PyTorch's CUDA build, the tests' shape, GitHub's guard and the merge's wait outlasting every **Hang stop**, and every shell script passing shellcheck. They take seconds and give the same answer however busy the machine is.
+The **Full checks** without the tests: the lock files, format, lint and types (the Python's and the Phone page's), the Phone page building, layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries and from what only tests and the Bench load, every GPU install asking for PyTorch's CUDA build, the tests' shape, GitHub's guard and the merge's wait outlasting every **Hang stop**, and every shell script passing shellcheck. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
 
 **Check run**:
-One of the timed runs of the Full checks: the suite, which runs the tests at every seam, or the journeys. Each is defined once, with its name, its Slow line, its Hang stop and how it is started and its report read, so adding a run is one entry.
+One of the timed runs of the Full checks; today only the suite, which runs the tests at every seam. Each is defined once, with its name, its Slow line, its Hang stop and how it is started and its report read, so adding a run is one entry.
 _Avoid_: Test job, timed run, suite (for both)
 
 **Slow line**:
-How long the tests, and separately the journeys, may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
+How long the tests may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
 _Avoid_: Budget, time limit
 
 **Hang stop**:
-The much longer time at which a run of the tests, or of the journeys, is stopped and fails, because something is stuck rather than slow.
+The much longer time at which a run of the tests is stopped and fails, because something is stuck rather than slow.
 _Avoid_: Timeout, budget
-
-**Journey**:
-One thing a person does on the Phone page, tapped through start to finish by a test, in Safari's engine on an iPhone's screen and in Chrome's engine on an Android phone's screen. Its screenshots are what the owner reviews between checkpoints.
-_Avoid_: Phone page check, end-to-end test, UI test
 
 **Bench**:
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 70); its scores are judged, never tested.

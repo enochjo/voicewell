@@ -5,7 +5,7 @@ itself, so a run on the Mac only prints its warning and opens nothing; run anywh
 It reads the times this run saved (scripts/check_runs.py keeps a run over its line like any other). For each check run
 over its Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
 the issue titled ISSUE_TITLE, labelled needs-triage, or comments on it if it is already open. Either says which run,
-which pull request, the time against the line, and the 5 slowest tests or journeys.
+which pull request, the time against the line, and the 5 slowest tests.
 A run under every line opens and comments on nothing.
 Going over a line never fails the run; the issue says who acts on it, and how (check_runs.OVER_THE_LINE_ADVICE).
 It exits 1 only when it couldn't tell the owner, and 2 when run off GitHub.

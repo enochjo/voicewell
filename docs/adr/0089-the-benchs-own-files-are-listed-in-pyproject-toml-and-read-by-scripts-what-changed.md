@@ -1,6 +1,6 @@
 # 89. The Bench's own files are listed in pyproject.toml, and scripts/what-changed reads them from there
 
-**Status:** Today's approach, open to change by a new ADR (ADR 61). It amends ADR 82: the Bench's own files are listed in `pyproject.toml`, not written in `scripts/what-changed`. What `scripts/what-changed` answers, and who asks it, are unchanged.
+**Status:** Today's approach, open to change by a new ADR (ADR 61). It amends ADR 82: the Bench's own files are listed in `pyproject.toml`, not written in `scripts/what-changed`. What `scripts/what-changed` answers, and who asks it, are unchanged. ADR 91 supersedes it whole: with the `bench` answer gone, the Bench's own files are listed nowhere.
 
 The Bench's own files, the ones a change may touch and still print `bench`, are listed once, in `pyproject.toml`'s `[tool.voicewell.bench]` table as `paths`, a path ending in `/` standing for a folder and everything in it. `scripts/what-changed` reads them through `scripts/project_settings.py`, the one reader of `pyproject.toml`, which also reads the test seams, the journeys and the modules the deployed image must leave out (#351). Its other rules, which files are documents and what each word means, stay in `scripts/what-changed`.
 

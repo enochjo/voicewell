@@ -25,10 +25,10 @@ def scratch_copy(scratch: Path, *paths: str) -> Path:
 
 
 class ScratchRepository:
-    """A git repository holding what-changed and what it reads, to commit changes to and ask what they touch."""
+    """A git repository holding what-changed, to commit changes to and ask what they touch."""
 
     def __init__(self, folder: Path) -> None:
-        self.folder = scratch_copy(folder, "scripts/what-changed", "scripts/project_settings.py", "pyproject.toml")
+        self.folder = scratch_copy(folder, "scripts/what-changed")
         self.git("init", "--quiet", "--initial-branch=main")
         self.first = self.commit({})
 
@@ -63,34 +63,16 @@ class TestWhatAChangeTouches:
         repository.commit({"GLOSSARY.md": "A word.", "docs/adr/0100-a-decision.md": "A decision.", "docs/a.txt": "."})
         assert repository.what_changed(repository.first) == "documents"
 
-    def test_the_benchs_own_files_and_documents_need_every_check_but_the_journeys(self, tmp_path: Path) -> None:
-        repository = ScratchRepository(tmp_path)
-
-        repository.commit(
-            {
-                "src/voicewell/bench/rental.py": "x = 1",
-                "src/voicewell/bench/replaying/a_new_part.py": "x = 1",
-                "tests/test_bench.py": "x = 1",
-                "scripts/bench": "echo",
-                "README.md": "The Bench.",
-            }
-        )
-
-        assert repository.what_changed(repository.first) == "bench"
-
     def test_anything_else_needs_every_check(self, tmp_path: Path) -> None:
         repository = ScratchRepository(tmp_path)
-        bench_change = repository.commit({"src/voicewell/bench/rental.py": "x = 1"})
 
-        # Each beside a change to the Bench's files: a module outside the Bench, names that only start like the Bench's,
-        # and a new folder.
-        for path in ("src/voicewell/clock.py", "src/voicewell/bench_notes.py", "scripts/benchmark", "new_folder/a.py"):
-            change = repository.commit({path: "x = 1"})
+        # Code, the Bench's included, a script, and a new folder, each beside a document.
+        for path in ("src/voicewell/clock.py", "src/voicewell/bench/rental.py", "scripts/bench", "new_folder/a.py"):
+            change = repository.commit({path: "x = 1", "README.md": "A word."})
             assert repository.what_changed(repository.first, change) == "other", path
             # The later commit is HEAD unless named.
             assert repository.what_changed(repository.first) == "other", path
-            repository.git("reset", "--quiet", "--hard", bench_change)
-        assert repository.what_changed(repository.first) == "bench"
+            repository.git("reset", "--quiet", "--hard", repository.first)
 
 
 # GitHub's one fake: gh, answering the calls scripts/merge makes from a pull request kept in a JSON file, and reading

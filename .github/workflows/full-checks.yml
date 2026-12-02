@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     # A last guard against a run that hangs, a little above every check run's Hang stop together plus the installing and
     # the other checks; scripts/check_runs.py limits, a Fast check, fails if it is ever written below that.
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
       - uses: actions/checkout@v7.0.1
@@ -30,19 +30,14 @@ jobs:
           persist-credentials: false
 
       # A run skipped by a path filter would leave the pull request waiting forever, so a documents-only pull request
-      # still runs, and passes here without the checks. The journeys, and the minute their browser engines take to
-      # install, are skipped when it changes only the Bench and documents (ADR 74). Both are scripts/what-changed's
-      # answer for the whole pull request, as for the push gate's pushed commits. The steps after this run only when
-      # more than documents changed: that condition is written once, as &checking, and named as *checking where it
-      # stands alone.
+      # still runs, and passes here without the checks. That is scripts/what-changed's answer for the whole pull request,
+      # as for the push gate's pushed commits. The steps after this run only when more than documents changed: that
+      # condition is written once, as &checking, and named as *checking where it stands alone.
       - name: Find what the pull request changes
         id: changed
         run: |
           what=$(scripts/what-changed HEAD^1)
-          case "$what" in
-            documents) echo "Only documents changed: skipping the checks." ;;
-            bench) echo "Only the Bench and documents changed: skipping the journeys and their browser engines." ;;
-          esac
+          [[ "$what" != documents ]] || echo "Only documents changed: skipping the checks."
           echo "what=$what" >> "$GITHUB_OUTPUT"
 
       # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
@@ -68,22 +63,9 @@ jobs:
         if: *checking
         run: uv run --locked npm ci --no-audit --no-fund
 
-      # Downloaded each run, as Playwright advises: restoring them takes about as long. Unlike on the Mac, the Linux
-      # system packages they need are installed too.
-      - name: Install both browser engines and their Linux system packages
-        if: steps.changed.outputs.what == 'other'
-        run: uv run --locked node_modules/.bin/playwright install --with-deps webkit chromium
-
       - name: Run the Full checks
         if: *checking
-        env:
-          WHAT_CHANGED: ${{ steps.changed.outputs.what }}
-        run: |
-          if [[ "$WHAT_CHANGED" == other ]]; then
-            time scripts/check
-          else
-            time scripts/check --without-journeys
-          fi
+        run: time scripts/check
 
       # A run over a Slow line still passes; the owner is told in the run's summary and in one needs-triage issue
       # (scripts/slow_line_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.

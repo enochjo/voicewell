@@ -1,6 +1,6 @@
 # 52. One floating button, one kind of sheet, and Safari's edges are left to Safari
 
-**Status:** Fixed by the owner (ADR 61).
+**Status:** Fixed by the owner (ADR 61). ADR 91, also fixed by the owner, removes its journey tests while the Bench is the work; the rest stands.
 
 The Phone page has no tab bar and no bar of controls. One floating button at the top right opens a sheet: Groups, Credits and You first, then what belongs to the screen, such as the mic, the people, the invite, the reading language and ending or leaving in a session. Every interruption is that same kind of sheet, a card that slides up and is flicked down from anywhere: confirmations, the session's end, the Credits warning and every task. In a session the button shows the mic's state as a ring around it.
 

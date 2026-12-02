@@ -1,9 +1,8 @@
-"""The check runs, each defined once: the suite and the Phone page's journeys, on the clock (ADRs 39, 52, 73).
+"""The check runs, each defined once, on the clock (ADRs 39, 73): today only the suite.
 
 `python scripts/check_runs.py <name>` runs one, as scripts/check does, by the name CHECK_RUNS gives it: `suite` runs
-pytest's seams and then Vitest's, and `journeys` the Phone page's journey tests in Safari's engine and Android's Chrome.
-A run fails when a test fails, or when a seam file is missing or holds no tests. On success it prints its time against
-its Slow line, its slowest tests or journeys, and every test's name grouped by the program it enters and its feature,
+pytest's seams and then Vitest's. A run fails when a test fails, or when a seam file is missing or holds no tests. On success it prints its time against
+its Slow line, its slowest tests, and every test's name grouped by the program it enters and its feature,
 and saves its time in .check-timings.json, which git ignores, beside the other runs' last ones. A run over its Slow line
 still passes, with a warning; only a run still going at its Hang stop is stopped, and fails as stuck. Either way it
 prints what is wrong and exits 1, and changes no kept file.
@@ -31,14 +30,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from project_settings import JOURNEYS, PHONE_PAGE_SEAM, PYTHON_SEAMS, ROOT
+from project_settings import PHONE_PAGE_SEAM, PYTHON_SEAMS, ROOT
 
 # A run stopped at its Hang stop is stopped as Ctrl-C would stop it, and forced this much later: stopping the programs
 # takes seconds, so half a minute more means the test runner itself is stuck.
 STOP_GRACE_SECONDS = 30
 # What the Full checks spend on GitHub besides the check runs: installing, and the other checks (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
-# How many of the slowest tests, or journeys, each run prints and saves.
+# How many of the slowest tests each run prints and saves.
 SLOWEST_SHOWN = 5
 # The check runs' times in their last passing runs, kept for the Slow-line issue; the repository ignores it.
 TIMINGS = ROOT / ".check-timings.json"
@@ -51,7 +50,7 @@ OVER_THE_LINE_ADVICE = (
 
 @dataclass(frozen=True)
 class Test:
-    """One test, or one journey, as its name is printed: under the program it enters, and its feature."""
+    """One test, as its name is printed: under the program it enters, and its feature."""
 
     program: str
     # The feature the test sits under, its class or describe block; empty when it sits under none.
@@ -61,7 +60,7 @@ class Test:
 
 @dataclass(frozen=True)
 class Timed:
-    """One test, or one journey in one browser, by its full name, and how long it took."""
+    """One test, by its full name, and how long it took."""
 
     name: str
     seconds: float
@@ -109,7 +108,7 @@ class CheckRun:
 @dataclass(frozen=True)
 class TimedRun:
     """A passing check run: the name it is saved under, what it is called where its time is told, its time, its Slow
-    line, and its slowest tests or journeys."""
+    line, and its slowest tests."""
 
     name: str
     called: str
@@ -160,16 +159,13 @@ def run_and_time(check_run: CheckRun) -> int:
     return 0
 
 
-def run_until_hang_stop(
-    command: list[str], hang_stop_at: float, environment: dict[str, str]
-) -> subprocess.CompletedProcess[str]:
+def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.CompletedProcess[str]:
     """Runs one test runner until it ends or the clock reaches the Hang stop. There it is stopped as Ctrl-C would stop
     it, so it stops what it started and says which tests were still running, and forced if it is stuck in stopping
     too; Stuck carries what it said."""
     with subprocess.Popen(
         command,
         cwd=ROOT,
-        env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -251,7 +247,7 @@ def phone_page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], li
 
 def run_seam_tests(command: list[str], hang_stop_at: float) -> None:
     """Runs one test runner until the suite's Hang stop; RunFailed carries what it said on a failure."""
-    run = run_until_hang_stop(command, hang_stop_at, dict(os.environ))
+    run = run_until_hang_stop(command, hang_stop_at)
     if run.returncode != 0:
         raise RunFailed(run.stdout + run.stderr)
 
@@ -263,57 +259,6 @@ def readable_feature(test_class: str) -> str:
     return " ".join(words[:1] + later) if words else test_class
 
 
-def run_journeys(scratch: Path, hang_stop_at: float) -> Ran:
-    """The journeys, each in both browsers; building the page and starting the programs are part of the run, so of its
-    time."""
-    report = scratch / "playwright.json"
-    # playwright.config.ts starts the programs and names the browsers. The line reporter says which journey failed, in
-    # which browser and at which step; the JSON one, written to its file, gives the names.
-    command = [str(ROOT / "node_modules/.bin/playwright"), "test", "--reporter=line,json"]
-    environment = os.environ | {"PLAYWRIGHT_JSON_OUTPUT_FILE": str(report)}
-    print(f"Every step's screenshot, in both browsers, and the screen a journey failed at: {JOURNEYS.screenshots}/")
-    run = run_until_hang_stop(command, hang_stop_at, environment)
-    said = run.stdout + run.stderr
-    if run.returncode != 0:
-        # Playwright's own advice for these two points away from this repository's way of fixing them.
-        if "Executable doesn't exist" in said:
-            said += "\nThe browser engines aren't installed at the version Playwright pins: run scripts/set-up."
-        if "is already used" in said:
-            said += "\nSomething already holds the Front desk's port, perhaps scripts/run-on-the-mac: stop it first."
-        raise RunFailed(said)
-    journeys, times = journey_tests(json.loads(report.read_text()))
-    return Ran(
-        journeys,
-        times,
-        f"What a person can do, start to finish: {len(journeys)}, each in Safari's engine and Android's Chrome",
-    )
-
-
-def journey_tests(report: Any) -> tuple[list[Test], list[Timed]]:
-    """Each journey once, from Playwright's JSON report, though it ran in both browsers, and each journey's time in each
-    browser; a describe block, if any, is its feature, as in the seams' list."""
-    journeys: list[Test] = []
-    times: list[Timed] = []
-
-    def gather(suite: Any, features: list[str]) -> None:
-        for spec in suite["specs"]:
-            journey = Test(JOURNEYS.title, " › ".join(features), spec["title"])
-            if journey not in journeys:
-                journeys.append(journey)
-            for run in spec["tests"]:
-                # A journey retried in a browser took all its tries.
-                milliseconds = sum(result["duration"] for result in run["results"])
-                name = " › ".join([*features, spec["title"]])
-                times.append(Timed(f"{name} ({run['projectName']})", milliseconds / 1000))
-        # Playwright leaves out an empty list of inner describe blocks.
-        for inner in suite.get("suites", []):
-            gather(inner, [*features, inner["title"]])
-
-    for file in report["suites"]:
-        gather(file, [])
-    return journeys, times
-
-
 # Every check run, in the order scripts/check runs them. Each Hang stop is an unmeasured starting value (ADR 61), well
 # above any run seen so far (ADR 73).
 CHECK_RUNS = {
@@ -321,8 +266,6 @@ CHECK_RUNS = {
     for check_run in (
         # The suite took 141.4 s, 177.8 s and 175.8 s: 177.8 s × 1.25 = 222.3 s, so 4 minutes.
         CheckRun("suite", "The suite", 4 * 60, 10 * 60, "tests", run_suite),
-        # The journeys took 11.7 s, 13.3 s and 14.0 s: 14.0 s × 1.25 = 17.5 s, so 1 minute.
-        CheckRun("journeys", "The journeys", 1 * 60, 10 * 60, "journeys, each in one browser", run_journeys),
     )
 }
 

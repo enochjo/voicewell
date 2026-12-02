@@ -1,6 +1,6 @@
 # 53. The Phone page is designed for the first-time guest, to look like Apple's own apps, with the owner's input kept to three checkpoints
 
-**Status:** Fixed by the owner (ADR 61).
+**Status:** Fixed by the owner (ADR 61). ADR 91, also fixed by the owner, removes the journey tests while the Bench is the work: between checkpoints, nothing taps through the page.
 
 The Phone page's goal, in order: one cohesive, beautiful page that feels like a well-made iPhone app from the first screen to the last; as little of the owner's input as possible; and only then, speed of delivery. The person every trade-off is decided for is a guest who has never seen Voicewell: they open a link someone texted them, go straight in without being asked their name, tap once to turn on the mic, and read in their own language with nothing to learn. The Host's screens come second, since Hosts are fewer and more motivated. The page looks like Apple's own apps, such as Messages, Settings and Notes, with Apple's type, colours and spacing, one accent colour, and light or dark following the phone's own setting. Voicewell's personality is kept to the session screen: its Bubbles and the mic ring. A stranger who lands at Voicewell's address without an invite sees one calm screen in the same style, with a sentence on what Voicewell does, the pricing sentence and "Sign in with Google".
 

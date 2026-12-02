@@ -2,10 +2,9 @@
 CODING_STANDARDS.md, Tests).
 Run by scripts/check, as `python scripts/shape.py`.
 
-`check_shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the seam files
-or the Phone page's journey-test folder, when a seam test imports past its seam's interface, when a seam's file or the
-journey-test folder is missing, or when vitest.config.ts or playwright.config.ts, which can't read pyproject.toml's
-table of seams, disagree with it. It prints what is wrong and exits 1 on a breach.
+`check_shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the seam files,
+when a seam test imports past its seam's interface, when a seam's file is missing, or when vitest.config.ts, which
+can't read pyproject.toml's table of seams, disagrees with it. It prints what is wrong and exits 1 on a breach.
 """
 
 import ast
@@ -14,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from project_settings import JOURNEYS, PHONE_PAGE_SEAM, ROOT, SEAMS, Seam
+from project_settings import PHONE_PAGE_SEAM, ROOT, SEAMS, Seam
 
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
@@ -36,7 +35,7 @@ def project_files() -> list[str]:
 
 
 def is_allowed_place(path: str) -> bool:
-    return any(path == seam.path for seam in SEAMS) or path.startswith(f"{JOURNEYS.folder}/")
+    return any(path == seam.path for seam in SEAMS)
 
 
 def looks_like_a_test(path: str) -> bool:
@@ -110,7 +109,7 @@ def phone_page_seam_breaches(seam: Seam) -> list[str]:
 
 
 def test_runner_config_breaches() -> list[str]:
-    """Where vitest.config.ts or playwright.config.ts, which can't read pyproject.toml, disagree with it."""
+    """Where vitest.config.ts, which can't read pyproject.toml, disagrees with it."""
     breaches = []
     vitest = (ROOT / "vitest.config.ts").read_text()
     include = re.search(r"\binclude:\s*\[([^\]]*)\]", vitest)
@@ -120,21 +119,13 @@ def test_runner_config_breaches() -> list[str]:
             f"vitest.config.ts includes {', '.join(included) or 'nothing'}, but pyproject.toml's seam for "
             f"{PHONE_PAGE_SEAM.title} is {PHONE_PAGE_SEAM.path}"
         )
-    playwright = (ROOT / "playwright.config.ts").read_text()
-    for option, expected in (("testDir", JOURNEYS.folder), ("outputDir", JOURNEYS.screenshots)):
-        found = re.search(rf"""\b{option}:\s*['"]([^'"]*)['"]""", playwright)
-        if found is None or found.group(1) != expected:
-            breaches.append(
-                f"playwright.config.ts's {option} is {found.group(1) if found else 'not set'}, but pyproject.toml's "
-                f"[tool.voicewell.journeys] says {expected}"
-            )
     return breaches
 
 
 def check_shape() -> int:
     files = project_files()
     breaches = [
-        f"{path} is a test, or kept for tests, outside pyproject.toml's seam files and {JOURNEYS.folder}/"
+        f"{path} is a test, or kept for tests, outside pyproject.toml's seam files"
         for path in files
         if not is_allowed_place(path) and looks_like_a_test(path)
     ]
@@ -145,8 +136,6 @@ def check_shape() -> int:
             breaches += python_seam_breaches(seam)
         else:
             breaches += phone_page_seam_breaches(seam)
-    if not any(path.startswith(f"{JOURNEYS.folder}/") for path in files):
-        breaches.append(f"{JOURNEYS.folder}/, the folder of {JOURNEYS.title} in pyproject.toml, is missing")
     breaches += test_runner_config_breaches()
     for breach in breaches:
         print(breach)

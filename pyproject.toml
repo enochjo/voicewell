@@ -176,7 +176,7 @@ ignore_missing_imports = true
 # program's startup, the interfaces of the modules that offer the definitions it enters with (ADR 42), and each fake it
 # enters with from the fake's own module, as no interface but the Bench's offers one (ADR 88); nothing deeper. For the
 # Phone page, the path of its pure piece, and its test library. scripts/project_settings.py reads this; the shape check
-# fails when a seam's file is missing or vitest.config.ts or playwright.config.ts disagrees.
+# fails when a seam's file is missing or vitest.config.ts disagrees.
 [[tool.voicewell.test-seams]]
 path = "tests/test_front_desk.py"
 title = "The Front desk"
@@ -232,19 +232,6 @@ path = "tests/phone_page.test.ts"
 title = "The Phone page"
 interface = ["phone_page/src/pure_piece"]
 libraries = ["vitest"]
-
-# The Phone page's journey tests, the one other kind (ADR 52): their folder (playwright.config.ts's testDir), and where
-# every step's screenshot is kept (its outputDir), which the repository ignores.
-[tool.voicewell.journeys]
-folder = "tests/phone_page_journeys"
-title = "The Phone page's journeys"
-screenshots = "journey-screenshots"
-
-# The Bench's own files: its code, its tests and its command. A change to these and documents alone can't affect the
-# journeys, since the layers check keeps everything they run from importing the Bench (scripts/what-changed, ADR 74).
-# A path ending in / is a folder and everything in it.
-[tool.voicewell.bench]
-paths = ["src/voicewell/bench/", "tests/test_bench.py", "scripts/bench"]
 
 # Run one seam's tests by hand as `uv run pytest tests/<file>`.
 [tool.pytest.ini_options]

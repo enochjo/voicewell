@@ -3,20 +3,16 @@
 # and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
 # like uv run --locked, it only brings the installed libraries to the lock files.
 # With no option it runs the Full checks, which GitHub runs on every pull request. With --fast it runs the
-# Fast checks, which every push runs: the same list, stopping before the tests and the journeys. With
-# --without-journeys it runs the Full checks but the journeys, for a change scripts/what-changed says can't affect
-# them (ADR 74).
+# Fast checks, which every push runs: the same list, stopping before the tests.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 fast=0
-journeys=1
 case "${1:-}" in
   "") ;;
   --fast) fast=1 ;;
-  --without-journeys) journeys=0 ;;
-  *) echo "Usage: scripts/check [--fast | --without-journeys]" >&2; exit 2 ;;
+  *) echo "Usage: scripts/check [--fast]" >&2; exit 2 ;;
 esac
 
 failed=0
@@ -72,6 +68,7 @@ check "the Phone page's message types match the Phone link (run uv run python sc
   uv run --locked python scripts/phone_link_browser_half.py check
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
+check "the Phone page builds" scripts/build-phone-page
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
 check "the Front desk's image leaves out what only tests and the Bench load" \
   uv run --locked python scripts/deployed_image.py
@@ -80,16 +77,9 @@ check "tests live only at their seams and enter only through them" uv run --lock
 check "the GitHub guard and the merge's wait outlast the check runs' Hang stops" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck
-# The Fast checks are every check above this line: the tests and the journeys below take minutes, so a push skips them.
+# The Fast checks are every check above this line: the tests below take minutes, so a push skips them.
 ((fast)) && exit "$failed"
-# Last, so the lists of every test's and journey's name end what the owner reads. The journeys build the page and
-# run the programs as scripts/run-on-the-mac does, so a page that no longer builds fails them too.
+# Last, so the list of every test's name ends what the owner reads.
 check_and_show "the tests pass, timed against their Slow line" uv run --locked python scripts/check_runs.py suite
-if ((journeys)); then
-  check_and_show "the Phone page's journeys pass in Safari's engine and Android's Chrome, timed against their Slow line" \
-    uv run --locked python scripts/check_runs.py journeys
-else
-  echo "⏭️ the Phone page's journeys: skipped, as only the Bench and documents changed (scripts/what-changed)"
-fi
 
 exit "$failed"
