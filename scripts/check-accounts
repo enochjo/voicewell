@@ -10,7 +10,7 @@ set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe install-trial)
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
@@ -144,16 +144,6 @@ check_stripe() {
   elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" == 200 ]]; then
     ok Stripe "the test-mode key is accepted"
   else bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"; fi
-}
-
-# The Install trial started by hand on GitHub (.github/workflows/install-trial.yml) reads its keys from GitHub's
-# secrets. GitHub never shows a secret back, so this checks only that it holds each one.
-check_install_trial() {
-  local missing
-  missing=$(install_trial_secrets_missing | xargs)
-  if ! gh secret list >/dev/null 2>&1; then bad "Install trial" "can't read GitHub's secrets: run gh auth login"
-  elif [[ -n "$missing" ]]; then bad "Install trial" "GitHub doesn't hold $missing: run scripts/set-up-accounts"
-  else ok "Install trial" "GitHub holds the RunPod, Hugging Face and Home shelf keys it needs"; fi
 }
 
 if (( $# == 0 )); then

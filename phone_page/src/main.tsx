@@ -4,7 +4,16 @@
 /// <reference types="vite/client" />
 import { createRoot } from "react-dom/client";
 import { closedAs, startSession } from "./phone_link";
-import { type Connection, type Effect, type Happening, next, opened, type Screen, type Step } from "./pure_piece";
+import {
+  type Connection,
+  type Effect,
+  type Happening,
+  next,
+  opened,
+  type RecorderPart,
+  type Screen,
+  type Step,
+} from "./pure_piece";
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
@@ -210,22 +219,36 @@ function Page({ screen }: { readonly screen: Screen }) {
           {startButton}
         </main>
       );
-    case "ready":
+    case "in_session":
       return (
         <main>
+          <Recorder part={screen.recorder} />
+          <ol>
+            {screen.lines.map((line) => (
+              <li key={line.id}>
+                Voice {line.voice}: {line.words}
+              </li>
+            ))}
+          </ol>
+        </main>
+      );
+  }
+}
+
+function Recorder({ part }: { readonly part: RecorderPart }) {
+  switch (part.kind) {
+    case "ready":
+      return (
+        <>
           <p role="status">The session is ready.</p>
           <button type="button" onClick={() => happen({ kind: "record_tapped" })}>
             Record
           </button>
-        </main>
+        </>
       );
     case "record_starting":
     case "recording":
-      return (
-        <main>
-          <p role="status">Recording.</p>
-        </main>
-      );
+      return <p role="status">Recording.</p>;
   }
 }
 

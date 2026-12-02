@@ -1,18 +1,19 @@
-"""Measures (ADR 142): every Measure the Bench scores a Test clip on, each described once, and a Test clip's
+"""Measures (ADRs 142 and 143): every Measure the Bench scores a Test clip on, each described once, and a Test clip's
 and a Scenario's results, which hold them.
 
-A Measure is described by its name, which is its field in a clip's and a Scenario's results; the counts behind it,
-which code that doesn't have the measure doesn't have either; how a Scenario's mean of it is taken; whether a move in
-it can be marked a Real move, which only the headline's and speed's can (ADR 142); and how the summary names it.
-Results hold every Measure in `MEASURES`, in its order. Adding a Measure to `MEASURES` adds it to every result, to every
-comparison and to the summary; where a result is written down is the results file's and a side's answer's own
+A Measure is described by its name, which is its field in a clip's and a Scenario's results; how it is read from a
+played clip's one record, `PlayedClip`; the counts behind it, which code that doesn't have the measure doesn't have
+either; how a Scenario's mean of it is taken; whether a move in it can be marked a Real move, which only the headline's
+and Final's can (ADR 143); ADR 100's limit on it, if it carries one; and how the summary names it. Results hold every
+Measure in `MEASURES`, in its order. Adding a Measure is one entry in `MEASURES`, which adds it to every result, to
+every comparison and to the summary; where a result is written down is the results file's and a side's answer's own
 business."""
 
 import statistics
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 
-from voicewell.bench.replaying.replay import PlayedBack, Unheard
+from voicewell.bench.replaying.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, PlayedBack, Unheard
 from voicewell.bench.replaying.scoring import ClipScore
 
 
@@ -21,6 +22,34 @@ class Unscored:
     """A Test clip whose Recorded hearing replayed but whose Transcript couldn't be scored, and why (ADR 142)."""
 
     why: str
+
+
+@dataclass(frozen=True)
+class PlayedClip:
+    """One Test clip played from its Recorded hearing and scored: the one record every Measure, and every count behind
+    one, is read from. Its `name`; its `score`; what a room of ROOM_PHONES Phones would cost an hour on one GPU of the
+    kind of `card` that heard it, in dollars (ADR 100); and the largest gap, in samples, between where a beat fell and
+    where its Recorded hearing kept it, and whether it passed half the limit (ADR 141)."""
+
+    name: str
+    score: ClipScore
+    dollars_an_hour_for_a_room: float
+    largest_place_gap_samples: int
+    place_gap_warning: bool
+    card: str
+
+    @classmethod
+    def of(cls, name: str, scored: ClipScore, played_back: PlayedBack) -> "PlayedClip":
+        """Test clip `name`'s record, from its score and how it was `played_back` from its Recorded hearing."""
+        replayed = played_back.replayed
+        return cls(
+            name=name,
+            score=scored,
+            dollars_an_hour_for_a_room=played_back.dollars_an_hour_for_a_room,
+            largest_place_gap_samples=replayed.largest_place_gap,
+            place_gap_warning=replayed.near_the_limit,
+            card=played_back.card,
+        )
 
 
 @dataclass(frozen=True)
@@ -37,61 +66,49 @@ class Marked:
 @dataclass(frozen=True)
 class Unmarked:
     """A Measure shown without a mark, beside the headline (ADR 142), as the summary words it: the `phrase` after its
-    figure; whether, in a Scenario's line of a run without main, it `opens_a_clause`, after a semicolon, rather than
-    following a comma; and the measure it counts a part of, if any, `within`, after whose words it is said, in
-    brackets."""
+    figure."""
 
     phrase: str
-    opens_a_clause: bool = False
-    within: "Measure | None" = None
 
 
 @dataclass(frozen=True)
-class OnItsOwn:
-    """A Measure the summary shows in a part of its own, neither marked nor beside the headline, as the cost, held to
-    its limit rather (ADR 100)."""
+class OnlyBesideItsLimit:
+    """A Measure the summary shows only beside its ADR 100 limit, neither marked nor beside the headline, as the
+    `sentence` its figure is said in, in place of its {}."""
+
+    sentence: str
 
 
 @dataclass(frozen=True)
 class Total:
-    """A count behind a Measure, named `count`, that a Scenario's results total over its clips, as the summary words
-    one of it, `one`, and more, `many`."""
+    """A count behind a Measure, named `count`, that a Scenario's results total over its clips."""
 
     count: str
-    one: str
-    many: str
-
-    def counted(self, total: int) -> str:
-        """`total` of this count in words, as "1 Overheard copy" or "6 Overheard copies"."""
-        return f"{total} {self.one if total == 1 else self.many}"
 
 
 @dataclass(frozen=True, eq=False)
 class Measure:
     """One thing the Bench scores a Test clip on: its `name`, its field in a clip's and a Scenario's results; how the
     summary `named` it when main's code doesn't have it yet (ADR 142), and how a `figure` of it is written, in place of
-    its {}; how the summary `shown` it, as `Marked`, `Unmarked` or `OnItsOwn`; the `counts` behind it, each a field of a
-    clip's results and of its ClipScore, which code that doesn't have the measure doesn't have either (ADR 142); the
-    count behind it, if any, a Scenario's results `total` over its clips; and whether its value is the Recorded
-    hearing's own, `of_the_hearing`, rather than its ClipScore's, each by its name."""
+    its {}; how the summary `shown` it, as `Marked`, `Unmarked` or `OnlyBesideItsLimit`; how it is `read` from a played
+    clip's record; the `counts` behind it, each a field of a clip's results by its name and how it is read from the
+    record, which code that doesn't have the measure doesn't have either (ADR 142); the count behind it, if any, a
+    Scenario's results `total` over its clips; and ADR 100's `limit` on it, the most it allows, if it carries one, which
+    the summary shows it beside."""
 
     name: str
     named: str
     figure: str
-    shown: Marked | Unmarked | OnItsOwn
-    counts: tuple[str, ...] = ()
+    shown: Marked | Unmarked | OnlyBesideItsLimit
+    read: Callable[[PlayedClip], float | None]
+    counts: Mapping[str, Callable[[PlayedClip], int]] = field(default_factory=dict)
     total: Total | None = None
-    of_the_hearing: bool = False
+    limit: float | None = None
 
     @property
     def fields(self) -> tuple[str, ...]:
         """This measure's fields in a clip's results: the measure, then the counts behind it."""
         return (self.name, *self.counts)
-
-    def taken(self, scored: ClipScore, played_back: PlayedBack) -> float | None:
-        """This measure of a Test clip, from its score and how it was `played_back` from its Recorded hearing."""
-        value: float | None = getattr(played_back if self.of_the_hearing else scored, self.name)
-        return value
 
     def scenario_mean(self, clips: Iterable["ClipResult"]) -> float | None:
         """A Scenario's mean of this measure: the mean over those of its scored `clips` that have it, so every clip
@@ -104,15 +121,13 @@ class Measure:
         return "—" if value is None else self.figure.format(value)
 
     def said(self, value: float | None) -> str:
-        """`value` of this measure as the summary says it: in its sentence when it is marked, with its phrase after it
-        when unmarked, and alone otherwise; "—" in place of its figure when it isn't measured."""
+        """`value` of this measure as the summary says it: in its sentence when it is marked or shown only beside its
+        limit, and with its phrase after it when unmarked; "—" in place of its figure when it isn't measured."""
         match self.shown:
-            case Marked(sentence):
+            case Marked(sentence) | OnlyBesideItsLimit(sentence):
                 return sentence.format(self.figure_of(value))
-            case Unmarked(phrase, _, _):
+            case Unmarked(phrase):
                 return f"{self.figure_of(value)} {phrase}"
-            case OnItsOwn():
-                return self.figure_of(value)
 
     def moved_said(self, difference: float, low: float, high: float) -> str:
         """A move of this measure, marked real or not, as the summary says it after main's figure: its `difference`,
@@ -123,7 +138,7 @@ class Measure:
                     f"({written.format(difference * scale)} {unit}; 95% range {written.format(low * scale)} to "
                     f"{written.format(high * scale)} {unit})"
                 )
-            case Unmarked() | OnItsOwn():
+            case Unmarked() | OnlyBesideItsLimit():
                 raise AssertionError(f"{self.name}'s moves are never marked")
 
 
@@ -136,110 +151,110 @@ HEADLINE = Measure(
     "the words wrong by tcpWER",
     _SHARE,
     Marked("{} of words wrong", "{:+.1f}", "points", scale=100),
-    counts=("wrong_words",),
+    lambda clip: clip.score.tcpwer,
+    counts={"wrong_words": lambda clip: clip.score.wrong_words},
 )
-# Speed (ADR 142): the typical delay from a word being said to it becoming final, and the slowest one word in ten.
-TYPICAL_SPEED = Measure(
-    "speed_median_s",
-    "typical speed",
+# ADR 100's limit on Final, in hearing's own language: words shown final no more than this many seconds after they
+# are said.
+FINAL_SECONDS_ALLOWED = 3
+# Final (ADR 143): how long after a word is said a Phone first shows it final, in a Saved line; typically, and for the
+# slowest one word in ten. Each is held to ADR 100's limit.
+FINAL_TYPICAL = Measure(
+    "final_typical_s",
+    "typical Final",
     _SECONDS,
-    Marked("words became final typically {} after being said", "{:+.2f}", "s"),
+    Marked("Phones showed words final typically {} after they were said", "{:+.2f}", "s"),
+    lambda clip: clip.score.final_typical_s,
+    limit=FINAL_SECONDS_ALLOWED,
 )
-SLOWEST_SPEED = Measure(
-    "speed_90th_percentile_s",
-    "the slowest one word in ten's speed",
+FINAL_SLOWEST = Measure(
+    "final_slowest_s",
+    "the slowest one word in ten's Final",
     _SECONDS,
-    Marked("the slowest one word in ten became final {} after being said", "{:+.2f}", "s"),
+    Marked("Phones showed the slowest one word in ten final {} after it was said", "{:+.2f}", "s"),
+    lambda clip: clip.score.final_slowest_s,
+    limit=FINAL_SECONDS_ALLOWED,
 )
-# Extra words, which Overheard copies are counted within (ADR 142).
-_EXTRA = Measure("extra", "the extra words", _SHARE, Unmarked("extra"), counts=("extra_words",))
 # What a room of Phones costs an hour on one rented GPU, as replay prices it, held to ADR 100's limit.
-COST = Measure("dollars_an_hour_for_a_room", "the cost per hour for a room", "${:.2f}", OnItsOwn(), of_the_hearing=True)
+COST = Measure(
+    "dollars_an_hour_for_a_room",
+    "the cost per hour for a room",
+    "${:.2f}",
+    OnlyBesideItsLimit(f"a room of {ROOM_PHONES} Phones costs {{}} an hour"),
+    lambda clip: clip.dollars_an_hour_for_a_room,
+    limit=DOLLARS_AN_HOUR_ALLOWED,
+)
 # Every Measure, in the order results hold them and the summary says them: the headline, greedy tcORC-WER (ADR 142),
-# what makes up the headline, then speed, then the cost.
+# what makes up the headline, then Final, then the cost.
 MEASURES = (
     HEADLINE,
-    Measure("greedy_tcorc_wer", "greedy tcORC-WER", _SHARE, Unmarked("wrong whoever said them (greedy tcORC-WER)")),
-    Measure("wrong_person", "the words credited to the wrong person", _SHARE, Unmarked("credited to the wrong person")),
-    Measure("missed", "the words missed", _SHARE, Unmarked("missed", opens_a_clause=True), counts=("missed_words",)),
-    _EXTRA,
-    Measure("misheard", "the words misheard", _SHARE, Unmarked("misheard"), counts=("misheard_words",)),
+    Measure(
+        "greedy_tcorc_wer",
+        "greedy tcORC-WER",
+        _SHARE,
+        Unmarked("wrong whoever said them (greedy tcORC-WER)"),
+        lambda clip: clip.score.greedy_tcorc_wer,
+    ),
+    Measure(
+        "wrong_person",
+        "the words credited to the wrong person",
+        _SHARE,
+        Unmarked("credited to the wrong person"),
+        lambda clip: clip.score.wrong_person,
+    ),
+    Measure(
+        "missed",
+        "the words missed",
+        _SHARE,
+        Unmarked("missed"),
+        lambda clip: clip.score.missed,
+        counts={"missed_words": lambda clip: clip.score.missed_words},
+    ),
+    # Overheard copies are counted within the extra words (ADR 142).
+    Measure(
+        "extra",
+        "the extra words",
+        _SHARE,
+        Unmarked("extra"),
+        lambda clip: clip.score.extra,
+        counts={"extra_words": lambda clip: clip.score.extra_words},
+    ),
+    Measure(
+        "misheard",
+        "the words misheard",
+        _SHARE,
+        Unmarked("misheard"),
+        lambda clip: clip.score.misheard,
+        counts={"misheard_words": lambda clip: clip.score.misheard_words},
+    ),
     Measure(
         "overheard_copies",
         "the Overheard copies",
         _SHARE,
-        Unmarked("Overheard copies", within=_EXTRA),
-        counts=("overheard_copy_words",),
-        total=Total("overheard_copy_words", "Overheard copy", "Overheard copies"),
+        Unmarked("Overheard copies"),
+        lambda clip: clip.score.overheard_copies,
+        counts={"overheard_copy_words": lambda clip: clip.score.overheard_copy_words},
+        total=Total("overheard_copy_words"),
     ),
     Measure(
         "wrong_phone",
         "wrong Phone choices",
         _SHARE,
-        Unmarked("taken from a Phone other than the one that heard its speaker best", opens_a_clause=True),
-        counts=("wrong_phone_words",),
+        Unmarked("taken from a Phone other than the one that heard its speaker best"),
+        lambda clip: clip.score.wrong_phone,
+        counts={"wrong_phone_words": lambda clip: clip.score.wrong_phone_words},
     ),
-    TYPICAL_SPEED,
-    SLOWEST_SPEED,
+    FINAL_TYPICAL,
+    FINAL_SLOWEST,
     COST,
 )
-# The measures whose moves are marked real or not, the headline and speed: marking every number would mark one in
+# The measures whose moves are marked real or not, the headline and Final: marking every number would mark one in
 # twenty by luck (ADR 142).
 MARKED = tuple(measure for measure in MEASURES if isinstance(measure.shown, Marked))
 # The measures shown without a mark, beside the headline.
 UNMARKED = tuple(measure for measure in MEASURES if isinstance(measure.shown, Unmarked))
-
-
-def beside_the_headline(result: "ScenarioResult") -> str:
-    """Each measure of `result` shown without a mark, as a Scenario's line of a run without main says them: in clauses
-    split by semicolons, each measure counted within another said after it in brackets."""
-    said = ""
-    for measure in UNMARKED:
-        match measure.shown:
-            case Unmarked(_, opens_a_clause, None):
-                if said:
-                    said += "; " if opens_a_clause else ", "
-                said += measure.said(result[measure])
-                said += "".join(
-                    f" ({part.said(result[part])})"
-                    for part in UNMARKED
-                    if isinstance(part.shown, Unmarked) and part.shown.within is measure
-                )
-            case Unmarked():
-                # Said in brackets after the measure it is counted within.
-                continue
-            case Marked() | OnItsOwn():
-                raise AssertionError(f"{measure.name} is shown with a mark or on its own")
-    return said
-
-
-def speed_said(result: "ScenarioResult") -> str:
-    """A Scenario's speed in a sentence of its own, as a Scenario's line of a run without main says it: both speed
-    measures' figures, or that no word was right."""
-    if result[TYPICAL_SPEED] is None:
-        return "No word was right, so speed can't be told."
-    return (
-        f"{_opening(TYPICAL_SPEED.said(result[TYPICAL_SPEED]))}, and the slowest one in ten "
-        f"{SLOWEST_SPEED.figure_of(result[SLOWEST_SPEED])} after."
-    )
-
-
-def speeds_said(mine: "ClipResult", theirs: "ClipResult") -> str:
-    """A Test clip's speed on the branch, `mine`, beside main's, `theirs`, in a sentence of its own, as a Quick look's
-    line says it: both speed measures' figures, "—" on main's for one its code doesn't have yet (ADR 142); or that no
-    word was right on one side."""
-    if mine[TYPICAL_SPEED] is None or (theirs[TYPICAL_SPEED] is None and TYPICAL_SPEED not in theirs.not_measured):
-        return "No word was right on one side, so speed can't be told apart."
-    return (
-        f"{_opening(TYPICAL_SPEED.said(mine[TYPICAL_SPEED]))} against {TYPICAL_SPEED.figure_of(theirs[TYPICAL_SPEED])}, "
-        f"and the slowest one in ten {SLOWEST_SPEED.figure_of(mine[SLOWEST_SPEED])} against "
-        f"{SLOWEST_SPEED.figure_of(theirs[SLOWEST_SPEED])}."
-    )
-
-
-def _opening(said: str) -> str:
-    """`said` as it opens a sentence, its first letter a capital."""
-    return said[:1].upper() + said[1:]
+# The measures that carry an ADR 100 limit, which the summary shows each beside it the same way.
+HELD_TO_A_LIMIT = tuple(measure for measure in MEASURES if measure.limit is not None)
 
 
 @dataclass(frozen=True)
@@ -274,17 +289,16 @@ class ClipResult:
         return self.measures[measure]
 
     @classmethod
-    def of(cls, name: str, scored: ClipScore, played_back: PlayedBack) -> "ClipResult":
-        """Test clip `name`'s results from its score and how it was `played_back` from its Recorded hearing."""
-        replayed = played_back.replayed
+    def of(cls, played: PlayedClip) -> "ClipResult":
+        """A Test clip's results, each measure and each count behind one read from its record, as it was `played`."""
         return cls(
-            name=name,
-            measures={measure: measure.taken(scored, played_back) for measure in MEASURES},
-            words_said=scored.words_said,
-            counts={count: getattr(scored, count) for measure in MEASURES for count in measure.counts},
-            largest_place_gap_samples=replayed.largest_place_gap,
-            place_gap_warning=replayed.near_the_limit,
-            card=played_back.card,
+            name=played.name,
+            measures={measure: measure.read(played) for measure in MEASURES},
+            words_said=played.score.words_said,
+            counts={count: read(played) for measure in MEASURES for count, read in measure.counts.items()},
+            largest_place_gap_samples=played.largest_place_gap_samples,
+            place_gap_warning=played.place_gap_warning,
+            card=played.card,
         )
 
 
@@ -322,22 +336,14 @@ def not_measured(outcomes: Iterable["ClipResult | Unheard | Unscored"]) -> list[
 
 
 __all__ = [
-    "COST",
     "HEADLINE",
+    "HELD_TO_A_LIMIT",
     "MARKED",
     "MEASURES",
-    "SLOWEST_SPEED",
-    "TYPICAL_SPEED",
     "UNMARKED",
     "ClipResult",
-    "Marked",
     "Measure",
-    "OnItsOwn",
+    "PlayedClip",
     "ScenarioResult",
-    "Total",
-    "Unmarked",
-    "beside_the_headline",
     "not_measured",
-    "speed_said",
-    "speeds_said",
 ]

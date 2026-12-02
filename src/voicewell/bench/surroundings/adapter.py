@@ -1,8 +1,7 @@
-"""The Surroundings port's adapter: this checkout on the Mac, git, GitHub and whoever is at the Mac's keyboard."""
+"""The Surroundings port's adapter: this checkout on the Mac, git and GitHub."""
 
 import contextlib
 import subprocess
-import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,14 +14,9 @@ from voicewell.bench.replaying import CHECKOUT, PlayedInCheckout
 _BENCH_SIDE = ("uv", "run", "--locked", "--quiet", "bench-side")
 
 
-def _fetch_main() -> bool:
-    """Fetches main's latest commit from GitHub, answering whether it could."""
-    return subprocess.run(["git", "fetch", "--quiet", "origin", "main"], capture_output=True).returncode == 0
-
-
 class OnThisMac:
     """Where the Bench command starts a run: this checkout, on the branch git names, finding open branches, main's
-    latest commit on GitHub and the commits it has gained, and asking whoever is at this Mac's keyboard. Each side is played by its own checkout's
+    latest commit on GitHub and the commits it has gained. Each side is played by its own checkout's
     `bench-side`, in a process of its own, as `PlayedInCheckout` plays one."""
 
     def __init__(self) -> None:
@@ -41,23 +35,9 @@ class OnThisMac:
 
     def mains_commits_since(self, commit: str) -> list[str] | None:
         # A run never stops for this: unfetched, main's latest commit is the one last fetched.
-        _fetch_main()
+        subprocess.run(["git", "fetch", "--quiet", "origin", "main"], capture_output=True)
         since = subprocess.run(["git", "log", "--format=%s", f"{commit}..origin/main"], capture_output=True, text=True)
         return None if since.returncode != 0 else since.stdout.splitlines()
-
-    def holds_mains_latest(self) -> bool:
-        # Unfetched, main's latest commit on GitHub isn't known, so the run can't count as main's.
-        if not _fetch_main():
-            return False
-        here, mains = (
-            subprocess.run(["git", "rev-parse", ref], capture_output=True, text=True).stdout.strip()
-            for ref in ("HEAD", "origin/main")
-        )
-        # The code a side plays, as `code` hands it out, edited or added to, untracked files too.
-        edited = subprocess.run(
-            ["git", "status", "--porcelain", "--", "pyproject.toml", "uv.lock", "src"], capture_output=True, text=True
-        ).stdout.strip()
-        return bool(mains) and here == mains and not edited
 
     @contextlib.contextmanager
     def mains_latest(self) -> Iterator[PlayedInCheckout]:
@@ -69,13 +49,3 @@ class OnThisMac:
                 yield PlayedInCheckout("main", folder, _BENCH_SIDE)
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(folder)], check=True)
-
-    @staticmethod
-    def owner_types_yes(question: str) -> bool:
-        """Puts `question` to whoever is at this Mac's keyboard and answers whether they typed yes; no when no one is,
-        as when an agent runs the Bench. The Install trial asks it too, with no run's surroundings."""
-        print(question)
-        if not sys.stdin.isatty():
-            print("No one is at the keyboard to type yes.")
-            return False
-        return input("Type yes to go ahead: ").strip().lower() == "yes"

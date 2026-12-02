@@ -2,10 +2,11 @@
 scoring its Transcript by tcpWER, so a Bench run is told one thing, both sides' scores on the Test clips it asks for.
 
 Its one ask is `both_sides`, which Sides (`voicewell.bench.replaying.sides`) answers: the branch's side and main's
-beside it, main's played now or reused from main's newest result, as Sides' own interface says, the clips whose
-Recorded hearings are stale or missing (Unheard) remade first on rented GPUs, as `Remaking` remakes them, when renting
-is allowed (`MayRent`); or Stopped. Runs on one machine take turns to play, one at a time in each lane, full runs' or
-Quick looks' (`Lane`), each waiting for its `TurnToPlay` only once nothing it asks for is stale. A rented GPU's end of
+beside it, main's played now or reused from main's newest result, as Sides' own interface says, every clip played
+first and those that came back without a Recorded hearing that replays (Unheard) remade on rented GPUs, as `Remaking`
+remakes them, and played again, when renting is allowed (`MayRent`); or Stopped. Runs on one machine take turns to
+play, one at a time in each lane, full runs' or Quick looks' (`Lane`), each holding its `TurnToPlay` only while it
+plays, never while GPUs remake. A rented GPU's end of
 a remake is `hear_on_this_gpu`, and `on_a_rented_gpu` the same for a test's fake RunPod.
 
 Each Bench command opens the Test clip set once, at its start (`open_test_clip_set`), checking it against the code's
@@ -20,8 +21,8 @@ played from (`SideScores.heard_from`), and the run hands them on.
 
 Every Measure a Test clip is scored on (`MEASURES`), each described once, how the summary words it, and the results
 that hold them (`ClipResult`, `ScenarioResult`) are offered here, so Findings and the summary reach them only through
-this interface; so is ADR 100's limit on cost, set where a played-back clip is priced: a room of `ROOM_PHONES` Phones at no more
-than `DOLLARS_AN_HOUR_ALLOWED` an hour. `voicewell.bench.replaying.test_clip_set`, the set itself, what it is made
+this interface, with the Measures that carry an ADR 100 limit (`HELD_TO_A_LIMIT`), each carrying it.
+`voicewell.bench.replaying.test_clip_set`, the set itself, what it is made
 from and holds, and how a composed set is kept, is used through an interface of its own, composing being outside
 Replaying.
 
@@ -29,8 +30,8 @@ It never imports any adapter; the ports it uses are handed in.
 """
 
 from voicewell.bench.replaying.measures import (
-    COST,
     HEADLINE,
+    HELD_TO_A_LIMIT,
     MARKED,
     MEASURES,
     UNMARKED,
@@ -38,13 +39,10 @@ from voicewell.bench.replaying.measures import (
     Measure,
     ScenarioResult,
     Unscored,
-    beside_the_headline,
     not_measured,
-    speed_said,
-    speeds_said,
 )
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, KeptHearing, WayOfHearing
-from voicewell.bench.replaying.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, Unheard
+from voicewell.bench.replaying.replay import Unheard
 from voicewell.bench.replaying.remaking import Remade, Remaking, hear_on_this_gpu, on_a_rented_gpu
 from voicewell.bench.replaying.sides import (
     CHECKOUT,
@@ -54,10 +52,9 @@ from voicewell.bench.replaying.sides import (
     Kept,
     KeptAsMains,
     MainsCode,
+    MayNotRent,
     MayRent,
-    NoMainsResult,
     NotKept,
-    NotMainsLatest,
     NotRemade,
     Played,
     PlayedInCheckout,
@@ -67,21 +64,18 @@ from voicewell.bench.replaying.sides import (
     SideScores,
     bench_side,
     both_sides,
-    code_of,
 )
-from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, open_test_clip_set
+from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.bench.replaying.turns import Lane, TurnToPlay
 
 __all__ = [
     "CHECKOUT",
-    "COST",
-    "DOLLARS_AN_HOUR_ALLOWED",
     "HEADLINE",
+    "HELD_TO_A_LIMIT",
     "MAIN",
     "MARKED",
     "MAY_NOT_RENT",
     "MEASURES",
-    "ROOM_PHONES",
     "UNMARKED",
     "BothSides",
     "ClipResult",
@@ -91,11 +85,10 @@ __all__ = [
     "KeptHearing",
     "Lane",
     "MainsCode",
+    "MayNotRent",
     "MayRent",
     "Measure",
-    "NoMainsResult",
     "NotKept",
-    "NotMainsLatest",
     "NotRemade",
     "Played",
     "PlayedInCheckout",
@@ -108,18 +101,15 @@ __all__ = [
     "SideHere",
     "SideScores",
     "TestClip",
+    "TestClipSet",
     "TurnToPlay",
     "Unheard",
     "Unscored",
     "WayOfHearing",
     "bench_side",
-    "beside_the_headline",
     "both_sides",
-    "code_of",
     "hear_on_this_gpu",
     "not_measured",
     "on_a_rented_gpu",
     "open_test_clip_set",
-    "speed_said",
-    "speeds_said",
 ]

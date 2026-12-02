@@ -25,8 +25,6 @@ from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization im
 
 from voicewell.hearing.listener import RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.hearing.listener.listening import (
-    SHORTEST_VOICEPRINT,
-    TALKING,
     DiarizerStep,
     Listening,
     Streaming,
@@ -83,17 +81,17 @@ CGROUPS = Path("/sys/fs/cgroup")
 class GpuModels:
     """The GPU listener's three models, each at its pinned build, loaded once on this machine's GPU and shared by every
     session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
-    program: first it counts the CPU cores this machine offers, the fewest of the cores the process may run on and
-    every container CPU limit kept under CGROUPS; writes that number as an App log entry and keeps it as
-    `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the models' work to
-    it.
+    program: once it finds a GPU to hear on, it counts the CPU cores this machine offers, the fewest of the cores the
+    process may run on and every container CPU limit kept under CGROUPS; writes that number as an App log entry and
+    keeps it as `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the
+    models' work to it.
 
     Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
     the models never run on a CPU (ADR 130).
     """
 
-    # Made from the numbers that change what the models hear, so changing any of them makes every Recorded hearing
-    # stale (ADR 141).
+    # Made from the numbers that change what the models put out, so changing any of them makes every Recorded hearing
+    # stale (ADR 141). Listening's own rules are not here: its version stands for them (LISTENING_VERSION).
     builds: tuple[str, ...] = (
         f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
         f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
@@ -101,33 +99,25 @@ class GpuModels:
         f"{SPEECH_NORM_GUARD}",
         f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
         f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
-        f"frames of {DIARIZER_FRAME_SAMPLES} samples, talking above {TALKING}",
+        f"frames of {DIARIZER_FRAME_SAMPLES} samples",
         f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, "
-        f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, over each turn's talking without a break in its window, at least "
-        f"{SHORTEST_VOICEPRINT} samples, hearing {VOICEPRINT_BANDS} Kaldi filter banks over {VOICEPRINT_FRAME_MS} ms "
-        f"{VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, of sound scaled by "
-        f"{VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
+        f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, hearing {VOICEPRINT_BANDS} Kaldi filter banks over "
+        f"{VOICEPRINT_FRAME_MS} ms {VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, "
+        f"of sound scaled by {VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
     )
 
     def __init__(self) -> None:
-        # Linux alone offers the affinity, and a machine with a GPU to hear on runs Linux; elsewhere, such as the Mac
-        # the checks run on, which has no GPU to hear on, every core the machine has.
-        affinity = (
-            len(os.sched_getaffinity(0))  # type: ignore[attr-defined,unused-ignore]
-            if hasattr(os, "sched_getaffinity")
-            else os.cpu_count() or 1
-        )
-        cores = _cores_offered(affinity, CGROUPS)
-        log.info("This machine offers hearing %d CPU cores", cores)
-        self.cores_offered = cores
-        # Held through each trip, so the sessions sharing these models hear one trip at a time, as when every trip
-        # ran on the event loop, and each trip's measures are its own.
-        self.in_use = threading.Lock()
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
                 "on a CPU (ADR 130)"
             )
+        cores = _cores_offered(_affinity(), CGROUPS)
+        log.info("This machine offers hearing %d CPU cores", cores)
+        self.cores_offered = cores
+        # Held through each trip, so the sessions sharing these models hear one trip at a time, as when every trip
+        # ran on the event loop, and each trip's measures are its own.
+        self.in_use = threading.Lock()
         # Left alone, the library starts a CPU thread per core of the whole host, which fight over the few cores a
         # container offers; held to those, the CPU's busy share halved (docs/research/phone-ladder.md, #813).
         torch.set_num_threads(cores)
@@ -339,6 +329,13 @@ class GpuListener(Listening):
 
     def __init__(self, models: GpuModels) -> None:
         super().__init__(_GpuSessionModels(models))
+
+
+def _affinity() -> int:
+    """How many cores the process may run on. Only Linux says, and a machine with a GPU to hear on runs Linux."""
+    if sys.platform == "linux":
+        return len(os.sched_getaffinity(0))
+    raise AssertionError("a GPU to hear on, on a machine that isn't Linux")
 
 
 def _cores_offered(affinity: int, cgroups: Path) -> int:

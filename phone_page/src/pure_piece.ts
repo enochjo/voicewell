@@ -12,6 +12,8 @@ import {
   connectionAddress,
   type FromPhone,
   heard,
+  type LineSaved,
+  linesShown,
   type PhoneRecorder,
   readSessionStart,
   readToPhone,
@@ -25,7 +27,10 @@ import {
 /** One of the page's Phone connections, by name: its text connection, "text", or its audio connection, "audio". */
 export type Connection = "text" | "audio";
 
-/** What the page shows, with what it keeps to do next. */
+/**
+ * What the page shows, with what it keeps to do next. In a session, the session's part, with the lines shown, is kept
+ * apart from the recorder's part, so the lines stay shown whatever the recorder does.
+ */
 export type Screen =
   // A way to start a session.
   | { readonly kind: "start" }
@@ -39,10 +44,21 @@ export type Screen =
   // One of the page's Phone connections closed: `why`, in words for the person, and a way to start a session. It shows
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string }
-  // The session is ready, with a way to tap to record; the Phone's audio connection opens at `audioAddress`.
-  | { readonly kind: "ready"; readonly audioAddress: string }
+  // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows `lines`, the
+  // Saved lines it was sent, as the Phone link shows them, beside its recorder's part.
+  | {
+      readonly kind: "in_session";
+      readonly audioAddress: string;
+      readonly lines: readonly LineSaved[];
+      readonly recorder: RecorderPart;
+    };
+
+/** The recorder's part of the page in a session. */
+export type RecorderPart =
+  // The session is ready, with a way to tap to record.
+  | { readonly kind: "ready" }
   // The person tapped to record, and the page waits for the mic and the audio connection to open.
-  | { readonly kind: "record_starting"; readonly audioAddress: string }
+  | { readonly kind: "record_starting" }
   // The Phone records, its Phone recorder held to its duties as the Phone link states them.
   | { readonly kind: "recording"; readonly recorder: PhoneRecorder };
 
@@ -141,19 +157,19 @@ export function next(screen: Screen, happening: Happening): Step {
       return message === undefined ? unchanged(screen) : afterTold(screen, message);
     }
     case "record_tapped":
-      assertShowing(screen, "ready");
+      assertRecorder(screen, "ready");
       return {
-        screen: { kind: "record_starting", audioAddress: screen.audioAddress },
+        screen: { ...screen, recorder: { kind: "record_starting" } },
         effects: [{ kind: "record", connection: "audio", mic: rawMic, address: screen.audioAddress }],
       };
     case "recorder_started": {
-      if (movedOnSinceItsSessionWasLost.has(screen.kind)) {
+      if (movedOnSinceItsSessionWasLost(screen)) {
         return { screen, effects: [{ kind: "let_go", connection: "audio" }] };
       }
-      assertShowing(screen, "record_starting");
+      assertRecorder(screen, "record_starting");
       const { recorder, message } = tapToRecord(happening.rate, happening.at);
       return {
-        screen: { kind: "recording", recorder },
+        screen: { ...screen, recorder: { kind: "recording", recorder } },
         effects: [
           { kind: "tell_session", connection: "audio", message },
           { kind: "keep_recording", connection: "audio" },
@@ -165,20 +181,20 @@ export function next(screen: Screen, happening: Happening): Step {
       if (message === undefined) {
         return unchanged(screen);
       }
-      assertShowing(screen, "recording");
+      assertRecorder(screen, "recording");
       return afterRecorderTold(screen, message, happening.at);
     }
     case "recorder_failed":
-      if (movedOnSinceItsSessionWasLost.has(screen.kind)) {
+      if (movedOnSinceItsSessionWasLost(screen)) {
         return unchanged(screen);
       }
-      assertShowing(screen, "record_starting");
-      return { screen: { kind: "ready", audioAddress: screen.audioAddress }, effects: [] };
+      assertRecorder(screen, "record_starting");
+      return { screen: { ...screen, recorder: { kind: "ready" } }, effects: [] };
     case "mic_heard": {
-      assertShowing(screen, "recording");
-      const { recorder, firstSample } = heard(screen.recorder, happening.samples.length);
+      assertRecorder(screen, "recording");
+      const { recorder, firstSample } = heard(screen.recorder.recorder, happening.samples.length);
       return {
-        screen: { kind: "recording", recorder },
+        screen: { ...screen, recorder: { kind: "recording", recorder } },
         effects: [{ kind: "send_audio", connection: "audio", frame: audioFrame(firstSample, happening.samples) }],
       };
     }
@@ -187,16 +203,22 @@ export function next(screen: Screen, happening: Happening): Step {
   }
 }
 
-// Each screen the page may show once the session a recorder was starting for is lost, the person perhaps having tapped
-// to start again: a recorder of that session that only then finishes starting is let go, and one that only then fails
-// changes nothing.
-const movedOnSinceItsSessionWasLost: ReadonlySet<Screen["kind"]> = new Set([
-  "session_lost",
-  "starting",
-  "start_failed",
-  "joining",
-  "ready",
-]);
+// Whether `screen` is one the page may show once the session a recorder was starting for is lost, the person perhaps
+// having tapped to start again: a recorder of that session that only then finishes starting is let go, and one that
+// only then fails changes nothing.
+function movedOnSinceItsSessionWasLost(screen: Screen): boolean {
+  switch (screen.kind) {
+    case "session_lost":
+    case "starting":
+    case "start_failed":
+    case "joining":
+      return true;
+    case "in_session":
+      return screen.recorder.kind === "ready";
+    case "start":
+      return false;
+  }
+}
 
 // What the page shows when its ask to start a session got no answer it could read.
 const unreached: Step = {
@@ -222,13 +244,11 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
   const lost = { kind: "session_lost", why: lostBecause[closed] } as const;
   switch (screen.kind) {
     case "joining":
-    case "ready":
-    case "record_starting":
-      if (connection === "audio") {
-        throw new Error(`The page's audio connection closed while showing ${screen.kind}`);
+      return closedWithoutRecording(screen.kind, lost, connection);
+    case "in_session":
+      if (screen.recorder.kind !== "recording") {
+        return closedWithoutRecording(screen.recorder.kind, lost, connection);
       }
-      return { screen: lost, effects: [{ kind: "let_go", connection: "text" }] };
-    case "recording":
       return {
         screen: lost,
         effects: [
@@ -244,18 +264,35 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
   }
 }
 
+// The page is told its state once, while joining, and then each Saved line.
 function afterTold(screen: Screen, message: ToPhone): Step {
-  assertShowing(screen, "joining");
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
     // screen.
     case "hosts_phone":
     case "guests_phone":
+      assertShowing(screen, "joining");
       return {
-        screen: { kind: "ready", audioAddress: connectionAddress(screen.sessionAddress, message.audio_path) },
+        screen: {
+          kind: "in_session",
+          audioAddress: connectionAddress(screen.sessionAddress, message.audio_path),
+          lines: [],
+          recorder: { kind: "ready" },
+        },
         effects: [],
       };
+    case "line_saved":
+      assertShowing(screen, "in_session");
+      return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
   }
+}
+
+// The text connection closed, as `lost` says, while the page showed `shown` and held no audio connection.
+function closedWithoutRecording(shown: string, lost: Screen, connection: Connection): Step {
+  if (connection === "audio") {
+    throw new Error(`The page's audio connection closed while showing ${shown}`);
+  }
+  return { screen: lost, effects: [{ kind: "let_go", connection: "text" }] };
 }
 
 function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
@@ -291,6 +328,20 @@ function join(sessionAddress: string, arrival: Arrival): Step {
 // the screen.
 function unchanged(screen: Screen): Step {
   return { screen, effects: [] };
+}
+
+// What the page does on a happening holds only while its recorder's part is `kind`; on any other screen the happening is
+// a bug.
+function assertRecorder<Kind extends RecorderPart["kind"]>(
+  screen: Screen,
+  kind: Kind,
+): asserts screen is Extract<Screen, { readonly kind: "in_session" }> & {
+  readonly recorder: Extract<RecorderPart, { readonly kind: Kind }>;
+} {
+  assertShowing(screen, "in_session");
+  if (screen.recorder.kind !== kind) {
+    throw new Error(`The page got a happening for ${kind} while its recorder was ${screen.recorder.kind}`);
+  }
 }
 
 // What the page does on a happening holds only while it shows `kind`; on any other screen the happening is a bug.

@@ -63,8 +63,22 @@ export interface GuestsPhone {
   readonly audio_path: string;
 }
 
+/**
+ * Sends a Phone one Saved line to show: its `id`, which no other line of the session has; the Temporary voice
+ * credited with it, numbered from 1; its `words`, each followed by one space but the last; and when it was said,
+ * `said_at`, its first word's start on the session's clock, in seconds from the session's start. A line sent again
+ * with the same id replaces the one shown.
+ */
+export interface LineSaved {
+  readonly kind: "line_saved";
+  readonly id: number;
+  readonly voice: number;
+  readonly words: string;
+  readonly said_at: number;
+}
+
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -73,6 +87,7 @@ export type ToPhone = HostsPhone | GuestsPhone;
 const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
   guests_phone: { audio_path: "string" },
+  line_saved: { id: "whole number", voice: "whole number", words: "string", said_at: "number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
@@ -202,6 +217,20 @@ export function heard(
 /** The answer to `check`, sent as soon as it arrived, when the Phone's own clock read `at`. */
 export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAnswered {
   return { kind: "timing_check_answered", number: check.number, at };
+}
+
+/**
+ * The lines a Phone shows, from every line it was sent so far, `received`, in the order they arrived: each line
+ * replacing any that arrived before it with its id, all in the order said, and lines said at the same moment in the
+ * order of their ids. The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is
+ * generated from it.
+ */
+export function linesShown(received: readonly LineSaved[]): readonly LineSaved[] {
+  const byId = new Map<number, LineSaved>();
+  for (const line of received) {
+    byId.set(line.id, line);
+  }
+  return [...byId.values()].sort((one, other) => one.said_at - other.said_at || one.id - other.id);
 }
 
 /** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */

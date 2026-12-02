@@ -9,7 +9,6 @@ import torch
 import torchaudio.transforms
 
 from voicewell.hearing.listener import RATE, Window
-from voicewell.hearing.loudness import Levels
 from voicewell.hearing.timeline.clock_match import ClockMatch
 from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
@@ -23,6 +22,10 @@ KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes every Recorded hearing stale
 # (ADR 141).
 CONVERTING_VERSION = 1
+# How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
+LEVEL_SAMPLES = round(0.02 * RATE)
+# The power given to silence, -100 dB below full scale, so that every level has a decibel value.
+SILENCE_POWER = 1e-10
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,18 @@ class MissingAudio:
     phone: str
     start: float
     end: float
+
+
+@dataclass(frozen=True)
+class Levels:
+    """How loud Phone `phone`'s audio was from `start` to `end` on the session's clock, in seconds from the session's
+    start: the power, not in decibels, of each of the short stretches one after another spread evenly from `start` to
+    `end`. Measured here, where the audio is, and judged by the Transcript."""
+
+    phone: str
+    start: float
+    end: float
+    powers: tuple[float, ...]
 
 
 @dataclass(frozen=True, order=True)
@@ -158,7 +173,7 @@ class Timeline:
             place,
             transcribed=False,
         )
-        levels = Levels.measured(
+        levels = _measured(
             phone,
             self._clock_match.time(phone, timed.last_place),
             self._clock_match.time(phone, place),
@@ -319,3 +334,16 @@ class _Converter:
         skip = self._context // self._block_in * self._block_out
         self._pending = self._pending[ready:]
         return converted[skip : skip + ready // self._block_in * self._block_out]
+
+
+def _measured(phone: str, start: float, end: float, samples: torch.Tensor) -> Levels:
+    """The levels of Phone `phone`'s `samples`, at the models' rate, which fall from `start` to `end`."""
+    return Levels(
+        phone,
+        start,
+        end,
+        tuple(
+            max(SILENCE_POWER, samples[first : first + LEVEL_SAMPLES].square().mean().item())
+            for first in range(0, len(samples), LEVEL_SAMPLES)
+        ),
+    )

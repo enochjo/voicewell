@@ -14,7 +14,6 @@ on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.commands:main"
 bench-side = "voicewell.bench.side_command:main"
 bench-remake = "voicewell.bench.commands:remake_main"
-bench-install-trial = "voicewell.bench.commands:install_trial_main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -189,19 +188,19 @@ interface = [
     "voicewell.phone_link",
 ]
 
-# A session is entered two ways: by its startup, for joining and the Front desk asks, and by playing a table of Simulated
-# Phones, for everything heard (#346). With them, the definitions it speaks, and the fakes it is entered with.
+# A session is entered two ways: by its startup, for joining and the Front desk asks, and by the Played table, which
+# plays a table of Simulated Phones, for everything heard, and offers the Stand-in Phones that join (#346). With them,
+# the definitions it speaks, and the fakes it is entered with.
 [[tool.voicewell.test-seams]]
 path = "tests/test_session.py"
 title = "A session"
 interface = [
     "voicewell.startups.session_gpu",
-    "voicewell.session_app.playing_a_table",
+    "voicewell.played_table",
     "voicewell.phone_link",
     "voicewell.renting",
     "voicewell.hearing.listener.fake",
     "voicewell.clock.fake",
-    "voicewell.phone_link.stand_in_phone",
 ]
 
 # The Listener's fake, for the GPUs the Bench rents (ADR 150), is offered by its own module, beside its
@@ -255,9 +254,10 @@ name = "Modules are layered one way"
 type = "layers"
 containers = ["voicewell"]
 layers = [
-    # The Bench's commands set up their App log with the startups' own setup; no startup uses the Bench.
+    # The Bench's commands set up their App log with the startups' own setup, and it plays Phones with the Played table;
+    # no startup uses the Bench. The Played table puts a session together as the startups do, beside them (ADR 102).
     "bench",
-    "startups",
+    "(startups) | (played_table)",
     # The Session app hands the Front desk asks its jobs and the Phone link its one question, so neither uses it (ADRs 111 and 131).
     "session_app",
     "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (group_voices)",
@@ -268,6 +268,24 @@ layers = [
     "phone_link",
     "(clock) | (settings)",
 ]
+
+# The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the
+# Played table's Stand-in Phone, the Phone link's Phone end in Python, which reads and writes its messages as the Phone
+# page does.
+[[tool.importlinter.contracts]]
+name = "Only the Phone link imports its insides"
+type = "protected"
+protected_modules = [
+    "voicewell.phone_link.asks",
+    "voicewell.phone_link.audio_frame",
+    "voicewell.phone_link.closes",
+    "voicewell.phone_link.messages",
+    "voicewell.phone_link.paths_and_arrivals",
+    "voicewell.phone_link.phone_recorder",
+    "voicewell.phone_link.reading_rule",
+    "voicewell.phone_link.serving",
+]
+allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
 # Replaying plays on what it is handed, and the Test clip set it plays is composed outside it.
 [[tool.importlinter.contracts]]
@@ -286,10 +304,10 @@ allowed_importers = ["voicewell.bench.replaying", "voicewell.bench.replaying.**"
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
 # no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.
 [[tool.importlinter.contracts]]
-name = "No deployed program loads the Stand-in Phone or Playing a table"
+name = "No deployed program loads the Played table"
 type = "forbidden"
 source_modules = ["voicewell.startups"]
-forbidden_modules = ["voicewell.phone_link.stand_in_phone", "voicewell.session_app.playing_a_table"]
+forbidden_modules = ["voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
 # uses offers one, so its program, as deployed, loads no test code (ADR 150).

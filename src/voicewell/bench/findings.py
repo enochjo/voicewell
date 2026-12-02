@@ -1,14 +1,13 @@
-"""Findings: everything a full Bench run or a Quick look found, worked out in one place from how its sides played,
-for the Report to keep in the results file and the summary to word, neither knowing how it was worked out. For a full
-run, each side's Scenarios' scores; each Scenario compared with main's, clip by clip over the pairs both sides scored
-(spec #58, stories 80 to 82), and which moves on the headline and speed are better, worse or within what the Test
-clips can tell apart, by a bootstrap over whole Test clips; what wasn't scored and why, Bench bugs apart; the
-measures main's code doesn't have yet (ADR 142); and each clip the two sides played from different Cards'
-hearings. For a Quick look, each Scenario's first clip on both sides and whether it got better.
+"""Findings: everything a Bench run found, a full run or a Quick look alike, worked out in one place from how its sides
+played, for the Report to keep in the results file and the summary to word, neither knowing how it was worked out:
+each side's Scenarios' scores; each Scenario compared with main's, clip by clip over the pairs both sides scored
+(spec #58, stories 80 to 82), and which moves on the headline and Final are better, worse or within what the Test
+clips can tell apart, by a bootstrap over whole Test clips, a Quick look's never real; what wasn't scored and why,
+Bench bugs apart; the measures main's code doesn't have yet (ADR 142); and each clip the two sides played from
+different Cards' hearings.
 
-Its asks are `full_run_found` and `quick_look_found`; what they answer, `FullRunFound` and `QuickLookFound`, holds
-every figure the Report and the summary lay out, so a new Measure in Replaying's `MEASURES` reaches both through
-here with no edit to either."""
+Its one ask is `found`; what it answers, `Found`, holds every figure the Report and the summary lay out, so a new
+Measure in Replaying's `MEASURES` reaches both through here with no edit to either."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -16,24 +15,23 @@ from dataclasses import dataclass
 import numpy as np
 
 from voicewell.bench.replaying import (
-    BothSides,
-    Remade,
-    SideScores,
     HEADLINE,
     MAIN,
     MARKED,
     MEASURES,
+    BothSides,
     ClipResult,
     Kept,
     Measure,
-    NoMainsResult,
-    Recipe,
+    Remade,
     ScenarioResult,
+    SideScores,
     TestClip,
     Unheard,
     Unscored,
     not_measured,
 )
+from voicewell.bench.run_record import Clips, NoMainsResult
 
 # The confidence range a real move's must exclude no change from (ADR 142), and how many times whole clips are
 # resampled for it: an unmeasured starting value (ADR 101).
@@ -53,8 +51,8 @@ class Move:
 
 @dataclass(frozen=True)
 class MarkedMove(Move):
-    """A move on the headline or speed, with the 95% confidence range of its difference and whether that range
-    excludes no change, so the move is real (ADR 142)."""
+    """A move on the headline or Final, with the 95% confidence range of its difference and whether that range
+    excludes no change on a full run, so the move is real (ADR 142); a Quick look's never is."""
 
     range: tuple[float, float]
     real: bool
@@ -107,7 +105,7 @@ class NotScored:
 
 @dataclass(frozen=True)
 class MarkedOne:
-    """One Scenario's `move` on a marked `measure`, the headline or speed (ADR 142)."""
+    """One Scenario's `move` on a marked `measure`, the headline or Final (ADRs 142 and 143)."""
 
     scenario: str
     measure: Measure
@@ -126,9 +124,8 @@ class UnjudgedOne:
 
 @dataclass(frozen=True)
 class AgainstMain:
-    """Main's side, played or reused beside the branch's in a full run, and each Scenario's `comparison` with it, clip by
-    clip; and why main was played, `played_because`, when it was for want of a main's newest result
-    to reuse, None otherwise."""
+    """Main's side, played or reused beside the branch's, and each Scenario's `comparison` with it, clip by clip; and
+    why main was played, `played_because`, when it was for want of a main's newest result to reuse, None otherwise."""
 
     side: ScoredSide
     comparison: Sequence[ScenarioComparison]
@@ -153,6 +150,11 @@ class AgainstMain:
             for measure in self.unjudged
             if isinstance(move := compared.moves[measure], NotOnMain) and move.branch is not None
         ]
+
+    @property
+    def on_the_headline(self) -> list[MarkedOne]:
+        """Each Scenario's move on the headline, real or not, where main has it."""
+        return [one for one in self._marked() if one.measure is HEADLINE]
 
     @property
     def better(self) -> list[MarkedOne]:
@@ -195,65 +197,70 @@ class OnOtherCards:
 
 
 @dataclass(frozen=True)
-class FullRunFound:
-    """What a full run found: how many Test clips the set holds, `in_set`; its `remake`, None when none was needed;
-    the `branch`'s side, and `main`'s beside it, None when main didn't play; each clip `not_scored`, on either side,
-    and why; and each clip played `on_other_cards`."""
+class Found:
+    """What a Bench run found: which Test clips it chose, `clips`, and how many it played, `played`; its `remake`, None
+    when none was needed; the `branch`'s side, and `main`'s beside it; each clip `not_scored`, on either side, and why;
+    and each clip played `on_other_cards`."""
 
-    in_set: int
+    clips: Clips
+    played: int
     remake: Remade | None
     branch: ScoredSide
-    main: AgainstMain | None
+    main: AgainstMain
     not_scored: Sequence[NotScored]
     on_other_cards: Sequence[OnOtherCards]
 
 
-def full_run_found(
-    scenarios: Sequence[Recipe],
-    test_clips: Sequence[TestClip],
+def found(
+    clips: Clips,
+    by_scenario: Mapping[str, Sequence[TestClip]],
     played: BothSides,
     branch: str,
-) -> FullRunFound:
-    """What the full run that played `test_clips`, every one in its set, of `scenarios` found, on `branch`'s side, and
-    on main's beside it, played or reused, unless the run is on main, as `played` holds them, with why main was played
-    when it was for want of a main's newest result. A clip unheard is not scored, with why, and a
-    clip unscored is a Bench bug (ADR 142)."""
-    branchs, not_scored = _scored(branch, played.sides[branch], scenarios, test_clips)
-    against: AgainstMain | None = None
-    on_other_cards: list[OnOtherCards] = []
-    if branch != MAIN:
-        mains, mains_not_scored = _scored(MAIN, played.sides[MAIN], scenarios, test_clips)
-        not_scored += mains_not_scored
-        against = AgainstMain(
-            mains,
-            [
-                _compare(mine.scenario, theirs.test_clips, mine.test_clips)
-                for mine, theirs in zip(branchs.scenarios, mains.scenarios, strict=True)
-            ],
-            played.mains_played_because,
-        )
-        on_other_cards = [
-            OnOtherCards(name, mine.card, theirs.card)
-            for name, mine in mains.played.items()
-            if isinstance(mine, ClipResult)
-            and isinstance(theirs := branchs.played[name], ClipResult)
-            and mine.card != theirs.card
-        ]
-    return FullRunFound(len(test_clips), played.remake, branchs, against, not_scored, on_other_cards)
+    played_because: NoMainsResult | None,
+) -> Found:
+    """What the run that chose `clips` and played them, `by_scenario`, by its Scenario's name, found on `branch`'s
+    side, and on main's beside it, played or reused, as `played` holds them; with why main was played,
+    `played_because`, when it was for want of a main's newest result. A clip unheard is not scored, with why, and a
+    clip unscored is a Bench bug (ADR 142). A Quick look's moves are never real, as so few clips can't tell a real move
+    from luck (ADR 142)."""
+    branchs, not_scored = _scored(branch, played.sides[branch], by_scenario)
+    mains, mains_not_scored = _scored(MAIN, played.sides[MAIN], by_scenario)
+    against = AgainstMain(
+        mains,
+        [
+            _compare(mine.scenario, theirs.test_clips, mine.test_clips, judged=clips is Clips.EVERY_CLIP)
+            for mine, theirs in zip(branchs.scenarios, mains.scenarios, strict=True)
+        ],
+        played_because,
+    )
+    on_other_cards = [
+        OnOtherCards(name, mine.card, theirs.card)
+        for name, mine in mains.played.items()
+        if isinstance(mine, ClipResult)
+        and isinstance(theirs := branchs.played[name], ClipResult)
+        and mine.card != theirs.card
+    ]
+    return Found(
+        clips,
+        sum(map(len, by_scenario.values())),
+        played.remake,
+        branchs,
+        against,
+        [*not_scored, *mains_not_scored],
+        on_other_cards,
+    )
 
 
 def _scored(
-    name: str, side: SideScores, scenarios: Sequence[Recipe], clips: Sequence[TestClip]
+    name: str, side: SideScores, by_scenario: Mapping[str, Sequence[TestClip]]
 ) -> tuple[ScoredSide, list[NotScored]]:
     """The side named `name`, as `side` played it, with each Scenario's results from how its clips
     played, and the clips it didn't score and why."""
     results = []
     unscored = []
-    for recipe in scenarios:
+    for scenario, clips in by_scenario.items():
         scored = []
         for clip in clips:
-            if clip.scenario != recipe.scenario:
-                continue
             match side.played[clip.name]:
                 case Unheard(why):
                     unscored.append(NotScored(clip.name, clip.scenario, name, why, bench_bug=False))
@@ -261,22 +268,24 @@ def _scored(
                     unscored.append(NotScored(clip.name, clip.scenario, name, why, bench_bug=True))
                 case ClipResult() as result:
                     scored.append(result)
-        results.append(ScenarioResult.of(recipe.scenario, scored))
+        results.append(ScenarioResult.of(scenario, scored))
     return ScoredSide(name, side.played_with, side.played, side.clips_remade, results, side.kept), unscored
 
 
-def _compare(scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipResult]) -> ScenarioComparison:
+def _compare(
+    scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipResult], *, judged: bool
+) -> ScenarioComparison:
     """Scenario `scenario`'s comparison of the branch's scored Test clips, `branches`, with main's, `mains`, clip by
-    clip over the clips both scored, in every one of `MEASURES`. A move on a measure in `MARKED`, the headline or speed,
-    is real when the 95% confidence range of its mean per-clip difference, from resampling whole clips, excludes zero
-    (ADR 142). A measure main's code doesn't have yet, as any of `mains` says, is NotOnMain."""
+    clip over the clips both scored, in every one of `MEASURES`. A move on a measure in `MARKED`, the headline or Final,
+    is real when it is `judged` and the 95% confidence range of its mean per-clip difference, from resampling whole
+    clips, excludes zero (ADR 142). A measure main's code doesn't have yet, as any of `mains` says, is NotOnMain."""
     by_name = {clip.name: clip for clip in mains}
     pairs = [(by_name[clip.name], clip) for clip in branches if clip.name in by_name]
     not_on_main = not_measured(mains)
     moves = {
         measure: NotOnMain(_mean([branch for _, branch in pairs], measure))
         if measure in not_on_main
-        else _move(pairs, measure)
+        else _move(pairs, measure, judged=judged)
         for measure in MEASURES
     }
     differences = {
@@ -290,7 +299,7 @@ def _mean(clips: Sequence[ClipResult], measure: Measure) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def _move(pairs: Sequence[tuple[ClipResult, ClipResult]], measure: Measure) -> Move | None:
+def _move(pairs: Sequence[tuple[ClipResult, ClipResult]], measure: Measure, *, judged: bool) -> Move | None:
     both = [
         (main_value, branch_value)
         for main, branch in pairs
@@ -306,68 +315,9 @@ def _move(pairs: Sequence[tuple[ClipResult, ClipResult]], measure: Measure) -> M
     # Whole clips resampled with replacement, the same draws every run, so a run's marks are repeatable.
     draws = np.random.default_rng(0).integers(0, len(differences), (_RESAMPLES, len(differences)))
     low, high = np.percentile(differences[draws].mean(axis=1), [50 * (1 - _CONFIDENCE), 50 * (1 + _CONFIDENCE)])
-    return MarkedMove(*means, (float(low), float(high)), bool(low > 0 or high < 0))
+    return MarkedMove(*means, (float(low), float(high)), judged and bool(low > 0 or high < 0))
 
 
 def _difference(main: ClipResult, branch: ClipResult, measure: Measure) -> float | None:
     main_value, branch_value = main[measure], branch[measure]
     return None if main_value is None or branch_value is None else branch_value - main_value
-
-
-@dataclass(frozen=True)
-class LookedAtClip:
-    """The one Test clip of a Scenario a Quick look played: its `scenario` and `name`, and how it played on `main` and
-    on the `branch`."""
-
-    scenario: str
-    name: str
-    main: ClipResult | Unheard | Unscored
-    branch: ClipResult | Unheard | Unscored
-
-    @property
-    def better(self) -> bool:
-        """Whether it got better on the branch: its headline down, scored on both."""
-        return (
-            isinstance(self.branch, ClipResult)
-            and isinstance(self.main, ClipResult)
-            and (my_headline := self.branch[HEADLINE]) is not None
-            and (their_headline := self.main[HEADLINE]) is not None
-            and my_headline < their_headline
-        )
-
-
-@dataclass(frozen=True)
-class QuickLookFound:
-    """What a Quick look found: what the branch's side `played_with`, and main's, `mains_played_with`; each Scenario's
-    first Test clip it looked at, `clips`, on both sides; how main's side is kept, `mains_kept`, Reused when it was
-    main's newest result; and why main was played, `mains_played_because`, when it was for want of a main's newest
-    result to reuse, None otherwise."""
-
-    played_with: Mapping[str, object]
-    mains_played_with: Mapping[str, object]
-    clips: Sequence[LookedAtClip]
-    mains_kept: Kept
-    mains_played_because: NoMainsResult | None
-
-    @property
-    def not_on_main(self) -> list[Measure]:
-        """Each measure main's code doesn't have yet, as its scored clips say (ADR 142)."""
-        return not_measured(clip.main for clip in self.clips)
-
-    @property
-    def better(self) -> int:
-        """How many of its clips got better on the branch."""
-        return sum(clip.better for clip in self.clips)
-
-
-def quick_look_found(firsts: Sequence[TestClip], played: BothSides, branch: str) -> QuickLookFound:
-    """What the Quick look that played `firsts` on `branch`'s side beside main's found, as `played` holds them, with
-    why main was played when it was for want of a main's newest result."""
-    mains, branchs = played.sides[MAIN], played.sides[branch]
-    return QuickLookFound(
-        branchs.played_with,
-        mains.played_with,
-        [LookedAtClip(clip.scenario, clip.name, mains.played[clip.name], branchs.played[clip.name]) for clip in firsts],
-        mains.kept,
-        played.mains_played_because,
-    )

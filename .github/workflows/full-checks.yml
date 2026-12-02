@@ -19,7 +19,7 @@ permissions:
 jobs:
   full-checks:
     runs-on: ubuntu-24.04
-    # A last guard against a run that hangs, a little above every check run's Hang stop together plus the installing and
+    # A last guard against a run that hangs, a little above the suite's Hang stop plus the installing and
     # the other checks; scripts/check_runs.py limits, a Fast check, fails if it is ever written below that.
     timeout-minutes: 15
     steps:
@@ -79,7 +79,7 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: uv run --locked python scripts/slow_line_issue.py
 
-      # How long each check run took, saved by a passing run of it (scripts/check_runs.py).
+      # How long the suite took, saved by a passing run of it (scripts/check_runs.py).
       - name: Show the tests' times
         if: always() && steps.changed.outputs.what != 'documents'
-        run: cat .check-timings.json || echo "No passing check run saved a time."
+        run: cat .check-timings.json || echo "No passing run of the suite saved a time."

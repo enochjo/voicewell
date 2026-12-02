@@ -1,33 +1,31 @@
 """The Bench (ADR 140): plays the Scenarios' Test clip set, which is remade only by its own command.
 
 A Bench run opens the set the code names, fetching it when this machine has none, and checks it against the
-Scenarios' recipes; then asks Replaying, a module inside it, for every Test clip played through a session from its
-Recorded hearing and scored by tcpWER, beside main's newest result or main's own played now, remaking on rented
-GPUs the hearings Replaying finds stale and asking again, and keeps a results file and a plain-English summary in its
-Report. Its commands are in `voicewell.bench.commands`, the Install trial's (ADR 130) among them.
+Scenarios' recipes; then asks Replaying, a module inside it, for the Test clips it chose, every one or the first of
+each Scenario, played through a session from its Recorded hearing and scored by tcpWER, beside main's newest result or
+main's own played now, a full run remaking on rented GPUs the hearings of the clips that came back unheard and playing
+those again, and keeps a results file and a plain-English summary in its Report. Its commands are in
+`voicewell.bench.commands`.
 
 This interface is the Bench's seam (ADR 150): its commands' entry points, with every outside system handed in rather
-than built, so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run, a full one or a
-Quick look (`start_a_bench_run` or `start_a_quick_look`), on the `Mac` it starts on (its Home shelf, its Bench folder,
-its copies of Test clip sets and its clock), of what it plays (`ToPlay`), from what it finds around it, through the
-Surroundings port: the branch, this run's side, main's latest commit as a side, the commits main has gained, the
-open branches and the owner's yes;
-a full run's remakes each a Bench rental from its `GpuRenting` (RunPod, the GPU's secrets, and the `Limits` handed
-in, the owner's own `OWNERS_LIMITS` on the Mac). Then the command a rented GPU runs for a remake
-(`hear_on_this_gpu`), and the Install trial (`try_install`), held to its `Limits` too; with the Test clip set's own
-command, its recipes and what a run ends in. Beside the Home shelf's fake, it offers the GPU end of every job it sends
-a GPU (`on_a_rented_gpu`), which a test hands RunPod's fake with a Listener for each side; the Surroundings' fake
-(`FakeSurroundings`), which hands out this checkout's code as this run's side and as main's by default, or each side
-as its `Commit` says, played in the test's process, its Listener at `BUILDS` unless a test stands in for others,
-lacking some measures as another version of the code would (ADR 142), or main's played for real by its own checkout's
-`bench-side`, as `CheckedOut` says; and the Hearings shelf (`HearingsShelf`), through which a test sees, and sets up,
-the Recorded hearings the Bench left on the Home shelf's fake, in the Bench's own terms rather than its folder names
-(spec #300).
+than built, so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run
+(`start_a_bench_run`), on the `Mac` it starts on (its Home shelf, its Bench folder, its copies of Test clip sets and
+its clock), of what it plays (`ToPlay`), a full run of `EveryClip` or a Quick look of the `FIRST_OF_EACH_SCENARIO`,
+from what it finds around it, through the Surroundings port: the branch, this run's side, main's latest commit as a
+side, the commits main has gained, the open branches; a full run's remakes each a Bench rental from its `GpuRenting`
+(RunPod, the GPU's secrets, and the `Limits` handed in, the owner's own `OWNERS_LIMITS` on the Mac). Then the command a rented GPU runs for a remake (`hear_on_this_gpu`); with
+the Test clip set's own command's call, keeping (`keep_test_clip_set`) the Test clips that remaking composes
+(`compose`), its recipes and what a run ends in. Beside the Home shelf's fake, it offers the GPU end of every job it
+sends a GPU (`on_a_rented_gpu`), which a test hands RunPod's fake with a Listener for each side; the Surroundings' fake
+(`FakeSurroundings`), which hands out this checkout's code as this run's side and as main's by default, or each side as its `Commit` says, played in the test's process, its Listener at `BUILDS` unless a test stands
+in for others, lacking some measures as another version of the code would (ADR 142), or main's played for real by its
+own checkout's `bench-side`, as `CheckedOut` says; and the Hearings shelf (`HearingsShelf`), through which a test sees,
+and sets up, the Recorded hearings the Bench left on the Home shelf's fake, in the Bench's own terms rather than its
+folder names (spec #300).
 """
 
-from voicewell.bench.bench_rental import OWNERS_LIMITS, GpuRenting, Limits, Stopped
+from voicewell.bench.bench_rental import OWNERS_LIMITS, GpuRenting, Limits
 from voicewell.bench.home_shelf.fake import FakeHomeShelf
-from voicewell.bench.install_trial import try_install
 from voicewell.bench.replaying import (
     HearingsShelf,
     KeptHearing,
@@ -37,15 +35,17 @@ from voicewell.bench.replaying import (
     on_a_rented_gpu,
     open_test_clip_set,
 )
-from voicewell.bench.replaying.test_clip_set import Word
+from voicewell.bench.replaying.test_clip_set import Word, keep_test_clip_set
 from voicewell.bench.report import Report
+from voicewell.bench.run_record import Stopped
 from voicewell.bench.scenarios import NOISY_ROOM, SCENARIOS, TALKING_OVER_EACH_OTHER, TEST_CLIP_SET, TYPICAL_TABLE
-from voicewell.bench.start_up import Mac, ToPlay, start_a_bench_run, start_a_quick_look
+from voicewell.bench.start_up import FIRST_OF_EACH_SCENARIO, EveryClip, Mac, ToPlay, start_a_bench_run
 from voicewell.bench.surroundings.fake import BUILDS, CheckedOut, Commit, FakeSurroundings
-from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, remake_test_clip_set
+from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
 
 __all__ = [
     "BUILDS",
+    "FIRST_OF_EACH_SCENARIO",
     "NOISY_ROOM",
     "OWNERS_LIMITS",
     "SCENARIOS",
@@ -54,6 +54,7 @@ __all__ = [
     "TYPICAL_TABLE",
     "CheckedOut",
     "Commit",
+    "EveryClip",
     "FakeHomeShelf",
     "FakeSurroundings",
     "GpuRenting",
@@ -70,10 +71,9 @@ __all__ = [
     "Turn",
     "Word",
     "hear_on_this_gpu",
+    "compose",
+    "keep_test_clip_set",
     "on_a_rented_gpu",
     "open_test_clip_set",
-    "remake_test_clip_set",
     "start_a_bench_run",
-    "start_a_quick_look",
-    "try_install",
 ]

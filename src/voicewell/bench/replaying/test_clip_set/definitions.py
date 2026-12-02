@@ -5,6 +5,8 @@ from typing import Any
 
 import numpy as np
 
+from voicewell.played_table import SimulatedPhone
+
 # The rate every simulated Phone sends, in samples a second (ADR 120).
 PHONE_RATE = 48_000
 
@@ -101,19 +103,11 @@ class AnswerLine:
 
 @dataclass(frozen=True)
 class ComposedPhone:
-    """One simulated Phone's audio as it sends it, at PHONE_RATE, and its made-up clock.
-
-    Its own clock reads `offset_s + t * (1 + drift_ppm / 1e6)` at clip time `t`. It taps to record at clip time
-    `joins_at_s`, which its clock reads as `taps_at_s`, and each sample follows at PHONE_RATE on that clock.
-    `missing` lists the stretches it never sends, in seconds of its own audio; they hold silence.
-    """
+    """One Phone of a composed Test clip: the Simulated Phone it is played as, which hears `audio`, and that audio,
+    everything it records from its tap, at PHONE_RATE on its own clock, its Missing audio as silence (ADR 120)."""
 
     audio: np.ndarray
-    taps_at_s: float
-    joins_at_s: float
-    offset_s: float
-    drift_ppm: float
-    missing: tuple[Span, ...]
+    plays_as: SimulatedPhone
 
 
 @dataclass(frozen=True)

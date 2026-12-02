@@ -35,15 +35,15 @@ The one rule by which both halves of the Phone link read every message and every
 _Avoid_: Validation, parsing, schema
 
 **Stand-in Phone**:
-A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it. It reacts as the page does to whatever arrives: what it can't read it drops, and a close the Session app doesn't make it takes as dropped. It differs from a Simulated Phone, which only describes a Phone and connects to nothing: a Stand-in Phone plays it.
+A Phone played by code instead of a person, joining a session through the Phone link exactly as a Phone page does, in memory; the session tests and the Bench use it, and it lives in the Played table. It records what it showed and when, on the session's clock. It reacts as the page does to whatever arrives: what it can't read it drops, and a close the Session app doesn't make it takes as dropped. It differs from a Simulated Phone, which only describes a Phone and connects to nothing: a Stand-in Phone plays it.
 _Avoid_: Fake Phone, simulated Phone
 
 **Simulated Phone**:
-A short description of how one Phone behaves, which a Stand-in Phone plays through a session: what it hears on its own clock, its offset and drift, when it taps, its gaps of Missing audio, its stalls, when it leaves, and how quickly it answers timing checks. Each Phone in a Test clip is one, and a session test describes its Phones the same way, so the Bench and the tests play Phones alike.
+A short description of how one Phone behaves, which a Stand-in Phone plays through a session: what it hears on its own clock, its offset and drift, when it taps, its gaps of Missing audio, its stalls, when it leaves, and how quickly it answers timing checks. Each Phone in a Test clip is one, kept in the Test clip set exactly as composing made it up and played as kept, and a session test describes its Phones the same way, so the Bench and the tests play Phones alike. It lives in the Played table.
 _Avoid_: Phone script, Phone description, fake Phone
 
 **Played table**:
-Named Simulated Phones played by Stand-in Phones through one whole session, put together as every session is and on the stepped clock, with who heard what given back by each Phone's name. The session tests and the Bench play Phones this one way, and no deployed program loads it.
+Named Simulated Phones played by Stand-in Phones through one whole session, put together as every session is and on the stepped clock, with what each Phone showed and when given back by its name, beside the Saved lines as the Session app saved them. The session tests and the Bench play Phones this one way. It is also the module that does it, holding the Stand-in Phone and the Simulated Phone too: like the startups it sits outside the eleven modules and puts a session together, and no deployed program loads it.
 _Avoid_: Table run, playback, simulation
 
 **Phone recorder**:
@@ -185,11 +185,11 @@ One kind of GPU on RunPod's own Secure machines, at one hourly price. A session'
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses a Card for a session's GPU, or for each GPU of a Bench rental, among those that hold the GPU listener and cost no more than the Price limit: the cheapest that has one free.
+What chooses a Card for a session's GPU, or for each GPU of a Bench rental, among those that hold the GPU listener and cost no more than the highest price it is handed, the Price limit for a session's: the cheapest that has one free.
 _Avoid_: Scheduler, allocator
 
 **Bench rental**:
-Every GPU the Bench rents for one job, a remake of Recorded hearings or the install trial, held to the owner's limits, recorded on the Home shelf, and always ended. It may hold several GPUs at once, and it ends itself when it has spent its quote.
+Every GPU the Bench rents for one remake of Recorded hearings, held to the owner's limits, recorded on the Home shelf, and always ended. When its quote passes a limit, it rents nothing and stops, saying which limit and by how much. It may hold several GPUs at once, and it ends itself when it has spent its quote.
 _Avoid_: Bench GPU job, remake rental
 
 **Rental record**:
@@ -201,11 +201,11 @@ The most the owner lets a GPU cost an hour. No Card above it is offered or start
 _Avoid_: Budget, cap
 
 **Rental limit**:
-The most one Bench rental may be quoted to cost and still start without the owner's yes.
+The most one Bench rental may be quoted to cost to start.
 _Avoid_: Budget, cap, Price limit
 
 **Day limit**:
-The most RunPod may have charged the account today, the new quote included, for a Bench rental to start without the owner's yes. It counts every GPU on the account, sessions included, over RunPod's billing day; as RunPod bills hours late, the Bench's own rentals today, by price and time, count instead when they come to more.
+The most RunPod may have charged the account today, the new quote included, for a Bench rental to start. It counts every GPU on the account, sessions included, over RunPod's billing day; as RunPod bills hours late, the Bench's own rentals today, by price and time, count instead when they come to more.
 _Avoid_: Daily budget, quota
 
 **Away limit**:
@@ -269,7 +269,7 @@ The models that hear every Phone and belong together: one speech model, one Diar
 _Avoid_: Engine, model (alone)
 
 **Listening**:
-The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 121).
+The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 121). Listening has a version, raised by hand whenever its rules change what it answers, which makes every Recorded hearing stale (ADR 141).
 _Avoid_: Listener core, decoder
 
 **Models' seam**:
@@ -340,10 +340,6 @@ _Avoid_: CI, the suite, scripts/check
 The **Full checks** without the tests: the lock files, format, lint and types (the Python's and the Phone page's), the Phone page building, layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries and from what only tests and the Bench load, every GPU install asking for PyTorch's CUDA build, the tests' shape, GitHub's guard and the merge's wait outlasting every **Hang stop**, and every shell script passing shellcheck. They take seconds and give the same answer however busy the machine is.
 _Avoid_: Quick checks, pre-push checks, smoke test
 
-**Check run**:
-One of the timed runs of the Full checks; today only the suite, which runs the tests at every seam. Each is defined once, with its name, its Slow line, its Hang stop and how it is started and its report read, so adding a run is one entry.
-_Avoid_: Test job, timed run, suite (for both)
-
 **Slow line**:
 How long the tests may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
 _Avoid_: Budget, time limit
@@ -357,15 +353,15 @@ A tool for tuning the app while working on it. It plays Scenarios through the ap
 _Avoid_: Test suite, gate
 
 **Quick look**:
-A Bench run of the first Test clip of each Scenario, the same clips every time, for a hint of which way a change points while working. It compares them with Main's newest result for those clips, as a full run does, kept by a full run or an earlier Quick look. It shows how many of those clips got better, never a real move, and only a full Bench run judges a change.
+A Bench run of the first Test clip of each Scenario, the same clips every time, for a hint of which way a change points while working. It is a full run's machinery over that smaller choice of clips, with the same Report, results file layout, Findings and Summary. It compares them with Main's newest result for those clips, as a full run does, kept by a full run or an earlier Quick look. Its Summary words each move as a hint and says how many Scenarios got better, never a real move. It never remakes or rents, and only a full Bench run judges a change.
 _Avoid_: Smoke test, quick check, sanity run
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies or speed; ADR 100 adds more. Each is kept for every Test clip and averaged for each Scenario, so every clip weighs the same.
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or Final: how long after a word is spoken a Phone first showed it in a Saved line, typical and slowest (ADR 143). First shown and Erasure join with Live lines. Each is kept for every Test clip and averaged for each Scenario, so every clip weighs the same, and one may be held to an ADR 100 limit, as Final and cost are, which the Summary shows it beside.
 _Avoid_: Metric, score type, stat
 
 **Real move**:
-A move in a Scenario's headline score or speed, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 142). Only the headline and speed are marked; the other numbers are shown without a mark.
+A move in a Scenario's headline score or Final, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 142). Only the headline and Final are marked; the other numbers are shown without a mark.
 _Avoid_: Significant change, regression
 
 **Scenario**:
@@ -397,7 +393,7 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear changes (ADR 141).
+What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear, or Listening's version, changes (ADR 141).
 _Avoid_: Cache
 
 **Hearings shelf**:
@@ -413,25 +409,22 @@ Main's code or a branch's, played through a Bench run on the same Test clips. A 
 _Avoid_: Version, variant, arm
 
 **Main's newest result**:
-Main's side of the newest full Bench run on the Mac that played main's code, on main or beside a branch, which a branch's run compares with instead of playing main again. A Quick look keeps and reuses its few clips of it the same way. A branch's own scores never count as main's. The Summary names the main commit it was played from and the titles of the commits main has gained since. It is used only when it was played on the same Test clip set and its results file is in the current layout, whose number the file carries, and lists the same Measures as the code reading it; otherwise the run plays main and says why. Spec #359 called it Main's kept scores; the code and docs say Main's newest result.
+Main's side of the newest full Bench run on the Mac that played main's code beside a branch, by `--with-main` or because no usable one existed, which a branch's run compares with instead of playing main again. A Bench run on main is refused, so main's side is always played beside a branch. A Quick look keeps and reuses its few clips of it the same way. A branch's own scores never count as main's. The Summary names the main commit it was played from and the titles of the commits main has gained since. It is used only when it was played on the same Test clip set and its results file is in the current layout, whose number the file carries, and lists the same Measures as the code reading it; otherwise the run plays main and says why. Spec #359 called it Main's kept scores; the code and docs say Main's newest result.
 _Avoid_: Cache, baseline, Kept side
 
 **Findings**:
-What a full Bench run or Quick look found, worked out once from its scores: each Scenario's scores, each compared with main's, what got better or worse beyond what the Test clips can tell apart, what wasn't scored and why, and the Bench bugs. The Report lays them out in the results file and the summary words them.
+What a Bench run found, a full run or a Quick look alike, worked out once from its scores: each Scenario's scores, each compared with main's, what got better or worse beyond what the Test clips can tell apart (never, on a Quick look), what wasn't scored and why, and the Bench bugs. The Report lays them out in the results file and the summary words them.
 _Avoid_: Results, verdict
 
 **Report**:
-The folder a Bench run or Quick look leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, a plain-English summary for the owner, and the logs of each GPU its remake rented. A full run reads only full runs' Reports again later, for Main's newest result; a Quick look reads Quick looks' too.
+The folder a Bench run leaves on the Mac, a full run's or a Quick look's alike, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and the logs of each GPU its remake rented. A full run reads only full runs' Reports again later, for Main's newest result; a Quick look reads both.
 _Avoid_: Run folder, output, results
 
 **Mac**:
-The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where full runs and Quick looks take turns and keep their Reports and Install trials keep their logs, its own copies of Test clip sets, and its clock. A full Bench run, a Quick look and an Install trial each take it as one value.
+The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where full runs and Quick looks take turns and keep their Reports, its own copies of Test clip sets, and its clock. A full Bench run and a Quick look each take it as one value.
 _Avoid_: Local machine, host, environment
 
 **Summary**:
 A Bench run's or Quick look's account in plain English for the owner, kept in its Report beside the results file: a scoreboard per Scenario with no average across them, and nothing passing or failing.
 _Avoid_: Report, results, verdict
 
-**Install trial**:
-A Bench rental run by hand that proves the GPU listener's three models install and load together on a real GPU, and reports how long each step took. It is never part of the Full checks: it runs on the Mac, or on GitHub when the owner starts it there by hand, where a quote past the owner's limits stops it before renting, as no one is there to agree.
-_Avoid_: GPU smoke test, install check

@@ -28,16 +28,11 @@ On GitHub the journeys' cost was nearly all in installing their engines, not in 
 
 **When the Phone page is the work again**, its browser checks come back by a new ADR, leaner than before: Safari's engine only (WebKit), since the owner's guests are on iPhones; on GitHub, in Playwright's ready-made image (`mcr.microsoft.com/playwright`, at the tag matching `@playwright/test`), so no Linux package is installed per run, as most of the stalled minutes went to those packages and most of the packages were WebKit's; and as a job of its own beside the Full checks, so it never adds to their time. That image lacks GitHub's `gh`, which the Slow line's issue needs, so the Full checks stay on GitHub's standard machine.
 
-## The paid Install trial, started by hand
-
-A GitHub workflow started only by hand (#370) runs the Install trial, renting one GPU to check that the real RunPod connection and the real models work end to end. It uses a scratch folder in place of the Mac's Bench folder, keeps the trial's logs as the run's files, and is held to the owner's limits (ADR 132). With no one at a keyboard, the trial never agrees to a quote over them, so it stops before renting. Its keys (RunPod, Hugging Face and the Home shelf's Tigris keys) go to GitHub through `scripts/set-up-accounts` and are checked by `scripts/check-accounts`. This is what now checks the real RunPod connection and models end to end, the gap ADR 140 leaves by keeping the Bench out of the checks.
-
 ## The owner's switches
 
-Three switches, all the owner's; nothing in the code switches any of them:
+Two switches, both the owner's; nothing in the code switches any of them:
 
 - **The Full checks**: `gh workflow disable` and `gh workflow enable` on the Full checks workflow.
-- **The Install trial**: `gh workflow disable` and `gh workflow enable` on its workflow.
 - **The Bench**: a deny rule on the Bench's command in the project's agent settings (PR #358), switched back on by changing deny to allow. While it is paused, agents may run the Bench's tests (ADR 150), which use only fakes, but never the Bench itself: nothing that plays Scenarios or rents GPUs.
 
 ## Considered options
@@ -49,7 +44,6 @@ Three switches, all the owner's; nothing in the code switches any of them:
 - **A limit per test, or by processor time.** Rejected: the whole run on the clock is what the owner waits for.
 - **`merge` waiting for the Full checks while they are switched off.** Rejected (#360): it waited 3 minutes for a run that never came, then refused.
 - **Separate scripts, each answering one question about what changed.** Rejected. Each caller worked out what changed its own way around them, so the same comparison was written in several places.
-- **Running the Install trial on every merge.** Rejected: it costs money.
 - **Testing the real adapters against their fakes' promises.** Deferred until a fake is seen to drift, as ADR 150 keeps no tests of a fake's own.
 - **Pausing the Bench by a sentence in CLAUDE.md alone.** Rejected: agents ignored it.
 

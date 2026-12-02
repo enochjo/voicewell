@@ -74,7 +74,7 @@ check "the Front desk's image leaves out what only tests and the Bench load" \
   uv run --locked python scripts/deployed_image.py
 check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
 check "tests live only at their seams and enter only through them" uv run --locked python scripts/shape.py
-check "the GitHub guard and the merge's wait outlast the check runs' Hang stops" \
+check "the GitHub guard and the merge's wait outlast the suite's Hang stop" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck
 # The Fast checks are every check above this line: the tests below take minutes, so a push skips them.

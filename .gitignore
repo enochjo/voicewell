@@ -2,7 +2,6 @@
 /bench/ami/
 /bench/test-clip-sets/
 /bench/runs/
-/bench/install-trials/
 /bench/turns/
 .venv/
 __pycache__/

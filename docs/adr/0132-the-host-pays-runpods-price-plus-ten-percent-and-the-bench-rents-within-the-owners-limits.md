@@ -2,7 +2,7 @@
 
 **Absorbs:** ADRs 45, 49 and 58. They don't disagree.
 
-**Status:** Fixed by the owner (ADR 101), all of it.
+**Status:** Fixed by the owner (ADR 101), all of it; the owner changed the Bench's limits section in spec #381.
 
 ## Anyone may host, and the Host pays RunPod's price plus 10% in Credits
 
@@ -24,11 +24,11 @@ We chose this because a free mode would be a second set of rules, with edge case
 
 ## The Bench rents without asking within the owner's limits
 
-A Bench rental starts its GPUs without asking when its quote fits two limits the owner sets in the Bench section of the settings file. The Rental limit caps the quoted cost of one rental. The Day limit caps what RunPod has charged the account today, by RunPod's own billing day, plus the new quote. A quote that fits neither waits for a typed yes, and every rented GPU is always ended, even on failure. This covers every Bench rental: a remake of Recorded hearings, the Install trial and, when they return (ADR 102), the live replay and the Phone ladder. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
+A Bench rental starts its GPUs without asking when its quote fits the owner's limits. The Rental limit caps the quoted cost of one rental. The Day limit caps what RunPod has charged the account today, by RunPod's own billing day, plus the new quote. The Bench's Price limit caps what each GPU costs an hour. A quote past any limit rents nothing and stops, saying which limit it passes and by how much; there is no typed yes. The limits are the owner's limits constant in the code, and the owner raises one by merging a pull request that changes it, not in a settings file. Every rented GPU is always ended, even on failure. This covers every Bench rental: a remake of Recorded hearings and, when they return (ADR 102), the live replay and the Phone ladder. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
 
 An agent rents only when it's needed: the Bench refuses to play because its Recorded hearings are stale, or the issue being worked on asks for a live replay or a Phone ladder. A change that makes the Recorded hearings stale remakes them as part of the same change. The real cost the Bench reports at the end of a rental goes in that change's pull request, so the owner sees what was spent when deciding the merge.
 
-We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined. A Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. The Day limit stops a run of small rentals that each fit the Rental limit. It counts all of the account's RunPod spend, sessions included, because RunPod reports spend per GPU and telling the Bench's GPUs apart would mean naming every rental and keeping track of the names. A session costs a few cents an hour, so it barely moves the total.
+We chose this because the typed yes kept agents from ever renting, and a quote past a limit now stops rather than asks. An agent has no keyboard, so it always declined. A Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. The Day limit stops a run of small rentals that each fit the Rental limit. It counts all of the account's RunPod spend, sessions included, because RunPod reports spend per GPU and telling the Bench's GPUs apart would mean naming every rental and keeping track of the names. A session costs a few cents an hour, so it barely moves the total.
 
 RunPod posts its billing hours late, so straight after a rental its figure reads low or nothing (#78, #81). So the Bench also keeps a Rental record of each run's GPUs on the Home shelf, and today's own rentals, by price and time, count toward the Day limit instead of RunPod's figure when they come to more. RunPod's billing stays what the Day limit counts; the record only covers its delay.
 
@@ -44,6 +44,8 @@ RunPod posts its billing hours late, so straight after a rental its figure reads
 - **Refunds only by hand from Stripe's dashboard.** Rejected: work for the owner on every request, and a power only the owner holds.
 - **A free mode in the code while testing, with payments switched on at launch.** Rejected: a second set of rules to build and throw away.
 - **The Bench always asks before renting.** Replaced: agents never rented, and the Bench stayed unplayable until the owner was at the keyboard.
+- **A typed yes for a quote past a limit.** Removed in spec #381: no one is at the keyboard when an agent runs the Bench, so the question only ever declined, and the owner raising the limit by pull request leaves a record of what was agreed.
+- **The limits in a settings file.** Rejected: a setting can be changed by whoever runs the command, while a pull request the owner merges can't.
 - **The agent states with each command how much it agrees to spend.** Rejected: whoever runs the command would set their own limit, so the limit would protect nothing, and nothing would cap a day of rentals.
 - **A Rental limit alone.** Rejected: nothing would stop an agent that rents again and again.
 - **A Day limit counting only the Bench's GPUs.** Rejected: it needs every rental named and the names checked, for a difference of a few cents.

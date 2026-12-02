@@ -41,8 +41,8 @@ PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
 (PHONE_PAGE_SEAM,) = [seam for seam in SEAMS if not seam.is_python]
 
 # The import-linter contract naming the modules only the session tests and the Bench play Phones with.
-KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Stand-in Phone or Playing a table"
-# Those modules, as the contract names them, such as "voicewell.phone_link.stand_in_phone".
+KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Played table"
+# Those modules, as the contract names them, such as "voicewell.played_table".
 MODULES_KEPT_OUT_OF_THE_IMAGE: list[str] = next(
     contract["forbidden_modules"]
     for contract in _SETTINGS["importlinter"]["contracts"]

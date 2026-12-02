@@ -1,5 +1,5 @@
-"""Loudness, a part of Hearing with an interface of its own: how loud each Phone's audio is, measured as its levels
-at each beat, and judged by how far it rises above the Phone's Background noise level, in one place."""
+"""Loudness, a part of the Transcript: how loud each Phone's audio is, from the levels Hearing measures at each beat,
+judged by how far it rises above the Phone's Background noise level, in one place."""
 
 import bisect
 import itertools
@@ -8,43 +8,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-import torch
+from voicewell.hearing import Levels
 
-from voicewell.hearing.listener import RATE
-
-# How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
-LEVEL_SAMPLES = round(0.02 * RATE)
-# The power given to silence, -100 dB below full scale, so that every level has a decibel value.
-SILENCE_POWER = 1e-10
 # A Phone's Background noise level is this share of the way up its levels over the last BACKGROUND_SECONDS: untuned
 # starting values (docs/research/picking-settings.md: the 10th percentile over 120 s).
 BACKGROUND_SHARE = 0.1
 BACKGROUND_SECONDS = 120.0
-
-
-@dataclass(frozen=True)
-class Levels:
-    """How loud Phone `phone`'s audio was from `start` to `end` on the session's clock, in seconds from the session's
-    start, measured over short stretches one after another spread evenly from `start` to `end`. Made by `measured`,
-    and read only by a Phone's Loudness."""
-
-    phone: str
-    start: float
-    end: float
-    powers: tuple[float, ...]
-
-    @staticmethod
-    def measured(phone: str, start: float, end: float, samples: torch.Tensor) -> "Levels":
-        """The levels of Phone `phone`'s `samples`, at the models' rate, which fall from `start` to `end`."""
-        return Levels(
-            phone,
-            start,
-            end,
-            tuple(
-                max(SILENCE_POWER, samples[first : first + LEVEL_SAMPLES].square().mean().item())
-                for first in range(0, len(samples), LEVEL_SAMPLES)
-            ),
-        )
 
 
 @dataclass

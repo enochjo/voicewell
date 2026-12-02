@@ -1,13 +1,13 @@
-"""Tells the owner, in one issue, when a GitHub run of the Full checks went over a Slow line (ADR 151).
+"""Tells the owner, in one issue, when a GitHub run of the Full checks went over the suite's Slow line (ADR 151).
 
 Run by the Full checks' workflow (.github/workflows/full-checks.yml) after scripts/check, never by scripts/check
 itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.
-It reads the times this run saved (scripts/check_runs.py keeps a run over its line like any other). For each check run
-over its Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
+It reads the time this run saved (scripts/check_runs.py keeps a run over its line like any other). When the suite
+went over its Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
 the issue titled ISSUE_TITLE, labelled needs-triage, or comments on it if it is already open. Either says which run,
 which pull request, the time against the line, and the 5 slowest tests.
-A run under every line opens and comments on nothing.
-Going over a line never fails the run; the issue says who acts on it, and how (check_runs.OVER_THE_LINE_ADVICE).
+A run under the line opens and comments on nothing.
+Going over the line never fails the run; the issue says who acts on it, and how (check_runs.OVER_THE_LINE_ADVICE).
 It exits 1 only when it couldn't tell the owner, and 2 when run off GitHub.
 Two runs crossing at the same moment can each open an issue; the owner closes one.
 """
@@ -17,13 +17,13 @@ import os
 import subprocess
 import sys
 
-from check_runs import OVER_THE_LINE_ADVICE, TimedRun, as_duration, saved_crossings
+from check_runs import OVER_THE_LINE_ADVICE, TimedRun, as_duration, saved_crossing
 
 ISSUE_TITLE = "The tests are over their Slow line"
 ISSUE_LABEL = "needs-triage"
 ABOUT_THE_ISSUE = (
-    "A GitHub run of the Full checks went over a Slow line. Going over a Slow line warns; it never fails a run.\n\n"
-    f"{OVER_THE_LINE_ADVICE} Each later run over a line adds a comment here while this issue is open.\n\n"
+    "A GitHub run of the Full checks went over the Slow line. Going over the Slow line warns; it never fails a run.\n\n"
+    f"{OVER_THE_LINE_ADVICE} Each later run over the line adds a comment here while this issue is open.\n\n"
 )
 
 
@@ -51,7 +51,7 @@ def tell_the_owner(report: str) -> str:
 
 
 def main() -> int:
-    """Tells the owner of this run's crossings, if any: 0 when told or nothing to tell, 1 when telling failed."""
+    """Tells the owner when this run crossed the Slow line: 0 when told or nothing to tell, 1 when telling failed."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         print("Only the Full checks' run on GitHub tells the owner; on the Mac, scripts/check prints the warning.")
         return 2
@@ -66,22 +66,18 @@ def main() -> int:
         environment["COMMIT"],
         environment["GITHUB_STEP_SUMMARY"],
     )
-    crossings = saved_crossings()
-    if not crossings:
-        print("Under every Slow line, or no passing run of the tests: nothing to tell the owner.")
+    crossing = saved_crossing()
+    if crossing is None:
+        print("Under the Slow line, or no passing run of the tests: nothing to tell the owner.")
         return 0
-    report = (
-        f"Run: {run_link}\nPull request: #{pull_request}, at {commit}\n\n"
-        + "\n\n".join(as_markdown(crossing) for crossing in crossings)
-        + "\n"
-    )
+    report = f"Run: {run_link}\nPull request: #{pull_request}, at {commit}\n\n{as_markdown(crossing)}\n"
     # On the pull request's check page: the run's summary, and a warning beside the check.
     with open(summary_file, "a") as summary:
         summary.write(
             f"## ⚠️ {ISSUE_TITLE}\n\n{report}\nThis warns; it doesn't fail the run. The owner is told in an issue.\n"
         )
     print(
-        f"::warning title={ISSUE_TITLE}::Over a Slow line, which warns and doesn't fail the run. See the run's summary."
+        f"::warning title={ISSUE_TITLE}::Over the Slow line, which warns and doesn't fail the run. See the run's summary."
     )
     try:
         told = tell_the_owner(report)

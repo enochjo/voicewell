@@ -380,22 +380,6 @@ else
 fi
 pause
 
-stage "GitHub: the Install trial's keys"
-say "The Install trial can be started by hand on GitHub: gh workflow run install-trial.yml. It rents one GPU, for"
-say "a few cents, to check the real RunPod connection and models work. GitHub holds copies of the keys it needs:"
-say "RunPod's, Hugging Face's, and the Home shelf's bucket and Tigris key, copied from this Mac's Keychain."
-if [[ -z "$(install_trial_secrets_missing)" ]] && ! confirm "GitHub holds them all. Copy them again, as after a key changed?"; then
-  say "Nothing to do here."
-else
-  for pair in "${INSTALL_TRIAL_KEYS[@]}"; do
-    # A key the Keychain lacks is never stored empty: its stage above saves it on the next run.
-    if [[ -n "$(key "${pair#*:}")" ]]; then set_secret "${pair%%:*}" "$(key "${pair#*:}")"
-    else SKIPPED+=("GitHub secret ${pair%%:*}: save ${pair#*:} first, then run scripts/set-up-accounts again"); fi
-  done
-fi
-note "Switch the trial off with gh workflow disable install-trial.yml, and on with gh workflow enable install-trial.yml."
-pause
-
 stage "Fly: the Front desk's settings, and GitHub's key to deploy it"
 say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it (ADR 110)."
 say "Run this stage again whenever a setting or the RunPod key changes."
@@ -403,7 +387,7 @@ app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
-printf 'RUNPOD_API_KEY=%s\n' "$(key runpod-api-key)" | stage_setting RUNPOD_API_KEY
+printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
 if ! grep -qx PRICE_LIMIT <<< "$held" || confirm "Change the Price limit?"; then
   say "The Price limit is the most a session's GPU may cost, in dollars an hour (ADR 130). 0 refuses every start."
   until ask PL "Price limit, in dollars an hour:" && [[ "$PL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; do warn "A number, such as 0.6"; done

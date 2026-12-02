@@ -4,7 +4,7 @@
 
 ## What a Recorded hearing keeps, and when it is stale
 
-A Recorded hearing keeps, for each Phone, the beats the session asked of the models and where the Clock match placed each beat in the Phone's audio. A replay compares what the session asks now with what was kept. It refuses when a Phone is asked another beat, a beat lands somewhere else, or a beat kept is never asked, and the refusal names the Test clip and the Phone. A Recorded hearing also goes stale when the Test clip's audio, a model build, the audio converter's version, the window or Times heard change. Nothing about the code of the Clock match, or of the step that turns its places into beats, is recorded.
+A Recorded hearing keeps, for each Phone, the beats the session asked of the models and where the Clock match placed each beat in the Phone's audio. A replay compares what the session asks now with what was kept. It refuses when a Phone is asked another beat, a beat lands somewhere else, or a beat kept is never asked, and the refusal names the Test clip and the Phone. A Recorded hearing also goes stale when the Test clip's audio, a model build, the audio converter's version, Listening's version, the window or Times heard change. Nothing about the code of the Clock match, or of the step that turns its places into beats, is recorded.
 
 **A place may differ by up to 8 samples of the models' 16 kHz audio, 0.5 ms, per beat.** If any beat of any Phone is further away than that, the whole Test clip is refused, and a remake hears it again whole. A place is a position in the audio, worked out from the audio itself, so how fast the machine runs plays no part. Machines differ only in how their processors and maths libraries round, which moves a place by a sample or two. The limit sits well between the two things it must tell apart: rounding moves places by 1 or 2 samples, and a real change to the Clock match moves them by about its own scatter, 0.5 to 8 ms, or 8 to 130 samples (`docs/research/clock-match-on-real-phones.md`, `docs/research/clock-match-on-test-clips.md`). A shift smaller than the limit changes what the models hear about as much as hearing on another kind of Card does, far below the 2-in-100 change the Bench must show.
 
@@ -12,9 +12,11 @@ A Recorded hearing keeps, for each Phone, the beats the session asked of the mod
 
 **The converter is pinned by its version.** The step that turns each Phone's audio into the models' 16 kHz (ADR 120) changes what the models hear without moving a place or the Test clip's audio. Each Recorded hearing records the converter's version, as it records the model build. A deliberate change to the converter changes its version. Converters change rarely, so this seldom costs a remake.
 
+**Listening is pinned by its version, as the converter is.** Listening, the Listener's own rules between the models' outputs and what it answers (ADR 121), changes what a Recorded hearing holds without moving a place, the audio or a model build. Each Recorded hearing records Listening's version, and a change to what Listening answers for the same model outputs raises it by hand in the same change. A version is raised deliberately, never worked out from the code.
+
 ## Finding and remaking stale hearings
 
-The Mac is the Bench's free replayer: replaying takes seconds and costs nothing, which is what lets agents tune from Recorded hearings. The Bench finds stale Recorded hearings by replaying them on the Mac first, and rents a GPU only for the Test clips the Mac refused. When the hearings brought home from that rental still won't replay on the Mac, the Bench stops and names each Test clip and Phone, rather than ending as if the rental had worked.
+The Mac is the Bench's free replayer: replaying takes seconds and costs nothing, which is what lets agents tune from Recorded hearings. A Bench run plays every Test clip on the Mac first, and the replay alone decides which have no Recorded hearing that replays: none is kept as today's code hears, or every one kept is refused. The run rents GPUs only to remake those Test clips, then plays just those again. When the hearings brought home from that rental still won't replay on the Mac, the Bench stops and names each Test clip and Phone, rather than ending as if the rental had worked.
 
 We chose this because a fingerprint of the code made every edit stale, even a refactor or a Python upgrade that moves no place. Each one meant a paid rental to remake hearings that would have come out the same. Checking the places and beats themselves catches every change the models would hear and none they wouldn't. And the Bench needs to be good enough to show a 2-in-100 change, not to be exact: tolerating the rounding is cheaper and steadier than removing it.
 
@@ -31,5 +33,5 @@ We chose this because a fingerprint of the code made every edit stale, even a re
 ## Consequences
 
 - A real change to the Clock match smaller than 0.5 ms replays old hearings. Its effect is within Card noise.
-- Changing the converter without changing its version replays old hearings. As with a model build, the version is part of the change.
+- Changing the converter or Listening without changing its version replays old hearings. As with a model build, the version is part of the change.
 - The limit's number is a setting agents may move within 1 ms by pull request with measurements, without a new ADR.

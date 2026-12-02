@@ -1,21 +1,15 @@
 """The fake of a side played by another version of the code, for the Bench's tests (ADR 150)."""
 
+import json
 from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.replaying.replay import Unheard
-from voicewell.bench.replaying.sides.in_checkout import (
-    SideHere,
-    code_of,
-    read_played,
-    read_stale,
-    written,
-    written_lacking,
-)
+from voicewell.bench.replaying.measures import MEASURES
+from voicewell.bench.replaying.sides.in_checkout import SideHere, code_of, read_played, written
 from voicewell.bench.replaying.sides.playing import Played
 from voicewell.bench.replaying.test_clip_set import TestClipSet
-from voicewell.bench.bench_rental import Stopped
+from voicewell.bench.run_record import Stopped
 
 
 class FakeSide:
@@ -35,6 +29,7 @@ class FakeSide:
         checkout: Path,
         lacking: Collection[str] = (),
     ) -> None:
+        assert set(lacking) <= {measure.name for measure in MEASURES}, lacking
         self.name = name
         self._code = code_of(checkout)
         self._side = SideHere(name, commit, shelf, builds)
@@ -43,13 +38,21 @@ class FakeSide:
     def code(self) -> Mapping[str, bytes]:
         return self._code
 
-    def stale(
-        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
-    ) -> dict[str, Unheard]:
-        return read_stale(written(self._side.stale(test_clip_set, test_clips, card_kind)))
-
     def play(self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played:
-        handed_over = written_lacking(self._side.play(test_clip_set, test_clips, card_kind), self._lacking)
+        handed_over = _lacking(written(self._side.play(test_clip_set, test_clips, card_kind)), self._lacking)
         played = read_played(self.name, handed_over)
         assert not isinstance(played, Stopped), played
         return played
+
+
+def _lacking(answer: str, lacking: Collection[str]) -> str:
+    """A side's `answer`, as `written` writes it, but as code that doesn't have the measures named in `lacking` yet
+    would write it: each scored Test clip without them, or the counts behind them, or their names among those not
+    measured (ADR 142)."""
+    gone = {field for measure in MEASURES if measure.name in lacking for field in measure.fields}
+    block = json.loads(answer)
+    for clip in block["clips"].values():
+        if "scored" in clip:
+            scored = {field: value for field, value in clip["scored"].items() if field not in gone}
+            clip["scored"] = scored | {"not_measured": [name for name in scored["not_measured"] if name not in gone]}
+    return json.dumps(block)

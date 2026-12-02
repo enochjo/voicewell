@@ -15,15 +15,14 @@ from voicewell.hearing import (
     BeatToHear,
     Guesses,
     HeardBeat,
-    Loudness,
     MissingAudio,
     SpeakerTurn,
-    TurnLoudness,
     Voiceprint,
 )
+from voicewell.transcript.loudness import Loudness, TurnLoudness
 from voicewell.transcript.voices import TemporaryVoices
 
-__all__ = ["SavedLine", "Transcript", "Word"]
+__all__ = ["ChosenAtBeat", "SavedLine", "Transcript", "TranscriptChange", "Word"]
 
 # The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.
 UNICODE_SCRIPTS_OF_MIXES = {
@@ -67,9 +66,18 @@ class SavedLine:
     words: tuple[Word, ...]
 
 
+@dataclass(frozen=True)
+class TranscriptChange:
+    """What the Transcript changed at one beat, or when a Phone was heard to the end: the Saved lines saved then, in
+    the order said, each saved once and never changed after."""
+
+    saved: tuple[SavedLine, ...]
+
+
 class Transcript:
-    """The Saved lines made so far from the beats Hearing hands it, in order, held to `spoken_languages`; and, before
-    each beat is heard, the choice of which Phones' Grid runs the speech model hears there.
+    """The Saved lines made from the beats it is handed, each answered with what it changed, held to
+    `spoken_languages`; and, before each beat is heard, the choice of which Phones' Grid runs the speech model hears
+    there. It is asked and handed beats as Hearing's Transcribing promise says, by whoever hands them on from Hearing.
 
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
     or "kor_Hang". From the speech model's guesses over each stretch of a Grid run's window, the likeliest is taken
@@ -111,7 +119,6 @@ class Transcript:
         self._written_in_spoken_scripts = regex.compile(
             "[" + "".join(rf"\p{{sc={script}}}" for script in scripts) + "]*"
         )
-        self._saved: list[SavedLine] = []
         self._phones: dict[str, _Phone] = {}
         # Every Temporary voice a turn is credited to, and each voice's number once a word is kept for it.
         self._voices = TemporaryVoices()
@@ -120,15 +127,15 @@ class Transcript:
         self._lines: dict[int, _Line] = {}
         # What was chosen at each beat, by its place on the Hearing grid. A Phone heard late is chosen for at a beat
         # after the other Phones were, and adds to what was chosen there (ADR 120).
-        self._chosen: dict[Beat, _Chosen] = {}
+        self._chosen: dict[Beat, ChosenAtBeat] = {}
 
-    def choose(self, to_hear: BeatToHear) -> "_BeatChoice":
-        """Keeps the Transcribing promise: the Phone chosen for each voice talking, and the one for anyone starting to
-        talk."""
+    def choose(self, to_hear: BeatToHear) -> "ChosenAtBeat":
+        """As the Transcribing promise's choose: the Phone chosen for each voice talking, and the one for anyone
+        starting to talk."""
         for levels in to_hear.levels:
             self._phone(levels.phone).loudness.add(levels)
         beat = to_hear.beat
-        chosen = self._chosen.setdefault(beat, _Chosen())
+        chosen = self._chosen.setdefault(beat, ChosenAtBeat())
         # Each voice talking, with how far it rises on the Phone about to be heard that it rises furthest on; and each
         # turn talking that sounds like no voice, with how far it rises and its Phone.
         loudest_for: dict[int, tuple[float, str]] = {}
@@ -158,14 +165,17 @@ class Transcript:
             loudest = max(rest, key=lambda name: phones[name].loudness.rise_over(beat.middle_from, beat.middle_to))
             chosen.for_anyone.append(loudest)
             transcribed.add(loudest)
-        return _BeatChoice(self, chosen, frozenset(transcribed))
+        chosen.transcribed |= transcribed
+        return chosen
 
-    def heard_to_the_end(self, phone: str) -> None:
-        """Keeps the Transcribing promise: saves the lines whose last word came from `phone`."""
-        self._save_where(lambda line: line.phone == phone)
+    def heard_to_the_end(self, phone: str) -> TranscriptChange:
+        """As the Transcribing promise's heard_to_the_end, answering with what it changed: saves the lines whose last
+        word came from `phone`."""
+        return TranscriptChange(tuple(self._save_where(lambda line: line.phone == phone)))
 
-    def _take(self, chosen: "_Chosen", heard_beat: HeardBeat) -> None:
-        """Adds what was heard at `heard_beat`, chosen for as `chosen`."""
+    def take(self, chosen: "ChosenAtBeat", heard_beat: HeardBeat) -> TranscriptChange:
+        """As the Transcribing promise's take, answering with what it changed at the beat."""
+        saved: list[SavedLine] = []
         beat = heard_beat.beat
         for heard in heard_beat.heard:
             self._phone(heard.phone).add_turns(heard.turns)
@@ -187,26 +197,25 @@ class Transcript:
         for kept_or_gap in sorted(heard_in_order, key=lambda kept_or_gap: kept_or_gap.start):
             match kept_or_gap:
                 case MissingAudio(phone=missing_from):
-                    self._save_where(lambda line: line.phone == missing_from)
+                    saved += self._save_where(lambda line: line.phone == missing_from)
                 case _Kept(word, voice):
-                    self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
-                    self._save_where(lambda line: line.voice == voice and line.cut_before(word))
+                    saved += self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
+                    saved += self._save_where(lambda line: line.voice == voice and line.cut_before(word))
                     self._numbers.setdefault(voice, len(self._numbers) + 1)
                     self._lines.setdefault(voice, _Line(voice)).words.append(word)
         heard_here = {heard.phone for heard in heard_beat.heard}
-        self._save_where(lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS)
+        saved += self._save_where(
+            lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS
+        )
         for forgotten in [place for place in self._chosen if place.at < beat.at - REMEMBERED_SECONDS]:
             del self._chosen[forgotten]
-
-    def so_far(self) -> tuple[SavedLine, ...]:
-        """Every Saved line so far, in the order said."""
-        return tuple(sorted(self._saved, key=lambda line: line.words[0].start))
+        return TranscriptChange(tuple(sorted(saved, key=lambda line: line.words[0].start)))
 
     def _phone(self, name: str) -> "_Phone":
         return self._phones.setdefault(name, _Phone())
 
     @staticmethod
-    def _kept_voice(word: Word, turns: Sequence["_Turn"], chosen: "_Chosen") -> int | None:
+    def _kept_voice(word: Word, turns: Sequence["_Turn"], chosen: "ChosenAtBeat") -> int | None:
         """The Temporary voice `word` is credited to, of the voices of `turns`, the credited turns it falls in or is
         nearest on its Phone: of those whose words are kept from its Phone, the one whose turn started last; or None
         when there is none. Each of those voices not yet kept from any Phone at this beat is kept from this one, in
@@ -247,33 +256,26 @@ class Transcript:
             words.append(Word(text, start, end, final, phone))
         return words
 
-    def _save_where(self, cut: Callable[["_Line"], bool]) -> None:
-        """Saves every open line `cut` holds true for."""
+    def _save_where(self, cut: Callable[["_Line"], bool]) -> list[SavedLine]:
+        """Saves every open line `cut` holds true for, and gives them."""
+        saved = []
         for line in [line for line in self._lines.values() if cut(line)]:
-            self._saved.append(SavedLine(self._numbers[line.voice], tuple(line.words)))
+            saved.append(SavedLine(self._numbers[line.voice], tuple(line.words)))
             del self._lines[line.voice]
-
-
-@dataclass(frozen=True)
-class _BeatChoice:
-    """Keeps the BeatChoice promise: the Phones `transcribed` at one choice of a beat, and what was chosen there."""
-
-    transcript: Transcript
-    chosen: "_Chosen"
-    transcribed: frozenset[str]
-
-    def take(self, heard: HeardBeat) -> None:
-        """Keeps the BeatChoice promise."""
-        self.transcript._take(self.chosen, heard)
+        return saved
 
 
 @dataclass
-class _Chosen:
-    """What was chosen at one beat: the Phone each voice's words are kept from, and the Phones chosen for new people and
-    then anyone starting to talk, in the order their words are kept first."""
+class ChosenAtBeat:
+    """Keeps the BeatChoice promise: what was chosen at one beat, however many times it was chosen at, which only the
+    Transcript reads."""
 
+    # The Phone each voice's words are kept from, and the Phones chosen for new people and then anyone starting to
+    # talk, in the order their words are kept first.
     kept_from: dict[int, str] = field(default_factory=dict)
     for_anyone: list[str] = field(default_factory=list)
+    # Every Phone transcribed at the beat, those about to be heard included.
+    transcribed: frozenset[str] = frozenset()
 
     def keep_from(self, phone: str, voices: Iterable[int]) -> list[int]:
         """Keeps the words of each of `voices` not yet kept from any Phone at this beat from `phone`, the first

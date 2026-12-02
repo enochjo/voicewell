@@ -1,8 +1,9 @@
 """Composing one Test clip from its recipe and seed (ADRs 140 and 120): real turns dealt to a table of people in a
-simulated room, heard by raw simulated Phones on their own made-up clocks."""
+simulated room, heard by raw Simulated Phones on their own made-up clocks."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,7 @@ from voicewell.bench.replaying.test_clip_set import (
     Word,
 )
 from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
+from voicewell.played_table import SimulatedPhone
 
 # Every number in this module is an unmeasured starting value, judged by listening and moved by pull request
 # (spec #58, ADR 101); none is measured yet. Numbers left bare are arithmetic: units, rounding and full scale.
@@ -677,8 +679,9 @@ def _door_shutting(rng: np.random.Generator) -> np.ndarray:
 
 
 def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list[ComposedPhone]:
-    """Each Phone's audio as it sends it: from its tap, on its own made-up clock, with its own hiss and any gap. The
-    first is the reference: on the clip's own clock, from its start (ADR 140)."""
+    """Each Phone as the Simulated Phone it is played as, with its made-up clock and tap, any gap, its round trips and
+    its seed, and its audio as it records it through that Phone's own clock, from its tap, with its own hiss. The first
+    is the reference: on the clip's own clock, from its start (ADR 140)."""
     count = len(heard)
     joins = np.concatenate([[0.0], rng.uniform(0, TAPS_IN_WITHIN_SECONDS, count - 1)])
     if rng.random() < recipe.late_phones_share:
@@ -691,9 +694,12 @@ def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list
     clip_time = np.arange(heard.shape[1]) / PHONE_RATE
     phones = []
     for phone in range(count):
-        rate = PHONE_RATE * (1 + drifts[phone] / 1e6)
-        sent = int((recipe.clip_seconds - joins[phone]) * rate)
-        audio = np.interp(joins[phone] + np.arange(sent) / rate, clip_time, heard[phone])
+        offset, drift = round(float(offsets[phone]), 6), round(float(drifts[phone]), 3)
+        # It taps when the clip reaches its join, whatever its own clock reads then.
+        untapped = SimulatedPhone(_silent, PHONE_RATE, clock_offset=offset, drift_ppm=drift)
+        on_its_clock = replace(untapped, taps_at_own_clock=round(float(untapped.clock(joins[phone])), 6))
+        sent = int(on_its_clock.heard_at(np.array([recipe.clip_seconds]))[0])
+        audio = np.interp(on_its_clock.moments_of(np.arange(sent)), clip_time, heard[phone])
         audio += rng.normal(0, _gain(rng.uniform(*recipe.phone_hiss_dbfs)), sent)
         missing: tuple[Span, ...] = ()
         if phone == gapped:
@@ -701,17 +707,27 @@ def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list
             begin = rng.uniform(0, max(0.0, sent / PHONE_RATE - length))
             missing = ((round(begin, 3), round(begin + length, 3)),)
             audio[round(missing[0][0] * PHONE_RATE) : round(missing[0][1] * PHONE_RATE)] = 0
-        phones.append(
-            ComposedPhone(
-                np.clip(np.round(audio * 32767), -32768, 32767).astype(np.int16),
-                taps_at_s=round(float(offsets[phone] + joins[phone] * (1 + drifts[phone] / 1e6)), 6),
-                joins_at_s=round(float(joins[phone]), 6),
-                offset_s=round(float(offsets[phone]), 6),
-                drift_ppm=round(float(drifts[phone]), 3),
-                missing=missing,
-            )
+        recorded = np.clip(np.round(audio * 32767), -32768, 32767).astype(np.int16)
+        phones.append((recorded, replace(on_its_clock, hears=partial(_recorded, recorded), missing=missing)))
+    # Each Phone's seed for its timing checks' draws, drawn after everything else, so it moves no sound.
+    seeds = rng.integers(2**32, size=count)
+    return [
+        ComposedPhone(
+            audio,
+            replace(simulated, round_trips=recipe.timing_check_round_trip_seconds, seed=int(seeds[phone])),
         )
-    return phones
+        for phone, (audio, simulated) in enumerate(phones)
+    ]
+
+
+def _silent(first: int, moments: np.ndarray) -> np.ndarray:
+    """A mic that has heard nothing yet, while a Phone's clock is being made up."""
+    return np.zeros(0, dtype=np.int16)
+
+
+def _recorded(audio: np.ndarray, first: int, moments: np.ndarray) -> np.ndarray:
+    """A mic that hears `audio`, sample for sample, from its tap: from its `first`, one for each of `moments`."""
+    return audio[first : first + len(moments)]
 
 
 def _gain(db: float) -> float:

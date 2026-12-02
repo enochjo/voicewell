@@ -11,6 +11,9 @@ import torch
 
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, SpeakerTurn, Trip, Voiceprint, Window
 
+# Raised by hand with every change to what Listening answers for the same model outputs, which makes every Recorded
+# hearing stale (ADR 141), as the converter's version is.
+LISTENING_VERSION = 1
 # A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
 TALKING = 0.5
 # The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 101), above

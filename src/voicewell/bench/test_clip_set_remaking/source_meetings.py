@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from voicewell.bench.ami_mirror import AmiMirror
+from voicewell.bench.test_clip_set_remaking.ami_mirror import AmiMirror
 from voicewell.bench.replaying.test_clip_set import Span, Word
-from voicewell.bench.test_clip_set_remaking import SOURCE_RATE, SourcePerson, Turn
+from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
 
 NITE = "{http://nite.sourceforge.net/}"
 # AMI's manual annotations, and the folder of its headset audio, `<meeting>.Headset-<channel>.wav`.

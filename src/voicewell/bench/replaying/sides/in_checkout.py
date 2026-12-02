@@ -13,8 +13,8 @@ than the branch's (ADR 142):
 
 The question and the written answer are read by every version of this code still played as main, so whoever changes
 either keeps older and newer versions able to read each other (ADR 142). This module is the only one that knows how
-they are written, down to each Test clip's results in the answer; a results file never holds these blocks, and lays a
-side out its own way."""
+they are written, down to each Test clip's results in the answer, besides its fake, which leaves measures out of an
+answer as older code would; a results file never holds these blocks, and lays a side out its own way."""
 
 import json
 import multiprocessing
@@ -24,8 +24,8 @@ import sys
 import tempfile
 import threading
 import traceback
-from collections.abc import Collection, Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from multiprocessing.connection import Connection
@@ -36,20 +36,18 @@ import torch
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, WayOfHearing
-from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay, unkept
+from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay
 from voicewell.bench.replaying.scoring import score
-from voicewell.bench.replaying.measures import MEASURES, ClipResult, Measure, Unscored
+from voicewell.bench.replaying.measures import MEASURES, ClipResult, PlayedClip, Unscored
 from voicewell.bench.replaying.sides.playing import Played
 from voicewell.bench.replaying.test_clip_set import (
-    FETCHES_AT_ONCE,
     Recipe,
     TestClip,
     TestClipSet,
     open_test_clip_set,
 )
-from voicewell.bench.bench_rental import Stopped
+from voicewell.bench.run_record import Stopped
 from voicewell.hearing import heard_with
-from voicewell.renting import card_named
 
 # The checkout this code runs from: main's or a branch's, whose code a GPU the Bench rents for its side runs (ADR 130).
 CHECKOUT = Path(__file__).parents[5]
@@ -81,16 +79,10 @@ class PlayedInCheckout:
     def code(self) -> Mapping[str, bytes]:
         return self._code
 
-    def stale(
-        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
-    ) -> dict[str, Unheard] | Stopped:
-        answer = self._answer(_Ask(test_clip_set.fingerprint, dict.fromkeys(test_clips), card_kind, stale_only=True))
-        return answer if isinstance(answer, Stopped) else read_stale(answer)
-
     def play(
         self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None
     ) -> Played | Stopped:
-        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind, stale_only=False))
+        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind))
         return answer if isinstance(answer, Stopped) else read_played(self.name, answer)
 
     def _answer(self, ask: "_Ask") -> str | Stopped:
@@ -108,12 +100,11 @@ class PlayedInCheckout:
 
 def bench_side(side: "SideHere", scenarios: Sequence[Recipe], local_copies: Path, arguments: Sequence[str]) -> None:
     """The command a checkout's `bench-side` runs, `side` the code of that checkout, whose recipes are `scenarios`:
-    answers the ask put as `arguments`, `[--card <kind>] [--stale] <fingerprint> <file> <Test clip>[=<kind>]...`. It
+    answers the ask put as `arguments`, `[--card <kind>] <fingerprint> <file> <Test clip>[=<kind>]...`. It
     first opens the set kept under the fingerprint on `side`'s Home shelf, its copy on this machine in `local_copies`,
-    as `open_test_clip_set` opens it. Then, with `--stale`, finds which Test clips named have no Recorded hearing kept
-    as `side`'s code would hear them, made on the kind of Card named after `--card` when one is, playing nothing;
-    without it, plays each clip named from `side`'s Recorded hearings, made on that kind of Card, trying first those
-    made on the kind named after the clip's name when one is, and scores it. Writes its answer to the file, as `written` writes it. Exits 1 saying why when the set can't be
+    as `open_test_clip_set` opens it. Then plays each clip named from `side`'s Recorded hearings, made on the kind of
+    Card named after `--card` when one is, trying first those made on the kind named after the clip's name when one is,
+    and scores it. Writes its answer to the file, as `written` writes it. Exits 1 saying why when the set can't be
     opened."""
     ask, answer_file = _Ask.read(arguments)
     opened = open_test_clip_set(scenarios, ask.fingerprint, side.shelf, local_copies)
@@ -122,22 +113,29 @@ def bench_side(side: "SideHere", scenarios: Sequence[Recipe], local_copies: Path
     Path(answer_file).write_text(ask.answered_by(side, opened))
 
 
+def card_named(arguments: Sequence[str]) -> tuple[str | None, list[str]]:
+    """The kind of Card, RunPod's own name for it, that `arguments` name first, as `--card <kind>`, and the arguments
+    after it; None and all of `arguments` when they don't start so, a `--card` with no kind after it among them. It
+    reads `--card` as `_Ask.arguments` writes it, and as `scripts/bench` is given it."""
+    if arguments[:1] == ["--card"] and len(arguments) > 1:
+        return arguments[1], list(arguments[2:])
+    return None, list(arguments)
+
+
 @dataclass(frozen=True)
 class _Ask:
-    """One ask of a side, as `bench_side` answers it: of the set kept under `fingerprint`, which of the Test clips
-    named in `test_clips` are stale, when `stale_only`, or how it plays them, each tried first on the kind of Card
-    `test_clips` gives it; on the kind of Card named `card_kind` when it names one."""
+    """One ask of a side, as `bench_side` answers it: of the set kept under `fingerprint`, how it plays the Test clips
+    named in `test_clips`, each tried first on the kind of Card `test_clips` gives it; on the kind of Card named
+    `card_kind` when it names one."""
 
     fingerprint: str
     test_clips: Mapping[str, str | None]
     card_kind: str | None
-    stale_only: bool
 
     def arguments(self, answer_file: Path) -> list[str]:
         """This ask as `bench-side`'s arguments, its answer to be written to `answer_file`."""
         return [
             *([] if self.card_kind is None else ["--card", self.card_kind]),
-            *(["--stale"] if self.stale_only else []),
             self.fingerprint,
             str(answer_file),
             *(name if first_on is None else f"{name}={first_on}" for name, first_on in self.test_clips.items()),
@@ -147,38 +145,20 @@ class _Ask:
     def read(cls, arguments: Sequence[str]) -> tuple["_Ask", str]:
         """The ask `arguments` put, as `arguments` writes it, and the file its answer is to be written to."""
         card_kind, rest = card_named(arguments)
-        stale_only = rest[:1] == ["--stale"]
-        fingerprint, answer_file, *test_clips = rest[1:] if stale_only else rest
+        fingerprint, answer_file, *test_clips = rest
         first_on = {name: card or None for name, _, card in (clip.partition("=") for clip in test_clips)}
-        return cls(fingerprint, first_on, card_kind, stale_only), answer_file
+        return cls(fingerprint, first_on, card_kind), answer_file
 
     def answered_by(self, side: "SideHere", test_clip_set: TestClipSet) -> str:
         """`side`'s answer to this ask, of `test_clip_set`, the set kept under this ask's fingerprint, as `written`
         writes it."""
-        if self.stale_only:
-            return written(side.stale(test_clip_set, self.test_clips, self.card_kind))
         return written(side.play(test_clip_set, self.test_clips, self.card_kind))
 
 
-def written(answer: Played | dict[str, Unheard]) -> str:
-    """One side's answer, as one side hands it to the Bench run that asked: how it played, as `_answer_block` writes it,
-    or which of its Test clips' hearings are stale, as `Side` promises; `read_played` or `read_stale` reads it back."""
-    if not isinstance(answer, Played):
-        return json.dumps({"stale": {name: unheard.why for name, unheard in answer.items()}})
-    return json.dumps(_answer_block(answer, MEASURES))
-
-
-def written_lacking(played: Played, lacking: Collection[str]) -> str:
-    """How a side `played`, as `written` writes it, but as code that doesn't have the measures named in `lacking` yet
-    would: without them, or the counts behind them (ADR 142). It stands in for main's code older than this, for the
-    side's fake (ADR 150)."""
-    assert set(lacking) <= {measure.name for measure in MEASURES}, lacking
-    return json.dumps(_answer_block(played, [measure for measure in MEASURES if measure.name not in lacking]))
-
-
-def read_stale(text: str) -> dict[str, Unheard]:
-    """One side's answer to which of its Test clips' hearings are stale, from what `written` wrote."""
-    return {name: Unheard(why) for name, why in json.loads(text)["stale"].items()}
+def written(played: Played) -> str:
+    """One side's answer, as one side hands it to the Bench run that asked: how it `played`, as `_answer_block` writes
+    it; `read_played` reads it back."""
+    return json.dumps(_answer_block(played))
 
 
 def read_played(side: str, text: str) -> Played | Stopped:
@@ -195,7 +175,7 @@ def read_played(side: str, text: str) -> Played | Stopped:
 class SideHere:
     """A side named `name` played by the code of this process, of the commit named `commit`, from the Recorded hearings
     on the Home shelf `shelf` made by a Listener whose models are at `builds`: what answers each ask of a side, as
-    `Side`'s `stale` and `play` promise, as `bench_side` asks it in a checkout's `bench-side`, with the Test clip set it
+    `Side`'s `play` promises, as `bench_side` asks it in a checkout's `bench-side`, with the Test clip set it
     opened."""
 
     def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...]) -> None:
@@ -204,16 +184,6 @@ class SideHere:
         # Offered, as `bench_side` opens the Test clip set from the side's own Home shelf before it has an ask's set.
         self.shelf = shelf
         self._commit = commit
-        self._hearings = HearingsShelf(shelf)
-
-    def stale(
-        self, test_clip_set: TestClipSet, test_clips: Collection[str], card_kind: str | None
-    ) -> dict[str, Unheard]:
-        clips = test_clip_set.test_clips_named(test_clips)
-        # Each clip's hearings are looked up on the Home shelf at once, as the set's files are fetched.
-        with ThreadPoolExecutor(FETCHES_AT_ONCE) as looking_up:
-            outcomes = looking_up.map(lambda clip: unkept(clip, self.builds, self._hearings, card_kind), clips)
-            return {clip.name: unheard for clip, unheard in zip(clips, outcomes, strict=True) if unheard is not None}
 
     def play(self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played:
         clips = test_clip_set.test_clips_named(test_clips)
@@ -239,7 +209,8 @@ class SideHere:
                     [test_clips[clip.name] for clip in clips],
                 )
                 for clip, (outcome, way) in zip(clips, outcomes, strict=True):
-                    played[clip.name] = outcome
+                    # Its results are read here, as a clip player hands back the record they are read from.
+                    played[clip.name] = ClipResult.of(outcome) if isinstance(outcome, PlayedClip) else outcome
                     if way is not None:
                         heard_from.add(way)
         played_with = {"commit": self._commit, **asdict(heard_with(self.builds))}
@@ -281,9 +252,9 @@ def _end_with(side_alive: Connection) -> None:
 
 def _clip_played(
     clip: TestClip, builds: tuple[str, ...], card_kind: str | None, first_on: str | None
-) -> tuple[ClipResult | Unheard | Unscored, WayOfHearing | None]:
-    """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises, and the way of hearing it
-    played from, None when it played from none."""
+) -> tuple[PlayedClip | Unheard | Unscored, WayOfHearing | None]:
+    """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises, its record handed back
+    for the side to read its results from, and the way of hearing it played from, None when it played from none."""
     match replay(clip, builds, _hearings, card_kind, first_on):
         case Unheard() as unheard:
             return unheard, None
@@ -291,15 +262,16 @@ def _clip_played(
             return _scored(clip, played_back), played_back.way
 
 
-def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult | Unscored:
-    """`clip`, `played_back` from its Recorded hearing, scored, as `SideHere.play` promises."""
+def _scored(clip: TestClip, played_back: PlayedBack) -> PlayedClip | Unscored:
+    """`clip`, `played_back` from its Recorded hearing, scored, as its record, or Unscored as `SideHere.play`
+    promises."""
     try:
-        scored = score(played_back.transcript, clip.answer_key, clip.best_hearing())
+        scored = score(played_back.played, clip.answer_key, clip.best_hearing())
     # Rather than lose the run's other scores and what its remake cost (ADR 142).
     except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
         traceback.print_exc()
         return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-    return ClipResult.of(clip.name, scored, played_back)
+    return PlayedClip.of(clip.name, scored, played_back)
 
 
 class _Unreadable(Exception):
@@ -307,14 +279,13 @@ class _Unreadable(Exception):
     can't be read at all (ADR 142)."""
 
 
-def _answer_block(played: Played, measures: Sequence[Measure]) -> dict[str, object]:
-    """How a side `played`, as one block of plain values, which `_answer_read` reads back, by code that has the
-    `measures`."""
+def _answer_block(played: Played) -> dict[str, object]:
+    """How a side `played`, as one block of plain values, which `_answer_read` reads back."""
     return {
         "played_with": played.played_with,
         "heard_from": sorted(played.heard_from),
         "clips": {
-            name: {"scored": _clip_in_answer(outcome, measures)}
+            name: {"scored": _clip_in_answer(outcome)}
             if isinstance(outcome, ClipResult)
             else {"unheard" if isinstance(outcome, Unheard) else "unscored": outcome.why}
             for name, outcome in played.clips.items()
@@ -348,20 +319,18 @@ def _answer_read(block: Any) -> Played:
     return Played(played_with, played, frozenset(map(WayOfHearing, heard_from)))
 
 
-def _clip_in_answer(clip: ClipResult, measures: Sequence[Measure]) -> dict[str, object]:
-    """A scored Test clip's results as a block holds them, by code that has the `measures`: each of them and the counts
-    behind it, null when not measured, with the names of those not measured (ADR 142), and what else a result holds."""
-    # By name, as a clip played in a clip player's process holds copies of the Measures.
-    held = {measure.name for measure in measures}
+def _clip_in_answer(clip: ClipResult) -> dict[str, object]:
+    """A scored Test clip's results as a block holds them: each measure and the counts behind it, null when not
+    measured, with the names of those not measured (ADR 142), and what else a result holds."""
     return {
         "name": clip.name,
-        **{measure.name: value for measure, value in clip.measures.items() if measure.name in held},
-        **{count: clip.counts[count] for measure in measures for count in measure.counts},
+        **{measure.name: value for measure, value in clip.measures.items()},
+        **{count: clip.counts[count] for measure in MEASURES for count in measure.counts},
         "words_said": clip.words_said,
         "largest_place_gap_samples": clip.largest_place_gap_samples,
         "place_gap_warning": clip.place_gap_warning,
         "card": clip.card,
-        "not_measured": [measure.name for measure in clip.not_measured if measure.name in held],
+        "not_measured": [measure.name for measure in clip.not_measured],
     }
 
 

@@ -11,25 +11,34 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Voiceprint, Window
+from voicewell.hearing.listener.listening import LISTENING_VERSION
+from voicewell.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_SECONDS
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
 # replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 141;
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 5"
+FORMAT = "recorded hearing 6"
 
 
 @dataclass(frozen=True)
 class HeardWith:
-    """Everything besides a Phone's audio that changes what the models hear in it: each model's build, the Grid run's
-    window in seconds, Times heard and the converter's version. A Recorded hearing made with others is stale (ADR
-    141)."""
+    """Everything besides a Phone's audio that changes what the Listener answers for it: each model's build, the Grid
+    run's window in seconds, Times heard, the converter's version and Listening's. A Recorded hearing made with others
+    is stale (ADR 141)."""
 
     builds: tuple[str, ...]
     window_seconds: float
     times_heard: int
     converter: int
+    listening: int
+
+
+def heard_with(builds: tuple[str, ...]) -> HeardWith:
+    """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
+    `builds` gives them, answers in a session (ADR 141)."""
+    return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION, LISTENING_VERSION)
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,7 @@ class RecordedHearing:
                         "window_seconds": self.heard_with.window_seconds,
                         "times_heard": self.heard_with.times_heard,
                         "converter": self.heard_with.converter,
+                        "listening": self.heard_with.listening,
                     },
                     "audio": self.audio,
                     "beats": [
@@ -99,6 +109,7 @@ class RecordedHearing:
                 heard_with["window_seconds"],
                 heard_with["times_heard"],
                 heard_with["converter"],
+                heard_with["listening"],
             ),
             kept["audio"],
             tuple(

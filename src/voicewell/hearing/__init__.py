@@ -23,16 +23,9 @@ from voicewell.hearing.listener.replay import (
     Refused,
     Replay,
     Replayed,
+    heard_with,
 )
-from voicewell.hearing.timeline import (
-    CONVERTING_VERSION,
-    TIMES_HEARD,
-    WINDOW_SECONDS,
-    Beat,
-    MissingAudio,
-    Timeline,
-)
-from voicewell.hearing.loudness import Levels, Loudness, TurnLoudness
+from voicewell.hearing.timeline import Beat, Levels, MissingAudio, Timeline
 from voicewell.phone_link import Recording
 
 __all__ = [
@@ -51,7 +44,6 @@ __all__ = [
     "BeatToHear",
     "HeardBeat",
     "Levels",
-    "Loudness",
     "Hearing",
     "Listener",
     "MissingAudio",
@@ -59,7 +51,6 @@ __all__ = [
     "Guesses",
     "SpeakerTurn",
     "Transcribing",
-    "TurnLoudness",
     "Voiceprint",
 ]
 
@@ -75,7 +66,7 @@ class BeatToHear:
     """The beat `beat` of the Hearing grid about to be heard for some placed Phones, before the Listener hears it, the
     same beat each time it is about to be heard for more Phones. `levels` holds, for each Phone about to be heard here,
     how loud its audio was since its last beat, or since it was first heard, up to this one, so each Phone's levels
-    follow on from beat to beat without gaps or overlaps, ready to add to its Loudness.
+    follow on from beat to beat without gaps or overlaps.
     """
 
     beat: Beat
@@ -94,27 +85,27 @@ class HeardBeat:
 
 
 class BeatChoice(Protocol):
-    """What was chosen at one beat, before the Listener hears it, and where what it heard there goes."""
+    """What was chosen at one beat, before the Listener hears it."""
 
     @property
     def transcribed(self) -> frozenset[str]:
         """The Phones, of those about to be heard at the beat, whose Grid runs the speech model is to hear."""
         ...
 
-    def take(self, heard: HeardBeat) -> None:
-        """Takes what was heard at the beat, every Phone heard there with its turns and only those transcribed with
-        the speech model's guesses. Called once, each Phone's beats taken in order. Beats chosen for together in one
-        Shared trip are all chosen for before any is taken, so a beat may be chosen for before what was heard at the
-        beat before it is taken."""
-        ...
 
-
-class Transcribing(Protocol):
+class Transcribing[Chosen: BeatChoice](Protocol):
     """What Hearing asks which Phones the speech model hears, and hands what it hears to."""
 
-    def choose(self, beat: BeatToHear) -> BeatChoice:
+    def choose(self, beat: BeatToHear) -> Chosen:
         """What is chosen at `beat`, given how loud each Phone about to be heard there was since its last beat. Asked
         once for each Phone at each beat, each Phone's beats in order, before the Listener hears them."""
+        ...
+
+    def take(self, chosen: Chosen, heard: HeardBeat) -> None:
+        """Takes what was heard at the beat `chosen` was chosen at, every Phone heard there with its turns and only
+        those transcribed with the speech model's guesses. Called once for each choice, each Phone's beats taken in
+        order. Beats chosen for together in one Shared trip are all chosen for before any is taken, so a beat may be
+        chosen for before what was heard at the beat before it is taken."""
         ...
 
     def heard_to_the_end(self, phone: str) -> None:
@@ -123,7 +114,7 @@ class Transcribing(Protocol):
         ...
 
 
-class Hearing:
+class Hearing[Chosen: BeatChoice]:
     """Hears every Phone's Recording on the Hearing grid, from the moment it taps to record, through `listener`.
 
     The session's clock starts when Hearing is made, read from `clock`. Its beats fall a grid spacing apart from then
@@ -150,7 +141,7 @@ class Hearing:
     clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADR 120).
     """
 
-    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
+    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing[Chosen]) -> None:
         self._listener = listener
         self._clock = clock
         self._transcribing = transcribing
@@ -191,6 +182,12 @@ class Hearing:
     async def lost(self) -> None:
         """Returns once hearing has failed and the session is lost; never otherwise."""
         await self._lost.wait()
+
+    async def heard_everything(self) -> None:
+        """Returns once every Recording has ended and been heard to the end, or hearing has failed. Called once every
+        Recording so far has ended."""
+        if self._hearing is not None:
+            await self._hearing
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()
@@ -241,12 +238,13 @@ class Hearing:
         heard = await self._hear_trip(windows) if trip else []
         for beat in beats:
             at_beat = [(heard, missing) for (b, _, missing, _), heard in zip(trip, heard, strict=True) if b == beat]
-            chosen[beat].take(
+            self._transcribing.take(
+                chosen[beat],
                 HeardBeat(
                     beat,
                     tuple(heard for heard, _ in at_beat),
                     tuple(gap for _, missing in at_beat for gap in missing),
-                )
+                ),
             )
         self._getting_ready = [phone for phone in self._getting_ready if timeline.sending(phone)]
         for phone in [
@@ -288,9 +286,3 @@ class Hearing:
         }
         log.info("Shared trip %s", json.dumps(entry))
         return trip.heard
-
-
-def heard_with(builds: tuple[str, ...]) -> HeardWith:
-    """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
-    `builds` gives them, hears in a session (ADR 141)."""
-    return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION)

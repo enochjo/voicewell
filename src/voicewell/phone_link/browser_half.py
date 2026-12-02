@@ -11,24 +11,14 @@ import json
 import typing
 from typing import Any, TypeAliasType
 
-from voicewell.phone_link import (
-    FIELD_TYPES,
-    PHONE_PAGE_ASKS,
-    FieldType,
-    TEXT_CONNECTION_PATH,
-    DROPPED,
-    Arrival,
-    AudioFrame,
-    Close,
-    FromPhone,
-    PhonePageAsk,
-    PhoneRecorder,
-    TimingCheckAnswered,
-    ToPhone,
-    ToRecorder,
-    kind_of,
-    kinds_of,
-)
+from voicewell.phone_link.asks import PHONE_PAGE_ASKS, PhonePageAsk
+from voicewell.phone_link.audio_frame import AudioFrame
+from voicewell.phone_link.closes import DROPPED, Close
+from voicewell.phone_link.lines_shown import lines_shown
+from voicewell.phone_link.messages import FromPhone, LineSaved, TimingCheckAnswered, ToPhone, ToRecorder
+from voicewell.phone_link.paths_and_arrivals import TEXT_CONNECTION_PATH, Arrival
+from voicewell.phone_link.phone_recorder import PhoneRecorder
+from voicewell.phone_link.reading_rule import FIELD_TYPES, FieldType, kind_of, kinds_of
 
 __all__ = ["browser_half"]
 
@@ -39,7 +29,7 @@ def browser_half() -> str:
     field; each thing a Phone may arrive with, the path it gives, and the address of a Phone connection; the name of
     every close, and how a Phone connection names a close by its code; every message a Phone sends as text on its
     audio connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
-    connection; and, for every Phone page ask, a type
+    connection; what a Phone shows from the lines it is sent; and, for every Phone page ask, a type
     for each of its answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader
     of an arriving answer (ADR 111). The same definitions always give the same text.
     """
@@ -54,6 +44,7 @@ def browser_half() -> str:
     )
     parts.append(_audio_frame())
     parts.append(_phone_recorder())
+    parts.append(_lines_shown())
     parts.append(_arrival())
     codes = "".join(f"  {close.name}: {close.value},\n" for close in Close)
     parts.append(
@@ -243,6 +234,31 @@ def _phone_recorder() -> str:
         f"{_doc_comment(answer)}export function {_camel(answer.__name__)}(check: TimingCheck, at: number): "
         "TimingCheckAnswered {\n"
         f"  return {{ kind: {json.dumps(kind_of(TimingCheckAnswered))}, number: check.number, at }};\n}}\n"
+    )
+
+
+def _lines_shown() -> str:
+    """What a Phone shows from the lines it is sent, a function of the same name, input and words as the Phone link's,
+    written out here as the Phone link's does it, which a worked example checks."""
+    first, again, earlier, alongside = (
+        LineSaved(0, 1, "good morning", 2.0),
+        LineSaved(0, 1, "good morning everyone", 2.0),
+        LineSaved(1, 2, "hello", 1.0),
+        LineSaved(2, 1, "yes", 2.0),
+    )
+    assert lines_shown([first, alongside, earlier, again]) == (earlier, again, alongside), (
+        "the browser half shows lines another way"
+    )
+    line = LineSaved.__name__
+    return (
+        f"{_doc_comment(lines_shown)}export function {_camel(lines_shown.__name__)}(received: readonly {line}[]): "
+        f"readonly {line}[] {{\n"
+        f"  const byId = new Map<number, {line}>();\n"
+        "  for (const line of received) {\n"
+        "    byId.set(line.id, line);\n"
+        "  }\n"
+        "  return [...byId.values()].sort((one, other) => one.said_at - other.said_at || one.id - other.id);\n"
+        "}\n"
     )
 
 

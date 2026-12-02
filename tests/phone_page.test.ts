@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { next, opened, type Step } from "../phone_page/src/pure_piece";
+import { next, opened, type Screen, type Step } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -31,6 +31,11 @@ function readyToRecord() {
   });
 }
 
+// Each Saved line `screen` shows, its Temporary voice and words, in the order shown.
+function linesOn(screen: Screen) {
+  return screen.kind === "in_session" ? screen.lines.map((line) => [line.voice, line.words]) : [];
+}
+
 // What `step` does, each audio frame it sends written out as its bytes, so the frame is compared byte for byte.
 function doneWithBytes(step: Step) {
   return step.effects.map((effect) =>
@@ -52,9 +57,14 @@ describe("Joining a session", () => {
     expect(sentIn.effects).toEqual([
       { kind: "connect", connection: "text", address: "wss://session.voicewell.test/phone?host_pass=host-pass-1" },
     ]);
-    expect(sentIn.screen.kind).not.toBe("ready");
+    expect(sentIn.screen.kind).not.toBe("in_session");
     expect(told).toEqual({
-      screen: { kind: "ready", audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1" },
+      screen: {
+        kind: "in_session",
+        audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1",
+        lines: [],
+        recorder: { kind: "ready" },
+      },
       effects: [],
     });
   });
@@ -69,8 +79,10 @@ describe("Joining a session", () => {
     ]);
     expect(invited.screen).not.toEqual({ kind: "start" });
     expect(told.screen).toEqual({
-      kind: "ready",
+      kind: "in_session",
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
+      lines: [],
+      recorder: { kind: "ready" },
     });
   });
 
@@ -259,5 +271,64 @@ describe("Recording", () => {
 
     expect(failed).toEqual({ screen: lost.screen, effects: [] });
     expect(failedLater).toEqual({ screen: startingAgain.screen, effects: [] });
+  });
+});
+
+describe("Showing Saved lines", () => {
+  test("the page shows Saved lines in order as they arrive", () => {
+    const first = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25}',
+    });
+    const second = next(first.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 2, "voice": 2, "words": "sounds good", "said_at": 12}',
+    });
+    // Saved after Bob's line, though Ann said it before.
+    const earlier = next(second.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5}',
+    });
+
+    expect(linesOn(first.screen)).toEqual([[1, "good morning everyone"]]);
+    expect(linesOn(second.screen)).toEqual([
+      [1, "good morning everyone"],
+      [2, "sounds good"],
+    ]);
+    expect(linesOn(earlier.screen)).toEqual([
+      [1, "good morning everyone"],
+      [1, "shall we start"],
+      [2, "sounds good"],
+    ]);
+    expect([first, second, earlier].map((step) => step.effects)).toEqual([[], [], []]);
+  });
+
+  test("lines stay shown through tapping to record", () => {
+    const shown = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25}',
+    });
+
+    const tapped = next(shown.screen, { kind: "record_tapped" });
+    const failed = next(tapped.screen, { kind: "recorder_failed" });
+    const tappedAgain = next(failed.screen, { kind: "record_tapped" });
+    const started = next(tappedAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
+    const another = next(started.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5}',
+    });
+    const heard = next(another.screen, { kind: "mic_heard", samples: Float32Array.of(0.5) });
+
+    for (const step of [tapped, failed, tappedAgain, started]) {
+      expect(linesOn(step.screen)).toEqual([[1, "good morning everyone"]]);
+    }
+    expect(linesOn(heard.screen)).toEqual([
+      [1, "good morning everyone"],
+      [1, "shall we start"],
+    ]);
+    // The recorder numbers its stretches on from the tap, as though no line had arrived.
+    expect(doneWithBytes(heard)).toEqual([
+      { kind: "send_audio", connection: "audio", frame: [0, 0, 0, 0, 0x00, 0x40] },
+    ]);
   });
 });

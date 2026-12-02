@@ -73,14 +73,13 @@ class FakeListener(Listening):
     moments but the last, which is guessed as a word break, and nothing is guessed elsewhere. At each moment its
     likeliest guess scores 0 and each next one 1 less.
 
-    The scripted Diarizer steps through each Phone's audio as `streaming` says, by default as the real Diarizer does,
-    REAL_STREAMING, so it says who talked about a second behind the sound and never in a Phone's last second or so. It
-    says a speaker talks in each frame that starts within a line its Phone hears, of every such line. A Phone's speakers
-    are numbered from 0 in the order the script first gives them for that Phone. The scripted voiceprint model gives a
-    voiceprint of the speaker a stretch is of, whichever Phone heard them, and of that stretch: one speaker's
-    voiceprints are about 0.6 alike, moderately, and two speakers' about 0.15, faintly, so whether turns are one
-    person's depends on where the line between them is drawn. It gives `builds` as its models' builds, so a test can
-    stand in for any.
+    The scripted Diarizer steps through each Phone's audio as the real Diarizer does, REAL_STREAMING, so it says who
+    talked about a second behind the sound and never in a Phone's last second or so. It says a speaker talks in each
+    frame that starts within a line its Phone hears, of every such line. A Phone's speakers are numbered from 0 in the
+    order the script first gives them for that Phone. The scripted voiceprint model gives a voiceprint of the speaker a
+    stretch is of, whichever Phone heard them, and of that stretch: one speaker's voiceprints are about 0.6 alike,
+    moderately, and two speakers' about 0.15, faintly, so whether turns are one person's depends on where the line
+    between them is drawn. It gives `builds` as its models' builds, so a test can stand in for any.
 
     Each trip says its GPU worked GPU_SECONDS_PER_PHONE_SECOND, 0.05 s, for each second of audio the trip's windows
     owed the Diarizer, and spent nothing else. Given `fails_at_beat`, the models fail, raising ModelsFailed, in the trip
@@ -91,10 +90,9 @@ class FakeListener(Listening):
         self,
         script: Sequence[Said],
         builds: tuple[str, ...],
-        streaming: Streaming = REAL_STREAMING,
         fails_at_beat: int | None = None,
     ) -> None:
-        super().__init__(_ScriptedModels(script, builds, streaming, fails_at_beat))
+        super().__init__(_ScriptedModels(script, builds, fails_at_beat))
 
 
 class ModelsFailed(Exception):
@@ -146,10 +144,9 @@ class _ScriptedModels:
         self,
         script: Sequence[Said],
         builds: tuple[str, ...],
-        streaming: Streaming,
         fails_at_beat: int | None,
     ) -> None:
-        self.streaming = streaming
+        self.streaming = REAL_STREAMING
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds

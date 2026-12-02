@@ -25,8 +25,8 @@ from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
 from voicewell.renting import Card
 
-# A way of hearing a Test clip's audio: the clip's audio heard with one set of model builds, window, Times heard and
-# converter, and kept in one format of Recorded hearing. The format is part of it so that a Bench whose hearings are
+# A way of hearing a Test clip's audio: the clip's audio heard with one of everything a hearing is heard with
+# (`HeardWith`), and kept in one format of Recorded hearing. The format is part of it so that a Bench whose hearings are
 # kept another way, such as main's while a branch changes the format, never reads, lists or writes over the other's
 # (ADR 141). Its text is kept in notes on the Home shelf, so a format's change leaves the old ways to clearing.
 WayOfHearing = NewType("WayOfHearing", str)

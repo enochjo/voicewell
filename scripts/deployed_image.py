@@ -11,14 +11,21 @@ from project_settings import MODULES_KEPT_OUT_OF_THE_IMAGE, ROOT
 
 
 def image_breaches() -> list[str]:
-    """Each module the contract names whose file .dockerignore doesn't leave out of the image."""
+    """Each module the contract names whose file, or folder for a package, .dockerignore doesn't leave out of the
+    image."""
     ignored = set((ROOT / ".dockerignore").read_text().splitlines())
-    files = (f"src/{module.replace('.', '/')}.py" for module in MODULES_KEPT_OUT_OF_THE_IMAGE)
+    places = (_place(module) for module in MODULES_KEPT_OUT_OF_THE_IMAGE)
     return [
-        f"{file} would be in the Front desk's image: .dockerignore must leave it out, as only tests and the Bench load it"
-        for file in files
-        if file not in ignored
+        f"{place} would be in the Front desk's image: .dockerignore must leave it out, as only tests and the Bench load it"
+        for place in places
+        if place not in ignored
     ]
+
+
+def _place(module: str) -> str:
+    # Where `module` lives, as .dockerignore names it: a package's folder, with its closing slash, or a module's file.
+    path = f"src/{module.replace('.', '/')}"
+    return f"{path}/" if (ROOT / path).is_dir() else f"{path}.py"
 
 
 if __name__ == "__main__":

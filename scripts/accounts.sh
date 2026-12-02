@@ -15,16 +15,19 @@ cloudflare_zone() {
     | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null
 }
 
-# The GitHub secrets the Install trial's workflow reads (.github/workflows/install-trial.yml), each saved from the
-# Keychain key named after its colon: the RunPod and Hugging Face keys, and the Home shelf's bucket and Tigris key.
-INSTALL_TRIAL_KEYS=(RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token
-  TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id TIGRIS_HOME_SECRET:tigris-home-secret)
+# The one table of the settings handed over from the Mac's Keychain: each setting's name, then, after its colon, the
+# Keychain key it is saved as. scripts/bench hands over every one; scripts/set-up-accounts stages RunPod's on Fly.
+KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id
+  TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token)
 
-# The names of the GitHub secrets the Install trial's workflow lacks, one per line; all of them when GitHub can't be read.
-install_trial_secrets_missing() {
-  local held
-  held=$(gh secret list --json name --jq '.[].name' 2>/dev/null)
-  comm -23 <(printf '%s\n' "${INSTALL_TRIAL_KEYS[@]%%:*}" | sort) <(sort <<< "$held")
+# setting NAME prints the setting named NAME as the Keychain holds it, and fails if KEYCHAIN_SETTINGS lacks it or the
+# Keychain has no key for it.
+setting() {
+  local pair
+  for pair in "${KEYCHAIN_SETTINGS[@]}"; do
+    if [[ ${pair%%:*} == "$1" ]]; then key "${pair#*:}"; return; fi
+  done
+  return 1
 }
 
 # The Front desk's app on Fly, named once in fly.toml.
