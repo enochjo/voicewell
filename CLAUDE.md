@@ -10,7 +10,8 @@ Before the first task that touches an outside service, run `scripts/check-accoun
 
 ## Checks
 
-- Before running any test or the Bench, read `docs/agents/testing.md`.
+- On the Mac, run only the tests for what you touched and `scripts/check --fast`.
+- If your change could move the Bench's score or GPU spend, run the Bench: `scripts/bench --quick-look` for a quick hint, `scripts/bench` for the summary that goes on the pull request.
 - Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills

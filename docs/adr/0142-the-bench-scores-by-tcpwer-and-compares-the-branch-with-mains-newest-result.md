@@ -75,7 +75,7 @@ A Quick look follows a full run's rules for main: it reuses main's newest result
 
 ## When the Bench is run
 
-Agents run the Bench when they judge their change could move a score or what it spends. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. How to run it lives in `scripts/bench --help`, which `docs/agents/testing.md` points to.
+Agents run the Bench when they judge their change could move a score or what it spends. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. When to take a Quick look and when a full run is in CLAUDE.md; `scripts/bench --help` lists the commands.
 
 We chose this whole arrangement because a branch run spent about 12 minutes on the Mac, half of it replaying main's unchanged code, and nothing gave an answer while working. Comparing with main's newest result, a run takes about 7 minutes, and a Quick look about one (`docs/research/the-bench-on-the-macs-cores.md`, #113). Replays from Recorded hearings are identical to the last digit, so old ADR 22's reason for never keeping main's scores, that several-Phone scores wobbled from run to run, is gone.
 

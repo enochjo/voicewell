@@ -51,43 +51,13 @@ class RentingSettings:
     huggingface_token: str
 
 
-# What `scripts/bench --help` prints: the rule for which run to use, kept with the tool so it changes with it (ADR 142).
+# What `scripts/bench --help` prints: the Bench's commands. When to run which is in CLAUDE.md.
 HELP = """\
 scripts/bench                      a full Bench run: every Test clip, the branch beside main
 scripts/bench --quick-look         a Quick look: the first Test clip of each Scenario, the branch beside main
 scripts/bench --quick-look --with-main   a Quick look that plays main's latest commit beside the branch too
 scripts/bench --card "NVIDIA L4"   a full run on Recorded hearings made on that kind of Card alone
 scripts/bench --with-main          a full run that plays main's latest commit beside the branch too
-
-Which run to use:
-- While trying ideas that could move a score, take a Quick look after each try. It is a hint, in about a minute,
-  and never rents a GPU.
-- Once, after the last change and before opening the pull request, run a full Bench run. Its summary goes on the pull
-  request, under a ## Bench heading, exactly as printed, with your judgment of the trade beneath it.
-- Never use a full run as the trial-and-error loop: it takes about 7 minutes and most of the shared Mac's memory.
-- Never offer a Quick look as a result, on a pull request or anywhere else.
-
-How to run them:
-- Start a full run as a background command and wait to be notified when it ends; the summary prints at the end and is
-  kept in the folder it names.
-- A Quick look fits the foreground.
-- A full run may rent GPUs on RunPod to remake stale Recorded hearings. It does so without asking, within the
-  owner's Rental limit and Day limit (ADR 132), so start it without asking the owner first. The GPUs run on RunPod,
-  not this Mac.
-- Run them on a branch: on main, a full run or a Quick look is refused, as there is no change to compare.
-- On a branch, a full run plays only the branch and compares it with main's newest result, the main side of the
-  newest full run on this Mac that played main's code. Its summary names that result's commit and the titles of the
-  commits main has gained since, so you can judge whether one could have moved a score. With no usable main result,
-  it plays main too, and its summary's first line says why.
-- A Quick look does the same with main's newest result for its few clips, from a full run or an earlier Quick look,
-  and says why after its first line when it plays main.
-- Add --with-main when that summary shows main's newest result is behind in ways that could matter: the run plays
-  main's latest commit too, about 12 minutes instead of 7 for a full run, and, without --card, keeps its result as
-  main's newest for later runs.
-- Runs on this Mac take turns, first come first served. A run that has to wait says whose run it waits for, then
-  starts by itself; a Quick look never waits behind a full run.
-
-The Bench's other command, run only when a ticket or the owner asks, and given nothing more:
 scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
 """
 
@@ -116,7 +86,7 @@ def main() -> None:
     Run as `scripts/bench --quick-look` on a branch, it takes a Quick look against main's newest result instead, a run
     of the first Test clip of each Scenario, as `start_a_bench_run` says, printing its summary, and, with --with-main,
     plays main's latest commit beside it the same way; it never rents a GPU, so it reads no renting settings, and is refused with --card. Run as
-    `scripts/bench --help`, it prints which run to use when, and nothing else; given anything else it doesn't
+    `scripts/bench --help`, it prints the Bench's commands, and nothing else; given anything else it doesn't
     know, it prints the same and exits 1.
     """
     log_to_output(_ON_THE_MAC)

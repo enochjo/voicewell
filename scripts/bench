@@ -18,7 +18,7 @@
 # verdict; it stops rather than rent a GPU, and its results go in bench/runs/ beside full runs'.
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
 # and summary in bench/runs/, in a folder named by the time and the branch.
-# scripts/bench --help says when to take a Quick look and when a full run, and how to start each.
+# scripts/bench --help lists the Bench's commands; CLAUDE.md says when to run which.
 # The Bench's other command starts here too, taking nothing more, as remake_main in src/voicewell/bench/commands.py
 # says: scripts/bench remake remakes the Test clip set.
 # Keys are read from the Mac's Keychain, here alone for both, each setting in scripts/accounts.sh's KEYCHAIN_SETTINGS;
