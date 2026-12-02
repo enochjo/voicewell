@@ -13,6 +13,13 @@
     ]
   },
   "permissions": {
-    "allow": ["Bash(scripts/bench)", "Bash(scripts/bench:*)"]
+    "deny": [
+      "Bash(scripts/bench)",
+      "Bash(scripts/bench:*)",
+      "Bash(./scripts/bench)",
+      "Bash(./scripts/bench:*)",
+      "Bash(uv run bench:*)",
+      "Bash(uv run --locked bench:*)"
+    ]
   }
 }
