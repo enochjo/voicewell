@@ -1,18 +1,20 @@
 // The Phone page's pure piece: every decision the page makes, as one function from what it shows and what just
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
-// The runner, main.tsx, only does those things and draws the screen.
+// The runner, main.tsx, only does those things and draws the screen. The Phone link's browser half holds the rules of
+// every connection, reading what arrives and writing what is sent, so this piece deals only in typed messages (ADR 40).
 import {
   type Arrival,
   arrivalPath,
-  type FieldType,
+  type ClosedAs,
+  connectionAddress,
   type FromPhone,
   type SessionStart,
-  startSession,
   type ToPhone,
   type ToRecorder,
-  toPhoneFields,
-  toRecorderFields,
 } from "./phone_link";
+
+/** One of the page's Phone connections, by name: its text connection, "text", or its audio connection, "audio". */
+export type Connection = "text" | "audio";
 
 /** What the page shows, with what it keeps to do next. */
 export type Screen =
@@ -25,6 +27,9 @@ export type Screen =
   | { readonly kind: "joining"; readonly sessionAddress: string }
   // The session couldn't start: `why`, in words for the Host, and a way to start again.
   | { readonly kind: "start_failed"; readonly why: string }
+  // One of the page's Phone connections closed: `why`, in words for the person, and a way to start a session. It shows
+  // the same as start_failed.
+  | { readonly kind: "session_lost"; readonly why: string }
   // The session is ready, with a way to tap to record; the Phone's audio connection opens at `audioAddress`.
   | { readonly kind: "ready"; readonly audioAddress: string }
   // The person tapped to record, and the page waits for the mic and the audio connection to open.
@@ -36,39 +41,55 @@ export type Screen =
 export type Happening =
   // The person tapped to start a session.
   | { readonly kind: "start_tapped" }
-  // The Front desk answered the page's ask to start a session with `answer`, the JSON as it arrived.
-  | { readonly kind: "front_desk_answered"; readonly answer: unknown }
-  // The page's ask to start a session got no answer that is JSON, such as when the Phone lost its connection.
+  // The Front desk answered the page's ask to start a session with `answer`.
+  | { readonly kind: "front_desk_answered"; readonly answer: SessionStart }
+  // The page's ask to start a session got no answer the page could read, such as when the Phone lost its connection.
   | { readonly kind: "front_desk_unreached" }
-  // A message arrived on the page's Phone connection, as the text it came in.
-  | { readonly kind: "message_arrived"; readonly text: string }
+  // `message` arrived on the page's text connection.
+  | { readonly kind: "message_arrived"; readonly message: ToPhone }
   // The person tapped to record.
   | { readonly kind: "record_tapped" }
   // The mic and the audio connection opened, the mic recording at `rate` samples a second from when the page's own
   // clock read `at`, in seconds. The page's own clock is one that never goes back, read the same way every time.
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
-  // A message arrived on the page's audio connection, as the text it came in, when the page's own clock read `at`.
-  | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
+  // `message` arrived on the page's audio connection when the page's own clock read `at`.
+  | { readonly kind: "recorder_message_arrived"; readonly message: ToRecorder; readonly at: number }
   // The mic or the audio connection couldn't be opened, such as when the person refused the mic.
   | { readonly kind: "recorder_failed" }
   // The mic heard `samples`, the next stretch since the last, one channel, each from -1 to 1 of its full scale.
-  | { readonly kind: "mic_heard"; readonly samples: Float32Array };
+  | { readonly kind: "mic_heard"; readonly samples: Float32Array }
+  // The open Phone connection `connection` closed, as the Phone link names it, after an error too.
+  | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs };
 
 /** Something the page does. */
 export type Effect =
   // Ask the Front desk to start a session, where the Phone link's startSession says; its answer comes back as
   // front_desk_answered, or front_desk_unreached.
   | { readonly kind: "start_session" }
-  // Open the Phone connection at `address`; each message on it comes back as message_arrived.
-  | { readonly kind: "connect"; readonly address: string }
-  // Ask the browser for the mic as `mic` says, and open the Phone's audio connection at `address`; once both are open
-  // it comes back as recorder_started, or as recorder_failed, with the mic let go, if either can't be opened; then
-  // what the mic hears comes back as mic_heard.
-  | { readonly kind: "record"; readonly mic: MediaTrackConstraints; readonly address: string }
-  // Send `message` as text on the audio connection.
-  | { readonly kind: "tell_session"; readonly message: FromPhone }
-  // Send one stretch of the Recording on the audio connection, as the Phone link's audioFrame makes it.
-  | { readonly kind: "send_audio"; readonly firstSample: number; readonly samples: Int16Array };
+  // Open the Phone connection `connection` at `address`; each message on it comes back as message_arrived, and its
+  // close as connection_closed.
+  | { readonly kind: "connect"; readonly connection: "text"; readonly address: string }
+  // Ask the browser for the mic as `mic` says, and open the Phone connection `connection` at `address`; once both are
+  // open it comes back as recorder_started, or as recorder_failed, with the mic let go, if either can't be opened; then
+  // what the mic hears comes back as mic_heard, each message on the connection as recorder_message_arrived, and its
+  // close as connection_closed.
+  | {
+      readonly kind: "record";
+      readonly connection: "audio";
+      readonly mic: MediaTrackConstraints;
+      readonly address: string;
+    }
+  // Send `message` as text on the Phone connection `connection`.
+  | { readonly kind: "tell_session"; readonly connection: "audio"; readonly message: FromPhone }
+  // Send one stretch of the Recording on the Phone connection `connection`, as the Phone link's audioFrame makes it.
+  | {
+      readonly kind: "send_audio";
+      readonly connection: "audio";
+      readonly firstSample: number;
+      readonly samples: Float32Array;
+    }
+  // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
+  | { readonly kind: "let_go"; readonly connection: Connection };
 
 /** What the page shows next, and what it does, in this order. */
 export interface Step {
@@ -93,45 +114,47 @@ export function opened(pageAddress: string): Step {
 
 /**
  * What the page shows and does after `happening`, while it shows `screen`. The same inputs always give the same step.
- * A message that isn't one the Phone link defines, field for field, is refused: the page stays as it is. Text that
- * isn't JSON is never sent by the Session app, so it is a bug and throws. An answer from the Front desk that isn't one
- * the Phone link defines for its ask, field for field, is taken as the Front desk not being reached. A happening that
- * can't come on the screen shown, such as a tap to record before the session is ready, is a bug and throws.
+ * A happening that can't come on the screen shown, such as a tap to record before the session is ready, is a bug and
+ * throws.
  */
 export function next(screen: Screen, happening: Happening): Step {
   switch (happening.kind) {
     case "start_tapped":
       return { screen: { kind: "starting" }, effects: [{ kind: "start_session" }] };
-    case "front_desk_answered": {
-      const answer = readNamed<SessionStart>(happening.answer, startSession.answers);
-      return answer === undefined ? next(screen, { kind: "front_desk_unreached" }) : afterStarting(answer);
-    }
+    case "front_desk_answered":
+      return afterStarting(happening.answer);
     case "front_desk_unreached":
       return { screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." }, effects: [] };
-    case "message_arrived": {
-      const message = readNamed<ToPhone>(JSON.parse(happening.text), toPhoneFields);
-      return message === undefined ? { screen, effects: [] } : afterTold(screen, message);
-    }
+    case "message_arrived":
+      return afterTold(screen, happening.message);
     case "record_tapped":
       assertShowing(screen, "ready");
       return {
         screen: { kind: "record_starting", audioAddress: screen.audioAddress },
-        effects: [{ kind: "record", mic: rawMic, address: screen.audioAddress }],
+        effects: [{ kind: "record", connection: "audio", mic: rawMic, address: screen.audioAddress }],
       };
     case "recorder_started":
+      if (screen.kind === "session_lost") {
+        return { screen, effects: [{ kind: "let_go", connection: "audio" }] };
+      }
       assertShowing(screen, "record_starting");
       return {
         screen: { kind: "recording", nextSample: 0 },
         effects: [
-          { kind: "tell_session", message: { kind: "tapped_to_record", rate: happening.rate, at: happening.at } },
+          {
+            kind: "tell_session",
+            connection: "audio",
+            message: { kind: "tapped_to_record", rate: happening.rate, at: happening.at },
+          },
         ],
       };
-    case "recorder_message_arrived": {
+    case "recorder_message_arrived":
       assertShowing(screen, "recording");
-      const message = readNamed<ToRecorder>(JSON.parse(happening.text), toRecorderFields);
-      return message === undefined ? { screen, effects: [] } : afterRecorderTold(screen, message, happening.at);
-    }
+      return afterRecorderTold(screen, happening.message, happening.at);
     case "recorder_failed":
+      if (screen.kind === "session_lost") {
+        return { screen, effects: [] };
+      }
       assertShowing(screen, "record_starting");
       return { screen: { kind: "ready", audioAddress: screen.audioAddress }, effects: [] };
     case "mic_heard":
@@ -139,23 +162,53 @@ export function next(screen: Screen, happening: Happening): Step {
       return {
         screen: { kind: "recording", nextSample: screen.nextSample + happening.samples.length },
         effects: [
-          {
-            kind: "send_audio",
-            firstSample: screen.nextSample,
-            // A sample at the mic's full scale, 1, is 32768, one past the largest a sample can be sent as; the browser
-            // can hand on samples past full scale, which a whole number would otherwise wrap round into a loud click.
-            samples: Int16Array.from(happening.samples, (sample) =>
-              Math.max(-32768, Math.min(Math.round(sample * 32768), 32767)),
-            ),
-          },
+          { kind: "send_audio", connection: "audio", firstSample: screen.nextSample, samples: happening.samples },
         ],
       };
+    case "connection_closed":
+      return afterClosed(screen, happening.connection, happening.closed);
   }
 }
 
 // The mic with the browser's own clean-up switched off (ADR 65), and no rate asked, so it records at the phone's own
 // (ADR 67).
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+// What the person is told when a Phone connection closes as `closed` and the page can't go on in the session. Every
+// close is named, so a new one fails the type check until it has its words (ADR 40).
+const lostBecause: { readonly [Closed in ClosedAs]: string } = {
+  NOT_LET_IN: "This link doesn't let you into the session.",
+  DROPPED: "The connection to the session was lost. Please try again.",
+};
+
+// A Phone connection closed as `closed`. Either one closing ends the session for the page: it says why, and lets go of
+// every connection it holds and the mic. A Recording started while it was let go is let go of as it starts. The text
+// connection is open from joining on, and the audio connection only while recording.
+function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): Step {
+  const lost = { kind: "session_lost", why: lostBecause[closed] } as const;
+  switch (screen.kind) {
+    case "joining":
+    case "ready":
+    case "record_starting":
+      if (connection === "audio") {
+        throw new Error(`The page's audio connection closed while showing ${screen.kind}`);
+      }
+      return { screen: lost, effects: [{ kind: "let_go", connection: "text" }] };
+    case "recording":
+      return {
+        screen: lost,
+        effects: [
+          { kind: "let_go", connection: "text" },
+          { kind: "let_go", connection: "audio" },
+        ],
+      };
+    case "start":
+    case "starting":
+    case "start_failed":
+    case "session_lost":
+      throw new Error(`The page's ${connection} connection closed while showing ${screen.kind}`);
+  }
+}
 
 function afterTold(screen: Screen, message: ToPhone): Step {
   assertShowing(screen, "joining");
@@ -165,7 +218,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "hosts_phone":
     case "guests_phone":
       return {
-        screen: { kind: "ready", audioAddress: sessionConnectionAddress(screen.sessionAddress, message.audio_path) },
+        screen: { kind: "ready", audioAddress: connectionAddress(screen.sessionAddress, message.audio_path) },
         effects: [],
       };
   }
@@ -177,7 +230,13 @@ function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Ste
     case "timing_check":
       return {
         screen,
-        effects: [{ kind: "tell_session", message: { kind: "timing_check_answered", number: message.number, at } }],
+        effects: [
+          {
+            kind: "tell_session",
+            connection: "audio",
+            message: { kind: "timing_check_answered", number: message.number, at },
+          },
+        ],
       };
   }
 }
@@ -194,15 +253,10 @@ function afterStarting(answer: SessionStart): Step {
 function join(sessionAddress: string, arrival: Arrival): Step {
   return {
     screen: { kind: "joining", sessionAddress },
-    effects: [{ kind: "connect", address: sessionConnectionAddress(sessionAddress, arrivalPath(arrival)) }],
+    effects: [
+      { kind: "connect", connection: "text", address: connectionAddress(sessionAddress, arrivalPath(arrival)) },
+    ],
   };
-}
-
-function sessionConnectionAddress(sessionAddress: string, path: string): string {
-  const address = new URL(path, sessionAddress);
-  // A Phone connection is a WebSocket, secure when the Session address is.
-  address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
-  return address.toString();
 }
 
 // What the page does on a happening holds only while it shows `kind`; on any other screen the happening is a bug.
@@ -213,20 +267,4 @@ function assertShowing<Kind extends Screen["kind"]>(
   if (screen.kind !== kind) {
     throw new Error(`The page got a happening for ${kind} while showing ${screen.kind}`);
   }
-}
-
-// `value` as the named shape its kind gives, when it has exactly that kind's `fields`, each of its JSON type.
-function readNamed<Named extends { readonly kind: string }>(
-  value: unknown,
-  fields: { readonly [Kind in Named["kind"]]: Readonly<Record<string, FieldType>> },
-): Named | undefined {
-  if (typeof value !== "object" || value === null || !("kind" in value) || !Object.hasOwn(fields, String(value.kind))) {
-    return undefined;
-  }
-  const expected: Readonly<Record<string, FieldType>> = fields[value.kind as Named["kind"]];
-  const arrived = Object.entries(value).filter(([name]) => name !== "kind");
-  const matches =
-    arrived.length === Object.keys(expected).length &&
-    arrived.every(([name, field]) => Object.hasOwn(expected, name) && typeof field === expected[name]);
-  return matches ? (value as Named) : undefined;
 }

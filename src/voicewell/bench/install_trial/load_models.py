@@ -8,14 +8,16 @@ the failure's traceback.
 """
 
 import asyncio
+import logging
 import statistics
 import sys
 import time
 
 import torch
 
+from voicewell.bench.app_log import log_to_output
 from voicewell.hearing.listener import RATE, Window
-from voicewell.hearing.listener.adapter import GpuListener, load_gpu_models
+from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 
 # A busy beat at today's 2 s spacing: 10 Phones, each giving a turn at every one of the Diarizer's 3 steps, each turn
 # over 3 s of talking without a break, the most a 4 s window holds once the Diarizer has heard ahead.
@@ -25,10 +27,12 @@ TURN_SECONDS = 3.0
 
 
 def main() -> None:
+    # Its App log, such as the cores hearing is offered, goes to its output with the rest.
+    log_to_output(logging.INFO)
     print(f"python {sys.version.split()[0]} at {sys.executable}")
     print(f"torch {torch.__version__} (CUDA {torch.version.cuda}) from {torch.__file__}")
     began = time.monotonic()
-    models = load_gpu_models()
+    models = GpuModels()
     print(f"all three models loaded in {time.monotonic() - began:.0f} s")
 
     silence = [Window(phone, torch.zeros(4 * RATE), 0.0, 4 * RATE, 0, 4 * RATE, transcribed=True) for phone in (1, 2)]

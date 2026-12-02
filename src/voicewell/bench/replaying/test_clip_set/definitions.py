@@ -100,6 +100,11 @@ class Turn:
     end_s: float
     words: tuple[Word, ...]
 
+    @property
+    def seconds(self) -> float:
+        """How long the turn lasts, in seconds."""
+        return self.end_s - self.start_s
+
 
 @dataclass(frozen=True)
 class SourcePerson:

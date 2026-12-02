@@ -1,32 +1,41 @@
 """The Install trial: a Bench rental run by hand, never part of the checks, proving that the GPU listener's three
 models install together on a real GPU on Python 3.12 (ADR 62), and measuring the two ways a GPU can get PyTorch (ADR 35).
 
-Run it as scripts/try-gpu-install. It rents one GPU through the Bench rental, as a remake does, so it follows the
+Run it as scripts/bench install-trial. It rents one GPU through the Bench rental, as a remake does, so it follows the
 owner's money rules (ADR 45); installs the GPU's group of libraries on it from the lock file both ways ADR 35 weighs,
 loads the three models as a session's GPU does, times a busy beat's voiceprints, prints the GPU's report and what the rental cost, and always ends the GPU.
 """
 
 import traceback
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, Interrupted, RentedGpu
-from voicewell.bench.replaying import code_of
+from voicewell.bench.bench_rental import BenchRentals, Interrupted, Limits, RentedGpu, Start, Task
+from voicewell.bench.home_shelf import HomeShelf
+from voicewell.bench.replaying import CHECKOUT, code_of
 from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
-from voicewell.renting.runpod import Ran
+from voicewell.renting import Ran, RunPod
 
 # The longest the GPU is kept, and what its quote is for. A whole trial on a slow machine is about 10 minutes:
 # up to 3.5 to start the machine, about 1 per install and 0.5 per load (docs/research/gpu-start-times.md).
 TRIAL_LIMIT = timedelta(minutes=30)
 HERE = Path(__file__).parent
-REPOSITORY = HERE.parents[3]
 
 
-def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, trials: Path) -> bool:
-    """Runs one Install trial on a GPU of a Bench rental from `rentals`, giving its model downloads
+def try_install(
+    runpod: RunPod,
+    shelf: HomeShelf,
+    clock: Clock,
+    limits: Limits,
+    owner_types_yes: Callable[[str], bool],
+    huggingface_token: str,
+    trials: Path,
+) -> bool:
+    """Runs one Install trial on a GPU of a Bench rental from `runpod`, on `clock`, its record kept on `shelf`, within
+    `limits`, asking `owner_types_yes` for a yes when its quote doesn't fit them; giving its model downloads
     `huggingface_token`, prints its report and what the rental cost, and answers whether every step on the GPU
     succeeded; False, too, when nothing was rented, the trial outran `TRIAL_LIMIT` or RunPod failed to run it.
 
@@ -36,11 +45,12 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
     on `clock`, which it names at the end with any Runpod log that couldn't be kept. Stopped at Ctrl-C or by the
     terminate or hang-up signal, it stops as `BenchRentals.rent` does, saying so, and naming that folder and any
     Runpod log not kept once its GPU was ended."""
+    rentals = BenchRentals(runpod, shelf, clock, limits, owner_types_yes)
     logs = trials / f"{clock.now():%Y-%m-%d-%H%M%S}"
     # The trial's GPU, once the rental hands it over.
-    handed: list[RentedGpu] = []
+    handed: list[RentedGpu[None]] = []
 
-    async def trial(gpus: Sequence[RentedGpu]) -> tuple[RentedGpu, Ran | None]:
+    async def trial(gpus: Sequence[RentedGpu[None]]) -> tuple[RentedGpu[None], Ran | None]:
         (gpu,) = gpus
         handed.append(gpu)
         card = gpu.card
@@ -50,7 +60,7 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
         print(
             "Installing and loading the three models on it; this takes about 10 minutes, and the report comes at the end."
         )
-        files = code_of(REPOSITORY)
+        files = code_of(CHECKOUT)
         files |= {name: (HERE / name).read_bytes() for name in ("on_gpu.sh", "load_models.py")}
         ran = None
         printed = ""
@@ -68,7 +78,8 @@ def try_install(rentals: BenchRentals, clock: Clock, huggingface_token: str, tri
             job="Install trial",
             quoted="An Install trial",
             most_gpus=1,
-            seconds_of_each_gpu=lambda gpus: [Decimal(TRIAL_LIMIT.total_seconds())] * gpus,
+            # The whole trial is one task taking up to its limit, nothing started before it.
+            work=[Task(None, Decimal(TRIAL_LIMIT.total_seconds()), Start(Decimal(0)))],
             card_kind=None,
             logs=logs,
             use=trial,

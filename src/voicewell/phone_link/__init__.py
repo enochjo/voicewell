@@ -13,8 +13,11 @@ a Phone page does, for the session tests and the Bench, which plays Simulated Ph
 
 It also holds both ends of every Phone page ask, each defined once here: where on the Front desk the Phone page asks
 it and every answer it may get, each answer named by its kind (ADR 69). At the Front desk's end it answers each ask
-through the job its definition names, from the jobs the Front desk's startup hands it. A new ask is its definition and
-the job that answers it, and nothing else.
+through the job its definition names, from the jobs the Front desk's startup hands it. A new ask is its definition, its
+place in PHONE_PAGE_ASKS and the job that answers it, and nothing else.
+
+Every ask, a Front desk ask too, is built by its one mechanism, Ask, which reads exactly and writes as every message
+here is read and written, and is answered by `answering` (ADR 80).
 """
 
 import dataclasses
@@ -24,19 +27,23 @@ import secrets
 import struct
 import typing
 from array import array
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, TypeAliasType
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAliasType
 from urllib.parse import urlencode
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 __all__ = [
     "Admission",
     "Arrival",
+    "Ask",
     "ArrivalWithHostPass",
     "ArrivalWithInvite",
     "AudioFrame",
@@ -59,6 +66,7 @@ __all__ = [
     "ToPhone",
     "ToRecorder",
     "WayIn",
+    "answering",
     "as_sent",
     "phone_connections",
     "phone_page_asks",
@@ -136,32 +144,31 @@ class TimingCheckAnswered:
 type FromPhone = TappedToRecord | TimingCheckAnswered
 
 
-def kinds_of(messages: TypeAliasType) -> list[type]:
-    """Each kind of message in `messages`, a type alias of one dataclass or a union of them, in the order defined."""
-    return list(typing.get_args(messages.__value__) or (messages.__value__,))
+def kinds_of(messages: TypeAliasType | type) -> list[type]:
+    """Each kind of message in `messages`, one dataclass or a type alias of one or a union of them, in the order
+    defined."""
+    defined = messages.__value__ if isinstance(messages, TypeAliasType) else messages
+    return list(typing.get_args(defined) or (defined,))
 
 
-def _read(text: str, messages: TypeAliasType) -> object | None:
-    # The message `text` sends, as the one of `messages` its kind names, or None when its kind is none of theirs.
-    message = json.loads(text)
-    for kind in kinds_of(messages):
-        if message.get("kind") == kind_of(kind):
-            names = [field.name for field in dataclasses.fields(kind) if field.name != "kind"]
-            read: object = kind(**{name: message[name] for name in names})
-            return read
-    return None
+def _is_json_of(value: object, defined: type) -> bool:
+    # JSON has one kind of number, which a browser writes without a point when whole, and no message has a boolean (#312).
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, defined) or (defined is float and isinstance(value, int))
 
 
-def read_exactly(body: object, messages: TypeAliasType) -> object | None:
+def read_exactly(body: object, messages: TypeAliasType | type) -> object | None:
     """The one of `messages` that `body`, JSON as received, is exactly: an object with its kind and every other field it
-    defines, each of the type defined, and no other field. None when `body` is none of them."""
+    defines, each of the type defined, and no other field. A whole number is a number with a fraction too, and true or
+    false is no number. None when `body` is none of them."""
     for kind in kinds_of(messages):
         types = typing.get_type_hints(kind)
         if (
             isinstance(body, dict)
             and body.get("kind") == kind_of(kind)
             and sorted(body) == sorted(types)
-            and all(isinstance(body[name], types[name]) for name in types if name != "kind")
+            and all(_is_json_of(body[name], types[name]) for name in types if name != "kind")
         ):
             read: object = kind(**body)
             return read
@@ -169,8 +176,12 @@ def read_exactly(body: object, messages: TypeAliasType) -> object | None:
 
 
 def _read_from_phone(text: str) -> FromPhone | None:
-    # Anything else a Phone sends as text is no message the Phone link defines, and is dropped.
-    return typing.cast(FromPhone | None, _read(text, FromPhone))
+    # Anything else a Phone sends as text, JSON or not, is no message the Phone link defines, and is dropped.
+    try:
+        body = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return typing.cast(FromPhone | None, read_exactly(body, FromPhone))
 
 
 # How an AudioFrame is laid out: its first sample's number, then its samples, each little-endian.
@@ -213,8 +224,9 @@ class Close(enum.Enum):
     NOT_LET_IN = 4003
 
 
-def as_sent(message: ToPhone | ToRecorder | FromPhone) -> dict[str, object]:
-    """`message` as it is sent, to a Phone or by one: one JSON object, its fields by name, `kind` among them."""
+def as_sent(message: "DataclassInstance") -> dict[str, object]:
+    """`message`, any message or answer to an ask, as it is sent: one JSON object, its fields by name, `kind` among
+    them, which `read_exactly` reads back as the same message."""
     return dataclasses.asdict(message)
 
 
@@ -283,44 +295,38 @@ class FrontDeskJobs(Protocol):
         ...
 
 
-# Every Phone page ask, in the order defined, each answered by the Front desk (ADR 69). Only defining an ask adds to it.
-PHONE_PAGE_ASKS: "list[PhonePageAsk[Any]]" = []
-
-
 @dataclass(frozen=True)
-class PhonePageAsk[Answer]:
-    """One Phone page ask: where on the Front desk it is asked, how, and the job of the Front desk's that answers it,
-    whose answers are every answer the ask may get, each named by its kind. Defining an ask adds it to
-    PHONE_PAGE_ASKS, so the Front desk answers it and the browser half carries it.
+class Ask[Jobs, Answer]:
+    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike (ADR 80):
+    where it is asked, and the job that answers it, whose answers are every answer the ask may get, each named by its
+    kind. It reads an answer exactly, as every message is read, writes one, and is answered at its place by `answering`.
+
+    Building an ask registers it nowhere: each kind of ask lists its asks itself, after their definitions.
     """
 
-    method: Literal["POST"]
-    # Where the ask is made, under the Front desk's address.
+    # Where the ask is made, under the asked program's address.
     path: str
-    # The job that answers the ask, as FrontDeskJobs declares it. It answers with a type alias of one dataclass or a
-    # union of them, each of text fields and a `kind` naming it, sent as one JSON object with the same field names.
-    answered_by: Callable[[FrontDeskJobs], Awaitable[Answer]]
+    # Answers the ask from the jobs handed to its end, the job named for the ask among them. It answers with one
+    # dataclass, or a type alias of a union of them, each of fields and a `kind` naming it, sent as one JSON object with
+    # the same field names.
+    answered_by: Callable[[Jobs], Awaitable[Answer]]
 
-    def __post_init__(self) -> None:
-        # Defining an ask is what has the Front desk answer it, so no ask is ever left without a route (ADR 69).
-        PHONE_PAGE_ASKS.append(self)
+    @property
+    def method(self) -> Literal["POST"]:
+        """How every ask is made."""
+        return "POST"
 
     @property
     def name(self) -> str:
-        """The ask's name, its job's, which the browser half gives it in camel case."""
-        return self.answered_by.__name__
+        """The ask's name, the name of what answers it without the underscore it is kept private by."""
+        return self.answered_by.__name__.removeprefix("_")
 
     @property
-    def answers(self) -> TypeAliasType:
+    def answers(self) -> TypeAliasType | type:
         """Every answer the ask may get, as its job declares them."""
         answers = typing.get_type_hints(self.answered_by)["return"]
-        assert isinstance(answers, TypeAliasType), f"{self.name} doesn't answer with a type alias"
+        assert isinstance(answers, TypeAliasType | type), f"{self.name} doesn't answer with a dataclass or type alias"
         return answers
-
-    async def answer(self, jobs: FrontDeskJobs) -> Answer:
-        """The answer the Front desk gives, from its own job in `jobs` that this ask names."""
-        job: Callable[[], Awaitable[Answer]] = getattr(jobs, self.name)
-        return await job()
 
     def read(self, body: object) -> Answer:
         """The answer in `body`, JSON as received. Raises ValueError when `body` isn't exactly one of the answers."""
@@ -329,33 +335,56 @@ class PhonePageAsk[Answer]:
             raise ValueError(f"not an answer to {self.method} {self.path}: {body!r}")
         return typing.cast(Answer, answer)
 
-    def written(self, answer: Answer) -> dict[str, object]:
-        """`answer` as JSON to send, `kind` among its fields, which `read` reads back as the same answer."""
-        return dataclasses.asdict(typing.cast(Any, answer))
+
+def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable[[Request], bool]) -> list[BaseRoute]:
+    """The routes that answer each of `asks` at the place its definition gives, through its definition from `jobs`,
+    with its answer sent as every message is. An ask `let_in` refuses is answered with a refusal and no answer, and
+    reaches no job.
+    """
+
+    def route(ask: Ask[Jobs, Any]) -> BaseRoute:
+        async def answer(request: Request) -> Response:
+            if not let_in(request):
+                return Response(status_code=401)
+            return JSONResponse(as_sent(await ask.answered_by(jobs)))
+
+        return Route(ask.path, answer, methods=[ask.method])
+
+    return [route(ask) for ask in asks]
+
+
+# One Phone page ask: where on the Front desk it is asked and the job of the Front desk's that answers it, as
+# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind (ADR 69).
+type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
 
 
 def kind_of(named: type) -> str:
-    """The kind that names `named`, a message to a Phone or an answer to a Phone page ask."""
+    """The kind that names `named`, a message or an answer to an ask."""
     (kind,) = typing.get_args(typing.get_type_hints(named)["kind"])
     return str(kind)
 
 
+async def _start_session(jobs: FrontDeskJobs) -> SessionStart:
+    return await jobs.start_session()
+
+
 # Starting a session, for the Host's Phone: answered with the Host's way in, or that the session couldn't start.
-START_SESSION = PhonePageAsk("POST", "/sessions", FrontDeskJobs.start_session)
+START_SESSION: PhonePageAsk[SessionStart] = Ask("/sessions", _start_session)
+
+# Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half (ADR 69).
+PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION,)
+
+
+def _anyone(request: Request) -> bool:
+    # The Phone page asks before anyone has signed in, so every ask is let in.
+    return True
 
 
 def phone_page_asks(jobs: FrontDeskJobs) -> list[BaseRoute]:
     """The routes of the Front desk's web interface where the Phone page asks, one per Phone page ask at the place its
-    definition gives, each answered through `jobs` with its answer named by its kind.
+    definition gives, each answered through the job of `jobs` its definition names, with its answer named by its kind.
     """
-
-    def route(ask: PhonePageAsk[Any]) -> BaseRoute:
-        async def answer(request: Request) -> JSONResponse:
-            return JSONResponse(ask.written(await ask.answer(jobs)))
-
-        return Route(ask.path, answer, methods=[ask.method])
-
-    return [route(ask) for ask in PHONE_PAGE_ASKS]
+    return answering(PHONE_PAGE_ASKS, jobs, _anyone)
 
 
 class Admission(enum.Enum):

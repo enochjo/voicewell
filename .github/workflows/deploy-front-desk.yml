@@ -6,16 +6,16 @@ name: Deploy the Front desk
 on:
   push:
     branches: [main]
-    # Documents change nothing the Front desk runs, as for the push gate (scripts/git-hooks/pre-push).
-    paths-ignore: ["**.md", "docs/**"]
 
 # One deploy at a time, in merge order; of several merges waiting behind a deploy, only the newest runs.
 concurrency:
   group: deploy-front-desk
   cancel-in-progress: false
 
+# It reads the repository, and its own past runs to find the last deploy.
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deploy:
@@ -26,28 +26,59 @@ jobs:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7.0.1
+
+      # Documents change nothing the Front desk runs (scripts/what-changed), so a merge of only documents since the last
+      # deploy deploys nothing. The last run that passed deployed, or found only documents changed since one that did;
+      # a run replaced while waiting behind a deploy did neither, so a merge it held is never skipped. The steps after
+      # this run only for a deploy: that condition is written once, as &deploying, and named as *deploying after.
+      - name: Find whether only documents changed since the last deploy
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --workflow deploy-front-desk.yml --branch main --status success --limit 1 \
+            --json headSha --jq '.[0].headSha')
+          git fetch --quiet --depth=1 origin "$last"
+          if [[ "$(scripts/what-changed "$last")" == documents ]]; then
+            echo "Only documents changed since the last deploy, of $last: skipping the deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: superfly/flyctl-actions/setup-flyctl@1.6
+        if: &deploying steps.changed.outputs.deploy == 'true'
         with:
           version: 0.5.14
 
       - name: Build the image, labelled with its commit
+        if: *deploying
         run: |
-          echo "APP=$(sed -n 's/^app = "\(.*\)"$/\1/p' fly.toml)" >> "$GITHUB_ENV"
+          echo "APP=$(source scripts/accounts.sh && front_desk_app)" >> "$GITHUB_ENV"
           flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
+
+      # Only the Front desk's own small group, to make the deploy gate's ask.
+      - uses: astral-sh/setup-uv@v10.4.0
+        if: *deploying
+        with:
+          enable-cache: false
+      - name: Install the Front desk's libraries
+        if: *deploying
+        run: uv sync --locked --no-default-groups --group front-desk
 
       # Built first, so the Front desk restarts within seconds of being found with no session.
       - name: Wait while a session is live or starting
+        if: *deploying
         run: |
           # A Front desk with no machine running, before its first deploy or when it won't come up, has no session.
           running() { flyctl machines list -a "$APP" --json | jq '[.[] | select(.state == "started")] | length'; }
-          # Only a plain no from the Front desk lets the deploy go; its answer is defined in
-          # src/voicewell/startups/front_desk.py, and one it can't give is waited out like a yes.
-          until [[ "$(running)" == 0 ]] || curl -sf --max-time 30 "https://$APP.fly.dev/sessions" \
-              | jq -e '.live_or_starting == false' >/dev/null; do
+          # Only a plain no from the Front desk lets the deploy go; one it can't give is waited out like a yes.
+          until [[ "$(running)" == 0 ]] || [[ "$(uv run --no-sync deploy-gate "https://$APP.fly.dev")" == no ]]; do
             echo "A session is live or starting, or the Front desk didn't say; asking again in a minute."
             sleep 60
           done
 
       # One machine only, so the old and new Front desks never run side by side (ADR 28).
       - name: Deploy the image, failing if the Front desk doesn't come up
+        if: *deploying
         run: flyctl deploy --ha=false --image "registry.fly.io/$APP:$GITHUB_SHA"

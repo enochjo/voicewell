@@ -13,11 +13,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from voicewell.bench.replaying.recorded_hearings import PlayedBack
 from voicewell.bench.replaying.scoring import ClipScore
 
 if TYPE_CHECKING:
-    from voicewell.bench.replaying.recorded_hearings import Unheard
+    from voicewell.bench.replaying.replay import PlayedBack, Unheard
     from voicewell.bench.replaying.sides import Unscored
 
 
@@ -86,7 +85,7 @@ class Measure:
         """This measure's fields in a clip's results: the measure, then the counts behind it."""
         return (self.name, *self.counts)
 
-    def taken(self, scored: ClipScore, played_back: PlayedBack) -> float | None:
+    def taken(self, scored: ClipScore, played_back: "PlayedBack") -> float | None:
         """This measure of a Test clip, from its score and how it was `played_back` from its Recorded hearing."""
         value: float | None = getattr(played_back if self.of_the_hearing else scored, self.name)
         return value
@@ -151,6 +150,10 @@ SLOWEST_SPEED = Measure(
 )
 # Extra words, which Overheard copies are counted within (ADR 66).
 _EXTRA = Measure("extra", "the extra words", _SHARE, Unmarked("extra"), counts=("extra_words",))
+# ADR 76's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
+# the Host. Set here alone, beside the Measure held to it; replaying and the summary read them from here.
+ROOM_PHONES = 10
+DOLLARS_AN_HOUR_ALLOWED = 1
 # What a room of ROOM_PHONES Phones costs an hour on one rented GPU, held to ADR 76's limit.
 COST = Measure("dollars_an_hour_for_a_room", "the cost per hour for a room", "${:.2f}", OnItsOwn(), of_the_hearing=True)
 # Every Measure, in the order results hold them and the summary says them: the headline, greedy tcORC-WER (ADR 71),
@@ -277,7 +280,7 @@ class ClipResult:
         return self.measures[measure]
 
     @classmethod
-    def of(cls, name: str, scored: ClipScore, played_back: PlayedBack) -> "ClipResult":
+    def of(cls, name: str, scored: ClipScore, played_back: "PlayedBack") -> "ClipResult":
         """Test clip `name`'s results from its score and how it was `played_back` from its Recorded hearing."""
         replayed = played_back.replayed
         return cls(

@@ -2,12 +2,12 @@
 
 Run by the Full checks' workflow (.github/workflows/full-checks.yml) after scripts/check, never by scripts/check
 itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.
-It reads the times this run saved (scripts/check_tests.py keeps a run over its line like any other). For the suite or
+It reads the times this run saved (scripts/timings.py keeps a run over its line like any other). For the suite or
 the journeys over their Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
 the issue titled ISSUE_TITLE, labelled needs-triage, or comments on it if it is already open. Either says which run,
 which pull request, the time against the line, and the 5 slowest tests or journeys.
 A run under both lines opens and comments on nothing.
-Going over a line never fails the run; the issue says who acts on it, and how (check_tests.OVER_THE_LINE_ADVICE).
+Going over a line never fails the run; the issue says who acts on it, and how (timings.OVER_THE_LINE_ADVICE).
 It exits 1 only when it couldn't tell the owner, and 2 when run off GitHub.
 Two runs crossing at the same moment can each open an issue; the owner closes one.
 """
@@ -17,7 +17,7 @@ import os
 import subprocess
 import sys
 
-from check_tests import OVER_THE_LINE_ADVICE, TimedRun, as_duration, saved_crossings
+from timings import OVER_THE_LINE_ADVICE, TimedRun, as_duration, saved_crossings
 
 ISSUE_TITLE = "The tests are over their Slow line"
 ISSUE_LABEL = "needs-triage"

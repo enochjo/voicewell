@@ -5,15 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
 
-
-@dataclass(frozen=True)
-class Card:
-    """One kind of GPU on RunPod's own Secure machines."""
-
-    # RunPod's own name for the kind, such as "NVIDIA RTX A4000".
-    name: str
-    # What a GPU on it costs an hour, in dollars, as RunPod charges, the disk it is rented with included.
-    dollars_per_hour: Decimal
+from voicewell.card import Card
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ from voicewell.bench.replaying import (
     Unheard,
     Unlabelled,
     Unscored,
+    WayOfHearing,
     scores,
 )
 from voicewell.bench.stopped import Stopped
@@ -50,13 +51,14 @@ MAY_NOT_RENT: Final = MayNotRent()
 @dataclass(frozen=True)
 class FreshSide:
     """One side's Test clips played, once their stale Recorded hearings were remade: how it `played` each clip, by the
-    clip's name; what it `played_with`; how it is `kept`; and how many of its clips the remake brought home,
-    `clips_remade`."""
+    clip's name; what it `played_with`; how it is `kept`; how many of its clips the remake brought home,
+    `clips_remade`; and each way of hearing its clips were played from, `heard_from`, none when nothing was played."""
 
     played: dict[str, ClipResult | Unheard | Unscored]
     played_with: dict[str, object]
     kept: Kept
     clips_remade: int
+    heard_from: frozenset[WayOfHearing]
 
 
 @dataclass(frozen=True)
@@ -97,8 +99,8 @@ def fresh_scores(
 
     Clips whose Recorded hearings Replaying finds stale, before anything plays, or that are refused once played, are
     remade in one rental as `may_rent` says, each by its own side's code, and Replaying is asked again (ADR 46). A clip
-    the remake didn't reach, having stopped at its quote, is left unheard, saying so, for the next run to remake, as is
-    a clip first found refused once the clips found stale were remade. When `may_rent` is MAY_NOT_RENT: NotRemade, saying
+    the remake didn't bring home, having stopped at its quote, is left unheard, saying so, for the next run to remake,
+    as is a clip first found refused once the clips found stale were remade. When `may_rent` is MAY_NOT_RENT: NotRemade, saying
     why each such clip has no hearing that replays, with nothing remade. Stopped, saying why, when a side can't be
     played, when the remake stops, or when a hearing it brought home still won't replay, saying where the GPUs' logs
     are."""
@@ -108,65 +110,72 @@ def fresh_scores(
     if isinstance(asked, Stopped | Unchanged):
         return asked
     if isinstance(asked, Stale):
-        played: Outcomes = {side.name: {} for side in sides}
-        played_with: dict[str, dict[str, object]] = {}
+        first: Outcomes = {side.name: {} for side in sides}
+        heard_first: dict[str, frozenset[WayOfHearing]] = {side.name: frozenset() for side in sides}
         stale = asked.sides
         again = every_name
     else:
-        played = {name: dict(side.clips) for name, side in asked.sides.items()}
-        played_with = {name: side.played_with for name, side in asked.sides.items()}
-        stale = {name: _unheard(outcomes) for name, outcomes in played.items()}
+        first = {name: dict(side.clips) for name, side in asked.sides.items()}
+        heard_first = {name: side.heard_from for name, side in asked.sides.items()}
+        stale = {name: _unheard(outcomes) for name, outcomes in first.items()}
         if not any(stale.values()):
             return Fresh(
-                {name: FreshSide(played[name], played_with[name], asked.kept[name], 0) for name in played}, None
+                {
+                    name: FreshSide(first[name], side.played_with, asked.kept[name], 0, side.heard_from)
+                    for name, side in asked.sides.items()
+                },
+                None,
             )
         # Each refused clip is played again on every side, so the branch's still follows main's Card.
         again = sorted({name for refused in stale.values() for name in refused})
     if isinstance(may_rent, MayNotRent):
         return NotRemade(_whys(stale))
-    logs = may_rent.logs
     by_name = {clip.name: clip for clip in test_clips}
     orders = [Order(side.code(), [by_name[name] for name in stale[side.name]]) for side in sides]
-    receipt = may_rent.remaking.remake(playing.test_clip_set, orders, playing.card_kind, logs)
-    if isinstance(receipt, Stopped):
-        return Stopped(f"{_whys(stale)}. Remaking them stopped: {receipt.reason}")
+    remade = may_rent.remaking.remake(playing.test_clip_set, orders, playing.card_kind, may_rent.logs)
+    if isinstance(remade, Stopped):
+        return Stopped(f"{_whys(stale)}. Remaking them stopped: {remade.reason}")
+    brought_home = {side.name: names for side, names in zip(sides, remade.brought_home, strict=True)}
+    return _after_the_remake(playing, first, heard_first, stale, again, brought_home, remade.receipt)
+
+
+def _after_the_remake(
+    playing: Playing,
+    first: Outcomes,
+    heard_first: Mapping[str, frozenset[WayOfHearing]],
+    stale: Mapping[str, Mapping[str, Unheard]],
+    again: Collection[str],
+    brought_home: Mapping[str, Collection[str]],
+    receipt: Receipt,
+) -> Fresh | Stopped:
+    """Each of `playing`'s sides once a remake of its `stale` Test clips, by its name, brought home those named in
+    `brought_home` and its rental gave `receipt`: how it played each clip first, `first`, from the ways of hearing
+    `heard_first`, with the clips named in `again` played again over it. A stale clip the remake didn't bring home is
+    left unheard, saying so, for the next run to remake. Stopped, saying why and where the GPUs' logs are, when a hearing it brought home still won't replay."""
     played_again = _played_where_kept(playing, again)
-    for side_name, side_played in played_again.sides.items():
-        played[side_name] |= side_played.clips
-        played_with[side_name] = side_played.played_with
+    played = {side: first[side] | side_played.clips for side, side_played in played_again.sides.items()}
     still = {side: _unheard({name: played[side][name] for name in remade}) for side, remade in stale.items()}
-    # A clip the remake didn't reach is refused just as before; one it brought home is refused anew.
-    unreached = {
-        side: [
-            name for name, unheard in refused.items() if receipt.stopped_at_its_quote and unheard == stale[side][name]
-        ]
+    wont_replay = {
+        side: {name: unheard for name, unheard in refused.items() if name in brought_home[side]}
         for side, refused in still.items()
     }
-    brought_home = {
-        side: {name: unheard for name, unheard in refused.items() if name not in unreached[side]}
-        for side, refused in still.items()
-    }
-    if any(brought_home.values()):
-        return Stopped(
-            f"Recorded hearings just remade on rented GPUs, {receipt.spent()}, still won't replay on this machine: "
-            f"{_whys(brought_home)}. {receipt.where_logs_are()}"
-        )
-    # Clips a remake stopped at its quote didn't reach stay unscored, and the next remake hears them.
-    for side_name, unreached_here in unreached.items():
-        played[side_name] |= {
-            name: Unheard(
-                f"{name} wasn't reached by the remake, which stopped at {receipt.its_quote()}; the next Bench run "
-                "remakes it"
-            )
-            for name in unreached_here
-        }
-    kept_as = {
-        side: Unlabelled() if _unheard(played[side]) else kept_now for side, kept_now in played_again.kept.items()
-    }
+    if any(wont_replay.values()):
+        return Stopped(receipt.remade_yet_wont_replay(_whys(wont_replay)))
+    # A clip the remake didn't bring home stays unscored, and the next remake hears it. A remake that returns ran
+    # every GPU's work to its end or to its quote, so only one that stopped at its quote leaves any.
+    assert receipt.stopped_at_its_quote or not any(still.values()), still
+    for side, refused in still.items():
+        played[side] |= {name: Unheard(receipt.didnt_reach(name)) for name in refused}
     return Fresh(
         {
-            side: FreshSide(played[side], played_with[side], kept_as[side], len(stale[side]) - len(still[side]))
-            for side in played
+            side: FreshSide(
+                played[side],
+                side_played.played_with,
+                Unlabelled() if _unheard(played[side]) else played_again.kept[side],
+                len(stale[side]) - len(still[side]),
+                heard_first[side] | side_played.heard_from,
+            )
+            for side, side_played in played_again.sides.items()
         },
         receipt,
     )
@@ -195,7 +204,7 @@ def _played_where_kept(playing: Playing, names: Collection[str]) -> Scores:
     assert isinstance(asked, Scores), asked
     return Scores(
         {
-            name: Played(side.played_with, side.clips | stale.get(name, {}), side.loaded)
+            name: Played(side.played_with, side.clips | stale.get(name, {}), side.loaded, side.heard_from)
             for name, side in asked.sides.items()
         },
         asked.kept,

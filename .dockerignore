@@ -8,5 +8,9 @@
 !tsconfig.json
 !phone_page/
 phone_page/dist/
+!scripts/build-phone-page
 !src/
 **/__pycache__/
+# Only the session tests and the Bench play Phones; no deployed program loads these (pyproject.toml's contracts).
+src/voicewell/phone_link/stand_in_phone.py
+src/voicewell/session_app/playing_a_table.py

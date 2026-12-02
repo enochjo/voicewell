@@ -4,6 +4,22 @@
 /** The JSON type a field of a message arrives as. */
 export type FieldType = "string" | "number" | "boolean";
 
+// `value` as the named shape its kind gives, when it has exactly that kind's `fields`, each of its JSON type.
+function readNamed<Named extends { readonly kind: string }>(
+  value: unknown,
+  fields: { readonly [Kind in Named["kind"]]: Readonly<Record<string, FieldType>> },
+): Named | undefined {
+  if (typeof value !== "object" || value === null || !("kind" in value) || !Object.hasOwn(fields, String(value.kind))) {
+    return undefined;
+  }
+  const expected: Readonly<Record<string, FieldType>> = fields[value.kind as Named["kind"]];
+  const arrived = Object.entries(value).filter(([name]) => name !== "kind");
+  const matches =
+    arrived.length === Object.keys(expected).length &&
+    arrived.every(([name, field]) => Object.hasOwn(expected, name) && typeof field === expected[name]);
+  return matches ? (value as Named) : undefined;
+}
+
 /**
  * Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
  * other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
@@ -31,12 +47,20 @@ export type ToPhone = HostsPhone | GuestsPhone;
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
  * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
-export const toPhoneFields = {
+const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
   guests_phone: { audio_path: "string" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
+
+/**
+ * The message that arrived as `text` on a Phone's text connection, or undefined when it is no ToPhone,
+ * field for field, and the Phone connection refuses it. Text that isn't JSON is never sent, so it throws.
+ */
+export function readToPhone(text: string): ToPhone | undefined {
+  return readNamed<ToPhone>(JSON.parse(text), toPhoneFields);
+}
 
 /**
  * Asks a Phone, on its audio connection, the time on its own clock, to be answered at once with
@@ -54,11 +78,19 @@ export type ToRecorder = TimingCheck;
  * Each message the Session app sends a Phone on its audio connection, by its kind: the JSON type of each of its
  * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
-export const toRecorderFields = {
+const toRecorderFields = {
   timing_check: { number: "number" },
 } as const satisfies {
   readonly [Kind in ToRecorder["kind"]]: Readonly<Record<string, FieldType>>;
 };
+
+/**
+ * The message that arrived as `text` on a Phone's audio connection, or undefined when it is no ToRecorder,
+ * field for field, and the Phone connection refuses it. Text that isn't JSON is never sent, so it throws.
+ */
+export function readToRecorder(text: string): ToRecorder | undefined {
+  return readNamed<ToRecorder>(JSON.parse(text), toRecorderFields);
+}
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
@@ -93,13 +125,18 @@ export type FromPhone = TappedToRecord | TimingCheckAnswered;
  * is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
  * -32768 to 32767, the mic's full scale being 32768, kept as 16-bit numbers in the machine's own byte order, so they
  * can be read straight from their bytes.
- * Returned as the one binary message a Phone sends it as.
+ *
+ * Made from `samples` as the mic heard them, each from -1 to 1 of its full scale, and returned as the one
+ * binary message a Phone sends it as.
  */
-export function audioFrame(firstSample: number, samples: Int16Array): ArrayBuffer {
+export function audioFrame(firstSample: number, samples: Float32Array): ArrayBuffer {
   const frame = new DataView(new ArrayBuffer(4 + samples.length * 2));
   frame.setUint32(0, firstSample, true);
   samples.forEach((sample, index) => {
-    frame.setInt16(4 + index * 2, sample, true);
+    // A sample at the mic's full scale, 1, is 32768, one past the largest a sample can be sent as; the browser
+    // can hand on samples past full scale, which a whole number would otherwise wrap round into a loud click.
+    const whole = Math.max(-32768, Math.min(Math.round(sample * 32768), 32767));
+    frame.setInt16(4 + index * 2, whole, true);
   });
   return frame.buffer;
 }
@@ -122,16 +159,37 @@ export function arrivalPath(arrival: Arrival): string {
   return `/phone?${new URLSearchParams(Object.entries(arrival))}`;
 }
 
+/** The address of the Phone connection at `path` under the Session address `sessionAddress`. */
+export function connectionAddress(sessionAddress: string, path: string): string {
+  const address = new URL(path, sessionAddress);
+  // A Phone connection is a WebSocket, secure when the Session address is.
+  address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+  return address.toString();
+}
+
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
  * the Session app closes with no other. Its value is the close's code, as a Phone receives it.
  */
-export const closeCodes = {
+const closeCodes = {
   NOT_LET_IN: 4003,
 } as const;
 
 /** The name of a close the Session app makes. */
 export type Close = keyof typeof closeCodes;
+
+/** How a Phone connection closed: as a close the Session app makes, by its name, or DROPPED for any other. */
+export type ClosedAs = Close | "DROPPED";
+
+/**
+ * How a Phone connection that closed with `code` closed: the name of the Session app's close with that code, or
+ * DROPPED for any close the Session app doesn't make, such as a network drop or a connection that never opened.
+ * The page never sees the number.
+ */
+export function closedAs(code: number): ClosedAs {
+  const named = Object.entries(closeCodes).find(([, closeCode]) => closeCode === code);
+  return named === undefined ? "DROPPED" : (named[0] as Close);
+}
 
 /**
  * One Phone page ask: where on the Front desk it is asked, how, and each answer it may get, by its kind: the
@@ -172,3 +230,11 @@ export const startSession = {
     start_failed: { why: "string" },
   },
 } as const satisfies PhonePageAsk<SessionStart>;
+
+/**
+ * `answer`, the JSON the Front desk answered startSession with, as the SessionStart it is, or undefined when it is none
+ * of the ask's answers, field for field.
+ */
+export function readSessionStart(answer: unknown): SessionStart | undefined {
+  return readNamed<SessionStart>(answer, startSession.answers);
+}

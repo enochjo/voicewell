@@ -2,42 +2,38 @@
 # Git runs this before every push, once scripts/set-up has switched it on.
 # It refuses any push to main, which must pass the Full checks on GitHub first; git push --no-verify skips this.
 # Otherwise it refuses the push if a Fast check fails, so a push takes seconds (ADR 73).
-# When the commits being pushed change only documents (scripts/only-documents), it skips the checks.
-# It also skips them when the pushed commits change no file, as when a new branch is made from one the remote has.
-# A merge counts the files it brings in, so a branch of documents that merges main in is checked (PR #142).
+# When the pushed commits change only documents, or nothing, as when a new branch is made from one the remote has, it
+# skips the checks (scripts/what-changed). A merge counts the files it brings in, so a branch of documents that merges
+# main in is checked (PR #142).
 set -euo pipefail
 # The checkout being pushed from, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)"
 
-# Git sends one line per ref being pushed; a deleted ref's local commit is all zeros.
-pushed=()
-while read -r _local_ref local_sha remote_ref _remote_sha; do
+# Git names the remote being pushed to, and sends one line per ref being pushed; a deleted ref's local commit, and a
+# new branch's remote commit, are all zeros.
+remote="$1"
+to_check=()
+while read -r _local_ref local_sha remote_ref remote_sha; do
   if [[ "$remote_ref" == refs/heads/main ]]; then
     echo "Push refused: main gets changes only through a pull request whose Full checks pass on GitHub."
     echo "To push to main deliberately anyway, the owner can run: git push --no-verify"
     exit 1
   fi
-  [[ "$local_sha" =~ ^0+$ ]] || pushed+=("$local_sha")
+  [[ "$local_sha" =~ ^0+$ ]] && continue
+  # A new branch is compared with the newest of its commits the remote already has.
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    # shellcheck disable=SC2046 # each of the remote's branch tips is its own argument, and a commit id has no space
+    remote_sha=$(git merge-base "$local_sha" $(git for-each-ref --format='%(objectname)' "refs/remotes/$remote"))
+  fi
+  [[ "$(scripts/what-changed "$remote_sha" "$local_sha")" == documents ]] || to_check+=("$local_sha")
 done
-((${#pushed[@]})) || exit 0
-
-# The files changed by every pushed commit the remote doesn't have yet.
-# A merge lists what it brings into the branch it lands on, so merging main in is checked too (PR #142).
-changed=$(git log --format= --name-only --diff-merges=first-parent "${pushed[@]}" --not --remotes | sort -u)
-
-# A push that changes no file, such as a new branch made from one the remote has, has nothing to vouch for (ADR 73).
-if [[ -z "$changed" ]]; then
-  echo "No changed files to push: skipping the checks."
-  exit 0
-fi
-
-if scripts/only-documents <<< "$changed"; then
-  echo "Only documents changed: skipping the checks."
+if ((${#to_check[@]} == 0)); then
+  echo "Only documents changed, or nothing: skipping the checks."
   exit 0
 fi
 
 # The checks read the files on disk, so those must be exactly the commit being pushed.
-if [[ -n "$(git status --porcelain)" ]] || [[ "${pushed[*]}" != "$(git rev-parse HEAD)" ]]; then
+if [[ -n "$(git status --porcelain)" ]] || [[ "${to_check[*]}" != "$(git rev-parse HEAD)" ]]; then
   echo "Push refused: the checks can only vouch for a pushed commit that is checked out with nothing uncommitted."
   echo "Commit or set aside your changes, check out what you're pushing, and push again."
   exit 1

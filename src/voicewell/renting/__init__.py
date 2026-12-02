@@ -4,12 +4,14 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from datetime import timedelta
 from decimal import Decimal
 from functools import partial
-
 from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
-from voicewell.renting.gpu_startup import HOST_PASS_ASK, HostPassAnswer, SessionGpus
-from voicewell.renting.gpu_startup.fake import FakeSessionGpus
-from voicewell.renting.runpod import SESSION, BenchJob, Card, RunPod
+from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer, SessionGpus
+from voicewell.renting.front_desk_asks.fake import FakeSessionGpus
+from voicewell.renting.gpu_startup import GpuStartup
+from voicewell.renting.gpu_startup.fake import FakeGpuStartup
+from voicewell.card import Card
+from voicewell.renting.runpod import SESSION, BenchJob, Ran, RunPod
 from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
 
 __all__ = [
@@ -17,10 +19,13 @@ __all__ = [
     "SESSION",
     "BenchJob",
     "Card",
+    "FakeGpuStartup",
     "FakeRunPod",
     "FakeSessionGpus",
+    "GpuStartup",
     "HostPassAnswer",
     "NeverEnds",
+    "Ran",
     "Renting",
     "RunPod",
     "SessionGpus",
@@ -48,10 +53,21 @@ async def rent_on_the_cheapest_cards(
 
 
 class Renting:
-    """Starts sessions' GPUs on RunPod, each costing no more an hour than the Price limit, `price_limit` dollars."""
+    """Starts sessions' GPUs on RunPod, each costing no more an hour than the Price limit, `price_limit` dollars, and
+    each started by `gpu_startup` and then asked through `session_gpus`. While there is no `gpu_startup`, sessions
+    can't start, no GPU is ever rented for one, and nothing is asked of a session, so there need be no
+    `session_gpus` either."""
 
-    def __init__(self, runpod: RunPod, session_gpus: SessionGpus, clock: Clock, price_limit: Decimal) -> None:
+    def __init__(
+        self,
+        runpod: RunPod,
+        gpu_startup: GpuStartup | None,
+        session_gpus: SessionGpus | None,
+        clock: Clock,
+        price_limit: Decimal,
+    ) -> None:
         self._runpod = runpod
+        self._gpu_startup = gpu_startup
         self._session_gpus = session_gpus
         self._clock = clock
         self._price_limit = price_limit
@@ -60,10 +76,12 @@ class Renting:
         """Starts a GPU for a new session and answers, once its session answers, with the way the Host's Phone goes
         into it, as the Phone link defines it.
 
-        The GPU is on the cheapest Card free within the Price limit. Answers StartFailed, saying why, when no such
-        Card is free or the session doesn't answer within 10 minutes. On any failure, cancelling included, no GPU is
-        left running.
+        The GPU is on the cheapest Card free within the Price limit. Answers StartFailed, saying why, at once and
+        renting nothing while sessions can't start, and when no such Card is free or the session doesn't answer
+        within 10 minutes. On any failure, cancelling included, no GPU is left running.
         """
+        if self._gpu_startup is None or self._session_gpus is None:
+            return StartFailed("Sessions can't start yet. Please try again later.")
         cheapest = rent_on_the_cheapest_cards(
             partial(self._runpod.rent, rented_for=SESSION), await self._runpod.cards(), self._price_limit
         )
@@ -72,7 +90,8 @@ class Renting:
             return StartFailed("No GPU is free right now. Please try again later.")
         way_in = None
         try:
-            way_in = await self._way_in_once_ready(gpu)
+            await self._gpu_startup.start(gpu)
+            way_in = await self._way_in_once_ready(self._session_gpus, gpu)
         finally:
             if way_in is None:
                 # Every GPU is ended, even on failure, cancelling included (ADR 26).
@@ -87,11 +106,11 @@ class Renting:
         # Each session runs on a GPU of its own (ADR 26).
         return SESSION in (await self._runpod.rented()).values()
 
-    async def _way_in_once_ready(self, gpu: str) -> WayIn | None:
+    async def _way_in_once_ready(self, session_gpus: SessionGpus, gpu: str) -> WayIn | None:
         deadline = self._clock.now() + START_LIMIT
-        while (answer := await self._session_gpus.ask(HOST_PASS_ASK, gpu)) is None:
+        while (answer := await session_gpus.ask(HOST_PASS_ASK, gpu)) is None:
             if self._clock.now() >= deadline:
                 return None
             await self._clock.sleep(ASK_EVERY.total_seconds())
         # The Host's Phone connects at the Session address, where every session's GPU is reached (ADR 27).
-        return WayIn(self._session_gpus.session_address, answer.host_pass)
+        return WayIn(session_gpus.session_address, answer.host_pass)

@@ -1,34 +1,29 @@
-"""Playing from Recorded hearings on the Hearings shelf (spec #58): whether a Test clip's hearing is kept, and picking
+"""Replay from Recorded hearings on the Hearings shelf (spec #58): whether a Test clip's hearing is kept, and picking
 which of those kept a clip plays from on the Mac, in seconds, free."""
 
 import asyncio
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from functools import partial
 
-from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing
-from voicewell.bench.replaying.playing import play
+from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, KeptHearing, WayOfHearing
+from voicewell.bench.replaying.measures import ROOM_PHONES
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import Refused, Replay, Replayed
-from voicewell.transcript import SavedLine
-
-# ADR 76's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
-# the Host. Set here alone; the summary reads them from here.
-ROOM_PHONES = 10
-DOLLARS_AN_HOUR_ALLOWED = 1
+from voicewell.session_app.playing_a_table import PlayedLine
 
 
 @dataclass(frozen=True)
 class PlayedBack:
     """A Test clip played from its Recorded hearing: the session's Transcript, how the replay went, the kind of Card
     that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
-    Card's price and how much of its GPU the hearing used (ADR 76), and the names of the clip's Phones in the order
-    they tapped to record, as the Transcript numbers them from 1."""
+    Card's price and how much of its GPU the hearing used (ADR 76), and the `way` of hearing it played from."""
 
-    transcript: tuple[SavedLine, ...]
+    transcript: tuple[PlayedLine, ...]
     replayed: Replayed
     card: str
     dollars_an_hour_for_a_room: float
-    phones: tuple[str, ...]
+    way: WayOfHearing
 
 
 @dataclass(frozen=True)
@@ -65,13 +60,14 @@ def replay(
     refused (#105)."""
     refusals = []
     for kept, heard_on in _in_turn(hearings.kept_of(hearings.way_needed(clip, builds)), card_kind, first_on):
-        answering = Replay(kept.read())
-        transcript, tapped = asyncio.run(play(clip, answering))
-        match answering.outcome():
+        played = asyncio.run(clip.play(partial(Replay, kept.read())))
+        match played.listener.outcome():
             case Replayed() as replayed:
-                return PlayedBack(transcript, replayed, heard_on.card, _dollars_an_hour_for_a_room(heard_on), tapped)
+                return PlayedBack(
+                    played.transcript, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on), kept.way
+                )
             case Refused(phone, why):
-                refusals.append(f"{clip.name} {tapped[phone - 1]} {why}")
+                refusals.append(f"{clip.name} {phone} {why}")
     if not refusals:
         return _none_kept(clip, card_kind)
     return Unheard("; ".join(refusals))
@@ -80,7 +76,7 @@ def replay(
 def _dollars_an_hour_for_a_room(heard_on: HeardOn) -> float:
     """What a room of ROOM_PHONES Phones would cost an hour on one GPU of the kind a hearing was `heard_on`: the Card's
     price for the share of its GPU that many Phones keep busy, each Phone as busy as the hearing's were."""
-    return float(heard_on.dollars_per_hour) * heard_on.gpu_seconds_per_phone_second * ROOM_PHONES
+    return float(heard_on.card.dollars_per_hour) * heard_on.gpu_seconds_per_phone_second * ROOM_PHONES
 
 
 def _none_kept(clip: TestClip, card_kind: str | None) -> Unheard:
@@ -101,9 +97,9 @@ def _in_turn(
     later = []
     for each in kept:
         heard_on = each.heard_on()
-        if card_kind not in (None, heard_on.card):
+        if card_kind not in (None, heard_on.card.name):
             continue
-        if first_on in (None, heard_on.card):
+        if first_on in (None, heard_on.card.name):
             yield each, heard_on
         else:
             later.append((each, heard_on))

@@ -4,15 +4,17 @@
 FROM python:3.12-slim-bookworm AS phone-page
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
 WORKDIR /app
-ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
+# Nothing here syncs the libraries again, so this stage keeps only the checks' group installed below.
+ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_NO_SYNC=1
 COPY pyproject.toml uv.lock ./
 # Only the checks' group, which holds the pinned Node (pyproject.toml).
 RUN uv sync --locked --no-default-groups --group dev --no-install-project
 COPY package.json package-lock.json ./
-RUN uv run --no-sync npm ci --no-audit --no-fund
+RUN uv run npm ci --no-audit --no-fund
 COPY vite.config.ts tsconfig.json ./
 COPY phone_page phone_page
-RUN uv run --no-sync node_modules/.bin/vite build --logLevel warn
+COPY scripts/build-phone-page scripts/
+RUN scripts/build-phone-page
 
 FROM python:3.12-slim-bookworm
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv

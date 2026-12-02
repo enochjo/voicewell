@@ -27,8 +27,8 @@ import torch
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.files_loaded import files_loaded, modules_loaded
-from voicewell.bench.replaying.hearings_shelf import HearingsShelf
-from voicewell.bench.replaying.recorded_hearings import PlayedBack, Unheard, replay, unkept
+from voicewell.bench.replaying.hearings_shelf import HearingsShelf, WayOfHearing
+from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay, unkept
 from voicewell.bench.replaying.scoring import score
 from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.sides import Played, Unscored
@@ -41,6 +41,9 @@ from voicewell.bench.replaying.test_clip_set import (
 )
 from voicewell.bench.stopped import Stopped
 from voicewell.hearing import heard_with
+
+# The checkout this code runs from: main's or a branch's, whose code a GPU the Bench rents for its side runs (ADR 35).
+CHECKOUT = Path(__file__).parents[5]
 
 
 def code_of(checkout: Path) -> dict[str, bytes]:
@@ -95,7 +98,6 @@ class PlayedHere(_SideOfARun):
 
     def __init__(self, name: str, commit: str, shelf: HomeShelf, builds: tuple[str, ...], checkout: Path) -> None:
         super().__init__(name, checkout)
-        self.builds = builds
         self._side = SideHere(name, commit, shelf, builds)
 
     def _answer(self, ask: "_Ask", test_clip_set: TestClipSet) -> str | Stopped:
@@ -165,7 +167,7 @@ class _Ask:
     @classmethod
     def read(cls, arguments: Sequence[str]) -> tuple["_Ask", str]:
         """The ask `arguments` put, as `arguments` writes it, and the file its answer is to be written to."""
-        card_kind, rest = (arguments[1], arguments[2:]) if arguments[:1] == ["--card"] else (None, arguments)
+        card_kind, rest = card_kind_in(arguments)
         stale_only = rest[:1] == ["--stale"]
         fingerprint, answer_file, *test_clips = rest[1:] if stale_only else rest
         first_on = {name: card or None for name, _, card in (clip.partition("=") for clip in test_clips)}
@@ -179,6 +181,14 @@ class _Ask:
         return written(side.play(test_clip_set, self.test_clips, self.card_kind))
 
 
+def card_kind_in(arguments: Sequence[str]) -> tuple[str | None, list[str]]:
+    """The kind of Card a command's `arguments` name, as `--card <kind>` first, as `scripts/bench` and `bench-side`
+    take it, or None when they name none; and the arguments after it."""
+    if arguments[:1] == ["--card"] and len(arguments) > 1:
+        return arguments[1], list(arguments[2:])
+    return None, list(arguments)
+
+
 def written(answer: Played | dict[str, Unheard]) -> str:
     """One side's answer, as one side hands it to the Bench run that asked: how it played, or which of its Test clips'
     hearings are stale, as `Side` promises; `read_played` or `read_stale` reads it back."""
@@ -188,6 +198,7 @@ def written(answer: Played | dict[str, Unheard]) -> str:
         {
             "played_with": answer.played_with,
             "loaded": sorted(answer.loaded),
+            "heard_from": sorted(answer.heard_from),
             "clips": {
                 name: {"scored": outcome.as_written()}
                 if isinstance(outcome, ClipResult)
@@ -204,7 +215,8 @@ def read_stale(text: str) -> dict[str, Unheard]:
 
 
 def read_played(text: str) -> Played:
-    """How one side played, from what `written` wrote."""
+    """How one side played, from what `written` wrote; played from no way of hearing it names when an older version of
+    this code, which named none, wrote it (ADR 75)."""
     kept = json.loads(text)
     played: dict[str, ClipResult | Unheard | Unscored] = {}
     for name, outcome in kept["clips"].items():
@@ -217,7 +229,8 @@ def read_played(text: str) -> Played:
                 played[name] = Unscored(why)
             case _:
                 raise AssertionError(f"{name} was written as no side writes: {outcome}")
-    return Played(kept["played_with"], played, frozenset(kept["loaded"]))
+    heard_from = frozenset(map(WayOfHearing, kept.get("heard_from", ())))
+    return Played(kept["played_with"], played, frozenset(kept["loaded"]), heard_from)
 
 
 class SideHere:
@@ -246,6 +259,7 @@ class SideHere:
     def play(self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None) -> Played:
         clips = test_clip_set.test_clips_named(test_clips)
         played = {}
+        heard_from: set[WayOfHearing] = set()
         # The modules this process imported count too: values it hands its clip players, as the Listener's builds
         # and the Scenarios' round trips, come from files they may never load.
         loaded = modules_loaded()
@@ -268,10 +282,13 @@ class SideHere:
                     [card_kind] * len(clips),
                     [test_clips[clip.name] for clip in clips],
                 )
-                for clip, (outcome, loaded_there) in zip(clips, outcomes, strict=True):
+                for clip, (outcome, way, loaded_there) in zip(clips, outcomes, strict=True):
                     played[clip.name] = outcome
                     loaded |= loaded_there
-        return Played({"commit": self._commit, **asdict(heard_with(self.builds))}, played, loaded)
+                    if way is not None:
+                        heard_from.add(way)
+        played_with = {"commit": self._commit, **asdict(heard_with(self.builds))}
+        return Played(played_with, played, loaded, frozenset(heard_from))
 
 
 # How many Test clips one side plays at once; both sides of a run on a branch play at once, so it plays twice as many.
@@ -309,24 +326,23 @@ def _end_with(side_alive: Connection) -> None:
 
 def _clip_played(
     clip: TestClip, builds: tuple[str, ...], card_kind: str | None, first_on: str | None
-) -> tuple[ClipResult | Unheard | Unscored, frozenset[str]]:
-    """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises, and every file of
-    Voicewell's code the clip player has loaded once it has."""
-    return _outcome(clip, builds, card_kind, first_on), files_loaded()
-
-
-def _outcome(
-    clip: TestClip, builds: tuple[str, ...], card_kind: str | None, first_on: str | None
-) -> ClipResult | Unheard | Unscored:
-    """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises."""
+) -> tuple[ClipResult | Unheard | Unscored, WayOfHearing | None, frozenset[str]]:
+    """`clip` played in a clip player from its Recorded hearing, as `SideHere.play` promises, the way of hearing it
+    played from, None when it played from none, and every file of Voicewell's code the clip player has loaded once it
+    has."""
     match replay(clip, builds, _hearings, card_kind, first_on):
         case Unheard() as unheard:
-            return unheard
-        case PlayedBack(transcript, phones=phones) as played_back:
-            try:
-                scored = score(transcript, clip.answer_key, clip.heard_best(phones))
-            # Rather than lose the run's other scores and what its remake cost (ADR 71).
-            except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
-                traceback.print_exc()
-                return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-            return ClipResult.of(clip.name, scored, played_back)
+            return unheard, None, files_loaded()
+        case PlayedBack() as played_back:
+            return _scored(clip, played_back), played_back.way, files_loaded()
+
+
+def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult | Unscored:
+    """`clip`, `played_back` from its Recorded hearing, scored, as `SideHere.play` promises."""
+    try:
+        scored = score(played_back.transcript, clip.answer_key, clip.best_hearing())
+    # Rather than lose the run's other scores and what its remake cost (ADR 71).
+    except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
+        traceback.print_exc()
+        return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
+    return ClipResult.of(clip.name, scored, played_back)

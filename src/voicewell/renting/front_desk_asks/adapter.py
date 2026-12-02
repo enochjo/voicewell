@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from voicewell.renting.gpu_startup import FrontDeskAsk
+from voicewell.renting.front_desk_asks import FrontDeskAsk
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance

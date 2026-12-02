@@ -4,8 +4,8 @@
 # like uv run --locked, it only brings the installed libraries to the lock files.
 # With no option it runs the Full checks, which GitHub runs on every pull request. With --fast it runs the
 # Fast checks, which every push runs: the same list, stopping before the tests and the journeys. With
-# --without-journeys it runs the Full checks but the journeys, for a change scripts/journeys-unaffected says can't
-# affect them (ADR 74).
+# --without-journeys it runs the Full checks but the journeys, for a change scripts/what-changed says can't affect
+# them (ADR 74).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,15 +40,6 @@ front_desk_has_no_ml() {
   ! grep -iE '^torch' <<< "$libraries"
 }
 
-# PyTorch isn't in the session's group but in torch-cpu or torch-cuda (pyproject.toml). An install that names the
-# session's group without torch-cuda gets no PyTorch from the lock file, and on RunPod's template that goes unnoticed,
-# since the template carries one; so every such line must also name torch-cuda, the GPU's build.
-gpu_installs_name_cuda_torch() {
-  local missing
-  missing=$(git grep -n -e '--group session' -- '*.sh' '*.py' | grep -v -e '--group torch-cuda')
-  [[ -z "$missing" ]] || { echo "$missing"; return 1; }
-}
-
 # The Phone page's libraries are pinned in package-lock.json and run on the Node that uv installs.
 # Like uv run --locked for Python's, the installed ones are brought to the lock file when they differ.
 phone_page_libraries_match_lock() {
@@ -69,8 +60,8 @@ check "the Phone page's message types match the Phone link (run uv run python sc
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
-check "every GPU install asks for PyTorch's CUDA build" gpu_installs_name_cuda_torch
-check "tests live only at the four seams and enter only through them" uv run --locked python scripts/check_tests.py shape
+check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
+check "tests live only at their seams and enter only through them" uv run --locked python scripts/check_tests.py shape
 # The Fast checks are every check above this line: the tests and the journeys below take minutes, so a push skips them.
 ((fast)) && exit "$failed"
 # Last, so the lists of every test's and journey's name end what the owner reads. The journeys build the page and
@@ -80,7 +71,7 @@ if ((journeys)); then
   check_and_show "the Phone page's journeys pass in Safari's engine and Android's Chrome, timed against their Slow line" \
     uv run --locked python scripts/check_tests.py journeys
 else
-  echo "⏭️ the Phone page's journeys: skipped, as only the Bench and documents changed (scripts/journeys-unaffected)"
+  echo "⏭️ the Phone page's journeys: skipped, as only the Bench and documents changed (scripts/what-changed)"
 fi
 
 exit "$failed"

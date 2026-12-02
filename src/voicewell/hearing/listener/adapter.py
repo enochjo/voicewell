@@ -28,9 +28,13 @@ log = logging.getLogger(__name__)
 # The speech model's pinned build, run at half precision (ADR 37).
 SPEECH_MODEL = "hf-audio/omniasr-ctc-3b-v2"
 SPEECH_MODEL_REVISION = "e7483763385b84177e31d6c211ba6e95b3be1688"
+SPEECH_MODEL_PRECISION = torch.float16
+# Each window is brought to zero mean and unit variance at this precision, before the speech model hears it at its own.
+SPEECH_NORM_PRECISION = torch.float32
 # The Diarizer's pinned build, at full precision in its low_latency streaming mode (ADR 18).
 DIARIZER = "nvidia/Nemotron-3-Diarization"
 DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+DIARIZER_PRECISION = torch.float32
 DIARIZER_MODE = "low_latency"
 # How many of the speech model's guesses each moment keeps, likeliest first (ADR 12).
 GUESSES = 16
@@ -45,46 +49,54 @@ DIARIZER_FRAME_SAMPLES = 160
 # alone, CC BY 4.0, the same as pyannote's copy measured in docs/research/voiceprint-models-on-test-clips.md.
 VOICEPRINT_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 VOICEPRINT_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
+VOICEPRINT_MODEL_PRECISION = torch.float32
 # The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 61), above
 # the 0.11 s the model needs to pool over at all; no measurement yet says how a shorter or longer one tells voices
 # apart.
 SHORTEST_VOICEPRINT = 4000
-
+# How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi's filter banks, this many, over
+# frames this many milliseconds long and this many apart, through this window, with no dither and no energy, of sound
+# scaled as 16-bit samples.
+VOICEPRINT_BANDS = 80
+VOICEPRINT_FRAME_MS = 25
+VOICEPRINT_SHIFT_MS = 10
+VOICEPRINT_WINDOW = "hamming"
+VOICEPRINT_SCALE = 32768
+# What keeps the voiceprint model's spread of each band from a square root of zero, as its pinned build has it.
+VOICEPRINT_SPREAD_GUARD = 1e-7
+# What keeps a silent window's spread from a division by zero, as the speech model's own processor has it.
+SPEECH_NORM_GUARD = 1e-5
+# What keeps a silent band's power from a log of zero in the Diarizer's view, as the pinned library's processor has it.
+DIARIZER_LOG_GUARD = 2**-24
+# Each precision as builds names it, in words of the app's own rather than torch's, so a torch upgrade renaming one
+# never makes a Recorded hearing stale.
+_PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
 
 # Where Linux mounts the machine's cgroups, which hold its container's CPU limits.
 CGROUPS = Path("/sys/fs/cgroup")
 
 
-def load_gpu_models(affinity: int | None = None, cgroups: Path = CGROUPS) -> "GpuModels":
-    """The program's GpuModels, made with `affinity` and `cgroups` as GpuModels takes them, once the program's App
-    log entries, such as the cores hearing is offered, go to its output with the rest. Called once per program."""
-    logging.basicConfig()
-    logging.getLogger("voicewell").setLevel(logging.INFO)
-    return GpuModels(affinity, cgroups)
-
-
 class GpuModels:
     """The GPU listener's three models, each at its pinned build, loaded once on this machine's GPU and shared by
     every session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
-    program: first it counts the CPU cores this machine offers, by `cores_offered`, from `affinity`, the cores the
-    process may run on, read from the machine when not given, and the container limits kept under `cgroups`; writes
-    that number as an App log entry and keeps it as `cores_offered`; and, before loading either model, holds the whole
-    program's CPU threads for the models' work to it.
+    program: first it counts the CPU cores this machine offers, by `cores_offered`, from the cores the process may run
+    on and the container limits kept under CGROUPS; writes that number as an App log entry and keeps it as
+    `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the models' work to
+    it.
 
     Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
     the models never run on a CPU (ADR 24).
     """
 
-    def __init__(self, affinity: int | None = None, cgroups: Path = CGROUPS) -> None:
+    def __init__(self) -> None:
         # Linux alone offers the affinity, and a machine with a GPU to hear on runs Linux; elsewhere, such as the Mac
         # the checks run on, which has no GPU to hear on, every core the machine has.
-        if affinity is None:
-            affinity = (
-                len(os.sched_getaffinity(0))  # type: ignore[attr-defined,unused-ignore]
-                if hasattr(os, "sched_getaffinity")
-                else os.cpu_count() or 1
-            )
-        cores = cores_offered(affinity, cgroups)
+        affinity = (
+            len(os.sched_getaffinity(0))  # type: ignore[attr-defined,unused-ignore]
+            if hasattr(os, "sched_getaffinity")
+            else os.cpu_count() or 1
+        )
+        cores = cores_offered(affinity, CGROUPS)
         log.info("This machine offers hearing %d CPU cores", cores)
         self.cores_offered = cores
         if not torch.cuda.is_available():
@@ -97,7 +109,7 @@ class GpuModels:
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
         self.speech_model: Any = AutoModelForCTC.from_pretrained(
-            SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=torch.float16
+            SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=SPEECH_MODEL_PRECISION
         )
         self.speech_model.to(self.device).eval()
         # transformers leaves AutoProcessor.from_pretrained unannotated.
@@ -109,7 +121,7 @@ class GpuModels:
             for number, token in enumerate(tokenizer.convert_ids_to_tokens(list(range(len(tokenizer)))))
         ]
         self.diarizer: Any = AutoModelForAudioFrameClassification.from_pretrained(
-            DIARIZER, revision=DIARIZER_REVISION, dtype=torch.float32
+            DIARIZER, revision=DIARIZER_REVISION, dtype=DIARIZER_PRECISION
         )
         self.diarizer.to(self.device).eval()
         # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU (ADR 36).
@@ -125,21 +137,20 @@ class GpuModels:
         del weights["projection.weight"]
         self.voiceprint_model = _ResNet34()
         self.voiceprint_model.load_state_dict(weights)
-        self.voiceprint_model.to(self.device).eval()
+        self.voiceprint_model.to(self.device, VOICEPRINT_MODEL_PRECISION).eval()
 
     def voiceprint(self, speech: torch.Tensor) -> torch.Tensor:
         """The voiceprint of one person's `speech`, at RATE on the GPU, at least SHORTEST_VOICEPRINT samples, as a
         vector on the GPU, heard alone so that what else a trip carries never changes it."""
-        # The model hears 80 Kaldi filter banks of sound scaled as 16-bit samples, less their mean over the stretch, as
-        # WeSpeaker and pyannote feed it.
+        # The model hears the filter banks less their mean over the stretch.
         banks = torchaudio.compliance.kaldi.fbank(
-            speech[None] * 32768,
-            num_mel_bins=80,
-            frame_length=25,
-            frame_shift=10,
+            (speech[None] * VOICEPRINT_SCALE).to(VOICEPRINT_MODEL_PRECISION),
+            num_mel_bins=VOICEPRINT_BANDS,
+            frame_length=VOICEPRINT_FRAME_MS,
+            frame_shift=VOICEPRINT_SHIFT_MS,
             dither=0.0,
             sample_frequency=RATE,
-            window_type="hamming",
+            window_type=VOICEPRINT_WINDOW,
             use_energy=False,
         )
         voiceprint: torch.Tensor = self.voiceprint_model((banks - banks.mean(dim=0))[None])[0]
@@ -150,7 +161,7 @@ class GpuListener:
     """The Listener the app is tuned for: one session's hearing through `models`, each Phone with a Diarizer stream
     of its own.
 
-    The speech model hears each window transcribed whole, windows of one length together and never padded, and passes on its 16
+    The speech model hears each window transcribed whole, windows of one length together and never padded, and passes on its GUESSES
     likeliest guesses at each of its moments, spread evenly over the window, each scored by its log-softmax; where
     several of its tokens spell the same, as its silent ones do, the likeliest's score stands for them. The Diarizer
     hears each Phone's audio once, in its streaming steps, every Phone's next step in one run, and says who talked in
@@ -161,13 +172,21 @@ class GpuListener:
     when it ends nearer than that to the Phone's first sample.
     """
 
+    # Made from the numbers that change what the models hear, so changing any of them makes every Recorded hearing
+    # stale (ADRs 46, 68).
     builds: tuple[str, ...] = (
-        f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, half precision, {GUESSES} guesses with log "
-        "scores",
-        f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, full precision, {DIARIZER_MODE} mode, "
-        "its view of the sound made on the GPU",
-        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, full precision, over each turn's "
-        "talking without a break in its window, at least 0.25 s",
+        f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
+        f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
+        f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
+        f"{SPEECH_NORM_GUARD}",
+        f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
+        f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
+        f"frames of {DIARIZER_FRAME_SAMPLES} samples, talking above {TALKING}",
+        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, "
+        f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, over each turn's talking without a break in its window, at least "
+        f"{SHORTEST_VOICEPRINT} samples, hearing {VOICEPRINT_BANDS} Kaldi filter banks over {VOICEPRINT_FRAME_MS} ms "
+        f"{VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, of sound scaled by "
+        f"{VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
     )
 
     def __init__(self, models: GpuModels) -> None:
@@ -216,10 +235,12 @@ class GpuListener:
                 by_length.setdefault(len(window.samples), []).append(number)
         for length, numbers in by_length.items():
             with watch.preparing:
-                heard = torch.stack([windows[number].samples for number in numbers]).to(models.device, torch.float32)
+                heard = torch.stack([windows[number].samples for number in numbers]).to(
+                    models.device, SPEECH_NORM_PRECISION
+                )
             with watch.on_gpu():
                 # Each window to zero mean and unit variance, as the speech model's own processor does.
-                heard = torch.nn.functional.layer_norm(heard, (length,), eps=1e-5)
+                heard = torch.nn.functional.layer_norm(heard, (length,), eps=SPEECH_NORM_GUARD)
                 logits = models.speech_model(input_values=heard[:, None].to(models.speech_model.dtype)).logits
                 # Log scores, never plain chances, which a word-statistics decoder misreads (issue #94).
                 scores = logits.float().log_softmax(dim=-1)
@@ -394,7 +415,7 @@ class _DiarizerView:
             return_complex=True,
         )
         # The power at each frequency, gathered into the mel bands, and its log, guarded from zero as the processor is.
-        return torch.log(self._mel_filters @ spectrum.abs().pow(2) + 2**-24).transpose(1, 2)
+        return torch.log(self._mel_filters @ spectrum.abs().pow(2) + DIARIZER_LOG_GUARD).transpose(1, 2)
 
 
 @dataclass(frozen=True)
@@ -505,7 +526,7 @@ class _Talk(NamedTuple):
 
 class _ResNet34(torch.nn.Module):
     """WeSpeaker's ResNet34 laid out as its pinned build is, its weights' names matching, up to the voiceprint: one
-    stretch's filter banks in, frames by 80 bands, and its 256-number voiceprint out, pooled over every frame by their
+    stretch's filter banks in, frames by VOICEPRINT_BANDS bands, and its 256-number voiceprint out, pooled over every frame by their
     mean and spread (wenet-e2e/wespeaker, wespeaker/models/resnet.py, Apache 2.0)."""
 
     def __init__(self) -> None:
@@ -519,15 +540,15 @@ class _ResNet34(torch.nn.Module):
                 layer.append(_Block(channels_in, width, 2 if number > 1 and block == 0 else 1))
                 channels_in = width
             setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
-        # The 80 bands are halved three times to 10, by 256 channels, for the mean and the spread.
-        self.seg_1 = torch.nn.Linear(2 * 10 * 256, 256)
+        # The bands are halved three times, by 256 channels, for the mean and the spread.
+        self.seg_1 = torch.nn.Linear(2 * (VOICEPRINT_BANDS // 8) * 256, 256)
 
     def forward(self, banks: torch.Tensor) -> torch.Tensor:
         heard = torch.relu(self.bn1(self.conv1(banks.transpose(1, 2)[:, None])))
         for number in range(1, 5):
             heard = getattr(self, f"layer{number}")(heard)
         mean = heard.mean(dim=-1).flatten(start_dim=1)
-        spread = torch.sqrt(torch.var(heard, dim=-1) + 1e-7).flatten(start_dim=1)
+        spread = torch.sqrt(torch.var(heard, dim=-1) + VOICEPRINT_SPREAD_GUARD).flatten(start_dim=1)
         voiceprint: torch.Tensor = self.seg_1(torch.cat((mean, spread), dim=1))
         return voiceprint
 

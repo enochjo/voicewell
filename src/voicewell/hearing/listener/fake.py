@@ -1,7 +1,7 @@
 """The Listener's one fake, for tests (ADR 39)."""
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, SpeakerTurn, Spent, Trip, Voiceprint, Window
@@ -22,20 +22,21 @@ GPU_SECONDS_PER_PHONE_SECOND = 0.05
 @dataclass(frozen=True)
 class Said:
     """One line of the fake's script: `speaker` says `words`, starting `at` seconds after the session's start, each word
-    lasting half a second, one after the other. Each Phone in `heard_by` hears it, at the loudness given, as a share of
-    full scale; no other Phone hears it. A Phone's speech model's likeliest guesses spell the words as `words` does,
-    unless `misheard_by` spells them otherwise for that Phone, letter for letter; then `words` spells its next
-    guesses."""
+    lasting half a second, one after the other. Each Phone in `heard_by`, by its name, hears it, at the loudness given,
+    as a share of full scale; no other Phone hears it. A Phone's speech model's likeliest guesses spell the words as
+    `words` does, unless `misheard_by` spells them otherwise for that Phone, letter for letter; then `words` spells its
+    next guesses."""
 
     speaker: str
     at: float
     words: str
-    heard_by: Mapping[int, float]
-    misheard_by: Mapping[int, str] = field(default_factory=dict)
+    heard_by: Mapping[str, float]
+    misheard_by: Mapping[str, str] = field(default_factory=dict)
 
 
 class FakeListener:
-    """A Listener that hears only its script, whatever the audio holds.
+    """A Listener that hears only its script, whatever the audio holds, knowing the Phone a window is of by the name
+    `named` gives it.
 
     A Grid run hears every scripted word its Phone hears that lies wholly inside its window, where every hundredth of a
     second of the window's audio over the word holds sound, at least 1% of full scale; where two such words overlap, it
@@ -53,8 +54,9 @@ class FakeListener:
     nothing else.
     """
 
-    def __init__(self, script: Sequence[Said], builds: tuple[str, ...]) -> None:
+    def __init__(self, script: Sequence[Said], builds: tuple[str, ...], named: Callable[[int], str]) -> None:
         self._script = script
+        self._named = named
         self.builds = builds
         # One voiceprint per speaker, pointing a way of its own, so two speakers' share nothing.
         everyone = list(dict.fromkeys(said.speaker for said in script))
@@ -73,18 +75,19 @@ class FakeListener:
     def _hear(self, window: Window) -> Heard:
         ends_at = window.starts_at + len(window.samples) / RATE
         owed_from = ends_at - window.diarizer_owed / RATE
-        lines = [said for said in self._script if window.phone in said.heard_by]
+        phone = self._named(window.phone)
+        lines = [said for said in self._script if phone in said.heard_by]
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         # Each heard word's loudness, start, and spellings in the order the speech model guesses them.
         words: list[tuple[float, float, tuple[str, ...]]] = []
         turns: list[SpeakerTurn] = []
         for said in lines:
-            misheard = said.misheard_by.get(window.phone)
+            misheard = said.misheard_by.get(phone)
             spellings = list(zip(*(spelt.split() for spelt in (misheard, said.words) if spelt), strict=True))
             for number, spelt in enumerate(spellings):
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    words.append((said.heard_by[window.phone], start, spelt))
+                    words.append((said.heard_by[phone], start, spelt))
             start, end = max(said.at, owed_from), min(said.at + len(spellings) * WORD_SECONDS, ends_at)
             if start < end:
                 turns.append(SpeakerTurn(speakers.index(said.speaker), start, end, self._voiceprints[said.speaker]))

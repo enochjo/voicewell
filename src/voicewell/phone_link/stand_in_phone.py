@@ -13,6 +13,7 @@ import typing
 from array import array
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import TypeAliasType
 
 import numpy as np
@@ -49,6 +50,10 @@ class ClosedBySession(Exception):
     def __init__(self, close: Close) -> None:
         super().__init__(close)
         self.close = close
+
+
+def _as_browser_writes(value: object) -> object:
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 class _Connection:
@@ -137,11 +142,15 @@ class _Connection:
         """Returns once the session has dealt with everything sent on this connection so far."""
         await self._to_session.join()
 
-    async def send(self, message: FromPhone | AudioFrame) -> None:
+    async def send(self, message: FromPhone | AudioFrame | str) -> None:
         if isinstance(message, AudioFrame):
             await self._to_session.put({"type": "websocket.receive", "bytes": message.written()})
+        elif isinstance(message, str):
+            await self._to_session.put({"type": "websocket.receive", "text": message})
         else:
-            await self._to_session.put({"type": "websocket.receive", "text": json.dumps(as_sent(message))})
+            # Written as a browser writes it, a whole number without a point, such as a tap when its clock reads 0.
+            sent = {name: _as_browser_writes(value) for name, value in as_sent(message).items()}
+            await self._to_session.put({"type": "websocket.receive", "text": json.dumps(sent)})
 
     async def close(self) -> None:
         """Closes the connection as a Phone going away does, once, and waits until the session is done with it."""
@@ -178,9 +187,9 @@ class StandInPhone:
         assert self._audio is not None, "a Stand-in Phone used its audio connection before opening it"
         return self._audio
 
-    async def _send(self, message: FromPhone | AudioFrame) -> None:
-        """Sends `message` on this Phone's audio connection: its tap to record, a stretch of its Recording, or an
-        answer to a timing check."""
+    async def _send(self, message: FromPhone | AudioFrame | str) -> None:
+        """Sends `message` on this Phone's audio connection: its tap to record, a stretch of its Recording, an answer
+        to a timing check, or text that is none of these, as it stands."""
         await self._recorder.send(message)
 
     async def settled(self) -> None:
@@ -234,11 +243,14 @@ class StandInPhones:
         text = await self._open(arrival.path, ToPhone)
         return StandInPhone(self, text, typing.cast(ToPhone, await text.next()))
 
-    async def seat_simulated(self, host_pass: str, phones: Sequence["SimulatedPhone"], clock: Clock) -> "Table":
+    async def seat_simulated(
+        self, host_pass: str, phones: Sequence["SimulatedPhone"], clock: Clock, taps: Callable[[int], None]
+    ) -> "Table":
         """A table of Stand-in Phones, one for each of `phones` in order, each let in with its audio connection open
         where its state says, to play it on the session's clock, `clock`, from now: the first as the Host's Phone,
         arriving with `host_pass`, then each as a Guest's Phone, arriving with the invite the Host's Phone is told.
-        Nothing is sent until the table plays."""
+        Nothing is sent until the table plays. As each Phone sends its tap to record, `taps` is handed its place in
+        `phones`, counting from 0, before the session can have read the tap."""
         hosts_phone = await self.arrive(ArrivalWithHostPass(host_pass))
         assert isinstance(hosts_phone.told, HostsPhone), f"the Host's Phone was told {hosts_phone.told}"
         seated = [hosts_phone]
@@ -246,7 +258,11 @@ class StandInPhones:
             seated.append(await self.arrive(ArrivalWithInvite(hosts_phone.told.invite)))
         for stand_in in seated:
             await stand_in.open_audio_at(stand_in.told.audio_path)
-        return Table([_Playing(phone, stand_in) for phone, stand_in in zip(phones, seated, strict=True)], clock)
+        playing = [
+            _Playing(phone, stand_in, partial(taps, place))
+            for place, (phone, stand_in) in enumerate(zip(phones, seated, strict=True))
+        ]
+        return Table(playing, clock)
 
 
 # What a Simulated Phone's mic picks up, given the number of a sample, counting from its first after its tap, negative
@@ -270,9 +286,10 @@ class SimulatedPhone:
     Every tenth of a second from its tap, it sends everything it has heard since it last sent, but its Missing audio,
     `missing`, in seconds of its own audio from its first sample. One that `sends_before_its_tap`, as a faulty Phone
     page does, also sends everything it hears from when its table is seated until its tap, each tenth of a second's
-    stretch numbered from 0. It answers each timing check after a round trip drawn
-    evenly from `round_trips`, in seconds, and at a moment drawn evenly within that trip, the draws seeded by `seed`, so
-    a Phone described alike answers alike. Through each of its `stalls` it goes quiet, sending and answering nothing,
+    stretch numbered from 0. One that `sends_unreadable`, as a faulty Phone page might, also sends, with each send
+    from its tap on and before anything else in it, text that is no message the Phone link defines. It answers each
+    timing check after a round trip drawn evenly from `round_trips`, in seconds, and at a moment drawn evenly within
+    that trip, the draws seeded by `seed`, so a Phone described alike answers alike. Through each of its `stalls` it goes quiet, sending and answering nothing,
     then sends everything it held back. It leaves at its first send from `leaves_at` on, or otherwise when its table's
     Stand-in Phones are done.
     """
@@ -284,6 +301,7 @@ class SimulatedPhone:
     drift_ppm: float = 0.0
     stamps_late_by: float = 0.0
     sends_before_its_tap: bool = False
+    sends_unreadable: bool = False
     missing: tuple[tuple[float, float], ...] = ()
     stalls: tuple[tuple[float, float], ...] = ()
     leaves_at: float | None = None
@@ -294,32 +312,58 @@ class SimulatedPhone:
         """What its own clock reads at moment `t`, or at each of several."""
         return self.clock_offset + t * (1 + self.drift_ppm / 1e6)
 
-    def heard_at(self, moments: np.ndarray) -> np.ndarray:
-        """The number of the sample it hears at each of `moments`, counting from 0 at its tap, negative before it,
-        which is also how many samples it has heard whole by then."""
-        return np.floor((self.clock(moments) - self.taps_at_own_clock) * self.rate).astype(int)
+    def samples_sent_at(self, moments: np.ndarray) -> np.ndarray:
+        """The sample it hears at each of `moments` that it sends, each numbered from 0 at its tap, in the order of
+        `moments`: none before its tap nor in its Missing audio. Its mic may have fewer."""
+        samples = _heard_at(self, moments)
+        sent: np.ndarray = samples[_sends(self, samples)]
+        return sent
 
-    def sends(self, samples: np.ndarray) -> np.ndarray:
-        """Whether it sends each of `samples`, numbered as `heard_at` numbers them: each from its tap on but its Missing
-        audio."""
-        sending: np.ndarray = samples >= 0
-        for start_s, end_s in self.missing:
-            sending &= (samples < round(start_s * self.rate)) | (samples >= round(end_s * self.rate))
-        return sending
+
+# How a Simulated Phone numbers its samples, which both what it sends and how its Stand-in Phone plays it go by.
+
+
+def _heard_at(phone: SimulatedPhone, moments: np.ndarray) -> np.ndarray:
+    """The number of the sample `phone` hears at each of `moments`, counting from 0 at its tap, negative before it,
+    which is also how many samples it has heard whole by then."""
+    return np.floor((phone.clock(moments) - phone.taps_at_own_clock) * phone.rate).astype(int)
+
+
+def _sends(phone: SimulatedPhone, samples: np.ndarray) -> np.ndarray:
+    """Whether `phone` sends each of `samples`, numbered as `_heard_at` numbers them: each from its tap on but its
+    Missing audio."""
+    sending: np.ndarray = samples >= 0
+    for start_s, end_s in phone.missing:
+        sending &= (samples < round(start_s * phone.rate)) | (samples >= round(end_s * phone.rate))
+    return sending
+
+
+# Text a faulty Phone page might send that is no message the Phone link defines: not JSON, not an object, no kind, a
+# field missing, a number written as text, a boolean for a number, and a field too many.
+_UNREADABLE = (
+    "tapped",
+    "[]",
+    '{"rate": 48000, "at": 0}',
+    '{"kind": "tapped_to_record", "rate": 48000}',
+    '{"kind": "tapped_to_record", "rate": "48000", "at": 0}',
+    '{"kind": "timing_check_answered", "number": true, "at": 0}',
+    '{"kind": "timing_check_answered", "number": 1, "at": 0, "late": true}',
+)
 
 
 class _Playing:
     """One Simulated Phone as its Stand-in Phone plays it: tapping, sending what it has heard, answering timing checks,
     stalling and leaving."""
 
-    def __init__(self, phone: SimulatedPhone, stand_in: StandInPhone) -> None:
+    def __init__(self, phone: SimulatedPhone, stand_in: StandInPhone, taps: Callable[[], None]) -> None:
         self._phone = phone
         self._stand_in = stand_in
+        self._taps = taps
         self._random = np.random.default_rng(phone.seed)
-        self.tapped = False
+        self._tapped = False
         # How many of its samples it has heard by its last send, each sent but its Missing audio; before its tap, as
-        # `heard_at` numbers them, from when its table was seated.
-        self._sent = int(phone.heard_at(np.array([0.0]))[0]) if phone.sends_before_its_tap else 0
+        # `_heard_at` numbers them, from when its table was seated.
+        self._sent = int(_heard_at(phone, np.array([0.0]))[0]) if phone.sends_before_its_tap else 0
         # Each timing check's answer, by when it arrives at the session.
         self._answers: list[tuple[float, TimingCheckAnswered]] = []
 
@@ -336,7 +380,7 @@ class _Playing:
         then, but its Missing audio; and every answer to a timing check that has arrived by `now`. Leaves after the
         send that reaches its leaving."""
         phone = self._phone
-        heard = int(phone.heard_at(np.array([sent_at]))[0])
+        heard = int(_heard_at(phone, np.array([sent_at]))[0])
         if self._quiet(sent_at):
             return
         if heard < 0:
@@ -344,11 +388,15 @@ class _Playing:
                 await self._stand_in._send(AudioFrame(0, self._heard(self._sent, heard)))
                 self._sent = heard
             return
-        if not self.tapped:
-            self.tapped = True
+        if phone.sends_unreadable:
+            for text in _UNREADABLE:
+                await self._stand_in._send(text)
+        if not self._tapped:
+            self._tapped = True
             self._sent = 0
+            self._taps()
             await self._stand_in._send(TappedToRecord(phone.rate, phone.taps_at_own_clock + phone.stamps_late_by))
-        sending = phone.sends(np.arange(self._sent, max(self._sent, heard)))
+        sending = _sends(phone, np.arange(self._sent, max(self._sent, heard)))
         # Each run of samples sent, as one stretch of the Recording.
         edges = np.flatnonzero(np.diff(np.concatenate([[False], sending, [False]]).astype(int)))
         for first, after in zip(edges[::2] + self._sent, edges[1::2] + self._sent, strict=True):
@@ -365,7 +413,7 @@ class _Playing:
             await self._stand_in.leave()
 
     def _heard(self, first: int, after: int) -> array[int]:
-        """Its samples numbered from `first` up to `after`, as `heard_at` numbers them, as its mic hears them."""
+        """Its samples numbered from `first` up to `after`, as `_heard_at` numbers them, as its mic hears them."""
         phone = self._phone
         moments = (phone.taps_at_own_clock + np.arange(first, after) / phone.rate - phone.clock_offset) / (
             1 + phone.drift_ppm / 1e6
@@ -393,7 +441,6 @@ class Table:
         self._clock = clock
         self._now = 0.0
         self._sends = 0
-        self._tapped: list[int] = []
 
     async def play_until(self, seconds: float) -> None:
         """Plays every Phone at the table, together, through every moment up to `seconds` after the table was seated,
@@ -403,10 +450,8 @@ class Table:
         the timing checks it has been sent."""
         while self._now <= seconds:
             sent_at = self._sends * SENDS_EVERY_SECONDS
-            for number, playing in enumerate(self._playing):
+            for playing in self._playing:
                 await playing.catch_up(sent_at, self._now)
-                if playing.tapped and number not in self._tapped:
-                    self._tapped.append(number)
             for playing in self._playing:
                 await playing.answer_timing_checks(sent_at, self._now)
             then = min([(self._sends + 1) * SENDS_EVERY_SECONDS, *(p.next_answer(sent_at) for p in self._playing)])
@@ -414,9 +459,3 @@ class Table:
                 self._sends += 1
             await self._clock.sleep(then - self._now)
             self._now = then
-
-    @property
-    def tapped(self) -> tuple[int, ...]:
-        """The place at the table of each Phone that has tapped to record, counting from 0 in the order seated, in the
-        order they tapped, which is the order the session numbers them in."""
-        return tuple(self._tapped)

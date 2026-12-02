@@ -1,66 +1,83 @@
 #!/usr/bin/env bash
-# Proves every outside account Voicewell needs is ready, by one cheap real call to each.
-# Prints one line per account, ✅ or ❌ with what failed, and exits 1 if any failed.
+# Proves every outside account Voicewell needs is ready, by one cheap real call to each. It is the one probe of each
+# account: scripts/set-up-accounts asks it too.
+# Prints one line per account, ✅ or ❌ with what failed, and exits 1 if any failed. Given one account's name, such as
+# `scripts/check-accounts runpod`, it checks only that one.
 # Read-only: it changes nothing, spends nothing and never prints a key.
 # Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
+# shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
+# shellcheck source=scripts/accounts.sh
+source "$(dirname "$0")/accounts.sh"
 
-DOMAIN=voicewell.stream
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
 ok()  { printf '✅ %-16s %s\n' "$1" "$2"; }
 bad() { printf '❌ %-16s %s\n' "$1" "$2"; failed=1; }
-key() { security find-generic-password -s "$1" -w 2>/dev/null; }
 # The HTTP status of a GET whose one secret header comes on stdin, so no key reaches the process list.
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$@"; }
 need() { [[ -n "$(key "$2")" ]] || { bad "$1" "no '$2' in the Keychain: run scripts/set-up-accounts"; return 1; }; }
 
-if gh auth status >/dev/null 2>&1 && gh repo view enochjo/voicewell >/dev/null 2>&1; then
-  ok GitHub "signed in, enochjo/voicewell reachable"
-else
-  bad GitHub "gh isn't signed in or can't see enochjo/voicewell: run gh auth login"
-fi
+check_github() {
+  if gh auth status >/dev/null 2>&1 && gh repo view enochjo/voicewell >/dev/null 2>&1; then
+    ok GitHub "signed in, enochjo/voicewell reachable"
+  else
+    bad GitHub "gh isn't signed in or can't see enochjo/voicewell: run gh auth login"
+  fi
+}
 
-if who=$(fly auth whoami 2>/dev/null); then ok Fly.io "signed in as $who"
-else bad Fly.io "fly isn't signed in: run fly auth login"; fi
+check_fly() {
+  local who
+  if who=$(fly auth whoami 2>/dev/null); then ok Fly.io "signed in as $who"
+  else bad Fly.io "fly isn't signed in: run fly auth login"; fi
+}
 
 # The Front desk's app holds every setting the Front desk reads, and GitHub the key that deploys it (ADR 28).
-app=$(sed -n 's/^app = "\(.*\)"$/\1/p' "$(dirname "$0")/../fly.toml")
-wanted=$(cd "$(dirname "$0")/.." && uv run --locked python -c 'import dataclasses
+check_front_desk() {
+  local app wanted held missing
+  app=$(front_desk_app)
+  wanted=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c 'import dataclasses
 from voicewell.startups.front_desk import FrontDeskSettings
 print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n")' 2>/dev/null)
-held=$(fly secrets list -a "$app" --json 2>/dev/null \
-  | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]' 2>/dev/null)
-missing=$(comm -23 <(sort <<< "$wanted") <(sort <<< "$held") | xargs)
-if [[ -z "$wanted" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/set-up"
-elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/set-up-accounts"
-elif [[ -n "$missing" ]]; then bad "Front desk" "$app lacks $missing: run scripts/set-up-accounts"
-elif ! gh secret list 2>/dev/null | grep -q '^FLY_API_TOKEN\b'; then
-  bad "Front desk" "GitHub doesn't hold FLY_API_TOKEN: run scripts/set-up-accounts"
-elif ! curl -sf --max-time 15 "https://$DOMAIN/sessions" | jq -e 'has("live_or_starting")' >/dev/null 2>&1; then
-  bad "Front desk" "$DOMAIN doesn't reach $app yet: merge its deploy, then run scripts/set-up-accounts"
-else ok "Front desk" "$app holds every setting, GitHub its deploy key, and $DOMAIN reaches it"; fi
+  held=$(front_desk_settings_held)
+  missing=$(comm -23 <(sort <<< "$wanted") <(sort <<< "$held") | xargs)
+  if [[ -z "$wanted" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/set-up"
+  elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/set-up-accounts"
+  elif [[ -n "$missing" ]]; then bad "Front desk" "$app lacks $missing: run scripts/set-up-accounts"
+  elif ! gh secret list 2>/dev/null | grep -q '^FLY_API_TOKEN\b'; then
+    bad "Front desk" "GitHub doesn't hold FLY_API_TOKEN: run scripts/set-up-accounts"
+  elif ! domain_reaches_front_desk; then
+    bad "Front desk" "$DOMAIN doesn't reach $app yet: merge its deploy, then run scripts/set-up-accounts"
+  else ok "Front desk" "$app holds every setting, GitHub its deploy key, and $DOMAIN reaches it"; fi
+}
 
-if dig +short NS "$DOMAIN" @1.1.1.1 | grep -qi cloudflare; then ok Domain "$DOMAIN is run by Cloudflare"
-else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
+check_domain() {
+  if dig +short NS "$DOMAIN" @1.1.1.1 | grep -qi cloudflare; then ok Domain "$DOMAIN is run by Cloudflare"
+  else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
+}
 
-if need Cloudflare cloudflare-api-token; then
+check_cloudflare() {
+  local token zone
+  need Cloudflare cloudflare-api-token || return 0
   token=$(key cloudflare-api-token)
-  zone=$(curl -s --max-time 15 -H @- "https://api.cloudflare.com/client/v4/zones?name=$DOMAIN" <<< "authorization: Bearer $token" \
-    | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null)
+  zone=$(cloudflare_zone)
   if [[ -n "$zone" ]] && [[ "$(status "https://api.cloudflare.com/client/v4/zones/$zone/dns_records?per_page=1" \
       <<< "authorization: Bearer $token")" == 200 ]]; then
     ok Cloudflare "the token can read $DOMAIN's DNS"
   else
     bad Cloudflare "the token can't read $DOMAIN's DNS: make it again with scripts/set-up-accounts"
   fi
-fi
+}
 
-if [[ -z "$(key cloudflare-api-token)" ]]; then
-  bad Tunnel "can't be checked until the Cloudflare token is saved"
-elif need Tunnel voicewell-tunnel-token; then
+check_tunnel() {
+  local account tunnel
+  if [[ -z "$(key cloudflare-api-token)" ]]; then
+    bad Tunnel "can't be checked until the Cloudflare token is saved"; return 0
+  fi
+  need Tunnel voicewell-tunnel-token || return 0
   # A tunnel token is base64 JSON naming its account (a) and tunnel (t).
   read -r account tunnel < <(key voicewell-tunnel-token | base64 -d 2>/dev/null \
     | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["a"], d["t"])' 2>/dev/null)
@@ -68,31 +85,37 @@ elif need Tunnel voicewell-tunnel-token; then
       <<< "authorization: Bearer $(key cloudflare-api-token)")" == 200 ]]; then
     ok Tunnel "the tunnel exists in the Cloudflare account"
   else
-    bad Tunnel "Cloudflare doesn't know the saved tunnel, or the token can't read tunnels"
+    bad Tunnel "Cloudflare doesn't know the saved tunnel, or the token can't read tunnels: make them with scripts/set-up-accounts"
   fi
-fi
+}
 
-if need Runpod runpod-api-key; then
-  # Only a key with All access may read the account, and only such a key may run commands on a GPU (issue #23).
+check_runpod() {
+  need Runpod runpod-api-key || return 0
+  # Only a key with All access may read the account, and only such a key may run commands on a GPU: a restricted key
+  # with Pods read and write was refused them (issue #23).
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
     ok Runpod "the key has All access, so it can run commands on a GPU"
   else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/set-up-accounts"; fi
-fi
+}
 
-if need Anthropic anthropic-api-key; then
+check_anthropic() {
+  need Anthropic anthropic-api-key || return 0
   if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$HAIKU" \
       <<< "x-api-key: $(key anthropic-api-key)")" == 200 ]]; then
     ok Anthropic "the key reaches $HAIKU"
-  else bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU"; fi
-fi
+  else bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU: make one with scripts/set-up-accounts"; fi
+}
 
-if need "Hugging Face" huggingface-token; then
+check_hugging_face() {
+  need "Hugging Face" huggingface-token || return 0
   if [[ "$(status https://huggingface.co/api/whoami-v2 <<< "authorization: Bearer $(key huggingface-token)")" == 200 ]]; then
     ok "Hugging Face" "the token is accepted"
-  else bad "Hugging Face" "Hugging Face refuses the token"; fi
-fi
+  else bad "Hugging Face" "Hugging Face refuses the token: make one with scripts/set-up-accounts"; fi
+}
 
-if need Google voicewell-google-client-id && need Google voicewell-google-client-secret; then
+check_google() {
+  local said
+  need Google voicewell-google-client-id && need Google voicewell-google-client-secret || return 0
   # A made-up code with a real client is refused as a bad grant; a wrong client is refused as a bad client.
   said=$(key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
     --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
@@ -100,24 +123,34 @@ if need Google voicewell-google-client-id && need Google voicewell-google-client
     --data-urlencode "grant_type=authorization_code")
   if grep -qE 'invalid_grant|redirect_uri_mismatch' <<< "$said"; then
     ok Google "the sign-in client is accepted (Testing mode: only listed testers can sign in)"
-  else bad Google "Google refuses the client ID and secret together"; fi
-fi
+  else bad Google "Google refuses the client ID and secret together: make a client with scripts/set-up-accounts"; fi
+}
 
-if need Tigris tigris-home-bucket && need Tigris tigris-home-key-id && need Tigris tigris-home-secret; then
+check_tigris() {
+  need Tigris tigris-home-bucket && need Tigris tigris-home-key-id && need Tigris tigris-home-secret || return 0
   if [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 'aws:amz:auto:s3' -K - \
       "$TIGRIS/$(key tigris-home-bucket)?list-type=2&max-keys=1" \
       <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\"")" == 200 ]]; then
     ok Tigris "the key can read the bucket"
-  else bad Tigris "Tigris refuses the key for the bucket"; fi
-fi
+  else bad Tigris "Tigris refuses the key for the bucket: make one with scripts/set-up-accounts"; fi
+}
 
-if need Stripe stripe-test-secret-key; then
+check_stripe() {
+  local stripe
+  need Stripe stripe-test-secret-key || return 0
   stripe=$(key stripe-test-secret-key)
   if [[ "$stripe" != [sr]k_test_* ]]; then
     bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch (ADR 58)"
   elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" == 200 ]]; then
     ok Stripe "the test-mode key is accepted"
-  else bad Stripe "Stripe refuses the key"; fi
-fi
+  else bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"; fi
+}
 
+if (( $# == 0 )); then
+  for account in "${ACCOUNTS[@]}"; do "check_${account//-/_}"; done
+elif (( $# == 1 )) && [[ " ${ACCOUNTS[*]} " == *" $1 "* ]]; then
+  "check_${1//-/_}"
+else
+  (IFS="|"; echo "Usage: scripts/check-accounts [${ACCOUNTS[*]}]" >&2); exit 2
+fi
 exit "$failed"

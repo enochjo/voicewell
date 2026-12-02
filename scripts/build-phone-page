@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Builds the Phone page into phone_page/dist, from where the Front desk serves it (ADRs 38, 54). The one way it is
+# built: on the Mac by scripts/run-on-the-mac, which the journeys run too, and in the Front desk's image (Dockerfile).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+uv run --locked node_modules/.bin/vite build --logLevel warn

@@ -16,13 +16,28 @@
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
 # and summary in bench/runs/, in a folder named by the time and the branch.
 # scripts/bench --help says when to take a Quick look and when a full run, and how to start each.
-# Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
+# The Bench's two other commands start here too, each taking nothing more, as remake_main and install_trial_main in
+# src/voicewell/bench/commands.py say: scripts/bench remake remakes the Test clip set, and scripts/bench install-trial
+# runs the Install trial (ADR 62), renting one GPU for a few cents.
+# Keys are read from the Mac's Keychain, here alone for all three, as scripts/accounts.sh reads one; a missing key
+# is handed over empty, and the command names it. scripts/set-up-accounts puts missing ones there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
 
-key() { security find-generic-password -s "$1" -w 2>/dev/null || true; }
+command=bench
+if [[ ${1:-} == remake || ${1:-} == install-trial ]]; then
+  command=bench-$1
+  shift
+  if [[ $# -gt 0 ]]; then
+    # Neither reads anything more, so a --help here would start a remake or rent a GPU.
+    echo "scripts/bench ${command#bench-} takes nothing more; scripts/bench --help names the Bench's commands." >&2
+    exit 1
+  fi
+fi
 TIGRIS_HOME_BUCKET=$(key tigris-home-bucket) TIGRIS_HOME_KEY_ID=$(key tigris-home-key-id) \
   TIGRIS_HOME_SECRET=$(key tigris-home-secret) \
   RUNPOD_API_KEY=$(key runpod-api-key) HUGGINGFACE_TOKEN=$(key huggingface-token) \
   MAC_BENCH_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/bench" \
-  exec uv run --locked bench "$@"
+  exec uv run --locked "$command" "$@"

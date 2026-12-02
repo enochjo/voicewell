@@ -8,11 +8,13 @@ dependencies = []
 
 [project.scripts]
 front-desk = "voicewell.startups.front_desk:main"
+deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.commands:main"
 bench-side = "voicewell.bench.side_command:main"
-remake-test-clip-set = "voicewell.bench.commands:remake_main"
+bench-remake = "voicewell.bench.commands:remake_main"
+bench-install-trial = "voicewell.bench.commands:install_trial_main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -165,7 +167,60 @@ ignore_errors = true
 module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*"]
 ignore_missing_imports = true
 
-# scripts/check_tests.py names the seam files and runs them (ADR 39); run one by hand as `uv run pytest tests/<file>`.
+# The test seams, the one place they are listed (ADRs 39, 70; CODING_STANDARDS.md, Tests): each seam's one test file,
+# the program its tests are printed under, and what its test may import. For a Python seam, the Voicewell modules: the
+# program's startup, and the interfaces of the modules that offer the fakes and definitions it enters with (ADR 42),
+# nothing deeper. For the Phone page, the path of its pure piece, and its test library. scripts/seams.py reads
+# this; the shape check fails when a seam's file is missing or vitest.config.ts or playwright.config.ts disagrees.
+[[tool.voicewell.test-seams]]
+path = "tests/test_front_desk.py"
+title = "The Front desk"
+interface = ["voicewell.startups.front_desk", "voicewell.renting", "voicewell.clock", "voicewell.phone_link"]
+
+[[tool.voicewell.test-seams]]
+path = "tests/test_session.py"
+title = "A session"
+interface = [
+    "voicewell.startups.session_gpu",
+    "voicewell.session_app",
+    "voicewell.session_app.playing_a_table",
+    "voicewell.hearing",
+    "voicewell.hearing.listener.fake",
+    "voicewell.transcript",
+    "voicewell.renting",
+    "voicewell.clock",
+    "voicewell.phone_link",
+    "voicewell.phone_link.stand_in_phone",
+]
+
+# The Listener's fake, for the GPUs the Bench rents (ADR 70), is offered by its own module, so no side a Bench run plays
+# loads it (ADR 72).
+[[tool.voicewell.test-seams]]
+path = "tests/test_bench.py"
+title = "The Bench"
+interface = [
+    "voicewell.bench",
+    "voicewell.renting",
+    "voicewell.clock",
+    "voicewell.hearing",
+    "voicewell.hearing.listener.fake",
+]
+
+# Vitest runs it (vitest.config.ts's include); the others, pytest.
+[[tool.voicewell.test-seams]]
+path = "tests/phone_page.test.ts"
+title = "The Phone page"
+interface = ["phone_page/src/pure_piece"]
+libraries = ["vitest"]
+
+# The Phone page's journey tests, the one other kind (ADR 52): their folder (playwright.config.ts's testDir), and where
+# every step's screenshot is kept (its outputDir), which the repository ignores.
+[tool.voicewell.journeys]
+folder = "tests/phone_page_journeys"
+title = "The Phone page's journeys"
+screenshots = "journey-screenshots"
+
+# Run one seam's tests by hand as `uv run pytest tests/<file>`.
 [tool.pytest.ini_options]
 addopts = ["--strict-markers", "-p", "no:cacheprovider"]
 
@@ -188,7 +243,7 @@ type = "layers"
 containers = ["voicewell"]
 layers = [
     "(startups) | (bench)",
-    # The Session app hands GPU startup its jobs and the Phone link its one question, so neither uses it (ADRs 40, 42).
+    # The Session app hands the Front desk asks its jobs and the Phone link its one question, so neither uses it (ADRs 40, 42, 79).
     "session_app",
     "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (group_voices)",
     # The Transcript is made from what Hearing heard, so Hearing knows nothing of it and hands it each beat (#65).
@@ -196,7 +251,7 @@ layers = [
     # Renting answers a session's start as the Phone link defines it, and the Front desk's startup hands the Phone link
     # Renting's jobs, so the Phone link uses neither Renting nor the Session app (ADR 69).
     "phone_link",
-    "(clock) | (settings)",
+    "(clock) | (settings) | (card)",
 ]
 
 # Replaying, inside the Bench, loads only code that can move a score (ADR 72).
@@ -206,8 +261,16 @@ type = "forbidden"
 source_modules = ["voicewell.bench.replaying"]
 forbidden_modules = ["voicewell.renting", "voicewell.**.adapter"]
 
+# What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
+# no deployed program loads it; the shape check (scripts/shape.py) holds .dockerignore to this list.
+[[tool.importlinter.contracts]]
+name = "No deployed program loads the Stand-in Phone or Playing a table"
+type = "forbidden"
+source_modules = ["voicewell.startups"]
+forbidden_modules = ["voicewell.phone_link.stand_in_phone", "voicewell.session_app.playing_a_table"]
+
 [[tool.importlinter.contracts]]
 name = "The Session app knows neither the Front desk asks nor the Shared secret"
 type = "forbidden"
 source_modules = ["voicewell.session_app"]
-forbidden_modules = ["voicewell.renting.gpu_startup"]
+forbidden_modules = ["voicewell.renting.front_desk_asks"]

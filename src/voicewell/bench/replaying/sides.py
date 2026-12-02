@@ -8,14 +8,15 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from voicewell.bench.replaying.hearings_shelf import WayOfHearing
 from voicewell.bench.replaying.measures import ClipResult
-from voicewell.bench.replaying.recorded_hearings import Unheard
+from voicewell.bench.replaying.replay import Unheard
 from voicewell.bench.replaying.test_clip_set import TestClipSet
 from voicewell.bench.replaying.turns import TurnToPlay, taking
 from voicewell.bench.stopped import Stopped
 
 if TYPE_CHECKING:
-    from voicewell.bench.replaying.mains_kept_scores import MainsKeptScores
+    from voicewell.bench.replaying.mains_kept_scores import KeptSide, MainsKeptScores
 
 
 @dataclass(frozen=True)
@@ -29,11 +30,13 @@ class Unscored:
 class Played:
     """How one side played its Test clips: what it `played_with`, as the results file holds it, its `commit` and
     everything besides the audio that changes what the models hear (ADRs 46, 68); each clip's outcome, by its name;
-    and every file of its code `loaded` to play them, each by its path in its checkout."""
+    every file of its code `loaded` to play them, each by its path in its checkout; and each way of hearing its clips
+    were played from, `heard_from`, none when nothing was played now, which clearing notes as the side's branch's."""
 
     played_with: dict[str, object]
     clips: dict[str, ClipResult | Unheard | Unscored]
     loaded: frozenset[str]
+    heard_from: frozenset[WayOfHearing]
 
 
 # The lock file, by its path in a checkout, which pins every library's version.
@@ -158,15 +161,21 @@ class Side(Protocol):
 
 @dataclass(frozen=True)
 class Playing:
-    """What is played: Test clips of `test_clip_set`, on every one of `sides`, main's first and this run's last, from
-    hearings on the kind of Card named `card_kind` when it names one, main's shown from `kept` when one holds for its
-    code now, in `turn`."""
+    """What is played: Test clips of `test_clip_set`, on `branch`, this run's own side, and beside it on `main` when
+    main plays too, None when the run's side plays alone; from hearings on the kind of Card named `card_kind` when it
+    names one, main's shown from `kept` when one holds for its code now, in `turn`."""
 
-    sides: Sequence[Side]
+    main: Side | None
+    branch: Side
     test_clip_set: TestClipSet
     card_kind: str | None
     kept: "MainsKeptScores"
     turn: TurnToPlay
+
+    @property
+    def sides(self) -> tuple[Side, ...]:
+        """Every side played, main's first when it plays."""
+        return (self.branch,) if self.main is None else (self.main, self.branch)
 
 
 def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Scores | Stale | Unchanged | Stopped:
@@ -187,40 +196,25 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
 
     Sides are played only in `turn`, taken as `taking` takes it once nothing is Stale or Unchanged, so a run waits for
     every earlier run in its lane on this machine, and held for every side until the answer is given (#117)."""
-    sides, test_clip_set, card_kind, kept, turn = (
-        playing.sides,
-        playing.test_clip_set,
-        playing.card_kind,
-        playing.kept,
-        playing.turn,
-    )
+    main, branch, test_clip_set, card_kind = playing.main, playing.branch, playing.test_clip_set, playing.card_kind
     fingerprint = test_clip_set.fingerprint
-    reused = None
-    main_beside_a_branch = len(sides) == 2
-    if card_kind is None and main_beside_a_branch:
-        mains, branchs = sides
-        reused = kept.holding_for(mains.code(), fingerprint)
-        if reused is not None and reused.label.holds_for(branchs.code(), fingerprint):
-            return Unchanged()
-    to_play = sides[1:] if reused is not None else sides
+    reused = _mains_kept(playing)
+    if reused is not None and reused.label.holds_for(branch.code(), fingerprint):
+        return Unchanged()
+    to_play = (branch,) if reused is not None else playing.sides
     stale = _at_once(to_play, lambda side: side.stale(test_clip_set, clip_names[side.name], card_kind))
     if isinstance(stale, Stopped):
         return stale
     if any(stale.values()):
-        return Stale({side.name: {} for side in sides} | stale)
+        return Stale({side.name: {} for side in playing.sides} | stale)
     # Taken once every hearing is found kept, so never while GPUs remake.
-    with taking(turn):
+    with taking(playing.turn):
         played: dict[str, Played] = {}
         # A branch beside Main's kept scores plays each clip first from a hearing on the Card main's was played from.
         first_on: dict[str, str] = {}
-        if reused is not None:
-            kept_clips = reused.played.clips
-            played[sides[0].name] = Played(
-                reused.played.played_with,
-                {name: kept_clips[name] for name in clip_names[sides[0].name]},
-                reused.played.loaded,
-            )
-            first_on = {name: outcome.card for name, outcome in kept_clips.items() if isinstance(outcome, ClipResult)}
+        if main is not None and reused is not None:
+            played[main.name] = _reused_clips(reused.played, clip_names[main.name])
+            first_on = _cards_of(reused.played.clips)
         played_now = _at_once(
             to_play,
             lambda side: side.play(
@@ -230,29 +224,54 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
         if isinstance(played_now, Stopped):
             return played_now
         played |= played_now
-        mains_name = sides[0].name
-        for side in sides[1:]:
-            again = {
-                name: outcome.card
-                for name in clip_names[side.name]
-                if isinstance(outcome := played[mains_name].clips.get(name), ClipResult)
-                and not (
-                    isinstance(theirs := played[side.name].clips[name], ClipResult) and theirs.card == outcome.card
-                )
-            }
-            if again:
-                replayed = side.play(test_clip_set, again, card_kind)
-                assert not isinstance(replayed, Stopped), "the side opened the set a moment ago"
-                before = played[side.name]
-                played[side.name] = Played(
-                    before.played_with, before.clips | replayed.clips, before.loaded | replayed.loaded
-                )
+        if main is not None:
+            played[branch.name] = _on_mains_cards(
+                playing, played[branch.name], played[main.name], clip_names[branch.name]
+            )
         kept_as: dict[str, Kept] = {
             side.name: _kept_as(side, played[side.name], fingerprint, card_kind) for side in to_play
         }
-        if reused is not None:
-            kept_as[mains_name] = Reused(reused.label)
+        if main is not None and reused is not None:
+            kept_as[main.name] = Reused(reused.label)
         return Scores(played, kept_as)
+
+
+def _mains_kept(playing: Playing) -> "KeptSide | None":
+    """The kept side `playing` shows main's from, as `scores` promises: the newest of its `kept` whose label holds
+    for main's code now, when main plays beside the branch and no kind of Card is named; None otherwise."""
+    if playing.main is None or playing.card_kind is not None:
+        return None
+    return playing.kept.holding_for(playing.main.code(), playing.test_clip_set.fingerprint)
+
+
+def _reused_clips(kept: Played, names: Collection[str]) -> Played:
+    """How main's kept side played the Test clips named in `names`, of all it `kept`, with nothing played now."""
+    return Played(kept.played_with, {name: kept.clips[name] for name in names}, kept.loaded, frozenset())
+
+
+def _cards_of(clips: Mapping[str, ClipResult | Unheard | Unscored]) -> dict[str, str]:
+    """The kind of Card each of `clips` that scored was played from, by its name."""
+    return {name: outcome.card for name, outcome in clips.items() if isinstance(outcome, ClipResult)}
+
+
+def _on_mains_cards(playing: Playing, branchs: Played, mains: Played, names: Collection[str]) -> Played:
+    """How `playing`'s branch played the Test clips named in `names`, `branchs` with each that played from another kind of Card
+    than main's did in `mains` played again from a hearing on main's, as `scores` promises."""
+    again = {
+        name: card
+        for name, card in _cards_of({name: mains.clips[name] for name in names if name in mains.clips}).items()
+        if not (isinstance(theirs := branchs.clips[name], ClipResult) and theirs.card == card)
+    }
+    if not again:
+        return branchs
+    replayed = playing.branch.play(playing.test_clip_set, again, playing.card_kind)
+    assert not isinstance(replayed, Stopped), "the side opened the set a moment ago"
+    return Played(
+        branchs.played_with,
+        branchs.clips | replayed.clips,
+        branchs.loaded | replayed.loaded,
+        branchs.heard_from | replayed.heard_from,
+    )
 
 
 def _kept_as(side: Side, played: Played, fingerprint: str, card_kind: str | None) -> Labelled | Unlabelled | Edited:

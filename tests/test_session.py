@@ -4,8 +4,7 @@ as Phones join, at a session put together with the Listener's fake and the stepp
 import asyncio
 import functools
 import zlib
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 
 import httpx2
 import numpy as np
@@ -26,8 +25,8 @@ from voicewell.phone_link import (
 from voicewell.phone_link.stand_in_phone import ClosedBySession, Mic, SimulatedPhone, StandInPhones
 from voicewell.renting import HOST_PASS_ASK, HostPassAnswer
 from voicewell.session_app import SessionApp
+from voicewell.session_app.playing_a_table import Played, PlayedLine, play_table
 from voicewell.startups.session_gpu import main, session_gpu
-from voicewell.transcript import SavedLine
 
 SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
@@ -72,59 +71,43 @@ def voice(speaker: str, times: torch.Tensor) -> torch.Tensor:
     return sounds
 
 
-def hearing(script: Sequence[Said], number: int, background: float = 0.0) -> Mic:
-    """What Phone `number` hears at each moment of the session: the voice of whoever `script` has it hear talking, over a
-    hiss of its own at `background`, as a share of full scale."""
+def hearing(script: Sequence[Said], phone: str, background: float = 0.0) -> Mic:
+    """What the Phone named `phone` hears at each moment of the session: the voice of whoever `script` has it hear
+    talking, over a hiss of its own at `background`, as a share of full scale."""
 
     def hears(first: int, at: np.ndarray) -> np.ndarray:
         times = torch.from_numpy(at)
-        sound = background * voice(f"the hiss of Phone {number}", times)
+        sound = background * voice(f"the hiss of Phone {phone}", times)
         for said in script:
-            if number in said.heard_by:
+            if phone in said.heard_by:
                 talking = (times >= said.at) & (times < said.at + len(said.words.split()) * WORD_SECONDS)
-                sound += talking * said.heard_by[number] * voice(said.speaker, times)
+                sound += talking * said.heard_by[phone] * voice(said.speaker, times)
         return (sound * 32767).round().short().numpy()
 
     return hears
 
 
-@dataclass(frozen=True)
-class Played:
-    """A played session's Transcript at its end, and as it stood at the moment the test looked."""
-
-    transcript: tuple[SavedLine, ...]
-    looked: tuple[SavedLine, ...]
-
-
-async def play(
+def play(
     script: Sequence[Said],
-    phones: Sequence[SimulatedPhone],
+    phones: Mapping[str, SimulatedPhone],
     seconds: float,
-    look_at: float | None = None,
+    look_at: Sequence[float] = (),
     spoken_languages: frozenset[str] = ENGLISH,
-) -> Played:
-    """A session held to `spoken_languages`, played with Stand-in Phones playing each of `phones` at the table, the
-    first being the Host's Phone and the rest Guests' Phones that arrive with its invite, from the session's start
-    until `seconds` after it, the Listener's fake hearing as `script` says. The test looks at the Transcript once
-    the session has been played until `look_at`, when it names a moment."""
-    clock = SteppedClock()
-    session = SessionApp(FakeListener(script, BUILDS), clock, spoken_languages)
-    web = session_gpu(SHARED_SECRET, session)
-    looked: tuple[SavedLine, ...] = ()
-    async with StandInPhones(web) as stand_ins:
-        table = await stand_ins.seat_simulated(await a_host_pass(web), phones, clock)
-        if look_at is not None:
-            await table.play_until(look_at)
-            looked = await session.transcript_so_far()
-        await table.play_until(seconds)
-    return Played(await session.transcript_so_far(), looked)
+) -> Played[FakeListener]:
+    """A session held to `spoken_languages`, with Stand-in Phones playing each of `phones` at the table, by name, the
+    first being the Host's Phone and the rest Guests' Phones, from the session's start until `seconds` after it, the
+    Listener's fake hearing as `script` says, and the Transcript looked at once played until each of `look_at`."""
+    return asyncio.run(
+        play_table(lambda named: FakeListener(script, BUILDS, named), phones, seconds, look_at, spoken_languages)
+    )
 
 
 def the_hosts_phone_alone(
     script: Sequence[Said], phone: SimulatedPhone, seconds: float, spoken_languages: frozenset[str] = ENGLISH
-) -> tuple[SavedLine, ...]:
-    """The Transcript of a session played as `play` plays it, with `phone` alone at the table, as the Host's Phone."""
-    return asyncio.run(play(script, [phone], seconds, spoken_languages=spoken_languages)).transcript
+) -> tuple[PlayedLine, ...]:
+    """The Transcript of a session played as `play` plays it, with `phone`, named "host", alone at the table, as the
+    Host's Phone."""
+    return play(script, {"host": phone}, seconds, spoken_languages=spoken_languages).transcript
 
 
 async def closed_with(phones: StandInPhones, arrival: Arrival) -> Close:
@@ -136,13 +119,15 @@ async def closed_with(phones: StandInPhones, arrival: Arrival) -> Close:
     raise AssertionError(f"the Phone was told {phone.told} rather than closed")
 
 
-def words_by_line(transcript: Sequence[SavedLine]) -> list[tuple[int, str]]:
+def words_by_line(transcript: Sequence[PlayedLine]) -> list[tuple[int, str]]:
     """Each Saved line's Temporary voice and words, in order."""
     return [(line.voice, " ".join(word.text for word in line.words)) for line in transcript]
 
 
 def a_session() -> Starlette:
-    return session_gpu(SHARED_SECRET, SessionApp(FakeListener([], BUILDS), SteppedClock(), ENGLISH))
+    return session_gpu(
+        SHARED_SECRET, SessionApp(FakeListener([], BUILDS, lambda _: "a Phone"), SteppedClock(), ENGLISH)
+    )
 
 
 class TestJoining:
@@ -213,54 +198,65 @@ class TestStartingOnAGpu:
 class TestTheTranscript:
     def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_temporary_voice(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1}),
-            Said("Ann", 6.0, "shall we start", heard_by={1: 0.1}),
-            Said("Bob", 12.0, "sounds good", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1}),
+            Said("Bob", 12.0, "sounds good", heard_by={"host": 0.1}),
         ]
 
-        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1)), seconds=17)
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host")), seconds=17)
 
         assert words_by_line(transcript) == [(1, "good morning everyone"), (1, "shall we start"), (2, "sounds good")]
 
     def test_a_phone_that_sends_at_44_1_khz_is_transcribed_like_one_that_sends_at_48_khz(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1}),
-            Said("Ann", 6.0, "shall we start", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1}),
         ]
 
-        at_44_1_khz = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1), rate=44_100), seconds=11)
-        at_48_khz = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1), rate=48_000), seconds=11)
+        at_44_1_khz = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host"), rate=44_100), seconds=11)
+        at_48_khz = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host"), rate=48_000), seconds=11)
 
         assert at_44_1_khz == at_48_khz
         assert words_by_line(at_44_1_khz) == [(1, "good morning everyone"), (1, "shall we start")]
 
     def test_a_phones_last_words_are_saved_when_the_session_ends_with_no_pause_after_them(self) -> None:
         # Ann's words become final at the beat at 8 s, and the session ends at 8.5 s, before any pause after them.
-        script = [Said("Ann", 6.0, "good night", heard_by={1: 0.1})]
+        script = [Said("Ann", 6.0, "good night", heard_by={"host": 0.1})]
 
-        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1)), seconds=8.5)
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host")), seconds=8.5)
 
         assert words_by_line(transcript) == [(1, "good night")]
 
     def test_audio_a_phone_sends_before_it_taps_to_record_is_not_heard(self) -> None:
         script = [
-            Said("Ann", 1.0, "before the tap", heard_by={1: 0.1}),
-            Said("Ann", 7.0, "after it", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "before the tap", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "after it", heard_by={"host": 0.1}),
         ]
-        sends_before_its_tap = SimulatedPhone(hearing(script, 1), taps_at_own_clock=5.0, sends_before_its_tap=True)
+        sends_before_its_tap = SimulatedPhone(hearing(script, "host"), taps_at_own_clock=5.0, sends_before_its_tap=True)
 
         transcript = the_hosts_phone_alone(script, sends_before_its_tap, seconds=11)
 
         assert words_by_line(transcript) == [(1, "after it")]
 
+    def test_text_a_phone_sends_that_is_no_message_is_dropped_and_its_recording_goes_on(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1}),
+        ]
+        sends_unreadable = SimulatedPhone(hearing(script, "host"), sends_unreadable=True)
+
+        transcript = the_hosts_phone_alone(script, sends_unreadable, seconds=11)
+
+        assert words_by_line(transcript) == [(1, "good morning everyone"), (1, "shall we start")]
+
     def test_transcription_is_held_to_the_scripts_of_the_spoken_languages(self) -> None:
         script = [
             # The speech model's likeliest guesses spell this English in Cyrillic letters, its next in Latin ones.
-            Said("Ann", 1.0, "good morning", heard_by={1: 0.1}, misheard_by={1: "гоод морнинг"}),
-            Said("Ann", 6.0, "안녕하세요", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "good morning", heard_by={"host": 0.1}, misheard_by={"host": "гоод морнинг"}),
+            Said("Ann", 6.0, "안녕하세요", heard_by={"host": 0.1}),
         ]
 
-        hosts_phone = SimulatedPhone(hearing(script, 1))
+        hosts_phone = SimulatedPhone(hearing(script, "host"))
         in_english = the_hosts_phone_alone(script, hosts_phone, seconds=11)
         in_english_and_korean = the_hosts_phone_alone(
             script, hosts_phone, seconds=11, spoken_languages=frozenset({"eng_Latn", "kor_Hang"})
@@ -278,15 +274,20 @@ class TestEveryPhoneOnOneSessionClock:
         # is heard at all only where its audio is placed within a few milliseconds of the session's clock. Each Phone
         # answers its timing checks over round trips of anything from 20 ms to 200 ms, as a busy network carries them.
         script = [
-            *(Said("Ann", at, "good morning everyone", heard_by={1: 0.1, 2: 0.1}) for at in (1, 21, 41)),
-            Said("Bob", 55.0, "hello from the far end", heard_by={2: 0.1}),
+            *(Said("Ann", at, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}) for at in (1, 21, 41)),
+            Said("Bob", 55.0, "hello from the far end", heard_by={"guest": 0.1}),
         ]
-        hosts_phone = SimulatedPhone(hearing(script, 1), round_trips=(0.02, 0.2), seed=1)
+        hosts_phone = SimulatedPhone(hearing(script, "host"), round_trips=(0.02, 0.2), seed=1)
         guest = SimulatedPhone(
-            hearing(script, 2), clock_offset=0.21, drift_ppm=300, stamps_late_by=0.12, round_trips=(0.02, 0.2), seed=2
+            hearing(script, "guest"),
+            clock_offset=0.21,
+            drift_ppm=300,
+            stamps_late_by=0.12,
+            round_trips=(0.02, 0.2),
+            seed=2,
         )
 
-        played = asyncio.run(play(script, [hosts_phone, guest], seconds=62))
+        played = play(script, {"host": hosts_phone, "guest": guest}, seconds=62)
 
         assert [words for _, words in words_by_line(played.transcript)] == [
             *(["good morning everyone"] * 3),
@@ -296,15 +297,15 @@ class TestEveryPhoneOnOneSessionClock:
     def test_a_phone_that_taps_in_late_is_heard_from_the_latest_stretch_kept_before_it_was_placed(self) -> None:
         # Bob talks to the late Phone alone, before anything both Phones hear lets the Clock match place it.
         script = [
-            Said("Bob", 11.0, "sorry I am late", heard_by={2: 0.1}),
-            Said("Ann", 16.0, "welcome to the table", heard_by={1: 0.1, 2: 0.1}),
+            Said("Bob", 11.0, "sorry I am late", heard_by={"guest": 0.1}),
+            Said("Ann", 16.0, "welcome to the table", heard_by={"host": 0.1, "guest": 0.1}),
         ]
         # It taps when its own clock reads 9.91 s, which it reaches just before 10 s on the session's.
         late = SimulatedPhone(
-            hearing(script, 2), taps_at_own_clock=9.91, clock_offset=-0.08, drift_ppm=-100, stamps_late_by=0.2
+            hearing(script, "guest"), taps_at_own_clock=9.91, clock_offset=-0.08, drift_ppm=-100, stamps_late_by=0.2
         )
 
-        played = asyncio.run(play(script, [SimulatedPhone(hearing(script, 1)), late], seconds=22))
+        played = play(script, {"host": SimulatedPhone(hearing(script, "host")), "guest": late}, seconds=22)
 
         assert [words for _, words in words_by_line(played.transcript)] == [
             "sorry I am late",
@@ -315,19 +316,23 @@ class TestEveryPhoneOnOneSessionClock:
         # The Host's Phone, the reference, leaves at 10 s. The Guest's Phone keeps its place, so Bob, heard by it alone,
         # is heard where he spoke; a Phone joining afterwards is placed by what it and the Guest's Phone both hear.
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1, 2: 0.1}),
-            Said("Cy", 16.0, "can you hear me", heard_by={2: 0.1, 3: 0.1}),
-            Said("Bob", 22.0, "we can hear you", heard_by={2: 0.1}),
-            Said("Dee", 26.0, "good to be here", heard_by={3: 0.1}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Cy", 16.0, "can you hear me", heard_by={"guest": 0.1, "another guest": 0.1}),
+            Said("Bob", 22.0, "we can hear you", heard_by={"guest": 0.1}),
+            Said("Dee", 26.0, "good to be here", heard_by={"another guest": 0.1}),
         ]
-        leaves = SimulatedPhone(hearing(script, 1), leaves_at=10.0)
-        guest = SimulatedPhone(hearing(script, 2), clock_offset=0.21, drift_ppm=100, stamps_late_by=0.15)
+        leaves = SimulatedPhone(hearing(script, "host"), leaves_at=10.0)
+        guest = SimulatedPhone(hearing(script, "guest"), clock_offset=0.21, drift_ppm=100, stamps_late_by=0.15)
         # It taps when its own clock reads 13.9 s, which it reaches just before 14 s on the session's.
         joins_later = SimulatedPhone(
-            hearing(script, 3), taps_at_own_clock=13.9, clock_offset=-0.05, drift_ppm=-60, stamps_late_by=0.1
+            hearing(script, "another guest"),
+            taps_at_own_clock=13.9,
+            clock_offset=-0.05,
+            drift_ppm=-60,
+            stamps_late_by=0.1,
         )
 
-        played = asyncio.run(play(script, [leaves, guest, joins_later], seconds=32))
+        played = play(script, {"host": leaves, "guest": guest, "another guest": joins_later}, seconds=32)
 
         assert [words for _, words in words_by_line(played.transcript)] == [
             "good morning everyone",
@@ -340,16 +345,16 @@ class TestEveryPhoneOnOneSessionClock:
         # The Host's Phone, the reference, sends nothing from 8 s to 20 s, then everything it heard meanwhile; quiet
         # past the handover, it is matched against the Guest's Phone when it comes back.
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1, 2: 0.1}),
-            Said("Bob", 10.0, "are you still there", heard_by={2: 0.1}),
-            Said("Ann", 14.0, "my signal dropped", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 10.0, "are you still there", heard_by={"guest": 0.1}),
+            Said("Ann", 14.0, "my signal dropped", heard_by={"host": 0.1}),
         ]
-        stalls = SimulatedPhone(hearing(script, 1), stalls=((8.0, 20.0),))
-        guest = SimulatedPhone(hearing(script, 2), clock_offset=0.1, drift_ppm=50, stamps_late_by=0.1)
+        stalls = SimulatedPhone(hearing(script, "host"), stalls=((8.0, 20.0),))
+        guest = SimulatedPhone(hearing(script, "guest"), clock_offset=0.1, drift_ppm=50, stamps_late_by=0.1)
 
-        played = asyncio.run(play(script, [stalls, guest], seconds=24, look_at=18.0))
+        played = play(script, {"host": stalls, "guest": guest}, seconds=24, look_at=[18.0])
 
-        assert [words for _, words in words_by_line(played.looked)] == [
+        assert [words for _, words in words_by_line(played.looked[0])] == [
             "good morning everyone",
             "are you still there",
         ]
@@ -361,10 +366,10 @@ class TestEveryPhoneOnOneSessionClock:
 
     def test_missing_audio_cuts_a_saved_line_and_adds_no_words(self) -> None:
         # Ann doesn't pause, but the Phone never sends the half second in which she says "three".
-        script = [Said("Ann", 2.0, "one two three four five six", heard_by={1: 0.1})]
+        script = [Said("Ann", 2.0, "one two three four five six", heard_by={"host": 0.1})]
 
         transcript = the_hosts_phone_alone(
-            script, SimulatedPhone(hearing(script, 1), missing=((3.0, 3.5),)), seconds=10
+            script, SimulatedPhone(hearing(script, "host"), missing=((3.0, 3.5),)), seconds=10
         )
 
         assert words_by_line(transcript) == [(1, "one two"), (1, "four five six")]
@@ -375,18 +380,18 @@ class TestWhoIsTalking:
         # Bob, heard by every Phone, lets the Clock match place them. Then Ann walks round the table, heard by one Phone
         # at a time, and sits down by the third, where all three hear her at once.
         script = [
-            Said("Bob", 1.0, "good morning everyone", heard_by={1: 0.1, 2: 0.1, 3: 0.1}),
-            Said("Ann", 6.0, "hello from here", heard_by={1: 0.1}),
-            Said("Ann", 11.0, "and from here", heard_by={2: 0.1}),
-            Said("Ann", 16.0, "and here too", heard_by={3: 0.1}),
-            Said("Ann", 21.0, "now you all hear me", heard_by={1: 0.03, 2: 0.05, 3: 0.1}),
+            Said("Bob", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "another guest": 0.1}),
+            Said("Ann", 6.0, "hello from here", heard_by={"host": 0.1}),
+            Said("Ann", 11.0, "and from here", heard_by={"guest": 0.1}),
+            Said("Ann", 16.0, "and here too", heard_by={"another guest": 0.1}),
+            Said("Ann", 21.0, "now you all hear me", heard_by={"host": 0.03, "guest": 0.05, "another guest": 0.1}),
         ]
-        guests = [
-            SimulatedPhone(hearing(script, number), clock_offset=offset, stamps_late_by=0.1)
-            for number, offset in ((2, 0.1), (3, -0.2))
-        ]
+        guests = {
+            name: SimulatedPhone(hearing(script, name), clock_offset=offset, stamps_late_by=0.1)
+            for name, offset in (("guest", 0.1), ("another guest", -0.2))
+        }
 
-        played = asyncio.run(play(script, [SimulatedPhone(hearing(script, 1)), *guests], seconds=27))
+        played = play(script, {"host": SimulatedPhone(hearing(script, "host")), **guests}, seconds=27)
 
         assert words_by_line(played.transcript) == [
             (1, "good morning everyone"),
@@ -398,13 +403,13 @@ class TestWhoIsTalking:
 
     def test_two_people_taking_turns_on_one_phone_are_two_voices(self) -> None:
         script = [
-            Said("Ann", 1.0, "shall we start", heard_by={1: 0.1}),
-            Said("Bob", 4.0, "yes please", heard_by={1: 0.1}),
-            Said("Ann", 7.0, "first the hall", heard_by={1: 0.1}),
-            Said("Bob", 10.0, "it is booked", heard_by={1: 0.1}),
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),
+            Said("Bob", 10.0, "it is booked", heard_by={"host": 0.1}),
         ]
 
-        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1)), seconds=15)
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host")), seconds=15)
 
         assert words_by_line(transcript) == [
             (1, "shall we start"),
@@ -421,17 +426,23 @@ class TestEachPersonOnce:
         # The Host's Phone hears Ann louder but in a hiss nearly as loud, and mishears her; the Guest's Phone hears her
         # more faintly, far above its own quiet hiss.
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.1, 2: 0.05}),
-            Said("Ann", 8.0, "shall we start", heard_by={1: 0.1, 2: 0.05}, misheard_by={1: "shall we stark"}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.05}),
+            Said(
+                "Ann",
+                8.0,
+                "shall we start",
+                heard_by={"host": 0.1, "guest": 0.05},
+                misheard_by={"host": "shall we stark"},
+            ),
         ]
-        noisy_and_near = SimulatedPhone(hearing(script, 1, background=0.05))
-        quiet_and_far = SimulatedPhone(hearing(script, 2, background=0.002), clock_offset=0.1, stamps_late_by=0.1)
+        noisy_and_near = SimulatedPhone(hearing(script, "host", background=0.05))
+        quiet_and_far = SimulatedPhone(hearing(script, "guest", background=0.002), clock_offset=0.1, stamps_late_by=0.1)
 
-        played = asyncio.run(play(script, [noisy_and_near, quiet_and_far], seconds=13))
+        played = play(script, {"host": noisy_and_near, "guest": quiet_and_far}, seconds=13)
 
         assert words_by_line(played.transcript) == [(1, "good morning everyone"), (1, "shall we start")]
         # Her second line's words say they were taken from the Guest's Phone, which heard them right.
-        assert [word.phone for word in played.transcript[1].words] == [2, 2, 2]
+        assert [word.phone for word in played.transcript[1].words] == ["guest"] * 3
 
     def test_several_phones_hearing_one_person_keep_each_word_once_with_no_overheard_copies(self) -> None:
         # Ann talks on and on beside the Host's Phone, and every Phone hears her, more faintly the further away; Bob
@@ -439,15 +450,15 @@ class TestEachPersonOnce:
         ann = "so the plan is that we meet at the hall at nine and then we walk down to the river together"
         bob = "that sounds like a lovely plan to me"
         script = [
-            Said("Ann", 1.0, ann, heard_by={1: 0.1, 2: 0.05, 3: 0.03}),
-            Said("Bob", 13.0, bob, heard_by={1: 0.03, 2: 0.05, 3: 0.1}),
+            Said("Ann", 1.0, ann, heard_by={"host": 0.1, "guest": 0.05, "another guest": 0.03}),
+            Said("Bob", 13.0, bob, heard_by={"host": 0.03, "guest": 0.05, "another guest": 0.1}),
         ]
-        guests = [
-            SimulatedPhone(hearing(script, number), clock_offset=offset, stamps_late_by=0.1)
-            for number, offset in ((2, 0.1), (3, -0.2))
-        ]
+        guests = {
+            name: SimulatedPhone(hearing(script, name), clock_offset=offset, stamps_late_by=0.1)
+            for name, offset in (("guest", 0.1), ("another guest", -0.2))
+        }
 
-        played = asyncio.run(play(script, [SimulatedPhone(hearing(script, 1)), *guests], seconds=20))
+        played = play(script, {"host": SimulatedPhone(hearing(script, "host")), **guests}, seconds=20)
 
         assert words_by_line(played.transcript) == [(1, ann), (2, bob)]
 
@@ -461,13 +472,13 @@ class TestTalkingAtOnce:
         ann = "so I think we should book the hall for friday"
         bob = "no wait the hall is taken"
         script = [
-            Said("Ann", 1.0, ann, heard_by={1: 0.1, 2: 0.03}),
-            Said("Bob", 4.0, bob, heard_by={1: 0.03, 2: 0.1}),
+            Said("Ann", 1.0, ann, heard_by={"host": 0.1, "guest": 0.03}),
+            Said("Bob", 4.0, bob, heard_by={"host": 0.03, "guest": 0.1}),
         ]
-        by_ann = SimulatedPhone(hearing(script, 1))
-        by_bob = SimulatedPhone(hearing(script, 2), clock_offset=0.1, stamps_late_by=0.1)
+        by_ann = SimulatedPhone(hearing(script, "host"))
+        by_bob = SimulatedPhone(hearing(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
 
-        played = asyncio.run(play(script, [by_ann, by_bob], seconds=11))
+        played = play(script, {"host": by_ann, "guest": by_bob}, seconds=11)
 
         assert words_by_line(played.transcript) == [(1, ann), (2, bob)]
 
@@ -476,11 +487,11 @@ class TestTalkingAtOnce:
     ) -> None:
         # Bob's "yeah" drowns out Ann's "five" on the one Phone at the table.
         script = [
-            Said("Ann", 1.0, "one two three four five six seven eight", heard_by={1: 0.1}),
-            Said("Bob", 3.0, "yeah", heard_by={1: 0.2}),
+            Said("Ann", 1.0, "one two three four five six seven eight", heard_by={"host": 0.1}),
+            Said("Bob", 3.0, "yeah", heard_by={"host": 0.2}),
         ]
 
-        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, 1)), seconds=9)
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(hearing(script, "host")), seconds=9)
 
         assert words_by_line(transcript) == [(1, "one two three four"), (2, "yeah"), (1, "six seven eight")]
 
@@ -490,13 +501,13 @@ class TestTalkingAtOnce:
         ann = "I would rather we met on monday morning"
         bob = "right I agree with that"
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={1: 0.03, 2: 0.1}),
-            Said("Ann", 6.0, ann, heard_by={1: 0.03, 2: 0.1}),
-            Said("Bob", 7.0, bob, heard_by={1: 0.1}),
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.03, "guest": 0.1}),
+            Said("Ann", 6.0, ann, heard_by={"host": 0.03, "guest": 0.1}),
+            Said("Bob", 7.0, bob, heard_by={"host": 0.1}),
         ]
-        by_bob = SimulatedPhone(hearing(script, 1))
-        by_ann = SimulatedPhone(hearing(script, 2), clock_offset=0.1, stamps_late_by=0.1)
+        by_bob = SimulatedPhone(hearing(script, "host"))
+        by_ann = SimulatedPhone(hearing(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
 
-        played = asyncio.run(play(script, [by_bob, by_ann], seconds=15))
+        played = play(script, {"host": by_bob, "guest": by_ann}, seconds=15)
 
         assert words_by_line(played.transcript) == [(1, "good morning everyone"), (1, ann), (2, bob)]

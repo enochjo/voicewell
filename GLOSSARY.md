@@ -23,7 +23,7 @@ Any Phone in the session other than the Host's Phone. It joins by the Invite lin
 _Avoid_: Satellite phone
 
 **Phone link**:
-Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite.
+Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite. It also holds the one mechanism every ask is built by, a Front desk ask's too: reading an answer exactly, writing it, and answering it at its address (ADR 80).
 _Avoid_: Wire, protocol, messages module
 
 **Phone connection**:
@@ -37,6 +37,10 @@ _Avoid_: Fake Phone, simulated Phone
 **Simulated Phone**:
 A short description of how one Phone behaves, which a Stand-in Phone plays through a session: what it hears on its own clock, its offset and drift, when it taps, its gaps of Missing audio, its stalls, when it leaves, and how quickly it answers timing checks. Each Phone in a Test clip is one, and a session test describes its Phones the same way, so the Bench and the tests play Phones alike.
 _Avoid_: Phone script, Phone description, fake Phone
+
+**Played table**:
+Named Simulated Phones played by Stand-in Phones through one whole session, put together as every session is and on the stepped clock, with who heard what given back by each Phone's name. The session tests and the Bench play Phones this one way, and no deployed program loads it.
+_Avoid_: Table run, playback, simulation
 
 **Phone recorder**:
 The part of a Phone's page that holds its mic and hands the Phone link everything it hears in a session. It records only once the person taps.
@@ -117,16 +121,20 @@ The one web address where every Phone's connections reach a session. The Phone p
 _Avoid_: Public link, public URL
 
 **Shared secret**:
-The secret the Front desk and a session's GPU both hold, so the GPU answers only the Front desk's asks. GPU startup checks it at both ends; the Session app never sees it. Each session gets a fresh one, worthless once the session ends.
+The secret the Front desk and a session's GPU both hold, so the GPU answers only the Front desk's asks. The Front desk asks check it at both ends; the Session app never sees it. Each session gets a fresh one, worthless once the session ends.
 _Avoid_: API key, password
 
 **Front desk ask**:
-One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in GPU startup, which hands each to the job the Session app offers for it. There are three and no others.
+One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in Renting, which hands each to the job the Session app offers for it. Each is built by the Phone link's one mechanism for every ask, and Renting lists them (ADR 80). There are three and no others.
 _Avoid_: Endpoint, API
 
 **Phone page ask**:
 One thing the Phone page asks the Front desk, such as starting a session, with the answers it may get, defined once in the Phone link for both ends. It is the other direction from a Front desk ask.
 _Avoid_: Endpoint, API, request, Front desk ask
+
+**Deploy gate**:
+The one question a merge asks the running Front desk before deploying it: is any session live or starting? Only a plain no lets the deploy go. It is defined once, in the Front desk's startup, and asked by one small command, which the account scripts use too to see that the domain reaches the Front desk.
+_Avoid_: Busy check, health check, Phone page ask
 
 **Boot token**:
 What a session's GPU is handed when it is started, used once to fetch from the Front desk everything else it needs.
@@ -176,6 +184,10 @@ _Avoid_: Scheduler, allocator
 Every GPU the Bench rents for one job, a remake of Recorded hearings or the install trial, held to the owner's limits, recorded on the Home shelf, and always ended. It may hold several GPUs at once, and it ends itself when it has spent its quote.
 _Avoid_: Bench GPU job, remake rental
 
+**Rental record**:
+The Bench's own note, on the Home shelf, of one Bench run's rentals: until when the run holds its GPUs, and each GPU it rented, on which Card, when it was asked for and when it was ended. Every run reads them all, to know which GPUs are still held and what the Bench's rentals have cost today, as RunPod bills hours late.
+_Avoid_: Rental log, billing
+
 **Price limit**:
 The most the owner lets a GPU cost an hour. No Card above it is offered or started. The Front desk has one, and the Bench has its own for the GPUs it rents.
 _Avoid_: Budget, cap
@@ -197,6 +209,10 @@ _Avoid_: Idle limit, timeout
 **Background noise level**:
 How loud a Phone is when nobody near it talks. Each person is transcribed from the Phone where their speech rises furthest above its own Background noise level.
 _Avoid_: Quiet floor
+
+**Loudness**:
+How loud a Phone's audio is: measured from its audio at each beat of the Hearing grid, and judged by how far it rises above the Phone's own Background noise level, whether over a stretch of the session's clock or over one of its turns.
+_Avoid_: Volume, energy
 
 **Overheard**:
 Speech a Phone hears from someone another Phone hears better. Every Phone is listened to, but each person is transcribed once, from the Phone chosen for them, so overheard speech is not kept.
@@ -240,8 +256,12 @@ These words name parts of the app's current way of hearing (ADRs 13, 23, 78). Th
 The models that hear every Phone and belong together: one speech model, one Diarizer and one voiceprint model. The GPU listener, the full-size set the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
 _Avoid_: Engine, model (alone)
 
+**Timeline**:
+Every Phone's audio laid on the session's clock: it takes each Phone's Recording as it arrives, places it by the Clock match, keeps only the audio hearing may still need, and tells, for each beat of the Hearing grid, whether a Phone has reached it and what its window, Missing audio and levels are there. Where a beat falls in a Phone's audio never moves once given.
+_Avoid_: Buffer, clock (alone)
+
 **Hearing grid**:
-The schedule of beats on the session's clock at which the speech model and the Diarizer hear every Phone, each beat placed in every Phone's audio by the Clock match.
+The schedule of beats on the session's clock at which the speech model and the Diarizer hear every Phone, each beat placed in every Phone's audio by the Timeline.
 _Avoid_: Step, tick
 
 **Grid run**:
@@ -349,12 +369,24 @@ What the models heard of one Test clip, kept on the Home shelf, so the Bench can
 _Avoid_: Cache
 
 **Hearings shelf**:
-The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, that Card's price and the GPU time it took, which the Bench needs for cost but the models do not. Clearing hearings after 30 days asks it what is kept and never reads a folder name itself.
+The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, that Card's price and the GPU time it took, which the Bench needs for cost but the models do not. It notes, for each branch, the ways of hearing that branch's side last played from. Clearing hearings after 30 days asks it what is kept and what each branch needs, and never reads a folder name itself.
 _Avoid_: Hearing store, hearings folder
+
+**Clearing hearings**:
+Letting go, from the Home shelf, of each way of hearing that neither main nor an open branch has needed for 30 days, at the end of a full Bench run, by asking the Hearings shelf. Its rule sits outside Replaying, so changing it changes no side's label.
+_Avoid_: Garbage collection, pruning, cache eviction
 
 **Main's kept scores**:
 The scores of a past Bench run's side, main's or a branch's, that a later run shows as main's instead of playing main again, because main's code that the play used, its library versions and the Test clip set are all the same as that side's were.
 _Avoid_: Cache, baseline
+
+**Report**:
+The folder a Bench run or Quick look leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, a plain-English summary for the owner, and the logs of each GPU its remake rented. Only a full run's Report is read again later, for Main's kept scores; a Quick look's never is.
+_Avoid_: Run folder, output, results
+
+**Summary**:
+A Bench run's or Quick look's account in plain English for the owner, kept in its Report beside the results file: a scoreboard per Scenario with no average across them, and nothing passing or failing.
+_Avoid_: Report, results, verdict
 
 **Install trial**:
 A Bench rental run by hand that proves the GPU listener's three models install and load together on a real GPU, and reports how long each step took. It is never part of the Full checks.

@@ -15,7 +15,8 @@ from typing import Any
 import httpx2
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import SESSION, BenchJob, Card, Ran, RentedFor, Session
+from voicewell.card import Card
+from voicewell.renting.runpod import SESSION, BenchJob, Ran, RentedFor, Session
 
 log = logging.getLogger(__name__)
 

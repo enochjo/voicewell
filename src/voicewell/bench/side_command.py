@@ -2,13 +2,16 @@
 what reading Recorded hearings needs besides, the Bench's settings with the Home shelf's adapter, and the GPU
 listener's builds, so a side's label holds no other code, Renting least of all (ADR 72)."""
 
+import os
 import subprocess
 import sys
 
+from voicewell.bench.app_log import log_to_output
 from voicewell.bench.replaying import SideHere, bench_side
 from voicewell.bench.scenarios import SCENARIOS
-from voicewell.bench.settings import shelf_and_folders
+from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.hearing.listener.adapter import GpuListener
+from voicewell.settings import read_settings
 
 
 def main() -> None:
@@ -17,9 +20,10 @@ def main() -> None:
     opening the Test clip set against its Scenarios, into the Mac's Bench folder. A Bench run runs it in its own
     checkout for its branch's side, and in a clean checkout of main for main's. Exits 1 saying which settings are
     missing, or as `bench_side` does."""
-    shelf, local_copies, _ = shelf_and_folders()
-    side = SideHere("this checkout", _commit(), shelf, GpuListener.builds)
-    bench_side(side, SCENARIOS, local_copies, sys.argv[1:])
+    log_to_output()
+    home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
+    side = SideHere("this checkout", _commit(), home.shelf(), GpuListener.builds)
+    bench_side(side, SCENARIOS, mac.local_copies(), sys.argv[1:])
 
 
 def _commit() -> str:

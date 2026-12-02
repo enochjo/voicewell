@@ -2,7 +2,7 @@
 
 It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, the Bench and
 the session tests, each handing it its Listener, its clock and its Spoken languages. It offers its jobs to them, and
-through them to GPU startup's GPU end (ADR 42) and to the Phone link (ADR 40). It knows neither the Front desk asks nor
+through them to the Front desk asks' GPU end (ADRs 42, 79) and to the Phone link (ADR 40). It knows neither the Front desk asks nor
 the Shared secret.
 """
 

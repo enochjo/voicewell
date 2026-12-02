@@ -2,7 +2,7 @@
 text clean-up on both sides that CHiME-8 uses, so the score means what published ones mean, with the measures that
 explain it and speed beside it (ADR 66)."""
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -25,8 +25,8 @@ from meeteval.wer.wer.time_constrained import (
 # chime_utils/text_norm/whisper_like, MIT licence): that package can't be installed without its tools for other
 # challenges.
 from voicewell.bench.replaying.scoring.chime8_text_cleanup import EnglishTextNormalizer
-from voicewell.bench.replaying.test_clip_set import AnswerLine
-from voicewell.transcript import SavedLine
+from voicewell.bench.replaying.test_clip_set import AnswerLine, BestHearing
+from voicewell.session_app.playing_a_table import PlayedLine
 
 __all__ = ["ClipScore", "score"]
 
@@ -116,13 +116,13 @@ class ClipScore:
 
 
 def score(
-    transcript: Sequence[SavedLine],
+    transcript: Sequence[PlayedLine],
     answer_key: Sequence[AnswerLine],
-    heard_best: Callable[[str, float], int | None],
+    best_hearing: BestHearing,
 ) -> ClipScore:
     """`transcript` scored against `answer_key` by tcpWER, greedy tcORC-WER and speed (ADR 66, ADR 71), however many
     people said it and however many Temporary voices it is credited to, and by its wrong Phone choices against
-    `heard_best`, which gives the Phone that heard a person of `answer_key` best at a moment, or None when none did.
+    `best_hearing`, which gives the Phone that heard a person of `answer_key` best at a moment, or None when none did.
 
     For tcpWER every Temporary voice is paired with the Answer key person it fits best, and a word is wrong when
     misheard, missed, extra, credited to the wrong person, or placed more than 5 seconds from when it was said.
@@ -185,7 +185,7 @@ def score(
     def from_a_wrong_phone(word: dict[str, Any]) -> bool:
         """Whether `word` was taken from a Phone other than the one that heard whoever said it best."""
         sayer = next((one for one in said if the_same_word_then(one, word)), None)
-        return sayer is not None and heard_best(sayer["speaker"], sayer["said"][0]) not in (None, word["phone"])
+        return sayer is not None and best_hearing.phone(sayer["speaker"], sayer["said"][0]) not in (None, word["phone"])
 
     return ClipScore(
         words_said=scored.length,
@@ -277,7 +277,7 @@ class _Spoken(NamedTuple):
     start: float
     end: float
     final: float | None = None
-    phone: int | None = None
+    phone: str | None = None
 
 
 def _segments(words: Iterable[_Spoken]) -> list[dict[str, Any]]:

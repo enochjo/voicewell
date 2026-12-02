@@ -9,7 +9,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import Card, Ran, RentedFor
+from voicewell.card import Card
+from voicewell.renting.runpod import Ran, RentedFor
 
 # How long every command takes on a fake GPU, in seconds of the fake's clock.
 COMMAND_SECONDS = 60

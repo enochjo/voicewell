@@ -20,7 +20,7 @@ jobs:
   full-checks:
     runs-on: ubuntu-24.04
     # A last guard against a run that hangs, a little above the suite's and the journeys' Hang stops together (10 minutes
-    # each, scripts/check_tests.py) plus about 3 minutes of installing and the other checks (PR #163).
+    # each, scripts/timed_runs.py) plus about 3 minutes of installing and the other checks (PR #163).
     timeout-minutes: 25
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
@@ -30,31 +30,20 @@ jobs:
           persist-credentials: false
 
       # A run skipped by a path filter would leave the pull request waiting forever, so a documents-only pull request
-      # still runs, and passes here without the checks: the push gate's rule (scripts/only-documents), applied to what
-      # the whole pull request changes rather than to each of its commits. The steps after this run only when something
-      # else changed: that condition is written once, as &checking, and named as *checking where it stands alone.
-      - name: Find whether only documents changed
+      # still runs, and passes here without the checks. The journeys, and the minute their browser engines take to
+      # install, are skipped when it changes only the Bench and documents (ADR 74). Both are scripts/what-changed's
+      # answer for the whole pull request, as for the push gate's pushed commits. The steps after this run only when
+      # more than documents changed: that condition is written once, as &checking, and named as *checking where it
+      # stands alone.
+      - name: Find what the pull request changes
         id: changed
         run: |
-          if git diff --name-only HEAD^1 HEAD | scripts/only-documents; then
-            echo "Only documents changed: skipping the checks."
-            echo "only_documents=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "only_documents=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The journeys, and the minute their browser engines take to install, are skipped when the whole pull request
-      # changes only the Bench and documents, which can't affect them (scripts/journeys-unaffected, ADR 74).
-      - name: Find whether the journeys can be skipped
-        id: journeys
-        if: &checking steps.changed.outputs.only_documents == 'false'
-        run: |
-          if git diff --name-only HEAD^1 HEAD | scripts/journeys-unaffected; then
-            echo "Only the Bench and documents changed: skipping the journeys and their browser engines."
-            echo "needed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "needed=true" >> "$GITHUB_OUTPUT"
-          fi
+          what=$(scripts/what-changed HEAD^1)
+          case "$what" in
+            documents) echo "Only documents changed: skipping the checks." ;;
+            bench) echo "Only the Bench and documents changed: skipping the journeys and their browser engines." ;;
+          esac
+          echo "what=$what" >> "$GITHUB_OUTPUT"
 
       # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
       # default groups hold PyTorch's CPU-only build, so this machine, which has no GPU, skips its NVIDIA libraries,
@@ -63,7 +52,7 @@ jobs:
       # 46343478255), and restoring it saved nothing: 69 s (run 46346248925), where downloading took 59 s and 66 s
       # (runs 46339774238 and 46343478255).
       - uses: astral-sh/setup-uv@v10.4.0
-        if: *checking
+        if: &checking steps.changed.outputs.what != 'documents'
         with:
           enable-cache: false
       - name: Install Python and the libraries
@@ -82,15 +71,15 @@ jobs:
       # Downloaded each run, as Playwright advises: restoring them takes about as long. Unlike on the Mac, the Linux
       # system packages they need are installed too.
       - name: Install both browser engines and their Linux system packages
-        if: steps.journeys.outputs.needed == 'true'
+        if: steps.changed.outputs.what == 'other'
         run: uv run --locked node_modules/.bin/playwright install --with-deps webkit chromium
 
       - name: Run the Full checks
         if: *checking
         env:
-          JOURNEYS_NEEDED: ${{ steps.journeys.outputs.needed }}
+          WHAT_CHANGED: ${{ steps.changed.outputs.what }}
         run: |
-          if [[ "$JOURNEYS_NEEDED" == true ]]; then
+          if [[ "$WHAT_CHANGED" == other ]]; then
             time scripts/check
           else
             time scripts/check --without-journeys
@@ -99,7 +88,7 @@ jobs:
       # A run over a Slow line still passes; the owner is told in the run's summary and in one needs-triage issue
       # (scripts/slow_line_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.
       - name: Tell the owner if the tests went over their Slow line
-        if: ${{ !cancelled() && steps.changed.outputs.only_documents == 'false' }}
+        if: ${{ !cancelled() && steps.changed.outputs.what != 'documents' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,5 +99,5 @@ jobs:
 
       # How long the suite and the journeys took, saved by a passing run of each.
       - name: Show the tests' times
-        if: always() && steps.changed.outputs.only_documents == 'false'
+        if: always() && steps.changed.outputs.what != 'documents'
         run: cat .check-timings.json || echo "No passing run of the suite or the journeys saved a time."

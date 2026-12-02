@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# What a change touches, and so which checks it needs (ADRs 73, 74). The one place that works out what changed and
+# says what a document is and which changes can't affect the Phone page's journeys, for the push gate
+# (scripts/git-hooks/pre-push), the Full checks and the Front desk's deploy on GitHub (.github/workflows), and agents on
+# the Mac (docs/agents/testing.md).
+# Usage: scripts/what-changed <commit> [<later commit>]. Compares the files of the two commits, the later one HEAD
+# unless named, and prints one word:
+#   documents  only documents changed (Markdown files, or anything under docs/), or nothing: no check is needed
+#   bench      only the Bench (its code, its tests and its command) and documents: the journeys can't be affected,
+#              as the layers check keeps everything they run from importing the Bench
+#   other      anything else, a new folder included: everything runs
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+changed=$(git diff --name-only "$1" "${2:-HEAD}")
+not_documents=$(grep -vE '\.md$|^docs/' <<< "$changed" || true)
+if [[ -z "$not_documents" ]]; then
+  echo documents
+elif ! grep -qvE '^src/voicewell/bench/|^tests/test_bench\.py$|^scripts/bench$' <<< "$not_documents"; then
+  echo bench
+else
+  echo other
+fi

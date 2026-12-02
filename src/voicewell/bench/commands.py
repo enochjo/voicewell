@@ -2,7 +2,7 @@
 trial, on the Mac; and a remake's work on a GPU the Bench rents. A side of a Bench run, which it runs in each side's
 checkout, is `voicewell.bench.side_command`."""
 
-import dataclasses
+import logging
 import os
 import sys
 from dataclasses import dataclass
@@ -12,9 +12,7 @@ from voicewell.bench import (
     OWNERS_LIMITS,
     SCENARIOS,
     TEST_CLIP_SET,
-    BenchRentals,
-    Machine,
-    Scoreboard,
+    Report,
     Stopped,
     hear_on_this_gpu,
     remake_test_clip_set,
@@ -23,36 +21,28 @@ from voicewell.bench import (
     try_install,
 )
 from voicewell.bench.ami_mirror.adapter import AmiDownloadSite
-from voicewell.bench.home_shelf.adapter import TigrisHomeShelf
-from voicewell.bench.remaking import ORDER
-from voicewell.bench.settings import BenchSettings, card_kind_in, shelf_and_folders
+from voicewell.bench.remaking import REMAKE_ORDER
+from voicewell.bench.app_log import log_to_output
+from voicewell.bench.replaying import card_kind_in
+from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.source_meetings import count_people, read_source_meetings
 from voicewell.bench.surroundings.adapter import OnThisMac
 from voicewell.clock.adapter import SystemClock
-from voicewell.hearing.listener.adapter import GpuListener, load_gpu_models
+from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.renting.runpod.adapter import RunPodAdapter
-from voicewell.settings import SettingsError, read_settings
+from voicewell.settings import as_environment, read_settings
 
 
 @dataclass(frozen=True)
 class RentingSettings:
-    """What a Bench run needs besides, to remake Recorded hearings on a rented GPU, and the Install trial needs, each
-    read from the variable of its name in capitals, such as RUNPOD_API_KEY."""
+    """What a Bench run that may remake Recorded hearings on a rented GPU, and the Install trial, need besides, each
+    read from the variable of its name in capitals, such as RUNPOD_API_KEY. A Quick look never rents, so never reads
+    them."""
 
     # The RunPod account's API key, with All access, which rents the GPU, runs the work on it and ends it (ADR 35).
     runpod_api_key: str
     # The owner's read-only Hugging Face key, given only to the GPU's model downloads (ADR 35).
     huggingface_token: str
-
-
-@dataclass(frozen=True)
-class GpuSettings:
-    """A remake's settings on the GPU, each read from the variable of its name in capitals, as the Bench run that
-    rented it sends them."""
-
-    tigris_home_bucket: str
-    tigris_home_key_id: str
-    tigris_home_secret: str
 
 
 # What `scripts/bench --help` prints: the rule for which run to use, kept with the tool so it changes with it (ADR 72).
@@ -79,6 +69,10 @@ How to run them:
 - Don't edit code while your own full run plays: the run still shows its scores, but can't keep them for later runs.
 - Runs on this Mac take turns, first come first served. A run that has to wait says whose run it waits for, then
   starts by itself; a Quick look never waits behind a full run.
+
+The Bench's two other commands, run only when a ticket or the owner asks, and given nothing more:
+scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
+scripts/bench install-trial        the Install trial: rents one GPU and installs the models on it, for a few cents
 """
 
 
@@ -89,7 +83,7 @@ def main() -> None:
     GitHub with main's own Recorded hearings, and compares the two clip by clip; or shows Main's kept scores, or says
     nothing the Bench plays changed (ADR 72). Each side plays through `bench-side` in its own checkout, so its label
     holds only the code that plays it. Full runs from every checkout on this Mac take turns to play, in the Mac's Bench
-    folder, as `play_the_scenarios` says, whoever starts them, the owner by hand too.
+    folder, as `start_a_bench_run` says, whoever starts them, the owner by hand too.
 
     Each Test clip is played from its Recorded hearing on the Home shelf, in seconds and free. Clips whose hearings
     are stale, on either side, are remade first on up to 4 GPUs rented from RunPod, each side's running its own code,
@@ -101,10 +95,12 @@ def main() -> None:
     for 30 days. A rented GPU hears with the GPU listener.
 
     Run as `scripts/bench --quick-look` on a branch, it takes a Quick look against main's latest commit instead, as
-    `quick_look` says, printing its summary alone; it never rents a GPU, and is refused with --card or on main. Run as
+    `start_a_quick_look` says, printing its summary alone; it never rents a GPU, so it reads no renting settings,
+    and is refused with --card or on main. Run as
     `scripts/bench --help`, it prints which run to use when, and nothing else; given anything else it doesn't
     know, it prints the same and exits 1.
     """
+    log_to_output()
     arguments = sys.argv[1:]
     if "--help" in arguments:
         print(HELP, end="")
@@ -120,34 +116,40 @@ def main() -> None:
         )
     if rest:
         sys.exit(HELP)
-    shelf, local_copies, mac_bench_folder = shelf_and_folders()
-    try:
-        settings = read_settings(BenchSettings, os.environ)
-        renting = read_settings(RentingSettings, os.environ)
-    except SettingsError as missing:
-        sys.exit(str(missing))
     clock = SystemClock()
-    gpu = GpuSettings(settings.tigris_home_bucket, settings.tigris_home_key_id, settings.tigris_home_secret)
-    # Only the GPU's command sees these, each by the name read_settings reads it from there; HF_TOKEN is the name the
-    # models' downloads read their key from (ADR 35).
-    gpu_secrets = {field.name.upper(): getattr(gpu, field.name) for field in dataclasses.fields(gpu)}
-    gpu_secrets["HF_TOKEN"] = renting.huggingface_token
     on_this_mac = OnThisMac()
-    machine = Machine(shelf, local_copies, mac_bench_folder / "runs", clock, mac_bench_folder / "turns")
-    runpod = RunPodAdapter(renting.runpod_api_key, clock)
-    outcome = (
-        start_a_quick_look(machine, SCENARIOS, TEST_CLIP_SET, on_this_mac)
-        if looking
-        else start_a_bench_run(machine, SCENARIOS, TEST_CLIP_SET, card_kind, runpod, gpu_secrets, on_this_mac)
-    )
+    if looking:
+        home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
+        outcome = start_a_quick_look(
+            home.shelf(), mac.local_copies(), mac.folder, clock, SCENARIOS, TEST_CLIP_SET, on_this_mac
+        )
+    else:
+        home, mac, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
+        # Only the GPU's command sees these: the Home shelf's settings, by the names it reads them from, and the
+        # Hugging Face key as HF_TOKEN, the name the models' downloads read it from (ADR 35).
+        gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
+        runpod = RunPodAdapter(renting.runpod_api_key, clock)
+        outcome = start_a_bench_run(
+            home.shelf(),
+            mac.local_copies(),
+            mac.folder,
+            clock,
+            SCENARIOS,
+            TEST_CLIP_SET,
+            card_kind,
+            runpod,
+            gpu_secrets,
+            OWNERS_LIMITS,
+            on_this_mac,
+        )
     branch = on_this_mac.branch
     match outcome:
         case Stopped(reason):
             sys.exit(reason)
-        case Scoreboard(_, summary) if looking:
+        case Report(_, summary) if looking:
             # A Quick look's summary says where it is kept, inside its hint lines, and is never offered as a result.
             print(summary)
-        case Scoreboard(folder, summary):
+        case Report(folder, summary):
             print(summary)
             print(f"The results file and this summary are in {folder}.")
             if branch != "main" and card_kind is None:
@@ -164,27 +166,28 @@ def hear_on_this_gpu_main() -> None:
     Bench sent: reads its settings and loads the GPU listener's models, then hears each Test clip the Bench asked
     for with the GPU listener, a new one for each clip's session, keeping each clip's Recorded hearing on the Home
     shelf as soon as it is heard. Exits 1, saying why, when the GPU has no working GPU (ADR 24), and with the
-    failure's traceback if anything else fails."""
-    try:
-        settings = read_settings(GpuSettings, os.environ)
-    except SettingsError as missing:
-        sys.exit(str(missing))
-    models = load_gpu_models()
-    shelf = TigrisHomeShelf(settings.tigris_home_bucket, settings.tigris_home_key_id, settings.tigris_home_secret)
-    order = Path(ORDER)
+    failure's traceback if anything else fails. Its App log, such as the cores hearing is offered, goes to its output
+    with the rest."""
+    log_to_output(logging.INFO)
+    home = read_settings(os.environ, HomeShelfSettings)
+    models = GpuModels()
+    shelf = home.shelf()
+    order = Path(REMAKE_ORDER)
     local_copies = Path("test-clip-sets")
     local_copies.mkdir(exist_ok=True)
-    hear_on_this_gpu({ORDER: order.read_bytes()}, SCENARIOS, shelf, local_copies, lambda clip: GpuListener(models))
+    hear_on_this_gpu(order.read_bytes(), SCENARIOS, shelf, local_copies, lambda clip, named: GpuListener(models))
 
 
 def remake_main() -> None:
-    """The command that remakes the Test clip set, run as scripts/remake-test-clip-set and never by a Bench run:
+    """The command that remakes the Test clip set, run as scripts/bench remake and never by a Bench run:
     composes every Scenario's Test clips from the Source meetings on this Mac, fetching from AMI any it lacks first,
     keeps the set on the Home shelf and a copy on this Mac, and prints the fingerprint to record as TEST_CLIP_SET."""
-    shelf, local_copies, mac_bench_folder = shelf_and_folders()
+    log_to_output()
+    home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
+    shelf, local_copies = home.shelf(), mac.local_copies()
     meetings = {meeting for recipe in SCENARIOS for meeting in recipe.source_meetings}
     print(f"Reading {len(meetings)} Source meetings, fetching from AMI any this Mac lacks...")
-    sources = read_source_meetings(mac_bench_folder / "ami", meetings, AmiDownloadSite(SystemClock()))
+    sources = read_source_meetings(mac.folder / "ami", meetings, AmiDownloadSite(SystemClock()))
     people, women = count_people(sources)
     print(f"Composing {sum(recipe.clips for recipe in SCENARIOS)} Test clips from {people} people, {women} women...")
     fingerprint = remake_test_clip_set(SCENARIOS, sources, shelf, local_copies)
@@ -193,18 +196,16 @@ def remake_main() -> None:
 
 
 def install_trial_main() -> None:
-    """The Install trial's command, run as scripts/try-gpu-install and never by a Bench run: reads its settings,
+    """The Install trial's command, run as scripts/bench install-trial and never by a Bench run: reads its settings,
     stopping with each missing one named, then runs the trial as `try_install` says, its one GPU a Bench rental held to
     the owner's limits, waiting for a typed yes at the keyboard when its quote passes them, its logs in the Mac's Bench
     folder's `install-trials`; exits 1 if it failed or rented nothing."""
-    shelf, _, mac_bench_folder = shelf_and_folders()
-    try:
-        renting = read_settings(RentingSettings, os.environ)
-    except SettingsError as missing:
-        sys.exit(str(missing))
+    log_to_output()
+    home, mac, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
     clock = SystemClock()
-    rentals = BenchRentals(
-        RunPodAdapter(renting.runpod_api_key, clock), shelf, clock, OWNERS_LIMITS, OnThisMac.owner_types_yes
-    )
-    if not try_install(rentals, clock, renting.huggingface_token, mac_bench_folder / "install-trials"):
+    runpod = RunPodAdapter(renting.runpod_api_key, clock)
+    trials = mac.folder / "install-trials"
+    if not try_install(
+        runpod, home.shelf(), clock, OWNERS_LIMITS, OnThisMac.owner_types_yes, renting.huggingface_token, trials
+    ):
         sys.exit(1)

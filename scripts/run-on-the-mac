@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-uv run --locked node_modules/.bin/vite build --logLevel warn
+scripts/build-phone-page
 uv run --locked on-the-mac

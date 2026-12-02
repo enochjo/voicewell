@@ -1,9 +1,10 @@
-"""The Clock match (ADR 32), a part of Hearing with an interface of its own: where each moment of the session's clock
-falls in each Phone's audio, drift included. Timing checks give a Phone a rough place, which narrows the search; its
-sound, matched against the reference Phone's, gives the place hearing uses."""
+"""The Clock match (ADR 32), the part of the Timeline that learns where each moment of the session's clock falls in each
+Phone's audio, drift included. Timing checks give a Phone a rough place, which narrows the search; its sound, matched
+against the reference Phone's, gives the place the Timeline uses. Only the Timeline uses it."""
 
 import statistics
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import torch
 
@@ -32,66 +33,25 @@ DRIFT_SPAN_SECONDS = 30.0
 OFF_THE_LINE_SECONDS = 0.02
 # A reference Phone that sends nothing for this many seconds is handed over.
 HANDOVER_SECONDS = 10.0
-# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard.
-KEPT_SECONDS = 60.0
 
 
-class PhoneAudio:
-    """One Phone's Recording at RATE as it arrives, Missing audio held as silence, numbered from 0 at its first sample.
-
-    The latest KEPT_SECONDS are kept, and anything before that only from `needed_from` on, which hearing sets once
-    the Phone is placed; until then nothing older is kept.
-    """
-
-    def __init__(self) -> None:
-        self.first = 0
-        self.needed_from: int | None = None
-        # What is kept sits in `_room` from `_kept_from` on, with room after it for more to arrive: copying everything
-        # kept for each arrival was about a tenth of replaying a Test clip on the Mac (#105). Arrivals fill the room
-        # and never write over what is kept, so audio already handed out never changes.
-        self._room = torch.zeros(0)
-        self._kept_from = 0
-        self._kept = 0
+class Audio(Protocol):
+    """What the Clock match reads of one Phone's Recording at RATE, numbered from 0 at its first sample: from `first`
+    up to `end` is kept, and it only grows."""
 
     @property
-    def _samples(self) -> torch.Tensor:
-        return self._room[self._kept_from : self._kept_from + self._kept]
+    def first(self) -> int: ...
 
     @property
-    def end(self) -> int:
-        """The number of the sample after the last one arrived."""
-        return self.first + self._kept
-
-    def add(self, samples: torch.Tensor) -> None:
-        """Adds `samples`, the next of the Recording, letting go of what is no longer kept."""
-        after = self._kept_from + self._kept
-        if after + len(samples) > len(self._room):
-            room = torch.zeros(2 * (self._kept + len(samples)))
-            room[: self._kept] = self._samples
-            self._room, self._kept_from, after = room, 0, self._kept
-        self._room[after : after + len(samples)] = samples
-        self._kept += len(samples)
-        keep_from = self.end - round(KEPT_SECONDS * RATE)
-        if self.needed_from is not None:
-            keep_from = min(keep_from, self.needed_from)
-        if keep_from > self.first:
-            self._kept_from += keep_from - self.first
-            self._kept -= keep_from - self.first
-            self.first = keep_from
+    def end(self) -> int: ...
 
     def between(self, start: int, end: int) -> torch.Tensor:
         """The samples numbered from `start` up to `end`, all of which are kept."""
-        assert self.first <= start and end <= self.end, "hearing asked for audio that isn't kept"
-        return self._samples[start - self.first : end - self.first]
+        ...
 
     def at(self, places: torch.Tensor) -> torch.Tensor:
         """The audio at each of `places`, numbers of samples that may fall between two, each between kept samples."""
-        # Kept just inside the last sample, so the one after it is never read.
-        places = (places - self.first).clamp(0, len(self._samples) - 1.001)
-        before = places.floor().long()
-        between = (places - before).float()
-        heard: torch.Tensor = self._samples[before] * (1 - between) + self._samples[before + 1] * between
-        return heard
+        ...
 
 
 @dataclass(frozen=True)
@@ -111,7 +71,7 @@ class _Line:
 
 @dataclass
 class _Phone:
-    audio: PhoneAudio
+    audio: Audio
     # When the Phone's own clock heard its first sample, in seconds.
     tapped_at: float
     heard_at: float
@@ -145,7 +105,10 @@ class ClockMatch:
     handed over to the placed Phone still sending that was heard most recently, keeping the place and drift it had,
     so the session's clock never jumps.
 
-    Times are session seconds, read by the caller from the session's clock and passed in, never going back.
+    Times are session seconds, read by the caller from the session's clock and passed in, never going back. A Phone
+    is first `tapped`; then `heard` follows every growth of its audio and `answered` every answer to a timing check,
+    `timing_check` is asked after the tap and after each of those, and `left` comes once, after which only `placed`,
+    `place` and `time` are asked.
     """
 
     def __init__(self) -> None:
@@ -153,7 +116,7 @@ class ClockMatch:
         self._reference: _Phone | None = None
         self._checks_sent = 0
 
-    def tapped(self, phone: int, audio: PhoneAudio, at: float, tapped_at: float) -> None:
+    def tapped(self, phone: int, audio: Audio, at: float, tapped_at: float) -> None:
         """Phone `phone` tapped to record, its tap arriving at `at`; its own clock heard its first sample at
         `tapped_at`. Its Recording arrives into `audio`, whose arrivals are passed on through `heard`."""
         matched = _Phone(audio, tapped_at, at)

@@ -1,12 +1,23 @@
 // The Phone page's thin runner: it does what the pure piece decides and draws the screen it gives, deciding nothing
-// itself (CODING_STANDARDS.md, functional core, imperative shell).
+// itself (CODING_STANDARDS.md, functional core, imperative shell). It reads what arrives and writes what it sends only
+// through the Phone link's browser half.
+/// <reference types="vite/client" />
 import { createRoot } from "react-dom/client";
-import { audioFrame, startSession } from "./phone_link";
-import { type Effect, type Happening, next, opened, type Screen, type Step } from "./pure_piece";
+import { audioFrame, closedAs, readSessionStart, readToPhone, readToRecorder, startSession } from "./phone_link";
+import { type Connection, type Effect, type Happening, next, opened, type Screen, type Step } from "./pure_piece";
+// Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
+// would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
+import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
 let screen: Screen;
-let audioConnection: WebSocket;
+
+// Each Phone connection the page holds open, by the name the pure piece's effects give it, with how to let go of it.
+interface Held {
+  readonly socket: WebSocket;
+  readonly letGo: () => void;
+}
+const held = new Map<Connection, Held>();
 
 function happen(happening: Happening): void {
   take(next(screen, happening));
@@ -26,59 +37,88 @@ function perform(effect: Effect): void {
       void fetch(startSession.path, { method: startSession.method })
         .then((response) => response.json())
         .then(
-          (answer: unknown) => happen({ kind: "front_desk_answered", answer }),
+          (json: unknown) => {
+            const answer = readSessionStart(json);
+            happen(answer === undefined ? { kind: "front_desk_unreached" } : { kind: "front_desk_answered", answer });
+          },
           () => happen({ kind: "front_desk_unreached" }),
         );
       return;
     case "connect": {
-      const connection = new WebSocket(effect.address);
-      connection.addEventListener("message", (event: MessageEvent<string>) => {
-        happen({ kind: "message_arrived", text: event.data });
+      const socket = new WebSocket(effect.address);
+      hold(effect.connection, socket, () => socket.close());
+      whileHeld(effect.connection, socket, "message", (event: MessageEvent<string>) => {
+        const message = readToPhone(event.data);
+        if (message !== undefined) {
+          happen({ kind: "message_arrived", message });
+        }
       });
       return;
     }
     case "record":
-      void openRecorder(effect.mic, effect.address).then(record, () => happen({ kind: "recorder_failed" }));
+      void openRecorder(effect.mic, effect.address).then(
+        (recorder) => record(effect.connection, recorder),
+        () => happen({ kind: "recorder_failed" }),
+      );
       return;
     case "tell_session":
-      audioConnection.send(JSON.stringify(effect.message));
+      heldSocket(effect.connection).send(JSON.stringify(effect.message));
       return;
     case "send_audio":
-      audioConnection.send(audioFrame(effect.firstSample, effect.samples));
+      heldSocket(effect.connection).send(audioFrame(effect.firstSample, effect.samples));
+      return;
+    case "let_go":
+      held.get(effect.connection)?.letGo();
+      held.delete(effect.connection);
       return;
   }
 }
 
-// Hands on what the mic hears in stretches of 4096 samples, about a tenth of a second. Any size is heard alike; this
-// one only spares the page a redraw for every 128 samples the browser hears at a time.
-const recorderWorklet = URL.createObjectURL(
-  new Blob(
-    [
-      `registerProcessor("phone-recorder", class extends AudioWorkletProcessor {
-        heard = new Float32Array(4096);
-        filled = 0;
-        process([[channel]]) {
-          for (const sample of channel ?? []) {
-            this.heard[this.filled++] = sample;
-            if (this.filled === this.heard.length) {
-              this.port.postMessage(this.heard);
-              this.heard = new Float32Array(this.heard.length);
-              this.filled = 0;
-            }
-          }
-          return true;
-        }
-      });`,
-    ],
-    { type: "text/javascript" },
-  ),
-);
+// Holds `socket` as the Phone connection `connection`, letting go of any it held by that name before, and hands on its
+// close as the Phone link names it; the pure piece lets go of it then. A socket's error is always followed by its
+// close, so the close stands for both.
+function hold(connection: Connection, socket: WebSocket, letGo: () => void): void {
+  held.get(connection)?.letGo();
+  held.set(connection, { socket, letGo });
+  whileHeld(connection, socket, "close", (event: CloseEvent) => {
+    happen({ kind: "connection_closed", connection, closed: closedAs(event.code) });
+  });
+}
+
+// The socket of the Phone connection `connection`, which the pure piece only sends on while the page holds it.
+function heldSocket(connection: Connection): WebSocket {
+  const socket = held.get(connection)?.socket;
+  if (socket === undefined) {
+    throw new Error(`The page sent on its ${connection} connection, which it doesn't hold`);
+  }
+  return socket;
+}
+
+// Whether `socket` is the Phone connection `connection` the page holds, rather than one it let go of.
+function holds(connection: Connection, socket: WebSocket): boolean {
+  return held.get(connection)?.socket === socket;
+}
+
+// Listens for `type` on `socket` only while the page holds it as `connection`, so nothing comes back from one it let
+// go of.
+function whileHeld<Type extends keyof WebSocketEventMap>(
+  connection: Connection,
+  socket: WebSocket,
+  type: Type,
+  listener: (event: WebSocketEventMap[Type]) => void,
+): void {
+  socket.addEventListener(type, (event) => {
+    if (holds(connection, socket)) {
+      listener(event);
+    }
+  });
+}
 
 interface OpenRecorder {
   readonly mic: MediaStream;
   readonly audio: AudioContext;
   readonly recorder: AudioWorkletNode;
-  readonly connection: WebSocket;
+  readonly socket: WebSocket;
 }
 
 // The mic, asked for as `micAsk` says, and the audio connection at `address`, both open; if either can't be, the mic
@@ -90,14 +130,14 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
     // Run the page's audio at the mic's own rate, so the browser converts nothing (ADR 67). Firefox doesn't say its
     // mic's rate, so it records at its audio's own.
     const audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
-    await audio.audioWorklet.addModule(recorderWorklet);
+    await audio.audioWorklet.addModule(recorderWorkletAddress);
     const recorder = new AudioWorkletNode(audio, "phone-recorder");
-    const connection = new WebSocket(address);
+    const socket = new WebSocket(address);
     await new Promise((opened, failed) => {
-      connection.addEventListener("open", opened);
-      connection.addEventListener("error", failed);
+      socket.addEventListener("open", opened);
+      socket.addEventListener("error", failed);
     });
-    return { mic, audio, recorder, connection };
+    return { mic, audio, recorder, socket };
   } catch (failure) {
     for (const track of mic.getTracks()) {
       track.stop();
@@ -106,14 +146,29 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
   }
 }
 
-function record({ mic, audio, recorder, connection }: OpenRecorder): void {
-  audioConnection = connection;
+function record(connection: Connection, { mic, audio, recorder, socket }: OpenRecorder): void {
+  hold(connection, socket, () => {
+    recorder.port.close();
+    for (const track of mic.getTracks()) {
+      track.stop();
+    }
+    void audio.close();
+    socket.close();
+  });
   happen({ kind: "recorder_started", rate: audio.sampleRate, at: pageClock() });
-  connection.addEventListener("message", (event: MessageEvent<string>) => {
-    happen({ kind: "recorder_message_arrived", text: event.data, at: pageClock() });
+  if (!holds(connection, socket)) {
+    return;
+  }
+  whileHeld(connection, socket, "message", (event: MessageEvent<string>) => {
+    const message = readToRecorder(event.data);
+    if (message !== undefined) {
+      happen({ kind: "recorder_message_arrived", message, at: pageClock() });
+    }
   });
   recorder.port.addEventListener("message", (event: MessageEvent<Float32Array>) => {
-    happen({ kind: "mic_heard", samples: event.data });
+    if (holds(connection, socket)) {
+      happen({ kind: "mic_heard", samples: event.data });
+    }
   });
   recorder.port.start();
   audio.createMediaStreamSource(mic).connect(recorder);
@@ -139,6 +194,7 @@ function Page({ screen }: { readonly screen: Screen }) {
         </main>
       );
     case "start_failed":
+    case "session_lost":
       return (
         <main>
           <p role="alert">{screen.why}</p>

@@ -3,35 +3,34 @@ always ended within the owner's limits, so a job that rents through it, as a rem
 rules without knowing them. It stays inside the Bench, as its limits and records are the Bench's own (ADRs 45, 51);
 Renting keeps the RunPod port and the Card picker, which sessions share.
 
-The Bench's own record of its rentals says which Bench run each GPU belongs to, until when that run holds its GPUs,
-and what each GPU cost by its Card's price and the time the Bench measured. RunPod posts its billing hours late, so
-straight after a rental RunPod's figures read low or nothing (#78, #81); this record is what a rental's cost and the
-Day limit are reckoned from when RunPod's figure is lower. Several Bench runs may rent at once, as agents on two
-branches do, so a rental ends only the GPUs of runs no longer holding them."""
+A job hands the rental its work, each task with the GPU time it takes, and the rental shares the work over the GPUs
+it rents. Its record, kept by the Bench's rental records, says which Bench run each GPU belongs to, until when that
+run holds its GPUs, and what each GPU cost by its Card's price and the time the Bench measured. RunPod posts its
+billing hours late, so straight after a rental RunPod's figures read low or nothing (#78, #81); the record is what a
+rental's cost and the Day limit are reckoned from when RunPod's figure is lower. Several Bench runs may rent at once,
+as agents on two branches do, so a rental ends only the GPUs of runs no longer holding them."""
 
 import asyncio
-import json
 import logging
 import signal
 import threading
-import uuid
-from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from voicewell.bench.home_shelf import HomeShelf
+from voicewell.bench.rental_records import RunsRentals, clear_old_rental_records, cost, read_rental_records
+from voicewell.bench.said import counted
 from voicewell.bench.stopped import Stopped
 from voicewell.clock import Clock
-from voicewell.renting import BenchJob, Card, RunPod, rent_on_the_cheapest_cards
-from voicewell.renting.runpod import Ran
+from voicewell.renting import BenchJob, Card, Ran, RunPod, rent_on_the_cheapest_cards
 
 log = logging.getLogger(__name__)
 
-# Where each run's record sits in the Bench's folder on the Home shelf, one file named for the run.
-_RENTALS = "bench-rentals/"
 # How long past a GPU's quoted time its run may still hold it, while ending it: an unmeasured starting value (ADR 61).
 _ENDING = timedelta(minutes=5)
 
@@ -48,25 +47,133 @@ class Limits:
     day: Decimal
 
 
-# The owner sets these, the Price limit at the Front desk's value (spec #58), and changes them only in a pull request
-# they merge.
+# The owner sets these, the Bench's Price limit its own, apart from the Front desk's, and changes them only in a pull
+# request they merge.
 OWNERS_LIMITS = Limits(price=Decimal("1.00"), rental=Decimal("5"), day=Decimal("10"))
 
 
-class RentedGpu:
-    """One GPU of a Bench rental, named `name` by RunPod, on `card`; the caller may use it from `since`, when it was
-    asked for, as RunPod bills it, until `until`, when its share of the quote, `quote` dollars, is spent."""
+@dataclass(frozen=True, eq=False)
+class Start:
+    """What a GPU starts before some of a rental's tasks, as one side's code is started before it hears clips, taking
+    `seconds` of GPU time. A GPU starts it again each time its share turns to tasks after it. Each is its own start,
+    however long, so tasks after the same start are given the same one."""
+
+    seconds: Decimal
+
+
+@dataclass(frozen=True)
+class Task[T]:
+    """One task of a Bench rental's work: `what` it is, the job's own; the most GPU time it takes, `seconds`; and what
+    a GPU starts before it, `after`."""
+
+    what: T
+    seconds: Decimal
+    after: Start
+
+
+@dataclass(frozen=True)
+class Part[T]:
+    """Part of one GPU's share of a rental's work: `what` each of its tasks is, in order, all after one `start`; and
+    the GPU time it is quoted to take, `seconds`, that start's included."""
+
+    start: Start
+    tasks: tuple[T, ...]
+    seconds: Decimal
+
+
+@dataclass(frozen=True)
+class _ChargedToday:
+    """What the account has been charged today, by RunPod's billing day, in dollars: what RunPod has billed, and what
+    every Bench run's own rentals have cost by price and time, which RunPod's bill may not show yet (#78, #81)."""
+
+    by_runpod: Decimal
+    by_the_benchs_own_rentals: Decimal
+
+
+@dataclass(frozen=True)
+class _AskTheOwner:
+    """A Bench rental whose quote fits the owner's limits on no Card: `why`, in plain English, ending without a full
+    stop; and the Cards it may rent on once the owner says yes, `cards`."""
+
+    why: str
+    cards: list[Card]
+
+
+def _within_the_limits(
+    quoted: str, cards: Sequence[Card], limits: Limits, charged: _ChargedToday, seconds_of_each_gpu: Sequence[Decimal]
+) -> list[Card] | _AskTheOwner:
+    """The owner's money rules for a Bench rental (ADR 45), of the work named `quoted`, as "A remake of 3 Test
+    clips", on as many GPUs as `seconds_of_each_gpu` gives the GPU time of, from `cards`. Its quote on a Card is each
+    GPU's time at that Card's price.
+
+    Answers the Cards within the Price limit on which the quote fits the Rental limit and, with what the account has
+    been charged today, `charged`, the more of RunPod's bill and the Bench's own rentals, the Day limit; none when no
+    Card is within the Price limit. When Cards are within the Price limit but none's quote fits, answers the question
+    for the owner: the quote on the cheapest Card, the limits it passes, and the most it might cost, on the dearest,
+    as a yes lets it rent on whichever Cards within the Price limit are free."""
+
+    def quote_on(card: Card) -> Decimal:
+        return sum((cost(card, seconds) for seconds in seconds_of_each_gpu), Decimal(0))
+
+    charged_today = max(charged.by_runpod, charged.by_the_benchs_own_rentals)
+    charged_by = (
+        "RunPod has charged the account today"
+        if charged.by_runpod >= charged.by_the_benchs_own_rentals
+        else "the Bench's own rentals have cost today by price × time, more than RunPod has billed so far"
+    )
+
+    def limits_passed(card: Card) -> list[str]:
+        passed = []
+        if quote_on(card) > limits.rental:
+            passed.append(f"over the ${limits.rental} Rental limit")
+        if charged_today + quote_on(card) > limits.day:
+            passed.append(f"which with the ${charged_today:.2f} {charged_by} passes the ${limits.day} Day limit")
+        return passed
+
+    priced = sorted((card for card in cards if card.dollars_per_hour <= limits.price), key=quote_on)
+    within = [card for card in priced if not limits_passed(card)]
+    if within or not priced:
+        return within
+    cheapest, dearest = priced[0], priced[-1]
+    gpus = len(seconds_of_each_gpu)
+    on = f"{gpus} GPUs" if gpus > 1 else "a GPU"
+    return _AskTheOwner(
+        f"{quoted} is quoted at ${quote_on(cheapest):.2f} on {on} on the cheapest Card, a {cheapest.name}, "
+        + ", and ".join(limits_passed(cheapest))
+        + f"; at most ${quote_on(dearest):.2f}, on {dearest.name}s, if only those are free",
+        priced,
+    )
+
+
+class RentedGpu[T]:
+    """One GPU of a Bench rental, named `name` by RunPod, on `card`, given its `share` of the rental's work, in parts
+    to do in order; the caller may use it from `since`, when it was asked for, as RunPod bills it, until `until`, when
+    its share of the quote, `quote` dollars, is spent: the time of each part of its share in turn, at its Card's
+    price."""
 
     def __init__(
-        self, rental: "_Rental", name: str, number: int, card: Card, since: datetime, seconds: Decimal
+        self,
+        name: str,
+        number: int,
+        card: Card,
+        since: datetime,
+        share: Sequence[Part[T]],
+        runpod: RunPod,
+        clock: Clock,
+        ending: "_Ending",
     ) -> None:
-        self._rental = rental
         self.name = name
-        self._number = number
         self.card = card
         self.since = since
+        self.share = share
+        seconds = _seconds(share)
         self.until = since + timedelta(seconds=float(seconds))
-        self.quote = _cost(card, seconds)
+        self.quote = cost(card, seconds)
+        self._number = number
+        self._runpod = runpod
+        self._clock = clock
+        self._ending = ending
+        self._stopped_at_its_quote = False
 
     async def run(
         self, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str], until: datetime
@@ -74,30 +181,35 @@ class RentedGpu:
         """Runs `command` on the GPU, as Renting's RunPod port runs one, from a folder holding `files`, with `secrets`
         as its variables; None when it hasn't ended by `until`, the rental's receipt then saying it stopped at its
         quote."""
-        for_at_most = (until - self._rental.clock.now()).total_seconds()
-        ran = await self._rental.runpod.run(self.name, files, command, secrets, for_at_most)
+        ran = await self._runpod.run(self.name, files, command, secrets, (until - self._clock.now()).total_seconds())
         if ran is None:
-            self._rental.stopped_at_its_quote = True
+            self._stopped_at_its_quote = True
         return ran
+
+    @property
+    def stopped_at_its_quote(self) -> bool:
+        """Whether a run on it didn't end by the time it was given."""
+        return self._stopped_at_its_quote
 
     async def end(self, printed: str) -> None:
         """Ends the GPU, keeping in the rental's logs folder `printed`, what it printed, as `gpu-1.log` for the first
         GPU rented and on, and its Runpod log, read just before, as `gpu-1.runpod.log` and on. A GPU ended already
         stays ended."""
-        self._rental.gpu_logs.keep_printed(self._number, printed)
-        await self._rental.end(self.name, self._number)
+        self._ending.keep_printed(self._number, printed)
+        await self._ending.end(self.name, self._number)
 
 
 @dataclass(frozen=True)
 class Receipt:
-    """What a Bench rental that rented cost and how it ended, from the rental to whoever reports it: what its `gpus`
-    GPUs were quoted, in dollars, each for its time at its Card's price; what they cost, each GPU's Card's price for
-    the time the Bench measured from asking for it to ending it, and what RunPod had billed for them when asked
-    straight after, which is often less, as RunPod posts its billing late (#78, #81); whether any GPU's work was
-    stopped at its share of the quote; and the folder `logs` its GPUs' logs are kept in, with the name of each GPU
-    whose Runpod log couldn't be kept, as `gpu-2`. It says each of these itself in plain English, so whoever reports
-    it needn't know how its logs are kept."""
+    """What a Bench rental that rented cost and how it ended, from the rental to whoever reports it: the `job` it was
+    for, as "remake"; what its `gpus` GPUs were quoted, in dollars, each for its time at its Card's price; what they
+    cost, each GPU's Card's price for the time the Bench measured from asking for it to ending it, and what RunPod had
+    billed for them when asked straight after, which is often less, as RunPod posts its billing late (#78, #81);
+    whether any GPU's work was stopped at its share of the quote; and the folder `logs` its GPUs' logs are kept in,
+    with the name of each GPU whose Runpod log couldn't be kept, as `gpu-2`. It says each of these itself, in whole
+    sentences of plain English, so whoever reports it needn't know how its logs are kept."""
 
+    job: str
     quote: Decimal
     gpus: int
     cost: Decimal
@@ -106,24 +218,37 @@ class Receipt:
     logs: Path
     runpod_logs_not_kept: tuple[str, ...]
 
-    def on_gpus(self) -> str:
-        """How many GPUs it rented, as "1 rented GPU" or "3 rented GPUs"."""
-        return f"{self.gpus} rented GPU{'s' if self.gpus > 1 else ''}"
+    def remade(self, test_clips: str) -> str:
+        """That it remade `test_clips`, as "1 of 2 Test clips", on how many GPUs and at what cost, by price and time
+        as RunPod bills late (ADR 45), and whether it stopped at its quote, as "Remade 1 of 2 Test clips on 2 rented
+        GPUs, about $0.12 by price × time, stopping at its $0.30 quote."."""
+        return f"Remade {test_clips} on {self._on_gpus()}, {self._what_it_cost()}"
 
-    def what_it_cost(self) -> str:
-        """What it cost, to the end of a sentence: by price and time, as RunPod bills late (ADR 45), and whether it
-        stopped at its quote, as "about $0.12 by price × time, stopping at its $0.30 quote."."""
-        return f"about ${self.cost:.2f} by price × time" + (
-            f", stopping at {self.its_quote()}." if self.stopped_at_its_quote else "."
+    def remade_the_recorded_hearings_of(self, test_clips: str) -> str:
+        """As `remade` says it, putting the GPUs first, for the Recorded hearings of `test_clips`, as "1 of 1 Test
+        clips for try-it and 1 for main"."""
+        return f"Remade on {self._on_gpus()} the Recorded hearings of {test_clips}, {self._what_it_cost()}"
+
+    def stopped(self) -> str:
+        """That its job stopped and its GPUs were ended, and what it spent, as "The remake stopped, and its 2 GPUs
+        ended, about $0.02 spent by price × time."."""
+        return f"The {self.job} stopped, and its {counted(self.gpus, 'GPU')} ended, {self._spent()}."
+
+    def remade_yet_wont_replay(self, whys: str) -> str:
+        """That Recorded hearings it just remade, and what it spent, still won't replay on this machine, `whys` saying
+        why, and where its GPUs' logs are."""
+        return (
+            f"Recorded hearings just remade on rented GPUs, {self._spent()}, still won't replay on this machine: "
+            f"{whys}. {self.where_logs_are()}"
         )
 
-    def spent(self) -> str:
-        """What it cost by price and time, as "about $0.12 spent by price × time"."""
-        return f"about ${self.cost:.2f} spent by price × time"
-
-    def its_quote(self) -> str:
-        """Its quote, as "its $0.30 quote"."""
-        return f"its ${self.quote:.2f} quote"
+    def didnt_reach(self, test_clip: str) -> str:
+        """That it stopped at its quote before reaching the Test clip named `test_clip`, which the next Bench run
+        remakes, without a full stop."""
+        return (
+            f"{test_clip} wasn't reached by the {self.job}, which stopped at its ${self.quote:.2f} quote; the next "
+            "Bench run remakes it"
+        )
 
     def where_logs_are(self) -> str:
         """Where its GPUs' logs are kept, and whose Runpod log couldn't be kept, a sentence or two."""
@@ -132,6 +257,17 @@ class Receipt:
     def warnings(self) -> list[str]:
         """What the owner is warned of, a sentence each: that a Runpod log couldn't be kept, when one couldn't."""
         return [_runpod_logs_not_kept_said(self.runpod_logs_not_kept)] if self.runpod_logs_not_kept else []
+
+    def _on_gpus(self) -> str:
+        return counted(self.gpus, "rented GPU")
+
+    def _what_it_cost(self) -> str:
+        return f"about ${self.cost:.2f} by price × time" + (
+            f", stopping at its ${self.quote:.2f} quote." if self.stopped_at_its_quote else "."
+        )
+
+    def _spent(self) -> str:
+        return f"about ${self.cost:.2f} spent by price × time"
 
 
 class Interrupted(KeyboardInterrupt):
@@ -144,11 +280,11 @@ class Interrupted(KeyboardInterrupt):
 
 
 @dataclass(frozen=True)
-class Rented[T]:
+class Rented[U]:
     """A Bench rental that rented: its `receipt`, and what the caller's use of its GPUs returned."""
 
     receipt: Receipt
-    used: T
+    used: U
 
 
 class BenchRentals:
@@ -170,26 +306,27 @@ class BenchRentals:
         self._limits = limits
         self._owner_says_yes = owner_says_yes
 
-    def rent[T](
+    def rent[T, U](
         self,
         *,
         job: str,
         quoted: str,
         most_gpus: int,
-        seconds_of_each_gpu: Callable[[int], Sequence[Decimal]],
+        work: Sequence[Task[T]],
         card_kind: str | None,
         logs: Path,
-        use: Callable[[Sequence[RentedGpu]], Awaitable[T]],
-    ) -> Rented[T] | Stopped:
-        """Rents up to `most_gpus` GPUs for the job named `job`, as "remake", whose work needs, shared among any
-        number of GPUs, the seconds `seconds_of_each_gpu` gives for each of them; hands them to `use` and, once it
-        returns, ends every one, answering the rental's receipt with what `use` returned.
+        use: Callable[[Sequence[RentedGpu[T]]], Awaitable[U]],
+    ) -> Rented[U] | Stopped:
+        """Rents up to `most_gpus` GPUs, and no more than `work` has tasks, for the job named `job`, as "remake", to
+        do `work`; shares the work over them, each GPU taking every so-manyth task from its place on, in order, in
+        parts of consecutive tasks after one start, its time the GPU time of its share; hands them to `use` and, once
+        it returns, ends every one, answering the rental's receipt with what `use` returned.
 
         First ends every Bench GPU still running whose run no longer holds it, as one left by a run killed outright,
         leaving those of runs renting at the same time, which hold theirs no longer than their quotes allow. Then
-        quotes the rental: each GPU's seconds at its Card's price. Each GPU is on the cheapest Card free within the
+        quotes the rental: each GPU's time at its Card's price. Each GPU is on the cheapest Card free within the
         Price limit, of the kind named `card_kind` alone when it names one, picked by the Card picker sessions use, and
-        rented as a Bench job, never as a session; and on a Card at whose price the quote on `most_gpus` GPUs fits the
+        rented as a Bench job, never as a session; and on a Card at whose price the quote on the most GPUs fits the
         Rental limit and, with what the account has been charged today, the Day limit (ADR 45): what RunPod has
         charged it, or what every Bench run's own rentals today have cost by price and time when that is more, as
         RunPod bills late. It goes ahead on fewer GPUs when fewer are free. When no Card's quote fits, it asks the
@@ -211,13 +348,12 @@ class BenchRentals:
         hang-up signal, it ends every GPU it rented and raises Interrupted, a KeyboardInterrupt saying where its logs
         are once any GPU has been ended (spec #125, story 50).
         """
-        rental = _Rental(
-            self._runpod, self._clock, _GpuLogs(self._runpod, logs), _RunsRentals(self._shelf, self._clock)
-        )
-        gpu_logs = rental.gpu_logs
+        gpu_logs = _GpuLogs(self._runpod, logs)
         try:
             rented = asyncio.run(
-                _stopped_as_at_ctrl_c(self._rent(rental, job, quoted, most_gpus, seconds_of_each_gpu, card_kind, use))
+                _stopped_as_at_ctrl_c(
+                    self._rent(job, quoted, min(most_gpus, len(work)), work, card_kind, gpu_logs, use)
+                )
             )
         except KeyboardInterrupt as stop:
             where = _where_logs_are(logs, gpu_logs.runpod_logs_not_kept) if gpu_logs.any_ended else None
@@ -226,92 +362,38 @@ class BenchRentals:
             return Stopped(f"{rented.reason} {_where_logs_are(logs, gpu_logs.runpod_logs_not_kept)}")
         return rented
 
-    async def _rent[T](
+    async def _rent[T, U](
         self,
-        rental: "_Rental",
         job: str,
         quoted: str,
         most_gpus: int,
-        seconds_of_each_gpu: Callable[[int], Sequence[Decimal]],
+        work: Sequence[Task[T]],
         card_kind: str | None,
-        use: Callable[[Sequence[RentedGpu]], Awaitable[T]],
-    ) -> Rented[T] | Stopped:
-        # RunPod's GPUs are listed before the runs' holds are read: a run records its hold before renting, so any GPU
-        # listed here whose run is still at work is held in what is read after.
-        runs_of_gpus = {
-            gpu: rented_for.name
-            for gpu, rented_for in (await self._runpod.rented()).items()
-            if isinstance(rented_for, BenchJob)
-        }
-        now = self._clock.now()
-        records = _records(self._shelf, now)
-        for leftover, run in runs_of_gpus.items():
-            # A Bench run killed outright leaves its GPUs billing, and only a later run can end them.
-            if run not in records or now > records[run].holds_until:
-                await rental.gpu_logs.end_keeping_runpod_log(leftover, None)
+        gpu_logs: "_GpuLogs",
+        use: Callable[[Sequence[RentedGpu[T]]], Awaitable[U]],
+    ) -> Rented[U] | Stopped:
+        await self._end_left_overs(gpu_logs)
         cards = [card for card in await self._runpod.cards() if card_kind in (None, card.name)]
         if not cards:
             return Stopped(f"RunPod offers no Card named {card_kind}, so nothing was rented")
-
-        def quote(cards: Sequence[Card]) -> Decimal:
-            """The quote on GPUs on `cards`, sharing the work: each GPU's time at its Card's price."""
-            return sum(
-                (_cost(card, seconds) for card, seconds in zip(cards, seconds_of_each_gpu(len(cards)), strict=True)),
-                Decimal(0),
-            )
-
-        def quote_on(card: Card) -> Decimal:
-            # The most the rental may cost on GPUs no dearer than `card`: fewer GPUs mean fewer starts.
-            return quote([card] * most_gpus)
-
-        cards = sorted((card for card in cards if card.dollars_per_hour <= self._limits.price), key=quote_on)
-        runpods_charge = await self._runpod.charged_today()
-        benchs_own = _spent_today(records.values(), self._clock.now())
-        charged_today = max(runpods_charge, benchs_own)
-        charged_by = (
-            "RunPod has charged the account today"
-            if runpods_charge >= benchs_own
-            else "the Bench's own rentals have cost today by price × time, more than RunPod has billed so far"
+        charged = _ChargedToday(
+            await self._runpod.charged_today(), read_rental_records(self._shelf).spent_today(self._clock.now())
         )
-
-        def limits_passed(card: Card) -> list[str]:
-            passed = []
-            if quote_on(card) > self._limits.rental:
-                passed.append(f"over the ${self._limits.rental} Rental limit")
-            if charged_today + quote_on(card) > self._limits.day:
-                passed.append(
-                    f"which with the ${charged_today:.2f} {charged_by} passes the ${self._limits.day} Day limit"
-                )
-            return passed
-
-        within_the_limits = [card for card in cards if not limits_passed(card)]
-        if cards and not within_the_limits:
-            cheapest = cards[0]
-            on = f"{most_gpus} GPUs" if most_gpus > 1 else "a GPU"
-            why = (
-                f"{quoted} is quoted at ${quote_on(cheapest):.2f} on {on} on the cheapest Card, a {cheapest.name}, "
-                + ", and ".join(limits_passed(cheapest))
-                # A yes lets it rent whichever Cards are free, so the owner is told the dearest it might cost.
-                + f"; at most ${quote_on(cards[-1]):.2f}, on {cards[-1].name}s, if only those are free"
-            )
-            if not self._owner_says_yes(f"{why}. Rent it anyway?"):
-                return Stopped(f"{why}, and the owner didn't type yes, so nothing was rented")
-        else:
-            cards = within_the_limits
-        record = rental.record
-        # Held, while renting, for the longest any GPU might be quoted to take.
-        record.holds_until(self._clock.now() + timedelta(seconds=float(seconds_of_each_gpu(1)[0])) + _ENDING)
-
-        async def rent(card: Card) -> str | None:
-            asked_at = self._clock.now()
-            gpu = await self._runpod.rent(card, BenchJob(record.run))
-            if gpu is not None:
-                record.rented(gpu, card, asked_at)
-            return gpu
-
+        seconds_of_each_gpu = [_seconds(share) for share in _shares(work, most_gpus)]
+        within = _within_the_limits(quoted, cards, self._limits, charged, seconds_of_each_gpu)
+        if isinstance(within, _AskTheOwner):
+            if not self._owner_says_yes(f"{within.why}. Rent it anyway?"):
+                return Stopped(f"{within.why}, and the owner didn't type yes, so nothing was rented")
+            within = within.cards
+        record = RunsRentals(self._shelf, self._clock)
+        ending = _Ending(gpu_logs, record)
+        # Held, while renting, for the longest any GPU might be quoted to take: the whole work on one.
+        (whole_work,) = _shares(work, 1)
+        record.holds_until(self._clock.now() + timedelta(seconds=float(_seconds(whole_work))) + _ENDING)
         gpus: list[tuple[str, Card]] = []
+        rented_gpus: list[RentedGpu[T]] = []
         try:
-            async for rented in rent_on_the_cheapest_cards(rent, cards, self._limits.price):
+            async for rented in rent_on_the_cheapest_cards(partial(self._rent_one, record), within, self._limits.price):
                 gpus.append(rented)
                 if len(gpus) == most_gpus:
                     break
@@ -322,28 +404,98 @@ class BenchRentals:
                     "is free right now"
                 )
             rented_gpus = [
-                RentedGpu(rental, gpu, number, card, record.rented_at(gpu), seconds)
-                for number, ((gpu, card), seconds) in enumerate(
-                    zip(gpus, seconds_of_each_gpu(len(gpus)), strict=True), start=1
-                )
+                RentedGpu(gpu, number, card, record.rented_at(gpu), share, self._runpod, self._clock, ending)
+                for number, ((gpu, card), share) in enumerate(zip(gpus, _shares(work, len(gpus)), strict=True), 1)
             ]
             record.holds_until(max(gpu.until for gpu in rented_gpus) + _ENDING)
             used = await use(rented_gpus)
         finally:
             # Every rented GPU is ended, even on failure (ADR 45), each asked at once so one failing to end stops none.
-            await asyncio.gather(*(rental.end(gpu, number) for number, (gpu, _) in enumerate(gpus, start=1)))
+            await asyncio.gather(*(ending.end(gpu, number) for number, (gpu, _) in enumerate(gpus, start=1)))
             record.holds_until(self._clock.now())
-        billed_so_far = sum([await self._runpod.spent(gpu) for gpu, _ in gpus], Decimal(0))
         receipt = Receipt(
-            quote([card for _, card in gpus]),
+            job,
+            sum((gpu.quote for gpu in rented_gpus), Decimal(0)),
             len(gpus),
             record.cost(),
-            billed_so_far,
-            rental.stopped_at_its_quote,
-            rental.gpu_logs.folder,
-            tuple(rental.gpu_logs.runpod_logs_not_kept),
+            sum([await self._runpod.spent(gpu) for gpu, _ in gpus], Decimal(0)),
+            any(gpu.stopped_at_its_quote for gpu in rented_gpus),
+            gpu_logs.folder,
+            tuple(gpu_logs.runpod_logs_not_kept),
         )
         return Rented(receipt, used)
+
+    async def _end_left_overs(self, gpu_logs: "_GpuLogs") -> None:
+        """Ends every Bench GPU still running whose run no longer holds it, keeping its Runpod log in `gpu_logs`, and
+        clears the records that no longer count."""
+        # RunPod's GPUs are listed before the runs' holds are read: a run records its hold before renting, so any GPU
+        # listed here whose run is still at work is held in what is read after.
+        runs_of_gpus = {
+            gpu: rented_for.name
+            for gpu, rented_for in (await self._runpod.rented()).items()
+            if isinstance(rented_for, BenchJob)
+        }
+        now = self._clock.now()
+        clear_old_rental_records(self._shelf, now)
+        records = read_rental_records(self._shelf)
+        for left_over, run in runs_of_gpus.items():
+            # A Bench run killed outright leaves its GPUs billing, and only a later run can end them.
+            if not records.holds(run, now):
+                await gpu_logs.end_keeping_runpod_log(left_over, None)
+
+    async def _rent_one(self, record: RunsRentals, card: Card) -> str | None:
+        """A GPU on `card` rented for the run of `record`, noted in it once rented; None when none is free."""
+        asked_at = self._clock.now()
+        gpu = await self._runpod.rent(card, BenchJob(record.run))
+        if gpu is not None:
+            record.rented(gpu, card, asked_at)
+        return gpu
+
+
+def _shares[T](work: Sequence[Task[T]], gpus: int) -> list[list[Part[T]]]:
+    """Each of `gpus` GPUs' share of `work`: every `gpus`th task from the GPU's place on, in order, in parts of
+    consecutive tasks after one start, each part's time its start's and its tasks'."""
+    shares = []
+    for place in range(gpus):
+        parts: list[tuple[Start, list[Task[T]]]] = []
+        for task in work[place::gpus]:
+            if parts and parts[-1][0] is task.after:
+                parts[-1][1].append(task)
+            else:
+                parts.append((task.after, [task]))
+        shares.append(
+            [
+                Part(
+                    start,
+                    tuple(task.what for task in tasks),
+                    start.seconds + sum((task.seconds for task in tasks), Decimal(0)),
+                )
+                for start, tasks in parts
+            ]
+        )
+    return shares
+
+
+def _seconds[T](share: Sequence[Part[T]]) -> Decimal:
+    """The GPU time of a GPU's `share` of the work."""
+    return sum((part.seconds for part in share), Decimal(0))
+
+
+class _Ending:
+    """How a Bench rental ends each GPU it rented: keeping its logs in `logs` and noting it ended in `record`."""
+
+    def __init__(self, logs: "_GpuLogs", record: RunsRentals) -> None:
+        self._logs = logs
+        self._record = record
+
+    def keep_printed(self, number: int, printed: str) -> None:
+        """Keeps what the `number`th GPU rented `printed`."""
+        self._logs.keep_printed(number, printed)
+
+    async def end(self, gpu: str, number: int) -> None:
+        """Ends the GPU `gpu`, the `number`th rented, keeping its Runpod log, and records it ended."""
+        await self._logs.end_keeping_runpod_log(gpu, number)
+        self._record.ended(gpu)
 
 
 def _where_logs_are(logs: Path, runpod_logs_not_kept: Sequence[str]) -> str:
@@ -361,144 +513,6 @@ def _runpod_logs_not_kept_said(runpod_logs_not_kept: Sequence[str]) -> str:
         f"The Runpod log of {', '.join(runpod_logs_not_kept)} couldn't be kept: RunPod didn't give it before the GPU "
         "was ended, or it couldn't be saved on this machine."
     )
-
-
-class _Rental:
-    """One Bench rental while it runs: `runpod`, which it rents from, timed on `clock`; what it keeps of each GPU it
-    ends, `gpu_logs`; and its `record` on the Home shelf."""
-
-    def __init__(self, runpod: RunPod, clock: Clock, gpu_logs: "_GpuLogs", record: "_RunsRentals") -> None:
-        self.runpod = runpod
-        self.clock = clock
-        self.gpu_logs = gpu_logs
-        self.record = record
-        # Set when a GPU runs out of its share of the quote, so the receipt can say the rental stopped at it.
-        self.stopped_at_its_quote = False
-
-    async def end(self, gpu: str, number: int) -> None:
-        """Ends the GPU `gpu`, the `number`th rented, keeping its Runpod log, and records it ended."""
-        await self.gpu_logs.end_keeping_runpod_log(gpu, number)
-        self.record.ended(gpu)
-
-
-def _cost(card: Card, seconds: Decimal) -> Decimal:
-    """What a GPU on `card` costs for `seconds`, in dollars, at its Card's price, as RunPod bills it."""
-    return card.dollars_per_hour * seconds / 3600
-
-
-@dataclass
-class _Gpu:
-    """One GPU a run rented: its Card, and when it was rented and, once it has been, ended."""
-
-    card: Card
-    rented_at: datetime
-    ended_at: datetime | None
-
-    def cost_since(self, since: datetime, now: datetime) -> Decimal:
-        """What the GPU cost from `since`, or its rental if later, to its end, or to `now` while it runs, in dollars,
-        at its Card's price."""
-        start = max(self.rented_at, since)
-        return _cost(self.card, Decimal(max(((self.ended_at or now) - start).total_seconds(), 0)))
-
-
-class _RunsRentals:
-    """One Bench run's rentals, kept on `shelf` each time they change, timed on `clock`. Its `run` is a name no other
-    run has, which each GPU it rents is rented under."""
-
-    def __init__(self, shelf: HomeShelf, clock: Clock) -> None:
-        self.run = uuid.uuid4().hex[:12]
-        self._shelf = shelf
-        self._clock = clock
-        self._holds_until = clock.now()
-        self._gpus: dict[str, _Gpu] = {}
-
-    def holds_until(self, until: datetime) -> None:
-        """Notes that this run holds its GPUs, those rented and those it is renting, until `until` at the latest; no
-        other run ends them before then."""
-        self._holds_until = until
-        self._keep()
-
-    def rented(self, gpu: str, card: Card, asked_at: datetime) -> None:
-        """Notes that the GPU named `gpu` was rented on `card`, asked for at `asked_at`, when RunPod starts billing."""
-        self._gpus[gpu] = _Gpu(card, asked_at, None)
-        self._keep()
-
-    def ended(self, gpu: str) -> None:
-        """Notes that the GPU named `gpu` has just been ended, unless it already was."""
-        if self._gpus[gpu].ended_at is None:
-            self._gpus[gpu].ended_at = self._clock.now()
-            self._keep()
-
-    def rented_at(self, gpu: str) -> datetime:
-        """When the GPU named `gpu` was asked for, from when RunPod bills it."""
-        return self._gpus[gpu].rented_at
-
-    def cost(self) -> Decimal:
-        """What this run's GPUs have cost so far, in dollars: each one's Card's price for its time from being asked
-        for to being ended, as the Bench measured it."""
-        now = self._clock.now()
-        return sum((gpu.cost_since(gpu.rented_at, now) for gpu in self._gpus.values()), Decimal(0))
-
-    def _keep(self) -> None:
-        self._shelf.put(
-            f"{_RENTALS}{self.run}.json",
-            json.dumps(
-                {
-                    "holds_until": self._holds_until.isoformat(),
-                    "gpus": {
-                        name: {
-                            "card": gpu.card.name,
-                            "dollars_per_hour": str(gpu.card.dollars_per_hour),
-                            "rented_at": gpu.rented_at.isoformat(),
-                            "ended_at": None if gpu.ended_at is None else gpu.ended_at.isoformat(),
-                        }
-                        for name, gpu in self._gpus.items()
-                    },
-                }
-            ).encode(),
-        )
-
-
-class _Record(NamedTuple):
-    """One Bench run's record: until when it holds its GPUs, and its GPUs."""
-
-    holds_until: datetime
-    gpus: list[_Gpu]
-
-
-def _spent_today(records: Iterable[_Record], now: datetime) -> Decimal:
-    """What the GPUs of every Bench run's record in `records` have cost since midnight UTC before `now`, by each one's
-    Card's price and the time the Bench measured, a GPU no run ended counting until its run stopped holding it."""
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    return sum(
-        (gpu.cost_since(midnight, min(now, holds_until)) for holds_until, gpus in records for gpu in gpus),
-        Decimal(0),
-    )
-
-
-def _records(shelf: HomeShelf, now: datetime) -> dict[str, _Record]:
-    """Each run's record on `shelf`, by the run's name; deleting the
-    record of each run that stopped holding its GPUs before the day of `now`, which no longer counts for anything."""
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    records: dict[str, _Record] = {}
-    for name in shelf.names(_RENTALS):
-        kept = json.loads(shelf.get(name))
-        holds_until = datetime.fromisoformat(kept["holds_until"])
-        if holds_until < midnight:
-            shelf.delete(name)
-            continue
-        records[name.removeprefix(_RENTALS).removesuffix(".json")] = _Record(
-            holds_until,
-            [
-                _Gpu(
-                    Card(gpu["card"], Decimal(gpu["dollars_per_hour"])),
-                    datetime.fromisoformat(gpu["rented_at"]),
-                    None if gpu["ended_at"] is None else datetime.fromisoformat(gpu["ended_at"]),
-                )
-                for gpu in kept["gpus"].values()
-            ],
-        )
-    return records
 
 
 class _GpuLogs:

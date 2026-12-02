@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# Whether a change touches only documents, which the checks skip, so writing ADRs and notes is never slowed by them
-# (ADR 73; spec #3, Before a push). The one place that says what a document is, for the push gate
-# (scripts/git-hooks/pre-push) and the Full checks on GitHub (.github/workflows/full-checks.yml).
-# Reads the changed files' paths, one per line, from the repository's root. Exits 0 when every one is a document
-# (a Markdown file, or anything under docs/), and 1 when any is not; no paths count as documents only.
-set -euo pipefail
-! grep -qvE '\.md$|^docs/'
