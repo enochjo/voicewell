@@ -36,8 +36,8 @@ ENGLISH = frozenset({"eng_Latn"})
 
 class SessionApp:
     """One session, from its start until its GPU is ended, hearing every Phone through `listener`, on the session's
-    clock started from `clock` now, its transcription held to the scripts of `spoken_languages`, each written as its
-    ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn" or "kor_Hang" (ADR 121).
+    clock started from `clock` now, its Saved lines and Live lines made by `transcript`, a new Transcript, which holds
+    them to the Spoken languages (ADR 121).
 
     It sits between Hearing and the Transcript: each beat Hearing hears is handed to the Transcript, which answers with
     what it saved there, how its Live lines changed and which voices of Saved lines changed. It keeps every Phone it
@@ -45,11 +45,11 @@ class SessionApp:
     ends, every Saved line as it is saved, replacing its Live line, and every change of a Saved line's voice as it
     changes, so a Stand-in Phone records each, and when, for the Bench (ADRs 111, 121)."""
 
-    def __init__(self, listener: Listener, clock: Clock, spoken_languages: frozenset[str]) -> None:
+    def __init__(self, listener: Listener, clock: Clock, transcript: Transcript) -> None:
         self._unused_host_passes: set[str] = set()
         # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 132).
         self._invite = secrets.token_urlsafe(16)
-        self._transcript = Transcript(spoken_languages)
+        self._transcript = transcript
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
         self._saved: list[LineSaved] = []
         # The same lines as the Transcript saved them.

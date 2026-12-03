@@ -1,15 +1,15 @@
 # 122. Word statistics in the decoder
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). The dials are unmeasured starting values, tuned on the Bench by a later ticket of spec #400.
+**Status:** Today's approach, open to change by a new ADR (ADR 101). The dials are tuned on the Tuning clip set ([#428](https://github.com/enochjo/voicewell/issues/428)).
 
-How the speech model's guesses become words was ADR 121's "the likeliest guess written in an allowed script at each moment". That rule is replaced here; the rest of ADR 121 holds: the speech model, its top 16 guesses kept in Recorded hearings (of which word statistics reads 8, below), the Spoken languages, and every word taken from the Grid run that heard it mid-window.
+How the speech model's guesses become words was ADR 121's "the likeliest guess written in an allowed script at each moment". That rule is replaced here; the rest of ADR 121 holds: the speech model, its top 16 guesses kept in Recorded hearings (of which word statistics reads 3, below), the Spoken languages, and every word taken from the Grid run that heard it mid-window.
 
 ## The decision
 
 Each Grid run's words are decoded with **word statistics**: how often words follow one another in English, read from a word list. Among the speech model's guesses at each moment, a spelling that makes a likelier word can win over one the speech model was only a little surer of. A guess it was far surer of still wins. So "morming", which is no word, becomes "morning" when the speech model nearly guessed that too, while a word the model clearly heard stays as heard, even when the word list doesn't know it.
 
 - **The decoder is pyctcdecode 0.5.0, with KenLM reading the word list,** run on the session's own CPU, in the Transcript. No extra GPU is needed: the throwaway test measured about 30 ms of one rented core per 4 s window, about 1.1 cores for 10 people at a 0.32 s beat, 1.7 in a noisy room, of the 3.5 or so a 5-core machine has free ([#97](https://github.com/enochjo/voicewell/issues/97)).
-- **It works from the kept guesses only**: at each moment, the likeliest 8 of the speech model's guesses written in the Spoken languages' scripts. Holding transcription to the Spoken languages comes first, so word statistics never brings back a word in another script. A moment with no such guess is heard as nothing, as before. The guesses' scores are log scores, which pyctcdecode reads as they are ([#94](https://github.com/enochjo/voicewell/issues/94)).
+- **It works from the kept guesses only**: at each moment, the likeliest 3 of the speech model's guesses written in the Spoken languages' scripts. Holding transcription to the Spoken languages comes first, so word statistics never brings back a word in another script. A moment with no such guess is heard as nothing, as before. The guesses' scores are log scores, which pyctcdecode reads as they are ([#94](https://github.com/enochjo/voicewell/issues/94)).
 - **Each Grid run's window is decoded alone**, with no sentence starting or ending at its edges, and each word is still taken from the run that heard it mid-window (ADR 121).
 - **It sits after the models.** It reads only what a Recorded hearing already keeps, every Phone's guesses at every beat, so it replays on the Mac from Recorded hearings. Changing the word list or a dial doesn't make a Recorded hearing stale (ADR 141), and costs no rental.
 
@@ -23,12 +23,14 @@ The other licences: pyctcdecode is Apache 2.0, and KenLM is LGPL 2.1, which allo
 
 ## The dials
 
-Each is an unmeasured starting value, tuned on the Bench for the headline, the right words from the right person (ADR 100), on AMI meetings kept apart from the Test clips, in a later ticket of spec #400. The tuning also decides between LibriSpeech's word list and one built from meeting-like talk (FineWeb).
+Each was tuned on the Bench for the headline, the right words from the right person (ADR 100), never on misheard words alone, which turned misheard words into missed ones (#97). They were tuned on the Tuning clip set alone, 6 clips of a typical table from AMI meetings kept apart from the Test clips (ADR 140), replayed on the Mac with `scripts/bench tune` from their Recorded hearings at today's grid setting (4 s heard twice), each value also held to ADR 100's Erasure limit. Each dial was tried a few values at a time from the starting values (weight 0.5, word bonus 1.5, 8 kept guesses, beam 50), the others held, and then in combinations around the best. Every value tried and its scores are on the pull request of [#428](https://github.com/enochjo/voicewell/issues/428). Together they took the Tuning clip set's headline from 75.0% to 72.9% of words wrong. The word list stays LibriSpeech's.
 
-- **Weight 0.5**: how much the word list weighs against the speech model. The throwaway test's (#97).
-- **Word bonus 1.5**: what each word earns, so the decoder doesn't leave out words it is unsure of. The throwaway test chose 0, tuning for fewest misheard words, and that turned misheard words into missed ones: misheard fell 4.4 per 100 words said and missed rose 4.6. So it starts above 0, at the next value the test tried.
-- **8 kept guesses**: the throwaway test's; 8 decoded the same as 16.
-- **Beam 50**: how many candidate texts the search keeps; the throwaway test's. Beam width, not kept guesses, sets the cost.
+- **Weight 0.5**: how much the word list weighs against the speech model. The starting value, kept: it was best within the limits, alone and beside the other dials. 0.25 was 0.4 points better on the headline but broke the Erasure limit, at 0.21; 0.75 and up showed fewer words and missed more.
+- **Word bonus 1.5**: what each word earns, so the decoder doesn't leave out words it is unsure of. The starting value, kept. Alone, 1 was a point better, but with fewer kept guesses 1.5 beat it again (72.9% against 74.0% with 3); 2 and up added extra words and gave more to the wrong person. Missed words hardly moved between 0.5 and 3.
+- **3 kept guesses**: the speech model's likeliest 3 at each moment. Tuned from 8: 3 and 4 decoded best (72.9% and 73.2%), and 6 or more no better than 8, which decoded the same as 12 and 16. Fewer guesses also leave the search less to weigh.
+- **Beam 50**: how many candidate texts the search keeps. The starting value, kept. Alone, it hardly moved the headline (74.6–75.3% from 10 to 100), but with 3 or 4 kept guesses, 25 was 2 to 4 points worse. Beam width, not kept guesses, sets the cost.
+
+Six clips of one Scenario are few: neighbouring values moved the headline by up to 3 points, mostly in words credited to the wrong person, so differences under a point are not real, and a full Bench run against main is the check (ADR 142).
 
 ## Considered options
 
@@ -36,7 +38,7 @@ Each is an unmeasured starting value, tuned on the Bench for the headline, the r
 - **torchaudio's own decoder** (Flashlight's, in the pinned torchaudio). Not taken. It installs ready-built and is 2 to 4 times faster, but with word statistics it can only write words in its word list, so a name or any word the list lacks could never be shown.
 - **A copy of pyctcdecode kept in the repository.** Not taken for now. It would drop the NumPy cap and take upstream's fixes, but the cap is lifted by one line in `pyproject.toml`, and the one fix that matters to our alphabet, a text ending on a word break scored as one more unknown word (upstream issue #120), is made where the decoder reads the word list.
 - **Decoding on the GPU.** Rejected. The CPU has the cores free, and the GPU's time is what a session pays for.
-- **A word list built from meeting-like talk (FineWeb).** Not yet. LibriSpeech's was enough to clear the throwaway test's bar; the tuning decides.
+- **A word list built from meeting-like talk (FineWeb).** Not yet. LibriSpeech's was enough to clear the throwaway test's bar, and the dials were tuned with it.
 
 ## Consequences
 

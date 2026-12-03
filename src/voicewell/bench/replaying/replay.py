@@ -47,7 +47,8 @@ def replay(
     """Plays `clip` from a Recorded hearing on `hearings` made as a Listener with models at `builds` would hear it, on
     the kind of Card named `card_kind` when it names one: the first that replays of those made on the kind named
     `first_on`, when it names one, and then of the rest, each in the order they were first kept, so a run plays the
-    same Card's hearing as the runs before it (spec #58, story 64). Unheard, naming everything a hearing is heard
+    same Card's hearing as the runs before it (spec #58, story 64); its Transcript made by the clip's dials, which no
+    Recorded hearing depends on (ADR 141). Unheard, naming everything a hearing is heard
     with, when none is kept, or with every hearing's refusal, when none replays. A hearing is fetched only once every
     one tried before it has refused (#105)."""
     refusals = []

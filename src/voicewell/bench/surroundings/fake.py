@@ -32,7 +32,7 @@ if not Path(sys.modules[bench_side.__module__].__file__).is_relative_to(Path.cwd
     sys.exit("This side was played by code outside its checkout")
 handed, *arguments = sys.argv[1:]
 side, scenarios = pickle.loads(Path(handed).read_bytes())
-bench_side(side, scenarios, Path("test-clip-sets"), arguments)
+bench_side(side, lambda _set: scenarios, Path("test-clip-sets"), arguments)
 """
 _BENCH_SIDE = (sys.executable, "-c", _BENCH_SIDE_HANDED_ITS_SIDE, _ITS_SIDE)
 

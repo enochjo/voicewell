@@ -1,10 +1,11 @@
 """Replaying, a module inside the Bench: playing each Test clip through a session from its Recorded hearing and
 scoring its Transcript by tcpWER, so a Bench run is told one thing, both sides' scores on the Test clips it asks for.
 
-Its one ask is `both_sides`, which Sides (`voicewell.bench.replaying.sides`) answers: the branch's side and main's
+Its main ask is `both_sides`, which Sides (`voicewell.bench.replaying.sides`) answers: the branch's side and main's
 beside it, main's played now or reused from main's newest result, as Sides' own interface says, every clip played
 first and those that came back without a Recorded hearing that replays (Unheard) remade on rented GPUs, as `Remaking`
-remakes them, and played again, when renting is allowed (`MayRent`); or Stopped. Runs on one machine take turns to
+remakes them, and played again, when renting is allowed (`MayRent`); or Stopped. Its other, `side_alone`, plays one side alone the same way, never
+beside main, as the Tuning clip set's Recorded hearings are remade. Runs on one machine take turns to
 play, one at a time in each lane, full runs' or Quick looks' (`Lane`), each holding its `TurnToPlay` only while it
 plays, never while GPUs remake. A rented GPU's end of
 a remake is `hear_on_this_gpu`, and `on_a_rented_gpu` the same for a test's fake RunPod.
@@ -65,6 +66,7 @@ from voicewell.bench.replaying.sides import (
     Unplayable,
     bench_side,
     both_sides,
+    side_alone,
 )
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.bench.replaying.turns import Lane, TurnToPlay
@@ -114,4 +116,5 @@ __all__ = [
     "not_measured",
     "on_a_rented_gpu",
     "open_test_clip_set",
+    "side_alone",
 ]

@@ -14,6 +14,9 @@ on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.commands:main"
 bench-side = "voicewell.bench.side_command:main"
 bench-remake = "voicewell.bench.commands:remake_main"
+bench-remake-tuning-set = "voicewell.bench.commands:remake_tuning_set_main"
+bench-remake-tuning-hearings = "voicewell.bench.commands:remake_tuning_hearings_main"
+bench-tune = "voicewell.bench.commands:tune_main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -244,7 +247,9 @@ libraries = ["vitest"]
 
 # Run one seam's tests by hand as `uv run pytest tests/<file>`.
 [tool.pytest.ini_options]
-addopts = ["--strict-markers", "-p", "no:cacheprovider"]
+# Every run takes its turn on the Mac, however it was started (scripts/taking_turns.py, #424).
+pythonpath = ["scripts"]
+addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
 
 [tool.importlinter]
 root_package = "voicewell"

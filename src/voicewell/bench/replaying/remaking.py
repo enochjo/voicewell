@@ -100,12 +100,14 @@ class _Plan:
 
 
 class Remaking:
-    """Remakes Recorded hearings on GPUs of Bench rentals from `rentals`, within the owner's limits as it rents them.
-    Each GPU is given the code being played, and the rental's secrets: the keys its command needs, to the Bench's
-    folder on the Home shelf and the models' downloads (ADR 130)."""
+    """Remakes Recorded hearings on GPUs of Bench rentals from `rentals`, within the owner's limits as it rents them,
+    of clips its quote calls `each_clip`, "Test clip" or "Tuning clip". Each GPU is given the code being played, and the
+    rental's secrets: the keys its command needs, to the Bench's folder on the Home shelf and the models' downloads
+    (ADR 130)."""
 
-    def __init__(self, rentals: BenchRentals) -> None:
+    def __init__(self, rentals: BenchRentals, each_clip: str) -> None:
         self._rentals = rentals
+        self._each_clip = each_clip
 
     def remake(
         self, test_clip_set: TestClipSet, orders: Sequence[Order], card_kind: str | None, logs: Path
@@ -160,6 +162,7 @@ class Remaking:
         rental = self._rentals.rent(
             most_gpus=MOST_GPUS,
             work=plan.work,
+            each_task=self._each_clip,
             card_kind=card_kind,
             logs=logs,
             use=remake_shares,
@@ -181,12 +184,12 @@ class Remaking:
 
 def hear_on_this_gpu(
     sent: Path,
-    scenarios: Sequence[Recipe],
+    recipes_of: Callable[[str], Sequence[Recipe]],
     shelf: HomeShelf,
     listener_for: Callable[[str, TestClip], Listener],
 ) -> None:
     """The GPU's end of a remake, run from the folder `sent` holding what a Remaking sent: opens the set its order
-    names against `scenarios`, from `shelf` into `sent`'s `test-clip-sets`, fetching only the Test clips it names, and
+    names against the recipes `recipes_of` gives for its fingerprint, the Test clip set's or the Tuning clip set's, from `shelf` into `sent`'s `test-clip-sets`, fetching only the Test clips it names, and
     plays each through a session that hears it through its own Listener from `listener_for`, given the name of the side
     the order is for and the clip, keeping what was heard as the clip's Recorded
     hearing on the Hearings shelf of `shelf` as soon as the clip is heard, one clip at a time, with the Card it names,
@@ -195,7 +198,7 @@ def hear_on_this_gpu(
     asked = json.loads((sent / REMAKE_ORDER).read_bytes())
     local_copies = sent / "test-clip-sets"
     local_copies.mkdir(exist_ok=True)
-    opened = open_test_clip_set(scenarios, asked["test_clip_set"], shelf, local_copies)
+    opened = open_test_clip_set(recipes_of(asked["test_clip_set"]), asked["test_clip_set"], shelf, local_copies)
     # The Mac opened this very set from the Home shelf, with this very code, before renting.
     assert not isinstance(opened, Stopped), opened
     card = Card.read(asked)
@@ -227,7 +230,7 @@ def on_a_rented_gpu(
     def run(sent: Mapping[str, bytes], _secrets: Mapping[str, str]) -> str | None:
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / REMAKE_ORDER).write_bytes(sent[REMAKE_ORDER])
-            hear_on_this_gpu(Path(folder), scenarios, shelf, lambda side, clip: sides[side](clip))
+            hear_on_this_gpu(Path(folder), lambda _set: scenarios, shelf, lambda side, clip: sides[side](clip))
         return None
 
     return run

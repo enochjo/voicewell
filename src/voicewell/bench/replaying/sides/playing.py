@@ -103,7 +103,8 @@ class Side(Protocol):
     ) -> Played | Stopped:
         """What this side played with, and each Test clip named in `test_clips`, of `test_clip_set`, played on this
         machine from this side's Recorded hearing, made on the kind of Card named `card_kind` when it names one, as
-        `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it gives one; and
+        `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it gives one, its
+        Transcript made by the dials `test_clip_set` plays at; and
         scored by tcpWER against its Answer key (ADR 142), by its name; Unheard, saying why, when it has no Recorded
         hearing that replays; Unscored, saying why, when its Transcript can't be scored, its traceback printed.
         OwnBenchStopped when a side played by code of its own can't open the set; Stopped when its answer can't be

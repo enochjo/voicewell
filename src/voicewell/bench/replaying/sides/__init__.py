@@ -1,7 +1,7 @@
 """Sides, a module inside Replaying: both sides' scores on the Test clips a Bench run or a Quick look asks for. A Side
 is main's code or a branch's, played through a Bench run on the same Test clips.
 
-Its one ask is `both_sides`: given the Test clip set and its clips, this run's own side, and main's, it hands back
+Its main ask is `both_sides`: given the Test clip set and its clips, this run's own side, and main's, it hands back
 each side's scores (`BothSides`), each with what it was played with and played from. The branch's side is played
 here; main's beside it is played now from main's own copy of the code, as `MainsCode` (the Surroundings port) hands it
 out, or `Reused` from main's newest result, as a past run kept it and the run found it, with nothing played for it, or
@@ -25,6 +25,7 @@ from voicewell.bench.replaying.sides.both_sides import (
     NotRemade,
     SideScores,
     both_sides,
+    side_alone,
 )
 from voicewell.bench.replaying.sides.in_checkout import CHECKOUT, PlayedInCheckout, SideHere, bench_side
 from voicewell.bench.replaying.sides.playing import (
@@ -60,4 +61,5 @@ __all__ = [
     "Unplayable",
     "bench_side",
     "both_sides",
+    "side_alone",
 ]

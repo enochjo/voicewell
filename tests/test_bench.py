@@ -35,6 +35,7 @@ from voicewell.bench import (
     SCENARIOS,
     SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
+    TUNING_TABLE,
     TYPICAL_TABLE,
     FIRST_OF_EACH_SCENARIO,
     CheckedOut,
@@ -53,13 +54,18 @@ from voicewell.bench import (
     Stopped,
     TestClip as Clip,
     ToPlay,
+    TuningClips,
+    TuningValues,
     Turn,
     Word,
     compose,
     keep_test_clip_set,
+    keep_tuning_clip_set,
     on_a_rented_gpu,
     open_test_clip_set,
+    remake_tuning_hearings,
     start_a_bench_run,
+    tune,
 )
 from voicewell.clock import Clock
 from voicewell.clock.fake import SteppedClock
@@ -2239,3 +2245,239 @@ class TestStartingABenchRun:
         assert summary.startswith(f"{NO_MAIN_RESULT}\n\n# The Bench on try-it against main, ")
         assert "- Typical table: 0.0% of words wrong, as on main" in summary
         assert list((tmp_path / "checkouts").iterdir()) == []
+
+
+# A tiny Typical table whose one Test clip seats the four people of meeting-0 and meeting-1 of the twenty above.
+OF_MEETINGS_0_AND_1 = replace(tiny(TYPICAL_TABLE), source_meetings=("meeting-0", "meeting-1"))
+
+
+def tuning_from(*meetings: str) -> Recipe:
+    """The Tuning clip set's recipe, quick to compose: two tiny clips of four people from `meetings`."""
+    return replace(tiny(TUNING_TABLE), clips=2, source_meetings=meetings)
+
+
+def a_tuning_clip_set(tmp_path: Path) -> tuple[FakeHomeShelf, str, Recipe, str]:
+    """A new Home shelf holding a Test clip set of `OF_MEETINGS_0_AND_1` and, kept beside it by its own command, a
+    Tuning clip set of two tiny clips from meeting-2 to meeting-4: the shelf, the Test clip set's fingerprint, and the
+    Tuning clip set's recipe and fingerprint."""
+    shelf, made = set_made([OF_MEETINGS_0_AND_1], source_meetings(), tmp_path)
+    making = tmp_path / "remaking machine"
+    test_clip_set = open_test_clip_set([OF_MEETINGS_0_AND_1], made, shelf, making)
+    assert not isinstance(test_clip_set, Stopped), test_clip_set
+    tuning = tuning_from("meeting-2", "meeting-3", "meeting-4")
+    kept = keep_tuning_clip_set([tuning], source_meetings(), test_clip_set, shelf, making)
+    assert isinstance(kept, str), kept
+    return shelf, made, tuning, kept
+
+
+def tuning_hearings_remade(
+    shelf: FakeHomeShelf,
+    tuning: Recipe,
+    made: str,
+    tmp_path: Path,
+    runpod: FakeRunPod,
+    limits: Limits = OWNERS_LIMITS,
+) -> str | Stopped:
+    """What the Bench's command that remakes the Tuning clip set's Recorded hearings says, started on the branch
+    "try-it" of this checkout's code, of the set `made` from `tuning` on `shelf`, remaking those it lacks on GPUs
+    rented from `runpod`, on its clock, within `limits`, on a Mac of its own."""
+    surroundings = FakeSurroundings(shelf, "try-it")
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
+    return remake_tuning_hearings(mac, TuningClips([tuning], made, GpuRenting(runpod, {}, limits)), surroundings)
+
+
+class TestTheTuningClipSet:
+    def test_the_tuning_clip_set_is_kept_only_from_source_meetings_whose_people_are_in_no_test_clip(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([OF_MEETINGS_0_AND_1], source_meetings(), tmp_path)
+        making = tmp_path / "remaking machine"
+        test_clip_set = open_test_clip_set([OF_MEETINGS_0_AND_1], made, shelf, making)
+        assert not isinstance(test_clip_set, Stopped), test_clip_set
+        overlapping, apart = tuning_from("meeting-1", "meeting-2", "meeting-3"), tuning_from("meeting-2", "meeting-4")
+
+        refused = keep_tuning_clip_set([overlapping], source_meetings(), test_clip_set, shelf, making)
+        kept = keep_tuning_clip_set([apart], source_meetings(), test_clip_set, shelf, making)
+
+        assert refused == Stopped(
+            "The Tuning clip set wasn't made: meeting-1's people person-2 and person-3 are in a Test clip. Its Source "
+            "meetings must be from AMI sets none of whose people are in any Test clip."
+        )
+        assert isinstance(kept, str), kept
+        tuning = open_test_clip_set([apart], kept, shelf, making)
+        assert not isinstance(tuning, Stopped), tuning
+        heard = {line.speaker for clip in tuning.test_clips() for line in clip.answer_key}
+        assert heard == {"person-4", "person-5", "person-8", "person-9"}
+
+    def test_the_tuning_clip_sets_recorded_hearings_are_remade_once_quoted_first_within_the_owners_limits_every_gpu_ended(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        shelf, _, tuning, made = a_tuning_clip_set(tmp_path)
+        runpod = rented_gpus(shelf, [tuning], hears_every_word)
+        # Another Mac, sharing the Home shelf, whose RunPod offers only a Card past the owner's limits.
+        dear = rented_gpus(shelf, [tuning], hears_every_word, (B200,))
+        printed = tmp_path / "printed"
+        printing_to(printed, monkeypatch)
+
+        first = tuning_hearings_remade(shelf, tuning, made, tmp_path, runpod)
+        quoted = printed_line(printed, "A remake of")
+        second = tuning_hearings_remade(shelf, tuning, made, tmp_path, runpod)
+        on_the_dear_card = tuning_hearings_remade(shelf, tuning, made, tmp_path, dear, LIMITS_FOR_THE_B200)
+
+        assert isinstance(first, str), first
+        assert re.fullmatch(
+            r"Remade on 2 rented GPUs the Recorded hearings of 2 of 2 Tuning clips, about \$0\.\d\d by price × time\.",
+            first,
+        ), first
+        assert (
+            second
+            == on_the_dear_card
+            == (
+                "Every one of the 2 Tuning clips already has a Recorded hearing that replays with this code, so nothing "
+                "was rented."
+            )
+        )
+        assert quoted is not None and re.fullmatch(
+            r"A remake of 2 Tuning clips is quoted at \$0\.\d\d on 2 GPUs on the cheapest Card, the NVIDIA RTX A4000, "
+            r"and at most \$\d+\.\d\d on any Card it may rent, within the owner's limits; renting now\.",
+            quoted,
+        ), quoted
+        assert [line for line in printed.read_text().splitlines() if line.startswith("A remake of")] == [quoted]
+        assert (len(runpod.ended), runpod.running, dear.ended) == (2, {}, {})
+        assert len(hearings_on(shelf)) == 2
+
+    def test_a_remake_of_the_tuning_clip_sets_recorded_hearings_quoted_past_a_limit_rents_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, _, tuning, made = a_tuning_clip_set(tmp_path)
+        runpod = rented_gpus(shelf, [tuning], hears_every_word, (B200,))
+
+        stopped = tuning_hearings_remade(shelf, tuning, made, tmp_path, runpod, LIMITS_FOR_THE_B200)
+
+        assert isinstance(stopped, Stopped)
+        assert "A remake of 2 Tuning clips is quoted at $" in stopped.reason
+        assert "over the $5 Rental limit" in stopped.reason
+        assert "So nothing was rented." in stopped.reason
+        assert (runpod.ended, hearings_on(shelf)) == ({}, [])
+
+    def test_a_bench_run_of_the_test_clips_or_a_quick_look_never_plays_the_tuning_clip_set(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made, tuning, tuning_set = a_tuning_clip_set(tmp_path)
+        tuning_hearings_remade(shelf, tuning, tuning_set, tmp_path, rented_gpus(shelf, [tuning], hears_every_word))
+        shelf.fetched.clear()
+
+        runpod = rented_gpus(shelf, [OF_MEETINGS_0_AND_1], hears_every_word)
+        full_run = bench_run(shelf, made, [OF_MEETINGS_0_AND_1], tmp_path, runpod)
+        quick_look = quick_look_at(shelf, made, [OF_MEETINGS_0_AND_1], tmp_path, runpod.clock)
+
+        for ran in (full_run, quick_look):
+            results, _ = results_of(ran)
+            played = [clip["name"] for scenario in results["scenarios"] for clip in scenario["test_clips"]]
+            assert played == ["typical-table-1"]
+        assert not [name for name in shelf.fetched if name.startswith(f"test-clip-sets/{tuning_set}/")]
+
+
+def tuned(shelf: FakeHomeShelf, tuning: Recipe, made: str, tmp_path: Path, *values: str) -> str | Stopped:
+    """What the Bench's tuning command says, started on the branch "try-it" of this checkout's code, of the Tuning
+    clip set `made` from `tuning` on `shelf`, given `values` as its arguments, on a Mac of its own, which rents
+    nothing."""
+    surroundings = FakeSurroundings(shelf, "try-it")
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+    return tune(mac, TuningValues([tuning], made, values), surroundings)
+
+
+def a_tuning_clip_set_heard(tmp_path: Path) -> tuple[FakeHomeShelf, Recipe, str]:
+    """A new Home shelf holding a Tuning clip set of two tiny clips, each with a Recorded hearing in which every word is
+    heard as said, as `remake_tuning_hearings` made it: the shelf, the set's recipe and its fingerprint."""
+    shelf, _, tuning, made = a_tuning_clip_set(tmp_path)
+    remade = tuning_hearings_remade(shelf, tuning, made, tmp_path, rented_gpus(shelf, [tuning], hears_every_word))
+    assert isinstance(remade, str), remade
+    return shelf, tuning, made
+
+
+def at(report: str, value: str) -> str:
+    """The part of a tuning `report` under the heading naming the dial at `value`, as "Word bonus 0.25", with today's
+    value beside it, whatever today's is, up to the next heading."""
+    part = re.search(rf"\n## {re.escape(value)} \(today's[^)]*\)\n(.*?)(?=\n## |\Z)", report, re.DOTALL)
+    assert part, report
+    return part[1]
+
+
+class TestTuning:
+    def test_the_tuning_command_reports_each_values_measures_and_limits(self, tmp_path: Path) -> None:
+        shelf, tuning, made = a_tuning_clip_set_heard(tmp_path)
+
+        report = tuned(shelf, tuning, made, tmp_path, "word-bonus=0.25,0.75")
+
+        assert isinstance(report, str), report
+        assert report.startswith("# Tuning on try-it, ")
+        for value in ("Word bonus 0.25", "Word bonus 0.75"):
+            part = at(report, value)
+            assert re.search(r"- Typical table for tuning: \d+\.\d% of words wrong\.", part), part
+            for unmarked in (
+                "wrong whoever said them",
+                "taken from a Phone other than the one that heard its speaker best",
+                "Overheard copies",
+                "of short replies credited to their speaker's voice",
+                "shown lines' voice changes per 100 Saved lines",
+            ):
+                assert unmarked in part, part
+            for limited in (
+                r"Phones first showed words typically \d\.\d\d s after they were said; ADR 100 allows 1\.00 s: "
+                r"(passed|broken)",
+                r"Phones showed words final typically \d\.\d\d s after they were said; ADR 100 allows 3\.00 s: "
+                r"(passed|broken)",
+                r"Phones took back \d\.\d\d shown words for each final word; ADR 100 allows under 0\.20: "
+                r"(passed|broken)",
+                r"a room of 10 Phones costs \$\d+\.\d\d an hour on an NVIDIA RTX A4000; ADR 100 allows \$1\.00: "
+                r"(passed|broken)",
+            ):
+                assert re.search(limited, part), part
+            assert "main" not in part
+
+    def test_a_value_given_reaches_the_replay_so_two_values_give_their_own_reports(self, tmp_path: Path) -> None:
+        shelf, tuning, made = a_tuning_clip_set_heard(tmp_path)
+
+        report = tuned(shelf, tuning, made, tmp_path, "joining-line=1,-1")
+
+        assert isinstance(report, str), report
+        headline = r"- Typical table for tuning: (\d+\.\d)% of words wrong\."
+        never_joined = re.search(headline, at(report, "Joining line 1"))
+        # Every voice is at least -1 like any other, so all are joined into one, and most words credited to the wrong
+        # person.
+        all_joined = re.search(headline, at(report, "Joining line -1"))
+        assert never_joined and all_joined, report
+        assert float(all_joined[1]) > float(never_joined[1]), report
+
+    def test_values_the_recorded_hearings_cant_be_replayed_at_are_refused_with_a_plain_reason(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, tuning, made = a_tuning_clip_set_heard(tmp_path)
+
+        too_many = tuned(shelf, tuning, made, tmp_path, "kept-guesses=1,1000")
+        no_such_dial = tuned(shelf, tuning, made, tmp_path, "loudness=2")
+        not_a_number = tuned(shelf, tuning, made, tmp_path, "word-bonus=lots")
+
+        assert isinstance(too_many, Stopped)
+        assert re.fullmatch(
+            r"Kept guesses can't be 1000: each Recorded hearing keeps only the speech model's \d+ likeliest guesses, so "
+            r"no more can be kept without remaking every one\.",
+            too_many.reason,
+        ), too_many
+        assert isinstance(no_such_dial, Stopped) and no_such_dial.reason.startswith("The Bench can't tune loudness=2.")
+        assert isinstance(not_a_number, Stopped) and not_a_number.reason.startswith("Word bonus can't be lots")
+
+    def test_the_tuning_command_never_rents_and_stops_when_the_tuning_clips_have_no_recorded_hearings(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, _, tuning, made = a_tuning_clip_set(tmp_path)
+
+        stopped = tuned(shelf, tuning, made, tmp_path, "beam=50,100")
+
+        assert isinstance(stopped, Stopped)
+        assert stopped.reason.startswith("Not every Tuning clip has a Recorded hearing that replays with this code: ")
+        assert stopped.reason.endswith(
+            "Remake them first with scripts/bench remake-tuning-hearings. Nothing was tuned, and nothing rented."
+        )
+        assert hearings_on(shelf) == []

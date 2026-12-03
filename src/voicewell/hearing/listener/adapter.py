@@ -23,7 +23,7 @@ from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization im
     Nemotron3DiarizationSpeakerCache,
 )
 
-from voicewell.hearing.listener import RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
+from voicewell.hearing.listener import GUESSES, RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.hearing.listener.listening import (
     DiarizerStep,
     Listening,
@@ -44,8 +44,6 @@ DIARIZER = "nvidia/Nemotron-3-Diarization"
 DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 DIARIZER_PRECISION = torch.float32
 DIARIZER_MODE = "low_latency"
-# How many of the speech model's guesses each moment keeps, likeliest first (ADR 121).
-GUESSES = 16
 # The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
 # every moment of them all at once ran a 24 GB Card out of memory (#414). An unmeasured starting value.
 WINDOWS_AT_ONCE = 16

@@ -24,7 +24,7 @@ import sys
 import tempfile
 import threading
 import traceback
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from dataclasses import asdict, dataclass
@@ -48,6 +48,7 @@ from voicewell.bench.replaying.test_clip_set import (
 )
 from voicewell.bench.run_record import Stopped
 from voicewell.hearing import heard_with
+from voicewell.transcript import TODAYS_DIALS, Dials
 
 # The checkout this code runs from: main's or a branch's, whose code a GPU the Bench rents for its side runs (ADR 130).
 CHECKOUT = Path(__file__).parents[5]
@@ -82,7 +83,7 @@ class PlayedInCheckout:
     def play(
         self, test_clip_set: TestClipSet, test_clips: Mapping[str, str | None], card_kind: str | None
     ) -> Played | Stopped:
-        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind))
+        answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind, test_clip_set.dials))
         return answer if isinstance(answer, Stopped) else read_played(self.name, answer)
 
     def _answer(self, ask: "_Ask") -> str | OwnBenchStopped:
@@ -98,16 +99,20 @@ class PlayedInCheckout:
             return answer.read_text()
 
 
-def bench_side(side: "SideHere", scenarios: Sequence[Recipe], local_copies: Path, arguments: Sequence[str]) -> None:
-    """The command a checkout's `bench-side` runs, `side` the code of that checkout, whose recipes are `scenarios`:
-    answers the ask put as `arguments`, `[--card <kind>] <fingerprint> <file> <Test clip>[=<kind>]...`. It
+def bench_side(
+    side: "SideHere", recipes_of: Callable[[str], Sequence[Recipe]], local_copies: Path, arguments: Sequence[str]
+) -> None:
+    """The command a checkout's `bench-side` runs, `side` the code of that checkout, whose recipes for the set kept
+    under each fingerprint `recipes_of` gives, the Test clip set's or the Tuning clip set's:
+    answers the ask put as `arguments`, `[--card <kind>] [--dials <dials>] <fingerprint> <file> <Test clip>[=<kind>]...`,
+    the dials those not today's, as JSON by their names, given only when tuning, so main's code is never asked them. It
     first opens the set kept under the fingerprint on `side`'s Home shelf, its copy on this machine in `local_copies`,
     as `open_test_clip_set` opens it. Then plays each clip named from `side`'s Recorded hearings, made on the kind of
     Card named after `--card` when one is, trying first those made on the kind named after the clip's name when one is,
-    and scores it. Writes its answer to the file, as `written` writes it. Exits 1 saying why when the set can't be
+    and scores it, its Transcript made by the dials given. Writes its answer to the file, as `written` writes it. Exits 1 saying why when the set can't be
     opened."""
     ask, answer_file = _Ask.read(arguments)
-    opened = open_test_clip_set(scenarios, ask.fingerprint, side.shelf, local_copies)
+    opened = open_test_clip_set(recipes_of(ask.fingerprint), ask.fingerprint, side.shelf, local_copies)
     if isinstance(opened, Stopped):
         sys.exit(opened.reason)
     Path(answer_file).write_text(ask.answered_by(side, opened))
@@ -126,16 +131,19 @@ def card_named(arguments: Sequence[str]) -> tuple[str | None, list[str]]:
 class _Ask:
     """One ask of a side, as `bench_side` answers it: of the set kept under `fingerprint`, how it plays the Test clips
     named in `test_clips`, each tried first on the kind of Card `test_clips` gives it; on the kind of Card named
-    `card_kind` when it names one."""
+    `card_kind` when it names one; its Transcript made by `dials`."""
 
     fingerprint: str
     test_clips: Mapping[str, str | None]
     card_kind: str | None
+    dials: Dials
 
     def arguments(self, answer_file: Path) -> list[str]:
         """This ask as `bench-side`'s arguments, its answer to be written to `answer_file`."""
+        not_todays = {name: value for name, value in asdict(self.dials).items() if value != getattr(TODAYS_DIALS, name)}
         return [
             *([] if self.card_kind is None else ["--card", self.card_kind]),
+            *([] if not not_todays else ["--dials", json.dumps(not_todays)]),
             self.fingerprint,
             str(answer_file),
             *(name if first_on is None else f"{name}={first_on}" for name, first_on in self.test_clips.items()),
@@ -145,14 +153,18 @@ class _Ask:
     def read(cls, arguments: Sequence[str]) -> tuple["_Ask", str]:
         """The ask `arguments` put, as `arguments` writes it, and the file its answer is to be written to."""
         card_kind, rest = card_named(arguments)
+        dials = TODAYS_DIALS
+        if rest[:1] == ["--dials"]:
+            dials = Dials(**json.loads(rest[1]))
+            rest = rest[2:]
         fingerprint, answer_file, *test_clips = rest
         first_on = {name: card or None for name, _, card in (clip.partition("=") for clip in test_clips)}
-        return cls(fingerprint, first_on, card_kind), answer_file
+        return cls(fingerprint, first_on, card_kind, dials), answer_file
 
     def answered_by(self, side: "SideHere", test_clip_set: TestClipSet) -> str:
         """`side`'s answer to this ask, of `test_clip_set`, the set kept under this ask's fingerprint, as `written`
         writes it."""
-        return written(side.play(test_clip_set, self.test_clips, self.card_kind))
+        return written(side.play(test_clip_set.played_at(self.dials), self.test_clips, self.card_kind))
 
 
 def written(played: Played) -> str:

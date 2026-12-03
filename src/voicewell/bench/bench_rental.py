@@ -114,11 +114,21 @@ def _highest_prices(limits: Limits, charged_today: Decimal, gpu_seconds: Decimal
     return limits.price, limits.rental / gpu_hours, (limits.day - charged_today) / gpu_hours
 
 
+def _quoted(remade: str, cheapest: Card, seconds_of_each_gpu: Sequence[Decimal]) -> str:
+    """A Bench rental's quote, as its first words say it: a remake of `remade`, as "2 Tuning clips", on as many GPUs as
+    `seconds_of_each_gpu` gives the GPU time of, on the `cheapest` Card offered, as "A remake of 2 Tuning clips is
+    quoted at $0.06 on 2 GPUs on the cheapest Card, the NVIDIA RTX A4000"."""
+    return (
+        f"A remake of {remade} is quoted at ${cost(cheapest, sum(seconds_of_each_gpu, Decimal(0))):.2f} on "
+        f"{counted(len(seconds_of_each_gpu), 'GPU')} on the cheapest Card, the {cheapest.name}"
+    )
+
+
 def _none_fits(
-    test_clips: int, cheapest: Card, limits: Limits, charged: _ChargedToday, seconds_of_each_gpu: Sequence[Decimal]
+    remade: str, cheapest: Card, limits: Limits, charged: _ChargedToday, seconds_of_each_gpu: Sequence[Decimal]
 ) -> Stopped:
-    """Why a Bench rental, a remake of `test_clips` Test clips, on as many GPUs as `seconds_of_each_gpu` gives the GPU
-    time of, rents nothing, as even its quote on the `cheapest` Card offered passes the owner's `limits`, with what
+    """Why a Bench rental, a remake of `remade`, as "2 Tuning clips", on as many GPUs as `seconds_of_each_gpu` gives the
+    GPU time of, rents nothing, as even its quote on the `cheapest` Card offered passes the owner's `limits`, with what
     the account has been charged today, `charged`: the quote, and each limit it passes and by how much."""
     gpu_seconds = sum(seconds_of_each_gpu, Decimal(0))
     gpu_hours = gpu_seconds / 3600
@@ -145,8 +155,7 @@ def _none_fits(
         if price > highest
     ]
     return Stopped(
-        f"A remake of {counted(test_clips, 'Test clip')} is quoted at ${cost(cheapest, gpu_seconds):.2f} on "
-        f"{counted(len(seconds_of_each_gpu), 'GPU')} on the cheapest Card, the {cheapest.name}: "
+        f"{_quoted(remade, cheapest, seconds_of_each_gpu)}: "
         + "; ".join(passed)
         + ". So nothing was rented. The owner raises a limit by merging a pull request that changes OWNERS_LIMITS in "
         "src/voicewell/bench/bench_rental.py."
@@ -284,18 +293,21 @@ class BenchRentals:
         *,
         most_gpus: int,
         work: Sequence[Task[T]],
+        each_task: str,
         card_kind: str | None,
         logs: Path,
         use: Callable[[Sequence[RentedGpu[T]]], Awaitable[U]],
     ) -> Rented[U] | Stopped:
-        """Rents up to `most_gpus` GPUs, and no more than `work` has tasks, for a remake, to do `work`, a task
-        a Test clip; shares the work over them, each GPU taking every so-manyth task from its place on, in order, in
+        """Rents up to `most_gpus` GPUs, and no more than `work` has tasks, for a remake, to do `work`, each task
+        `each_task`, as "Test clip"; shares the work over them, each GPU taking every so-manyth task from its place on, in order, in
         parts of consecutive tasks after one start, its time the GPU time of its share; hands them to `use` and, once
         it returns, ends every one, answering the rental's receipt with what `use` returned.
 
         First ends every Bench GPU still running whose run no longer holds it, as one left by a run killed outright,
         leaving those of runs renting at the same time, which hold theirs no longer than their quotes allow. Then
-        quotes the rental: each GPU's time at its Card's price. It works out the highest hourly price it may pay (ADR
+        quotes the rental: each GPU's time at its Card's price, printed before anything is rented, as "A remake of 2
+        Tuning clips is quoted at $0.06 on 2 GPUs on the cheapest Card, the NVIDIA RTX A4000, and at most $0.40 on any
+        Card it may rent, within the owner's limits; renting now.". It works out the highest hourly price it may pay (ADR
         132): the least of the Price limit, the Rental limit over the GPU hours of the work on the most GPUs, and what
         the Day limit has left today over those hours, with what the account has been charged today: what RunPod has
         charged it, or what every Bench run's own rentals today have cost by price and time when that is more, as
@@ -312,7 +324,7 @@ class BenchRentals:
         can't be read or kept never stops its GPU being ended, and its GPU is named in its receipt.
 
         Stopped, saying why, when nothing was rented: as RunPod offers no Card of the kind named; as the quote on the
-        cheapest Card offered passes a limit, saying "A remake of 3 Test clips" for 3 tasks, the quote, and each limit
+        cheapest Card offered passes a limit, saying "A remake of 3 Test clips" for 3 tasks each a Test clip, the quote, and each limit
         it passes and by how much; or as no Card at the highest price is free. Once any GPU has been ended, it says
         where its logs are, as a receipt's `where_logs_are` does.
 
@@ -321,7 +333,9 @@ class BenchRentals:
         """
         gpu_logs = _GpuLogs(self._runpod, logs, RunsRentals(self._shelf, self._clock))
         rented = asyncio.run(
-            _stopped_as_at_ctrl_c(self._rent(min(most_gpus, len(work)), work, card_kind, gpu_logs, use))
+            _stopped_as_at_ctrl_c(
+                self._rent(min(most_gpus, len(work)), work, counted(len(work), each_task), card_kind, gpu_logs, use)
+            )
         )
         if isinstance(rented, Stopped) and gpu_logs.any_ended:
             return Stopped(f"{rented.reason} {_where_logs_are(logs, gpu_logs.runpod_logs_not_kept)}")
@@ -331,6 +345,7 @@ class BenchRentals:
         self,
         most_gpus: int,
         work: Sequence[Task[T]],
+        remade: str,
         card_kind: str | None,
         gpu_logs: "_GpuLogs",
         use: Callable[[Sequence[RentedGpu[T]]], Awaitable[U]],
@@ -343,10 +358,17 @@ class BenchRentals:
             await self._runpod.charged_today(), read_rental_records(self._shelf).spent_today(self._clock.now())
         )
         seconds_of_each_gpu = [_seconds(share) for share in _shares(work, most_gpus)]
-        highest = min(_highest_prices(self._limits, charged.counted, sum(seconds_of_each_gpu, Decimal(0))))
+        gpu_seconds = sum(seconds_of_each_gpu, Decimal(0))
+        highest = min(_highest_prices(self._limits, charged.counted, gpu_seconds))
         cheapest = min(cards, key=lambda card: card.dollars_per_hour)
         if cheapest.dollars_per_hour > highest:
-            return _none_fits(len(work), cheapest, self._limits, charged, seconds_of_each_gpu)
+            return _none_fits(remade, cheapest, self._limits, charged, seconds_of_each_gpu)
+        # Quoted first, before anything is rented (spec #423), as a quote past a limit is said.
+        print(
+            f"{_quoted(remade, cheapest, seconds_of_each_gpu)}, and at most ${highest * gpu_seconds / 3600:.2f} on any "
+            "Card it may rent, within the owner's limits; renting now.",
+            flush=True,
+        )
         record = gpu_logs.record
         # Held, while renting, for the longest any GPU might be quoted to take: the whole work on one.
         (whole_work,) = _shares(work, 1)

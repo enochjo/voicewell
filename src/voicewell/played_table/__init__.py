@@ -16,7 +16,7 @@ from voicewell.hearing import Listener
 from voicewell.phone_link import LineSaved, LiveLine, phone_connections
 from voicewell.played_table.stand_in_phone import ClosedAs, ClosedBySession, Shown, SimulatedPhone, StandInPhones
 from voicewell.session_app import ENGLISH, SessionApp
-from voicewell.transcript import SavedLine
+from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine, Transcript
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
@@ -51,16 +51,17 @@ async def play_table(
     phones: Mapping[str, SimulatedPhone],
     seconds: float,
     spoken_languages: frozenset[str] = ENGLISH,
+    dials: Dials = TODAYS_DIALS,
 ) -> PlayedTable:
     """Plays `phones`, each by its name, through a session held to `spoken_languages` that hears through `listener`,
-    from the session's start until `seconds` after it.
+    its Transcript made by `dials`, today's unless given, from the session's start until `seconds` after it.
 
     Each Phone's Recording is heard by its name, so `listener` knows the Phone a window is of by it. The session's clock
     starts as the Phones are seated, so a Simulated Phone's moments are the session's. The first of `phones` is the
     Host's Phone, the rest Guests' Phones that arrive with its invite. At the end, every Phone that hasn't left stops
     recording, stays until the session has heard everything and sent it every Saved line, and then leaves."""
     clock = SteppedClock()
-    session = SessionApp(listener, clock, spoken_languages)
+    session = SessionApp(listener, clock, Transcript(spoken_languages, dials))
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
         await table.play_until(seconds)

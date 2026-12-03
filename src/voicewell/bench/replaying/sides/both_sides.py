@@ -137,6 +137,39 @@ def both_sides(
         return _played_with_main_shown(playing, test_clips, may_rent)
 
 
+@overload
+def side_alone(
+    test_clip_set: TestClipSet, test_clips: Sequence[TestClip], here: Side, *, turn: TurnToPlay, may_rent: MayRent
+) -> BothSides | Stopped: ...
+
+
+@overload
+def side_alone(
+    test_clip_set: TestClipSet, test_clips: Sequence[TestClip], here: Side, *, turn: TurnToPlay, may_rent: MayNotRent
+) -> BothSides | NotRemade | Stopped: ...
+
+
+def side_alone(
+    test_clip_set: TestClipSet,
+    test_clips: Sequence[TestClip],
+    here: Side,
+    *,
+    turn: TurnToPlay,
+    may_rent: MayRent | MayNotRent,
+) -> BothSides | NotRemade | Stopped:
+    """Every one of `test_clips`, of `test_clip_set`, played on `here` alone, never beside main, in `turn`, as `scores`
+    plays a side; those that come back unheard remade in one rental as `may_rent` says and played again, as
+    `both_sides` does, or, when `may_rent` is MAY_NOT_RENT, NotRemade, saying why each has no hearing that replays,
+    with nothing remade. Its one side is under `here`'s name, and it is never kept as main's. Stopped, saying why, when
+    the side can't be played, when the remake stops, or when a hearing it brought home still won't replay."""
+    assert here.name != MAIN, "main's side is only ever played beside a branch's"
+    playing = Playing(Unplayable("played alone"), here, test_clip_set, None, turn)
+    asked = scores(playing, {here.name: [clip.name for clip in test_clips]})
+    if isinstance(asked, Stopped):
+        return asked
+    return _played_after(playing, asked, test_clips, may_rent)
+
+
 def _played_with_main_shown(
     playing: Playing, test_clips: Sequence[TestClip], may_rent: MayRent | MayNotRent
 ) -> BothSides | NotRemade | Stopped:

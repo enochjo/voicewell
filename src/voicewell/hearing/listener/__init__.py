@@ -11,6 +11,8 @@ import torch
 
 # The models' rate, in samples a second, that every Phone's audio is converted to (ADR 120).
 RATE = 16_000
+# The most guesses the speech model's Guesses hold over one stretch, and so the most a Recorded hearing keeps (ADR 121).
+GUESSES = 16
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,8 @@ class Guess(NamedTuple):
 @dataclass(frozen=True)
 class Guesses:
     """The speech model's guesses at what was said over one short stretch of a Grid run's window, from `start` to `end`
-    on the session's clock, in seconds from the session's start: up to 16, likeliest first, each spelling once. They come
-    from its 16 likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score (ADR 121).
+    on the session's clock, in seconds from the session's start: up to GUESSES, likeliest first, each spelling once. They
+    come from its GUESSES likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score (ADR 121).
 
     Once one guess is picked from each stretch, a word is the letters picked between word breaks, and the same letters
     picked in stretches one after another are written once, unless "" is picked between them. A Grid run's stretches

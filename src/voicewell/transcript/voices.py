@@ -13,17 +13,19 @@ from voicewell.hearing import Voiceprint
 # is compared with a voice's pooled turns.
 SAME_VOICE_LINE = 0.38
 # Two voices are joined into one once their pooled Voiceprints are at least this alike: clearly alike, by a line
-# stricter than the Same-voice line, since joining changes the voice of Saved lines already shown. An unmeasured
-# starting value, tuned on the Bench.
+# stricter than the Same-voice line, since joining changes the voice of Saved lines already shown. Tuned on the Tuning
+# clip set against the headline, voice changes and short-reply credit: the starting value, kept (ADR 121, #429).
 JOINING_LINE = 0.42
 
 
 class TemporaryVoices:
     """The Temporary voices credited so far, each numbered from 1 in the order made, with its turns' Voiceprints pooled,
     each counting as much as any other however loud, so a voice's grows steadier the more its person talks; until it
-    is joined into another."""
+    is joined into another; two voices are joined once their pooled Voiceprints are at least `joining_line` alike,
+    in a session the Joining line, JOINING_LINE."""
 
-    def __init__(self) -> None:
+    def __init__(self, joining_line: float) -> None:
+        self._joining_line = joining_line
         # Each voice's pooled Voiceprint: its turns' Voiceprints, each scaled to a length of 1, summed; and how many
         # turns it pooled. A voice joined into another has neither.
         self._pooled: dict[int, tuple[float, ...]] = {}
@@ -54,7 +56,7 @@ class TemporaryVoices:
         return voice
 
     def join(self) -> list[tuple[int, int]]:
-        """Joins every two voices whose pooled Voiceprints are at least JOINING_LINE alike, the likeliest two first,
+        """Joins every two voices whose pooled Voiceprints are at least its Joining line alike, the likeliest two first,
         and gives each join as the voice joined and the voice it was joined into, in the order joined. Of two voices,
         the one pooled from fewer turns is joined into the other, or of two pooled from as many, the later made into
         the earlier, so the fewest lines change voice. A joined voice's turns are pooled into the other's, and it is
@@ -68,7 +70,7 @@ class TemporaryVoices:
                 if one < other
             ]
             likeness, one, other = max(pairs, default=(-math.inf, 0, 0))
-            if likeness < JOINING_LINE:
+            if likeness < self._joining_line:
                 return joins
             joined, into = (one, other) if self._turns[one] < self._turns[other] else (other, one)
             self._pooled[into] = tuple(a + b for a, b in zip(self._pooled[into], self._pooled.pop(joined), strict=True))

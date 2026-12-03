@@ -69,7 +69,7 @@ class EveryClip:
     def may_rent(self, shelf: HomeShelf, clock: Clock, logs: Path) -> MayRent:
         """It may rent, remaking on GPUs as `renting` rents them, each recorded on `shelf` and timed on `clock`, what
         each GPU left kept in the folder `logs`."""
-        return MayRent(Remaking(BenchRentals(self.renting, shelf, clock)), logs)
+        return MayRent(Remaking(BenchRentals(self.renting, shelf, clock), "Test clip"), logs)
 
 
 @dataclass(frozen=True)

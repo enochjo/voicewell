@@ -6,8 +6,9 @@ clips can tell apart, by a bootstrap over whole Test clips, a Quick look's never
 Bench bugs apart; the measures main's code doesn't have yet (ADR 142); and each clip the two sides played from
 different Cards' hearings.
 
-Its one ask is `found`; what it answers, `Found`, holds every figure the Report and the summary lay out, so a new
-Measure in Replaying's `MEASURES` reaches both through here with no edit to either."""
+Its main ask is `found`; its other, `scored`, scores one side alone, as tuning does. What `found` answers, `Found`,
+holds every figure the Report and the summary lay out, so a new Measure in Replaying's `MEASURES` reaches both through
+here with no edit to either."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -235,8 +236,8 @@ def found(
     clip unscored is a Bench bug (ADR 142). When main's code couldn't play the set, every measure is shown on the
     branch alone, as one main's code doesn't have yet, over every clip the branch scored. A Quick look's moves are never real, as so few clips can't tell a real move
     from luck (ADR 142)."""
-    branchs, not_scored = _scored(branch, played.sides[branch], by_scenario)
-    mains, mains_not_scored = _scored(MAIN, played.sides[MAIN], by_scenario)
+    branchs, not_scored = scored(branch, played.sides[branch], by_scenario)
+    mains, mains_not_scored = scored(MAIN, played.sides[MAIN], by_scenario)
     alone = isinstance(mains.kept, Unplayable)
     against = AgainstMain(
         mains,
@@ -264,7 +265,7 @@ def found(
     )
 
 
-def _scored(
+def scored(
     name: str, side: SideScores, by_scenario: Mapping[str, Sequence[TestClip]]
 ) -> tuple[ScoredSide, list[NotScored]]:
     """The side named `name`, as `side` played it, with each Scenario's results from how its clips

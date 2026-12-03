@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -330,6 +331,7 @@ class TestTimeLimits:
             tmp_path,
             "scripts/check_runs.py",
             "scripts/project_settings.py",
+            "scripts/taking_turns.py",
             "pyproject.toml",
             ".github/workflows/full-checks.yml",
             "scripts/merge",
@@ -356,3 +358,142 @@ class TestTimeLimits:
         too_short = limits()
         assert too_short.returncode == 1
         assert "run_wait of 1 min" in too_short.stdout
+
+
+# The one test of a scratch test run: it notes when it starts and ends in the file RUN_TIMES names, under the name
+# RUN_NAME gives it. Between, it waits WAIT_SECONDS, or, with WAIT_FOR set, until that file says a run is waiting; with
+# DIE set, its run is killed at once instead, as a crash would end it, with no chance to tidy up.
+SCRATCH_TEST = """
+import os, signal, time
+from pathlib import Path
+
+
+def note(what):
+    with open(os.environ["RUN_TIMES"], "a") as times:
+        times.write(f"{os.environ['RUN_NAME']} {what} {time.monotonic()}\\n")
+
+
+def test_takes_a_while():
+    note("started")
+    if os.environ.get("DIE"):
+        os.kill(os.getpid(), signal.SIGKILL)
+    if "WAIT_FOR" in os.environ:
+        waiting = Path(os.environ["WAIT_FOR"])
+        deadline = time.monotonic() + 60
+        while "Waiting" not in (waiting.read_text() if waiting.exists() else "") and time.monotonic() < deadline:
+            time.sleep(0.05)
+    else:
+        time.sleep(float(os.environ.get("WAIT_SECONDS", "0")))
+    note("ended")
+"""
+
+
+class ScratchTestRuns:
+    """A scratch project with the repository's pytest settings and one test, whose runs take turns at a lock of their
+    own rather than the Mac's, so the run testing them never waits for itself."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = scratch_copy(folder / "project", "pyproject.toml", "scripts/taking_turns.py")
+        (self.folder / "tests").mkdir()
+        (self.folder / "tests/test_scratch.py").write_text(SCRATCH_TEST)
+        self.times = folder / "times"
+        self.lock = folder / "test-runs.lock"
+        self.said = folder
+
+    def start(self, name: str, command: Sequence[str] = (), **settings: str) -> subprocess.Popen[str]:
+        """Starts a run of the test, as `pytest tests/test_scratch.py` would, or as `command` when given; what it says
+        goes to a file of its name."""
+        env = {key: value for key, value in os.environ.items() if not key.startswith("VOICEWELL_TEST_LOCK")}
+        env |= {"VOICEWELL_TEST_LOCK": str(self.lock), "RUN_TIMES": str(self.times), "RUN_NAME": name, **settings}
+        with self.said_file(name).open("w") as said:
+            return subprocess.Popen(
+                command or [sys.executable, "-m", "pytest", "-q", "tests/test_scratch.py"],
+                cwd=self.folder,
+                env=env,
+                stdout=said,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+
+    def said_file(self, name: str) -> Path:
+        return self.said / f"{name}.said"
+
+    def what_it_said(self, name: str) -> str:
+        return self.said_file(name).read_text()
+
+    def spans(self) -> dict[str, tuple[float, float]]:
+        """Each run whose test ended: when its test started, and when it ended."""
+        noted: dict[str, dict[str, float]] = {}
+        for line in self.times.read_text().splitlines():
+            name, what, at = line.split()
+            noted.setdefault(name, {})[what] = float(at)
+        return {name: (times["started"], times["ended"]) for name, times in noted.items() if "ended" in times}
+
+
+# The scratch Phone page test, run by the repository's own Vitest settings: it notes when it starts in the file RUN_TIMES
+# names, under the name RUN_NAME gives it.
+SCRATCH_PHONE_PAGE_TEST = """
+import { appendFileSync } from "node:fs";
+import { test } from "vitest";
+
+test("notes its start", () => {
+  appendFileSync(process.env.RUN_TIMES ?? "", `${process.env.RUN_NAME} started 0\\n`);
+});
+"""
+
+
+class TestTestRunsTakeTurns:
+    def test_two_runs_started_together_run_one_after_the_other(self, tmp_path: Path) -> None:
+        runs = ScratchTestRuns(tmp_path)
+
+        first = runs.start("first", WAIT_SECONDS="1")
+        second = runs.start("second", WAIT_SECONDS="1")
+
+        assert first.wait(timeout=60) == 0, runs.what_it_said("first")
+        assert second.wait(timeout=60) == 0, runs.what_it_said("second")
+        (_, earlier_ended), (later_started, _) = sorted(runs.spans().values())
+        assert earlier_ended <= later_started
+
+    def test_a_waiting_run_says_it_is_waiting_and_for_which_run(self, tmp_path: Path) -> None:
+        runs = ScratchTestRuns(tmp_path)
+
+        # The first holds its turn until the second says it is waiting.
+        first = runs.start("first", WAIT_FOR=str(runs.said_file("second")))
+        while not runs.times.exists():
+            assert first.poll() is None, runs.what_it_said("first")
+        second = runs.start("second")
+
+        assert first.wait(timeout=60) == 0, runs.what_it_said("first")
+        assert second.wait(timeout=60) == 0, runs.what_it_said("second")
+        said = runs.what_it_said("second")
+        assert "Waiting for the test run already going on this Mac" in said
+        assert f"run {first.pid} in {runs.folder}" in said
+
+    def test_a_vitest_run_started_on_its_own_waits_for_a_pytest_run_and_says_so(self, tmp_path: Path) -> None:
+        runs = ScratchTestRuns(tmp_path)
+        scratch_copy(runs.folder, "vitest.config.ts", "test-runs-take-turns.mjs", "package.json")
+        (runs.folder / "tests/phone_page.test.ts").write_text(SCRATCH_PHONE_PAGE_TEST)
+        (runs.folder / "node_modules").symlink_to(ROOT / "node_modules")
+
+        # The pytest run holds its turn until the Vitest run says it is waiting.
+        first = runs.start("first", WAIT_FOR=str(runs.said_file("vitest")))
+        while not runs.times.exists():
+            assert first.poll() is None, runs.what_it_said("first")
+        vitest = runs.start("vitest", command=[str(ROOT / "node_modules/.bin/vitest"), "run"])
+
+        assert first.wait(timeout=60) == 0, runs.what_it_said("first")
+        assert vitest.wait(timeout=60) == 0, runs.what_it_said("vitest")
+        assert "Waiting for the test run already going on this Mac" in runs.what_it_said("vitest")
+        assert runs.times.read_text().split()[1::3] == ["started", "ended", "started"]
+        assert runs.times.read_text().split()[::3] == ["first", "first", "vitest"]
+
+    def test_a_lock_left_by_a_run_no_longer_running_doesnt_block_the_next(self, tmp_path: Path) -> None:
+        runs = ScratchTestRuns(tmp_path)
+        crashed = runs.start("crashed", DIE="1")
+        assert crashed.wait(timeout=60) != 0, runs.what_it_said("crashed")
+
+        next_run = runs.start("next")
+
+        assert next_run.wait(timeout=60) == 0, runs.what_it_said("next")
+        assert "Waiting" not in runs.what_it_said("next")
+        assert list(runs.spans()) == ["next"]

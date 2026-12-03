@@ -1,7 +1,8 @@
 """A Bench run's summary (ADR 140), a full run's or a Quick look's alike: the run in plain English for the owner, each
 Scenario on its own with no average or verdict across them, no move passing or failing, and each ADR 100 limit marked
 passed or broken Scenario by Scenario; a Quick look's worded as a hint. It
-only words what the run found, as its Findings hold it; the Report keeps the words in the run's folder."""
+only words what the run found, as its Findings hold it; the Report keeps the words in the run's folder. It also words
+one side played alone, never compared with main, as tuning reports each value tried (`said_alone`)."""
 
 from collections.abc import Sequence
 from datetime import datetime
@@ -10,6 +11,7 @@ from pathlib import Path
 from voicewell.bench.findings import AgainstMain, Found, MarkedMove, Move, NotOnMain, NotScored, ScenarioComparison
 from voicewell.bench.mains_newest_result import how_far_behind, why_main_was_played
 from voicewell.bench.replaying import (
+    HEADLINE,
     HELD_TO_A_LIMIT,
     MARKED,
     UNMARKED,
@@ -75,6 +77,28 @@ def said(when: str, found: Found, home_shelf_bytes: int, deleted: Sequence[WayOf
     )
     summary += f"\nThe results file and this summary are in {folder}.\n"
     return f"{HINT}\n\n{summary}\n{HINT}\n" if hint else summary
+
+
+def said_alone(results: Sequence[ScenarioResult], unscored: Sequence[NotScored]) -> list[str]:
+    """The lines saying how one side played, Scenario by Scenario as `results` hold them, never compared with main, as
+    a tuning report words each value tried: each Scenario's headline, then its other Measures, unmarked; each Measure
+    held to an ADR 100 limit beside it, passed or broken, as a run's summary says them; and warnings, as a run's
+    summary words them: the clips not scored, `unscored`, Bench bugs first, and each beat replayed past half the place
+    limit (ADR 141)."""
+    lines = []
+    for result in results:
+        lines.append(f"- {result.scenario}: {HEADLINE.said(result[HEADLINE])}.")
+        lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in UNMARKED)}.")
+    lines += ["", "Held to ADR 100's limits:", ""]
+    lines += [
+        f"- {result.scenario}: {_on_its_cards(measure, result)}; {measure.held_said(result[measure])}."
+        for measure in HELD_TO_A_LIMIT
+        for result in results
+        if result.test_clips
+    ]
+    if warned := _warned(results, unscored):
+        lines += ["", "Warnings:", "", *warned]
+    return lines
 
 
 def _why_main_is_shown_as_it_is(main: AgainstMain, clips: Clips) -> list[str]:
@@ -218,15 +242,20 @@ def _beside_their_limits(results: Sequence[ScenarioResult], comparison: Sequence
                 # Said above to be not scored.
                 continue
             mains = measure.figure_of(_mains(comparison[number].moves[measure]))
-            on = ""
-            if measure.names_the_card:
-                cards = dict.fromkeys(clip.card for clip in result.test_clips)
-                on = f" on {' and '.join(_a(card) for card in cards)}"
             lines.append(
-                f"- {result.scenario}: {measure.said(result[measure])}{on}, against {mains} on main; "
+                f"- {result.scenario}: {_on_its_cards(measure, result)}, against {mains} on main; "
                 f"{measure.held_said(result[measure])}."
             )
     return lines
+
+
+def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
+    """`result`'s figure for `measure`, followed, for a measure that names the Card, as the cost does, by the kinds of
+    Card its clips were heard on, as "$0.42 an hour on an NVIDIA RTX A4000"."""
+    if not measure.names_the_card:
+        return measure.said(result[measure])
+    cards = dict.fromkeys(clip.card for clip in result.test_clips)
+    return f"{measure.said(result[measure])} on {' and '.join(_a(card) for card in cards)}"
 
 
 def _not_on_main_said(not_on_main: Sequence[Measure]) -> list[str]:
@@ -285,23 +314,10 @@ def _summary(
             f"Deleted {counted(len(deleted), 'version')} of Recorded hearings that neither main "
             "nor an open branch had needed for 30 days."
         )
-    near = [clip for result in results for clip in result.test_clips if clip.place_gap_warning]
-    if unscored or near or card_noise or rental_warnings or full:
+    warned = [*_warned(results, unscored), *card_noise]
+    if warned or rental_warnings or full:
         lines += ["", "Warnings:", ""]
-    # A Bench bug comes first: the run kept its other scores and its remake, but the bug wants fixing.
-    lines += [
-        f"- A Bench bug, to fix before trusting this run: on {clip.side}, {clip.why}; its traceback was printed, and "
-        "the clip is left unscored."
-        for clip in unscored
-        if clip.bench_bug
-    ]
-    lines += [f"- Not scored on {clip.side}: {clip.why}." for clip in unscored if not clip.bench_bug]
-    lines += [
-        f"- {clip.name} replayed with a beat {clip.largest_place_gap_samples} samples from where its Recorded hearing "
-        f"kept it, past half the limit of {PLACE_LIMIT_SAMPLES}."
-        for clip in near
-    ]
-    lines += card_noise
+    lines += warned
     lines += [f"- {warning}" for warning in rental_warnings]
     if full:
         lines.append(
@@ -310,3 +326,25 @@ def _summary(
             f"${home_shelf_bytes / 1e9 * 0.02:.2f} a month (ADR 120)."
         )
     return "\n".join(lines) + "\n"
+
+
+def _warned(results: Sequence[ScenarioResult], unscored: Sequence[NotScored]) -> list[str]:
+    """The warnings of what was played, a line each: Bench bugs first, then the clips not scored and why, of
+    `unscored`, then each clip of `results` replayed past half the place limit (ADR 141)."""
+    # A Bench bug comes first: the run kept its other scores and its remake, but the bug wants fixing.
+    return [
+        *(
+            f"- A Bench bug, to fix before trusting this run: on {clip.side}, {clip.why}; its traceback was printed, "
+            "and the clip is left unscored."
+            for clip in unscored
+            if clip.bench_bug
+        ),
+        *(f"- Not scored on {clip.side}: {clip.why}." for clip in unscored if not clip.bench_bug),
+        *(
+            f"- {clip.name} replayed with a beat {clip.largest_place_gap_samples} samples from where its Recorded "
+            f"hearing kept it, past half the limit of {PLACE_LIMIT_SAMPLES}."
+            for result in results
+            for clip in result.test_clips
+            if clip.place_gap_warning
+        ),
+    ]

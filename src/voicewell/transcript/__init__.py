@@ -22,10 +22,19 @@ from voicewell.hearing import (
     Voiceprint,
 )
 from voicewell.transcript.loudness import Loudness, TurnLoudness
-from voicewell.transcript.voices import TemporaryVoices
-from voicewell.transcript.word_statistics import WordStatistics
+from voicewell.transcript.voices import JOINING_LINE, TemporaryVoices
+from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
 
-__all__ = ["ChosenAtBeat", "SavedLine", "Transcript", "TranscriptChange", "VoiceChange", "Word"]
+__all__ = [
+    "TODAYS_DIALS",
+    "ChosenAtBeat",
+    "Dials",
+    "SavedLine",
+    "Transcript",
+    "TranscriptChange",
+    "VoiceChange",
+    "Word",
+]
 
 # The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.
 UNICODE_SCRIPTS_OF_MIXES = {
@@ -43,13 +52,37 @@ PAUSE_SECONDS = 0.7
 # word's start. An unmeasured starting value.
 LONGEST_LINE_SECONDS = 20.0
 # How much further, in decibels above its Background noise level, another Phone must hear a voice than its current
-# Phone does for the voice to move to it: "clearly" further. An unmeasured starting value, tuned on the Bench against
-# wrong Phone choices and the headline.
-CLEARLY_FURTHER_DECIBELS = 6.0
+# Phone does for the voice to move to it: "clearly" further. Tuned on the Tuning clip set against wrong Phone choices and
+# the headline, from a starting value of 6 (ADR 120, #429).
+CLEARLY_FURTHER_DECIBELS = 8.0
 # How near, in decibels above their Background noise levels, a voice's chosen Phone and the next Phone that hears it
-# furthest must hear it for both to be transcribed and the more confident words kept: a close call. An unmeasured
-# starting value, tuned on the Bench against cost and the headline.
+# furthest must hear it for both to be transcribed and the more confident words kept: a close call. Tuned on the Tuning
+# clip set against cost and the headline: the starting value, kept (ADR 120, #429).
 CLOSE_CALL_DECIBELS = 3.0
+
+
+@dataclass(frozen=True)
+class Dials:
+    """The seven guessed values the Transcript is made by (spec #423), each today's unless given: a session runs on
+    today's, TODAYS_DIALS, and only the Bench gives others, to tune them on the Tuning clip set. `word_weight`, `word_bonus`,
+    `kept_guesses` and `beam` are word statistics' dials (ADR 122): how much the word list weighs against the speech
+    model, the bonus each word earns, how many of the speech model's guesses at each stretch are kept, at most as many
+    as Guesses hold, and how many candidate texts the search keeps, each of those two a whole number of at least 1.
+    `clearly_further` and `close_call` are the margins, in decibels, of CLEARLY_FURTHER_DECIBELS and
+    CLOSE_CALL_DECIBELS (ADR 120), and `joining_line` the Joining line, a likeness from -1 to 1 (ADR 121)."""
+
+    word_weight: float = WEIGHT
+    word_bonus: float = WORD_BONUS
+    kept_guesses: int = KEPT_GUESSES
+    beam: int = BEAM
+    clearly_further: float = CLEARLY_FURTHER_DECIBELS
+    close_call: float = CLOSE_CALL_DECIBELS
+    joining_line: float = JOINING_LINE
+
+
+# Today's values of every dial, the ones every session runs on.
+TODAYS_DIALS = Dials()
+
 # How long, in seconds, turns and the Phones chosen at each beat are remembered. Longer than any word, than a beat's
 # window and than LONGEST_LINE_SECONDS.
 REMEMBERED_SECONDS = 60.0
@@ -118,7 +151,7 @@ class TranscriptChange:
 
 class Transcript:
     """The Saved lines made from the beats it is handed, each answered with what it changed, held to
-    `spoken_languages`; and, before each beat is heard, the choice of which Phones' Grid runs the speech model hears
+    `spoken_languages` and made by `dials`; and, before each beat is heard, the choice of which Phones' Grid runs the speech model hears
     there. It is asked and handed beats as Hearing's Transcribing promise says, by whoever hands them on from Hearing.
 
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
@@ -138,8 +171,8 @@ class Transcript:
     talking in the beat's middle stretch, or less than a pause before it, is chosen the Phone, of those about to be
     heard there, where such a turn of its rises furthest above the Phone's Background noise level: its mean level
     while that voice talks there alone, or while it talks at all if never alone; but a voice keeps its current Phone,
-    the one it was chosen last, while such a turn rises there and no other Phone's rises CLEARLY_FURTHER_DECIBELS
-    further. When the next Phone it rises furthest on rises within CLOSE_CALL_DECIBELS of the one chosen, a close
+    the one it was chosen last, while such a turn rises there and no other Phone's rises its `dials`' clearly further
+    margin further. When the next Phone it rises furthest on rises within their close-call margin of the one chosen, a close
     call, that Phone is transcribed too, in the same Shared trip, and the voice's words at the beat are kept from
     whichever of the two the speech model is more confident on: the one whose words in the beat's middle stretch, of
     turns that are or sound like that voice's, score higher on average, each word by the likeliest guess at each
@@ -172,7 +205,7 @@ class Transcript:
     line replaces it once saved, with the words it showed as final.
     """
 
-    def __init__(self, spoken_languages: frozenset[str]) -> None:
+    def __init__(self, spoken_languages: frozenset[str], dials: Dials) -> None:
         # Unicode's Common and Inherited scripts hold what every script shares: the word break, digits, punctuation
         # and accents.
         scripts = ["Zyyy", "Zinh"]
@@ -182,10 +215,11 @@ class Transcript:
         self._written_in_spoken_scripts = regex.compile(
             "[" + "".join(rf"\p{{sc={script}}}" for script in scripts) + "]*"
         )
-        self._word_statistics = WordStatistics()
+        self._dials = dials
+        self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
         self._phones: dict[str, _Phone] = {}
         # Every Temporary voice a turn is credited to, and each voice's number once a word is kept for it.
-        self._voices = TemporaryVoices()
+        self._voices = TemporaryVoices(dials.joining_line)
         self._numbers: dict[int, int] = {}
         # Each open line, by its Temporary voice.
         self._lines: dict[int, _Line] = {}
@@ -228,7 +262,7 @@ class Transcript:
                 # while that hears it and no other rises clearly further (ADR 120).
                 name = max(rises, key=lambda name: rises[name])
                 current = self._current.get(voice)
-                if current in rises and rises[name] - rises[current] < CLEARLY_FURTHER_DECIBELS:
+                if current in rises and rises[name] - rises[current] < self._dials.clearly_further:
                     name = current
                 chosen.kept_from[voice] = name
                 self._current[voice] = name
@@ -236,7 +270,7 @@ class Transcript:
                 # On a close call the next Phone it rises furthest on is transcribed too.
                 others = [other for other in rises if other != name]
                 runner_up = max(others, key=lambda other: rises[other], default=None)
-                if runner_up is not None and abs(rises[name] - rises[runner_up]) < CLOSE_CALL_DECIBELS:
+                if runner_up is not None and abs(rises[name] - rises[runner_up]) < self._dials.close_call:
                     chosen.close_calls[voice] = runner_up
                     transcribed.add(runner_up)
         # Turns sounding like no voice but like each other are one new person's, heard loudest on the first of them; of

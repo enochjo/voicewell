@@ -128,3 +128,30 @@ SCENARIOS = (
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
 # new one here, in the same pull request as the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
+
+# The Source meetings of the Tuning clip set (ADR 140, spec #423): one meeting from each AMI set none of whose people
+# is in any Test clip, as each set keeps its people across its meetings. Those are TNO's sets after TS3003 and one
+# IDIAP set, holding 40 people, 2 of them women: AMI has no other set whose people the Test clips leave out.
+TUNING_SOURCE_MEETINGS = (
+    "TS3004b", "TS3005b", "TS3006b", "TS3007b", "TS3008b", "TS3009b", "TS3010b", "TS3011b", "TS3012b", "IB4003",
+)  # fmt: skip
+
+# The Tuning clip set's one recipe: a few Typical table clips of the usual length, played only to tune values, never
+# to judge a change. Six clips keep its one recording well under $1 and a replay of it to a minute or two.
+TUNING_TABLE = replace(
+    TYPICAL_TABLE,
+    scenario="Typical table for tuning",
+    seed=20261203,
+    clips=6,
+    source_meetings=TUNING_SOURCE_MEETINGS,
+)
+TUNING_SCENARIOS = (TUNING_TABLE,)
+
+# The fingerprint of the Tuning clip set made from TUNING_SCENARIOS, recorded the same way as TEST_CLIP_SET.
+TUNING_CLIP_SET = "3d4ef8a41e0ca4647b57f579e0f35d71457b6f903e4094562dfae1be82e7cfad"
+
+
+def recipes_of(fingerprint: str) -> tuple[Recipe, ...]:
+    """The recipes this code says the set kept under `fingerprint` was made from: TUNING_SCENARIOS for the Tuning clip
+    set, and SCENARIOS for any other, a Test clip set, whose check then says whether they match."""
+    return TUNING_SCENARIOS if fingerprint == TUNING_CLIP_SET else SCENARIOS

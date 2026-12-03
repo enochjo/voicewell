@@ -15,6 +15,7 @@ from voicewell.renting.front_desk_asks.gpu_end import gpu_end
 from voicewell.session_app import ENGLISH, SessionApp
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
+from voicewell.transcript import TODAYS_DIALS, Transcript
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ def session_gpu(shared_secret: str, listener: Listener, clock: Clock, spoken_lan
     It answers the Front desk asks that carry `shared_secret` at the addresses their definitions give, and serves
     Phone connections at the paths the Phone link defines.
     """
-    session = SessionApp(listener, clock, spoken_languages)
+    session = SessionApp(listener, clock, Transcript(spoken_languages, TODAYS_DIALS))
     return Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)])
 
 

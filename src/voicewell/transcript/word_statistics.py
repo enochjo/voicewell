@@ -1,6 +1,7 @@
 """Word statistics (ADR 122): the words one Grid run heard, decoded from the speech model's kept guesses with how often
 words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer."""
 
+import copy
 import functools
 import gzip
 import hashlib
@@ -25,13 +26,13 @@ from voicewell.hearing import Guesses
 # use is allowed (docs/research/word-statistics-decoder-facts.md). Changing it is a change to the code, not a setting.
 WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.3e-7.arpa.gz"
 WORD_LIST_SHA256 = "0e704566429c26e1557f5c4cff922c44655b4a39190bdfde08d71df363b856fe"
-# The dials, each an untuned starting value (issue #97), tuned on the Bench for the right words from the right person:
-# how much the word list weighs against the speech model; the bonus each word earns, above #97's 0, which turned
-# misheard words into missed ones; how many of the speech model's guesses at each moment are kept; and how many
-# candidate texts the search keeps.
+# The dials, tuned on the Tuning clip set for the right words from the right person (ADR 122, #428): how much the word
+# list weighs against the speech model; the bonus each word earns, above #97's 0, which turned misheard words into
+# missed ones; how many of the speech model's guesses at each moment are kept; and how many candidate texts the search
+# keeps.
 WEIGHT = 0.5
 WORD_BONUS = 1.5
-KEPT_GUESSES = 8
+KEPT_GUESSES = 3
 BEAM = 50
 
 
@@ -44,23 +45,36 @@ class DecodedWord(NamedTuple):
 
 
 class WordStatistics:
-    """Decodes what a Grid run heard into words, weighing the speech model's guesses by the pinned word list.
+    """Decodes what a Grid run heard into words, weighing the speech model's guesses by the pinned word list `weight`
+    against the speech model, each word earning `word_bonus`, from the `kept_guesses` likeliest guesses at each
+    stretch, the search keeping `beam` candidate texts; in a session today's, WEIGHT, WORD_BONUS, KEPT_GUESSES and
+    BEAM.
 
     The word list is read once a program, as the Transcript is first loaded, which takes a second or two, after fetching
     it from its publisher unless an earlier program on this machine already did."""
 
-    def __init__(self) -> None:
-        self._word_list = _word_list()
+    def __init__(
+        self,
+        weight: float,
+        word_bonus: float,
+        kept_guesses: int,
+        beam: int,
+    ) -> None:
+        self._word_list = _word_list(weight, word_bonus)
+        self._kept_guesses = kept_guesses
+        self._beam = beam
 
     def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
-        """The words heard over `window`'s stretches, in order, from the KEPT_GUESSES likeliest guesses at each stretch
+        """The words heard over `window`'s stretches, in order, from its kept guesses, the likeliest guesses at each stretch
         for which `allowed` holds; a stretch with none is heard as nothing. Each word is said from the start of the
         first stretch it was spelt in to the end of its last."""
         labels = ["", " "]
         rows: list[dict[int, float]] = []
         for stretch in window:
             row: dict[int, float] = {}
-            for spelling, score in [guess for guess in stretch.likeliest if allowed(guess.spelling)][:KEPT_GUESSES]:
+            for spelling, score in [guess for guess in stretch.likeliest if allowed(guess.spelling)][
+                : self._kept_guesses
+            ]:
                 if spelling not in labels:
                     labels.append(spelling)
                 row[labels.index(spelling)] = score
@@ -74,7 +88,7 @@ class WordStatistics:
                 scores[number, label] = score
         decoder = BeamSearchDecoderCTC(Alphabet(labels, False), self._word_list)
         try:
-            (_, _, spelt_in, _, _), *_ = decoder.decode_beams(scores, beam_width=BEAM)
+            (_, _, spelt_in, _, _), *_ = decoder.decode_beams(scores, beam_width=self._beam)
         finally:
             # The decoder keeps the word list in a table shared by every decoder, until it is cleaned up.
             decoder.cleanup()
@@ -95,10 +109,20 @@ class _WordList(LanguageModel):
 
 
 @functools.cache
-def _word_list() -> _WordList:
-    """The pinned word list, read once a program, lowercased as the speech model spells (issue #94); fetched into this
-    machine's cache first unless it is already there. Each window is cut from the middle of speech, so no sentence
-    starts or ends at its edges."""
+def _word_list(weight: float, word_bonus: float) -> _WordList:
+    """The pinned word list weighed by `weight`, each word earning `word_bonus`, as the decoder reads it, once a program
+    for each pair: today's read whole, any other a copy of today's weighed otherwise, sharing what was read."""
+    if (weight, word_bonus) != (WEIGHT, WORD_BONUS):
+        weighed = copy.copy(_word_list(WEIGHT, WORD_BONUS))
+        weighed.alpha, weighed.beta = weight, word_bonus
+        return weighed
+    return _read_word_list(weight, word_bonus)
+
+
+def _read_word_list(weight: float, word_bonus: float) -> _WordList:
+    """The pinned word list weighed by `weight`, each word earning `word_bonus`, lowercased as the speech model spells
+    (issue #94); fetched into this machine's cache first unless it is already there. Each window is cut from the middle
+    of speech, so no sentence starts or ends at its edges."""
     kept = Path.home() / ".cache" / "voicewell" / f"word-list-{WORD_LIST_SHA256[:16]}.arpa"
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
@@ -112,12 +136,12 @@ def _word_list() -> _WordList:
     return _WordList(
         kenlm.Model(str(kept)),
         load_unigram_set_from_arpa(str(kept)),
-        alpha=WEIGHT,
-        beta=WORD_BONUS,
+        alpha=weight,
+        beta=word_bonus,
         score_boundary=False,
     )
 
 
 # Read as the module loads, so processes forked after, such as the Bench's clip players, share it rather than each
 # reading it again: that took 1.5 s a clip player.
-_word_list()
+_word_list(WEIGHT, WORD_BONUS)

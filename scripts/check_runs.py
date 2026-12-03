@@ -7,6 +7,9 @@ slowest tests, and every test's name grouped by the program it enters and its fe
 at the Hang stop is stopped, and fails as stuck. Either way it prints what is wrong and exits 1, and changes no kept
 file.
 
+On the Mac, test runs take turns (scripts/taking_turns.py): the suite waits for any other run before its clock starts,
+so the Slow line and the Hang stop time the tests, not the wait.
+
 `python scripts/check_runs.py limits`, one of the Fast checks, fails when the Full checks' guard on GitHub
 (.github/workflows/full-checks.yml) could stop them before the suite reached its Hang stop, or when scripts/merge's
 wait for a running check ends before that guard.
@@ -29,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 
 from project_settings import PHONE_PAGE_SEAM, PYTHON_SEAMS, ROOT
+from taking_turns import taking_turns
 
 # How long the suite may take on the clock before it warns that it has grown; a run over it passes. The owner decides
 # whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three Full-check runs on GitHub,
@@ -100,33 +104,35 @@ class TimedRun:
 
 def run_and_time() -> int:
     """Runs the suite on the clock, with one Slow line and one Hang stop for the whole run, and prints what it says; on
-    success it saves its time. 0 when its tests pass, 1 when they fail or it is stuck."""
-    started = time.monotonic()
-    try:
-        with tempfile.TemporaryDirectory() as scratch:
-            tests, times = run_suite(Path(scratch), started + HANG_STOP_SECONDS)
-    except Stuck as stuck:
-        print(stuck)
-        print(
-            f"The suite: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped. It looks "
-            "stuck, not slow. What it said up to then is above."
-        )
-        return 1
-    except RunFailed as failure:
-        print(failure)
-        return 1
-    slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-    timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)
-    keep_timing(timed_run)
-    print(f"{timed_run.time_against_line()}.")
-    if timed_run.is_over():
-        print(f"⚠️ This is a warning, not a failure: the run passes. {OVER_THE_LINE_ADVICE}")
-    print(f"The {len(slowest)} slowest tests:")
-    for timed in slowest:
-        print(f"  {as_duration(timed.seconds)}  {timed.name}")
-    print(f"\nWhat the product promises: {len(tests)} tests")
-    print_test_names(tests)
-    return 0
+    success it saves its time. 0 when its tests pass, 1 when they fail or it is stuck. On the Mac it first waits its
+    turn, and holds it for both test runners; the clock starts once it has its turn, so waiting is never timed."""
+    with taking_turns():
+        started = time.monotonic()
+        try:
+            with tempfile.TemporaryDirectory() as scratch:
+                tests, times = run_suite(Path(scratch), started + HANG_STOP_SECONDS)
+        except Stuck as stuck:
+            print(stuck)
+            print(
+                f"The suite: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped. It looks "
+                "stuck, not slow. What it said up to then is above."
+            )
+            return 1
+        except RunFailed as failure:
+            print(failure)
+            return 1
+        slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
+        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)
+        keep_timing(timed_run)
+        print(f"{timed_run.time_against_line()}.")
+        if timed_run.is_over():
+            print(f"⚠️ This is a warning, not a failure: the run passes. {OVER_THE_LINE_ADVICE}")
+        print(f"The {len(slowest)} slowest tests:")
+        for timed in slowest:
+            print(f"  {as_duration(timed.seconds)}  {timed.name}")
+        print(f"\nWhat the product promises: {len(tests)} tests")
+        print_test_names(tests)
+        return 0
 
 
 def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.CompletedProcess[str]:

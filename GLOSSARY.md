@@ -356,6 +356,8 @@ _Avoid_: Budget, time limit
 The much longer time at which a run of the tests is stopped and fails, because something is stuck rather than slow.
 _Avoid_: Timeout, budget
 
+On the Mac, runs of the tests take turns: a run waits, saying for which run, until no other is going, however each was started. Neither the **Slow line** nor the **Hang stop** counts the wait. Off the Mac there is no waiting.
+
 **Bench**:
 A tool for tuning the app while working on it. It plays Scenarios through the app and shows how each one's scores move, for someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 150); its scores are judged, never tested.
 _Avoid_: Test suite, gate
@@ -391,6 +393,10 @@ _Avoid_: Case, moment
 **Test clip set**:
 The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside Replaying. A test of the Bench makes a tiny one of its own (ADR 150).
 _Avoid_: Corpus, fixtures
+
+**Tuning clip set**:
+A stored set of clips composed from Source meetings no Test clip uses, played only to tune values, never to judge a change. It is a few Typical table clips of the usual length, composed as the Test clip set is, from AMI sets none of whose people sit at any Test clip's table, and kept under its own fingerprint, so every machine tunes on the same clips. It is made only when someone deliberately asks, as `scripts/bench remake-tuning-set`, and its Recorded hearings are made once on rented GPUs within the owner's limits, as `scripts/bench remake-tuning-hearings`. Values are tried on it with `scripts/bench tune`, which replays it on the Mac at each value given, renting nothing, and reports each value's Measures and limits. No Bench run of the Test clips and no Quick look plays it, and it is never scored as the Test clips are or compared with main.
+_Avoid_: Dev set, tuning corpus, held-out clips
 
 **Test clip set remaking**:
 Composing every Scenario's Test clips afresh from the Source meetings and keeping them as a new Test clip set, done only when someone deliberately asks for it, as `scripts/bench remake`. It sits outside Replaying; it can only move a score through the new set's fingerprint. It differs from remaking Recorded hearings, which a full Bench run does on rented GPUs for the Test clips of the set already kept whose hearings are stale, and which never changes the set: always say which of the two is meant.
