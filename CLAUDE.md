@@ -6,7 +6,8 @@
 
 ## Accounts
 
-Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
+- Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
+- For how RunPod works, use the RunPod tools.
 
 ## Checks
 
