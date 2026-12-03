@@ -6,7 +6,9 @@ Spoken languages. It offers its jobs to them, and through them to the Front desk
 Phone link (ADR 111). It knows neither the Front desk asks nor the Shared secret.
 """
 
+import dataclasses
 import secrets
+from collections.abc import Iterable
 
 from voicewell.clock import Clock
 from voicewell.hearing import BeatToHear, HeardBeat, Hearing, Listener
@@ -18,8 +20,11 @@ from voicewell.phone_link import (
     GuestsPhone,
     HostsPhone,
     LineSaved,
+    LiveLine,
+    LiveLineEnded,
     Phone,
     Recording,
+    VoiceChanged,
 )
 from voicewell.transcript import ChosenAtBeat, SavedLine, Transcript, TranscriptChange
 
@@ -35,8 +40,10 @@ class SessionApp:
     ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn" or "kor_Hang" (ADR 121).
 
     It sits between Hearing and the Transcript: each beat Hearing hears is handed to the Transcript, which answers with
-    what it saved there. It keeps every Phone it lets in until the Phone link says the Phone has left, and sends each
-    one every Saved line as it is saved."""
+    what it saved there, how its Live lines changed and which voices of Saved lines changed. It keeps every Phone it
+    lets in until the Phone link says the Phone has left, and sends each one every Live line as it opens, changes and
+    ends, every Saved line as it is saved, replacing its Live line, and every change of a Saved line's voice as it
+    changes, so a Stand-in Phone records each, and when, for the Bench (ADRs 111, 121)."""
 
     def __init__(self, listener: Listener, clock: Clock, spoken_languages: frozenset[str]) -> None:
         self._unused_host_passes: set[str] = set()
@@ -47,6 +54,8 @@ class SessionApp:
         self._saved: list[LineSaved] = []
         # The same lines as the Transcript saved them.
         self._lines: list[SavedLine] = []
+        # Every Live line shown now, as last sent to Phones, by its id.
+        self._live: dict[int, LiveLine] = {}
         # Every Phone let in that hasn't left, each reached through the Phone link.
         self._phones: set[Phone] = set()
         self._hearing = Hearing(listener, clock, self)
@@ -60,8 +69,8 @@ class SessionApp:
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Keeps the PhoneJobs promise: a Phone arriving with an unused Host pass is the Host's Phone, and is told so
         with the session's invite; one arriving with the session's invite is a Guest's Phone, and is told so; any other
-        is refused. Each Phone let in is told where it opens its audio connection with its state, and then every Saved
-        line so far, in the order saved.
+        is refused. Each Phone let in is told where it opens its audio connection with its state, then every Saved
+        line so far, in the order saved, and then every Live line shown now.
         """
         match arrival:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
@@ -71,7 +80,8 @@ class SessionApp:
                 phone.tell(GuestsPhone(phone.audio_path))
             case _:
                 return Admission.REFUSED
-        for line in self._saved:
+        lines: list[LineSaved | LiveLine] = [*self._saved, *self._live.values()]
+        for line in lines:
             phone.tell(line)
         self._phones.add(phone)
         return Admission.LET_IN
@@ -93,10 +103,13 @@ class SessionApp:
         """Returns once hearing has finished, every Saved line sent to each Phone still kept: once every Recording has
         ended and been heard to the end, or the session is lost. Called once every Recording so far has ended."""
         await self._hearing.heard_everything()
+        # A line saved as hearing ends is told each Phone but only on its way: it is sent before this returns.
+        for phone in list(self._phones):
+            await phone.told_all()
 
     def saved(self) -> tuple[SavedLine, ...]:
-        """Every Saved line so far, as the Transcript saved it, in the order saved: each line's place is its id in
-        the lines its Phones are sent."""
+        """Every Saved line so far, as the Transcript saved it, in the order saved, in the voice it has now: each
+        line's place is its id in the lines its Phones are sent."""
         return tuple(self._lines)
 
     def choose(self, beat: BeatToHear) -> ChosenAtBeat:
@@ -112,11 +125,44 @@ class SessionApp:
         self._changed(self._transcript.heard_to_the_end(phone))
 
     def _changed(self, change: TranscriptChange) -> None:
+        told: list[LineSaved | LiveLine | LiveLineEnded | VoiceChanged] = []
+        # Lines saved before are changed before the lines saved now are added, which the Transcript gives in the
+        # voice they have now.
+        for joined in change.voices_changed:
+            self._lines = [
+                dataclasses.replace(line, voice=joined.voice) if line.voice == joined.was else line
+                for line in self._lines
+            ]
+            self._saved = [
+                dataclasses.replace(line, voice=joined.voice) if line.voice == joined.was else line
+                for line in self._saved
+            ]
+            told.append(VoiceChanged(joined.was, joined.voice))
         self._lines.extend(change.saved)
+        for live in change.live:
+            self._live[live.id] = LiveLine(
+                live.id, _spoken(word.text for word in live.final), _spoken(live.provisional), live.said_at
+            )
+            told.append(self._live[live.id])
+        for ended in change.ended:
+            del self._live[ended]
+            told.append(LiveLineEnded(ended))
         for line in change.saved:
+            self._live.pop(line.live_line, None)
             sent = LineSaved(
-                len(self._saved), line.voice, " ".join(word.text for word in line.words), line.words[0].start
+                len(self._saved),
+                line.voice,
+                _spoken(word.text for word in line.words),
+                line.words[0].start,
+                line.live_line,
             )
             self._saved.append(sent)
+            told.append(sent)
+        for message in told:
             for phone in self._phones:
-                phone.tell(sent)
+                phone.tell(message)
+
+
+def _spoken(words: Iterable[str]) -> str:
+    """`words` as a line shows them, each followed by one space but the last."""
+    return " ".join(words)

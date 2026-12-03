@@ -39,6 +39,13 @@ session = [
     "transformers==5.24.1",
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages' (ADR 121).
     "regex==2026.11.25",
+    # Decodes the speech model's kept guesses with word statistics, on the session's CPU (ADR 122). It caps NumPy
+    # below 2, which it runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
+    "pyctcdecode==0.5.0",
+    # Reads the word list, a KenLM word list, for pyctcdecode. It ships only its source, so every install compiles it.
+    "kenlm==0.3.0",
+    # pyctcdecode works on NumPy's arrays.
+    "numpy==2.5.5",
 ]
 dev = [
     "ruff==0.17.6",
@@ -91,6 +98,9 @@ bench = [
 # Every group but torch-cuda. A GPU names its groups itself, so `uv sync` and `uv run` take the CPU build everywhere else.
 default-groups = ["front-desk", "session", "torch-cpu", "dev", "bench"]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
+# pyctcdecode 0.5.0 asks for NumPy below 2 but runs on ours; and it lists hypothesis, a testing library it never
+# imports, so that is left out (docs/research/word-statistics-decoder-facts.md).
+override-dependencies = ["numpy==2.5.5", "hypothesis; sys_platform == 'never'"]
 # The Mac, and the Linux machines the Front desk and the GPUs run on.
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
@@ -165,9 +175,9 @@ module = ["voicewell.bench.replaying.scoring.chime8_text_cleanup", "voicewell.be
 ignore_errors = true
 
 # torchaudio ships no type information; Hearing's converter is its one user (ADR 120). Nor do the Bench's room
-# simulator and FLAC library, and no stubs exist for them.
+# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list (ADR 122).
 [[tool.mypy.overrides]]
-module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*"]
+module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*", "kenlm"]
 ignore_missing_imports = true
 
 # The test seams, the one place they are listed (ADR 150; CODING_STANDARDS.md, Tests): each seam's one test file,

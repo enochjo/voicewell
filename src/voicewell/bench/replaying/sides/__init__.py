@@ -4,7 +4,8 @@ is main's code or a branch's, played through a Bench run on the same Test clips.
 Its one ask is `both_sides`: given the Test clip set and its clips, this run's own side, and main's, it hands back
 each side's scores (`BothSides`), each with what it was played with and played from. The branch's side is played
 here; main's beside it is played now from main's own copy of the code, as `MainsCode` (the Surroundings port) hands it
-out, or `Reused` from main's newest result, as a past run kept it and the run found it, with nothing played for it.
+out, or `Reused` from main's newest result, as a past run kept it and the run found it, with nothing played for it, or
+`Unplayable` when main's code can't play the set the branch names, the branch then played alone.
 Every clip is played first; those with no Recorded hearing that replays are remade on rented GPUs and played again
 when renting is allowed (`MayRent`), or not (`MAY_NOT_RENT`, a `MayNotRent`, and `NotRemade`). Each side played now is `Kept` as main's newest result only when it
 is main's own code, every clip heard; a branch's scores never count as main's.
@@ -35,6 +36,7 @@ from voicewell.bench.replaying.sides.playing import (
     Played,
     Reused,
     Side,
+    Unplayable,
 )
 
 __all__ = [
@@ -55,6 +57,7 @@ __all__ = [
     "Side",
     "SideHere",
     "SideScores",
+    "Unplayable",
     "bench_side",
     "both_sides",
 ]

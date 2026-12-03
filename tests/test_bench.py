@@ -33,6 +33,7 @@ from voicewell.bench import (
     NOISY_ROOM,
     OWNERS_LIMITS,
     SCENARIOS,
+    SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
     TYPICAL_TABLE,
     FIRST_OF_EACH_SCENARIO,
@@ -62,7 +63,7 @@ from voicewell.bench import (
 )
 from voicewell.clock import Clock
 from voicewell.clock.fake import SteppedClock
-from voicewell.hearing import Listener
+from voicewell.hearing import RECORDED_HEARING_FORMAT, Listener
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import SESSION, BenchJob, Card
 from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
@@ -191,7 +192,7 @@ class TestTheTestClipSet:
 
 
 class TestTheScenarios:
-    def test_remaking_the_set_composes_test_clips_for_each_of_the_six_scenarios(self, tmp_path: Path) -> None:
+    def test_remaking_the_set_composes_test_clips_for_each_of_the_seven_scenarios(self, tmp_path: Path) -> None:
         scenarios = [tiny(recipe) for recipe in SCENARIOS]
         shelf, made = set_made(scenarios, source_meetings(), tmp_path)
 
@@ -205,7 +206,33 @@ class TestTheScenarios:
             ("No Phone nearby", "no-phone-nearby-1"),
             ("Noisy room", "noisy-room-1"),
             ("Echoey room", "echoey-room-1"),
+            ("Short replies", "short-replies-1"),
         ]
+
+    def test_the_short_replies_scenario_is_the_typical_table_with_more_short_replies_and_nothing_else_changed(
+        self, tmp_path: Path
+    ) -> None:
+        # The two Scenarios played at the table of four, whose people each have a short reply to say.
+        scenarios = [
+            replace(TABLE_WITH_SHORT_REPLIES, scenario=recipe.scenario, backchannel_share=recipe.backchannel_share)
+            for recipe in (TYPICAL_TABLE, SHORT_REPLIES)
+        ]
+        shelf, made = set_made(scenarios, table_with_short_replies(), tmp_path)
+
+        opened = open_test_clip_set(scenarios, made, shelf, tmp_path / "remaking machine")
+
+        assert not isinstance(opened, Stopped), opened
+        typical, short_replies = (
+            sum(line.end_s - line.start_s <= 1.0 for line in clip.answer_key) for clip in opened.test_clips()
+        )
+        assert typical < short_replies
+        like_the_typical_table = replace(
+            SHORT_REPLIES,
+            scenario=TYPICAL_TABLE.scenario,
+            seed=TYPICAL_TABLE.seed,
+            backchannel_share=TYPICAL_TABLE.backchannel_share,
+        )
+        assert like_the_typical_table == TYPICAL_TABLE
 
 
 # Four people from one meeting, each taking one 5-second turn: four words, half a second each, from a second into it,
@@ -238,6 +265,31 @@ def table_of() -> list[SourcePerson]:
     return people
 
 
+# A short reply each of the four people says in the meeting, a word of half a second.
+A_SHORT_REPLY_EACH = {"ann": "yes", "bob": "right", "cy": "sure", "dee": "true"}
+
+
+def table_with_short_replies() -> list[SourcePerson]:
+    """Four people from one meeting, each taking one 6-second turn, two words from its start and two to its end with a
+    pause of 4 seconds between, then, after a pause, a short reply of their own from `A_SHORT_REPLY_EACH`."""
+    people = []
+    for number, (person, reply) in enumerate(A_SHORT_REPLY_EACH.items()):
+        speech = np.random.default_rng(number).normal(0, 0.1, 16_000 * 40).astype(np.float32)
+        start = 9.0 * number
+        words = SAID_IN_THE_MEETING[person].split()
+        turn = Turn(
+            start,
+            start + 6.0,
+            tuple(
+                Word(word, start + offset, start + offset + WORD_SECONDS)
+                for word, offset in zip(words, (0.0, 0.5, 5.0, 5.5), strict=False)
+            ),
+        )
+        said_back = Turn(start + 7.0, start + 7.5, (Word(reply, start + 7.0, start + 7.5),))
+        people.append(SourcePerson(person, "meeting-a", (turn, said_back), (), partial(stretch_of, speech)))
+    return people
+
+
 # The four people around a table with two Phones, never talking over each other, so their four turns of 20 words fill
 # the first 33 seconds of a 42-second clip. The room hums as loudly as they talk, so the Listener's fake hears a word
 # wherever its script puts one; no Phone taps in late or misses audio.
@@ -255,6 +307,8 @@ TABLE_OF_FOUR = replace(
     late_phones_share=0.0,
     gap_share=0.0,
 )
+# The table of four, each of whom says a short reply inside another's turn whenever one can be dealt there.
+TABLE_WITH_SHORT_REPLIES = replace(TABLE_OF_FOUR, backchannel_share=1.0)
 # The table of four in an 18-second clip, quicker to compose and hear, for tests of what is kept, replayed and remade
 # rather than of each measure: its first two people take their turns, ten words in the first 15 seconds.
 SHORT_TABLE_OF_FOUR = replace(TABLE_OF_FOUR, clip_seconds=18.0)
@@ -363,10 +417,12 @@ def played(
     scenarios: Sequence[Recipe],
     tmp_path: Path,
     script: Callable[[Clip], list[Said]],
+    people: list[SourcePerson] | None = None,
 ) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of a Bench run of `scenarios`, made from the table of four, each Test clip
-    played from a Recorded hearing remade on a rented GPU by the Listener's fake hearing it as `script` has it."""
-    shelf, made = set_made(scenarios, table_of(), tmp_path)
+    """The results file and the summary of a Bench run of `scenarios`, made from `people`, by default the table of
+    four, each Test clip played from a Recorded hearing remade on a rented GPU by the Listener's fake hearing it as
+    `script` has it."""
+    shelf, made = set_made(scenarios, people or table_of(), tmp_path)
     return played_from(shelf, made, scenarios, tmp_path, script=script)
 
 
@@ -456,15 +512,48 @@ class TestScoring:
             "taken from a Phone other than the one that heard its speaker best" in summary for _, summary in runs
         )
 
+    def test_short_reply_credit_is_the_share_of_turns_of_a_second_or_less_whose_words_are_credited_to_their_speakers_voice(
+        self, tmp_path: Path
+    ) -> None:
+        # Each of the four says a short reply of one word inside another's turn. Ann's is heard as Bob's, so is not
+        # credited to her voice; Bob's is misheard, but credited to his; Cy's isn't heard at all; Dee's is heard as
+        # said. Two of the four are credited to their speaker's voice. The long turns' words count for nothing here.
+        def replies_heard_four_ways(clip: Clip) -> list[Said]:
+            heard = []
+            for said in heard_as_said(clip):
+                match said.words:
+                    case "yes":
+                        heard.append(replace(said, speaker="bob"))
+                    case "right":
+                        heard.append(replace(said, misheard_by=dict.fromkeys(said.heard_by, "write")))
+                    case "sure":
+                        pass
+                    case _:
+                        heard.append(said)
+            return heard
+
+        results, summary = played(
+            [TABLE_WITH_SHORT_REPLIES], tmp_path, replies_heard_four_ways, table_with_short_replies()
+        )
+
+        (scenario,) = results["scenarios"]
+        (clip,) = scenario["test_clips"]
+        assert (clip["short_replies"], clip["short_replies_credited"], clip["short_reply_credit"]) == (4, 2, 0.5)
+        assert scenario["short_reply_credit"] == 0.5
+        # Among the numbers not marked, with no limit.
+        (line,) = [line for line in summary.splitlines() if line.startswith("- Typical table, the branch against main")]
+        assert "50.0% of short replies credited to their speaker's voice against 50.0%" in line
+        assert "short replies credited" not in summary.split("Held to ADR 100's limits")[1]
+
     def test_final_is_how_long_after_a_words_end_a_phone_first_showed_it(self, tmp_path: Path) -> None:
-        # Each Saved line is saved at the beat where it is cut, before its speaker's next word after a pause, or where
-        # a pause after it is certain: 6 s and 8 s for Ann's two lines, 16 s for both of Bob's, 24 s and 26 s for Cy's,
-        # 34 s for both of Dee's. The session hears a beat once both Phones' sends 0.1 s after it arrive, and the
-        # Phones show its lines at their next send, 0.2 s after the beat. So Ann's words, ending at 2, 2.5, 3, 3.5 and
-        # 5 s, are shown final 4.2, 3.7, 3.2, 2.7 and 3.2 s after; Bob's and Dee's each 5.2, 4.7, 4.2, 3.7 and 2.2 s
-        # after; Cy's as Ann's. Bob's and Dee's first words, the 5.2 s ones, are misheard, so not counted, leaving
-        # eighteen: typically 3.7 s, the ninth and tenth, and the slowest one in ten 4.35 s, three tenths of the way
-        # from the sixteenth, 4.2 s, to the seventeenth, 4.7 s.
+        # A word is final at the beat whose Grid run heard its start in the middle of its window (ADR 121), shown on
+        # its Live line. The session hears a beat once both Phones' sends 0.1 s after it arrive, and the Phones show
+        # its lines at their next send, 0.2 s after the beat. Ann's words, ending at 2, 2.5, 3, 3.5 and 5 s, are shown
+        # final at 4.2, 4.2, 4.2, 6.2 and 6.2 s, so 2.2, 1.7, 1.2, 2.7 and 1.2 s after; Cy's as Ann's. Bob's, ending
+        # at 11, 11.5, 12, 12.5 and 14 s, are shown final at 12.2, 14.2, 14.2, 14.2 and 16.2 s, so 1.2, 2.7, 2.2, 1.7
+        # and 2.2 s after; Dee's as Bob's. Bob's and Dee's first words, the 1.2 s ones, are misheard, so not counted,
+        # leaving eighteen: four of 1.2 s, four of 1.7 s, six of 2.2 s and four of 2.7 s; typically 2.2 s, the ninth
+        # and tenth, and the slowest one in ten 2.7 s, the sixteenth and seventeenth.
         misheard = {"fig": "fog", "peach": "pitch"}
 
         def first_words_misheard(clip: Clip) -> list[Said]:
@@ -475,35 +564,133 @@ class TestScoring:
                 for said in heard_as_said(clip)
             ]
 
-        results, summary = played([TABLE_OF_FOUR], tmp_path, first_words_misheard)
+        results, _ = played([TABLE_OF_FOUR], tmp_path, first_words_misheard)
 
         (scenario,) = results["scenarios"]
         (clip,) = scenario["test_clips"]
         assert (clip["misheard_words"], clip["final_typical_s"], clip["final_slowest_s"]) == (
             2,
-            pytest.approx(3.7),
-            pytest.approx(4.35),
+            pytest.approx(2.2),
+            pytest.approx(2.7),
         )
-        assert (scenario["final_typical_s"], scenario["final_slowest_s"]) == (pytest.approx(3.7), pytest.approx(4.35))
-        # Each beside ADR 100's limit of 3 s for hearing.
+        assert (scenario["final_typical_s"], scenario["final_slowest_s"]) == (pytest.approx(2.2), pytest.approx(2.7))
+
+    def test_a_word_shown_on_a_live_line_counts_first_shown_from_its_first_showing_and_final_from_its_first_showing_as_final(
+        self, tmp_path: Path
+    ) -> None:
+        # Only Ann's words are heard, said from 1.5 s to 3.5 s and from 4.5 s to 5 s. The Hearing grid hears a 4 s
+        # window every 2 s, and a word is final once the Grid run that heard its start in the middle of its window,
+        # from 3 s to 1 s before the beat, has heard it (ADR 121). The Diarizer says who talked about a second behind
+        # the sound, so at the beat at 2 s no turn yet holds her first word, and nothing is shown. At the beat at 4 s
+        # her first three words are final and her fourth, ending at 3.5 s, may still change: one Phone shows them at
+        # its next look, 4.16375 s, the other at 4.2 s. At 6 s her fourth word and her fifth, ending at 5 s, are final,
+        # shown at 6.2 s. So her words, ending at 2, 2.5, 3, 3.5 and 5 s, are first shown 2.16375, 1.66375, 1.16375,
+        # 0.66375 and 1.2 s after: typically 1.2 s, and the slowest one word in ten 1.96375 s, six tenths of the way
+        # from the fourth, 1.66375 s, to the fifth, 2.16375 s. They are shown final 2.16375, 1.66375, 1.16375, 2.7
+        # and 1.2 s after, her fourth word only at 6.2 s: typically 1.66375 s, and the slowest one in ten 2.4855 s,
+        # six tenths of the way from 2.16375 s to 2.7 s.
+        def anns_words(clip: Clip) -> list[Said]:
+            return [said for said in heard_as_said(clip) if said.speaker == "ann"]
+
+        results, summary = played([replace(SHORT_TABLE_OF_FOUR, clip_seconds=10.0)], tmp_path, anns_words)
+
+        (clip,) = results["scenarios"][0]["test_clips"]
         assert (
-            "- Typical table: Phones showed words final typically 3.70 s after they were said, against 3.70 s on main; "
-            "ADR 100 allows 3.00 s." in summary
-        )
-        assert (
-            "- Typical table: Phones showed the slowest one word in ten final 4.35 s after it was said, against 4.35 s "
-            "on main; ADR 100 allows 3.00 s." in summary
-        )
+            clip["first_shown_typical_s"],
+            clip["first_shown_slowest_s"],
+            clip["final_typical_s"],
+            clip["final_slowest_s"],
+        ) == (pytest.approx(1.2), pytest.approx(1.96375), pytest.approx(1.66375), pytest.approx(2.4855))
+        # Each beside its ADR 100 limit, 1 s for First shown and 3 s for Final, marked passed or broken.
+        marked = [line for line in summary.splitlines() if "showed" in line and ("passed" in line or "broken" in line)]
+        assert marked == [
+            "- Typical table: Phones first showed words typically 1.20 s after they were said, against 1.20 s on "
+            "main; ADR 100 allows 1.00 s: broken.",
+            "- Typical table: Phones first showed the slowest one word in ten 1.96 s after it was said, against "
+            "1.96 s on main; ADR 100 allows 1.00 s: broken.",
+            "- Typical table: Phones showed words final typically 1.66 s after they were said, against 1.66 s on "
+            "main; ADR 100 allows 3.00 s: passed.",
+            "- Typical table: Phones showed the slowest one word in ten final 2.49 s after it was said, against "
+            "2.49 s on main; ADR 100 allows 3.00 s: passed.",
+        ]
+
+    def test_each_scenarios_measures_held_to_a_limit_are_marked_passed_or_broken_with_no_verdict_across_scenarios(
+        self, tmp_path: Path
+    ) -> None:
+        # The Typical table hears every word, so its Phones first show words typically 1.2 s after they were said and
+        # the slowest one word in ten 2.2 s after, and show them final typically 1.95 s after and the slowest one in
+        # ten 2.7 s after, as in the scoreboard's test. Talking over each other, the table of
+        # four again under that Scenario's name, hears only the last word of each turn, after its pause.
+        talking = replace(TABLE_OF_FOUR, scenario=TALKING_OVER_EACH_OTHER.scenario, seed=TALKING_OVER_EACH_OTHER.seed)
+
+        def last_words_while_talking(clip: Clip) -> list[Said]:
+            heard = heard_as_said(clip)
+            if clip.scenario == TYPICAL_TABLE.scenario:
+                return heard
+            last = {line.words[-1].text for line in clip.answer_key}
+            return [said for said in heard if said.words in last]
+
+        results, summary = played([TABLE_OF_FOUR, talking], tmp_path, last_words_while_talking)
+
+        # Talking over each other's Phones show Ann's and Cy's last words, final at once, 1.2 s after they were said,
+        # and Bob's and Dee's 2.2 s after, as in the Final test: typically 1.7 s, past ADR 100's 1 s for First shown
+        # and within its 3 s for Final, and the slowest one word in ten 2.2 s, likewise.
+        assert [
+            (
+                scenario["first_shown_typical_s"],
+                scenario["first_shown_slowest_s"],
+                scenario["final_typical_s"],
+                scenario["final_slowest_s"],
+            )
+            for scenario in results["scenarios"]
+        ] == [
+            (pytest.approx(1.2), pytest.approx(2.2), pytest.approx(1.95), pytest.approx(2.7)),
+            (pytest.approx(1.7), pytest.approx(2.2), pytest.approx(1.7), pytest.approx(2.2)),
+        ]
+        # Each Measure held to a limit, marked passed or broken for each Scenario beside the limit, the cost as Final;
+        # no other Measure carries a mark, and nothing is marked across the Scenarios.
+        marked = [line for line in summary.splitlines() if "passed" in line or "broken" in line]
+        assert marked[:10] == [
+            "- Typical table: Phones first showed words typically 1.20 s after they were said, against 1.20 s on "
+            "main; ADR 100 allows 1.00 s: broken.",
+            "- Talking over each other: Phones first showed words typically 1.70 s after they were said, against "
+            "1.70 s on main; ADR 100 allows 1.00 s: broken.",
+            "- Typical table: Phones first showed the slowest one word in ten 2.20 s after it was said, against "
+            "2.20 s on main; ADR 100 allows 1.00 s: broken.",
+            "- Talking over each other: Phones first showed the slowest one word in ten 2.20 s after it was said, "
+            "against 2.20 s on main; ADR 100 allows 1.00 s: broken.",
+            "- Typical table: Phones showed words final typically 1.95 s after they were said, against 1.95 s on "
+            "main; ADR 100 allows 3.00 s: passed.",
+            "- Talking over each other: Phones showed words final typically 1.70 s after they were said, against "
+            "1.70 s on main; ADR 100 allows 3.00 s: passed.",
+            "- Typical table: Phones showed the slowest one word in ten final 2.70 s after it was said, against "
+            "2.70 s on main; ADR 100 allows 3.00 s: passed.",
+            "- Talking over each other: Phones showed the slowest one word in ten final 2.20 s after it was said, "
+            "against 2.20 s on main; ADR 100 allows 3.00 s: passed.",
+            "- Typical table: Phones took back 0.00 shown words for each final word, against 0.00 on main; ADR 100 "
+            "allows under 0.20: passed.",
+            "- Talking over each other: Phones took back 0.00 shown words for each final word, against 0.00 on main; "
+            "ADR 100 allows under 0.20: passed.",
+        ]
+        # The cost, worked out from how much of the GPU hearing used, so near $0.30 but not to the cent.
+        assert len(marked) == 12
+        for scenario, line in zip(["Typical table", "Talking over each other"], marked[10:], strict=True):
+            assert re.fullmatch(
+                rf"- {scenario}: a room of 10 Phones costs \$0\.(2[7-9]|3[0-2]) an hour on an NVIDIA RTX A4000, "
+                r"against \$0\.(2[7-9]|3[0-2]) on main; ADR 100 allows \$1\.00: passed\.",
+                line,
+            ), line
 
     def test_the_words_of_a_line_saved_only_as_the_clip_ends_are_given_their_final(self, tmp_path: Path) -> None:
         # The table of four cut to 15 s: Bob's turn ends a second before the clip does, with no pause after it long
         # enough to save his lines first. Only Bob's words are heard. The table plays every send up to the clip's end,
         # the last at 15 s, and moves on to the next, at 15.1 s, where its Phones stop recording and stay until hearing
-        # has finished. That saves his first line, "fig grape hazel iris", which they show at once, at 15.1 s. Its
-        # words end at 11, 11.5, 12 and 12.5 s, so are shown final 4.1, 3.6, 3.1 and 2.6 s after: typically 3.35 s,
-        # midway between the second and third, and the slowest one in ten 3.95 s, seven tenths of the way from the
-        # third, 3.6 s, to the fourth, 4.1 s. His last word, "juniper", ending at 14 s, is never heard, as the Hearing
-        # grid's beat that would hear it falls after the clip ends; with Ann's five, six words are missed.
+        # has finished. That saves his first line, "fig grape hazel iris", which they show at once, at 15.1 s, so every
+        # Saved line is shown. Its words were already shown final on its Live line, as in the Final test: they end at
+        # 11, 11.5, 12 and 12.5 s and are shown final at 12.2, 14.2, 14.2 and 14.2 s, so 1.2, 2.7, 2.2 and 1.7 s after:
+        # typically 1.95 s, midway between the second and third, and the slowest one in ten 2.55 s, seven tenths of the
+        # way from the third, 2.2 s, to the fourth, 2.7 s. His last word, "juniper", ending at 14 s, is never heard, as
+        # the Hearing grid's beat that would hear it falls after the clip ends; with Ann's five, six words are missed.
         def bobs_words(clip: Clip) -> list[Said]:
             return [said for said in heard_as_said(clip) if said.speaker == "bob"]
 
@@ -512,9 +699,90 @@ class TestScoring:
         (clip,) = results["scenarios"][0]["test_clips"]
         assert (clip["missed_words"], clip["final_typical_s"], clip["final_slowest_s"]) == (
             6,
-            pytest.approx(3.35),
-            pytest.approx(3.95),
+            pytest.approx(1.95),
+            pytest.approx(2.55),
         )
+
+    def test_erasure_is_the_shown_words_later_lost_for_each_final_word_marked_passed_only_under_its_limit(
+        self, tmp_path: Path
+    ) -> None:
+        # Bob's last word, "juniper", lies in the last second of the window heard at 14 s, so his Live line shows it
+        # as a word that may still change. Bob says "plum" over its second half too, as loud, running past 14 s, so
+        # only the window heard at 16 s hears it, and there, of the two, it hears "plum", given later: "juniper" is
+        # shown, then lost, one word erased. Every other word shown as one that may still change, such as Ann's
+        # "damson", only becomes final, and erases nothing. The Typical table hears every word, so its Saved lines end
+        # with twenty final words: 1 / 20 = 0.05, under ADR 100's 0.2. Talking over each other, the table of four again
+        # under that Scenario's name, hears only the last word of each turn: four final words, 1 / 4 = 0.25, at or
+        # past it.
+        talking = replace(TABLE_OF_FOUR, scenario=TALKING_OVER_EACH_OTHER.scenario, seed=TALKING_OVER_EACH_OTHER.seed)
+
+        def juniper_lost_to_plum(clip: Clip) -> list[Said]:
+            heard = heard_as_said(clip)
+            if clip.scenario != TYPICAL_TABLE.scenario:
+                last = {line.words[-1].text for line in clip.answer_key}
+                heard = [said for said in heard if said.words in last]
+            (juniper,) = [said for said in heard if said.words == "juniper"]
+            return [*heard, replace(juniper, at=juniper.at + WORD_SECONDS / 2, words="plum")]
+
+        results, summary = played([TABLE_OF_FOUR, talking], tmp_path, juniper_lost_to_plum)
+
+        typical, talking_over = results["scenarios"]
+        (clip,) = typical["test_clips"]
+        assert (clip["erased_words"], clip["saved_words"], clip["erasure"]) == (1, 20, pytest.approx(0.05))
+        assert (typical["erasure"], talking_over["erasure"]) == (pytest.approx(0.05), pytest.approx(0.25))
+        # Shown beside its limit, marked passed or broken for each Scenario, as the cost is.
+        assert (
+            "- Typical table: Phones took back 0.05 shown words for each final word, against 0.05 on main; ADR 100 "
+            "allows under 0.20: passed." in summary
+        )
+        assert (
+            "- Talking over each other: Phones took back 0.25 shown words for each final word, against 0.25 on main; "
+            "ADR 100 allows under 0.20: broken." in summary
+        )
+
+    def test_how_often_a_shown_lines_voice_changes_per_100_saved_lines_and_how_long_until_the_last_change(
+        self, tmp_path: Path
+    ) -> None:
+        # Whatever the clip's people said, both Phones hear Ann alone: two short lines the voiceprint is unsure of,
+        # which start a voice of their own, then four full lines. Her first full line, saved before her pooled speech
+        # clearly sounds alike, starts another voice, and both Phones show it in that voice from 14.2 s; by the next
+        # beat it does, the two voices are joined, and they show it in her first voice from 16.2 s, 2 s later. Every
+        # line after it is shown in her first voice from the start. So of six Saved lines, one changed voice once, on
+        # both Phones: 16.7 changes per 100 Saved lines, the last 2 s after its line was first shown.
+        def ann_unsure_then_sure(clip: Clip) -> list[Said]:
+            heard_by = dict.fromkeys(clip.phones, 0.1)
+            unsure = [(1.0, "yes"), (3.5, "mm right")]
+            sure = [(8.0, PLAN), (13.0, HALL), (17.5, TIME), (22.5, FOOD)]
+            return [Said("ann", at, words, heard_by, voice_unsure=True) for at, words in unsure] + [
+                Said("ann", at, words, heard_by) for at, words in sure
+            ]
+
+        results, summary = played([TABLE_OF_FOUR], tmp_path, ann_unsure_then_sure)
+
+        (scenario,) = results["scenarios"]
+        (clip,) = scenario["test_clips"]
+        assert (clip["voice_changes"], clip["saved_lines"]) == (1, 6)
+        assert (clip["voice_changes_per_100_lines"], clip["last_voice_change_s"]) == (
+            pytest.approx(16.67, abs=0.01),
+            pytest.approx(2.0),
+        )
+        assert (scenario["voice_changes_per_100_lines"], scenario["last_voice_change_s"]) == (
+            pytest.approx(16.67, abs=0.01),
+            pytest.approx(2.0),
+        )
+        # Among the numbers not marked, with no limit.
+        (line,) = [line for line in summary.splitlines() if line.startswith("- Typical table, the branch against main")]
+        assert "16.7 shown lines' voice changes per 100 Saved lines against 16.7" in line
+        assert "2.00 s from a line first shown to its last voice change against 2.00 s" in line
+        assert "voice change" not in summary.split("Held to ADR 100's limits")[1]
+
+
+PLAN, HALL, TIME, FOOD = (
+    "so the plan for today is simple",
+    "first we book the hall",
+    "then we tell everyone the time",
+    "and then we bring the food",
+)
 
 
 class TestTheScoreboard:
@@ -542,10 +810,15 @@ class TestTheScoreboard:
             ("Typical table", 0.5, [("typical-table-1", 0.0), ("typical-table-2", 1.0)]),
             ("Talking over each other", 0.0, [("talking-over-each-other-1", 0.0)]),
         ]
-        # Every measure, per Scenario and per clip. The first clip's Phones show its words final 2.2 to 5.2 s after
-        # they end, as in the Final test, all twenty counted this time; the second has no right words, so no Final. Both Phones hear every word, and each is taken from the Phone
-        # that heard its speaker best. The Listener's fake's GPU, on an NVIDIA RTX A4000 at $0.60 an hour, is kept half
-        # busy by 10 Phones, so a room of 10 costs $0.30 an hour.
+        # Every measure, per Scenario and per clip. The first clip's Phones show its words final as in the Final test,
+        # all twenty counted this time: six of 1.2 s, four of 1.7 s, six of 2.2 s and four of 2.7 s after they end,
+        # typically 1.95 s and the slowest one in ten 2.7 s. They first show them, final or not, on their Live lines:
+        # Ann's and Cy's 2.2, 1.7, 1.2, 0.7 and 1.2 s after; Bob's 1.2, 0.7, 0.2, 1.7 and 0.2 s; Dee's 1.2, 0.7, 2.2,
+        # 1.7 and 2.2 s; typically 1.2 s and the slowest one in ten 2.2 s. The second has no right words, so no First
+        # shown or Final, and no Saved lines, so no Erasure. The first's Phones never take a shown word back. Both Phones hear every word, and each is taken from the Phone that heard its speaker best.
+        # The Listener's fake's GPU, on an NVIDIA RTX A4000 at $0.60 an hour, is kept 10 × 0.04 busy listening to a
+        # room of 10 Phones, and 0.05 more for each Phone transcribed: both while anyone talks, one otherwise, as the
+        # cost test works out, so a room of 10 costs between $0.27 and $0.30 an hour.
         typical_table, _ = results["scenarios"]
         assert {name: value for name, value in typical_table.items() if name != "test_clips"} == {
             "scenario": "Typical table",
@@ -557,9 +830,15 @@ class TestTheScoreboard:
             "misheard": 0.0,
             "overheard_copies": 0.0,
             "wrong_phone": 0.0,
-            "final_typical_s": pytest.approx(3.7),
-            "final_slowest_s": pytest.approx(4.75),
-            "dollars_an_hour_for_a_room": pytest.approx(0.30),
+            "first_shown_typical_s": pytest.approx(1.2),
+            "first_shown_slowest_s": pytest.approx(2.2),
+            "final_typical_s": pytest.approx(1.95),
+            "final_slowest_s": pytest.approx(2.7),
+            "erasure": 0.0,
+            "dollars_an_hour_for_a_room": pytest.approx(0.285, abs=0.015),
+            "short_reply_credit": None,
+            "voice_changes_per_100_lines": 0.0,
+            "last_voice_change_s": None,
             "overheard_copy_words": 0,
         }
         assert typical_table["test_clips"][1] == {
@@ -572,9 +851,15 @@ class TestTheScoreboard:
             "misheard": 0.0,
             "overheard_copies": 0.0,
             "wrong_phone": 0.0,
+            "first_shown_typical_s": None,
+            "first_shown_slowest_s": None,
             "final_typical_s": None,
             "final_slowest_s": None,
-            "dollars_an_hour_for_a_room": pytest.approx(0.30),
+            "erasure": None,
+            "dollars_an_hour_for_a_room": pytest.approx(0.285, abs=0.015),
+            "short_reply_credit": None,
+            "voice_changes_per_100_lines": None,
+            "last_voice_change_s": None,
             "words_said": 20,
             "wrong_words": 20,
             "missed_words": 20,
@@ -582,31 +867,78 @@ class TestTheScoreboard:
             "misheard_words": 0,
             "overheard_copy_words": 0,
             "wrong_phone_words": 0,
+            "short_replies": 0,
+            "short_replies_credited": 0,
+            "erased_words": 0,
+            "saved_words": 0,
+            "voice_changes": 0,
+            "saved_lines": 0,
             "largest_place_gap_samples": 0,
             "place_gap_warning": False,
             "card": "NVIDIA RTX A4000",
         }
         assert "- Typical table: 50.0% of words wrong, as on main" in summary
-        assert "- Typical table: Phones showed words final typically 3.70 s after they were said, as on main" in summary
+        assert "- Typical table: Phones first showed words typically 1.20 s after they were said, as on main" in summary
+        assert "- Typical table: Phones showed words final typically 1.95 s after they were said, as on main" in summary
         assert (
-            "- Typical table: Phones showed the slowest one word in ten final 4.75 s after it was said, as on main"
+            "- Typical table: Phones showed the slowest one word in ten final 2.70 s after it was said, as on main"
             in summary
         )
         assert (
             "- Typical table, the branch against main: 50.0% wrong whoever said them (greedy tcORC-WER) against 50.0%, "
             "0.0% credited to the wrong person against 0.0%, 50.0% missed against 50.0%, 0.0% extra against 0.0%, "
             "0.0% misheard against 0.0%, 0.0% Overheard copies against 0.0%, 0.0% taken from a Phone other than the "
-            "one that heard its speaker best against 0.0%." in summary
+            "one that heard its speaker best against 0.0%, 0.0 shown lines' voice changes per 100 Saved lines against "
+            "0.0." in summary
         )
         assert "- Talking over each other: 0.0% of words wrong, as on main" in summary
+        # No short replies were said, so no score for crediting them, rather than 0.
+        assert "short replies" not in summary
+        # No shown line changed voice, so there is no last change to time.
+        assert "last voice change" not in summary
         # No average across Scenarios, which would be 25%.
         assert "25.0% of words wrong" not in summary
         # Each Scenario's cost per hour for a room of 10 Phones, from the GPU's price and how much of it hearing used,
         # beside ADR 100's limit, as every limit-held Measure is shown.
-        assert (
-            "- Typical table: a room of 10 Phones costs $0.30 an hour, against $0.30 on main; ADR 100 allows $1.00."
-            in summary
+        assert re.search(
+            r"^- Typical table: a room of 10 Phones costs \$0\.(2[7-9]|30) an hour on an NVIDIA RTX A4000, against "
+            r"\$0\.(2[7-9]|30) on main; ADR 100 allows \$1\.00: passed\.$",
+            summary,
+            re.MULTILINE,
         )
+
+
+class TestCost:
+    def test_a_rooms_cost_counts_listening_to_every_phone_and_transcribing_only_the_phones_chosen(
+        self, tmp_path: Path
+    ) -> None:
+        # The table of four with three Phones, none of which hears anything, so no voice is ever talking and each beat
+        # transcribes one Phone, the one for anyone starting to talk. The Listener's fake's GPU works 0.04 s listening
+        # to each second of a Phone's audio, and 0.05 s transcribing it. A room of 10 Phones is listened to whole, and
+        # transcribes what this table did, as GPU work follows the people talking, not the Phones: 10 × 0.04 + 0.05 =
+        # 0.45 of the GPU, which on an NVIDIA RTX A4000 at $0.60 an hour costs $0.27 an hour. Counting every Phone as
+        # transcribed would have cost 10 × 0.09 × $0.60 = $0.54. The first of the clip's 21 beats is a little dearer:
+        # each Phone is placed by itself then, and transcribed as the one for anyone starting to talk.
+        three_phones = replace(TABLE_OF_FOUR, phones=(3, 3))
+
+        results, _ = played([three_phones], tmp_path, nothing)
+
+        (scenario,) = results["scenarios"]
+        assert scenario["dollars_an_hour_for_a_room"] == pytest.approx(0.27, abs=0.005)
+
+    def test_the_summary_names_the_gpu_a_scenarios_cost_was_worked_out_on(self, tmp_path: Path) -> None:
+        # RunPod offers only an L4, at $0.80 an hour, so every hearing is made on one.
+        shelf, made = set_made([SHORT_TABLE_OF_FOUR], table_of(), tmp_path)
+        runpod = rented_gpus(shelf, [SHORT_TABLE_OF_FOUR], hears_every_word, cards=(L4,))
+
+        _, summary = results_of(bench_run(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod))
+
+        (line,) = [line for line in summary.splitlines() if "a room of 10 Phones costs" in line]
+        assert re.fullmatch(
+            r"- Typical table: a room of 10 Phones costs \$\d\.\d\d an hour on an NVIDIA L4, against \$\d\.\d\d on "
+            r"main; ADR 100 allows \$1\.00: passed\.",
+            line,
+        ), line
 
 
 # A dearer Card within the Bench's Price limit, and one a cent an hour above it.
@@ -673,7 +1005,41 @@ def made_under_another_listening_version(shelf: FakeHomeShelf) -> None:
         HearingsShelf(shelf).keep(hearing, heard_on)
 
 
+# Reaches inside Hearing and the Hearings shelf, because a test can't run the code of an older format: this stands in
+# for hearings kept by a Bench before hearings kept listening and transcribing apart, as every hearing kept before was.
+def kept_in_the_format_before(shelf: FakeHomeShelf, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keeps every Recorded hearing on `shelf` as the Bench kept hearings in the format before today's."""
+    number = int(RECORDED_HEARING_FORMAT.rpartition(" ")[2])
+    before = f"recorded hearing {number - 1}"
+    older = [(kept.read(), kept.heard_on()) for kept in hearings_on(shelf)]
+    let_go_of_every_hearing(shelf)
+    with monkeypatch.context() as patched:
+        patched.setattr("voicewell.hearing.listener.replay.FORMAT", before)
+        patched.setattr("voicewell.bench.replaying.hearings_shelf.RECORDED_HEARING_FORMAT", before)
+        for hearing, heard_on in older:
+            HearingsShelf(shelf).keep(hearing, heard_on)
+
+
 class TestRecordedHearings:
+    def test_a_recorded_hearing_kept_in_the_format_before_is_stale_and_remade_within_the_owners_limits(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        kept_in_the_format_before(shelf, monkeypatch)
+        before = hearings_on(shelf)
+
+        results, summary = played_from(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, script=heard_as_said)
+
+        # Never read, the clip is heard afresh on one GPU each for main and the branch, quoted and paid within the
+        # owner's limits as any remake is, a minute each at $0.60 an hour, kept beside the old one, and scored.
+        (clip,) = results["scenarios"][0]["test_clips"]
+        assert (clip["tcpwer"], results["not_scored"]) == (0.0, [])
+        remake = results["remake"]
+        assert (remake["test_clips_remade"], remake["gpus"], remake["cost_dollars"]) == (1, 2, "0.02")
+        assert "Remade on 2 rented GPUs the Recorded hearings of 1 of 1 Test clips for try-it and 1 for main" in summary
+        assert set(before) < set(hearings_on(shelf))
+        assert len(hearings_on(shelf)) == len(before) + 1
+
     def test_a_recorded_hearing_whose_places_are_within_the_place_limit_replays_and_one_a_sample_beyond_it_is_remade(
         self, tmp_path: Path
     ) -> None:
@@ -702,6 +1068,27 @@ class TestRecordedHearings:
         assert "Remade on 2 rented GPUs the Recorded hearings of 1 of 1 Test clips for try-it and 1 for main" in (
             beyond_summary
         )
+
+    def test_a_recorded_hearing_replays_with_word_statistics_choosing_the_likelier_word_and_nothing_is_remade(
+        self, tmp_path: Path
+    ) -> None:
+        # The speech model is a little surer of "banena", no word at all, than of Ann's "banana".
+        def banana_misheard(clip: Clip) -> list[Said]:
+            return [
+                replace(said, misheard_by=dict.fromkeys(said.heard_by, "banena"), unsure=True)
+                if said.words == "banana"
+                else said
+                for said in heard_as_said(clip)
+            ]
+
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, banana_misheard)
+
+        replayed, summary = played_from(shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path)
+
+        (clip,) = replayed["scenarios"][0]["test_clips"]
+        assert (clip["tcpwer"], clip["misheard_words"]) == (0.0, 0)
+        assert replayed["remake"] is None
+        assert "Remade" not in summary
 
     def test_a_stale_test_clip_is_remade_on_a_rented_gpu_kept_on_the_home_shelf_and_scored_with_what_it_cost(
         self, tmp_path: Path
@@ -1140,11 +1527,11 @@ class TestComparingWithMain:
         )
         assert "Better beyond what the Test clips can tell apart: nothing." in summary
         assert (
-            "Within what the Test clips can tell apart:\n\n- Noisy room: Phones showed words final typically 3.70 s "
+            "Within what the Test clips can tell apart:\n\n- Noisy room: Phones first showed words typically 1.20 s "
             "after they were said, as on main" in summary
         )
         assert (
-            "- Noisy room: Phones showed the slowest one word in ten final 4.75 s after it was said, as on main"
+            "- Noisy room: Phones showed the slowest one word in ten final 2.70 s after it was said, as on main"
             in summary
         )
         assert "15.0% extra against 0.0%" in summary
@@ -1790,6 +2177,36 @@ class TestStartingABenchRun:
         # Refused at start-up: the set wasn't even fetched, so nothing was played or rented.
         assert not (tmp_path / "bench machine").exists()
         assert runpod.running == {}
+
+    def test_when_mains_code_cant_open_the_branchs_test_clip_set_the_branch_is_played_alone_saying_why_first_with_a_dash_for_main_and_nothing_kept_as_mains(
+        self, tmp_path: Path
+    ) -> None:
+        # The branch remade the set from a recipe main's code doesn't have, as when it adds a Scenario.
+        shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)
+        runpod = FakeRunPod([A4000], SteppedClock())
+        older_recipe = replace(SHORT_TABLE_OF_FOUR, seed=SHORT_TABLE_OF_FOUR.seed + 1)
+        main = CheckedOut([older_recipe], tmp_path / "checkouts", mains_checkout(tmp_path))
+        here = Commit(code=changed_branch(tmp_path))
+
+        alone = bench_run(
+            shelf, made, [SHORT_TABLE_OF_FOUR], tmp_path, runpod, here, main, bench=tmp_path / ONE_MACHINE
+        )
+        # Main's code can open the set again, as once the branch has merged.
+        later, _ = results_of(started_on_a_branch(shelf, made, tmp_path, runpod))
+
+        results, summary = results_of(alone)
+        assert summary.startswith(
+            "Main wasn't played: its code can't open this Test clip set, as when the branch adds a Scenario, so the "
+            "branch is shown alone, with — for main. Main's own Bench said: "
+        )
+        assert "was made from other recipes than the code's for Typical table" in summary.split("\n\n")[0]
+        assert "- Typical table: 0.0% of words wrong against — on main" in summary
+        assert "against — on main; ADR 100 allows $1.00: passed." in summary
+        assert "Not scored on main" not in summary
+        assert (results["main"]["scores"], results["main"]["kept_as_mains_newest_result"]) == ("not played", False)
+        assert results["main"]["scenarios"][0]["test_clips"] == []
+        assert later["main"]["scores"] == "played"
+        assert runpod.ended == {}
 
     def test_a_branch_run_with_a_usable_main_result_never_checks_main_out(self, tmp_path: Path) -> None:
         shelf, made = recorded([SHORT_TABLE_OF_FOUR], tmp_path, heard_as_said)

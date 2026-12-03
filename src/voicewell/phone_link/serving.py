@@ -46,6 +46,10 @@ class Phone(Protocol):
         for it to arrive, so a slow Phone holds nothing up. Once the Phone has gone, nothing told it reaches it."""
         ...
 
+    async def told_all(self) -> None:
+        """Returns once everything told this Phone so far has been sent to it, or it has gone."""
+        ...
+
 
 def _read_from_phone(text: str) -> FromPhone | None:
     # Anything else a Phone sends as text, JSON or not, is no message the Phone link defines, and is dropped.
@@ -116,19 +120,34 @@ class _TextConnection:
         self._websocket = websocket
         self.audio_path = f"{AUDIO_CONNECTION_PATH}?{urlencode({'key': audio_key})}"
         self._told: asyncio.Queue[ToPhone] = asyncio.Queue()
+        # Whether the Phone has gone, so nothing more told it is kept to send.
+        self._gone = False
 
     def tell(self, message: ToPhone) -> None:
-        self._told.put_nowait(message)
+        if not self._gone:
+            self._told.put_nowait(message)
+
+    async def told_all(self) -> None:
+        await self._told.join()
 
     async def send_told(self) -> None:
-        """Sends everything told, in order, as it is told, until the Phone goes away."""
-        while True:
-            message = await self._told.get()
-            try:
-                await self._websocket.send_json(as_sent(message))
-            except WebSocketDisconnect:
-                # The Phone went away; its text connection's reading hears of it and says it left.
-                return
+        """Sends everything told, in order, as it is told, until the Phone goes away; then lets go of whatever is
+        still to send, so nobody waits for it."""
+        try:
+            while True:
+                message = await self._told.get()
+                try:
+                    await self._websocket.send_json(as_sent(message))
+                except WebSocketDisconnect:
+                    # The Phone went away; its text connection's reading hears of it and says it left.
+                    return
+                finally:
+                    self._told.task_done()
+        finally:
+            self._gone = True
+            while not self._told.empty():
+                self._told.get_nowait()
+                self._told.task_done()
 
 
 def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:

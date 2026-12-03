@@ -38,7 +38,14 @@ from voicewell.bench.replaying import (
 from voicewell.bench.replaying.test_clip_set import Word, keep_test_clip_set
 from voicewell.bench.report import Report
 from voicewell.bench.run_record import Stopped
-from voicewell.bench.scenarios import NOISY_ROOM, SCENARIOS, TALKING_OVER_EACH_OTHER, TEST_CLIP_SET, TYPICAL_TABLE
+from voicewell.bench.scenarios import (
+    NOISY_ROOM,
+    SCENARIOS,
+    SHORT_REPLIES,
+    TALKING_OVER_EACH_OTHER,
+    TEST_CLIP_SET,
+    TYPICAL_TABLE,
+)
 from voicewell.bench.start_up import FIRST_OF_EACH_SCENARIO, EveryClip, Mac, ToPlay, start_a_bench_run
 from voicewell.bench.surroundings.fake import BUILDS, CheckedOut, Commit, FakeSurroundings
 from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
@@ -49,6 +56,7 @@ __all__ = [
     "NOISY_ROOM",
     "OWNERS_LIMITS",
     "SCENARIOS",
+    "SHORT_REPLIES",
     "TALKING_OVER_EACH_OTHER",
     "TEST_CLIP_SET",
     "TYPICAL_TABLE",

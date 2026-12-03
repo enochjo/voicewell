@@ -31,9 +31,15 @@ function readyToRecord() {
   });
 }
 
-// Each Saved line `screen` shows, its Temporary voice and words, in the order shown.
+// Each line `screen` shows, in the order shown: a Saved line's Temporary voice and words, or a Live line's final words
+// and those that may still change, shown with no voice.
 function linesOn(screen: Screen) {
-  return screen.kind === "in_session" ? screen.lines.map((line) => [line.voice, line.words]) : [];
+  if (screen.kind !== "in_session") {
+    return [];
+  }
+  return screen.lines.map((line) =>
+    line.kind === "line_saved" ? [line.voice, line.words] : ["live", line.final, line.provisional],
+  );
 }
 
 // What `step` does, each audio frame it sends written out as its bytes, so the frame is compared byte for byte.
@@ -278,16 +284,16 @@ describe("Showing Saved lines", () => {
   test("the page shows Saved lines in order as they arrive", () => {
     const first = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25}',
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
     });
     const second = next(first.screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 2, "voice": 2, "words": "sounds good", "said_at": 12}',
+      text: '{"kind": "line_saved", "id": 2, "voice": 2, "words": "sounds good", "said_at": 12, "live_line": 2}',
     });
     // Saved after Bob's line, though Ann said it before.
     const earlier = next(second.screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5}',
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
     });
 
     expect(linesOn(first.screen)).toEqual([[1, "good morning everyone"]]);
@@ -306,7 +312,7 @@ describe("Showing Saved lines", () => {
   test("lines stay shown through tapping to record", () => {
     const shown = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25}',
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
     });
 
     const tapped = next(shown.screen, { kind: "record_tapped" });
@@ -315,7 +321,7 @@ describe("Showing Saved lines", () => {
     const started = next(tappedAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
     const another = next(started.screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5}',
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
     });
     const heard = next(another.screen, { kind: "mic_heard", samples: Float32Array.of(0.5) });
 
@@ -330,5 +336,89 @@ describe("Showing Saved lines", () => {
     expect(doneWithBytes(heard)).toEqual([
       { kind: "send_audio", connection: "audio", frame: [0, 0, 0, 0, 0x00, 0x40] },
     ]);
+  });
+});
+
+describe("Changing a Saved line's voice", () => {
+  test("a shown Saved line's voice changes on the message, its words and place unchanged", () => {
+    const first = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "yes", "said_at": 1, "live_line": 0}',
+    });
+    const second = next(first.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 2, "words": "so the plan is simple", "said_at": 8, "live_line": 1}',
+    });
+    const third = next(second.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 2, "voice": 3, "words": "sounds good", "said_at": 12, "live_line": 2}',
+    });
+
+    const changed = next(third.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "voice_changed", "was": 1, "voice": 2}',
+    });
+
+    expect(linesOn(changed.screen)).toEqual([
+      [2, "yes"],
+      [2, "so the plan is simple"],
+      [3, "sounds good"],
+    ]);
+    expect(changed.effects).toEqual([]);
+  });
+});
+
+describe("Showing Live lines", () => {
+  test("a Live line shows listening dots, then its final words apart from those that may change, until its Saved line replaces it", () => {
+    const saved = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
+    });
+    const listening = next(saved.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "live_line", "id": 1, "final": "", "provisional": "", "said_at": 6.5}',
+    });
+    const heard = next(listening.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "live_line", "id": 1, "final": "", "provisional": "shall we", "said_at": 6.5}',
+    });
+    const final = next(heard.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "live_line", "id": 1, "final": "shall we start", "provisional": "now", "said_at": 6.5}',
+    });
+    const replaced = next(final.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
+    });
+
+    expect(linesOn(listening.screen)).toEqual([
+      [1, "good morning everyone"],
+      ["live", "", ""],
+    ]);
+    expect(linesOn(heard.screen)).toEqual([
+      [1, "good morning everyone"],
+      ["live", "", "shall we"],
+    ]);
+    expect(linesOn(final.screen)).toEqual([
+      [1, "good morning everyone"],
+      ["live", "shall we start", "now"],
+    ]);
+    expect(linesOn(replaced.screen)).toEqual([
+      [1, "good morning everyone"],
+      [1, "shall we start"],
+    ]);
+    expect([listening, heard, final, replaced].map((step) => step.effects)).toEqual([[], [], [], []]);
+  });
+
+  test("a Live line that ends with nothing final is shown no more", () => {
+    const listening = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "live_line", "id": 0, "final": "", "provisional": "", "said_at": 1.5}',
+    });
+
+    const ended = next(listening.screen, { kind: "message_arrived", text: '{"kind": "live_line_ended", "id": 0}' });
+
+    expect(linesOn(listening.screen)).toEqual([["live", "", ""]]);
+    expect(linesOn(ended.screen)).toEqual([]);
   });
 });

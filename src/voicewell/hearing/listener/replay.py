@@ -19,7 +19,7 @@ from voicewell.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_S
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 6"
+FORMAT = "recorded hearing 7"
 
 
 @dataclass(frozen=True)
@@ -43,13 +43,16 @@ def heard_with(builds: tuple[str, ...]) -> HeardWith:
 
 @dataclass(frozen=True)
 class KeptBeat:
-    """What the Listener heard of the Phone named `phone` at the `beat`th beat of the Hearing grid, and where that beat
-    fell in its audio, as Window gives it."""
+    """What the Listener heard of the Phone named `phone` at the `beat`th beat of the Hearing grid, where that beat
+    fell in its audio, as Window gives it, and the seconds its GPU worked `listening` to the window and `transcribing`
+    it, kept apart so a replay's cost follows the Phones it transcribes (ADR 120)."""
 
     phone: str
     beat: int
     place: int
     heard: Heard
+    listening: float
+    transcribing: float
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,8 @@ class RecordedHearing:
                                 for g in beat.heard.guesses
                             ],
                             [[t.speaker, t.start, t.end, _written(t.voiceprint)] for t in beat.heard.turns],
+                            beat.listening,
+                            beat.transcribing,
                         ]
                         for beat in self.beats
                     ],
@@ -132,8 +137,10 @@ class RecordedHearing:
                             for speaker, start, end, voiceprint in turns
                         ),
                     ),
+                    listening,
+                    transcribing,
                 )
-                for phone, beat, place, guesses, turns in _letting_go(beats)
+                for phone, beat, place, guesses, turns, listening, transcribing in _letting_go(beats)
             ),
         )
 
@@ -160,36 +167,33 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
 class RecordingListener:
     """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Its
     speech model transcribes every window, whether asked to or not, so that any choice of which to transcribe replays
-    from what it kept (ADR 120); it answers with guesses only for the windows asked."""
+    from what it kept (ADR 120); it answers with guesses only for the windows asked.
+
+    Each beat keeps its share of the GPU's work on its trip, listening and transcribing apart, each shared among the
+    trip's windows by the audio each owed the Diarizer: a trip's windows are heard together, so no window's own time is
+    known."""
 
     def __init__(self, listener: Listener) -> None:
         self._listener = listener
         self.builds = listener.builds
         self._kept: list[KeptBeat] = []
-        # The GPU's seconds of work and the seconds of Phone audio heard so far.
-        self._gpu_seconds = 0.0
-        self._phone_seconds = 0.0
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         trip = await self._listener.hear([replace(window, transcribed=True) for window in windows])
-        self._kept.extend(
-            KeptBeat(window.phone, window.beat, window.place, what)
-            for window, what in zip(windows, trip.heard, strict=True)
-        )
         # Hearings are recorded only through the GPU listener or the Listener's fake, both of which spend on a GPU.
         assert trip.spent is not None, "a Recorded hearing made through a Listener that spends nothing"
-        self._gpu_seconds += trip.spent.gpu
-        self._phone_seconds += sum(window.diarizer_owed for window in windows) / RATE
+        owed = sum(window.diarizer_owed for window in windows)
+        listening, transcribing = trip.spent.gpu - trip.spent.transcribing, trip.spent.transcribing
+        for window, what in zip(windows, trip.heard, strict=True):
+            share = window.diarizer_owed / owed if owed else 1 / len(windows)
+            self._kept.append(
+                KeptBeat(window.phone, window.beat, window.place, what, listening * share, transcribing * share)
+            )
         return Trip([_as_asked(window, what) for window, what in zip(windows, trip.heard, strict=True)], trip.spent)
 
     def kept(self) -> tuple[KeptBeat, ...]:
         """Every beat heard so far, in the order heard."""
         return tuple(self._kept)
-
-    def gpu_seconds_per_phone_second(self) -> float:
-        """How many seconds the GPU worked, so far, for each second of Phone audio heard, each Phone's counted once
-        as the Diarizer was owed it."""
-        return self._gpu_seconds / self._phone_seconds
 
 
 def _as_asked(window: Window, heard: Heard) -> Heard:
@@ -200,10 +204,15 @@ def _as_asked(window: Window, heard: Heard) -> Heard:
 @dataclass(frozen=True)
 class Replayed:
     """A replay that answered every beat from its Recorded hearing: the largest gap, in samples, between where a beat
-    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141)."""
+    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141); and how much of a GPU
+    like the one that made the hearing it kept busy (ADR 120): `listening` to each Phone, in seconds of the GPU's work
+    for each second of a Phone's audio, and `transcribing` the Phones the session chose, in seconds of the GPU's work
+    for each second of the session, however many Phones it had."""
 
     largest_place_gap: int
     near_the_limit: bool
+    listening: float
+    transcribing: float
 
 
 @dataclass(frozen=True)
@@ -229,6 +238,11 @@ class Replay:
         self._asked: set[tuple[str, int]] = set()
         self._largest_gap = 0
         self._refused: Refused | None = None
+        # The GPU's seconds of work kept for the beats asked, listening to them all and transcribing those asked to
+        # be, and the seconds of each Phone's audio they owed the Diarizer.
+        self._listening = 0.0
+        self._transcribing = 0.0
+        self._owed: dict[str, int] = {}
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         return Trip([self._answer(window) for window in windows], None)
@@ -250,6 +264,9 @@ class Replay:
         self._asked.add((window.phone, window.beat))
         if self._refused is not None or kept is None:
             return Heard(window.phone, (), ())
+        self._listening += kept.listening
+        self._transcribing += kept.transcribing if window.transcribed else 0.0
+        self._owed[window.phone] = self._owed.get(window.phone, 0) + window.diarizer_owed
         return _as_asked(window, kept.heard)
 
     def outcome(self) -> Replayed | Refused:
@@ -259,4 +276,12 @@ class Replay:
         if unasked := sorted(set(self._kept) - self._asked):
             phone, beat = unasked[0]
             return Refused(phone, f"was never asked beat {beat}, which the hearing kept")
-        return Replayed(self._largest_gap, self._largest_gap > PLACE_LIMIT_SAMPLES / 2)
+        phone_seconds = sum(self._owed.values()) / RATE
+        # Each Phone owes the Diarizer the whole session once, so the session lasted a Phone's seconds on average.
+        session_seconds = phone_seconds / len(self._owed) if self._owed else 0.0
+        return Replayed(
+            self._largest_gap,
+            self._largest_gap > PLACE_LIMIT_SAMPLES / 2,
+            self._listening / phone_seconds if phone_seconds else 0.0,
+            self._transcribing / session_seconds if session_seconds else 0.0,
+        )

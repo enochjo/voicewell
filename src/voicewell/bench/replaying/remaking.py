@@ -190,7 +190,7 @@ def hear_on_this_gpu(
     plays each through a session that hears it through its own Listener from `listener_for`, given the name of the side
     the order is for and the clip, keeping what was heard as the clip's Recorded
     hearing on the Hearings shelf of `shelf` as soon as the clip is heard, one clip at a time, with the Card it names,
-    at the price it gives, and how much of its GPU the hearing used, unless one like it is already kept, as
+    at the price it gives, unless one like it is already kept, as
     `HearingsShelf.keep` keeps it, so the Card noise can be measured (spec #58, story 64)."""
     asked = json.loads((sent / REMAKE_ORDER).read_bytes())
     local_copies = sent / "test-clip-sets"
@@ -209,7 +209,7 @@ def hear_on_this_gpu(
         asyncio.run(clip.play(recording))
         hearings.keep(
             RecordedHearing(heard_with(recording.builds), clip.audio, recording.kept()),
-            HeardOn(card, recording.gpu_seconds_per_phone_second()),
+            HeardOn(card),
         )
 
 

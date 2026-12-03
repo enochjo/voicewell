@@ -12,7 +12,7 @@ import {
   connectionAddress,
   type FromPhone,
   heard,
-  type LineSaved,
+  type LineShown,
   linesShown,
   type PhoneRecorder,
   readSessionStart,
@@ -45,11 +45,11 @@ export type Screen =
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows `lines`, the
-  // Saved lines it was sent, as the Phone link shows them, beside its recorder's part.
+  // Saved lines and Live lines it was sent, as the Phone link shows them, beside its recorder's part.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
-      readonly lines: readonly LineSaved[];
+      readonly lines: readonly LineShown[];
       readonly recorder: RecorderPart;
     };
 
@@ -264,7 +264,8 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
   }
 }
 
-// The page is told its state once, while joining, and then each Saved line.
+// The page is told its state once, while joining, and then each Saved line, each Live line as it changes and ends, and
+// each change of its Saved lines' voice.
 function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
@@ -282,6 +283,9 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         effects: [],
       };
     case "line_saved":
+    case "live_line":
+    case "live_line_ended":
+    case "voice_changed":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
   }

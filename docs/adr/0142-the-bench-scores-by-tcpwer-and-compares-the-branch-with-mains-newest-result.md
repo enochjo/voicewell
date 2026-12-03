@@ -9,7 +9,7 @@
 
 ## How the words are scored
 
-What the Bench scores, a whole played Test clip, and how it measures Final from what Phones showed, is ADR 143. This section is how it scores the words: the headline and the numbers beside it are scored on the Transcript, the session's Saved lines, each with its Temporary voice and when it was said. Names and tools are those of published tests of many-speaker meeting transcription, so our numbers mean what theirs mean: CHiME-8 and NOTSOFAR rank by tcpWER with tcORC-WER beside it, scored per meeting with MeetEval (`docs/research/meeting-transcription-test-methodology.md`).
+What the Bench scores, a whole played Test clip, and how it measures First shown and Final from what Phones showed, is ADR 143. This section is how it scores the words: the headline and the numbers beside it are scored on the Transcript, the session's Saved lines, each with its Temporary voice and when it was said. Names and tools are those of published tests of many-speaker meeting transcription, so our numbers mean what theirs mean: CHiME-8 and NOTSOFAR rank by tcpWER with tcORC-WER beside it, scored per meeting with MeetEval (`docs/research/meeting-transcription-test-methodology.md`).
 
 **The headline is tcpWER.** For each Test clip, every Temporary voice is paired with the Answer key person it fits best. A word counts as wrong if it was misheard, missed, extra, or credited to the wrong person. A word counts as right only if the Transcript places it within 5 seconds of when the Answer key says it was spoken. The score is wrong words as a share of the words really said. Each Test clip is scored on its own, and a Scenario's score is the average of its clips, so every clip weighs the same.
 
@@ -19,10 +19,12 @@ What the Bench scores, a whole played Test clip, and how it measures Final from 
 
 - **greedy tcORC-WER**, the same score whoever said the words, and the gap between the two, the **wrong-person** share. Exact tcORC-WER grows about fourfold with each voice (23 s at 7 voices on a made-up 2-minute clip), so it would take minutes to hours on a real clip. Greedy tcORC-WER is MeetEval's own fast reckoning of the same measure. It starts from tcpWER's pairing and only improves on it, so it is never above tcpWER and never below exact tcORC-WER; on made-up clips it read 3 to 6 words in 360 above exact. It too is built from MeetEval's parts without the refusal, and matched MeetEval's greedy tcORC-WER on the same 300 clips.
 - **missed**, **extra** and **misheard** words, with **Overheard** words counted apart within extra: extra words that match a word someone else said at that moment.
+- **short-reply credit**, reported but not limited (spec #400): the share of the Answer key's turns of 1 s or less whose words are all in the Transcript in the Temporary voice tcpWER pairs with their speaker, right or misheard. Crediting by voice is weakest on them. A turn whose words the clean-up drops entirely, such as "mm", isn't counted, and a Scenario with no short replies shows no score rather than 0.
+- **voice changes** and **the last voice change**, reported but not limited (ADR 100, spec #400): how often a shown Saved line's voice changed, per 100 Saved lines, and how long after a line was first shown its voice last changed, measured from what Phones showed (ADR 143).
 
-Before comparing, both the Transcript and the Answer key go through the standard English text clean-up CHiME-8 uses: lowercase, no punctuation, numbers and spellings written one way, filler sounds like "um" dropped. Scores are computed from MeetEval. Only the Overheard count, and Final (ADR 143), are our own code.
+Before comparing, both the Transcript and the Answer key go through the standard English text clean-up CHiME-8 uses: lowercase, no punctuation, numbers and spellings written one way, filler sounds like "um" dropped. Scores are computed from MeetEval. Only the Overheard count, short-reply credit, and First shown, Final, Erasure and voice changes (ADR 143), are our own code.
 
-**Only the headline and Final (ADR 143) are marked** as moves beyond or within what the Test clips can tell apart. A move is a **Real move** when the 95% confidence range of the per-clip difference between the branch and main excludes zero; the number of Test clips sets how small a move can be told apart (ADR 140). The other numbers are shown without a mark.
+**Only the headline, First shown and Final (ADR 143) are marked** as moves beyond or within what the Test clips can tell apart. A move is a **Real move** when the 95% confidence range of the per-clip difference between the branch and main excludes zero; the number of Test clips sets how small a move can be told apart (ADR 140). The other numbers are shown without a mark.
 
 **A clip that can't be scored doesn't stop the run.** It is listed as not scored, with why, as a clip without a usable Recorded hearing is, and the traceback is printed.
 
@@ -51,9 +53,11 @@ One module owns the results file's layout: it writes the file and reads main's s
 When main is played, main's own checkout answers in writing for the branch's code to read, and that code is often not the code that wrote the answer: a branch that adds a Measure reads main's answer from code that doesn't have it yet. How that answer is written and read is known to one module, Sides' playing of a side in a checkout, and shares nothing with the results file's layout. Main's live answer is read by Measure name:
 
 - A Measure the branch's code knows and main's answer lacks is **not measured** on main, and each Test clip's result says which of its Measures weren't. Main's column shows "—" for it, and main's Summary line says which Measures main doesn't measure yet.
-- If a Measure main lacks decides a Real move (the headline or Final), the Summary says no Real move can be judged on it until it is on main; the other is judged as usual.
+- If a Measure main lacks decides a Real move (the headline, First shown or Final), the Summary says no Real move can be judged on it until it is on main; the other is judged as usual.
 - A Measure main's answer has and the branch's code doesn't know is left out.
 - A live answer from main's side that can't be read at all is a Bench bug and stops the run.
+
+**When main's code can't play the branch's Test clip set, the branch is shown alone** (#414). Main is played on the set the branch names (ADR 140), so a branch that remakes the set, as one adding a Scenario must, hands main a set its recipes don't describe, and main's own Bench stops. The run then goes on without main: the Summary's first line says main wasn't played and gives main's own Bench's last words, every figure is the branch's against "—" for main, no Real move is judged, each limit is still marked, and nothing is remade or kept as main's newest result. Main is compared again once the branch merges and main's code names the set. Before, every Bench run on such a branch stopped, so the change that added a Scenario, and every change after it on the same branch, could never be scored.
 
 ## Who does what inside the Bench
 

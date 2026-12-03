@@ -224,11 +224,21 @@ function Page({ screen }: { readonly screen: Screen }) {
         <main>
           <Recorder part={screen.recorder} />
           <ol>
-            {screen.lines.map((line) => (
-              <li key={line.id}>
-                Voice {line.voice}: {line.words}
-              </li>
-            ))}
+            {screen.lines.map((line) =>
+              line.kind === "line_saved" ? (
+                <li key={`saved ${line.id}`}>
+                  Voice {line.voice}: {line.words}
+                </li>
+              ) : (
+                // A Live line shows no voice: listening dots before its first word, then its final words, and those
+                // that may still change greyed after them.
+                <li key={`live ${line.id}`}>
+                  {line.final === "" && line.provisional === "" ? "…" : line.final}
+                  {line.final !== "" && line.provisional !== "" ? " " : ""}
+                  <span style={{ opacity: 0.5 }}>{line.provisional}</span>
+                </li>
+              ),
+            )}
           </ol>
         </main>
       );

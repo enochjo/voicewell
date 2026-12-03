@@ -13,17 +13,18 @@ from starlette.applications import Starlette
 
 from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import Listener
-from voicewell.phone_link import LineSaved, phone_connections
+from voicewell.phone_link import LineSaved, LiveLine, phone_connections
 from voicewell.played_table.stand_in_phone import ClosedAs, ClosedBySession, Shown, SimulatedPhone, StandInPhones
 from voicewell.session_app import ENGLISH, SessionApp
 from voicewell.transcript import SavedLine
 
-# A played table's Saved lines, and the lines each Phone showed, are offered here so a session test needs nothing more
-# of the Transcript or the Phone link.
+# A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
+# needs nothing more of the Transcript or the Phone link.
 __all__ = [
     "ClosedAs",
     "ClosedBySession",
     "LineSaved",
+    "LiveLine",
     "PlayedTable",
     "SavedLine",
     "Shown",

@@ -22,9 +22,16 @@ MOMENT_SECONDS = 1 / 64
 LETTER_MOMENTS = round(WORD_SECONDS / MOMENT_SECONDS) - 1
 # A word is heard only where every hundredth of a second of it holds sound at least this loud, as a share of full scale.
 SOUND = 0.01
-# How many seconds the fake's GPU works for each second of audio a trip owes the Diarizer: a made-up figure, so tests
-# can work out a cost by hand.
-GPU_SECONDS_PER_PHONE_SECOND = 0.05
+# How many seconds the fake's GPU works listening to each second of audio a trip owes the Diarizer, and transcribing
+# each such second of a window it transcribes: made-up figures, so tests can work out a cost by hand.
+LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
+TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
+# How much less likely, as a log score, the speech model finds the right letter than the misheard one at each moment of
+# a line it is unsure of: little enough that a likelier word in the word list wins (ADR 122).
+UNSURE = 0.5
+# How much less likely, as a log score, the speech model finds every guess over a word its Phone mishears, so that a
+# Phone that hears the word right is the more confident on it.
+MISHEARD = 1.0
 # How the real Diarizer steps through a Phone's audio in the low-latency mode ADR 121 pins, as its processor gives it
 # at the GPU listener's pinned revision: 10 ms frames, 72 to a step, each step heard once about a third of a second
 # past its last frame has arrived, so talking is known about a second behind the sound.
@@ -40,6 +47,14 @@ VOICEPRINT_NUMBERS = 256
 EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
 STRETCH_SHARE = 0.4
+# A voice_unsure line's voiceprints, as on short turns or in a noisy room, are made of four parts instead: the one every
+# voice shares, a little of its person's own, a larger one of how its person sounds when unsure, and its stretch's own.
+# So one person's unsure turns are about 0.95 alike, but each only about 0.36 like one of their other turns, short of
+# the Transcript's line between voices; pooled, the two voices they make grow towards 0.48 alike. Values chosen, not
+# measured, to lie either side of the Transcript's lines between voices and for joining them.
+VOICE_UNSURE_PERSON_SHARE = 0.1
+VOICE_UNSURE_SHARE = 0.7
+VOICE_UNSURE_STRETCH_SHARE = 0.05
 
 
 @dataclass(frozen=True)
@@ -48,13 +63,18 @@ class Said:
     lasting half a second, one after the other. Each Phone in `heard_by`, by its name, hears it, at the loudness given,
     as a share of full scale; no other Phone hears it. A Phone's speech model's likeliest guesses spell the words as
     `words` does, unless `misheard_by` spells them otherwise for that Phone, letter for letter; then `words` spells its
-    next guesses."""
+    next guesses, far less likely, or, when the speech model is `unsure`, only a little less likely; and it is less sure
+    of every guess over the words it mishears. A line whose `voice_unsure` is one the voiceprint model is unsure of, as a
+    short turn or one in a noisy room: its voiceprints sound like how its speaker sounds when unsure more than like
+    their other turns."""
 
     speaker: str
     at: float
     words: str
     heard_by: Mapping[str, float]
     misheard_by: Mapping[str, str] = field(default_factory=dict)
+    unsure: bool = False
+    voice_unsure: bool = False
 
     @property
     def end(self) -> float:
@@ -71,7 +91,9 @@ class FakeListener(Listening):
     the word holds sound, at least 1% of full scale; where two such words overlap, it hears the one its Phone hears
     louder, or of two equally loud the one the script gives later. A heard word's letters are guessed evenly over its
     moments but the last, which is guessed as a word break, and nothing is guessed elsewhere. At each moment its
-    likeliest guess scores 0 and each next one 1 less.
+    likeliest guess scores 0 and each next one 10 less, a speech model as sure of its words as the real one; but where
+    it mishears a line it is unsure of, the letter the line's words spell scores only UNSURE less than the one misheard.
+    Over a word its Phone mishears, every guess scores MISHEARD less again.
 
     The scripted Diarizer steps through each Phone's audio as the real Diarizer does, REAL_STREAMING, so it says who
     talked about a second behind the sound and never in a Phone's last second or so. It says a speaker talks in each
@@ -79,10 +101,13 @@ class FakeListener(Listening):
     order the script first gives them for that Phone. The scripted voiceprint model gives a voiceprint of the speaker a
     stretch is of, whichever Phone heard them, and of that stretch: one speaker's voiceprints are about 0.6 alike,
     moderately, and two speakers' about 0.15, faintly, so whether turns are one person's depends on where the line
-    between them is drawn. It gives `builds` as its models' builds, so a test can stand in for any.
+    between them is drawn. A stretch mostly within a voice_unsure line has a voiceprint of how its speaker sounds when
+    unsure: about 0.95 like their other unsure turns', and only about 0.36 like their other turns'. It gives `builds`
+    as its models' builds, so a test can stand in for any.
 
-    Each trip says its GPU worked GPU_SECONDS_PER_PHONE_SECOND, 0.05 s, for each second of audio the trip's windows
-    owed the Diarizer, and spent nothing else. Given `fails_at_beat`, the models fail, raising ModelsFailed, in the trip
+    Each trip says its GPU worked LISTENING_GPU_SECONDS_PER_PHONE_SECOND, 0.04 s, listening to each second of audio
+    the trip's windows owed the Diarizer, and TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND, 0.05 s, transcribing each such
+    second of the windows transcribed, and spent nothing else. Given `fails_at_beat`, the models fail, raising ModelsFailed, in the trip
     that carries a window at that beat of the Hearing grid, counted from 1, as a GPU that fails mid-session does.
     """
 
@@ -157,11 +182,24 @@ class _ScriptedModels:
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
             raise ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
-        gpu = GPU_SECONDS_PER_PHONE_SECOND * sum(window.diarizer_owed for window in windows) / RATE
-        return Trip(
-            hear(),
-            Spent(trip=0.0, preparing=0.0, gpu=gpu, reading_out=0.0, cores_offered=1, cpu_busy=0.0, gpu_busy=0.0),
+        owed = sum(window.diarizer_owed for window in windows) / RATE
+        transcribing = (
+            TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND
+            * sum(window.diarizer_owed for window in windows if window.transcribed)
+            / RATE
         )
+        gpu = LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing
+        spent = Spent(
+            trip=0.0,
+            preparing=0.0,
+            gpu=gpu,
+            transcribing=transcribing,
+            reading_out=0.0,
+            cores_offered=1,
+            cpu_busy=0.0,
+            gpu_busy=0.0,
+        )
+        return Trip(hear(), spent)
 
     def _lines(self, phone: str) -> list[Said]:
         """The lines the Phone named `phone` hears, in the script's order."""
@@ -190,47 +228,68 @@ class _ScriptedModels:
 
     def _voiceprint(self, stretch: Stretch) -> Voiceprint:
         speaker = self._speakers(stretch.phone)[stretch.speaker]
-        stretchs_own = 1 + len(self._people)
+        people = len(self._people)
+        stretchs_own = 1 + 2 * people
         seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         heard = torch.randn(
             VOICEPRINT_NUMBERS - stretchs_own, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
         )
+        person = self._people.index(speaker)
         values = torch.zeros(VOICEPRINT_NUMBERS)
         values[0] = math.sqrt(EVERYONE_SHARE)
-        values[1 + self._people.index(speaker)] = math.sqrt(PERSON_SHARE)
-        values[stretchs_own:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
+        if self._unsure(stretch, speaker):
+            values[1 + person] = math.sqrt(VOICE_UNSURE_PERSON_SHARE)
+            values[1 + people + person] = math.sqrt(VOICE_UNSURE_SHARE)
+            values[stretchs_own:] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
+        else:
+            values[1 + person] = math.sqrt(PERSON_SHARE)
+            values[stretchs_own:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
         return Voiceprint(tuple(values.tolist()))
+
+    def _unsure(self, stretch: Stretch, speaker: str) -> bool:
+        """Whether `stretch`, of `speaker`, lies mostly within a voice_unsure line of theirs its Phone hears."""
+        ends_at = stretch.starts_at + len(stretch.samples) / RATE
+        within = sum(
+            max(0.0, min(ends_at, said.end) - max(stretch.starts_at, said.at))
+            for said in self._lines(stretch.phone)
+            if said.speaker == speaker and said.voice_unsure
+        )
+        return within > (ends_at - stretch.starts_at) / 2
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
         return [self._transcribe(window) for window in windows]
 
     def _transcribe(self, window: Window) -> tuple[tuple[Guess, ...], ...]:
         ends_at = window.starts_at + len(window.samples) / RATE
-        # Each heard word's loudness, start, and spellings in the order the speech model guesses them.
-        words: list[tuple[float, float, tuple[str, ...]]] = []
+        # Each heard word's loudness, start, spellings in the order the speech model guesses them, whether it is unsure
+        # of them, and how much less likely it finds every guess over it.
+        words: list[tuple[float, float, tuple[str, ...], bool, float]] = []
         for said in self._lines(window.phone):
             misheard = said.misheard_by.get(window.phone)
             spellings = list(zip(*(spelt.split() for spelt in (misheard, said.words) if spelt), strict=True))
             for number, spelt in enumerate(spellings):
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    words.append((said.heard_by[window.phone], start, spelt))
+                    doubt = MISHEARD if misheard and spelt[0] != spelt[-1] else 0.0
+                    words.append((said.heard_by[window.phone], start, spelt, said.unsure, doubt))
         moments: list[tuple[Guess, ...]] = []
         for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):
             start = window.starts_at + number * MOMENT_SECONDS
-            guesses: tuple[str, ...] = ("",)
+            guesses: tuple[Guess, ...] = (Guess("", 0.0),)
             # Quietest first, so that where words overlap, the louder is guessed.
-            for _, word_start, spelt in sorted(words, key=lambda word: word[0]):
+            for _, word_start, spelt, unsure, doubt in sorted(words, key=lambda word: word[0]):
                 if word_start <= start < word_start + WORD_SECONDS:
-                    guesses = self._guesses(spelt, int((start - word_start) / MOMENT_SECONDS))
-            moments.append(tuple(Guess(spelling, float(-rank)) for rank, spelling in enumerate(guesses)))
+                    guesses = self._guesses(spelt, int((start - word_start) / MOMENT_SECONDS), unsure)
+                    guesses = tuple(Guess(guess.spelling, guess.score - doubt) for guess in guesses)
+            moments.append(guesses)
         return tuple(moments)
 
     @staticmethod
-    def _guesses(spellings: tuple[str, ...], moment: int) -> tuple[str, ...]:
-        """The guesses, likeliest first, at the `moment`th moment of a word the speech model spells as `spellings`."""
+    def _guesses(spellings: tuple[str, ...], moment: int, unsure: bool) -> tuple[Guess, ...]:
+        """The guesses, likeliest first, at the `moment`th moment of a word the speech model spells as `spellings`,
+        the last as its line's words spell it, which it is `unsure` of or not."""
         if moment == LETTER_MOMENTS:
-            return (" ", "")
+            return (Guess(" ", 0.0), Guess("", -10.0))
         letters = len(spellings[0])
         letter = moment * letters // LETTER_MOMENTS
         # The letter's first moment, letter * LETTER_MOMENTS / letters rounded up; there nothing is guessed if the
@@ -240,7 +299,11 @@ class _ScriptedModels:
             "" if moment == first and letter and spelt[letter] == spelt[letter - 1] else spelt[letter]
             for spelt in spellings
         ]
-        return tuple(dict.fromkeys([*guesses, ""]))
+        nearly = guesses[-1] if unsure else None
+        return tuple(
+            Guess(spelling, 0.0 if not rank else -UNSURE if spelling == nearly else -10.0 * rank)
+            for rank, spelling in enumerate(dict.fromkeys([*guesses, ""]))
+        )
 
     @staticmethod
     def _sounds(window: Window, start: float) -> bool:

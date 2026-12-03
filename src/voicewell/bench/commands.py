@@ -148,7 +148,8 @@ def hear_on_this_gpu_main() -> None:
     home = read_settings(os.environ, HomeShelfSettings)
     models = GpuModels()
     # This GPU runs one side's code, which hears only that side's Test clips.
-    hear_on_this_gpu(Path.cwd(), SCENARIOS, home.shelf(), lambda _side, _clip: GpuListener(models))
+    # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
+    hear_on_this_gpu(Path.cwd(), SCENARIOS, home.shelf(), lambda _side, _clip: GpuListener(models, off_the_loop=False))
 
 
 def remake_main() -> None:

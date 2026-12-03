@@ -64,10 +64,11 @@ export interface GuestsPhone {
 }
 
 /**
- * Sends a Phone one Saved line to show: its `id`, which no other line of the session has; the Temporary voice
- * credited with it, numbered from 1; its `words`, each followed by one space but the last; and when it was said,
- * `said_at`, its first word's start on the session's clock, in seconds from the session's start. A line sent again
- * with the same id replaces the one shown.
+ * Sends a Phone one Saved line to show: its `id`, which no other Saved line of the session has; the Temporary
+ * voice credited with it, numbered from 1; its `words`, each followed by one space but the last; when it was said,
+ * `said_at`, its first word's start on the session's clock, in seconds from the session's start; and the id of the
+ * Live line it replaces, `live_line`, whose final words are its words. A line sent again with the same id replaces
+ * the one shown.
  */
 export interface LineSaved {
   readonly kind: "line_saved";
@@ -75,10 +76,46 @@ export interface LineSaved {
   readonly voice: number;
   readonly words: string;
   readonly said_at: number;
+  readonly live_line: number;
+}
+
+/**
+ * Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
+ * words heard so far, those that are `final` and then those that may still change, `provisional`, each followed by
+ * one space but the last; and when it was said, `said_at`, on the session's clock in seconds from the session's
+ * start. It shows no voice (ADR 121). With no words yet, it shows listening dots. A Live line sent again with the
+ * same id replaces the one shown, until its Saved line replaces it or it ends.
+ */
+export interface LiveLine {
+  readonly kind: "live_line";
+  readonly id: number;
+  readonly final: string;
+  readonly provisional: string;
+  readonly said_at: number;
+}
+
+/**
+ * Tells a Phone that the Live line `id` ended with no words final, so no Saved line replaces it: it shows it no
+ * more.
+ */
+export interface LiveLineEnded {
+  readonly kind: "live_line_ended";
+  readonly id: number;
+}
+
+/**
+ * Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
+ * one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
+ * (ADR 121).
+ */
+export interface VoiceChanged {
+  readonly kind: "voice_changed";
+  readonly was: number;
+  readonly voice: number;
 }
 
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -87,7 +124,10 @@ export type ToPhone = HostsPhone | GuestsPhone | LineSaved;
 const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
   guests_phone: { audio_path: "string" },
-  line_saved: { id: "whole number", voice: "whole number", words: "string", said_at: "number" },
+  line_saved: { id: "whole number", voice: "whole number", words: "string", said_at: "number", live_line: "whole number" },
+  live_line: { id: "whole number", final: "string", provisional: "string", said_at: "number" },
+  live_line_ended: { id: "whole number" },
+  voice_changed: { was: "whole number", voice: "whole number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
@@ -219,18 +259,48 @@ export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAn
   return { kind: "timing_check_answered", number: check.number, at };
 }
 
+/** A line a Phone shows: a Saved line, or a Live line still being heard. */
+export type LineShown = LineSaved | LiveLine;
+
 /**
- * The lines a Phone shows, from every line it was sent so far, `received`, in the order they arrived: each line
- * replacing any that arrived before it with its id, all in the order said, and lines said at the same moment in the
- * order of their ids. The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is
- * generated from it.
+ * The lines a Phone shows, from every line message it was sent so far, `received`, in the order they arrived:
+ * each Saved line replacing any Saved line that arrived before it with its id, and the Live line it names; each Live
+ * line replacing any Live line that arrived before it with its id, until its Saved line replaces it or it ends; and
+ * each voice change crediting every Saved line that arrived before it in one voice to another. All are in the order
+ * said, and lines said at the same moment Saved lines first, each kind in the order of its ids. The Phone page's
+ * pure piece and the Stand-in Phone both show by it; the browser half is generated from it.
  */
-export function linesShown(received: readonly LineSaved[]): readonly LineSaved[] {
-  const byId = new Map<number, LineSaved>();
+export function linesShown(
+  received: readonly (LineShown | LiveLineEnded | VoiceChanged)[],
+): readonly LineShown[] {
+  const saved = new Map<number, LineSaved>();
+  const live = new Map<number, LiveLine>();
   for (const line of received) {
-    byId.set(line.id, line);
+    switch (line.kind) {
+      case "line_saved":
+        saved.set(line.id, line);
+        live.delete(line.live_line);
+        break;
+      case "live_line":
+        live.set(line.id, line);
+        break;
+      case "live_line_ended":
+        live.delete(line.id);
+        break;
+      case "voice_changed":
+        for (const [id, shown] of saved) {
+          if (shown.voice === line.was) {
+            saved.set(id, { ...shown, voice: line.voice });
+          }
+        }
+        break;
+    }
   }
-  return [...byId.values()].sort((one, other) => one.said_at - other.said_at || one.id - other.id);
+  // Of lines said at the same moment, Saved lines first, each kind in the order of its ids.
+  const isLive = (line: LineShown) => Number(line.kind === "live_line");
+  return [...saved.values(), ...live.values()].sort(
+    (one, other) => one.said_at - other.said_at || isLive(one) - isLive(other) || one.id - other.id,
+  );
 }
 
 /** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */

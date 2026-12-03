@@ -1,5 +1,6 @@
 """A Bench run's summary (ADR 140), a full run's or a Quick look's alike: the run in plain English for the owner, each
-Scenario on its own with no average across them, and nothing passing or failing; a Quick look's worded as a hint. It
+Scenario on its own with no average or verdict across them, no move passing or failing, and each ADR 100 limit marked
+passed or broken Scenario by Scenario; a Quick look's worded as a hint. It
 only words what the run found, as its Findings hold it; the Report keeps the words in the run's folder."""
 
 from collections.abc import Sequence
@@ -49,7 +50,7 @@ def said(when: str, found: Found, home_shelf_bytes: int, deleted: Sequence[WayOf
     branch, main, remake = found.branch, found.main, found.remake
     hint = found.clips is Clips.FIRST_OF_EACH_SCENARIO
     lines = [
-        *([] if main.played_because is None else [why_main_was_played(main.played_because, found.clips), ""]),
+        *_why_main_is_shown_as_it_is(main, found.clips),
         *(
             _hinted_against(branch.name, when, main)
             if hint
@@ -76,6 +77,18 @@ def said(when: str, found: Found, home_shelf_bytes: int, deleted: Sequence[WayOf
     return f"{HINT}\n\n{summary}\n{HINT}\n" if hint else summary
 
 
+def _why_main_is_shown_as_it_is(main: AgainstMain, clips: Clips) -> list[str]:
+    """The summary's first line, and a blank line after: why main wasn't played, when its code couldn't play the set,
+    or why it was played, when it was for want of a main's newest result to reuse; none otherwise."""
+    if (unplayable := main.unplayable) is not None:
+        return [
+            "Main wasn't played: its code can't open this Test clip set, as when the branch adds a Scenario, so the "
+            f"branch is shown alone, with — for main. Main's own Bench said: {unplayable.why}",
+            "",
+        ]
+    return [] if main.played_because is None else [why_main_was_played(main.played_because, clips), ""]
+
+
 def _a(card: str) -> str:
     """The kind of Card named `card` with its article, as "an NVIDIA L4"."""
     # RunPod's names begin with the maker's, said letter by letter or, as NVIDIA, from a vowel sound.
@@ -97,7 +110,7 @@ def _against(
         "",
         "Each Scenario's Test clips are played on both, and each move is the branch's score minus main's, clip by "
         "clip. A move in the words wrong, by tcpWER, or in Final is beyond what the Test clips can tell apart when "
-        "the 95% confidence range of that difference excludes no change (ADR 142). Lower is better for both. Nothing "
+        "the 95% confidence range of that difference excludes no change (ADR 142). Lower is better for both. No move "
         "passes or fails.",
         "",
         *_mains_said(against),
@@ -109,8 +122,14 @@ def _against(
             ),
             "",
         ]
-    better, worse = against.better, against.worse
-    if unjudged := against.unjudged:
+    better, worse, unjudged = against.better, against.worse, against.unjudged
+    if against.unplayable:
+        lines += [
+            "No Real move can be judged, as main wasn't played; the branch's figures:",
+            *(f"- {one.scenario}: {_marked(one.measure, one.move)}" for one in against.unjudged_moves),
+            "",
+        ]
+    elif unjudged:
         them = "it" if len(unjudged) == 1 else "them"
         lines += [
             f"No Real move can be judged on {_named(unjudged)} until main measures {them}"
@@ -161,6 +180,9 @@ def _mains_said(against: AgainstMain) -> list[str]:
     """The lines saying which main's newest result main's scores are, when reused, as `how_far_behind` says it, and
     which measures main's code doesn't have yet, if any."""
     reused = against.side.kept
+    if against.unplayable:
+        # The summary's first line already says main wasn't played.
+        return []
     return [*(how_far_behind(reused) if isinstance(reused, Reused) else []), *_not_on_main_said(against.not_on_main)]
 
 
@@ -186,7 +208,9 @@ def _mains(move: Move | NotOnMain | None) -> float | None:
 def _beside_their_limits(results: Sequence[ScenarioResult], comparison: Sequence[ScenarioComparison]) -> list[str]:
     """Each Measure that carries an ADR 100 limit, shown the same way beside it: a blank line, then for each such
     measure and each Scenario of `results` with a Test clip scored, the branch's figure, main's beside it, as
-    `comparison` with main holds it, "—" when main's code doesn't have it yet (ADR 142), and the limit."""
+    `comparison` with main holds it, "—" when main's code doesn't have it yet (ADR 142), and the limit, which marks the
+    branch's figure passed or broken, Scenario by Scenario, with no verdict across them (ADR 140); a measure that names
+    the Card, as the cost does, names the kinds of Card the branch's clips were heard on after its figure."""
     lines = ["", "Held to ADR 100's limits, the branch against main:", ""]
     for measure in HELD_TO_A_LIMIT:
         for number, result in enumerate(results):
@@ -194,9 +218,13 @@ def _beside_their_limits(results: Sequence[ScenarioResult], comparison: Sequence
                 # Said above to be not scored.
                 continue
             mains = measure.figure_of(_mains(comparison[number].moves[measure]))
+            on = ""
+            if measure.names_the_card:
+                cards = dict.fromkeys(clip.card for clip in result.test_clips)
+                on = f" on {' and '.join(_a(card) for card in cards)}"
             lines.append(
-                f"- {result.scenario}: {measure.said(result[measure])}, against {mains} on main; ADR 100 allows "
-                f"{measure.figure_of(measure.limit)}."
+                f"- {result.scenario}: {measure.said(result[measure])}{on}, against {mains} on main; "
+                f"{measure.held_said(result[measure])}."
             )
     return lines
 

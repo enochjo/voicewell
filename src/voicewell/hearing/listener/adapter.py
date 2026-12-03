@@ -46,6 +46,9 @@ DIARIZER_PRECISION = torch.float32
 DIARIZER_MODE = "low_latency"
 # How many of the speech model's guesses each moment keeps, likeliest first (ADR 121).
 GUESSES = 16
+# The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
+# every moment of them all at once ran a 24 GB Card out of memory (#414). An unmeasured starting value.
+WINDOWS_AT_ONCE = 16
 # The shortest window, in samples, the speech model can hear at all: 25 ms, its first layers' reach, from the kernels
 # and strides in its pinned build's config.
 SHORTEST_WINDOW = 400
@@ -191,10 +194,12 @@ class _GpuSessionModels:
     """The Models' seam's adapter: `models`, shared by every session on this machine, as one session hears through
     them, with each of its Phones' Diarizer memory of its speakers and the end of its last trip its own. A trip's GPU
     work is timed by marks the GPU passes, so nothing waits for the GPU to time it (ADR 120). A trip runs off the event
-    loop, so the session's arrivals and timing checks go on while the models work (ADR 120)."""
+    loop when `off_the_loop`, so a live session's arrivals and timing checks go on while the models work (ADR 120);
+    otherwise it holds the loop, answering at once on a played table's stepped clock, as a replay does (ADR 141)."""
 
-    def __init__(self, models: GpuModels) -> None:
+    def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
         self._models = models
+        self._off_the_loop = off_the_loop
         self.builds = models.builds
         self.streaming = models.streaming
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
@@ -208,7 +213,11 @@ class _GpuSessionModels:
         """What `hear` heard, with every measure of how this machine spent the trip."""
         started = time.perf_counter()
         self._watch = watch = _Stopwatch()
-        heard = await asyncio.to_thread(_inferring, self._models, hear)
+        heard = (
+            await asyncio.to_thread(_inferring, self._models, hear)
+            if self._off_the_loop
+            else _inferring(self._models, hear)
+        )
         ended, cpu_used = time.perf_counter(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
@@ -217,6 +226,7 @@ class _GpuSessionModels:
             trip=round(ended - started, 3),
             preparing=round(watch.preparing.seconds, 3),
             gpu=round(gpu, 3),
+            transcribing=round(watch.gpu(transcribing=True), 3),
             reading_out=round(watch.reading_out.seconds, 3),
             cores_offered=cores,
             cpu_busy=round((cpu_used - self._cpu_used) / (since * cores), 3),
@@ -226,20 +236,25 @@ class _GpuSessionModels:
         return Trip(heard, spent)
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        """The speech model hears windows of one length together, never padded, and passes on its GUESSES likeliest
-        tokens at each of its moments, each scored by its log-softmax."""
+        """The speech model hears windows of one length together, never padded, at most WINDOWS_AT_ONCE in a run, and
+        passes on its GUESSES likeliest tokens at each of its moments, each scored by its log-softmax."""
         watch = self._watch
         ranked_of: list[tuple[tuple[Guess, ...], ...]] = [() for _ in windows]
         by_length: dict[int, list[int]] = {}
         for number, window in enumerate(windows):
             if len(window.samples) >= SHORTEST_WINDOW:
                 by_length.setdefault(len(window.samples), []).append(number)
-        for length, numbers in by_length.items():
+        runs = [
+            (length, of_length[start : start + WINDOWS_AT_ONCE])
+            for length, of_length in by_length.items()
+            for start in range(0, len(of_length), WINDOWS_AT_ONCE)
+        ]
+        for length, numbers in runs:
             with watch.preparing:
                 heard = torch.stack([windows[number].samples for number in numbers]).to(
                     self._models.device, SPEECH_NORM_PRECISION
                 )
-            with watch.on_gpu():
+            with watch.on_gpu(transcribing=True):
                 # Each window to zero mean and unit variance, as the speech model's own processor does.
                 heard = torch.nn.functional.layer_norm(heard, (length,), eps=SPEECH_NORM_GUARD)
                 logits = self._models.speech_model(
@@ -323,12 +338,18 @@ class _GpuSessionModels:
 class GpuListener(Listening):
     """The Listener the app is tuned for: one session's hearing, Listening over `models`, which every session on this
     machine shares. Its Diarizer says who talked in each 10 ms frame once it has heard the look-ahead after it, about
-    a second later; so a Phone's last second is never diarized."""
+    a second later; so a Phone's last second is never diarized.
+
+    A live session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times. A Bench remake's
+    hold it, so a played table's Phones send nothing while the GPU works, just as when the Mac replays the hearing,
+    where every trip is answered at once: otherwise the Phones' arrivals and timing checks fall between trips
+    differently on the GPU than on the Mac, the Clock match places beats elsewhere, and the hearing won't replay
+    (#414)."""
 
     builds = GpuModels.builds
 
-    def __init__(self, models: GpuModels) -> None:
-        super().__init__(_GpuSessionModels(models))
+    def __init__(self, models: GpuModels, off_the_loop: bool = True) -> None:
+        super().__init__(_GpuSessionModels(models, off_the_loop))
 
 
 def _affinity() -> int:
@@ -474,20 +495,30 @@ class _Stopwatch:
     def __init__(self) -> None:
         self.preparing = _CpuStretches()
         self.reading_out = _CpuStretches()
-        self._marks: list[tuple[torch.cuda.Event, torch.cuda.Event]] = []
+        # Each stretch's marks, and whether it was the speech model's.
+        self._marks: list[tuple[torch.cuda.Event, torch.cuda.Event, bool]] = []
 
     @contextlib.contextmanager
-    def on_gpu(self) -> Iterator[None]:
+    def on_gpu(self, transcribing: bool = False) -> Iterator[None]:
+        """A stretch of the GPU's work to time, `transcribing` when it is the speech model's (ADR 120)."""
         # torch leaves its GPU marks unannotated.
         start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)  # type: ignore[no-untyped-call]
         start.record()  # type: ignore[no-untyped-call]
         yield
         end.record()  # type: ignore[no-untyped-call]
-        self._marks.append((start, end))
+        self._marks.append((start, end, transcribing))
 
-    def gpu(self) -> float:
-        """How long, in seconds, the GPU worked on the trip's stretches, once everything they gave has been read out."""
-        return sum(start.elapsed_time(end) for start, end in self._marks) / 1000  # type: ignore[no-untyped-call]
+    def gpu(self, transcribing: bool | None = None) -> float:
+        """How long, in seconds, the GPU worked on the trip's stretches, or only on those `transcribing` or not when it
+        says, once everything they gave has been read out."""
+        return (
+            sum(
+                start.elapsed_time(end)  # type: ignore[no-untyped-call]
+                for start, end, its in self._marks
+                if transcribing in (None, its)
+            )
+            / 1000
+        )
 
 
 class _CpuStretches:

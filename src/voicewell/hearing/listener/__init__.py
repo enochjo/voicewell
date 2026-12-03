@@ -97,13 +97,15 @@ class Spent:
     """How the machine that heard one Shared trip spent it, for the trip's App log entry (ADR 120), each in seconds
     unless said otherwise: `trip`, how long the trip took there; `preparing` and `reading_out`, how long its CPU spent
     readying the windows for its GPU and turning what the GPU gave into what was heard, the latter including any wait
-    for the GPU to finish; `gpu`, how long the GPU worked on the trip; `cores_offered`, how many CPU cores the machine
+    for the GPU to finish; `gpu`, how long the GPU worked on the trip, and `transcribing`, how much of that was the
+    speech model's, the rest being listening's (ADR 120); `cores_offered`, how many CPU cores the machine
     offers the program; and `cpu_busy` and `gpu_busy`, each a share, how busy the CPU's cores offered and the GPU
     were from the end of the trip before, or the session's start, to the end of this one."""
 
     trip: float
     preparing: float
     gpu: float
+    transcribing: float
     reading_out: float
     cores_offered: int
     cpu_busy: float

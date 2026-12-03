@@ -36,6 +36,7 @@ from voicewell.bench.replaying import (
     Reused,
     ScenarioResult,
     Unheard,
+    Unplayable,
     Unscored,
     WayOfHearing,
     not_measured,
@@ -190,11 +191,13 @@ def _remake_as_results(remake: Remade | None, remade: int, played: int) -> dict[
 
 
 def _scores(kept: Kept) -> str:
-    """Whether a side kept as `kept` was played in its run or reused from main's newest result, as its results file
-    says it."""
+    """Whether a side kept as `kept` was played in its run, reused from main's newest result or not played, as main's
+    code couldn't play the set, as its results file says it."""
     match kept:
         case Reused():
             return "reused"
+        case Unplayable():
+            return "not played"
         case KeptAsMains() | NotKept():
             return "played"
 

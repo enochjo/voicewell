@@ -32,3 +32,7 @@ The Bench's own *tests* (its money rules and scoring) are part of the Full check
 minutes. The Bench itself never runs on GitHub. A full Bench run that remakes Recorded hearings is the one use of the
 real RunPod connection and the real models: it rents GPUs within your limits ($1 an hour per GPU, $5 a rental, $10 a
 day).
+
+Word statistics (ADR 122) adds to every install, on GitHub and on each rented GPU: its library, KenLM, is built from
+source (about half a minute, and it needs a C++ compiler), and the first program on a machine to load the Transcript
+downloads the 13.7 MB word list from openslr.org into `~/.cache/voicewell/`, so that site must be reachable then.

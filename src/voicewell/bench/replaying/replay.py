@@ -21,7 +21,7 @@ DOLLARS_AN_HOUR_ALLOWED = 1
 class PlayedBack:
     """A Test clip played from its Recorded hearing: the whole clip as `played`, how the replay went, the kind of Card
     that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
-    Card's price and how much of its GPU the hearing used (ADR 100), and the `way` of hearing it played from."""
+    Card's price and how much of its GPU the replay's listening and transcribing used (ADR 100), and the `way` of hearing it played from."""
 
     played: PlayedTable
     replayed: Replayed
@@ -56,7 +56,9 @@ def replay(
         played = asyncio.run(clip.play(replaying))
         match replaying.outcome():
             case Replayed() as replayed:
-                return PlayedBack(played, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on), kept.way)
+                return PlayedBack(
+                    played, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on, replayed), kept.way
+                )
             case Refused(phone, why):
                 refusals.append(f"{clip.name} {phone} {why}")
     if not refusals:
@@ -64,10 +66,12 @@ def replay(
     return Unheard("; ".join(refusals))
 
 
-def _dollars_an_hour_for_a_room(heard_on: HeardOn) -> float:
-    """What a room of ROOM_PHONES Phones would cost an hour on one GPU of the kind a hearing was `heard_on`: the Card's
-    price for the share of its GPU that many Phones keep busy, each Phone as busy as the hearing's were."""
-    return float(heard_on.card.dollars_per_hour) * heard_on.gpu_seconds_per_phone_second * ROOM_PHONES
+def _dollars_an_hour_for_a_room(heard_on: HeardOn, replayed: Replayed) -> float:
+    """What a room of ROOM_PHONES Phones would cost an hour on one GPU of the kind a hearing was `heard_on`, as it
+    `replayed`: the Card's price for the share of its GPU the room keeps busy, listening to every one of its Phones as
+    the clip's were listened to, and transcribing what the clip's session chose to, since GPU work follows the people
+    talking, not the Phones (ADR 120)."""
+    return float(heard_on.card.dollars_per_hour) * (replayed.listening * ROOM_PHONES + replayed.transcribing)
 
 
 def _none_kept(clip: TestClip, card_kind: str | None) -> Unheard:

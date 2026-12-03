@@ -26,15 +26,19 @@ from starlette.types import ASGIApp, Message
 from voicewell.clock import Clock
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, ClosedAs, closed_as
-from voicewell.phone_link.lines_shown import lines_shown
+from voicewell.phone_link.lines_shown import LineSent, LineShown, lines_shown
 from voicewell.phone_link.messages import (
     FromPhone,
+    GuestsPhone,
     HostsPhone,
     LineSaved,
+    LiveLine,
+    LiveLineEnded,
     PhoneState,
     TimingCheck,
     ToPhone,
     ToRecorder,
+    VoiceChanged,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite, named_audio_path
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -63,10 +67,10 @@ class ClosedBySession(Exception):
 @dataclass(frozen=True)
 class Shown:
     """What a Phone showed from `at`, in seconds on the session's clock from the session's start, until it next
-    showed something else: the `lines` shown, in order."""
+    showed something else: the `lines` shown, Saved lines and Live lines, in order."""
 
     at: float
-    lines: tuple[LineSaved, ...]
+    lines: tuple[LineShown, ...]
 
 
 class _Connection:
@@ -253,7 +257,7 @@ class StandInPhone:
     Simulated Phone it plays says, its Phone recorder held to the duties the Phone link states; whoever holds it
     otherwise only opens that connection, reads its timing checks and leaves.
 
-    `told` is the state the session told it when it was let in. It is told its state once; every Saved line it is sent
+    `told` is the state the session told it when it was let in. It is told its state once; every line it is sent
     after, it shows as the Phone link says a Phone shows its lines, from whenever it looks, and records what it showed
     and from when, on the session's clock, as `now` reads it.
     """
@@ -288,7 +292,7 @@ class StandInPhone:
 
     def _session_lost(self) -> ClosedAs | None:
         """How the session closed either of its connections, as the page names it, or None while it has closed
-        neither: the text connection first, as the page hears of it first. Until then, it shows each Saved line that has
+        neither: the text connection first, as the page hears of it first. Until then, it shows each line that has
         arrived."""
         lost = self._text.closed_as()
         if lost is None:
@@ -298,19 +302,19 @@ class StandInPhone:
         return lost
 
     def _show(self, told: list[object]) -> None:
-        """Shows each Saved line in `told`, what arrived on its text connection since it last looked, in order."""
+        """Shows each line in `told`, what arrived on its text connection since it last looked, in order."""
         # The page takes its state only while joining; told it again, it fails, so the Stand-in Phone does too.
-        assert all(isinstance(message, LineSaved) for message in told), (
+        assert all(isinstance(message, LineSaved | LiveLine | LiveLineEnded | VoiceChanged) for message in told), (
             f"the session told a Phone its state again: {told}"
         )
-        lines = lines_shown([*self._shown[-1].lines, *typing.cast(list[LineSaved], told)])
+        lines = lines_shown([*self._shown[-1].lines, *typing.cast(list[LineSent], told)])
         if lines != self._shown[-1].lines:
             self._shown.append(Shown(self._now(), lines))
 
     @property
     def shown(self) -> tuple[Shown, ...]:
         """What this Phone has shown, and from when, in order, from when it was let in until now, or until it left: it
-        shows every Saved line that has arrived by when it last looked, and looks now."""
+        shows every line that has arrived by when it last looked, and looks now."""
         if not self.left:
             self._session_lost()
         return tuple(self._shown)
@@ -373,7 +377,7 @@ class StandInPhone:
 
     async def stop_recording(self) -> None:
         """Stops recording, closing its audio connection once the session is done with it, but stays, showing every
-        Saved line it is sent, until it leaves."""
+        line it is sent, until it leaves."""
         await self._audio_connection.let_go_of()
 
     async def leave(self) -> None:
@@ -426,8 +430,8 @@ class StandInPhones:
         # A Phone's text connection, opened with `arrival`, and the state the session told it when it let it in.
         text = _PhonesEnd(await self._open(arrival.path), ToPhone)
         told = await text.next()
-        assert not isinstance(told, LineSaved), "the session sent a Phone a line before its state"
-        return text, typing.cast(PhoneState, told)
+        assert isinstance(told, HostsPhone | GuestsPhone), "the session sent a Phone a line before its state"
+        return text, told
 
     async def seat_simulated(self, host_pass: str, phones: Mapping[str, "SimulatedPhone"]) -> "Table":
         """A table of Stand-in Phones, one for each of `phones` in order, each let in with its audio connection open
@@ -675,7 +679,7 @@ class Table:
         return [place.closed if isinstance(place, _Playing) else () for place in self._places]
 
     async def stop_recording(self) -> None:
-        """Every Phone at the table that hasn't left stops recording, but stays, showing every Saved line it is sent,
+        """Every Phone at the table that hasn't left stops recording, but stays, showing every line it is sent,
         until it leaves; one still to arrive never arrives."""
         for playing in self._playing:
             if not playing.left:

@@ -62,6 +62,7 @@ from voicewell.bench.replaying.sides import (
     Side,
     SideHere,
     SideScores,
+    Unplayable,
     bench_side,
     both_sides,
 )
@@ -104,6 +105,7 @@ __all__ = [
     "TestClipSet",
     "TurnToPlay",
     "Unheard",
+    "Unplayable",
     "Unscored",
     "WayOfHearing",
     "bench_side",

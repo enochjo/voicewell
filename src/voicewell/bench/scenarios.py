@@ -111,9 +111,20 @@ ECHOEY_ROOM = replace(
     reverberation_seconds=(1.2, 1.8),
 )
 
+# Short replies of a second or less, such as "yes" or "mm", dealt inside every turn long enough to hold one, so
+# crediting is measured where it is weakest. Unlike Talking over each other, nothing else is turned up.
+SHORT_REPLIES = replace(
+    TYPICAL_TABLE,
+    scenario="Short replies",
+    seed=20261134,
+    backchannel_share=1.0,
+)
+
 # Every Scenario the Bench plays, each weighed the same (ADR 140).
-SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
+SCENARIOS = (
+    TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM, SHORT_REPLIES
+)  # fmt: skip
 
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
 # new one here, in the same pull request as the recipes it was made from (ADR 140).
-TEST_CLIP_SET = "20ac32aa74e5b930c24c6fce8569f13a465867bb85689eaab98eb3d08bf4fd3a"
+TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"

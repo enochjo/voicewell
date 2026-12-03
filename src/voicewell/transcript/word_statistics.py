@@ -1,0 +1,123 @@
+"""Word statistics (ADR 122): the words one Grid run heard, decoded from the speech model's kept guesses with how often
+words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer."""
+
+import functools
+import gzip
+import hashlib
+import math
+import os
+import tempfile
+import urllib.request
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import kenlm
+import numpy as np
+import numpy.typing as npt
+from pyctcdecode.alphabet import Alphabet
+from pyctcdecode.decoder import BeamSearchDecoderCTC
+from pyctcdecode.language_model import LanguageModel, load_unigram_set_from_arpa
+
+from voicewell.hearing import Guesses
+
+# The word list, pinned: LibriSpeech's pruned 3-gram KenLM word list from openslr.org/11, in the public domain, so paid
+# use is allowed (docs/research/word-statistics-decoder-facts.md). Changing it is a change to the code, not a setting.
+WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.3e-7.arpa.gz"
+WORD_LIST_SHA256 = "0e704566429c26e1557f5c4cff922c44655b4a39190bdfde08d71df363b856fe"
+# The dials, each an untuned starting value (issue #97), tuned on the Bench for the right words from the right person:
+# how much the word list weighs against the speech model; the bonus each word earns, above #97's 0, which turned
+# misheard words into missed ones; how many of the speech model's guesses at each moment are kept; and how many
+# candidate texts the search keeps.
+WEIGHT = 0.5
+WORD_BONUS = 1.5
+KEPT_GUESSES = 8
+BEAM = 50
+
+
+class DecodedWord(NamedTuple):
+    """One word decoded, and when it was said, from `start` to `end`, on the session's clock."""
+
+    text: str
+    start: float
+    end: float
+
+
+class WordStatistics:
+    """Decodes what a Grid run heard into words, weighing the speech model's guesses by the pinned word list.
+
+    The word list is read once a program, as the Transcript is first loaded, which takes a second or two, after fetching
+    it from its publisher unless an earlier program on this machine already did."""
+
+    def __init__(self) -> None:
+        self._word_list = _word_list()
+
+    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
+        """The words heard over `window`'s stretches, in order, from the KEPT_GUESSES likeliest guesses at each stretch
+        for which `allowed` holds; a stretch with none is heard as nothing. Each word is said from the start of the
+        first stretch it was spelt in to the end of its last."""
+        labels = ["", " "]
+        rows: list[dict[int, float]] = []
+        for stretch in window:
+            row: dict[int, float] = {}
+            for spelling, score in [guess for guess in stretch.likeliest if allowed(guess.spelling)][:KEPT_GUESSES]:
+                if spelling not in labels:
+                    labels.append(spelling)
+                row[labels.index(spelling)] = score
+            rows.append(row or {0: 0.0})
+        if not rows:
+            return []
+        # Any precision of float, as pyctcdecode takes.
+        scores: npt.NDArray[Any] = np.full((len(rows), len(labels)), -math.inf, dtype=np.float32)
+        for number, row in enumerate(rows):
+            for label, score in row.items():
+                scores[number, label] = score
+        decoder = BeamSearchDecoderCTC(Alphabet(labels, False), self._word_list)
+        try:
+            (_, _, spelt_in, _, _), *_ = decoder.decode_beams(scores, beam_width=BEAM)
+        finally:
+            # The decoder keeps the word list in a table shared by every decoder, until it is cleaned up.
+            decoder.cleanup()
+        return [
+            DecodedWord(word, window[first].start, window[max(after - 1, first)].end)
+            for word, (first, after) in spelt_in
+        ]
+
+
+class _WordList(LanguageModel):
+    """The word list as pyctcdecode reads it, scoring no extra word for a text that ends on a word break (pyctcdecode
+    issue #120, open upstream)."""
+
+    def score(self, prev_state: kenlm.State, word: str, is_last_word: bool = False) -> tuple[float, kenlm.State]:
+        if word == "":
+            return 0.0, prev_state
+        return super().score(prev_state, word, is_last_word)
+
+
+@functools.cache
+def _word_list() -> _WordList:
+    """The pinned word list, read once a program, lowercased as the speech model spells (issue #94); fetched into this
+    machine's cache first unless it is already there. Each window is cut from the middle of speech, so no sentence
+    starts or ends at its edges."""
+    kept = Path.home() / ".cache" / "voicewell" / f"word-list-{WORD_LIST_SHA256[:16]}.arpa"
+    if not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(WORD_LIST_URL, timeout=120) as fetched:
+            packed = fetched.read()
+        assert hashlib.sha256(packed).hexdigest() == WORD_LIST_SHA256, f"{WORD_LIST_URL} is not the pinned word list"
+        # Written whole under another name first, so programs fetching at once never read a part.
+        with tempfile.NamedTemporaryFile("wb", dir=kept.parent, delete=False) as written:
+            written.write(gzip.decompress(packed).lower())
+        os.replace(written.name, kept)
+    return _WordList(
+        kenlm.Model(str(kept)),
+        load_unigram_set_from_arpa(str(kept)),
+        alpha=WEIGHT,
+        beta=WORD_BONUS,
+        score_boundary=False,
+    )
+
+
+# Read as the module loads, so processes forked after, such as the Bench's clip players, share it rather than each
+# reading it again: that took 1.5 s a clip player.
+_word_list()

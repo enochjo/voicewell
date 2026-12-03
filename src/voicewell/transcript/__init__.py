@@ -3,6 +3,7 @@ heard at each beat. Each person is transcribed once, from the Phone chosen for t
 (ADR 120); each word is taken from the Grid run that heard it in the middle of its window (ADR 121) and is written only
 in the scripts of the Spoken languages (ADR 121)."""
 
+import dataclasses
 import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from voicewell.hearing import (
     Beat,
     BeatToHear,
     Guesses,
+    Heard,
     HeardBeat,
     MissingAudio,
     SpeakerTurn,
@@ -21,8 +23,9 @@ from voicewell.hearing import (
 )
 from voicewell.transcript.loudness import Loudness, TurnLoudness
 from voicewell.transcript.voices import TemporaryVoices
+from voicewell.transcript.word_statistics import WordStatistics
 
-__all__ = ["ChosenAtBeat", "SavedLine", "Transcript", "TranscriptChange", "Word"]
+__all__ = ["ChosenAtBeat", "SavedLine", "Transcript", "TranscriptChange", "VoiceChange", "Word"]
 
 # The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.
 UNICODE_SCRIPTS_OF_MIXES = {
@@ -39,6 +42,14 @@ PAUSE_SECONDS = 0.7
 # The longest line length: a Saved line is cut before a word that would take it past this many seconds from its first
 # word's start. An unmeasured starting value.
 LONGEST_LINE_SECONDS = 20.0
+# How much further, in decibels above its Background noise level, another Phone must hear a voice than its current
+# Phone does for the voice to move to it: "clearly" further. An unmeasured starting value, tuned on the Bench against
+# wrong Phone choices and the headline.
+CLEARLY_FURTHER_DECIBELS = 6.0
+# How near, in decibels above their Background noise levels, a voice's chosen Phone and the next Phone that hears it
+# furthest must hear it for both to be transcribed and the more confident words kept: a close call. An unmeasured
+# starting value, tuned on the Bench against cost and the headline.
+CLOSE_CALL_DECIBELS = 3.0
 # How long, in seconds, turns and the Phones chosen at each beat are remembered. Longer than any word, than a beat's
 # window and than LONGEST_LINE_SECONDS.
 REMEMBERED_SECONDS = 60.0
@@ -60,18 +71,49 @@ class Word:
 @dataclass(frozen=True)
 class SavedLine:
     """One stretch of one person's speech: its words in the order said, which never change once saved, and the
-    Temporary voice credited with it, numbered from 1 in the order voices were first credited."""
+    Temporary voice credited with it, numbered from 1 in the order voices were first credited; and the Live line it
+    replaces, `live_line`, whose final words are its words."""
 
     voice: int
     words: tuple[Word, ...]
+    live_line: int
+
+
+@dataclass(frozen=True)
+class LiveLineHeard:
+    """One Live line as it is now: its `id`, numbered from 0 in the order Live lines open; its `final` words so far,
+    which its Saved line will have; the words heard after them that may still change, `provisional`; and when it was
+    said, `said_at`, on the session's clock: its first word's start, or, before its first word, when its person was
+    first heard talking. With no words, it is someone heard talking whose words aren't heard yet. It belongs to one
+    Temporary voice, which it doesn't say (ADR 121)."""
+
+    id: int
+    final: tuple[Word, ...]
+    provisional: tuple[str, ...]
+    said_at: float
+
+
+@dataclass(frozen=True)
+class VoiceChange:
+    """Every Saved line saved before, credited to the Temporary voice numbered `was`, is credited to the one numbered
+    `voice` from now on, as the two were joined; its words and edges are unchanged."""
+
+    was: int
+    voice: int
 
 
 @dataclass(frozen=True)
 class TranscriptChange:
     """What the Transcript changed at one beat, or when a Phone was heard to the end: the Saved lines saved then, in
-    the order said, each saved once and never changed after."""
+    the order said, each saved once and never changed after but for its voice, each replacing its Live line; each Live
+    line that opened or changed then, as it is now, in the order of its ids; each Live line that ended then with no
+    word final, so no Saved line replaces it, by its id; and the voice of each Saved line saved before then that
+    changed then, in the order it changed."""
 
     saved: tuple[SavedLine, ...]
+    live: tuple[LiveLineHeard, ...]
+    ended: tuple[int, ...]
+    voices_changed: tuple[VoiceChange, ...] = ()
 
 
 class Transcript:
@@ -80,9 +122,11 @@ class Transcript:
     there. It is asked and handed beats as Hearing's Transcribing promise says, by whoever hands them on from Hearing.
 
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
-    or "kor_Hang". From the speech model's guesses over each stretch of a Grid run's window, the likeliest is taken
-    whose every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a
-    stretch with no such guess is heard as nothing (ADR 121). A word becomes final at the beat whose Grid run heard its
+    or "kor_Hang". Of the speech model's guesses over each stretch of a Grid run's window, only those are kept whose
+    every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a stretch
+    with no such guess is heard as nothing (ADR 121). The Grid run's words are decoded from the guesses kept with word
+    statistics, so a guess that spells a likelier word wins over one the speech model was only a little surer of
+    (ADR 122). A word becomes final at the beat whose Grid run heard its
     start in the middle stretch of its window.
 
     Who is talking is decided by sound, whichever Phone hears them (ADR 121), as Temporary voices tell: what a turn's
@@ -93,7 +137,13 @@ class Transcript:
     Each person is transcribed once (ADR 120). Before a beat is heard, each voice whose turns heard so far have it
     talking in the beat's middle stretch, or less than a pause before it, is chosen the Phone, of those about to be
     heard there, where such a turn of its rises furthest above the Phone's Background noise level: its mean level
-    while that voice talks there alone, or while it talks at all if never alone. Turns talking then that sound like
+    while that voice talks there alone, or while it talks at all if never alone; but a voice keeps its current Phone,
+    the one it was chosen last, while such a turn rises there and no other Phone's rises CLEARLY_FURTHER_DECIBELS
+    further. When the next Phone it rises furthest on rises within CLOSE_CALL_DECIBELS of the one chosen, a close
+    call, that Phone is transcribed too, in the same Shared trip, and the voice's words at the beat are kept from
+    whichever of the two the speech model is more confident on: the one whose words in the beat's middle stretch, of
+    turns that are or sound like that voice's, score higher on average, each word by the likeliest guess at each
+    stretch it was said over; of two as confident, the one chosen. Turns talking then that sound like
     no voice, but sound like each other, are one new person's, chosen the Phone where their turn rises furthest. So
     is the Phone, of the rest, whose level over the middle stretch rises furthest above its Background noise level,
     for anyone starting to talk. At each beat a voice's words are kept from one Phone only: the one chosen for it or, for a voice not chosen for, the first transcribed Phone that heard it, those chosen for
@@ -107,6 +157,19 @@ class Transcript:
     length, at Missing audio in the Phone its last word came from, or where another voice's word is kept from that
     Phone. It is saved once it is cut, once a pause after it is certain on that Phone, or once that Phone has been
     heard to the end. Only final words are saved.
+
+    After each beat is taken, two voices whose pooled speech clearly sounds alike, as Temporary voices tell, are
+    joined into one, the one pooled from fewer turns into the other (ADR 121). Each Saved line already saved in the
+    joined voice changes to the other's, its words and edges unchanged; those saved at that beat are given in it. The
+    joined voice's open line goes on as the other's, or is saved there in the other's if that has an open line too.
+
+    Each Saved line is first a Live line, shown without its voice (ADR 121): its voice's final words so far, then the
+    words a transcribed Phone heard of that voice past its Grid run's own stretch, credited as final words are but
+    without crediting a turn, which may still change. Words its open line would be cut before start the voice's next
+    Live line, as do words of a turn that sounds like no voice yet. A voice heard talking past a transcribed Phone's
+    own stretch with no Live line opens one with no words. Each beat a Phone is heard, every Live line of it shows
+    what was heard there; one with no word final that is heard with no words and no talking there ends. Its Saved
+    line replaces it once saved, with the words it showed as final.
     """
 
     def __init__(self, spoken_languages: frozenset[str]) -> None:
@@ -119,15 +182,23 @@ class Transcript:
         self._written_in_spoken_scripts = regex.compile(
             "[" + "".join(rf"\p{{sc={script}}}" for script in scripts) + "]*"
         )
+        self._word_statistics = WordStatistics()
         self._phones: dict[str, _Phone] = {}
         # Every Temporary voice a turn is credited to, and each voice's number once a word is kept for it.
         self._voices = TemporaryVoices()
         self._numbers: dict[int, int] = {}
         # Each open line, by its Temporary voice.
         self._lines: dict[int, _Line] = {}
+        # Each Live line with no word final yet, by the Temporary voice it is of, or by the turn it is of while that
+        # sounds like no voice; how many Live lines have opened; and each Live line as last given, by its id.
+        self._pending: dict[int | _Turn, _Pending] = {}
+        self._live_opened = 0
+        self._live_given: dict[int, LiveLineHeard] = {}
         # What was chosen at each beat, by its place on the Hearing grid. A Phone heard late is chosen for at a beat
         # after the other Phones were, and adds to what was chosen there (ADR 120).
         self._chosen: dict[Beat, ChosenAtBeat] = {}
+        # The Phone each voice was last chosen, its current Phone.
+        self._current: dict[int, str] = {}
 
     def choose(self, to_hear: BeatToHear) -> "ChosenAtBeat":
         """As the Transcribing promise's choose: the Phone chosen for each voice talking, and the one for anyone
@@ -136,9 +207,9 @@ class Transcript:
             self._phone(levels.phone).loudness.add(levels)
         beat = to_hear.beat
         chosen = self._chosen.setdefault(beat, ChosenAtBeat())
-        # Each voice talking, with how far it rises on the Phone about to be heard that it rises furthest on; and each
-        # turn talking that sounds like no voice, with how far it rises and its Phone.
-        loudest_for: dict[int, tuple[float, str]] = {}
+        # Each voice talking, with how far it rises on each Phone about to be heard that hears it, in the order they
+        # are about to be heard; and each turn talking that sounds like no voice, with how far it rises and its Phone.
+        rises_for: dict[int, dict[str, float]] = {}
         unknown: list[tuple[float, str, Voiceprint]] = []
         for levels in to_hear.levels:
             phone = self._phones[levels.phone]
@@ -147,13 +218,27 @@ class Transcript:
                 rise = phone.loudness.rise(turn.loudness)
                 if voice is None:
                     unknown.append((rise, levels.phone, turn.voiceprint))
-                elif rise > loudest_for.get(voice, (-math.inf, ""))[0]:
-                    loudest_for[voice] = (rise, levels.phone)
+                else:
+                    rises = rises_for.setdefault(voice, {})
+                    rises[levels.phone] = max(rise, rises.get(levels.phone, -math.inf))
         transcribed: set[str] = set()
-        for voice, (_, name) in sorted(loudest_for.items()):
+        for voice, rises in sorted(rises_for.items()):
             if voice not in chosen.kept_from:
+                # The Phone it rises furthest on, of Phones as far the first about to be heard; but its current Phone
+                # while that hears it and no other rises clearly further (ADR 120).
+                name = max(rises, key=lambda name: rises[name])
+                current = self._current.get(voice)
+                if current in rises and rises[name] - rises[current] < CLEARLY_FURTHER_DECIBELS:
+                    name = current
                 chosen.kept_from[voice] = name
+                self._current[voice] = name
                 transcribed.add(name)
+                # On a close call the next Phone it rises furthest on is transcribed too.
+                others = [other for other in rises if other != name]
+                runner_up = max(others, key=lambda other: rises[other], default=None)
+                if runner_up is not None and abs(rises[name] - rises[runner_up]) < CLOSE_CALL_DECIBELS:
+                    chosen.close_calls[voice] = runner_up
+                    transcribed.add(runner_up)
         # Turns sounding like no voice but like each other are one new person's, heard loudest on the first of them; of
         # turns as loud, on the Phone about to be heard first.
         loudest_first = sorted(unknown, key=lambda turn: -turn[0])
@@ -170,8 +255,10 @@ class Transcript:
 
     def heard_to_the_end(self, phone: str) -> TranscriptChange:
         """As the Transcribing promise's heard_to_the_end, answering with what it changed: saves the lines whose last
-        word came from `phone`."""
-        return TranscriptChange(tuple(self._save_where(lambda line: line.phone == phone)))
+        word came from `phone`, and ends its Live lines with no word final."""
+        ended = [pending.id for pending in self._pending.values() if pending.phone == phone]
+        self._pending = {one: pending for one, pending in self._pending.items() if pending.phone != phone}
+        return self._change(self._save_where(lambda line: line.phone == phone), ended)
 
     def take(self, chosen: "ChosenAtBeat", heard_beat: HeardBeat) -> TranscriptChange:
         """As the Transcribing promise's take, answering with what it changed at the beat."""
@@ -179,11 +266,26 @@ class Transcript:
         beat = heard_beat.beat
         for heard in heard_beat.heard:
             self._phone(heard.phone).add_turns(heard.turns)
+        heard_words = {
+            heard.phone: self._words(heard.guesses, final=beat.at, phone=heard.phone) for heard in heard_beat.heard
+        }
+        self._settle_close_calls(chosen, beat, heard_words)
         kept: list[_Kept] = []
+        # The Live lines with no word final that end at the beat.
+        ended: list[int] = []
+        # The words each Phone heard past its Grid run's own stretch, which may still change, up to any Missing audio
+        # there, past which they are of a later line.
+        past_its_stretch: list[Word] = []
         first = [*chosen.for_anyone, *(heard.phone for heard in heard_beat.heard)]
-        for heard in sorted(heard_beat.heard, key=lambda heard: first.index(heard.phone)):
+        in_order = sorted(heard_beat.heard, key=lambda heard: first.index(heard.phone))
+        for heard in in_order:
             phone = self._phones[heard.phone]
-            for word in self._words(heard.guesses, final=beat.at, phone=heard.phone):
+            for word, _ in heard_words[heard.phone]:
+                missing_before = any(
+                    gap.phone == word.phone and beat.middle_to <= gap.start < word.start for gap in heard_beat.missing
+                )
+                if word.start >= beat.middle_to and not missing_before:
+                    past_its_stretch.append(word)
                 if not beat.middle_from <= word.start < beat.middle_to:
                     continue
                 # Each turn the word falls in, or nearest it, is credited once a word is heard in it (ADR 121).
@@ -191,9 +293,16 @@ class Transcript:
                 for turn in turns:
                     if turn.voice is None:
                         turn.voice = self._voices.credit(turn.voiceprint)
+                        # A Live line opened for the turn's words is its voice's now, unless its voice has one.
+                        if (pending := self._pending.pop(turn, None)) is not None:
+                            if turn.voice in self._pending:
+                                ended.append(pending.id)
+                            else:
+                                self._pending[turn.voice] = pending
                 if voice := self._kept_voice(word, turns, chosen):
                     kept.append(_Kept(word, voice))
-        heard_in_order: list[_Kept | MissingAudio] = [*kept, *heard_beat.missing]
+        in_its_stretch = [gap for gap in heard_beat.missing if gap.start < beat.middle_to]
+        heard_in_order: list[_Kept | MissingAudio] = [*kept, *in_its_stretch]
         for kept_or_gap in sorted(heard_in_order, key=lambda kept_or_gap: kept_or_gap.start):
             match kept_or_gap:
                 case MissingAudio(phone=missing_from):
@@ -201,15 +310,184 @@ class Transcript:
                 case _Kept(word, voice):
                     saved += self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
                     saved += self._save_where(lambda line: line.voice == voice and line.cut_before(word))
-                    self._numbers.setdefault(voice, len(self._numbers) + 1)
-                    self._lines.setdefault(voice, _Line(voice)).words.append(word)
+                    self._numbers.setdefault(voice, max(self._numbers.values(), default=0) + 1)
+                    if voice not in self._lines:
+                        self._lines[voice] = _Line(voice, self._live_line_of(voice))
+                    self._lines[voice].words.append(word)
         heard_here = {heard.phone for heard in heard_beat.heard}
         saved += self._save_where(
             lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS
         )
         for forgotten in [place for place in self._chosen if place.at < beat.at - REMEMBERED_SECONDS]:
             del self._chosen[forgotten]
-        return TranscriptChange(tuple(sorted(saved, key=lambda line: line.words[0].start)))
+        voices_changed = self._join(chosen, saved, ended)
+        ended += self._hear_live_lines(beat, chosen, in_order, past_its_stretch)
+        return self._change(saved, ended, voices_changed)
+
+    def _join(self, chosen: "ChosenAtBeat", saved: list[SavedLine], ended: list[int]) -> list[VoiceChange]:
+        """Joins every two voices whose pooled speech clearly sounds alike, the joined voice's turns, choices and open
+        line going on as the other's, and gives the voice change of each Saved line saved before; `saved`, the Saved
+        lines saved at the beat, are given in the voice they are now, and `ended` gains each Live line of the joined
+        voice with no word final that ends, as the other voice has a Live line of its own."""
+        changed: list[VoiceChange] = []
+        for joined, into in self._voices.join():
+            for phone in self._phones.values():
+                for turns in phone.turns.values():
+                    for turn in turns:
+                        if turn.voice == joined:
+                            turn.voice = into
+            for chosen_then in [*self._chosen.values(), chosen]:
+                runner_up = chosen_then.close_calls.pop(joined, None)
+                if joined in chosen_then.kept_from:
+                    # A close call goes with the Phone it was a close call against, if that is the one kept.
+                    if into not in chosen_then.kept_from and runner_up is not None:
+                        chosen_then.close_calls[into] = runner_up
+                    chosen_then.kept_from.setdefault(into, chosen_then.kept_from.pop(joined))
+            if joined in self._current:
+                self._current.setdefault(into, self._current.pop(joined))
+            if (line := self._lines.pop(joined, None)) is not None:
+                if into in self._lines:
+                    saved.append(SavedLine(self._numbers[joined], tuple(line.words), line.live))
+                else:
+                    line.voice = into
+                    self._lines[into] = line
+            if (pending := self._pending.pop(joined, None)) is not None:
+                if into in self._pending or into in self._lines:
+                    ended.append(pending.id)
+                else:
+                    self._pending[into] = pending
+            was = self._numbers.get(joined)
+            if was is None:
+                continue
+            if into not in self._numbers:
+                self._numbers[into] = was
+                continue
+            now = self._numbers[into]
+            saved[:] = [dataclasses.replace(line, voice=now) if line.voice == was else line for line in saved]
+            changed = [VoiceChange(change.was, now) if change.voice == was else change for change in changed]
+            changed.append(VoiceChange(was, now))
+        return changed
+
+    def _settle_close_calls(
+        self, chosen: "ChosenAtBeat", beat: Beat, heard_words: dict[str, list[tuple[Word, float]]]
+    ) -> None:
+        """Keeps each close call's voice's words at `beat` from whichever of its two Phones heard here the speech model
+        is more confident on, by the words each heard, `heard_words`; of two as confident, the one chosen."""
+        for voice, runner_up in list(chosen.close_calls.items()):
+            first = chosen.kept_from[voice]
+            if first not in heard_words and runner_up not in heard_words:
+                continue
+            del chosen.close_calls[voice]
+            if first in heard_words and runner_up in heard_words:
+                confident = {
+                    phone: self._confidence(voice, phone, beat, heard_words[phone]) for phone in (first, runner_up)
+                }
+                if confident[runner_up] > confident[first]:
+                    chosen.kept_from[voice] = runner_up
+
+    def _confidence(self, voice: int, phone: str, beat: Beat, words: Sequence[tuple[Word, float]]) -> float:
+        """How confident the speech model is of what the Phone named `phone` heard `voice` say in `beat`'s middle
+        stretch, of `words`, each with how confident the speech model is of it: their mean, or -inf if it heard none."""
+        heard_on = self._phones[phone]
+        scores = []
+        for word, score in words:
+            if beat.middle_from <= word.start < beat.middle_to:
+                turns = heard_on.turns_between(word.start, word.end) or heard_on.turns_nearest(word.start, word.end)
+                voices = {
+                    turn.voice if turn.voice is not None else self._voices.sounds_like(turn.voiceprint)
+                    for turn in turns
+                }
+                if voice in voices:
+                    scores.append(score)
+        return sum(scores) / len(scores) if scores else -math.inf
+
+    def _live_line_of(self, voice: int) -> int:
+        """The id of the Live line `voice`'s next open line is: the one opened for it with no word final yet, or a
+        new one."""
+        pending = self._pending.pop(voice, None)
+        return pending.id if pending is not None else self._open_live_line()
+
+    def _open_live_line(self) -> int:
+        self._live_opened += 1
+        return self._live_opened - 1
+
+    def _hear_live_lines(
+        self, beat: Beat, chosen: "ChosenAtBeat", heard: Sequence[Heard], past_its_stretch: Sequence[Word]
+    ) -> list[int]:
+        """Shows on each Live line what was heard of it at `beat` past each transcribed Phone's own stretch, of the
+        Phones `heard` in the order their words are kept; and gives the ids of the Live lines with no word final that
+        end, heard here with nothing."""
+
+        # Who each turn is of: its voice, the voice it sounds like, or, sounding like none, the turn itself.
+        def whose(turn: _Turn) -> int | _Turn:
+            voice = turn.voice if turn.voice is not None else self._voices.sounds_like(turn.voiceprint)
+            return voice if voice is not None else turn
+
+        def kept_from(one: int | _Turn, phone: str) -> bool:
+            # A voice's words are kept from the Phone chosen for it at the beat, if any (ADR 120).
+            return not isinstance(one, int) or chosen.kept_from.get(one, phone) == phone
+
+        # The words each one is heard saying, from the first Phone they are kept from, and when each one heard talking
+        # on a transcribed Phone, with no words, is heard from, and where.
+        words: dict[int | _Turn, list[Word]] = {}
+        talking: dict[int | _Turn, tuple[float, str]] = {}
+        for word in past_its_stretch:
+            heard_on = self._phones[word.phone]
+            turns = heard_on.turns_between(word.start, word.end) or heard_on.turns_nearest(word.start, word.end)
+            started = {whose(turn): turn.start for turn in sorted(turns, key=lambda turn: turn.start)}
+            kept_here = [one for one in started if kept_from(one, word.phone)]
+            one = max(kept_here, key=lambda one: started[one], default=None)
+            if one is not None and (one not in words or words[one][0].phone == word.phone):
+                words.setdefault(one, []).append(word)
+        for heard_phone in heard:
+            if heard_phone.phone in chosen.transcribed:
+                for turn in self._phones[heard_phone.phone].turns_between(beat.middle_to, beat.at):
+                    if kept_from(one := whose(turn), heard_phone.phone):
+                        talking.setdefault(one, (max(turn.start, beat.middle_to), heard_phone.phone))
+        heard_here = {heard_phone.phone for heard_phone in heard}
+        for line in self._lines.values():
+            if line.phone in heard_here:
+                line.provisional = ()
+        still_heard: set[int | _Turn] = set()
+        for one in sorted({*words, *talking}, key=lambda one: words[one][0].start if one in words else talking[one][0]):
+            heard_words = words.get(one, [])
+            open_line = self._lines.get(one) if isinstance(one, int) else None
+            texts = tuple(word.text for word in heard_words)
+            if open_line is not None and not (heard_words and open_line.cut_before(heard_words[0])):
+                open_line.provisional = texts
+                continue
+            said_at, phone = (heard_words[0].start, heard_words[0].phone) if heard_words else talking[one]
+            live = self._pending[one].id if one in self._pending else self._open_live_line()
+            self._pending[one] = _Pending(live, said_at, phone, texts)
+            still_heard.add(one)
+        return [
+            self._pending.pop(one).id
+            for one, pending in list(self._pending.items())
+            if pending.phone in heard_here and one not in still_heard
+        ]
+
+    def _change(
+        self, saved: list[SavedLine], ended: Sequence[int], voices_changed: Sequence[VoiceChange] = ()
+    ) -> TranscriptChange:
+        """What changed: `saved`, each replacing its Live line; every Live line that changed since last given; the
+        Live lines that `ended`; and `voices_changed`."""
+        for line in saved:
+            self._live_given.pop(line.live_line, None)
+        for live_line in ended:
+            self._live_given.pop(live_line, None)
+        now = [
+            LiveLineHeard(line.live, tuple(line.words), line.provisional, line.words[0].start)
+            for line in self._lines.values()
+        ] + [LiveLineHeard(pending.id, (), pending.provisional, pending.said_at) for pending in self._pending.values()]
+        changed = [live for live in now if self._live_given.get(live.id) != live]
+        for live in changed:
+            self._live_given[live.id] = live
+        return TranscriptChange(
+            tuple(sorted(saved, key=lambda line: line.words[0].start)),
+            tuple(sorted(changed, key=lambda live: live.id)),
+            tuple(ended),
+            tuple(voices_changed),
+        )
 
     def _phone(self, name: str) -> "_Phone":
         return self._phones.setdefault(name, _Phone())
@@ -228,39 +506,29 @@ class Transcript:
         kept_here = chosen.keep_from(word.phone, started)
         return max(kept_here, key=lambda voice: started[voice], default=None)
 
-    def _words(self, window: Sequence[Guesses], final: float, phone: str) -> list[Word]:
-        """The words the Phone named `phone` heard, written from the guesses over `window`'s stretches, in order, each becoming
-        `final` then."""
-        words: list[Word] = []
-        text, start, end, picked_before = "", 0.0, 0.0, ""
-        for stretch in window:
-            picked = next(
-                (
-                    guess.spelling
-                    for guess in stretch.likeliest
-                    if self._written_in_spoken_scripts.fullmatch(guess.spelling)
-                ),
-                "",
-            )
-            if picked == " " and text:
-                words.append(Word(text, start, end, final, phone))
-                text = ""
-            elif picked not in ("", " "):
-                if not text:
-                    start = stretch.start
-                if picked != picked_before:
-                    text += picked
-                end = stretch.end
-            picked_before = picked
-        if text:
-            words.append(Word(text, start, end, final, phone))
+    def _words(self, window: Sequence[Guesses], final: float, phone: str) -> list[tuple[Word, float]]:
+        """The words the Phone named `phone` heard, decoded with word statistics from the guesses over `window`'s
+        stretches written in the Spoken languages' scripts, in order, each becoming `final` then; each with how
+        confident the speech model is of it: the mean score of the likeliest such guess at each stretch it was said
+        over."""
+        words = []
+        for text, start, end in self._word_statistics.words(window, self._in_spoken_scripts):
+            scores = [
+                next((guess.score for guess in stretch.likeliest if self._in_spoken_scripts(guess.spelling)), -math.inf)
+                for stretch in window
+                if start <= stretch.start and stretch.end <= end
+            ]
+            words.append((Word(text, start, end, final, phone), sum(scores) / len(scores)))
         return words
+
+    def _in_spoken_scripts(self, spelling: str) -> bool:
+        return self._written_in_spoken_scripts.fullmatch(spelling) is not None
 
     def _save_where(self, cut: Callable[["_Line"], bool]) -> list[SavedLine]:
         """Saves every open line `cut` holds true for, and gives them."""
         saved = []
         for line in [line for line in self._lines.values() if cut(line)]:
-            saved.append(SavedLine(self._numbers[line.voice], tuple(line.words)))
+            saved.append(SavedLine(self._numbers[line.voice], tuple(line.words), line.live))
             del self._lines[line.voice]
         return saved
 
@@ -274,6 +542,9 @@ class ChosenAtBeat:
     # talk, in the order their words are kept first.
     kept_from: dict[int, str] = field(default_factory=dict)
     for_anyone: list[str] = field(default_factory=list)
+    # Each voice on a close call, with the second Phone transcribed for it, until its words are kept from one of the
+    # two.
+    close_calls: dict[int, str] = field(default_factory=dict)
     # Every Phone transcribed at the beat, those about to be heard included.
     transcribed: frozenset[str] = frozenset()
 
@@ -301,10 +572,13 @@ class _Kept(NamedTuple):
 
 @dataclass
 class _Line:
-    """One Temporary voice's open line: its words so far, in the order said."""
+    """One Temporary voice's open line, which is its Live line `live`: its words so far, in the order said, all final;
+    and the words heard after them that may still change."""
 
     voice: int
+    live: int
     words: list[Word] = field(default_factory=list)
+    provisional: tuple[str, ...] = ()
 
     @property
     def phone(self) -> str:
@@ -322,7 +596,19 @@ class _Line:
         )
 
 
-@dataclass
+@dataclass(frozen=True)
+class _Pending:
+    """A Live line `id` with no word final yet, said from `said_at`, heard on the Phone named `phone`: the words heard
+    of it so far, which may still change, or none while its person is only heard talking."""
+
+    id: int
+    said_at: float
+    phone: str
+    provisional: tuple[str, ...]
+
+
+# Compared as itself, so a turn may name the Live line opened for its words.
+@dataclass(eq=False)
 class _Turn:
     """One of a Phone's Diarizer turns, its pieces heard at each beat joined, on the session's clock: the voiceprint of
     its latest piece, how loud it was, and the Temporary voice it is credited to once a word is heard in it."""

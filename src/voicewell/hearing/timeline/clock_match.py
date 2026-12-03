@@ -260,9 +260,9 @@ def _fitted(matches: list[tuple[float, float]], last: _Line | None) -> _Line:
         return _Line(statistics.median(place - pace * at for place, at in matches), pace)
     line = _line_through(matches)
     for _ in range(2):
-        line = _line_through(
-            [(place, at) for place, at in matches if abs(line.time(place) - at) <= OFF_THE_LINE_SECONDS] or matches
-        )
+        on_the_line = [(place, at) for place, at in matches if abs(line.time(place) - at) <= OFF_THE_LINE_SECONDS]
+        # A line needs two matches: with fewer left on it, every match is kept (#414).
+        line = _line_through(on_the_line if len(on_the_line) >= 2 else matches)
     return line
 
 

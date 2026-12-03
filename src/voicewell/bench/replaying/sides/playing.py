@@ -59,16 +59,33 @@ class Reused:
         return str(self.played.played_with["commit"])
 
 
+@dataclass(frozen=True)
+class Unplayable:
+    """Main's side when main's code can't play the Test clip set the branch names, as when the branch adds a Scenario
+    main's recipes lack: nothing is played, remade or kept for it, and the branch is shown alone; `why`, as main's own
+    Bench last said it."""
+
+    why: str
+
+
+@dataclass(frozen=True)
+class OwnBenchStopped(Stopped):
+    """A side played by code of its own whose own Bench stopped before answering, as when that code can't open the
+    Test clip set: `reason`, as that Bench said it, its last line last."""
+
+
 # How a side's scores are kept for later runs, as `scores` promises.
-type Kept = KeptAsMains | NotKept | Reused
+type Kept = KeptAsMains | NotKept | Reused | Unplayable
 
 
 @dataclass(frozen=True)
 class Scores:
-    """Every side's scores: how each played, by its name, and how each is `kept`."""
+    """Every side's scores: how each played, by its name, and how each is `kept`; and main's side when it turned out
+    `unplayable`, so only the branch's is among them."""
 
     sides: dict[str, Played]
     kept: dict[str, Kept]
+    unplayable: Unplayable | None = None
 
 
 class Side(Protocol):
@@ -89,18 +106,18 @@ class Side(Protocol):
         `replay` picks it, trying first those made on the kind `test_clips` gives the clip, when it gives one; and
         scored by tcpWER against its Answer key (ADR 142), by its name; Unheard, saying why, when it has no Recorded
         hearing that replays; Unscored, saying why, when its Transcript can't be scored, its traceback printed.
-        Stopped when a side played by code of its own can't open the set, or when its answer can't be read, a Bench
-        bug (ADR 142)."""
+        OwnBenchStopped when a side played by code of its own can't open the set; Stopped when its answer can't be
+        read, a Bench bug (ADR 142)."""
         ...
 
 
 @dataclass(frozen=True)
 class Playing:
     """What is played: Test clips of `test_clip_set`, on `branch`, this run's own side, and beside it main's, `main`:
-    played by main's code, or Reused from main's newest result; from hearings on the kind of Card named `card_kind`
-    when it names one, in `turn`."""
+    played by main's code, Reused from main's newest result, or Unplayable, with nothing played for it; from hearings
+    on the kind of Card named `card_kind` when it names one, in `turn`."""
 
-    main: Side | Reused
+    main: Side | Reused | Unplayable
     branch: Side
     test_clip_set: TestClipSet
     card_kind: str | None
@@ -109,7 +126,7 @@ class Playing:
     @property
     def sides(self) -> tuple[Side, ...]:
         """Every side played now, main's first when it plays."""
-        return (self.branch,) if isinstance(self.main, Reused) else (self.main, self.branch)
+        return (self.branch,) if isinstance(self.main, Reused | Unplayable) else (self.main, self.branch)
 
 
 class MainsCode(Protocol):
@@ -123,8 +140,10 @@ class MainsCode(Protocol):
 
 def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Scores | Stopped:
     """Each of `playing`'s sides played now, main's first when it plays, playing the Test clips `clip_names` names for
-    it, by its name, as `playing` plays them and `Side` promises. Stopped, saying which side, when one can't open the set. Main's
-    side, when Reused, is never among them: nothing is played or looked up for it.
+    it, by its name, as `playing` plays them and `Side` promises. Stopped, saying which side, when the branch can't open
+    the set, or a side's answer can't be read. Main's side, when Reused or Unplayable, is never among them: nothing is
+    played or looked up for it. When main's own Bench stops, as when main's code can't open the set the branch names,
+    only the branch's scores are given, with main's side `unplayable`, saying what main's own Bench last said.
 
     Every side plays at once (#105). A branch's clip is played from a hearing made on the Card main played it from
     where it has one, main's newest result's too, so both sides' moves hold one Card's noise (spec #58, story 64): one
@@ -151,9 +170,18 @@ def scores(playing: Playing, clip_names: Mapping[str, Collection[str]]) -> Score
         )
         if isinstance(played, Stopped):
             return played
-        mains = reused.played if reused is not None else played[MAIN]
-        played[branch.name] = _on_mains_cards(playing, played[branch.name], mains, clip_names[branch.name])
-        return Scores(played, {side.name: _kept_as(playing, side, played[side.name]) for side in to_play})
+        unplayable = main if isinstance(main, Unplayable) else None
+        if isinstance(mains_answer := played.pop(MAIN, None), OwnBenchStopped):
+            unplayable = Unplayable(mains_answer.reason.strip().splitlines()[-1])
+            to_play = (branch,)
+        answers = {name: answer for name, answer in played.items() if isinstance(answer, Played)}
+        if isinstance(mains_answer, Played):
+            answers = {MAIN: mains_answer, **answers}
+        if unplayable is None:
+            mains = reused.played if reused is not None else answers[MAIN]
+            answers[branch.name] = _on_mains_cards(playing, answers[branch.name], mains, clip_names[branch.name])
+        kept: dict[str, Kept] = {side.name: _kept_as(playing, side, answers[side.name]) for side in to_play}
+        return Scores(answers, kept, unplayable)
 
 
 def _cards_of(clips: Mapping[str, ClipResult | Unheard | Unscored]) -> dict[str, str]:
@@ -184,14 +212,19 @@ def _kept_as(playing: Playing, side: Side, played: Played) -> KeptAsMains | NotK
     return KeptAsMains()
 
 
-def _at_once[T](sides: Sequence[Side], ask: Callable[[Side], T | Stopped]) -> dict[str, T] | Stopped:
-    """What `ask` answers for each of `sides`, all asked at once, by the side's name; Stopped, saying which side, when
-    one can't open the set."""
+def _at_once[T](sides: Sequence[Side], ask: Callable[[Side], T | Stopped]) -> dict[str, T | OwnBenchStopped] | Stopped:
+    """What `ask` answers for each of `sides`, all asked at once, by the side's name, main's OwnBenchStopped among
+    them when its own Bench stopped; Stopped, saying which side, when the branch can't open the set or a side's answer
+    can't be read."""
     with ThreadPoolExecutor(len(sides)) as sides_at_once:
         asking = {side.name: sides_at_once.submit(ask, side) for side in sides}
-    answers = {}
+    answers: dict[str, T | OwnBenchStopped] = {}
     for side_name, answering in asking.items():
-        if isinstance(answer := answering.result(), Stopped):
+        answer = answering.result()
+        if isinstance(answer, OwnBenchStopped) and side_name == MAIN:
+            answers[side_name] = answer
+        elif isinstance(answer, Stopped):
             return Stopped(f"{side_name} can't be played: {answer.reason}")
-        answers[side_name] = answer
+        else:
+            answers[side_name] = answer
     return answers

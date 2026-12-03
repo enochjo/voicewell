@@ -3,6 +3,7 @@ that replay, those that came back unheard remade in one Bench rental and played 
 played from its own copy of the code, or reused from main's newest result, as the run decided it."""
 
 import contextlib
+import dataclasses
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from voicewell.bench.replaying.sides.playing import (
     Reused,
     Scores,
     Side,
+    Unplayable,
     scores,
 )
 from voicewell.bench.replaying.test_clip_set import TestClip, TestClipSet
@@ -118,7 +120,8 @@ def both_sides(
 
     Main's side, beside a branch's, is main's newest result when `main` is one, Reused, with nothing played or remade
     for it; otherwise main's latest commit, as `main` hands it out, checked out only to play and given up once played.
-    A side left with a clip unheard isn't kept, so the next run plays it.
+    When main's code can't play the set, its side is Unplayable, with no clip played, remade or kept for it, and the
+    branch is played alone. A side left with a clip unheard isn't kept, so the next run plays it.
 
     Every clip is played first. Those that come back unheard on a side, having no Recorded hearing that replays, are
     remade in one rental as `may_rent` says, each by its own side's code, and only those are played again on every side
@@ -154,10 +157,30 @@ def _played_now(
 ) -> BothSides | NotRemade | Stopped:
     """Every one of `test_clips`, named `every_name`, played on every one of `playing`'s sides played now, as
     `both_sides` promises."""
-    sides = playing.sides
-    asked = scores(playing, {side.name: every_name for side in sides})
+    asked = scores(playing, {side.name: every_name for side in playing.sides})
     if isinstance(asked, Stopped):
         return asked
+    if asked.unplayable is not None:
+        playing = dataclasses.replace(playing, main=asked.unplayable)
+        return _with_main_unplayable(_played_after(playing, asked, test_clips, may_rent), asked.unplayable)
+    return _played_after(playing, asked, test_clips, may_rent)
+
+
+def _with_main_unplayable(
+    played: BothSides | NotRemade | Stopped, unplayable: Unplayable
+) -> BothSides | NotRemade | Stopped:
+    """`played`, the branch's side alone, with main's side beside it shown `unplayable`: no clip played or kept."""
+    if not isinstance(played, BothSides):
+        return played
+    return BothSides({MAIN: SideScores({}, {}, unplayable, 0, frozenset()), **played.sides}, played.remake)
+
+
+def _played_after(
+    playing: Playing, asked: Scores, test_clips: Sequence[TestClip], may_rent: MayRent | MayNotRent
+) -> BothSides | NotRemade | Stopped:
+    """Every one of `test_clips` on every one of `playing`'s sides played now, once each first played as `asked` says,
+    as `both_sides` promises."""
+    sides = playing.sides
     first = {name: dict(side.clips) for name, side in asked.sides.items()}
     unheard = {name: _unheard(outcomes) for name, outcomes in first.items()}
     if not any(unheard.values()):

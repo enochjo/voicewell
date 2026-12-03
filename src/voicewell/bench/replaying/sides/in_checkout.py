@@ -39,7 +39,7 @@ from voicewell.bench.replaying.hearings_shelf import HearingsShelf, WayOfHearing
 from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay
 from voicewell.bench.replaying.scoring import score
 from voicewell.bench.replaying.measures import MEASURES, ClipResult, PlayedClip, Unscored
-from voicewell.bench.replaying.sides.playing import Played
+from voicewell.bench.replaying.sides.playing import OwnBenchStopped, Played
 from voicewell.bench.replaying.test_clip_set import (
     Recipe,
     TestClip,
@@ -67,8 +67,8 @@ class PlayedInCheckout:
     """The side of a Bench run named `name`, played by the code of the checkout in `folder`, by that checkout's own
     `bench-side` in a process of its own, started there by the command `bench_side` with each ask's arguments after
     it; asked as `Side` promises, its answer read back as that `bench-side` writes it. Its code is read whole as it is
-    made, at the start of the run. Stopped, with what `bench-side` said, when it exits other than cleanly; and, as a
-    Bench bug, when its answer can't be read (ADR 142)."""
+    made, at the start of the run. OwnBenchStopped, with what `bench-side` said, when it exits other than cleanly;
+    and Stopped, as a Bench bug, when its answer can't be read (ADR 142)."""
 
     def __init__(self, name: str, folder: Path, bench_side: Sequence[str]) -> None:
         self.name = name
@@ -85,8 +85,8 @@ class PlayedInCheckout:
         answer = self._answer(_Ask(test_clip_set.fingerprint, test_clips, card_kind))
         return answer if isinstance(answer, Stopped) else read_played(self.name, answer)
 
-    def _answer(self, ask: "_Ask") -> str | Stopped:
-        """`ask`'s answer, as `written` writes it; Stopped when `bench-side` exits other than cleanly."""
+    def _answer(self, ask: "_Ask") -> str | OwnBenchStopped:
+        """`ask`'s answer, as `written` writes it; OwnBenchStopped when `bench-side` exits other than cleanly."""
         # Its own code opens the set by its fingerprint, against its own recipes.
         with tempfile.TemporaryDirectory() as answering:
             answer = Path(answering) / "answer.json"
@@ -94,7 +94,7 @@ class PlayedInCheckout:
                 [*self._bench_side, *ask.arguments(answer)], cwd=self._checkout, capture_output=True, text=True
             )
             if ran.returncode != 0:
-                return Stopped(f"{self.name}'s own Bench stopped: {(ran.stdout + ran.stderr)[-4000:]}")
+                return OwnBenchStopped(f"{self.name}'s own Bench stopped: {(ran.stdout + ran.stderr)[-4000:]}")
             return answer.read_text()
 
 

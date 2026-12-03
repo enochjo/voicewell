@@ -6,8 +6,9 @@ Session app tells each Phone it lets in whether it is the Host's Phone or a Gues
 Each Phone let in is told, with its state, where to open its audio connection, on which it says when it taps to
 record, at what rate it records and when its own clock heard its first sample, and then sends its numbered audio and
 answers the timing checks it is sent; the Phone link hands that Recording to the Session app as it arrives. After its
-state, a Phone is sent each Saved line, as its own kind of message, and what it shows from them is stated here once
-for both its ends.
+state, a Phone is sent each Saved line, each Live line as it changes and ends, and each change of its Saved lines'
+voice, each as its own kind of message,
+and what it shows from them is stated here once for both its ends.
 
 Its Phone's end, in Python, is the Stand-in Phone, which lives in the Played table, outside the Phone link, as the
 programs Voicewell deploys never load it: a Phone played by code instead of a person, joining a session's web interface
@@ -44,7 +45,16 @@ from voicewell.phone_link.asks import (
 )
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import Close
-from voicewell.phone_link.messages import GuestsPhone, HostsPhone, LineSaved, TimingCheckAnswered
+from voicewell.phone_link.lines_shown import LineShown
+from voicewell.phone_link.messages import (
+    GuestsPhone,
+    HostsPhone,
+    LineSaved,
+    LiveLine,
+    LiveLineEnded,
+    TimingCheckAnswered,
+    VoiceChanged,
+)
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite
 from voicewell.phone_link.serving import Admission, Phone, Recording, phone_connections
 
@@ -61,6 +71,9 @@ __all__ = [
     "GuestsPhone",
     "HostsPhone",
     "LineSaved",
+    "LineShown",
+    "LiveLine",
+    "LiveLineEnded",
     "NoSessionLiveOrStarting",
     "Phone",
     "Recording",
@@ -69,6 +82,7 @@ __all__ = [
     "SessionStart",
     "StartFailed",
     "TimingCheckAnswered",
+    "VoiceChanged",
     "WayIn",
     "answering",
     "answering_at_the_front_desk",

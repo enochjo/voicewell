@@ -28,6 +28,7 @@ from voicewell.bench.replaying import (
     SideScores,
     TestClip,
     Unheard,
+    Unplayable,
     Unscored,
     not_measured,
 )
@@ -124,17 +125,25 @@ class UnjudgedOne:
 
 @dataclass(frozen=True)
 class AgainstMain:
-    """Main's side, played or reused beside the branch's, and each Scenario's `comparison` with it, clip by clip; and
-    why main was played, `played_because`, when it was for want of a main's newest result to reuse, None otherwise."""
+    """Main's side, played, reused or unplayable beside the branch's, and each Scenario's `comparison` with it, clip by
+    clip; and why main was played, `played_because`, when it was for want of a main's newest result to reuse, None
+    otherwise."""
 
     side: ScoredSide
     comparison: Sequence[ScenarioComparison]
     played_because: NoMainsResult | None
 
     @property
+    def unplayable(self) -> Unplayable | None:
+        """Main's side when main's code couldn't play the set, so the branch is shown alone; None when it played or
+        was reused."""
+        return self.side.kept if isinstance(self.side.kept, Unplayable) else None
+
+    @property
     def not_on_main(self) -> list[Measure]:
-        """Each measure main's code doesn't have yet, as its scored clips say (ADR 142)."""
-        return not_measured(self.side.played.values())
+        """Each measure main's code doesn't have yet, as its scored clips say (ADR 142); every one when main's code
+        couldn't play the set."""
+        return list(MEASURES) if self.unplayable else not_measured(self.side.played.values())
 
     @property
     def unjudged(self) -> list[Measure]:
@@ -173,7 +182,9 @@ class AgainstMain:
 
     @property
     def uncompared(self) -> list[str]:
-        """Each Scenario with no Test clip scored on both sides."""
+        """Each Scenario with no Test clip scored on both sides, when main played or was reused."""
+        if self.unplayable:
+            return []
         return [compared.scenario for compared in self.comparison if not compared.test_clips]
 
     def _marked(self) -> list[MarkedOne]:
@@ -221,14 +232,16 @@ def found(
     """What the run that chose `clips` and played them, `by_scenario`, by its Scenario's name, found on `branch`'s
     side, and on main's beside it, played or reused, as `played` holds them; with why main was played,
     `played_because`, when it was for want of a main's newest result. A clip unheard is not scored, with why, and a
-    clip unscored is a Bench bug (ADR 142). A Quick look's moves are never real, as so few clips can't tell a real move
+    clip unscored is a Bench bug (ADR 142). When main's code couldn't play the set, every measure is shown on the
+    branch alone, as one main's code doesn't have yet, over every clip the branch scored. A Quick look's moves are never real, as so few clips can't tell a real move
     from luck (ADR 142)."""
     branchs, not_scored = _scored(branch, played.sides[branch], by_scenario)
     mains, mains_not_scored = _scored(MAIN, played.sides[MAIN], by_scenario)
+    alone = isinstance(mains.kept, Unplayable)
     against = AgainstMain(
         mains,
         [
-            _compare(mine.scenario, theirs.test_clips, mine.test_clips, judged=clips is Clips.EVERY_CLIP)
+            _compare(mine.scenario, theirs.test_clips, mine.test_clips, judged=clips is Clips.EVERY_CLIP, alone=alone)
             for mine, theirs in zip(branchs.scenarios, mains.scenarios, strict=True)
         ],
         played_because,
@@ -260,7 +273,8 @@ def _scored(
     unscored = []
     for scenario, clips in by_scenario.items():
         scored = []
-        for clip in clips:
+        # Main's side has no clip when its code couldn't play the set.
+        for clip in (clip for clip in clips if clip.name in side.played):
             match side.played[clip.name]:
                 case Unheard(why):
                     unscored.append(NotScored(clip.name, clip.scenario, name, why, bench_bug=False))
@@ -273,12 +287,17 @@ def _scored(
 
 
 def _compare(
-    scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipResult], *, judged: bool
+    scenario: str, mains: Sequence[ClipResult], branches: Sequence[ClipResult], *, judged: bool, alone: bool
 ) -> ScenarioComparison:
     """Scenario `scenario`'s comparison of the branch's scored Test clips, `branches`, with main's, `mains`, clip by
     clip over the clips both scored, in every one of `MEASURES`. A move on a measure in `MARKED`, the headline or Final,
     is real when it is `judged` and the 95% confidence range of its mean per-clip difference, from resampling whole
-    clips, excludes zero (ADR 142). A measure main's code doesn't have yet, as any of `mains` says, is NotOnMain."""
+    clips, excludes zero (ADR 142). A measure main's code doesn't have yet, as any of `mains` says, is NotOnMain; every
+    one is, over all of `branches`, when the branch is shown `alone`, as main's code couldn't play the set."""
+    if alone:
+        return ScenarioComparison(
+            scenario, 0, {measure: NotOnMain(_mean(branches, measure)) for measure in MEASURES}, {}
+        )
     by_name = {clip.name: clip for clip in mains}
     pairs = [(by_name[clip.name], clip) for clip in branches if clip.name in by_name]
     not_on_main = not_measured(mains)

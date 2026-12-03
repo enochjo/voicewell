@@ -31,21 +31,59 @@ type PhoneState = HostsPhone | GuestsPhone
 
 @dataclass(frozen=True)
 class LineSaved:
-    """Sends a Phone one Saved line to show: its `id`, which no other line of the session has; the Temporary voice
-    credited with it, numbered from 1; its `words`, each followed by one space but the last; and when it was said,
-    `said_at`, its first word's start on the session's clock, in seconds from the session's start. A line sent again
-    with the same id replaces the one shown."""
+    """Sends a Phone one Saved line to show: its `id`, which no other Saved line of the session has; the Temporary
+    voice credited with it, numbered from 1; its `words`, each followed by one space but the last; when it was said,
+    `said_at`, its first word's start on the session's clock, in seconds from the session's start; and the id of the
+    Live line it replaces, `live_line`, whose final words are its words. A line sent again with the same id replaces
+    the one shown."""
 
     id: int
     voice: int
     words: str
     said_at: float
+    live_line: int
     kind: Literal["line_saved"] = "line_saved"
 
 
+@dataclass(frozen=True)
+class LiveLine:
+    """Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
+    words heard so far, those that are `final` and then those that may still change, `provisional`, each followed by
+    one space but the last; and when it was said, `said_at`, on the session's clock in seconds from the session's
+    start. It shows no voice (ADR 121). With no words yet, it shows listening dots. A Live line sent again with the
+    same id replaces the one shown, until its Saved line replaces it or it ends."""
+
+    id: int
+    final: str
+    provisional: str
+    said_at: float
+    kind: Literal["live_line"] = "live_line"
+
+
+@dataclass(frozen=True)
+class LiveLineEnded:
+    """Tells a Phone that the Live line `id` ended with no words final, so no Saved line replaces it: it shows it no
+    more."""
+
+    id: int
+    kind: Literal["live_line_ended"] = "live_line_ended"
+
+
+@dataclass(frozen=True)
+class VoiceChanged:
+    """Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
+    one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
+    (ADR 121)."""
+
+    was: int
+    voice: int
+    kind: Literal["voice_changed"] = "voice_changed"
+
+
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, and then each
-# Saved line as it is saved (ADR 111).
-type ToPhone = PhoneState | LineSaved
+# Saved line as it is saved, each Live line as it changes and ends, and each change of its Saved lines' voice
+# (ADR 111).
+type ToPhone = PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged
 
 
 @dataclass(frozen=True)

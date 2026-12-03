@@ -245,12 +245,16 @@ How one person's voice sounded over a stretch of their speech, given for each of
 _Avoid_: Embedding, speaker vector
 
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to a new one, and each voice grows steadier the more its person talks.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to a new one, and each voice grows steadier the more its person talks. Two voices are joined into one once their pooled speech clearly sounds alike, by the Joining line, and the Saved lines already shown in the one then change to the other.
 _Avoid_: Voice (alone)
 
 **Same-voice line**:
 How alike two Voiceprints must be for the app to take them for one person's. A turn sounds like a Temporary voice only if its Voiceprint is at least this like the voice's.
 _Avoid_: Threshold, cutoff
+
+**Joining line**:
+How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words.
+_Avoid_: Merge threshold
 
 **Remembered voice**:
 The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
@@ -315,16 +319,20 @@ When a word, which may still change, first appears to a reader. How long after i
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was ever taken back.
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was ever taken back. The Bench measures it from what Stand-in Phones showed, held under ADR 100's 0.2 (ADR 143).
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
-One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its edges never move.
+One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its words and edges never move; its Temporary voice changes only when two voices are joined.
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
 What readers see of one Temporary voice's speech: Saved lines in a row, cleaned and translated as one piece, up to where what they say naturally ends. Someone else's short words in between are a Bubble of their own.
 _Avoid_: Reader view, reading, message, card
+
+**Word statistics**:
+How often words follow one another, read from a pinned word list, by which a Grid run's words are decoded from the speech model's kept guesses, so a guess that spells a likelier word wins over one the model was only a little surer of. It works after the models, on the session's CPU, so it replays from Recorded hearings (ADR 122).
+_Avoid_: Language model, LM, n-gram
 
 **Transcript**:
 All of a session's Saved lines in order, each with its Temporary voice and when it was said. It is what the Bench scores against the Answer key.
@@ -357,11 +365,11 @@ A Bench run of the first Test clip of each Scenario, the same clips every time, 
 _Avoid_: Smoke test, quick check, sanity run
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or Final: how long after a word is spoken a Phone first showed it in a Saved line, typical and slowest (ADR 143). First shown and Erasure join with Live lines. Each is kept for every Test clip and averaged for each Scenario, so every clip weighs the same, and one may be held to an ADR 100 limit, as Final and cost are, which the Summary shows it beside.
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). Each is kept for every Test clip and averaged for each Scenario, so every clip weighs the same, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
 
 **Real move**:
-A move in a Scenario's headline score or Final, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 142). Only the headline and Final are marked; the other numbers are shown without a mark.
+A move in a Scenario's headline score, First shown or Final, between main and a branch played on the same Test clips, that is beyond what the Test clips can tell apart: the 95% confidence range of the per-clip difference, resampling whole clips, excludes no change (ADR 142). Only the headline, First shown and Final are marked; the other numbers are shown without a mark.
 _Avoid_: Significant change, regression
 
 **Scenario**:
@@ -392,12 +400,16 @@ _Avoid_: Recomposing, regenerating the set, remake (alone)
 What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
+**Short reply**:
+A turn of the Answer key lasting 1 s or less, such as "yes" or "right", most often dealt inside someone else's turn (ADR 140). Crediting by voice is weakest on them, so the Bench reports short-reply credit in every Scenario: the share of short replies whose words are all credited to their speaker's Temporary voice (ADR 142). Reported, not limited.
+_Avoid_:
+
 **Recorded hearing**:
 What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as main's and a branch's, and one for each kind of Card that heard it, so the Card noise can be measured. It goes stale when anything that changes what the models hear, or Listening's version, changes (ADR 141).
 _Avoid_: Cache
 
 **Hearings shelf**:
-The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, that Card's price and the GPU time it took, which the Bench needs for cost but the models do not. It notes, for each branch, the ways of hearing that branch's side last played from. Clearing hearings after 30 days asks it what is kept and what each branch needs, and never reads a folder name itself.
+The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it and that Card's price, which the Bench needs for cost but the models do not; the GPU time each beat took, listening and transcribing apart, is kept in the hearing itself. It notes, for each branch, the ways of hearing that branch's side last played from. Clearing hearings after 30 days asks it what is kept and what each branch needs, and never reads a folder name itself.
 _Avoid_: Hearing store, hearings folder
 
 **Clearing hearings**:

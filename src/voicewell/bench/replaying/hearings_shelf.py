@@ -3,7 +3,8 @@
 Each Test clip's hearings are kept by their way of hearing, one way for each clip's audio and set of things that
 change what the models heard (`HeardWith`), and within it one hearing for each set of beats and places asked and kind
 of Card. Beside each hearing it keeps what the Bench needs of it for cost and the models don't (`HeardOn`): the Card
-that heard it, the Card's price and the GPU time it took, so Hearing's Recorded hearing holds only what was heard.
+that heard it and the Card's price. The GPU time each beat took is kept in the Recorded hearing, listening and
+transcribing apart, so a replay's cost follows the Phones it transcribes (ADR 120).
 Nothing outside this module builds, reads or cuts the name a hearing is kept under; a way of hearing is handed out as an
 opaque `WayOfHearing`, which may be written down and handed back later.
 
@@ -55,23 +56,18 @@ class InUse:
 
 @dataclass(frozen=True)
 class HeardOn:
-    """What a Recorded hearing was heard on, as the Bench's cost needs it: the `card` that heard it, with its price,
-    and how many seconds its GPU worked for each second of Phone audio heard."""
+    """What a Recorded hearing was heard on, as the Bench's cost needs it: the `card` that heard it, with its price."""
 
     card: Card
-    gpu_seconds_per_phone_second: float
 
     def written(self) -> bytes:
         """What the hearing was heard on as it is kept, read back whole by `read`."""
-        return json.dumps(
-            {**self.card.written(), "gpu_seconds_per_phone_second": self.gpu_seconds_per_phone_second}
-        ).encode()
+        return json.dumps(self.card.written()).encode()
 
     @staticmethod
     def read(written: bytes) -> "HeardOn":
         """What `written` gave."""
-        kept = json.loads(written)
-        return HeardOn(Card.read(kept), kept["gpu_seconds_per_phone_second"])
+        return HeardOn(Card.read(json.loads(written)))
 
 
 @dataclass(frozen=True)

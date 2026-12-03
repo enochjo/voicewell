@@ -154,8 +154,9 @@ class Timeline:
 
     def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...], Levels]:
         """Placed Phone `phone`'s Grid run at its next beat, which it has reached, not yet transcribed; the Missing
-        audio in its audio that starts within the beat's middle stretch; and its levels since its last beat, or since
-        it was first heard. Its next beat is then the one after."""
+        audio in its audio that starts within the beat's middle stretch or after it in the window, a stretch after it
+        given again at the next beat; and its levels since its last beat, or since it was first heard. Its next beat is
+        then the one after."""
         timed = self._phones[phone]
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
@@ -192,7 +193,7 @@ class Timeline:
             for (first, end), gap in zip(timed.missing, missing, strict=True)
             if gap.start >= beat.middle_to
         ]
-        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.middle_to), levels
+        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.at), levels
 
     async def _after_arrival(self, phone: str, at: float) -> None:
         """Starts hearing every Phone placed since last asked, and sends Phone `phone` a timing check if one is due."""

@@ -3,8 +3,8 @@ and a Scenario's results, which hold them.
 
 A Measure is described by its name, which is its field in a clip's and a Scenario's results; how it is read from a
 played clip's one record, `PlayedClip`; the counts behind it, which code that doesn't have the measure doesn't have
-either; how a Scenario's mean of it is taken; whether a move in it can be marked a Real move, which only the headline's
-and Final's can (ADR 143); ADR 100's limit on it, if it carries one; and how the summary names it. Results hold every
+either; how a Scenario's mean of it is taken; whether a move in it can be marked a Real move, which only the headline's,
+First shown's and Final's can (ADR 143); ADR 100's limit on it, if it carries one; and how the summary names it. Results hold every
 Measure in `MEASURES`, in its order. Adding a Measure is one entry in `MEASURES`, which adds it to every result, to
 every comparison and to the summary; where a result is written down is the results file's and a side's answer's own
 business."""
@@ -74,9 +74,24 @@ class Unmarked:
 @dataclass(frozen=True)
 class OnlyBesideItsLimit:
     """A Measure the summary shows only beside its ADR 100 limit, neither marked nor beside the headline, as the
-    `sentence` its figure is said in, in place of its {}."""
+    `sentence` its figure is said in, in place of its {}; followed by the kinds of Card the figure was worked out on
+    when it `names_the_card`, as a cost depends on the Card's price and speed (#274)."""
 
     sentence: str
+    names_the_card: bool = False
+
+
+@dataclass(frozen=True)
+class Limit:
+    """ADR 100's limit on a Measure: the `most` it allows, or, when `under`, what it must stay under. A Scenario's mean
+    of the Measure passes or breaks it, Scenario by Scenario, with no verdict across them (ADR 140)."""
+
+    most: float
+    under: bool = False
+
+    def passed_by(self, value: float) -> bool:
+        """Whether a Scenario's `value` of the Measure passes this limit, rather than breaking it."""
+        return value < self.most if self.under else value <= self.most
 
 
 @dataclass(frozen=True)
@@ -93,8 +108,8 @@ class Measure:
     its {}; how the summary `shown` it, as `Marked`, `Unmarked` or `OnlyBesideItsLimit`; how it is `read` from a played
     clip's record; the `counts` behind it, each a field of a clip's results by its name and how it is read from the
     record, which code that doesn't have the measure doesn't have either (ADR 142); the count behind it, if any, a
-    Scenario's results `total` over its clips; and ADR 100's `limit` on it, the most it allows, if it carries one, which
-    the summary shows it beside."""
+    Scenario's results `total` over its clips; and ADR 100's `limit` on it, if it carries one, which the summary shows
+    it beside, each Scenario's figure marked passed or broken by it."""
 
     name: str
     named: str
@@ -103,7 +118,7 @@ class Measure:
     read: Callable[[PlayedClip], float | None]
     counts: Mapping[str, Callable[[PlayedClip], int]] = field(default_factory=dict)
     total: Total | None = None
-    limit: float | None = None
+    limit: Limit | None = None
 
     @property
     def fields(self) -> tuple[str, ...]:
@@ -115,6 +130,11 @@ class Measure:
         weighs the same (ADR 142), or None when none has."""
         there = [value for clip in clips if (value := clip[self]) is not None]
         return statistics.mean(there) if there else None
+
+    @property
+    def names_the_card(self) -> bool:
+        """Whether the summary names the kinds of Card this measure was worked out on beside it."""
+        return isinstance(self.shown, OnlyBesideItsLimit) and self.shown.names_the_card
 
     def figure_of(self, value: float | None) -> str:
         """`value` of this measure as the summary writes it, or "—" when it isn't measured."""
@@ -128,6 +148,15 @@ class Measure:
                 return sentence.format(self.figure_of(value))
             case Unmarked(phrase):
                 return f"{self.figure_of(value)} {phrase}"
+
+    def held_said(self, value: float | None) -> str:
+        """This measure's limit as the summary says it beside a Scenario's `value`: what ADR 100 allows, then whether
+        `value` passed or broke it; unmarked when it isn't measured."""
+        assert self.limit is not None, f"{self.name} carries no limit"
+        allows = f"ADR 100 allows {'under ' if self.limit.under else ''}{self.figure_of(self.limit.most)}"
+        if value is None:
+            return allows
+        return f"{allows}: {'passed' if self.limit.passed_by(value) else 'broken'}"
 
     def moved_said(self, difference: float, low: float, high: float) -> str:
         """A move of this measure, marked real or not, as the summary says it after main's figure: its `difference`,
@@ -154,10 +183,31 @@ HEADLINE = Measure(
     lambda clip: clip.score.tcpwer,
     counts={"wrong_words": lambda clip: clip.score.wrong_words},
 )
+# ADR 100's limit on First shown, in hearing's own language: words shown no more than this many seconds after they
+# are said.
+FIRST_SHOWN_SECONDS_ALLOWED = 1
+# First shown (ADR 143): how long after a word is said a Phone first shows it, Live line included, final or not;
+# typically, and for the slowest one word in ten. Each is held to ADR 100's limit.
+FIRST_SHOWN_TYPICAL = Measure(
+    "first_shown_typical_s",
+    "typical First shown",
+    _SECONDS,
+    Marked("Phones first showed words typically {} after they were said", "{:+.2f}", "s"),
+    lambda clip: clip.score.first_shown_typical_s,
+    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED),
+)
+FIRST_SHOWN_SLOWEST = Measure(
+    "first_shown_slowest_s",
+    "the slowest one word in ten's First shown",
+    _SECONDS,
+    Marked("Phones first showed the slowest one word in ten {} after it was said", "{:+.2f}", "s"),
+    lambda clip: clip.score.first_shown_slowest_s,
+    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED),
+)
 # ADR 100's limit on Final, in hearing's own language: words shown final no more than this many seconds after they
 # are said.
 FINAL_SECONDS_ALLOWED = 3
-# Final (ADR 143): how long after a word is said a Phone first shows it final, in a Saved line; typically, and for the
+# Final (ADR 143): how long after a word is said a Phone first shows it final, Live line included; typically, and for the
 # slowest one word in ten. Each is held to ADR 100's limit.
 FINAL_TYPICAL = Measure(
     "final_typical_s",
@@ -165,7 +215,7 @@ FINAL_TYPICAL = Measure(
     _SECONDS,
     Marked("Phones showed words final typically {} after they were said", "{:+.2f}", "s"),
     lambda clip: clip.score.final_typical_s,
-    limit=FINAL_SECONDS_ALLOWED,
+    limit=Limit(FINAL_SECONDS_ALLOWED),
 )
 FINAL_SLOWEST = Measure(
     "final_slowest_s",
@@ -173,19 +223,32 @@ FINAL_SLOWEST = Measure(
     _SECONDS,
     Marked("Phones showed the slowest one word in ten final {} after it was said", "{:+.2f}", "s"),
     lambda clip: clip.score.final_slowest_s,
-    limit=FINAL_SECONDS_ALLOWED,
+    limit=Limit(FINAL_SECONDS_ALLOWED),
+)
+# ADR 100's limit on Erasure: fewer shown words later lost, for each final word, than this.
+ERASURE_ALLOWED = 0.2
+# Erasure (ADR 143): the words Phones showed and later lost, for each word the Saved lines end with, held to ADR 100's
+# limit, which it must stay under.
+ERASURE = Measure(
+    "erasure",
+    "Erasure",
+    "{:.2f}",
+    OnlyBesideItsLimit("Phones took back {} shown words for each final word"),
+    lambda clip: clip.score.erasure,
+    counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.saved_words},
+    limit=Limit(ERASURE_ALLOWED, under=True),
 )
 # What a room of Phones costs an hour on one rented GPU, as replay prices it, held to ADR 100's limit.
 COST = Measure(
     "dollars_an_hour_for_a_room",
     "the cost per hour for a room",
     "${:.2f}",
-    OnlyBesideItsLimit(f"a room of {ROOM_PHONES} Phones costs {{}} an hour"),
+    OnlyBesideItsLimit(f"a room of {ROOM_PHONES} Phones costs {{}} an hour", names_the_card=True),
     lambda clip: clip.dollars_an_hour_for_a_room,
-    limit=DOLLARS_AN_HOUR_ALLOWED,
+    limit=Limit(DOLLARS_AN_HOUR_ALLOWED),
 )
 # Every Measure, in the order results hold them and the summary says them: the headline, greedy tcORC-WER (ADR 142),
-# what makes up the headline, then Final, then the cost.
+# what makes up the headline, the other checks beside it, then First shown, then Final, then Erasure, then the cost.
 MEASURES = (
     HEADLINE,
     Measure(
@@ -244,11 +307,47 @@ MEASURES = (
         lambda clip: clip.score.wrong_phone,
         counts={"wrong_phone_words": lambda clip: clip.score.wrong_phone_words},
     ),
+    # Short-reply credit, reported but not limited: how often the turns crediting by voice finds hardest, a second
+    # or less, are credited to their speaker's voice.
+    Measure(
+        "short_reply_credit",
+        "short-reply credit",
+        _SHARE,
+        Unmarked("of short replies credited to their speaker's voice"),
+        lambda clip: clip.score.short_reply_credit,
+        counts={
+            "short_replies": lambda clip: clip.score.short_replies,
+            "short_replies_credited": lambda clip: clip.score.short_replies_credited,
+        },
+    ),
+    # Voice changes, reported but not limited (ADR 100): how often a shown Saved line's voice changes, as voices are
+    # joined, and how long after a line is first shown its voice last changes.
+    Measure(
+        "voice_changes_per_100_lines",
+        "voice changes",
+        "{:.1f}",
+        Unmarked("shown lines' voice changes per 100 Saved lines"),
+        lambda clip: clip.score.voice_changes_per_100_lines,
+        counts={
+            "voice_changes": lambda clip: clip.score.voice_changes,
+            "saved_lines": lambda clip: clip.score.saved_lines,
+        },
+    ),
+    Measure(
+        "last_voice_change_s",
+        "the last voice change",
+        _SECONDS,
+        Unmarked("from a line first shown to its last voice change"),
+        lambda clip: clip.score.last_voice_change_s,
+    ),
+    FIRST_SHOWN_TYPICAL,
+    FIRST_SHOWN_SLOWEST,
     FINAL_TYPICAL,
     FINAL_SLOWEST,
+    ERASURE,
     COST,
 )
-# The measures whose moves are marked real or not, the headline and Final: marking every number would mark one in
+# The measures whose moves are marked real or not, the headline, First shown and Final: marking every number would mark one in
 # twenty by luck (ADR 142).
 MARKED = tuple(measure for measure in MEASURES if isinstance(measure.shown, Marked))
 # The measures shown without a mark, beside the headline.
@@ -342,6 +441,7 @@ __all__ = [
     "MEASURES",
     "UNMARKED",
     "ClipResult",
+    "Limit",
     "Measure",
     "PlayedClip",
     "ScenarioResult",

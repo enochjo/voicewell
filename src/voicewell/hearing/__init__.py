@@ -77,7 +77,7 @@ class BeatToHear:
 class HeardBeat:
     """What the Listener heard of some placed Phones at the beat `beat`, and the Missing audio in what they heard:
     `missing` holds each stretch of Missing audio in a Phone heard here that starts within the beat's middle
-    stretch."""
+    stretch or after it in the window; one after it is held again at the next beat."""
 
     beat: Beat
     heard: tuple[Heard, ...]
