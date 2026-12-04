@@ -67,8 +67,12 @@ A Guest's Phone leaving a session: its mic stops and it drops out, while the wor
 _Avoid_: Exit, hang up, mute
 
 **Spoken languages**:
-The languages the Host's Phone says will be spoken, which hold transcription to their scripts.
+The languages the Host's Phone says will be spoken, which hold transcription to their scripts. They are what is heard, not what is read. While hearing is English only, they are English, set by the session itself.
 _Avoid_:
+
+**Reading language**:
+The one language a reader reads a session in, chosen on their Phone from a short fixed list, each language named in its own script, and starting as the phone's own when it is on the list, otherwise English. A Reading language other than the spoken one is read as a translation, in Bubbles; the session translates once per Reading language in use, however many Phones read it.
+_Avoid_: Target language, output language
 
 **Recording**:
 Everything one Phone hears in a session, kept as one audio file. A session knows each Recording's Phone by a name of its own: the one a Stand-in Phone gives its Simulated Phone, or one made for a Phone page, which gives none. That name travels with the Phone's audio to the Listener, and a Recorded hearing keeps what was heard by it.
