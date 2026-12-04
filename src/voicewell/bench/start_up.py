@@ -1,11 +1,11 @@
-"""The start of a Bench command on the Mac: a Bench run, a full run or a Quick look, which Test clips it plays, of the
-checkout it runs in, and what it keeps; and remaking the Recorded hearings a full run would lack. Every Bench run and
+"""The start of a Bench command on the Mac: a Bench run, a Quick look, which Test clips it plays, of the checkout it
+runs in, and what it keeps; and remaking the Recorded hearings a Quick look would lack. Every Bench run and
 remake of hearings starts here, a test's too."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Final
+from typing import ClassVar
 
 from voicewell.bench.checkout import Checkout
 from voicewell.home_shelf import HomeShelf
@@ -46,40 +46,28 @@ class Mac:
 
 
 @dataclass(frozen=True)
-class FullRun:
-    """A full run, `scripts/bench --full`: the first 10 Test clips of each Scenario, the Quick look's among them. Clips
-    11 to 30 stay in the set, unplayed."""
-
-    clips: ClassVar = Clips.FULL_RUN
-
-    def of(self, opened: TestClipSet) -> dict[str, tuple[TestClip, ...]]:
-        """The Test clips it plays of `opened`, by Scenario: the first 10 of each."""
-        return opened.first(10)
-
-
-@dataclass(frozen=True)
 class QuickLook:
-    """A Quick look, `scripts/bench` with no options: the first 3 Test clips of each Scenario, in the set's order, the
-    same every time, a reading on an idea in a few minutes."""
+    """A Quick look, the only Bench run: the first 3 Test clips of each of `scenarios`, in the set's order, the same
+    every time, a reading on an idea in a few minutes. Resting Scenarios are left out of `scenarios`, their clips kept
+    in the set, unplayed; a translated run names the Typical table alone."""
 
+    scenarios: Sequence[Recipe]
     clips: ClassVar = Clips.QUICK_LOOK
 
     def of(self, opened: TestClipSet) -> dict[str, tuple[TestClip, ...]]:
-        """The Test clips it plays of `opened`, by Scenario: the first 3 of each."""
-        return opened.first(3)
-
-
-QUICK_LOOK: Final = QuickLook()
+        """The Test clips it plays of `opened`, by Scenario: the first 3 of each of its Scenarios."""
+        played = {recipe.scenario for recipe in self.scenarios}
+        return {scenario: clips for scenario, clips in opened.first(3).items() if scenario in played}
 
 
 @dataclass(frozen=True)
 class ToPlay:
-    """What a Bench run plays: of the Test clips of `scenarios` in the set `made`, those `chosen`, every Stand-in
-    Phone `reading` as heard, or translated (spec #470)."""
+    """What a Bench run plays: of the Test clips of `scenarios`, every Scenario of the set `made`, those `chosen`, every
+    Stand-in Phone `reading` as heard, or translated (spec #470)."""
 
     scenarios: Sequence[Recipe]
     made: str
-    chosen: FullRun | QuickLook
+    chosen: QuickLook
     reading: AsHeard | Translating
 
 
@@ -87,11 +75,10 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     """A Bench run of what `to_play` names, as the Bench command starts one in `checkout`, on `mac`, its Report kept in
     the Mac's Bench folder's `runs`, where its runs take turns in `turns`. It plays only the code of `checkout`, on
     whatever branch, main too, in this process, one Test clip at a time, so the Mac stays usable while it runs (spec
-    #433). A full run and a Quick look are the same run over a different choice of Test clips, as `to_play` chooses
-    them, each a Report of its own, its results file recording the choice.
+    #433). It plays the Test clips `to_play` chooses, a Quick look's, its results file recording the choice.
 
-    The Test clips chosen of the Scenarios in the set, opened as `open_test_clip_set` opens it, a Quick look's alone
-    fetched when the Mac has no copy, are each played from a Recorded hearing on the Mac's Home shelf made as
+    The Test clips chosen of the Scenarios in the set, opened as `open_test_clip_set` opens it, those alone fetched when
+    the Mac has no copy, are each played from a Recorded hearing on the Mac's Home shelf made as
     `checkout`'s Listener would hear it, and scored by tcpWER against its Answer key (ADR 142), however many people and
     Temporary voices it has; a clip whose Transcript still can't be scored is left unscored, a Bench bug, and the run
     goes on (ADR 142).
@@ -100,13 +87,13 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     `remake_hearings`, with no results kept, when any clip it chose has no Recorded hearing heard as `checkout`'s
     Listener hears, before anything is played; or when every hearing kept of a clip refuses to replay.
 
-    Runs on the machine take turns to play, first come first served, in its `turns` (#117), Quick looks and full runs
-    in one line, so only one plays at a time (ADR 144): a turn is taken only to play, once every run that came earlier
+    Runs on the machine take turns to play, first come first served, in its `turns` (#117), translated or not
+    alike in one line, so only one plays at a time (ADR 144): a turn is taken only to play, once every run that came earlier
     has ended. A run that has to wait first prints at
     once, flushed, whose run it waits for and when that started, then plays by itself; a run that ended however it
     did, killed too, never holds up the next.
 
-    A translated run (spec #470) plays the same Test clips, every Stand-in Phone reading Korean, each translation
+    A translated run (spec #470) plays the Test clips it chooses, the Typical table's alone, every Stand-in Phone reading Korean, each translation
     taking as long on its clip's session's clock as it took on the Mac's, so it plays at about real speed; a Test clip
     whose translator gave no answer live has its translation alone left unscored, and one whose Saved lines got none
     all at once its Translation closeness alone, never a broken limit, the run going on. Stopped, with
@@ -142,17 +129,18 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
 
 @dataclass(frozen=True)
 class ToRemake:
-    """What remaking Recorded hearings is for: the Test clips a full run plays of `scenarios` in the set `made`, their
-    missing hearings remade on a GPU as `renting` rents it."""
+    """What remaking Recorded hearings is for: of the Test clips of `scenarios`, every Scenario of the set `made`, those
+    `chosen`, a Quick look's, their missing hearings remade on a GPU as `renting` rents it."""
 
     scenarios: Sequence[Recipe]
     made: str
     renting: GpuRenting
+    chosen: QuickLook
 
 
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> HearingsRemade | Stopped:
     """Starts remaking, as `scripts/bench remake-hearings` does in `checkout`, on `mac`, the missing Recorded hearings
-    of the Test clips a full run plays (`FullRun`) of what `to_remake` names, never any other clip, as `remade_here`
+    of the Test clips a Quick look plays of what `to_remake` names, never any other clip, as `remade_here`
     remakes them: only those with no Recorded hearing that replays as `checkout`'s Listener hears, all on one GPU,
     rented as its `renting` rents it, heard by `checkout`'s code as it is now, and returns once it is rented, never
     waiting on it. Each hearing is kept on the Home shelf as soon as it is made, so running it again carries on with
@@ -166,11 +154,10 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> Hearin
     opened = open_test_clip_set(to_remake.scenarios, to_remake.made, shelf, mac.local_copies)
     if isinstance(opened, Stopped):
         return opened
-    full_run = FullRun()
     remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"
     return remade_here(
         opened,
-        _every(full_run.of(opened)),
+        _every(to_remake.chosen.of(opened)),
         Here(checkout.builds, shelf),
         turn=TurnToPlay(mac.bench_folder / "turns", branch, when_said(started)),
         remaking=Remaking(to_remake.renting, shelf, remake_folder),

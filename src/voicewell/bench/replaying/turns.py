@@ -11,7 +11,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class TurnToPlay:
-    """A run's turn to play, among the Bench runs of every checkout, Quick looks and full runs alike, whose line is
+    """A run's turn to play, among the Bench runs of every checkout, translated or not, whose line is
     kept in the folder `line`, on one machine (ADR 144): the run `whose`, as the branch it is on, started at `started`,
     as a person reads a time."""
 

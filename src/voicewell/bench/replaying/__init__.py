@@ -4,7 +4,7 @@ scoring its Transcript by tcpWER, so a Bench command is told one thing, how the 
 Its main ask is `played_here`: the Test clips played by the code of this process (`Here`), one clip at a time, never
 renting; or NotPlayed, naming the clips with no Recorded hearing that replays and the command that remakes them. That
 command's ask is `remade_here`: the clips' missing Recorded hearings remade on a rented GPU, as `Remaking` remakes them
-(`HearingsRemade`), or Stopped. Runs on one machine take turns to play, one at a time, Quick looks and full runs alike,
+(`HearingsRemade`), or Stopped. Runs on one machine take turns to play, one at a time, translated or not,
 each holding its `TurnToPlay` only while it plays. A rented GPU's end of a remake is `hear_on_this_gpu`, and
 `on_a_rented_gpu` the same for a test's fake RunPod.
 

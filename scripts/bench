@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The Bench (ADR 140), run by hand on the Mac and never part of scripts/check or the push gate: fetches the Test clip set
 # the code names from the Home shelf when this Mac has no copy, and checks it against the Scenarios' recipes, stopping if
-# they differ; then takes a Quick look, playing the first 3 Test clips of each Scenario by this checkout's code alone,
+# they differ; then takes a Quick look, playing the first 3 Test clips of each Scenario played by this checkout's code alone,
 # on any branch, main too, one clip at a time, through a session from its Recorded hearing on the Home shelf, scores
 # each by tcpWER, writes one results file and prints a plain-English summary of this side alone. Comparing two runs is
 # reading their two results files.
-# With --full it plays the first 10 Test clips of each Scenario instead, the Quick look's among them. Clips 11 to 30
-# of each Scenario stay in the set, unplayed.
+# It plays only the Scenarios played, not the Resting ones, and with --translate only the Typical table's 3 clips. Every
+# other clip stays in the set, unplayed.
 # A run never rents a GPU: one whose clips lack a Recorded hearing stops before playing and names
 # scripts/bench remake-hearings.
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
@@ -14,7 +14,7 @@
 # scripts/bench --help lists the Bench's commands; CLAUDE.md says when to run which.
 # The Bench's other commands start here too, taking nothing more, as src/voicewell/bench/commands.py says:
 # scripts/bench remake-hearings rents one GPU from RunPod at $1 an hour or less, handed this checkout's code and the
-# Recorded hearings a full run lacks, says what it rented and returns; the GPU remakes them, keeps its log on the Home
+# Recorded hearings a Quick look lacks, says what it rented and returns; the GPU remakes them, keeps its log on the Home
 # shelf and deletes itself when done, or an hour after it boots, whatever happens. The Mac doesn't watch it: the remake
 # is done when the next scripts/bench plays instead of naming remake-hearings. scripts/bench remake remakes the Test
 # clip set.

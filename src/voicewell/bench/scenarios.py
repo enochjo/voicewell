@@ -120,10 +120,15 @@ SHORT_REPLIES = replace(
     backchannel_share=1.0,
 )
 
-# Every Scenario the Bench plays, each weighed the same (ADR 140).
+# Every Scenario of the Test clip set, each weighed the same (ADR 140), Resting ones too.
 SCENARIOS = (
     TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM, SHORT_REPLIES
 )  # fmt: skip
+
+# The Scenarios a Quick look plays: plain conversation first, as the owner chose (ADR 144). The rest are Resting
+# Scenarios, about the room's sound rather than the talk, kept whole in the set, unplayed, until the owner brings them
+# back.
+PLAYED_SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, SHORT_REPLIES)
 
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
 # new one here, in the same pull request as the recipes it was made from (ADR 140).

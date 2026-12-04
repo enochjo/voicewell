@@ -12,6 +12,8 @@ Voicewell is for small groups who meet in one room, such as a church ministry, w
 
 **The right words, from the right person**, pushed as far as it will go. It is one score: a word counts as right only if it was what was said and is credited to whoever said it. It is judged on the Saved lines, the lasting record.
 
+**The next milestone** (the owner, 4 December 2026): the Typical table's Bench headline under 40% of words wrong. It was about 63% then. It is a goal to aim at, not a limit, and tightens once met.
+
 ## The limits
 
 A design that breaks a limit is out, however good its words. Speed and steadiness are judged on what a reader sees moment by moment, Live lines included, since that is where they show.

@@ -1,9 +1,9 @@
-"""The results file: what a Bench run found, a full run or a Quick look alike, kept in its Report's folder for agents to
+"""The results file: what a Bench run, a Quick look, found, kept in its Report's folder for agents to
 read, and the one module that knows its layout, down to each Scenario's and each Test clip's results. It is written
 once per run and never read back by the Bench (spec #433): an agent compares two runs by reading their two files.
 
 A results file holds what was played: when the run started and how long it took, the branch, the commit and whether
-the checkout had changes not yet committed, a Quick look or a full run, and, only for a translated run, the Reading
+the checkout had changes not yet committed, that it was a Quick look, and, only for a translated run, the Reading
 language it translated into, so it is compared only with another translated run of its kind (spec #470); the Test
 clip set's fingerprint, the Measures scored and what the clips were played with; each Scenario's results, with each
 ADR 100 limit marked passed or broken, and each Test clip's results; each clip not scored, and why; only for a

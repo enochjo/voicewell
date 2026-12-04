@@ -1,17 +1,17 @@
 """The Bench (ADR 140): plays the Scenarios' Test clip set, which is remade only by its own command.
 
 A Bench run opens the set the code names, fetching it when this machine has none, and checks it against the
-Scenarios' recipes; then asks Replaying, a module inside it, for the Test clips it chose, the first 3 or the first 10
-of each Scenario, played by the code of the checkout it runs in, one clip at a time, through a session from its Recorded
+Scenarios' recipes; then asks Replaying, a module inside it, for the Test clips it chose, the first 3 of each Scenario
+played, played by the code of the checkout it runs in, one clip at a time, through a session from its Recorded
 hearing and scored by tcpWER, and keeps a results file and a plain-English summary in its Report. A Bench run never
-rents: Recorded hearings missing of a full run's clips are remade on a rented GPU by a command of their own. Its
+rents: Recorded hearings missing of a Quick look's clips are remade on a rented GPU by a command of their own. Its
 commands are in `voicewell.bench.commands`.
 
 This interface is the Bench's seam (ADR 150): its commands' entry points, with every outside system handed in rather
 than built, so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run
 (`start_a_bench_run`), on the `Mac` it starts on (its Home shelf, its Bench folder, its copies of Test clip sets and
-its clock), of what it plays (`ToPlay`), a `QUICK_LOOK`, the first 3 Test clips of each Scenario, or a `FullRun`, the
-first 10, read `AS_HEARD` or `Translating` with the translator handed in, its Bubbles made by today's `BubbleDials`
+its clock), of what it plays (`ToPlay`), a `QuickLook`, the first 3 Test clips of each Scenario it names, of every
+Scenario played (`PLAYED_SCENARIOS`), read `AS_HEARD` or `Translating` with the translator handed in, its Bubbles made by today's `BubbleDials`
 (`TODAYS_BUBBLE_DIALS`) unless a test gives others, of the `Checkout` it runs in, whose code
 alone it plays. Then remaking missing Recorded hearings
 (`remake_hearings`), of what `ToRemake` names, ending in `HearingsRemade`, each remake on one GPU rented as its
@@ -43,6 +43,7 @@ from voicewell.bench.run_record import Stopped
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
 from voicewell.bench.scenarios import (
     NOISY_ROOM,
+    PLAYED_SCENARIOS,
     SCENARIOS,
     SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
@@ -50,9 +51,8 @@ from voicewell.bench.scenarios import (
     TYPICAL_TABLE,
 )
 from voicewell.bench.start_up import (
-    QUICK_LOOK,
-    FullRun,
     Mac,
+    QuickLook,
     ToPlay,
     ToRemake,
     remake_hearings,
@@ -63,7 +63,7 @@ from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
 __all__ = [
     "AS_HEARD",
     "NOISY_ROOM",
-    "QUICK_LOOK",
+    "PLAYED_SCENARIOS",
     "SCENARIOS",
     "SHORT_REPLIES",
     "TALKING_OVER_EACH_OTHER",
@@ -72,12 +72,12 @@ __all__ = [
     "TYPICAL_TABLE",
     "BubbleDials",
     "Checkout",
-    "FullRun",
     "GpuRenting",
     "HearingsRemade",
     "HearingsShelf",
     "KeptHearing",
     "Mac",
+    "QuickLook",
     "Recipe",
     "Report",
     "SourcePerson",

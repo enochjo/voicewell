@@ -1,4 +1,4 @@
-"""The Report: the folder a Bench run leaves in the Mac's Bench folder's `runs`, a full run's or a Quick look's alike,
+"""The Report: the folder a Bench run leaves in the Mac's Bench folder's `runs`, a Quick look's,
 named by when it started and its branch, and the one owner of where things sit in it: a results file for agents, as
 `voicewell.bench.results_file` lays it out, and a summary for the owner, as the summary's module words what the run
 found."""

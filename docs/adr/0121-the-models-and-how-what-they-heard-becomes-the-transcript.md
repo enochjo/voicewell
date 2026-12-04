@@ -70,6 +70,7 @@ Listening reaches the models through the **Models' seam**, a port whose answers 
 ## Considered options
 
 - **Whisper.** Rejected. It fails on some of the Groups' languages.
+- **An English-only speech model while hearing is English only.** Rejected by the owner (4 December 2026): the app is built on Omnilingual for the languages to come, and the Bench shows the speech model mishears only about 10 words in 100, far fewer than are lost to missed words and wrong crediting. Not to be proposed again.
 - **Omnilingual's chat-style LLM variants.** Rejected. About 90 times slower, with no word timings, one language per clip and no streaming.
 - **Omnilingual CTC 7B.** Rejected. Even at half precision it needs a 24 GB Card, loads slowly on some Cards, heard fewer Phones on the Card the 3B ran on, and would more than double every start's download (`docs/research/larger-speech-models-on-one-gpu.md`).
 - **The 3B at full precision.** Rejected. Twice the memory and half the speed, for words half precision changes only at a few spots; the Bench recorded both once and half precision cost no words.

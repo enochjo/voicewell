@@ -27,13 +27,11 @@ import pytest
 from voicewell.bench import (
     AS_HEARD,
     NOISY_ROOM,
-    QUICK_LOOK,
     TALKING_OVER_EACH_OTHER,
     TODAYS_BUBBLE_DIALS,
     TYPICAL_TABLE,
     BubbleDials,
     Checkout,
-    FullRun,
     GpuRenting,
     HearingsRemade,
     HearingsShelf,
@@ -46,6 +44,7 @@ from voicewell.bench import (
     TestClip as Clip,
     ToPlay,
     Translating,
+    QuickLook,
     ToRemake,
     Turn,
     Word,
@@ -203,27 +202,24 @@ def bench_run(
     scenarios: Sequence[Recipe],
     tmp_path: Path,
     builds: tuple[str, ...] = BUILDS,
-    quick_look: bool = False,
     translator: FakeTranslator | None = None,
     mac_clock: SteppedClock | None = None,
     bubble_dials: BubbleDials = TODAYS_BUBBLE_DIALS,
 ) -> Report | Stopped:
-    """What a Bench run ends in, a full run or a `quick_look`, in the checkout whose Listener's models are
+    """What a Bench run ends in, a Quick look of every Scenario of the set, in the checkout whose Listener's models are
     at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
     translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its Bubbles
     made by `bubble_dials`, or else read as heard. It is handed no RunPod."""
     clock = mac_clock or SteppedClock()
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
     reading = AS_HEARD if translator is None else Translating(translator, clock, bubble_dials)
-    return start_a_bench_run(
-        mac, ToPlay(scenarios, made, QUICK_LOOK if quick_look else FullRun(), reading), a_checkout(tmp_path, builds)
-    )
+    return start_a_bench_run(mac, ToPlay(scenarios, made, QuickLook(scenarios), reading), a_checkout(tmp_path, builds))
 
 
 def translated_tiny_run(
     script: Callable[[Clip], list[Said]], tmp_path: Path, bubble_dials: BubbleDials = TODAYS_BUBBLE_DIALS
 ) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of a full translated run of the tiny table, each Test clip played from a
+    """The results file and the summary of a translated Quick look of the tiny table, each Test clip played from a
     Recorded hearing remade by the Listener's fake hearing it as `script` has it, translated by the translator's fake
     in 0.5 s on the Mac's clock, its Bubbles made by `bubble_dials`, today's unless given."""
     shelf, made = set_made([TINY], source_meetings(), tmp_path)
@@ -274,7 +270,9 @@ def remake_started(
 ) -> HearingsRemade | Stopped:
     """What `scripts/bench remake-hearings` ends in, as `hearings_remade` says, before any GPU it rented has booted."""
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-    return remake_hearings(mac, ToRemake(scenarios, made, GpuRenting(runpod, {})), a_checkout(tmp_path, builds))
+    return remake_hearings(
+        mac, ToRemake(scenarios, made, GpuRenting(runpod, {}), QuickLook(scenarios)), a_checkout(tmp_path, builds)
+    )
 
 
 def heard_as_said(clip: Clip) -> list[Said]:
@@ -312,7 +310,7 @@ def rented_gpus(
 def played(
     scenarios: Sequence[Recipe], tmp_path: Path, script: Callable[[Clip], list[Said]]
 ) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of a full run of `scenarios`, made from the table of four, each Test clip
+    """The results file and the summary of a Quick look of `scenarios`, made from the table of four, each Test clip
     played from a Recorded hearing remade on a rented GPU by the Listener's fake hearing it as `script` has it."""
     shelf, made = set_made(scenarios, table_of(), tmp_path)
     remade = hearings_remade(shelf, made, scenarios, tmp_path, rented_gpus(shelf, scenarios, hearing(script)))
@@ -339,52 +337,55 @@ def hearings_of(
 
 
 class TestABenchRun:
-    def test_a_quick_look_plays_the_first_3_clips_and_a_full_run_the_first_10_of_each_scenario_each_keeping_a_results_file(
+    def test_a_quick_look_plays_the_first_3_clips_of_each_scenario_it_names_leaving_a_resting_one_unplayed_and_keeps_a_results_file(
         self, tmp_path: Path
     ) -> None:
-        typical = replace(TINY, clips=11)
+        typical = replace(TINY, clips=4)
         noisy = replace(TINY, scenario=NOISY_ROOM.scenario, seed=NOISY_ROOM.seed, clips=4)
         shelf, made = set_made([typical, noisy], source_meetings(), tmp_path)
-        remade = hearings_remade(
-            shelf, made, [typical, noisy], tmp_path, rented_gpus(shelf, [typical, noisy], hears_every_word)
+        runpod = rented_gpus(shelf, [typical, noisy], hears_every_word)
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
+        remade = remake_hearings(
+            mac, ToRemake([typical, noisy], made, GpuRenting(runpod, {}), QuickLook([typical])), a_checkout(tmp_path)
         )
+        runpod.boot()
         # The checkout has a change not yet committed.
         checkout = a_checkout(tmp_path)
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
-        looked = bench_run(shelf, made, [typical, noisy], tmp_path, quick_look=True)
-        full = bench_run(shelf, made, [typical, noisy], tmp_path)
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+        looked = start_a_bench_run(mac, ToPlay([typical, noisy], made, QuickLook([typical]), AS_HEARD), checkout)
 
         assert isinstance(remade, HearingsRemade), remade
-        (quick_results, quick_summary), (full_results, full_summary) = results_of(looked), results_of(full)
-        played_by = [
-            [[clip["name"] for clip in scenario["test_clips"]] for scenario in results["scenarios"]]
-            for results in (quick_results, full_results)
-        ]
-        assert played_by == [
-            [[f"typical-table-{n}" for n in range(1, 4)], [f"noisy-room-{n}" for n in range(1, 4)]],
-            [[f"typical-table-{n}" for n in range(1, 11)], [f"noisy-room-{n}" for n in range(1, 5)]],
+        assert remade.said.startswith("3 of the Test clips a Quick look plays have no Recorded hearing")
+        results, summary = results_of(looked)
+        # The Noisy room is Resting: its clips stay in the set, unplayed, and no hearing was remade for them.
+        assert [[clip["name"] for clip in scenario["test_clips"]] for scenario in results["scenarios"]] == [
+            [f"typical-table-{n}" for n in range(1, 4)]
         ]
         # The stepped clock starts at midnight on 1 January 2026, and moves only when something waits on it, which a
         # run that never rents doesn't.
-        for results, clips in ((quick_results, "Quick look"), (full_results, "full run")):
-            assert {key: results[key] for key in ("started_at", "took_seconds", "branch", "commit")} == {
-                "started_at": "2026-01-01T00:00:00+00:00",
-                "took_seconds": 0.0,
-                "branch": "try-it",
-                "commit": git(checkout.folder, "rev-parse", "HEAD"),
-            }
-            assert (results["uncommitted_changes"], results["clips"], results["test_clip_set"]) == (True, clips, made)
-            assert {"tcpwer", "final_typical_s", "erasure", "dollars_an_hour_for_a_room"} <= set(results["measures"])
-            assert all("tcpwer" in clip for scenario in results["scenarios"] for clip in scenario["test_clips"])
-            # The wrong-Phone Measure was removed once ADR 120's tuning was finished.
-            assert "wrong_phone" not in json.dumps(results)
-        assert "a Phone other than the one that heard" not in quick_summary + full_summary
-        assert isinstance(full, Report)
-        assert full.folder.name == "2026-01-01-000000-try-it"
-        assert quick_summary.startswith("# Quick look on try-it, 1 January 2026 at 00:00 UTC\n")
-        assert full_summary.startswith("# The Bench on try-it, 1 January 2026 at 00:00 UTC\n")
-        assert full_summary.endswith("The run took 0 min 0 s.\n")
+        assert {key: results[key] for key in ("started_at", "took_seconds", "branch", "commit")} == {
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "took_seconds": 0.0,
+            "branch": "try-it",
+            "commit": git(checkout.folder, "rev-parse", "HEAD"),
+        }
+        assert (results["uncommitted_changes"], results["clips"], results["test_clip_set"]) == (
+            True,
+            "Quick look",
+            made,
+        )
+        assert {"tcpwer", "final_typical_s", "erasure", "dollars_an_hour_for_a_room"} <= set(results["measures"])
+        assert all("tcpwer" in clip for scenario in results["scenarios"] for clip in scenario["test_clips"])
+        # The wrong-Phone Measure was removed once ADR 120's tuning was finished.
+        assert "wrong_phone" not in json.dumps(results)
+        assert "a Phone other than the one that heard" not in summary
+        assert "Noisy room" not in summary
+        assert isinstance(looked, Report)
+        assert looked.folder.name == "2026-01-01-000000-try-it"
+        assert summary.startswith("# Quick look on try-it, 1 January 2026 at 00:00 UTC\n")
+        assert summary.endswith("The run took 0 min 0 s.\n")
 
     def test_a_scenarios_headline_is_all_its_wrong_words_over_all_its_words_said_not_the_mean_of_its_clips(
         self, tmp_path: Path
@@ -437,9 +438,8 @@ class TestABenchRun:
         marked = [line for line in summary.splitlines() if "passed" in line or "broken" in line]
         assert all(line.startswith(("- Typical table: ", "- Talking over each other: ")) for line in marked)
 
-    @pytest.mark.parametrize(("first_quick", "second_quick"), [(True, False), (False, True), (True, True)])
-    def test_a_second_bench_run_on_one_mac_waits_for_the_first_and_says_so_whether_a_quick_look_or_a_full_run(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], first_quick: bool, second_quick: bool
+    def test_a_second_bench_run_on_one_mac_waits_for_the_first_and_says_so(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
@@ -462,18 +462,16 @@ class TestABenchRun:
         asyncio.run(later.sleep(60))
         ended: list[str] = []
 
-        def run(name: str, on: Any, clock: SteppedClock, quick: bool) -> Report | Stopped:
+        def run(name: str, on: Any, clock: SteppedClock) -> Report | Stopped:
             mac = Mac(on, one_mac, tmp_path / f"{name} copies", clock)
-            ran = start_a_bench_run(
-                mac, ToPlay([TINY], made, QUICK_LOOK if quick else FullRun(), AS_HEARD), a_checkout(tmp_path)
-            )
+            ran = start_a_bench_run(mac, ToPlay([TINY], made, QuickLook([TINY]), AS_HEARD), a_checkout(tmp_path))
             ended.append(name)
             return ran
 
         with ThreadPoolExecutor(2) as runs:
-            first = runs.submit(run, "first", held, SteppedClock(), first_quick)
+            first = runs.submit(run, "first", held, SteppedClock())
             assert playing.wait(60)
-            second = runs.submit(run, "second", shelf, later, second_quick)
+            second = runs.submit(run, "second", shelf, later)
             said = ""
             for _ in range(100):
                 said += capsys.readouterr().out
@@ -565,11 +563,9 @@ class TestATranslatedRun:
         hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
         clock = SteppedClock()
 
-        as_heard = results_of(bench_run(shelf, made, [TINY], tmp_path, quick_look=True))
+        as_heard = results_of(bench_run(shelf, made, [TINY], tmp_path))
         translated = results_of(
-            bench_run(
-                shelf, made, [TINY], tmp_path, quick_look=True, translator=FakeTranslator(clock, 0.5), mac_clock=clock
-            )
+            bench_run(shelf, made, [TINY], tmp_path, translator=FakeTranslator(clock, 0.5), mac_clock=clock)
         )
 
         (as_heard_results, as_heard_summary), (results, summary) = as_heard, translated
@@ -710,7 +706,7 @@ class TestATranslatedRun:
         mac = Mac(DownForTheSecond(), a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
         ran = start_a_bench_run(
             mac,
-            ToPlay([two_clips], made, FullRun(), Translating(translator, clock, TODAYS_BUBBLE_DIALS)),
+            ToPlay([two_clips], made, QuickLook([two_clips]), Translating(translator, clock, TODAYS_BUBBLE_DIALS)),
             a_checkout(tmp_path),
         )
         results, summary = results_of(ran)
@@ -744,7 +740,7 @@ def translated_run(
     script: Callable[[Clip], list[Said]],
     translator: Callable[[SteppedClock], Translator],
 ) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of a full run of `scenarios`, made from the table of four, as `played` has
+    """The results file and the summary of a Quick look of `scenarios`, made from the table of four, as `played` has
     it, each Test clip heard as `script` has it and translated into Korean by the translator `translator` makes on the
     Mac's clock."""
     shelf, made = set_made(scenarios, table_of(), tmp_path)
@@ -753,7 +749,9 @@ def translated_run(
     clock = SteppedClock()
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
     reading = Translating(translator(clock), clock, TODAYS_BUBBLE_DIALS)
-    return results_of(start_a_bench_run(mac, ToPlay(scenarios, made, FullRun(), reading), a_checkout(tmp_path)))
+    return results_of(
+        start_a_bench_run(mac, ToPlay(scenarios, made, QuickLook(scenarios), reading), a_checkout(tmp_path))
+    )
 
 
 class TestTranslationCloseness:
@@ -824,64 +822,62 @@ class TestRemakingHearings:
         hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
         shelf.fetched.clear()
 
-        # The branch's new model build has no Recorded hearing yet, for a full run or a Quick look.
-        full = bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
-        looked = bench_run(shelf, made, [two_clips], tmp_path, MODEL_2, quick_look=True)
+        # The branch's new model build has no Recorded hearing yet.
+        ran = bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
 
-        for ran in (full, looked):
-            assert ran == Stopped(
-                "No Test clip was played: typical-table-1 and typical-table-2 have no Recorded hearing heard as this "
-                "code hears. Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench "
-                "again."
-            )
+        assert ran == Stopped(
+            "No Test clip was played: typical-table-1 and typical-table-2 have no Recorded hearing heard as this "
+            "code hears. Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench "
+            "again."
+        )
         assert not [name for name in shelf.fetched if name.startswith("recorded-hearings/")]
         assert list(tmp_path.rglob("results.json")) == []
 
-    def test_remake_hearings_asks_only_for_the_missing_hearings_of_clips_1_to_10_and_the_next_carries_on_with_the_rest(
+    def test_remake_hearings_asks_only_for_the_missing_hearings_of_clips_1_to_3_and_the_next_carries_on_with_the_rest(
         self, tmp_path: Path
     ) -> None:
-        twelve_clips = replace(TINY, clips=12)
-        shelf, made = set_made([twelve_clips], source_meetings(), tmp_path)
+        five_clips = replace(TINY, clips=5)
+        shelf, made = set_made([five_clips], source_meetings(), tmp_path)
         heard: list[str] = []
         failing = [True]
 
-        # The first GPU's work fails on the fifth clip, as when it runs out of memory; the next GPU's doesn't.
+        # The first GPU's work fails on the second clip, as when it runs out of memory; the next GPU's doesn't.
         def listener_for(clip: Clip) -> Listener:
-            if failing[0] and clip.name == "typical-table-5":
+            if failing[0] and clip.name == "typical-table-2":
                 failing[0] = False
                 raise RuntimeError("the GPU ran out of memory")
             heard.append(clip.name)
             return hears_every_word(clip)
 
-        runpod = rented_gpus(shelf, [twelve_clips], listener_for)
+        runpod = rented_gpus(shelf, [five_clips], listener_for)
 
-        first = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
-        kept_by_the_first = len(hearings_of(shelf, made, [twelve_clips], tmp_path))
-        second = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
-        third = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
+        first = hearings_remade(shelf, made, [five_clips], tmp_path, runpod)
+        kept_by_the_first = len(hearings_of(shelf, made, [five_clips], tmp_path))
+        second = hearings_remade(shelf, made, [five_clips], tmp_path, runpod)
+        third = hearings_remade(shelf, made, [five_clips], tmp_path, runpod)
 
-        # Clips 11 and 12 are never asked for; the second asks only for what the first didn't keep, and once 1 to 10
+        # Clips 4 and 5 are never asked for; the second asks only for what the first didn't keep, and once 1 to 3
         # are kept, nothing is missing and nothing is rented.
         assert [
             json.loads(start.environment["VOICEWELL_REMAKE_ORDER"])["test_clips"]
             for start in (runpod.started_with.values())
         ] == [
-            [f"typical-table-{number}" for number in range(1, 11)],
-            [f"typical-table-{number}" for number in range(5, 11)],
+            [f"typical-table-{number}" for number in range(1, 4)],
+            [f"typical-table-{number}" for number in range(2, 4)],
         ]
-        assert heard == [f"typical-table-{number}" for number in range(1, 11)]
-        assert kept_by_the_first == 4
+        assert heard == [f"typical-table-{number}" for number in range(1, 4)]
+        assert kept_by_the_first == 1
         assert isinstance(first, HearingsRemade), first
-        assert first.said.startswith("10 of the Test clips a full Bench run plays have no Recorded hearing")
+        assert first.said.startswith("3 of the Test clips a Quick look plays have no Recorded hearing")
         assert isinstance(second, HearingsRemade), second
-        assert second.said.startswith("6 of the Test clips a full Bench run plays have no Recorded hearing")
+        assert second.said.startswith("2 of the Test clips a Quick look plays have no Recorded hearing")
         assert isinstance(third, HearingsRemade), third
         assert third.said == (
-            "Every Test clip a full Bench run plays has a Recorded hearing heard as this code hears, so nothing was "
+            "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
             "rented.\n"
         )
         assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
-        assert len(hearings_of(shelf, made, [twelve_clips], tmp_path)) == 10
+        assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 3
 
     def test_a_clip_with_a_hearing_from_one_kind_of_card_replays_and_no_second_cards_hearing_is_asked_for(
         self, tmp_path: Path
@@ -929,7 +925,7 @@ class TestRemaking:
         # returned at once, the GPU still running and nothing yet heard.
         assert isinstance(started, HearingsRemade), started
         assert started.said == (
-            "2 of the Test clips a full Bench run plays have no Recorded hearing heard as this code hears. Rented one "
+            "2 of the Test clips a Quick look plays have no Recorded hearing heard as this code hears. Rented one "
             "NVIDIA L4, the GPU named gpu-1 on RunPod, at $0.80 an hour, to remake them; it deletes itself when done, or an hour after it boots, "
             "whatever happens. Its log is kept on the Home shelf in remakes/2026-01-01-000000-try-it/. Run "
             "scripts/bench once it is done: it plays once every hearing is there.\n"

@@ -1,4 +1,4 @@
-"""A Bench run's summary (ADR 140), a full run's or a Quick look's alike: the run in plain English for the owner, of
+"""A Bench run's summary (ADR 140), a Quick look's: the run in plain English for the owner, of
 this checkout's code alone, each Scenario on its own with no average or verdict across them, and each ADR 100 limit
 marked passed or broken Scenario by Scenario. It only words what the run found, as `Found` holds it; the Report
 keeps the words in the run's folder."""
@@ -76,12 +76,10 @@ def _named_said(named: NamesFound) -> str:
 
 
 def _heading(clips: Clips) -> str:
-    """What the summary of a run of `clips` is headed: a Quick look's as one, a full run's as the Bench's."""
+    """What the summary of a run of `clips` is headed: a Quick look's as one."""
     match clips:
         case Clips.QUICK_LOOK:
             return "Quick look"
-        case Clips.FULL_RUN:
-            return "The Bench"
 
 
 def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure], held: Sequence[Measure]) -> list[str]:

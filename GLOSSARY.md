@@ -363,12 +363,8 @@ A tool for tuning the app while working on it. It plays Scenarios through the co
 _Avoid_: Test suite, gate
 
 **Quick look**:
-A Bench run of the first 3 Test clips of each Scenario, the same clips every time, for a reading on a change in a few minutes. It is a Full run's machinery over fewer clips, and its scores are compared only with another Quick look's. It never rents.
-_Avoid_: Smoke test, quick check, sanity run
-
-**Full run**:
-A Bench run of the first 10 Test clips of each Scenario, the Quick look's among them, for a wider look at a promising change. Its scores are compared only with another Full run's. It never rents.
-_Avoid_: Long run, whole run
+The only kind of Bench run: the first 3 Test clips of each Scenario not Resting, the same clips every time, for a reading on a change in a few minutes. A translated Quick look plays the Typical table's 3 alone. It never rents.
+_Avoid_: Smoke test, quick check, sanity run, full run
 
 **Measure**:
 One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
@@ -381,6 +377,10 @@ _Avoid_: Translation quality, accuracy, BLEU
 **Scenario**:
 A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.
 _Avoid_: Kind, case, situation
+
+**Resting Scenario**:
+A Scenario kept whole in the Test clip set, recipe and clips alike, that the Bench doesn't play until the owner brings it back. Not deleted, and not part of any score while it rests.
+_Avoid_: Deleted, disabled, skipped Scenario
 
 **Typical table**:
 The Scenario of an ordinary session, a full table talking in a quiet room, that every other Scenario departs from by one hard thing. A change that helps a hard Scenario but hurts this one shows up as a trade.
@@ -419,15 +419,15 @@ The one part of the Bench that knows where Recorded hearings sit on the Home she
 _Avoid_: Hearing store, hearings folder
 
 **Findings**:
-What a Bench run found, a Quick look or a Full run alike, worked out once from its scores: each Scenario's scores, each limit it passes or breaks, and what wasn't scored and why. The Report lays them out in the results file and the summary words them.
+What a Bench run found, worked out once from its scores: each Scenario's scores, each limit it passes or breaks, and what wasn't scored and why. The Report lays them out in the results file and the summary words them.
 _Avoid_: Results, verdict
 
 **Report**:
-The folder a Bench run leaves on the Mac, a Full run's or a Quick look's alike, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, and a plain-English summary for the owner. The Bench never reads a Report back: agents compare two runs by reading their results files.
+The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, and a plain-English summary for the owner. The Bench never reads a Report back: agents compare two runs by reading their results files.
 _Avoid_: Run folder, output, results
 
 **Mac**:
-The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where Full runs and Quick looks take turns and keep their Reports, its own copies of Test clip sets, and its clock. A Full run and a Quick look each take it as one value.
+The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where Bench runs take turns and keep their Reports, its own copies of Test clip sets, and its clock. A Bench run takes it as one value.
 _Avoid_: Local machine, host, environment
 
 **Summary**:
