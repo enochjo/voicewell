@@ -55,6 +55,10 @@ STRETCH_SHARE = 0.4
 VOICE_UNSURE_PERSON_SHARE = 0.1
 VOICE_UNSURE_SHARE = 0.7
 VOICE_UNSURE_STRETCH_SHARE = 0.05
+# How many numbers a person's own way may be, and as many how they sound when unsure: each person's one number is
+# chosen by their name, so two names may share one and sound alike; a script that has two such people fails at once.
+PERSONS_NUMBERS = 80
+STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
 
 
 @dataclass(frozen=True)
@@ -175,9 +179,9 @@ class _ScriptedModels:
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds
-        # Every voiceprint points partly the way every voice shares, the first number's, and partly its speaker's own
-        # way, one number of their own; the rest of the numbers are its stretch's own.
-        self._people = list(dict.fromkeys(said.speaker for said in script))
+        speakers = set(said.speaker for said in script)
+        self._persons_number = {speaker: zlib.crc32(speaker.encode()) % PERSONS_NUMBERS for speaker in speakers}
+        assert len(set(self._persons_number.values())) == len(speakers), f"two of {speakers} would sound alike"
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
@@ -227,23 +231,24 @@ class _ScriptedModels:
         return [self._voiceprint(stretch) for stretch in stretches]
 
     def _voiceprint(self, stretch: Stretch) -> Voiceprint:
+        # Every voiceprint points partly the way every voice shares, the first number's, partly its speaker's own way,
+        # one number chosen by their name alone, so they sound alike in every script and session (#482), and partly its
+        # stretch's own way, the rest of the numbers.
         speaker = self._speakers(stretch.phone)[stretch.speaker]
-        people = len(self._people)
-        stretchs_own = 1 + 2 * people
         seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         heard = torch.randn(
-            VOICEPRINT_NUMBERS - stretchs_own, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
+            VOICEPRINT_NUMBERS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
         )
-        person = self._people.index(speaker)
+        person = self._persons_number[speaker]
         values = torch.zeros(VOICEPRINT_NUMBERS)
         values[0] = math.sqrt(EVERYONE_SHARE)
         if self._unsure(stretch, speaker):
             values[1 + person] = math.sqrt(VOICE_UNSURE_PERSON_SHARE)
-            values[1 + people + person] = math.sqrt(VOICE_UNSURE_SHARE)
-            values[stretchs_own:] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
+            values[1 + PERSONS_NUMBERS + person] = math.sqrt(VOICE_UNSURE_SHARE)
+            values[STRETCHS_OWN:] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
         else:
             values[1 + person] = math.sqrt(PERSON_SHARE)
-            values[stretchs_own:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
+            values[STRETCHS_OWN:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
         return Voiceprint(tuple(values.tolist()))
 
     def _unsure(self, stretch: Stretch, speaker: str) -> bool:

@@ -46,6 +46,8 @@ session = [
     "kenlm==0.3.0",
     # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
+    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API (ADR 121).
+    "httpx2==2.16.2",
 ]
 dev = [
     "ruff==0.17.6",
@@ -186,7 +188,7 @@ ignore_missing_imports = true
 # The test seams, the one place they are listed (ADR 150; CODING_STANDARDS.md, Tests): each seam's one test file,
 # the program its tests are printed under, and what its test may import. For a Python seam, the Voicewell modules: the
 # program's startup, the interfaces of the modules that offer the definitions it enters with (ADR 131), and each fake it
-# enters with from the fake's own module, as no interface but the Bench's offers one (ADR 150); nothing deeper. For the
+# enters with from the fake's own module, as no interface offers one (ADR 150); nothing deeper. For the
 # Phone page, the path of its pure piece, and its test library. scripts/project_settings.py reads this; the shape check
 # fails when a seam's file is missing or vitest.config.ts disagrees.
 [[tool.voicewell.test-seams]]
@@ -214,6 +216,9 @@ interface = [
     "voicewell.renting",
     "voicewell.hearing.listener.fake",
     "voicewell.clock.fake",
+    "voicewell.group_voices",
+    "voicewell.home_shelf.fake",
+    "voicewell.bubbles.translator.fake",
 ]
 
 # The Listener's fake, for the GPUs the Bench rents (ADR 150), is offered by its own module, beside its
@@ -229,6 +234,9 @@ interface = [
     "voicewell.clock.fake",
     "voicewell.hearing",
     "voicewell.hearing.listener.fake",
+    "voicewell.home_shelf.fake",
+    "voicewell.bubbles.translator",
+    "voicewell.bubbles.translator.fake",
 ]
 
 # The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
@@ -281,6 +289,8 @@ layers = [
     # Renting answers a session's start as the Phone link defines it, and the Front desk's startup hands the Phone link
     # Renting's jobs, so the Phone link uses neither Renting nor the Session app (ADR 111).
     "phone_link",
+    # The Home shelf's port, which the Bench and Group voices both keep files through (ADR 150).
+    "home_shelf",
     "(clock) | (settings)",
 ]
 
@@ -325,11 +335,11 @@ source_modules = ["voicewell.startups"]
 forbidden_modules = ["voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
-# uses offers one, so its program, as deployed, loads no test code (ADR 150).
+# uses offers one, so neither it nor a session's GPU, as deployed, loads test code (ADR 150).
 [[tool.importlinter.contracts]]
-name = "The Front desk's program loads no fake"
+name = "Neither deployed program loads a fake"
 type = "forbidden"
-source_modules = ["voicewell.startups.front_desk"]
+source_modules = ["voicewell.startups.front_desk", "voicewell.startups.session_gpu"]
 forbidden_modules = ["voicewell.**.fake"]
 
 [[tool.importlinter.contracts]]

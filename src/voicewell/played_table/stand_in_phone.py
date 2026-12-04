@@ -17,28 +17,34 @@ import math
 import typing
 from array import array
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeAliasType
 
 import numpy as np
 from starlette.types import ASGIApp, Message
 
-from voicewell.clock import Clock
+from voicewell.clock.fake import SteppedClock
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, ClosedAs, closed_as
-from voicewell.phone_link.lines_shown import LineSent, LineShown, lines_shown
+from voicewell.phone_link.lines_shown import LineSent, LineShown, bubbles_shown, lines_shown
 from voicewell.phone_link.messages import (
+    Bubble,
+    BubbleEnded,
     FromPhone,
+    FromPhoneOnText,
     GuestsPhone,
     HostsPhone,
     LineSaved,
     LiveLine,
     LiveLineEnded,
+    NameVoice,
     PhoneState,
+    ReadingLanguageChosen,
     TimingCheck,
     ToPhone,
     ToRecorder,
     VoiceChanged,
+    VoiceNamed,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite, named_audio_path
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -67,10 +73,13 @@ class ClosedBySession(Exception):
 @dataclass(frozen=True)
 class Shown:
     """What a Phone showed from `at`, in seconds on the session's clock from the session's start, until it next
-    showed something else: the `lines` shown, Saved lines and Live lines, in order."""
+    showed something else: the `lines` shown, Saved lines and Live lines, in order; each voice's Voice name, by the
+    voice's number, of those it was told; and the `bubbles` shown, in its Reading language, in order."""
 
     at: float
     lines: tuple[LineShown, ...]
+    names: Mapping[int, str] = field(default_factory=dict)
+    bubbles: tuple[Bubble, ...] = ()
 
 
 class _Connection:
@@ -223,7 +232,7 @@ class _PhonesEnd:
         waiting, self._read = self._read, []
         return waiting
 
-    async def send(self, message: FromPhone | AudioFrame | str) -> None:
+    async def send(self, message: FromPhone | FromPhoneOnText | AudioFrame | str) -> None:
         """Sends `message` as the page writes it: a message or a stretch of audio, or text that is none, as it stands."""
         if isinstance(message, AudioFrame):
             await self._connection.send(message.written())
@@ -302,22 +311,34 @@ class StandInPhone:
         return lost
 
     def _show(self, told: list[object]) -> None:
-        """Shows each line in `told`, what arrived on its text connection since it last looked, in order."""
+        """Shows each line, Voice name and Bubble in `told`, what arrived on its text connection since it last looked,
+        in order: a voice's name as last told."""
         # The page takes its state only while joining; told it again, it fails, so the Stand-in Phone does too.
-        assert all(isinstance(message, LineSaved | LiveLine | LiveLineEnded | VoiceChanged) for message in told), (
-            f"the session told a Phone its state again: {told}"
+        assert all(
+            isinstance(message, LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded)
+            for message in told
+        ), f"the session told a Phone its state again: {told}"
+        last = self._shown[-1]
+        lines_told = [message for message in told if not isinstance(message, VoiceNamed | Bubble | BubbleEnded)]
+        lines = lines_shown([*last.lines, *typing.cast(list[LineSent], lines_told)])
+        names = {**last.names, **{named.voice: named.name for named in told if isinstance(named, VoiceNamed)}}
+        bubbles = bubbles_shown(
+            [*last.bubbles, *(message for message in told if isinstance(message, Bubble | BubbleEnded))]
         )
-        lines = lines_shown([*self._shown[-1].lines, *typing.cast(list[LineSent], told)])
-        if lines != self._shown[-1].lines:
-            self._shown.append(Shown(self._now(), lines))
+        if (lines, names, bubbles) != (last.lines, last.names, last.bubbles):
+            self._shown.append(Shown(self._now(), lines, names, bubbles))
 
     @property
     def shown(self) -> tuple[Shown, ...]:
         """What this Phone has shown, and from when, in order, from when it was let in until now, or until it left: it
         shows every line that has arrived by when it last looked, and looks now."""
+        self.look()
+        return tuple(self._shown)
+
+    def look(self) -> None:
+        """Looks now, unless it has left, showing every line and Bubble that has arrived."""
         if not self.left:
             self._session_lost()
-        return tuple(self._shown)
 
     async def _let_go_if_lost(self) -> bool:
         """Whether it has left; once the session has closed either of its connections, it lets go of both, as the
@@ -343,6 +364,12 @@ class StandInPhone:
         Missing audio is, and never arrive."""
         assert self._recorder is not None, "a Stand-in Phone recorded before it tapped to record"
         self._recorder, _ = self._recorder.heard(count)
+
+    async def name_voice(self, voice: int, name: str) -> None:
+        """Asks the session, as a person at the Phone would, to give the voice numbered `voice` the Voice name `name`,
+        and returns once the session has dealt with it."""
+        await self._text.send(NameVoice(voice, name))
+        await self._text.settled()
 
     async def _answer(self, check: TimingCheck, at: float) -> None:
         """Answers `check`, when its own clock reads `at`."""
@@ -392,11 +419,11 @@ class StandInPhone:
 
 class StandInPhones:
     """Stand-in Phones joining the session whose web interface is `web`, in this event loop, on the session's clock,
-    `clock`, the session having started as they are made. Used with `async with`,
+    `clock`, which only they step, the session having started as they are made. Used with `async with`,
     every connection a Stand-in Phone still holds at its end is closed as a Phone going away closes it, in the order
     opened."""
 
-    def __init__(self, web: ASGIApp, clock: Clock) -> None:
+    def __init__(self, web: ASGIApp, clock: SteppedClock) -> None:
         self._web = web
         self._clock = clock
         self._started = clock.now()
@@ -434,10 +461,12 @@ class StandInPhones:
         return text, told
 
     async def seat_simulated(self, host_pass: str, phones: Mapping[str, "SimulatedPhone"]) -> "Table":
-        """A table of Stand-in Phones, one for each of `phones` in order, each let in with its audio connection open
-        where its state says, naming its Recording by its name in `phones`, to play it on the session's clock from now: the first as the Host's Phone, arriving with `host_pass` now, then each as a Guest's Phone,
-        arriving with the invite the Host's Phone is told, now or, as its Simulated Phone says, once the table plays
-        to its arrival. Nothing else is sent until the table plays."""
+        """A table of Stand-in Phones, one for each of `phones` in order, each let in, telling the session its Reading
+        language if its reader chooses one, with its audio connection open where its state says, naming its Recording
+        by its name in `phones`, to play it on the session's clock from now: the first as the Host's Phone, arriving
+        with `host_pass` now, then each as a Guest's Phone, arriving with the invite the Host's Phone is told, now or,
+        as its Simulated Phone says, once the table plays to its arrival. Nothing else is sent until the table
+        plays."""
         (hosts_name, hosts), *guests = phones.items()
         assert hosts.arrives_at == 0, "the Host's Phone arrives as its table is seated"
         text, told = await self._let_in(ArrivalWithHostPass(host_pass))
@@ -445,6 +474,9 @@ class StandInPhones:
         invite = told.invite
 
         async def seat(name: str, simulated: SimulatedPhone, text: _PhonesEnd, told: PhoneState) -> _Playing:
+            if simulated.reads_in is not None:
+                await text.send(ReadingLanguageChosen(simulated.reads_in))
+                await text.settled()
             playing = _Playing(self._open, text, told, self._now, simulated)
             await playing.open_audio_at(named_audio_path(told.audio_path, name))
             return playing
@@ -485,7 +517,10 @@ class SimulatedPhone:
     that trip, the draws seeded by `seed`, so a Phone described alike answers alike. Through each of its `stalls` it goes
     quiet, sending and answering nothing, then sends everything it held back. It arrives, and is let in, at its first
     send from `arrives_at` on, a Host's Phone as its table is seated; it leaves at its first send from `leaves_at` on,
-    or otherwise when its table's Stand-in Phones are done.
+    or otherwise when its table's Stand-in Phones are done. For each of `names_voices`, a moment, a voice's number and
+    a Voice name, it asks the session to give that voice that name at its first send from that moment on, before
+    anything else it sends then, once let in and until it leaves. Its reader chooses to read in `reads_in`, a Reading
+    language's code, as soon as it is let in, or, with none, never chooses, so reads English.
     """
 
     hears: Mic
@@ -502,6 +537,8 @@ class SimulatedPhone:
     leaves_at: float | None = None
     round_trips: tuple[float, float] = (0.0, 0.0)
     seed: int = 0
+    names_voices: tuple[tuple[float, int, str], ...] = ()
+    reads_in: str | None = None
 
     def clock[T: (float, np.ndarray)](self, t: T) -> T:
         """What its own clock reads at moment `t`, or at each of several."""
@@ -565,6 +602,8 @@ class _Playing(StandInPhone):
         )
         # Each timing check to answer, by when its answer arrives at the session, with when its own clock answered it.
         self._answers: list[tuple[float, TimingCheck, float]] = []
+        # Each voice it is still to ask to name, from when, in the order asked.
+        self._to_name = sorted(simulated.names_voices)
 
     def _quiet(self, sent_at: float) -> bool:
         return self.left or any(start < sent_at < end for start, end in self._simulated.stalls)
@@ -575,13 +614,17 @@ class _Playing(StandInPhone):
         return math.inf if self._quiet(sent_at) else min((at for at, _, _ in self._answers), default=math.inf)
 
     async def catch_up(self, sent_at: float, now: float) -> None:
-        """Taps once its tap is reached by the latest send, at `sent_at`, then sends everything heard since, up to
-        then, but its Missing audio; and every answer to a timing check that has arrived by `now`. Leaves after the
-        send that reaches its leaving, or as soon as it finds the session closed either of its connections."""
+        """Asks to name each voice it is to name by the latest send, at `sent_at`; taps once its tap is reached by that
+        send, then sends everything heard since, up to then, but its Missing audio; and every answer to a timing check
+        that has arrived by `now`. Leaves after the send that reaches its leaving, or as soon as it finds the session
+        closed either of its connections."""
         phone = self._simulated
         heard = int(phone.heard_at(np.array([sent_at]))[0])
         if self._quiet(sent_at) or await self._let_go_if_lost():
             return
+        while self._to_name and self._to_name[0][0] <= sent_at:
+            _, voice, name = self._to_name.pop(0)
+            await self.name_voice(voice, name)
         if heard < 0:
             if phone.sends_before_its_tap and heard > self._sent:
                 await self._send_out_of_turn(AudioFrame(0, self._heard(self._sent, heard)))
@@ -641,7 +684,7 @@ class Table:
         self,
         seated: list["_Playing"],
         seat_guest: Callable[[str, SimulatedPhone], Awaitable["_Playing"]],
-        clock: Clock,
+        clock: SteppedClock,
     ) -> None:
         # Each Phone at the table, in the order seated, or, while still to arrive, its name and Simulated Phone.
         self._places: list[_Playing | tuple[str, SimulatedPhone]] = list(seated)
@@ -678,12 +721,20 @@ class Table:
             if not playing.left:
                 await playing.stop_recording()
 
+    async def name_voices(self, names: Mapping[int, str]) -> None:
+        """The Host's Phone asks the session to give each voice of `names`, by its number, its Voice name, in turn,
+        each once the session has dealt with the one before."""
+        host = self._playing[0]
+        for voice, name in names.items():
+            await host.name_voice(voice, name)
+
     async def play_until(self, seconds: float) -> None:
         """Plays every Phone at the table, together, through every moment up to `seconds` after the table was seated,
         each moment at once on the clock, and then moves the clock on to the next moment, where the next call starts.
-        A moment is each send, every tenth of a second, and each arrival of an answer to a timing check. At each
-        moment every Phone that arrives by its send is let in first, then every Phone sends what it has to send, the
-        session deals with all of it, and then every Phone takes up the timing checks it has been sent."""
+        A moment is each send, every tenth of a second, each arrival of an answer to a timing check, and each end of
+        a sleep on the clock, such as a translator's. At each moment every Phone that arrives by its send is let in
+        first, then every Phone sends what it has to send, the session deals with all of it, and then every Phone
+        takes up the timing checks it has been sent. While the clock is paused, the table waits for it."""
         while self._now <= seconds:
             sent_at = self._sends * SENDS_EVERY_SECONDS
             for index, place in enumerate(self._places):
@@ -693,8 +744,30 @@ class Table:
                 await playing.catch_up(sent_at, self._now)
             for playing in self._playing:
                 await playing.answer_timing_checks(sent_at, self._now)
-            then = min([(self._sends + 1) * SENDS_EVERY_SECONDS, *(p.next_answer(sent_at) for p in self._playing)])
+            then = min(
+                [
+                    (self._sends + 1) * SENDS_EVERY_SECONDS,
+                    *(p.next_answer(sent_at) for p in self._playing),
+                    self._now + self._clock.until_woken(),
+                ]
+            )
             if then == (self._sends + 1) * SENDS_EVERY_SECONDS:
                 self._sends += 1
-            await self._clock.sleep(then - self._now)
+            await self._clock.step(then - self._now)
             self._now = then
+
+    async def look_until(self, done: Awaitable[None]) -> None:
+        """Waits for `done`, moving the clock on to each send, and each end of a sleep on it, until it is, every Phone
+        at the table looking at each of those moments, as Phones that have stopped recording still look."""
+        waiting = asyncio.ensure_future(done)
+        while not waiting.done():
+            # Lets the session deal with what is due now before the clock moves on.
+            await asyncio.sleep(0)
+            for playing in self._playing:
+                playing.look()
+            then = min((self._sends + 1) * SENDS_EVERY_SECONDS, self._now + self._clock.until_woken())
+            if then == (self._sends + 1) * SENDS_EVERY_SECONDS:
+                self._sends += 1
+            await self._clock.step(then - self._now)
+            self._now = then
+        await waiting

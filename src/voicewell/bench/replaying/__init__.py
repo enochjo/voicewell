@@ -14,12 +14,16 @@ played through a session as Replaying plays it (`TestClip.play`) and its Recorde
 (`HearingsShelf`), the one part of the Bench that knows where Recorded hearings sit on the Home shelf, which keeps
 beside each hearing what it was heard on: the Card, its price and the GPU time, for the cost.
 
-Every Measure a Test clip is scored on (`MEASURES`), each described once, how the summary words it, and the results
-that hold them (`ClipResult`, `ScenarioResult`), and what a run found (`Found`), are offered here, so the results file
+Every Measure a Test clip is scored on, each described once, how the summary words it (`unmarked` picks those shown
+beside the headline), and the results that hold them (`ClipResult`, `ScenarioResult`), and what a run found
+(`Found`, which knows its run's Measures, translated or read as heard), are offered here, so the results file
 and the summary reach them only through this interface, with the Measures that carry an ADR 100 limit
-(`HELD_TO_A_LIMIT`), each carrying it.
+(`held_to_a_limit` picks them), each carrying it.
 `voicewell.bench.replaying.test_clip_set`, the set itself, what it is made from and holds, and how a composed set is
 kept, is used through an interface of its own, composing being outside Replaying.
+
+How a run's Stand-in Phones read is `AS_HEARD`, or `Translating`, into Korean, live, through the translator handed
+in, after its first, small translation is `checked`; each clip's translation `Translated`, `ClosenessUnscored` or `TranslationUnscored`.
 
 It never imports any adapter; the ports it uses are handed in.
 """
@@ -27,15 +31,15 @@ It never imports any adapter; the ports it uses are handed in.
 from voicewell.bench.replaying.measures import (
     COST,
     HEADLINE,
-    HELD_TO_A_LIMIT,
-    MEASURES,
-    UNMARKED,
+    held_to_a_limit,
     ClipResult,
     Found,
     Measure,
+    NamesFound,
     NotScored,
     ScenarioResult,
     Unscored,
+    unmarked,
 )
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, KeptHearing, WayOfHearing
 from voicewell.bench.replaying.remaking import GpuRenting, Remaking, hear_on_this_gpu, on_a_rented_gpu
@@ -48,14 +52,31 @@ from voicewell.bench.replaying.playing_here import (
     remade_here,
 )
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
+from voicewell.bench.replaying.translating import (
+    AS_HEARD,
+    KOREAN,
+    AsHeard,
+    ClosenessUnscored,
+    Translated,
+    Translating,
+    TranslationUnscored,
+    checked,
+)
 from voicewell.bench.replaying.turns import TurnToPlay
 
 __all__ = [
+    "AS_HEARD",
     "COST",
+    "KOREAN",
+    "AsHeard",
+    "ClosenessUnscored",
+    "Translated",
+    "Translating",
+    "TranslationUnscored",
+    "checked",
     "HEADLINE",
-    "HELD_TO_A_LIMIT",
-    "MEASURES",
-    "UNMARKED",
+    "held_to_a_limit",
+    "unmarked",
     "ClipResult",
     "Found",
     "GpuRenting",
@@ -64,6 +85,7 @@ __all__ = [
     "Here",
     "KeptHearing",
     "Measure",
+    "NamesFound",
     "NotPlayed",
     "NotScored",
     "Played",

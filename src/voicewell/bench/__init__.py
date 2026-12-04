@@ -11,19 +11,21 @@ This interface is the Bench's seam (ADR 150): its commands' entry points, with e
 than built, so a test enters exactly where `voicewell.bench.commands` does. They are the Mac's run
 (`start_a_bench_run`), on the `Mac` it starts on (its Home shelf, its Bench folder, its copies of Test clip sets and
 its clock), of what it plays (`ToPlay`), a `QUICK_LOOK`, the first 3 Test clips of each Scenario, or a `FullRun`, the
-first 10, of the `Checkout` it runs in, whose code alone it plays. Then remaking missing Recorded hearings
+first 10, read `AS_HEARD` or `Translating` with the translator handed in, its Bubbles made by today's `BubbleDials`
+(`TODAYS_BUBBLE_DIALS`) unless a test gives others, of the `Checkout` it runs in, whose code
+alone it plays. Then remaking missing Recorded hearings
 (`remake_hearings`), of what `ToRemake` names, ending in `HearingsRemade`, each remake on one GPU rented as its
 `GpuRenting` says (RunPod and the GPU's secrets). Then the command a rented GPU runs for a remake (`hear_on_this_gpu`); with the Test clip set's own command's call, keeping
 (`keep_test_clip_set`) the Test clips that remaking composes (`compose`), its recipes and what a run ends in. Beside
-the Home shelf's fake, it offers the GPU end of every job it sends a GPU (`on_a_rented_gpu`), which a test hands
+the Home shelf's fake, which a test imports from its own module, it offers the GPU end of every job it sends a GPU (`on_a_rented_gpu`), which a test hands
 RunPod's fake with a Listener for each Test clip; and the Hearings shelf (`HearingsShelf`), through which a test sees, and
 sets up, the Recorded hearings the Bench left on the Home shelf's fake, in the Bench's own terms rather than its folder
 names (spec #300).
 """
 
 from voicewell.bench.checkout import Checkout
-from voicewell.bench.home_shelf.fake import FakeHomeShelf
 from voicewell.bench.replaying import (
+    AS_HEARD,
     GpuRenting,
     HearingsRemade,
     HearingsShelf,
@@ -33,10 +35,12 @@ from voicewell.bench.replaying import (
     hear_on_this_gpu,
     on_a_rented_gpu,
     open_test_clip_set,
+    Translating,
 )
 from voicewell.bench.replaying.test_clip_set import Word, keep_test_clip_set
 from voicewell.bench.report import Report
 from voicewell.bench.run_record import Stopped
+from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
 from voicewell.bench.scenarios import (
     NOISY_ROOM,
     SCENARIOS,
@@ -57,15 +61,17 @@ from voicewell.bench.start_up import (
 from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
 
 __all__ = [
+    "AS_HEARD",
     "NOISY_ROOM",
     "QUICK_LOOK",
     "SCENARIOS",
     "SHORT_REPLIES",
     "TALKING_OVER_EACH_OTHER",
     "TEST_CLIP_SET",
+    "TODAYS_BUBBLE_DIALS",
     "TYPICAL_TABLE",
+    "BubbleDials",
     "Checkout",
-    "FakeHomeShelf",
     "FullRun",
     "GpuRenting",
     "HearingsRemade",
@@ -79,6 +85,7 @@ __all__ = [
     "TestClip",
     "ToPlay",
     "ToRemake",
+    "Translating",
     "Turn",
     "Word",
     "hear_on_this_gpu",

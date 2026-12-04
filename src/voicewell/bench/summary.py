@@ -10,12 +10,13 @@ from pathlib import Path
 from voicewell.bench.replaying import (
     COST,
     HEADLINE,
-    HELD_TO_A_LIMIT,
-    UNMARKED,
     Found,
     Measure,
+    NamesFound,
     NotScored,
     ScenarioResult,
+    held_to_a_limit,
+    unmarked,
 )
 from voicewell.bench.run_record import Clips
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
@@ -31,15 +32,22 @@ def when_said(ran_at: datetime) -> str:
 
 def said(branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta) -> str:
     """The summary of a run on `branch` that started `when`, kept in `folder`, as it `found`: each Scenario's headline, its other Measures,
-    and each Measure that carries an ADR 100 limit beside it, as `_scenarios_said` says them; how full the Home shelf is,
-    `home_shelf_bytes`; then warnings: Bench bugs, place gaps past half the limit (ADR 141), and the Home shelf past
+    and each Measure that carries an ADR 100 limit beside it, as `_scenarios_said` says them; how its voices were
+    named, once for the whole run; how full the Home shelf is, `home_shelf_bytes`; then warnings: Bench bugs, place gaps past half the limit (ADR 141), and the Home shelf past
     15 GB (ADR 120); then where it is kept; and
     last, how long the run `took`."""
-    lines = [f"# {_heading(found.clips)} on {branch}, {when}", "", *_scenarios_said(found.scenarios)]
+    translated = ", translated into Korean," if found.translated else ""
+    lines = [
+        f"# {_heading(found.clips)}{translated} on {branch}, {when}",
+        "",
+        *_scenarios_said(found.scenarios, unmarked(found.measures), held_to_a_limit(found.measures)),
+        "",
+        _named_said(found.named),
+    ]
     full = home_shelf_bytes > HOME_SHELF_WARNING_BYTES
     held = f"The Home shelf holds {home_shelf_bytes / 1e9:.1f} GB"
     lines += ["", f"{held}."]
-    warned = _warned(found.scenarios, found.not_scored)
+    warned = _warned(found.scenarios, found.not_scored, found.translations_unscored)
     if full:
         # Tigris's price, as ADR 120 gives it.
         warned.append(
@@ -57,6 +65,16 @@ def said(branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Pa
     return "\n".join(lines) + "\n"
 
 
+def _named_said(named: NamesFound) -> str:
+    """How the run's voices were named, once for the whole run, with no limit."""
+    right = "—" if named.named_right is None else f"{named.named_right:.1%}"
+    wrong = "—" if named.named_wrong is None else f"{named.named_wrong:.1%}"
+    return (
+        f"Across the whole run, {right} of returning people's words were shown under their own name at Final (Named "
+        f"right), and {wrong} of all words were ever shown under a name not their speaker's (Named wrong)."
+    )
+
+
 def _heading(clips: Clips) -> str:
     """What the summary of a run of `clips` is headed: a Quick look's as one, a full run's as the Bench's."""
     match clips:
@@ -66,18 +84,18 @@ def _heading(clips: Clips) -> str:
             return "The Bench"
 
 
-def _scenarios_said(results: Sequence[ScenarioResult]) -> list[str]:
-    """Each Scenario's headline, then its other Measures, "—" for one with no figure; then each Measure held to an ADR
+def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure], held: Sequence[Measure]) -> list[str]:
+    """Each Scenario's headline, then the Measures shown `beside` it, "—" for one with no figure; then each of `held`, held to an ADR
     100 limit beside it, passed or broken, Scenario by Scenario, with no verdict across them (ADR 140), for each
     Scenario with a Test clip scored."""
     lines = []
     for result in results:
         lines.append(f"- {result.scenario}: {HEADLINE.said(result[HEADLINE])}.")
-        lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in UNMARKED)}.")
+        lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in beside)}.")
     lines += ["", "Held to ADR 100's limits:", ""]
     lines += [
         f"- {result.scenario}: {_on_its_cards(measure, result)}; {measure.held_said(result[measure])}."
-        for measure in HELD_TO_A_LIMIT
+        for measure in held
         for result in results
         if result.test_clips
     ]
@@ -99,9 +117,12 @@ def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
     return f"{measure.said(result[measure])} on {' and '.join(_a(card) for card in cards)}"
 
 
-def _warned(results: Sequence[ScenarioResult], unscored: Sequence[NotScored]) -> list[str]:
+def _warned(
+    results: Sequence[ScenarioResult], unscored: Sequence[NotScored], translations_unscored: Sequence[NotScored]
+) -> list[str]:
     """The warnings of what was played, a line each: Bench bugs first, each clip of `unscored`, then each clip of
-    `results` replayed past half the place limit (ADR 141)."""
+    `results` replayed past half the place limit (ADR 141), then each clip whose translation is unscored, of
+    `translations_unscored`, wholly or its closeness alone, never a broken limit (spec #470)."""
     # A Bench bug comes first: the run kept its other scores, but the bug wants fixing.
     return [
         *(
@@ -116,4 +137,5 @@ def _warned(results: Sequence[ScenarioResult], unscored: Sequence[NotScored]) ->
             for clip in result.test_clips
             if clip.place_gap_warning
         ),
+        *(f"- A translation left unscored, not a broken limit: {clip.why}." for clip in translations_unscored),
     ]

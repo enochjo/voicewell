@@ -9,6 +9,8 @@ from functools import partial
 from pathlib import Path
 
 from voicewell.bench import (
+    TODAYS_BUBBLE_DIALS,
+    AS_HEARD,
     Checkout,
     QUICK_LOOK,
     SCENARIOS,
@@ -20,6 +22,7 @@ from voicewell.bench import (
     Stopped,
     ToPlay,
     ToRemake,
+    Translating,
     hear_on_this_gpu,
     keep_test_clip_set,
     remake_hearings,
@@ -31,6 +34,7 @@ from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.test_clip_set_remaking import compose, count_people, read_source_meetings
 from voicewell.bench.test_clip_set_remaking.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.checkout import THIS_CHECKOUT
+from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.renting.runpod.adapter import RunPodAdapter
@@ -53,10 +57,23 @@ class RentingSettings:
     huggingface_token: str
 
 
+@dataclass(frozen=True)
+class TranslatingSettings:
+    """What a translated Bench run needs besides, read from the variable of its name in capitals, ANTHROPIC_API_KEY.
+    A run read as heard never reads it."""
+
+    # The owner's Anthropic API key, from the Keychain's anthropic-api-key, which pays for every translation by Claude
+    # Haiku (spec #470); scripts/set-up-accounts keeps it there.
+    anthropic_api_key: str
+
+
 # What `scripts/bench --help` prints: the Bench's commands. When to run which is in CLAUDE.md.
 HELP = """\
 scripts/bench                      a Quick look: the first 3 Test clips of each Scenario, played by this checkout's code
 scripts/bench --full               a full run: the first 10 Test clips of each Scenario, played by this checkout's code
+scripts/bench --translate          a Quick look, every Phone reading Korean, translated live by Claude Haiku at its
+                                   real speed, about 45 minutes; needs the internet and the Anthropic key
+scripts/bench --full --translate   a full run, translated so, about 2 1/2 hours
 scripts/bench remake-hearings      rents a GPU to remake the hearings a full run lacks, and returns at once; the GPU
                                    deletes itself when done, or an hour after it boots
 scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
@@ -74,6 +91,10 @@ def main() -> None:
     from its Recorded hearing on the Home shelf, in seconds and free; a run never rents a GPU, so it reads no renting
     settings, and stops, naming `scripts/bench remake-hearings`, when a clip has no hearing.
 
+    Given `--translate` too, every Stand-in Phone reads Korean, translated live by Claude Haiku with the Anthropic key
+    it reads then, stopping with it named when it is missing, each translation taking its real time, so the run plays
+    at about real speed (spec #470). Without it, a run asks Haiku nothing and needs no internet.
+
     Run as `scripts/bench --help`, it prints the Bench's commands, and nothing else; given anything else it doesn't
     know, it prints the same and exits 1.
     """
@@ -82,12 +103,14 @@ def main() -> None:
     if "--help" in arguments:
         print(HELP, end="")
         return
-    full = arguments == ["--full"]
-    if arguments and not full:
+    full, translate = "--full" in arguments, "--translate" in arguments
+    if sorted(arguments) not in ([], ["--full"], ["--translate"], ["--full", "--translate"]):
         sys.exit(HELP)
     home, bench_folder = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
-    mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), SystemClock())
-    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, FullRun() if full else QUICK_LOOK)
+    clock = SystemClock()
+    mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
+    reading = _translating(clock) if translate else AS_HEARD
+    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, FullRun() if full else QUICK_LOOK, reading)
     match start_a_bench_run(mac, to_play, _this_checkout()):
         case Stopped(reason):
             sys.exit(reason)
@@ -120,6 +143,13 @@ def remake_hearings_main() -> None:
             sys.exit(reason)
         case started:
             print(started.said, end="")
+
+
+def _translating(clock: SystemClock) -> Translating:
+    """A translated run's reading: Claude Haiku, with the Anthropic key it reads now, stopping with it named when it is
+    missing, timed on `clock`."""
+    settings = read_settings(os.environ, TranslatingSettings)
+    return Translating(HaikuTranslator(settings.anthropic_api_key), clock, TODAYS_BUBBLE_DIALS)
 
 
 def _this_checkout() -> Checkout:

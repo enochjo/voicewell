@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import NewType
 
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
 from voicewell.renting import Card

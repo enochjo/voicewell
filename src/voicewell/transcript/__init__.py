@@ -22,17 +22,19 @@ from voicewell.hearing import (
     Voiceprint,
 )
 from voicewell.transcript.loudness import Loudness, TurnLoudness
-from voicewell.transcript.voices import JOINING_LINE, TemporaryVoices
+from voicewell.transcript.voices import JOINING_LINE, RememberedVoice, TemporaryVoices
 from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
 
 __all__ = [
     "TODAYS_DIALS",
     "ChosenAtBeat",
     "Dials",
+    "RememberedVoice",
     "SavedLine",
     "Transcript",
     "TranscriptChange",
     "VoiceChange",
+    "VoiceName",
     "Word",
 ]
 
@@ -118,12 +120,15 @@ class LiveLineHeard:
     which its Saved line will have; the words heard after them that may still change, `provisional`; and when it was
     said, `said_at`, on the session's clock: its first word's start, or, before its first word, when its person was
     first heard talking. With no words, it is someone heard talking whose words aren't heard yet. It belongs to one
-    Temporary voice, which it doesn't say (ADR 121)."""
+    Temporary voice, `voice`, its number, or None while that voice has no number or the line sounds like no voice yet:
+    an early guess, never shown, as a Phone's Live line shows no voice, but by which Bubbles follow one person's speech
+    (ADR 121)."""
 
     id: int
     final: tuple[Word, ...]
     provisional: tuple[str, ...]
     said_at: float
+    voice: int | None
 
 
 @dataclass(frozen=True)
@@ -136,17 +141,29 @@ class VoiceChange:
 
 
 @dataclass(frozen=True)
+class VoiceName:
+    """The Temporary voice numbered `voice` has the Voice name `name` from now on."""
+
+    voice: int
+    name: str
+
+
+@dataclass(frozen=True)
 class TranscriptChange:
-    """What the Transcript changed at one beat, or when a Phone was heard to the end: the Saved lines saved then, in
-    the order said, each saved once and never changed after but for its voice, each replacing its Live line; each Live
-    line that opened or changed then, as it is now, in the order of its ids; each Live line that ended then with no
-    word final, so no Saved line replaces it, by its id; and the voice of each Saved line saved before then that
-    changed then, in the order it changed."""
+    """What the Transcript changed at one beat, when a Phone was heard to the end, or when a voice was named: the
+    Saved lines saved then, in the order said, each saved once and never changed after but for its voice, each
+    replacing its Live line; each Live line that opened or changed then, as it is now, in the order of its ids; each
+    Live line that ended then with no word final, so no Saved line replaces it, by its id; the voice of each Saved line
+    saved before then that changed then, in the order it changed; the Voice name of each voice whose name changed
+    then, those changed by a voice change after it; and, if they changed then, the session's Group's Remembered voices,
+    the whole set, as they are to be kept now, else None."""
 
     saved: tuple[SavedLine, ...]
     live: tuple[LiveLineHeard, ...]
     ended: tuple[int, ...]
-    voices_changed: tuple[VoiceChange, ...] = ()
+    voices_changed: tuple[VoiceChange, ...]
+    names: tuple[VoiceName, ...]
+    remembered: tuple[RememberedVoice, ...] | None
 
 
 class Transcript:
@@ -196,6 +213,13 @@ class Transcript:
     joined voice changes to the other's, its words and edges unchanged; those saved at that beat are given in it. The
     joined voice's open line goes on as the other's, or is saved there in the other's if that has an open line too.
 
+    A voice may be given a Voice name by its number, as Temporary voices name it: one name is one person, so the same
+    name given to two voices joins them as joining by sound does, and two voices with names of their own are never
+    joined by sound. After each beat, a voice with no name whose pooled speech sounds like one of the Group's
+    Remembered voices takes its name, as Temporary voices recognise it. It answers each change with the Voice names
+    that changed, by voice number, and with the session's Group's Remembered voices, as Temporary voices keep them,
+    whenever they change (spec #470).
+
     Each Saved line is first a Live line, shown without its voice (ADR 121): its voice's final words so far, then the
     words a transcribed Phone heard of that voice past its Grid run's own stretch, credited as final words are but
     without crediting a turn, which may still change. Words its open line would be cut before start the voice's next
@@ -205,7 +229,7 @@ class Transcript:
     line replaces it once saved, with the words it showed as final.
     """
 
-    def __init__(self, spoken_languages: frozenset[str], dials: Dials) -> None:
+    def __init__(self, spoken_languages: frozenset[str], dials: Dials, remembered: tuple[RememberedVoice, ...]) -> None:
         # Unicode's Common and Inherited scripts hold what every script shares: the word break, digits, punctuation
         # and accents.
         scripts = ["Zyyy", "Zinh"]
@@ -219,8 +243,11 @@ class Transcript:
         self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
         self._phones: dict[str, _Phone] = {}
         # Every Temporary voice a turn is credited to, and each voice's number once a word is kept for it.
-        self._voices = TemporaryVoices(dials.joining_line)
+        self._voices = TemporaryVoices(dials.joining_line, remembered)
         self._numbers: dict[int, int] = {}
+        # Each voice's Voice name as last given, by its number; and the Group's Remembered voices as last given.
+        self._names_given: dict[int, str] = {}
+        self._remembered_given = remembered
         # Each open line, by its Temporary voice.
         self._lines: dict[int, _Line] = {}
         # Each Live line with no word final yet, by the Temporary voice it is of, or by the turn it is of while that
@@ -354,23 +381,34 @@ class Transcript:
         )
         for forgotten in [place for place in self._chosen if place.at < beat.at - REMEMBERED_SECONDS]:
             del self._chosen[forgotten]
-        voices_changed = self._join(chosen, saved, ended)
+        joins = self._voices.join()
+        self._voices.recognise()
+        voices_changed = self._join(joins, saved, ended)
         ended += self._hear_live_lines(beat, chosen, in_order, past_its_stretch)
         return self._change(saved, ended, voices_changed)
 
-    def _join(self, chosen: "ChosenAtBeat", saved: list[SavedLine], ended: list[int]) -> list[VoiceChange]:
-        """Joins every two voices whose pooled speech clearly sounds alike, the joined voice's turns, choices and open
-        line going on as the other's, and gives the voice change of each Saved line saved before; `saved`, the Saved
-        lines saved at the beat, are given in the voice they are now, and `ended` gains each Live line of the joined
-        voice with no word final that ends, as the other voice has a Live line of its own."""
+    def name(self, voice: int, name: str) -> TranscriptChange:
+        """Gives the Temporary voice numbered `voice` the Voice name `name`, as Temporary voices name a voice, and
+        answers with what it changed. A number no voice has now, such as one just joined into another, names nobody."""
+        named = [one for one, number in self._numbers.items() if number == voice and one in self._voices]
+        saved: list[SavedLine] = []
+        ended: list[int] = []
+        voices_changed = [] if not named else self._join(self._voices.name(named[0], name), saved, ended)
+        return self._change(saved, ended, voices_changed)
+
+    def _join(self, joins: list[tuple[int, int]], saved: list[SavedLine], ended: list[int]) -> list[VoiceChange]:
+        """Makes each of `joins`, Temporary voices' joins, the joined voice's turns, choices and open line going on as
+        the other's, and gives the voice change of each Saved line saved before; `saved`, the Saved lines saved now,
+        are given in the voice they are now, and `ended` gains each Live line of the joined voice with no word final
+        that ends, as the other voice has a Live line of its own."""
         changed: list[VoiceChange] = []
-        for joined, into in self._voices.join():
+        for joined, into in joins:
             for phone in self._phones.values():
                 for turns in phone.turns.values():
                     for turn in turns:
                         if turn.voice == joined:
                             turn.voice = into
-            for chosen_then in [*self._chosen.values(), chosen]:
+            for chosen_then in self._chosen.values():
                 runner_up = chosen_then.close_calls.pop(joined, None)
                 if joined in chosen_then.kept_from:
                     # A close call goes with the Phone it was a close call against, if that is the one kept.
@@ -504,23 +542,43 @@ class Transcript:
         self, saved: list[SavedLine], ended: Sequence[int], voices_changed: Sequence[VoiceChange] = ()
     ) -> TranscriptChange:
         """What changed: `saved`, each replacing its Live line; every Live line that changed since last given; the
-        Live lines that `ended`; and `voices_changed`."""
+        Live lines that `ended`; `voices_changed`; every voice's Voice name that changed since last given; and the
+        Group's Remembered voices, if they changed since last given."""
         for line in saved:
             self._live_given.pop(line.live_line, None)
         for live_line in ended:
             self._live_given.pop(live_line, None)
         now = [
-            LiveLineHeard(line.live, tuple(line.words), line.provisional, line.words[0].start)
+            LiveLineHeard(
+                line.live, tuple(line.words), line.provisional, line.words[0].start, self._numbers[line.voice]
+            )
             for line in self._lines.values()
-        ] + [LiveLineHeard(pending.id, (), pending.provisional, pending.said_at) for pending in self._pending.values()]
+        ] + [
+            LiveLineHeard(
+                pending.id,
+                (),
+                pending.provisional,
+                pending.said_at,
+                self._numbers.get(one) if isinstance(one, int) else None,
+            )
+            for one, pending in self._pending.items()
+        ]
         changed = [live for live in now if self._live_given.get(live.id) != live]
         for live in changed:
             self._live_given[live.id] = live
+        names = {self._numbers[voice]: name for voice, name in self._voices.named().items() if voice in self._numbers}
+        renamed = [VoiceName(voice, name) for voice, name in names.items() if self._names_given.get(voice) != name]
+        self._names_given = names
+        remembered = self._voices.remembered()
+        kept = None if remembered == self._remembered_given else remembered
+        self._remembered_given = remembered
         return TranscriptChange(
             tuple(sorted(saved, key=lambda line: line.words[0].start)),
             tuple(sorted(changed, key=lambda live: live.id)),
             tuple(ended),
             tuple(voices_changed),
+            tuple(renamed),
+            kept,
         )
 
     def _phone(self, name: str) -> "_Phone":

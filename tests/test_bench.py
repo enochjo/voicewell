@@ -25,12 +25,14 @@ import pytest
 # Mac, of the code of the checkout it is run in, and the GPU end of every job it sends a rented GPU, so these tests
 # enter where its commands do.
 from voicewell.bench import (
+    AS_HEARD,
     NOISY_ROOM,
     QUICK_LOOK,
     TALKING_OVER_EACH_OTHER,
+    TODAYS_BUBBLE_DIALS,
     TYPICAL_TABLE,
+    BubbleDials,
     Checkout,
-    FakeHomeShelf,
     FullRun,
     GpuRenting,
     HearingsRemade,
@@ -43,6 +45,7 @@ from voicewell.bench import (
     Stopped,
     TestClip as Clip,
     ToPlay,
+    Translating,
     ToRemake,
     Turn,
     Word,
@@ -53,8 +56,11 @@ from voicewell.bench import (
     remake_hearings,
     start_a_bench_run,
 )
+from voicewell.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import Listener
+from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import Card
 from voicewell.renting.runpod.fake import FakeRunPod
@@ -198,12 +204,41 @@ def bench_run(
     tmp_path: Path,
     builds: tuple[str, ...] = BUILDS,
     quick_look: bool = False,
+    translator: FakeTranslator | None = None,
+    mac_clock: SteppedClock | None = None,
+    bubble_dials: BubbleDials = TODAYS_BUBBLE_DIALS,
 ) -> Report | Stopped:
     """What a Bench run ends in, a full run or a `quick_look`, in the checkout whose Listener's models are
-    at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own. It is handed no RunPod."""
-    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+    at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
+    translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its Bubbles
+    made by `bubble_dials`, or else read as heard. It is handed no RunPod."""
+    clock = mac_clock or SteppedClock()
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
+    reading = AS_HEARD if translator is None else Translating(translator, clock, bubble_dials)
     return start_a_bench_run(
-        mac, ToPlay(scenarios, made, QUICK_LOOK if quick_look else FullRun()), a_checkout(tmp_path, builds)
+        mac, ToPlay(scenarios, made, QUICK_LOOK if quick_look else FullRun(), reading), a_checkout(tmp_path, builds)
+    )
+
+
+def translated_tiny_run(
+    script: Callable[[Clip], list[Said]], tmp_path: Path, bubble_dials: BubbleDials = TODAYS_BUBBLE_DIALS
+) -> tuple[dict[str, Any], str]:
+    """The results file and the summary of a full translated run of the tiny table, each Test clip played from a
+    Recorded hearing remade by the Listener's fake hearing it as `script` has it, translated by the translator's fake
+    in 0.5 s on the Mac's clock, its Bubbles made by `bubble_dials`, today's unless given."""
+    shelf, made = set_made([TINY], source_meetings(), tmp_path)
+    hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hearing(script)))
+    clock = SteppedClock()
+    return results_of(
+        bench_run(
+            shelf,
+            made,
+            [TINY],
+            tmp_path,
+            translator=FakeTranslator(clock, 0.5),
+            mac_clock=clock,
+            bubble_dials=bubble_dials,
+        )
     )
 
 
@@ -429,7 +464,9 @@ class TestABenchRun:
 
         def run(name: str, on: Any, clock: SteppedClock, quick: bool) -> Report | Stopped:
             mac = Mac(on, one_mac, tmp_path / f"{name} copies", clock)
-            ran = start_a_bench_run(mac, ToPlay([TINY], made, QUICK_LOOK if quick else FullRun()), a_checkout(tmp_path))
+            ran = start_a_bench_run(
+                mac, ToPlay([TINY], made, QUICK_LOOK if quick else FullRun(), AS_HEARD), a_checkout(tmp_path)
+            )
             ended.append(name)
             return ran
 
@@ -451,6 +488,331 @@ class TestABenchRun:
             == "Waiting for try-it's run, started 1 January 2026 at 00:00 UTC, to end; this run then plays by itself.\n"
         )
         assert ended == ["first", "second"]
+
+
+def heard_in_anns_voice(scenario: str, words: int) -> Callable[[Clip], list[Said]]:
+    """A script in which every Phone hears every word as said, but, in the Test clip of `scenario`, the last `words`
+    of Bob's are heard in Ann's voice."""
+
+    def heard(clip: Clip) -> list[Said]:
+        script = heard_as_said(clip)
+        if clip.scenario != scenario:
+            return script
+        bobs = [said for said in script if said.speaker == "bob"]
+        moved = bobs[len(bobs) - words :]
+        return [replace(said, speaker="ann") if said in moved else said for said in script]
+
+    return heard
+
+
+class TestNamingVoices:
+    # The Typical table's clip plays first, then Talking over each other's, the same four people in both, so all four
+    # return in the second.
+
+    def test_voices_are_named_from_the_answer_key_at_each_clips_end_never_within_the_clip_itself(
+        self, tmp_path: Path
+    ) -> None:
+        # In the first clip, two of Bob's words are heard in Ann's voice. Named at that clip's end, the voice is Ann's,
+        # who said most of its words, but no name shows in that clip: nothing is shown under a wrong name. In the
+        # second, every voice is recognised by sound: every word of the four returning people under their own name.
+        results, _ = played([TABLE_OF_FOUR, TALKING], tmp_path, heard_in_anns_voice(TYPICAL_TABLE.scenario, words=2))
+
+        assert (results["names"]["named_right"], results["names"]["named_wrong"]) == (1.0, 0.0)
+
+    def test_each_run_starts_with_a_group_that_remembers_nobody_so_two_runs_name_alike(self, tmp_path: Path) -> None:
+        # Were the first run's Group still remembered, the second run would recognise Ann in its first clip, showing
+        # Bob's two words there under her name.
+        scenarios = [TABLE_OF_FOUR, TALKING]
+        shelf, made = set_made(scenarios, table_of(), tmp_path)
+        script = hearing(heard_in_anns_voice(TYPICAL_TABLE.scenario, words=2))
+        hearings_remade(shelf, made, scenarios, tmp_path, rented_gpus(shelf, scenarios, script))
+
+        first, _ = results_of(bench_run(shelf, made, scenarios, tmp_path))
+        second, _ = results_of(bench_run(shelf, made, scenarios, tmp_path))
+
+        assert first["names"] == second["names"]
+        assert second["names"]["named_wrong"] == 0.0
+
+    def test_named_right_and_named_wrong_are_counted_by_words_once_for_the_whole_run(self, tmp_path: Path) -> None:
+        # In the second clip, all five of Bob's words are heard in Ann's voice, which is recognised as Ann's: of the
+        # returning people's 20 words, Bob's 5 show under Ann's name, 15 under their own; of the run's 40 words, those
+        # 5 show under a name not their speaker's.
+        results, summary = played(
+            [TABLE_OF_FOUR, TALKING], tmp_path, heard_in_anns_voice(TALKING_OVER_EACH_OTHER.scenario, words=5)
+        )
+
+        assert results["names"] == {
+            "named_right": 0.75,
+            "returning_words": 20,
+            "named_right_words": 15,
+            "named_wrong": 0.125,
+            "words": 40,
+            "named_wrong_words": 5,
+        }
+        assert all("named_right" not in scenario and "named_wrong" not in scenario for scenario in results["scenarios"])
+        assert (
+            "Across the whole run, 75.0% of returning people's words were shown under their own name at Final "
+            "(Named right), and 12.5% of all words were ever shown under a name not their speaker's (Named wrong)."
+            in summary
+        )
+
+
+class TestATranslatedRun:
+    def test_a_translated_runs_results_file_and_summary_say_it_translated_and_a_run_read_as_heard_says_nothing_new(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
+        clock = SteppedClock()
+
+        as_heard = results_of(bench_run(shelf, made, [TINY], tmp_path, quick_look=True))
+        translated = results_of(
+            bench_run(
+                shelf, made, [TINY], tmp_path, quick_look=True, translator=FakeTranslator(clock, 0.5), mac_clock=clock
+            )
+        )
+
+        (as_heard_results, as_heard_summary), (results, summary) = as_heard, translated
+        assert "translated_into" not in as_heard_results
+        assert "translations_unscored" not in as_heard_results
+        assert not [name for name in as_heard_results["measures"] if name.startswith("reader_")]
+        assert not [name for name in as_heard_results["scenarios"][0] if name.startswith("reader_")]
+        assert "translated word" not in as_heard_summary
+        assert as_heard_summary.startswith("# Quick look on try-it, 1 January 2026 at 00:00 UTC\n")
+        assert (results["translated_into"], results["translations_unscored"]) == ("kor_Hang", [])
+        assert summary.startswith("# Quick look, translated into Korean, on try-it, 1 January 2026 at 00:00 UTC\n")
+
+    def test_a_translated_runs_reader_is_timed_on_translated_words_each_against_the_spoken_word_at_its_place(
+        self, tmp_path: Path
+    ) -> None:
+        def good_morning(clip: Clip) -> list[Said]:
+            return [Said("ann", 1.0, "good morning everyone.", heard_by=dict.fromkeys(clip.phones, 0.1))]
+
+        results, summary = translated_tiny_run(good_morning, tmp_path, BubbleDials(held_back=5))
+
+        # Five translated words are held back, so no translation shows before the sentence is finished.
+        # The Listener's fake hears each word to 1/64 s before its half second ends: "good" to 1.484375 s, "morning" to
+        # 1.984375 s and "everyone." to 2.484375 s. The window heard at 4 s hears them all final; asked for then, the
+        # translation arrives 0.5 s later and shows whole at 4.7 s, its sentence finished. Its 4 translated words are
+        # timed against the 3 spoken words at their places: 1/4 of 3 reaches the 1st, 2/4 the 2nd, 3/4 and 4/4 the 3rd.
+        # So "[kor_Hang]" waited 3.215625 s, "GOOD" 2.715625 s, "MORNING" and "EVERYONE." 2.215625 s each: typically
+        # 2.465625 s, the slowest one in ten 2.715625 + 0.7 x 0.5 = 3.065625 s. Nothing changed after it showed, so
+        # Final is the same.
+        (scenario,) = results["scenarios"]
+        assert scenario["reader_first_shown_typical_s"] == pytest.approx(2.465625)
+        assert scenario["reader_first_shown_slowest_s"] == pytest.approx(3.065625)
+        assert scenario["reader_final_typical_s"] == pytest.approx(2.465625)
+        assert scenario["reader_final_slowest_s"] == pytest.approx(3.065625)
+        assert {name: mark for name, mark in scenario["limits"].items() if name.startswith("reader_")} == {
+            "reader_first_shown_typical_s": "passed",
+            "reader_first_shown_slowest_s": "broken",
+            "reader_final_typical_s": "passed",
+            "reader_final_slowest_s": "passed",
+            "reader_erasure": "passed",
+        }
+        assert (
+            "- Typical table: readers first saw translated words typically 2.47 s after they were said; ADR 100 allows "
+            "3.00 s: passed." in summary
+        )
+        assert (
+            "- Typical table: readers first saw the slowest one translated word in ten 3.07 s after it was said; ADR "
+            "100 allows 3.00 s: broken." in summary
+        )
+        assert (
+            "- Typical table: readers saw the slowest one translated word in ten final 3.07 s after it was said; ADR "
+            "100 allows 5.00 s: passed." in summary
+        )
+
+    def test_a_translated_runs_reader_times_each_translated_word_against_the_spoken_word_at_its_place_in_its_sentence(
+        self, tmp_path: Path
+    ) -> None:
+        def two_sentences(clip: Clip) -> list[Said]:
+            return [Said("ann", 1.0, "a. b c.", heard_by=dict.fromkeys(clip.phones, 0.1))]
+
+        results, _ = translated_tiny_run(two_sentences, tmp_path, BubbleDials(held_back=5))
+
+        # Ann's words end being said at 1.484375 s ("a."), 1.984375 s ("b") and 2.484375 s ("c."). Her first sentence
+        # finishes first: "[kor_Hang] A." shows at 4.2 s, then her second, translated on its own, "[kor_Hang] B C.",
+        # at 4.7 s, in the same Bubble. Each translated sentence is timed against its own spoken sentence: both words
+        # of the first against "a.", 2.715625 s each; of the second's 3 words, 1/3 of 2 reaches "b", 4.7 - 1.984375 =
+        # 2.715625 s, and 2/3 and 3/3 reach "c.", 2.215625 s each. So typically 2.715625 s. Timed across the whole
+        # Bubble instead, 5 translated words against 3 spoken ones, typically 2.215625 s.
+        (scenario,) = results["scenarios"]
+        assert scenario["reader_first_shown_typical_s"] == pytest.approx(2.715625)
+        assert scenario["reader_final_typical_s"] == pytest.approx(2.715625)
+
+    def test_a_translated_runs_erasure_counts_translated_words_taken_back_not_grey_words_giving_way(
+        self, tmp_path: Path
+    ) -> None:
+        def cut_off(clip: Clip) -> list[Said]:
+            loud = dict.fromkeys(clip.phones, 0.1)
+            return [Said("bob", 0.5, "one two three four five six seven eight nine", heard_by=loud)]
+
+        # No translated word is held back, so words that may still change show translated.
+        results, summary = translated_tiny_run(cut_off, tmp_path, BubbleDials(held_back=0))
+
+        # Bob is cut off as the 5-second clip ends, mid-sentence. His grey words "one two three", then "four five six
+        # seven", give way to their translation, which counts nothing. At 4.7 s his Bubble shows "[kor_Hang] ONE TWO
+        # THREE FOUR FIVE SIX SEVEN". Then his Live line is saved with only its 5 final words, and their translation
+        # shows "[kor_Hang] ONE TWO THREE FOUR FIVE": "SIX" and "SEVEN" are taken back, 2 against the 6 translated
+        # words the clip ends with, past ADR 100's 0.2.
+        (clip,) = results["scenarios"][0]["test_clips"]
+        assert (clip["erased_translated_words"], clip["translated_words"]) == (2, 6)
+        assert clip["reader_erasure"] == pytest.approx(2 / 6)
+        assert results["scenarios"][0]["limits"]["reader_erasure"] == "broken"
+        assert (
+            "- Typical table: Phones took back 0.33 shown translated words for each final one; ADR 100 allows under "
+            "0.20: broken." in summary
+        )
+
+    def test_a_translated_run_whose_translator_cant_answer_stops_before_playing_and_says_why(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
+        shelf.fetched.clear()
+        clock = SteppedClock()
+
+        # No internet, so Anthropic can't be reached.
+        translator = FakeTranslator(clock, 0)
+        translator.fails = True
+        ran = bench_run(shelf, made, [TINY], tmp_path, translator=translator, mac_clock=clock)
+
+        assert ran == Stopped(
+            "Nothing was played: a translated run's first, small translation failed, so this Mac has no internet, "
+            "Anthropic is down, or it refused the Anthropic key. Run scripts/check-accounts, then run the Bench again."
+        )
+        assert not [name for name in shelf.fetched if name.startswith("recorded-hearings/")]
+        assert list(tmp_path.rglob("results.json")) == []
+
+    def test_a_translation_error_makes_that_clips_translation_unscored_with_its_reason_and_the_rest_is_scored(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY, clips=2)
+        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
+        clock = SteppedClock()
+        translator = FakeTranslator(clock, 0.5)
+
+        fetched: list[str] = []
+
+        # The internet goes down as the second clip starts playing, its Recorded hearing the second fetched.
+        class DownForTheSecond:
+            def get(self, name: str) -> bytes:
+                if name.startswith("recorded-hearings/") and name.endswith(".json.gz"):
+                    fetched.append(name)
+                    translator.fails = len(fetched) >= 2
+                return shelf.get(name)
+
+            put, names, kept_at, address = shelf.put, shelf.names, shelf.kept_at, shelf.address
+            size_in_bytes = shelf.size_in_bytes
+
+        mac = Mac(DownForTheSecond(), a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
+        ran = start_a_bench_run(
+            mac,
+            ToPlay([two_clips], made, FullRun(), Translating(translator, clock, TODAYS_BUBBLE_DIALS)),
+            a_checkout(tmp_path),
+        )
+        results, summary = results_of(ran)
+
+        why = "typical-table-2's translator gave no whole answer at least once"
+        assert results["translations_unscored"] == [
+            {"name": "typical-table-2", "scenario": "Typical table", "why": why}
+        ]
+        (scenario,) = results["scenarios"]
+        assert [clip["name"] for clip in scenario["test_clips"]] == ["typical-table-1", "typical-table-2"]
+        assert results["not_scored"] == []
+        assert f"- A translation left unscored, not a broken limit: {why}." in summary
+
+
+def a_then_b(clip: Clip) -> list[Said]:
+    """A script in which every Phone of `clip` hears only Ann's first word, as "a.", and, but at a Typical table, Bob's
+    first word, as "b.": a sentence each."""
+    heard = heard_as_said(clip)
+    firsts = {line.speaker: line.words[0].start_s for line in clip.answer_key}
+    sentences = {"ann": "a.", **({"bob": "b."} if clip.scenario != TYPICAL_TABLE.scenario else {})}
+    return [
+        replace(said, words=sentences[said.speaker])
+        for said in heard
+        if said.speaker in sentences and said.at == firsts[said.speaker]
+    ]
+
+
+def translated_run(
+    scenarios: Sequence[Recipe],
+    tmp_path: Path,
+    script: Callable[[Clip], list[Said]],
+    translator: Callable[[SteppedClock], Translator],
+) -> tuple[dict[str, Any], str]:
+    """The results file and the summary of a full run of `scenarios`, made from the table of four, as `played` has
+    it, each Test clip heard as `script` has it and translated into Korean by the translator `translator` makes on the
+    Mac's clock."""
+    shelf, made = set_made(scenarios, table_of(), tmp_path)
+    remade = hearings_remade(shelf, made, scenarios, tmp_path, rented_gpus(shelf, scenarios, hearing(script)))
+    assert isinstance(remade, HearingsRemade), remade
+    clock = SteppedClock()
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
+    reading = Translating(translator(clock), clock, TODAYS_BUBBLE_DIALS)
+    return results_of(start_a_bench_run(mac, ToPlay(scenarios, made, FullRun(), reading), a_checkout(tmp_path)))
+
+
+class TestTranslationCloseness:
+    def test_a_translated_run_reports_each_scenarios_translation_closeness_to_its_saved_lines_translated_at_once_with_no_limit(
+        self, tmp_path: Path
+    ) -> None:
+        results, summary = translated_run(
+            [TABLE_OF_FOUR, TALKING], tmp_path, a_then_b, lambda clock: FakeTranslator(clock, 0.5)
+        )
+
+        # Typical table: Ann's one sentence, "a.", read live as "[kor_Hang] A.", the same as her Saved line
+        # translated all at once: chrF 100. Talking over each other: Ann's and Bob's sentences, read live in two
+        # Bubbles, "[kor_Hang] A." and "[kor_Hang] B.", against their Saved lines translated at once,
+        # "[kor_Hang] A. B.". chrF, spaces left out, character n-grams of 1 to 6, beta 2: the live reading's
+        # 24 characters "[kor_Hang]A.[kor_Hang]B." against the 14 of "[kor_Hang]A.B.". Of each length's n-grams it
+        # matches 14 of 24, 12 of 23, 10 of 22, 9 of 21, 8 of 20 and 7 of 19, against 14, 13, 12, 11, 10 and 9 in
+        # the other; precision averages 0.4594, recall 0.8587, and F = 5PR / (4P + R) = 0.7316.
+        typical, talking_over = results["scenarios"]
+        assert (typical["translation_closeness"], talking_over["translation_closeness"]) == (
+            pytest.approx(100),
+            pytest.approx(73.157, abs=0.001),
+        )
+        assert "translation_closeness" in results["measures"]
+        assert "translation_closeness" not in typical["limits"]
+        assert typical["test_clips"][0]["translation_closeness"] == pytest.approx(100)
+        assert "100.0 Translation closeness (chrF, out of 100) to the Saved lines translated all at once" in summary
+        assert "- Talking over each other: " in summary
+        assert "73.2 Translation closeness" in summary
+
+    def test_an_error_translating_a_clips_saved_lines_all_at_once_leaves_only_its_closeness_unscored_with_its_reason(
+        self, tmp_path: Path
+    ) -> None:
+        class DownAtTheClipsEnd:
+            """The translator's fake, going down as the clip's Saved lines are translated all at once: the only
+            translation asked for of Ann's and Bob's sentences together."""
+
+            def __init__(self, clock: SteppedClock) -> None:
+                self.fake = FakeTranslator(clock, 0.5)
+
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                self.fake.fails = "a." in asked.speech and "b." in asked.speech
+                return await self.fake.translate(asked)
+
+        results, summary = translated_run([TALKING], tmp_path, a_then_b, DownAtTheClipsEnd)
+
+        why = (
+            "talking-over-each-other-1's Saved lines got no translation all at once, as no whole answer came back, so "
+            "its Translation closeness isn't scored"
+        )
+        assert results["translations_unscored"] == [
+            {"name": "talking-over-each-other-1", "scenario": "Talking over each other", "why": why}
+        ]
+        (talking_over,) = results["scenarios"]
+        assert talking_over["translation_closeness"] is None
+        # Every live translation answered, so what the reader saw is still scored.
+        (clip,) = talking_over["test_clips"]
+        assert None not in [clip[name] for name in ("reader_first_shown_typical_s", "reader_final_typical_s")]
+        assert clip["reader_erasure"] == 0
+        assert f"- A translation left unscored, not a broken limit: {why}." in summary
 
 
 class TestRemakingHearings:

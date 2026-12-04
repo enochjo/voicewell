@@ -1,6 +1,6 @@
 # 144. A small Bench that plays only its own checkout, compared by reading two results files, its hearings remade on a GPU that deletes itself
 
-**Status:** Fixed by the owner (ADR 101), all of it, in spec #433 (3 December 2026); spec #443 (4 December 2026) changed how a remake's GPU ends, from the Mac watching it to the GPU deleting itself. **Supersedes** these parts of earlier ADRs, each of which points here:
+**Status:** Fixed by the owner (ADR 101), all of it, in spec #433 (3 December 2026); spec #443 (4 December 2026) changed how a remake's GPU ends, from the Mac watching it to the GPU deleting itself; spec #470 added the translated run and made a run one Group's meetings. **Supersedes** these parts of earlier ADRs, each of which points here:
 
 - **ADR 132:** "The Bench rents without asking within the owner's limits": the Rental limit, the Day limit, the Rental record and a rental of several GPUs. The Bench's Price limit stays, at $1 an hour.
 - **ADR 140:** "The Tuning clip set", main beside the branch on the scoreboard, Real moves, and a Scenario sized by the moves its clips can tell apart.
@@ -16,6 +16,8 @@ A Bench run plays **only the code of the checkout it is run in**, in its own pro
 
 - **`scripts/bench`**, the **Quick look**: the first 3 Test clips of every Scenario, the same 21 every time.
 - **`scripts/bench --full`**: the first 10 of every Scenario, 70 clips, which include the Quick look's.
+
+**A translated run**, `scripts/bench --translate` (a Quick look) or `scripts/bench --full --translate`, plays the same clips with every Stand-in Phone reading Korean, translated live by Claude Haiku (spec #470). Haiku's real time counts: the session's stepped clock pauses while a request is out, and the answer shows exactly as long after it was sent as Haiku took, so a translated Quick look takes about 45 minutes and a full one about 2½ hours. It needs the internet and the owner's Anthropic key; before playing it makes one small Haiku call and stops, saying why, when that fails. Mid-run, a live translation that gives no answer leaves that clip's translation Unscored, and a failed translation of its Saved lines all at once leaves only its Translation closeness Unscored, each counted in the results file with its reason, so a failure never reads as a broken limit. Its results file says it translated, and it is compared only with a translated run of the same kind. Without the flag a run is exactly as before, with no Haiku and no internet.
 
 Clips are chosen by their position in the Test clip set, which stays whole: all 30 clips of each Scenario, its recipes and its fingerprint are unchanged, and clips 11 to 30 stay on disk, unplayed, for when more are wanted.
 
@@ -47,6 +49,10 @@ A Test clip has Recorded hearings for one kind of Card: the Hearings shelf keeps
 
 We chose these two money rules alone, the $1 an hour Price limit and the one-hour delete, because together they cap any one GPU at about $1. The Day limit, the Rental limit and their shared records were more rules than the owner asked for.
 
+## A run is one Group's meetings
+
+A Bench run counts as **one Group's sessions**, in the order it plays its clips (spec #470). The Group starts empty, remembering nobody, at the start of every run, so two runs of the same code name voices alike; its file lives with the run alone, in memory, and no other run reads it. At the end of each clip, once heard, the Bench gives each Temporary voice the Voice name of the Answer-key person who said most of its words, through the same naming ask a Phone uses. A voice already showing that name is left alone; a wrong one is corrected. What Phones showed in the clip is scored before those names are given, so the Bench's naming never helps the clip's own scores; only recognition by sound in later clips does. Two scores are reported **once for the whole run**, not per Scenario, each counted by words and with no ADR 100 limit: **Named right**, the share of returning people's words shown under their own name at Final, the name their Saved line shows last, so a later recognition that renames lines already shown counts, a returning person being one in an earlier clip's Answer key; and **Named wrong**, the share of all words ever shown under a name not their speaker's, even if put right later. Who said a word of a Saved line is the Answer-key word said nearest its time, the same word first. Headline scores may shift with this, as voices with different Voice names are no longer joined; results files from before it don't compare with those after.
+
 ## Considered options
 
 - **Comparing with main inside the Bench**, by a second checkout or main's newest result (ADR 142). Removed: about 1,500 lines and the most fragile part. The owner preferred agents reading two results files.
@@ -63,7 +69,7 @@ We chose these two money rules alone, the $1 an hour Price limit and the one-hou
 
 ## Consequences
 
-- A Quick look and a full run are never compared with each other: their results files say which they were.
+- A Quick look and a full run are never compared with each other: their results files say which they were. Nor is a translated run with one read as heard.
 - Nothing is left on the RunPod account after a remake. If the GPU's delete ever failed, RunPod would keep billing it until deleted by hand; the check before any work exists so that a broken delete is found within seconds, not after an hour.
 - A remake's progress is seen only on the Home shelf: its hearings as they are kept, and its GPU's log once it is done.
 - Comparing two runs that scored different commits on the same clips is the agent's judgment; the Bench doesn't check that the "before" is the right one.

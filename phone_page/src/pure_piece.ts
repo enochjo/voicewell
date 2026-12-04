@@ -265,7 +265,7 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
 }
 
 // The page is told its state once, while joining, and then each Saved line, each Live line as it changes and ends, and
-// each change of its Saved lines' voice.
+// each change of its Saved lines' voice, and each voice's Voice name.
 function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
@@ -288,6 +288,15 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "voice_changed":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
+    // Voice names show in the People list, which comes with the session screens (spec #470).
+    case "voice_named":
+      assertShowing(screen, "in_session");
+      return unchanged(screen);
+    // A Phone reads English until it chooses a Reading language, and the page offers no choice yet (spec #470).
+    case "bubble":
+    case "bubble_ended":
+      assertShowing(screen, "in_session");
+      return unchanged(screen);
   }
 }
 

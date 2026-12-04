@@ -1,6 +1,8 @@
-"""Every message between the Session app and a Phone, each defined once (ADR 111): a Phone's state and the Saved lines
-on its text connection, and the tap and the timing checks on its audio connection."""
+"""Every message between the Session app and a Phone, each defined once (ADR 111): a Phone's state, its lines and its
+Bubbles, and its choice of Reading language, on its text connection, and the tap and the timing checks on its audio
+connection; and the Reading languages a Phone may choose from."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -80,10 +82,44 @@ class VoiceChanged:
     kind: Literal["voice_changed"] = "voice_changed"
 
 
+@dataclass(frozen=True)
+class VoiceNamed:
+    """Tells a Phone that the Temporary voice numbered `voice` has the Voice name `name` from now on: every line it
+    shows credited to that voice shows the name, those shown already too, until it is told another name for it
+    (spec #470)."""
+
+    voice: int
+    name: str
+    kind: Literal["voice_named"] = "voice_named"
+
+
+@dataclass(frozen=True)
+class Bubble:
+    """Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
+    Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
+    none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
+    heard, shown in grey; each followed by one space but the last. A Bubble sent again with the same id replaces the
+    one shown (ADR 121)."""
+
+    id: int
+    voice: int
+    translated: str
+    spoken: str
+    kind: Literal["bubble"] = "bubble"
+
+
+@dataclass(frozen=True)
+class BubbleEnded:
+    """Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back."""
+
+    id: int
+    kind: Literal["bubble_ended"] = "bubble_ended"
+
+
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, and then each
-# Saved line as it is saved, each Live line as it changes and ends, and each change of its Saved lines' voice
-# (ADR 111).
-type ToPhone = PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged
+# Saved line as it is saved, each Live line as it changes and ends, each change of its Saved lines' voice, each
+# voice's Voice name as it is given, and each Bubble in its Reading language as it changes and ends (ADR 111).
+type ToPhone = PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded
 
 
 @dataclass(frozen=True)
@@ -125,3 +161,54 @@ class TimingCheckAnswered:
 
 # Every message a Phone sends as text on its audio connection.
 type FromPhone = TappedToRecord | TimingCheckAnswered
+
+
+@dataclass(frozen=True)
+class NameVoice:
+    """Asks the session, on a Phone's text connection, to give the Temporary voice numbered `voice` the Voice name
+    `name`, as someone at the Phone named it (spec #470)."""
+
+    voice: int
+    name: str
+    kind: Literal["name_voice"] = "name_voice"
+
+
+# Every Reading language a Phone may choose, each written as its ISO 639-3 code and its script's ISO 15924 code, with
+# its name in its own script: English, the spoken language, and those Anthropic publishes Claude's multilingual results
+# for (spec #470).
+READING_LANGUAGES: Mapping[str, str] = {
+    "eng_Latn": "English",
+    "spa_Latn": "Español",
+    "por_Latn": "Português",
+    "ita_Latn": "Italiano",
+    "fra_Latn": "Français",
+    "ind_Latn": "Bahasa Indonesia",
+    "deu_Latn": "Deutsch",
+    "arb_Arab": "العربية",
+    "zho_Hans": "中文",
+    "kor_Hang": "한국어",
+    "jpn_Jpan": "日本語",
+    "hin_Deva": "हिन्दी",
+    "ben_Beng": "বাংলা",
+    "swh_Latn": "Kiswahili",
+    "yor_Latn": "Yorùbá",
+}
+
+
+# The Reading language of a Phone that hasn't chosen one: English (spec #470).
+UNCHOSEN_READING_LANGUAGE = "eng_Latn"
+
+
+@dataclass(frozen=True)
+class ReadingLanguageChosen:
+    """Tells the session, on a Phone's text connection, that its reader reads in `language`, one of
+    READING_LANGUAGES by its code, from now on; one naming any other is no message. A Phone that hasn't chosen reads
+    UNCHOSEN_READING_LANGUAGE."""
+
+    language: str
+    kind: Literal["reading_language_chosen"] = "reading_language_chosen"
+
+
+# Every message a Phone sends on its text connection, at any time once it is let in, each handed to the Session app
+# with the Phone that sent it.
+type FromPhoneOnText = NameVoice | ReadingLanguageChosen

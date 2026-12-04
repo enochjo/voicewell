@@ -15,7 +15,9 @@ import uvicorn
 from starlette.applications import Starlette
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.adapter import SystemClock
+from voicewell.group_voices import GroupVoices
 from voicewell.hearing.listener.fake import FakeListener
 from voicewell.renting import Card, Renting
 from voicewell.renting.runpod.fake import FakeRunPod
@@ -72,15 +74,23 @@ class SessionsOnTheMac:
     def __init__(self, session_address: str) -> None:
         self.session_address = session_address
         self._shared_secrets: dict[str, str] = {}
+        # Every session on the Mac is one Group's, kept in memory while the Mac runs.
+        self._voices = GroupVoices.kept_in_memory()
         # Sessions aren't ended yet, so the newest started is the one the Session address reaches. Before the first,
         # an app with no routes refuses whatever arrives.
         self._newest: ASGIApp = Starlette()
 
     async def start(self, gpu: str) -> None:
         self._shared_secrets[gpu] = secrets.token_hex(32)
-        # A session on the Mac never listens (ADR 130), and is held to English (ADR 100).
+        # A session on the Mac never listens (ADR 130), so never translates, and is held to English (ADR 100).
+        clock = SystemClock()
         self._newest = session_gpu(
-            self._shared_secrets[gpu], FakeListener([], ("the Listener's fake",)), SystemClock(), ENGLISH
+            self._shared_secrets[gpu],
+            FakeListener([], ("the Listener's fake",)),
+            clock,
+            self._voices,
+            ENGLISH,
+            FakeTranslator(clock, delay=0),
         )
 
     async def ask[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], gpu: str) -> Answer | None:

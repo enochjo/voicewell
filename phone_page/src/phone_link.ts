@@ -114,8 +114,40 @@ export interface VoiceChanged {
   readonly voice: number;
 }
 
+/**
+ * Tells a Phone that the Temporary voice numbered `voice` has the Voice name `name` from now on: every line it
+ * shows credited to that voice shows the name, those shown already too, until it is told another name for it
+ * (spec #470).
+ */
+export interface VoiceNamed {
+  readonly kind: "voice_named";
+  readonly voice: number;
+  readonly name: string;
+}
+
+/**
+ * Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
+ * Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
+ * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
+ * heard, shown in grey; each followed by one space but the last. A Bubble sent again with the same id replaces the
+ * one shown (ADR 121).
+ */
+export interface Bubble {
+  readonly kind: "bubble";
+  readonly id: number;
+  readonly voice: number;
+  readonly translated: string;
+  readonly spoken: string;
+}
+
+/** Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back. */
+export interface BubbleEnded {
+  readonly kind: "bubble_ended";
+  readonly id: number;
+}
+
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -128,6 +160,9 @@ const toPhoneFields = {
   live_line: { id: "whole number", final: "string", provisional: "string", said_at: "number" },
   live_line_ended: { id: "whole number" },
   voice_changed: { was: "whole number", voice: "whole number" },
+  voice_named: { voice: "whole number", name: "string" },
+  bubble: { id: "whole number", voice: "whole number", translated: "string", spoken: "string" },
+  bubble_ended: { id: "whole number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
@@ -195,6 +230,48 @@ export interface TimingCheckAnswered {
 
 /** Every message a Phone sends as text on its audio connection. */
 export type FromPhone = TappedToRecord | TimingCheckAnswered;
+
+/**
+ * Asks the session, on a Phone's text connection, to give the Temporary voice numbered `voice` the Voice name
+ * `name`, as someone at the Phone named it (spec #470).
+ */
+export interface NameVoice {
+  readonly kind: "name_voice";
+  readonly voice: number;
+  readonly name: string;
+}
+
+/**
+ * Tells the session, on a Phone's text connection, that its reader reads in `language`, one of
+ * READING_LANGUAGES by its code, from now on; one naming any other is no message. A Phone that hasn't chosen reads
+ * UNCHOSEN_READING_LANGUAGE.
+ */
+export interface ReadingLanguageChosen {
+  readonly kind: "reading_language_chosen";
+  readonly language: string;
+}
+
+/** Every message a Phone sends on its text connection. */
+export type FromPhoneOnText = NameVoice | ReadingLanguageChosen;
+
+/** Every Reading language a Phone may choose, by its code, with its name in its own script. */
+export const readingLanguages = {
+  eng_Latn: "English",
+  spa_Latn: "Español",
+  por_Latn: "Português",
+  ita_Latn: "Italiano",
+  fra_Latn: "Français",
+  ind_Latn: "Bahasa Indonesia",
+  deu_Latn: "Deutsch",
+  arb_Arab: "العربية",
+  zho_Hans: "中文",
+  kor_Hang: "한국어",
+  jpn_Jpan: "日本語",
+  hin_Deva: "हिन्दी",
+  ben_Beng: "বাংলা",
+  swh_Latn: "Kiswahili",
+  yor_Latn: "Yorùbá",
+} as const;
 
 /**
  * One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.

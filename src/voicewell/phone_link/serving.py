@@ -14,7 +14,16 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, Close
-from voicewell.phone_link.messages import FromPhone, TappedToRecord, TimingCheck, TimingCheckAnswered, ToPhone
+from voicewell.phone_link.messages import (
+    READING_LANGUAGES,
+    FromPhone,
+    FromPhoneOnText,
+    ReadingLanguageChosen,
+    TappedToRecord,
+    TimingCheck,
+    TimingCheckAnswered,
+    ToPhone,
+)
 from voicewell.phone_link.paths_and_arrivals import (
     AUDIO_CONNECTION_PATH,
     PHONES_NAME,
@@ -92,7 +101,8 @@ class Recording:
 
 class PhoneJobs(Protocol):
     """The jobs the Session app offers the Phone link, handed to it when it is built (ADR 111): the one question about
-    each Phone that connects, that a Phone let in has left, and hearing each Recording."""
+    each Phone that connects, that a Phone let in has left, hearing each Recording, and what a Phone let in sends on its
+    text connection."""
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Whether the Phone arriving with `arrival` is let in or refused. The Session app tells a Phone it lets in
@@ -112,6 +122,11 @@ class PhoneJobs(Protocol):
 
     async def lost(self) -> None:
         """Returns once the session is lost, and never otherwise."""
+        ...
+
+    def heard_from(self, phone: Phone, message: FromPhoneOnText) -> None:
+        """The Phone let in as `phone` sent `message` on its text connection, a Reading language chosen always one of
+        READING_LANGUAGES. Called in the order its messages arrive, between its admission and `left`."""
         ...
 
 
@@ -155,7 +170,8 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
     gives, and each audio connection at the path its Phone's audio_path gives.
 
     Each Phone that connects on its text connection is asked about through `jobs`, once. One refused is closed as
-    NOT_LET_IN. One let in stays connected until it goes, and `jobs` is then told it left. On its audio connection,
+    NOT_LET_IN. One let in stays connected until it goes, each message it sends there handed to `jobs`
+    as it arrives, and `jobs` is then told it left. On its audio connection,
     everything before its TappedToRecord is dropped, and from then on its Recording is handed to `jobs` to hear, as it
     arrives, named as a Phone that names itself names it, or by a name made for it. An audio connection at any other key, or naming its
     Recording as an earlier audio connection did, is closed as NOT_LET_IN. Once the session is lost, as `jobs` says,
@@ -184,7 +200,13 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
         sending = asyncio.create_task(phone.send_told())
         try:
             while True:
-                await websocket.receive_text()
+                # Anything else a Phone sends there, JSON or not, is no message the Phone link defines, and is dropped.
+                message = read_exactly(await websocket.receive_text(), FromPhoneOnText)
+                # Nor is a Reading language not offered, so a Phone can't have the session pay to translate into it.
+                if isinstance(message, ReadingLanguageChosen) and message.language not in READING_LANGUAGES:
+                    message = None
+                if message is not None:
+                    jobs.heard_from(phone, typing.cast(FromPhoneOnText, message))
         except WebSocketDisconnect:
             # The Phone went away; nothing of it is kept.
             return

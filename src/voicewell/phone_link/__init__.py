@@ -6,9 +6,10 @@ Session app tells each Phone it lets in whether it is the Host's Phone or a Gues
 Each Phone let in is told, with its state, where to open its audio connection, on which it says when it taps to
 record, at what rate it records and when its own clock heard its first sample, and then sends its numbered audio and
 answers the timing checks it is sent; the Phone link hands that Recording to the Session app as it arrives. After its
-state, a Phone is sent each Saved line, each Live line as it changes and ends, and each change of its Saved lines'
-voice, each as its own kind of message,
-and what it shows from them is stated here once for both its ends.
+state, a Phone is sent each Saved line, each Live line as it changes and ends, each change of its Saved lines' voice,
+each voice's Voice name, and each Bubble in its Reading language as it changes and ends, each as its own kind of
+message, and what it shows from them is stated here once for both its ends. On that connection it may ask to name a
+voice and choose its Reading language.
 
 Its Phone's end, in Python, is the Stand-in Phone, which lives in the Played table, outside the Phone link, as the
 programs Voicewell deploys never load it: a Phone played by code instead of a person, joining a session's web interface
@@ -47,13 +48,20 @@ from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import Close
 from voicewell.phone_link.lines_shown import LineShown
 from voicewell.phone_link.messages import (
+    UNCHOSEN_READING_LANGUAGE,
+    Bubble,
+    BubbleEnded,
+    FromPhoneOnText,
     GuestsPhone,
     HostsPhone,
     LineSaved,
     LiveLine,
     LiveLineEnded,
+    NameVoice,
+    ReadingLanguageChosen,
     TimingCheckAnswered,
     VoiceChanged,
+    VoiceNamed,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite
 from voicewell.phone_link.serving import Admission, Phone, Recording, phone_connections
@@ -65,24 +73,31 @@ __all__ = [
     "ArrivalWithInvite",
     "Ask",
     "AudioFrame",
+    "Bubble",
+    "BubbleEnded",
     "Close",
     "DEPLOY_GATE",
     "DeployGateAnswer",
+    "FromPhoneOnText",
     "GuestsPhone",
     "HostsPhone",
     "LineSaved",
     "LineShown",
     "LiveLine",
     "LiveLineEnded",
+    "NameVoice",
     "NoSessionLiveOrStarting",
     "Phone",
+    "ReadingLanguageChosen",
     "Recording",
     "START_SESSION",
     "SessionLiveOrStarting",
     "SessionStart",
     "StartFailed",
     "TimingCheckAnswered",
+    "UNCHOSEN_READING_LANGUAGE",
     "VoiceChanged",
+    "VoiceNamed",
     "WayIn",
     "answering",
     "answering_at_the_front_desk",

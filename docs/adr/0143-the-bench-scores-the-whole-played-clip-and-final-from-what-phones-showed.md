@@ -11,7 +11,7 @@ The Bench scores a Test clip as it was played through a whole session, Stand-in 
 
 Each Stand-in Phone shows its lines as a Phone page does, by the one rule the Phone link defines for both (ADR 111), and records what it showed and from when: every Saved line and every Live line, each Live line with its final words and those that may still change, and the Live line each Saved line replaced. It looks at what has arrived at each of its sends, every tenth of a second, so a line counts as shown from the Phone's first look after it arrives.
 
-Bubbles are not scored: they add cleaning and translation, which have no Answer key yet (ADR 100). Live lines are shown on Phones (ADR 121), recorded, and scored for First shown, Final and Erasure.
+Live lines are shown on Phones (ADR 121), recorded, and scored for First shown, Final and Erasure. A translated run (spec #470) also scores the reader's First shown, Final and Erasure on the translated words its Bubbles showed, grey spoken words left out, against ADR 100's limits for the reader. With no Answer key in the Reading language, a translated word is timed against the spoken word at the same place in its sentence, from the end of its saying as its Saved line has it, as Average Lagging does; its Erasure is over the translated words the Bubbles end with.
 
 ## First shown and Final
 

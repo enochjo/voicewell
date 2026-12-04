@@ -1,10 +1,10 @@
-"""What a Phone shows from the lines it is sent, stated once for both halves of the Phone link (ADR 111)."""
+"""What a Phone shows from the lines and Bubbles it is sent, stated once for both halves of the Phone link (ADR 111)."""
 
 from collections.abc import Iterable
 
 import dataclasses
 
-from voicewell.phone_link.messages import LineSaved, LiveLine, LiveLineEnded, VoiceChanged
+from voicewell.phone_link.messages import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, VoiceChanged
 
 # A line a Phone shows: a Saved line, or a Live line still being heard.
 type LineShown = LineSaved | LiveLine
@@ -37,3 +37,17 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
                 }
     shown: list[LineShown] = [*saved.values(), *live.values()]
     return tuple(sorted(shown, key=lambda line: (line.said_at, isinstance(line, LiveLine), line.id)))
+
+
+def bubbles_shown(received: Iterable[Bubble | BubbleEnded]) -> tuple[Bubble, ...]:
+    """The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
+    each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
+    (ADR 121). The Stand-in Phone shows by it; the Phone page draws no Bubble yet."""
+    shown: dict[int, Bubble] = {}
+    for bubble in received:
+        match bubble:
+            case Bubble():
+                shown[bubble.id] = bubble
+            case BubbleEnded():
+                del shown[bubble.id]
+    return tuple(shown.values())

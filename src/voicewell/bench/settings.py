@@ -5,8 +5,8 @@ sit in `voicewell.bench.commands`, the only commands that rent."""
 from dataclasses import dataclass
 from pathlib import Path
 
-from voicewell.bench.home_shelf import HomeShelf
-from voicewell.bench.home_shelf.adapter import TigrisHomeShelf
+from voicewell.home_shelf import HomeShelf
+from voicewell.home_shelf.adapter import TigrisHomeShelf
 
 
 @dataclass(frozen=True)

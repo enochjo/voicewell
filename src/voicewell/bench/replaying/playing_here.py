@@ -6,15 +6,17 @@ import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf
 from voicewell.bench.replaying.measures import ClipResult, PlayedClip, Unscored
 from voicewell.bench.replaying.remaking import Order, Remaking
 from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay
-from voicewell.bench.replaying.scoring import score
+from voicewell.bench.replaying.scoring import score, scored_for_the_reader
 from voicewell.bench.replaying.test_clip_set import TestClip, TestClipSet
+from voicewell.bench.replaying.translating import AS_HEARD, AsHeard, ClosenessUnscored, Translated, Translating
 from voicewell.bench.replaying.turns import TurnToPlay, taking
 from voicewell.bench.run_record import Stopped
+from voicewell.group_voices import GroupVoices
 from voicewell.hearing import heard_with
 
 # The command that remakes missing Recorded hearings, as a Bench run that lacks one names it.
@@ -57,11 +59,14 @@ class HearingsRemade:
     said: str
 
 
-def played_here(test_clips: Sequence[TestClip], here: Here, *, turn: TurnToPlay) -> Played | NotPlayed:
+def played_here(
+    test_clips: Sequence[TestClip], here: Here, *, turn: TurnToPlay, reading: AsHeard | Translating
+) -> Played | NotPlayed:
     """Every one of `test_clips` played by `here`, in this process, one clip at a time, in `turn`,
     taken as `taking` takes it and held only while playing: each from a Recorded hearing on `here`'s shelf made as its
-    Listener would hear it, as `replay` picks it, and scored by tcpWER against its Answer key (ADR 142); Unscored, saying why, when its Transcript can't be scored, its traceback
-    printed, the run going on. It never rents.
+    Listener would hear it, as `replay` picks it, its Stand-in Phones reading as `reading` says, and scored by tcpWER
+    against its Answer key (ADR 142); Unscored, saying why, when its Transcript can't be scored, its traceback printed,
+    the run going on. It never rents.
 
     NotPlayed, naming each clip and REMAKE_HEARINGS, when any clip has no Recorded hearing heard as `here` hears, found
     before anything is played or a turn taken; or when, played, every hearing of any clip refuses to replay."""
@@ -74,9 +79,10 @@ def played_here(test_clips: Sequence[TestClip], here: Here, *, turn: TurnToPlay)
         )
     played: dict[str, ClipResult | Unscored] = {}
     refused: list[str] = []
+    voices = _the_runs_group()
     with taking(turn):
         for clip in test_clips:
-            match replay(clip, here.builds, hearings):
+            match replay(clip, here.builds, hearings, reading, voices):
                 case Unheard(why):
                     refused.append(why)
                 case PlayedBack() as played_back:
@@ -124,10 +130,18 @@ def remade_here(
 
 def _unheard(test_clips: Sequence[TestClip], here: Here) -> dict[str, Unheard]:
     """Each of `test_clips` with no Recorded hearing that replays as `here` hears, by its name, and why."""
-    hearings = HearingsShelf(here.shelf)
+    hearings, voices = HearingsShelf(here.shelf), _the_runs_group()
     return {
-        clip.name: unheard for clip in test_clips if isinstance(unheard := replay(clip, here.builds, hearings), Unheard)
+        clip.name: unheard
+        for clip in test_clips
+        if isinstance(unheard := replay(clip, here.builds, hearings, AS_HEARD, voices), Unheard)
     }
+
+
+def _the_runs_group() -> GroupVoices:
+    """The one Group whose sessions a run's Test clips are, in the order played (spec #470): it starts remembering
+    nobody, and its file lives with the run alone, in memory, so no other run reads it and runs repeat exactly."""
+    return GroupVoices.kept_in_memory()
 
 
 def _remake_them() -> str:
@@ -143,12 +157,15 @@ def _and(names: Sequence[str]) -> str:
 def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult | Unscored:
     """`clip`, `played_back` from its Recorded hearing, scored; Unscored as `played_here` promises."""
     try:
-        scored = score(played_back.played, clip.answer_key)
+        scored = score(played_back.played, clip)
+        # Only a clip whose every live translation answered is scored for its reader (spec #470).
+        answered = isinstance(played_back.translation, Translated | ClosenessUnscored)
+        reader = scored_for_the_reader(played_back.played) if answered else None
     # Rather than lose the run's other scores (ADR 142).
     except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
         traceback.print_exc()
         return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-    return ClipResult.of(PlayedClip.of(clip.name, scored, played_back))
+    return ClipResult.of(PlayedClip.of(clip.name, scored, reader, played_back))
 
 
 def _whys(unheard: Mapping[str, Unheard]) -> str:

@@ -1,10 +1,11 @@
 """Scoring one played Test clip against its Answer key: its Saved lines by tcpWER with a 5-second collar, after the
 same English text clean-up on both sides that CHiME-8 uses, so the score means what published ones mean, with the
 measures that explain it beside it (ADR 142); and First shown, Final and Erasure, from what its Phones showed,
-Live lines included (ADR 143)."""
+Live lines included (ADR 143); and, for a translated clip, the reader's First shown, Final and Erasure on
+translated words (spec #470)."""
 
 import itertools
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -23,10 +24,11 @@ from meeteval.wer.wer.time_constrained import align, time_constrained_siso_leven
 # CHiME-8's own clean-up, from chime-utils pinned at commit 1528824 (pyproject.toml).
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
-from voicewell.bench.replaying.test_clip_set import AnswerLine
+from voicewell.bench.replaying.test_clip_set import TestClip
+from voicewell.bubbles import SENTENCE_ENDS
 from voicewell.played_table import LineSaved, LiveLine, PlayedTable, Shown
 
-__all__ = ["ClipScore", "score"]
+__all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_reader"]
 
 # A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 142).
 COLLAR_SECONDS = 5.0
@@ -38,6 +40,18 @@ SHORT_REPLY_SECONDS = 1.0
 SESSION = "test clip"
 
 _clean_up = EnglishTextNormalizer()
+
+
+@dataclass(frozen=True)
+class NamedWords:
+    """One person's words in one Test clip's Saved lines, as the Answer key says who said each: how many, `words`;
+    how many of them Phones showed under the person's own Voice name at Final, the name their Saved line showed last,
+    as a later recognition or join renames lines shown before, Live lines showing none, `named_right`; and how many Phones ever showed under another's
+    name, even if it was put right later, `named_wrong` (spec #470)."""
+
+    words: int
+    named_right: int
+    named_wrong: int
 
 
 @dataclass(frozen=True)
@@ -53,7 +67,8 @@ class ClipScore:
     `short_replies_credited` are all in the Transcript in their speaker's voice, right or misheard. Of the words its
     Phones showed, `erased_words` were later lost, against the `saved_words` its Saved lines end with (ADR 143). Its
     Phones showed a Saved line's voice change `voice_changes` times, against its `saved_lines`, the last change coming
-    `last_voice_change_s` seconds after its line was first shown, or None when none changed (ADR 143)."""
+    `last_voice_change_s` seconds after its line was first shown, or None when none changed (ADR 143). Each person of
+    its Answer key's words were shown under a name as `names` has them, by the person."""
 
     words_said: int
     wrong_words: int
@@ -71,6 +86,7 @@ class ClipScore:
     voice_changes: int
     saved_lines: int
     last_voice_change_s: float | None
+    names: Mapping[str, NamedWords]
 
     @property
     def tcpwer(self) -> float:
@@ -149,8 +165,186 @@ class ClipScore:
         return 100 * self.voice_changes / self.saved_lines if self.saved_lines else None
 
 
-def score(played: PlayedTable, answer_key: Sequence[AnswerLine]) -> ClipScore:
-    """A clip `played` scored against `answer_key`: its Saved lines, the Transcript, by tcpWER and greedy tcORC-WER
+@dataclass(frozen=True)
+class ReaderScore:
+    """What one translated Test clip's reader saw of its translated words, grey spoken words left out (spec #470).
+    Each translated word its Bubbles end with was first shown `firsts` seconds after the spoken word at its place in
+    its Bubble was said, and last changed `finals` seconds after, each in the same order, which is no particular one.
+    Of the translated words its Phones showed, `erased_words` were later lost, against the `translated_words` its
+    Bubbles end with."""
+
+    firsts: tuple[float, ...]
+    finals: tuple[float, ...]
+    erased_words: int
+    translated_words: int
+
+    @property
+    def first_shown_typical_s(self) -> float | None:
+        """The reader's First shown, typically: the median of the `firsts`, in seconds; None with no translated word."""
+        return float(np.median(self.firsts)) if self.firsts else None
+
+    @property
+    def first_shown_slowest_s(self) -> float | None:
+        """The reader's First shown, for the slowest one word in ten: the 90th percentile of the `firsts`, in seconds;
+        None with no translated word."""
+        return float(np.percentile(self.firsts, 90)) if self.firsts else None
+
+    @property
+    def final_typical_s(self) -> float | None:
+        """The reader's Final, typically: the median of the `finals`, in seconds; None with no translated word."""
+        return float(np.median(self.finals)) if self.finals else None
+
+    @property
+    def final_slowest_s(self) -> float | None:
+        """The reader's Final, for the slowest one word in ten: the 90th percentile of the `finals`, in seconds; None
+        with no translated word."""
+        return float(np.percentile(self.finals, 90)) if self.finals else None
+
+    @property
+    def erasure(self) -> float | None:
+        """The reader's Erasure: the translated words Phones showed and later lost, for each translated word the
+        Bubbles end with; None when they end with none."""
+        return self.erased_words / self.translated_words if self.translated_words else None
+
+
+def scored_for_the_reader(played: PlayedTable) -> ReaderScore:
+    """A translated clip `played`, scored for its reader from what its Phones showed of its Bubbles: translated words
+    only, as grey spoken words giving way to their translation are no translated words (spec #470).
+
+    A translated word is timed against the spoken word at the same place in its sentence, as Average Lagging times
+    it: of a translated sentence of T words and its spoken sentence of S words, the nth translated word against the
+    spoken word that the share n / T of the S words reaches, so the 3rd of 10 against the 3rd of 10, and from the end
+    of its saying, as its Saved line has it. A Bubble's sentences pair up in order where it ends with as many
+    translated sentences as spoken ones; otherwise the whole Bubble is timed as one sentence. Its First shown runs to the first moment any Phone showed a word at its
+    place in its Bubble, and its Final to the moment it last changed there, on the first Phone to settle it. A
+    Bubble's spoken words are the Saved lines of the Live lines it showed in grey, each known from the last grey
+    words it showed as the Live line shown with them that ends with the most of them. Erasure is counted as
+    `_erased` counts it, over each Phone's translated words alone, Bubble after Bubble."""
+    records = list(played.shown.values())
+    spoken = _spoken_in_bubbles(played)
+    # Each Bubble's translated words as the Bubbles end, by its id: as the last Phone to look last showed them.
+    last = max((record[-1] for record in records), key=lambda shown: shown.at)
+    ending = {bubble.id: bubble.translated.split() for bubble in last.bubbles}
+    firsts: list[float] = []
+    finals: list[float] = []
+    for bubble, translated in ending.items():
+        said = spoken.get(bubble, [])
+        if not said:
+            continue
+        for place, said_by in enumerate(_said_by(translated, said)):
+            firsts.append(_first_shown_at(records, bubble, place) - said_by)
+            finals.append(_settled_at(records, bubble, place, translated[place]) - said_by)
+    return ReaderScore(
+        firsts=tuple(firsts),
+        finals=tuple(finals),
+        erased_words=max((_lost_by_a_reader(record, _translated_read) for record in records), default=0),
+        translated_words=sum(len(words) for words in ending.values()),
+    )
+
+
+def _said_by(translated: Sequence[str], said: Sequence[tuple[str, float]]) -> list[float]:
+    """When the spoken word each of a Bubble's `translated` words is timed against ended being said, in order, its
+    `said` words each with when it ended being said, as `scored_for_the_reader` pairs them."""
+    translated_sentences = _sentences(translated, str)
+    said_sentences = _sentences(said, lambda word: word[0])
+    if len(translated_sentences) != len(said_sentences):
+        translated_sentences, said_sentences = [list(translated)], [list(said)]
+    return [
+        # The spoken word the share (place + 1) / T of the S spoken words reaches, rounding up.
+        spoken[-(-(place + 1) * len(spoken) // len(words)) - 1][1]
+        for words, spoken in zip(translated_sentences, said_sentences, strict=True)
+        for place in range(len(words))
+    ]
+
+
+def _sentences[T](words: Sequence[T], text: Callable[[T], str]) -> list[list[T]]:
+    """`words` cut into sentences, each ending where its `text` ends a sentence, as Bubbles cuts them; the last holds
+    the words after the last such word, if any."""
+    sentences: list[list[T]] = [[]]
+    for word in words:
+        if not sentences[-1] or not text(sentences[-1][-1]).endswith(SENTENCE_ENDS):
+            sentences[-1].append(word)
+        else:
+            sentences.append([word])
+    return sentences
+
+
+def _spoken_in_bubbles(played: PlayedTable) -> dict[int, list[tuple[str, float]]]:
+    """Each spoken word of each Bubble `played`'s Phones showed, with when it ended being said, by the Bubble's id, in
+    the order said: the words of the Saved lines of the Live lines it showed, as `scored_for_the_reader` says."""
+    # The Bubble each Live line is of, by the Live line's id: the first it was found in.
+    bubble_of: dict[int, int] = {}
+    for record in played.shown.values():
+        for showing in record:
+            shown_lines = [
+                (line.id if isinstance(line, LiveLine) else played.saved[line.id].live_line, _words_of(line))
+                for line in showing.lines
+            ]
+            for bubble in showing.bubbles:
+                grey = bubble.spoken.split()
+                # Of two Live lines ending with as many of its grey words, the later shown.
+                alike, line = max(
+                    ((_alike_at_the_end(grey, words), line) for line, words in shown_lines), default=(0, 0)
+                )
+                if alike:
+                    bubble_of.setdefault(line, bubble.id)
+    spoken: dict[int, list[tuple[str, float]]] = {}
+    for saved in sorted(played.saved, key=lambda line: line.words[0].start):
+        if saved.live_line in bubble_of:
+            spoken.setdefault(bubble_of[saved.live_line], []).extend((word.text, word.end) for word in saved.words)
+    return spoken
+
+
+def _alike_at_the_end(one: Sequence[str], other: Sequence[str]) -> int:
+    """How many words `one` and `other` end with alike."""
+    alike = 0
+    while alike < min(len(one), len(other)) and one[-1 - alike] == other[-1 - alike]:
+        alike += 1
+    return alike
+
+
+def _first_shown_at(records: Iterable[Sequence[Shown]], bubble: int, place: int) -> float:
+    """The first moment any Phone, by its `records`, showed a translated word at `place` in Bubble `bubble`."""
+    return min(
+        showing.at
+        for record in records
+        for showing in record
+        for shown in showing.bubbles
+        if shown.id == bubble and len(shown.translated.split()) > place
+    )
+
+
+def _settled_at(records: Iterable[Sequence[Shown]], bubble: int, place: int, word: str) -> float:
+    """The moment translated `word` last came to show at `place` in Bubble `bubble`, on the first Phone, by its
+    `records`, to settle it there, among those that showed it."""
+    settled = []
+    for record in records:
+        before: str | None = None
+        changed_at: float | None = None
+        for showing in record:
+            now = next(
+                (
+                    words[place] if place < len(words := shown.translated.split()) else None
+                    for shown in showing.bubbles
+                    if shown.id == bubble
+                ),
+                None,
+            )
+            if now != before:
+                changed_at, before = showing.at, now
+        if before == word and changed_at is not None:
+            settled.append(changed_at)
+    return min(settled)
+
+
+def _translated_read(showing: Shown) -> tuple[str, ...]:
+    """Every translated word a Phone's reader reads in what it was `showing`, Bubble after Bubble, grey words left
+    out."""
+    return tuple(word for bubble in showing.bubbles for word in bubble.translated.split())
+
+
+def score(played: PlayedTable, clip: TestClip) -> ClipScore:
+    """`clip`, as `played`, scored against its Answer key: its Saved lines, the Transcript, by tcpWER and greedy tcORC-WER
     (ADR 142), however many people said it and however many Temporary voices it is credited to; and by First shown and Final, from what its Phones showed, Live lines included (ADR 143).
 
     For tcpWER every Temporary voice is paired with the Answer key person it fits best, and a word is wrong when
@@ -168,8 +362,9 @@ def score(played: PlayedTable, answer_key: Sequence[AnswerLine]) -> ClipScore:
     left after the clean-up; it is credited to its speaker's voice when every such word is in the Transcript in the
     voice tcpWER pairs with its speaker, right or misheard, so neither missed nor credited to another voice. An Answer
     key with no words left is a bug. Erasure is counted as `_erased` says, and voice changes as `_voice_changes` says,
-    from every Phone's showings.
+    from every Phone's showings, and the names words were shown under as `_names` says.
     """
+    answer_key = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
     # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
     said = _segments(
@@ -261,7 +456,31 @@ def score(played: PlayedTable, answer_key: Sequence[AnswerLine]) -> ClipScore:
         voice_changes=changes,
         saved_lines=len(played.saved),
         last_voice_change_s=last_change,
+        names=_names(played, clip),
     )
+
+
+def _names(played: PlayedTable, clip: TestClip) -> dict[str, NamedWords]:
+    """The words of each person of `clip`'s Answer key in the Saved lines it was `played` to, by who said each as
+    `TestClip.who_said` finds them, and the names they were shown under, as `NamedWords` counts them: every Phone's
+    reader pooled, each line's name at Final being the last any Phone showed it with."""
+    last_named: dict[int, str | None] = {}
+    named: dict[int, set[str]] = {}
+    for shown in sorted((shown for record in played.shown.values() for shown in record), key=lambda shown: shown.at):
+        for showing in shown.lines:
+            if isinstance(showing, LineSaved):
+                name = shown.names.get(showing.voice)
+                last_named[showing.id] = name
+                named.setdefault(showing.id, set()).update([name] if name is not None else [])
+    words = {line.speaker: [0, 0, 0] for line in clip.answer_key}
+    for number, line in enumerate(played.saved):
+        for person in clip.who_said(line):
+            if person is not None:
+                counted = words[person]
+                counted[0] += 1
+                counted[1] += last_named[number] == person
+                counted[2] += any(name != person for name in named[number])
+    return {person: NamedWords(*counted) for person, counted in words.items()}
 
 
 def _first_showings(played: PlayedTable) -> tuple[dict[tuple[int, int], float], dict[tuple[int, int], float]]:
@@ -306,7 +525,7 @@ def _erased(shown: Iterable[Sequence[Shown]]) -> int:
     that the most words kept in order in what it shows now leave out are lost. So a word that may still change and is
     replaced by another is lost, and one that only becomes final is not, nor one whose Live line gives way to a Saved
     line with the same words; a Live line that ends with words loses them."""
-    return max((_lost_by_a_reader(record) for record in shown), default=0)
+    return max((_lost_by_a_reader(record, _words_read) for record in shown), default=0)
 
 
 def _voice_changes(shown: Iterable[Sequence[Shown]]) -> tuple[int, float | None]:
@@ -335,22 +554,23 @@ def _voice_changes(shown: Iterable[Sequence[Shown]]) -> tuple[int, float | None]
     return most, longest
 
 
-def _lost_by_a_reader(record: Sequence[Shown]) -> int:
-    """How many of the words one Phone showed, as its `record` has them, were later lost, as `_erased` says."""
+def _lost_by_a_reader(record: Sequence[Shown], read: Callable[[Shown], tuple[str, ...]]) -> int:
+    """How many of the words one Phone showed, as its `record` has them and its reader `read` each showing, were
+    later lost, as `_erased` says."""
     lost = 0
-    for before, now in itertools.pairwise(_words_read(showing) for showing in record):
+    for before, now in itertools.pairwise(read(showing) for showing in record):
         lost += len(before) - _most_kept_in_order(before, now)
     return lost
 
 
 def _words_read(showing: Shown) -> tuple[str, ...]:
     """Every word a Phone's reader reads in what it was `showing`, line after line in the order shown."""
-    return tuple(
-        word
-        for line in showing.lines
-        for part in ((line.final, line.provisional) if isinstance(line, LiveLine) else (line.words,))
-        for word in part.split()
-    )
+    return tuple(word for line in showing.lines for word in _words_of(line))
+
+
+def _words_of(line: LineSaved | LiveLine) -> list[str]:
+    """Every word a Phone's reader reads in `line`, as shown."""
+    return (f"{line.final} {line.provisional}" if isinstance(line, LiveLine) else line.words).split()
 
 
 def _most_kept_in_order(one: Sequence[str], other: Sequence[str]) -> int:

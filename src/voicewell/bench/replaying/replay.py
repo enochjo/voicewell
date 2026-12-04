@@ -6,6 +6,15 @@ from dataclasses import dataclass, fields
 
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
+from voicewell.bench.replaying.translating import (
+    AsHeard,
+    ClipReading,
+    ClosenessUnscored,
+    Translated,
+    Translating,
+    TranslationUnscored,
+)
+from voicewell.group_voices import GroupVoices
 from voicewell.hearing import HeardWith, Refused, Replay, Replayed
 from voicewell.played_table import PlayedTable
 
@@ -18,14 +27,16 @@ DOLLARS_AN_HOUR_ALLOWED = 1
 
 @dataclass(frozen=True)
 class PlayedBack:
-    """A Test clip played from its Recorded hearing: the whole clip as `played`, how the replay went, the kind of Card
-    that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
-    Card's price and how much of its GPU the replay's listening and transcribing used (ADR 100)."""
+    """A Test clip played from its Recorded hearing: the whole clip as `played`, what each Stand-in Phone showed and
+    when, Bubbles too, among it; how the replay went, the kind of Card that heard it, what a room of ROOM_PHONES Phones
+    would cost an hour on one GPU of that kind, in dollars, from the Card's price and how much of its GPU the replay's
+    listening and transcribing used (ADR 100); and how its `translation` went, read as heard when nothing was."""
 
     played: PlayedTable
     replayed: Replayed
     card: str
     dollars_an_hour_for_a_room: float
+    translation: AsHeard | Translated | ClosenessUnscored | TranslationUnscored
 
 
 @dataclass(frozen=True)
@@ -35,21 +46,35 @@ class Unheard:
     why: str
 
 
-def replay(clip: TestClip, builds: tuple[str, ...], hearings: HearingsShelf) -> PlayedBack | Unheard:
-    """Plays `clip` from a Recorded hearing on `hearings` made as a Listener with models at `builds` would hear it: the
-    first that replays, in the order they were first kept, so a run plays the same Card's hearing as the runs before it
+def replay(
+    clip: TestClip,
+    builds: tuple[str, ...],
+    hearings: HearingsShelf,
+    reading: AsHeard | Translating,
+    voices: GroupVoices,
+) -> PlayedBack | Unheard:
+    """Plays `clip`, through a session of the Group whose Remembered voices `voices` keeps, from a Recorded hearing on
+    `hearings` made as a Listener with models at `builds` would hear it, every Stand-in Phone reading as `reading`
+    says: the first that replays, in the order they were first kept, so a run plays the same Card's hearing as the runs before it
     (spec #58, story 64).
     Unheard, naming everything a hearing is heard with, when none is kept, or with every hearing's refusal, when none
     replays. A hearing is fetched only once every one tried before it has refused (#105)."""
     refusals = []
+    remembered = voices.remembered()
     for kept in hearings.kept_of(hearings.way_needed(clip, builds)):
         heard_on = kept.heard_on()
         replaying = Replay(kept.read())
-        played = asyncio.run(clip.play(replaying))
+        clip_reading = ClipReading(reading)
+        played = asyncio.run(clip.play(replaying, clip_reading, voices))
         match replaying.outcome():
             case Replayed() as replayed:
-                return PlayedBack(played, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on, replayed))
+                dollars = _dollars_an_hour_for_a_room(heard_on, replayed)
+                return PlayedBack(
+                    played, replayed, heard_on.card.name, dollars, clip_reading.translation(clip.name, played)
+                )
             case Refused(phone, why):
+                # A play that refused to replay names nobody for the Group's later sessions.
+                voices.keep(remembered)
                 refusals.append(f"{clip.name} {phone} {why}")
     if not refusals:
         return _none_kept(clip)

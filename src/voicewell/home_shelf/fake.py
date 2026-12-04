@@ -1,4 +1,4 @@
-"""The Home shelf port's one fake, for tests (ADR 150)."""
+"""The Home shelf port's one fake, for the session tests and the Bench's tests (ADR 150)."""
 
 from datetime import datetime
 
@@ -6,8 +6,8 @@ from voicewell.clock import Clock
 
 
 class FakeHomeShelf:
-    """A Home shelf kept in memory, keeping each file at the time on `clock`. `files` holds every file kept in the
-    Bench's folder, by its name, `fetched` the name of each file fetched, once each time, and `elsewhere_bytes` how
+    """A Home shelf kept in memory, keeping each file at the time on `clock`. `files` holds every file kept in its
+    folder, by its name, `fetched` the name of each file fetched, once each time, and `elsewhere_bytes` how
     many bytes the rest of the Home shelf holds."""
 
     def __init__(self, clock: Clock) -> None:

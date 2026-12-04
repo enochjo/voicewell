@@ -14,9 +14,11 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.bench.run_record import Stopped
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
+from voicewell.bench.replaying.translating import AS_HEARD, ClipReading
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
+from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
 from voicewell.renting import BenchJob, Card, RunPod, rent_on_the_cheapest_cards
 
@@ -127,7 +129,9 @@ def hear_on_this_gpu(
         # 2-minute clip, rather than hold every clip's at once.
         clip = clips.pop(0)
         recording = RecordingListener(listener_for(clip))
-        asyncio.run(clip.play(recording))
+        # A Recorded hearing is the same whether a run translates or not, and whoever the session's Group remembers:
+        # neither changes anything Hearing asks. So each clip's Group remembers nobody.
+        asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
         hearings.keep(
             RecordedHearing(heard_with(recording.builds), clip.audio, recording.kept()),
             HeardOn(card),

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import ClassVar, Final
 
 from voicewell.bench.checkout import Checkout
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying import (
     Found,
     HearingsRemade,
@@ -17,6 +17,9 @@ from voicewell.bench.replaying import (
     GpuRenting,
     Recipe,
     Remaking,
+    AsHeard,
+    Translating,
+    checked,
     TestClip,
     TestClipSet,
     TurnToPlay,
@@ -71,11 +74,13 @@ QUICK_LOOK: Final = QuickLook()
 
 @dataclass(frozen=True)
 class ToPlay:
-    """What a Bench run plays: of the Test clips of `scenarios` in the set `made`, those `chosen`."""
+    """What a Bench run plays: of the Test clips of `scenarios` in the set `made`, those `chosen`, every Stand-in
+    Phone `reading` as heard, or translated (spec #470)."""
 
     scenarios: Sequence[Recipe]
     made: str
     chosen: FullRun | QuickLook
+    reading: AsHeard | Translating
 
 
 def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report | Stopped:
@@ -101,11 +106,20 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     once, flushed, whose run it waits for and when that started, then plays by itself; a run that ended however it
     did, killed too, never holds up the next.
 
+    A translated run (spec #470) plays the same Test clips, every Stand-in Phone reading Korean, each translation
+    taking as long on its clip's session's clock as it took on the Mac's, so it plays at about real speed; a Test clip
+    whose translator gave no answer live has its translation alone left unscored, and one whose Saved lines got none
+    all at once its Translation closeness alone, never a broken limit, the run going on. Stopped, with
+    nothing played, when its first, small translation fails, as `checked` says, before anything else; a run read as
+    heard asks no translator anything.
+
     Once played, the run is kept in its Report, named by the time on the Mac's clock as it started and `checkout`'s
     branch, as `finished` keeps it, with how long it took on that clock. Stopped, with nothing played, when the set
     can't be opened."""
     shelf, chosen = mac.shelf, to_play.chosen
     ran_at = mac.clock.now()
+    if (cant_translate := checked(to_play.reading)) is not None:
+        return cant_translate
     checked_out = checkout.checked_out()
     opened = open_test_clip_set(to_play.scenarios, to_play.made, shelf, mac.local_copies)
     if isinstance(opened, Stopped):
@@ -116,11 +130,13 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
         _every(by_scenario),
         Here(checkout.builds, shelf),
         turn=TurnToPlay(mac.bench_folder / "turns", checked_out.branch, report.when),
+        reading=to_play.reading,
     )
     if isinstance(played, NotPlayed):
         return Stopped(played.why)
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
-    found = Found.of(chosen.clips, names, played.played_with, played.clips)
+    translated = isinstance(to_play.reading, Translating)
+    found = Found.of(chosen.clips, names, played.played_with, played.clips, translated)
     return report.finished(found, mac.clock.now(), shelf.size_in_bytes())
 
 

@@ -16,7 +16,9 @@ from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
 from voicewell.phone_link.lines_shown import lines_shown
 from voicewell.phone_link.messages import (
+    READING_LANGUAGES,
     FromPhone,
+    FromPhoneOnText,
     LineSaved,
     LiveLine,
     LiveLineEnded,
@@ -36,11 +38,12 @@ def browser_half() -> str:
     """The browser half as TypeScript. It holds, for every message the Session app sends a Phone on its text
     connection and on its audio connection, a type and a reader that refuses any arrival that isn't one, field for
     field; each thing a Phone may arrive with, the path it gives, and the address of a Phone connection; the name of
-    every close, and how a Phone connection names a close by its code; every message a Phone sends as text on its
-    audio connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
-    connection; what a Phone shows from the lines it is sent; and, for every Phone page ask, a type
-    for each of its answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader
-    of an arriving answer (ADR 111). The same definitions always give the same text.
+    every close, and how a Phone connection names a close by its code; every message a Phone sends the session on its
+    text connection, and every Reading language it may choose; every message a Phone sends as text on its audio
+    connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
+    connection; what a Phone shows from the lines it is sent; and, for every Phone page ask, a type for each of its
+    answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader of an arriving
+    answer (ADR 111). The same definitions always give the same text.
     """
     parts = [_reading_rule()]
     parts.extend(_sent_to_a_phone(ToPhone, "text connection"))
@@ -50,6 +53,19 @@ def browser_half() -> str:
     parts.append(
         "/** Every message a Phone sends as text on its audio connection. */\n"
         f"export type FromPhone = {' | '.join(message.__name__ for message in from_phone)};\n"
+    )
+    from_phone_on_text = kinds_of(FromPhoneOnText)
+    parts.extend(_message_type(message) for message in from_phone_on_text)
+    parts.append(
+        "/** Every message a Phone sends on its text connection. */\n"
+        f"export type FromPhoneOnText = {' | '.join(message.__name__ for message in from_phone_on_text)};\n"
+    )
+    languages = "".join(
+        f"  {code}: {json.dumps(name, ensure_ascii=False)},\n" for code, name in READING_LANGUAGES.items()
+    )
+    parts.append(
+        "/** Every Reading language a Phone may choose, by its code, with its name in its own script. */\n"
+        f"export const readingLanguages = {{\n{languages}}} as const;\n"
     )
     parts.append(_audio_frame())
     parts.append(_phone_recorder())

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -16,10 +17,12 @@ from typing import Any
 import numpy as np
 import soundfile
 
-from voicewell.bench.home_shelf import HomeShelf
+from voicewell.home_shelf import HomeShelf
 from voicewell.bench.run_record import Stopped
+from voicewell.bench.replaying.translating import ClipReading
+from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
-from voicewell.played_table import PlayedTable, SimulatedPhone, play_table
+from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
 from voicewell.bench.replaying.test_clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
@@ -48,6 +51,9 @@ __all__ = [
 SETS = "test-clip-sets/"
 DESCRIPTION = "set.json"
 FORMAT = "test clip set 3"
+# How far apart, in seconds, a heard word and a word said in the Answer key may be and still be the same: the
+# Transcript's word timing is the speech model's, a little off the Answer key's (an unmeasured value, ADR 101).
+NEAR_SECONDS = 0.5
 # How many of a set's files a machine fetches from the Home shelf at once: an unmeasured starting value (ADR 101).
 FETCHES_AT_ONCE = 16
 
@@ -104,11 +110,57 @@ class TestClip:
     # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
     audio: str
 
-    async def play(self, listener: Listener) -> PlayedTable:
-        """The clip played through a session that hears through `listener`, as `play_table` plays its Phones, from the clip's start to its end; the session's clock runs on the clip's own
-        time, as the first Phone hears it."""
-        phones = {name: phone.simulated for name, phone in self.phones.items()}
-        return await play_table(listener, phones, self.seconds())
+    async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
+        """The clip played through a session of the Group whose Remembered voices `voices` keeps, that hears through
+        `listener`, as `play_table` plays its Phones, from the clip's start to its end, every Phone reading as
+        `reading` says, and translated as it says; the session's clock runs on the clip's own time, as the first Phone
+        hears it. At its end, once heard, each voice is given the Voice name of the person who said most of its
+        words, as `who_said` finds them, as a person at the table would name it; one already showing that name is
+        left alone, one showing another's corrected (spec #470). So naming never helps the clip's own scores, only
+        later clips' recognition."""
+        phones = {
+            name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
+        }
+        return await play_table(
+            listener,
+            phones,
+            self.seconds(),
+            voices,
+            reading.translator,
+            self._names_at_the_end,
+            bubble_dials=reading.bubble_dials,
+        )
+
+    def _names_at_the_end(self, played: PlayedTable) -> dict[int, str]:
+        """Each voice of `played` to name, by its number, with the name of the person who said most of its words,
+        but those its first Phone shows by that name already."""
+        said: dict[int, Counter[str]] = {}
+        for line in played.saved:
+            said.setdefault(line.voice, Counter()).update(
+                person for person in self.who_said(line) if person is not None
+            )
+        shown = played.shown[next(iter(self.phones))][-1].names
+        return {
+            voice: person
+            for voice, people in said.items()
+            if people and shown.get(voice) != (person := people.most_common(1)[0][0])
+        }
+
+    def who_said(self, line: SavedLine) -> tuple[str | None, ...]:
+        """Who said each word of `line`, by the Answer key: the person whose word said nearest its time, within
+        NEAR_SECONDS, the same word first, or None when nobody said one that near, as an extra word."""
+        return tuple(self._who_said(word.text, word.start, word.end) for word in line.words)
+
+    def _who_said(self, text: str, start: float, end: float) -> str | None:
+        """Who said the word `text` heard from `start` to `end`, as `who_said` finds them."""
+        middle = (start + end) / 2
+        near = [
+            (_spelt(word.text) != _spelt(text), abs((word.start_s + word.end_s) / 2 - middle), line.speaker)
+            for line in self.answer_key
+            for word in line.words
+            if word.start_s - NEAR_SECONDS <= end and start <= word.end_s + NEAR_SECONDS
+        ]
+        return min(near)[2] if near else None
 
     def seconds(self) -> float:
         """How long the clip lasts, in seconds, as long as its first Phone records, which records all of it."""
@@ -381,3 +433,9 @@ def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
 def _as_json(value: Recipe) -> Any:
     """`value` as JSON reads it back, tuples as lists."""
     return json.loads(json.dumps(dataclasses.asdict(value)))
+
+
+def _spelt(word: str) -> str:
+    """`word`'s letters and digits alone, in lower case, so a word heard and said are alike whatever their capitals and
+    punctuation."""
+    return "".join(letter for letter in word.casefold() if letter.isalnum())
