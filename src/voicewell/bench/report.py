@@ -10,7 +10,7 @@ from typing import Self
 
 from voicewell.bench import results_file
 from voicewell.bench.checkout import CheckedOut
-from voicewell.bench.findings import Found
+from voicewell.bench.replaying import Found
 from voicewell.bench.results_file import Naming
 from voicewell.bench.run_record import Clips
 from voicewell.bench.summary import said, when_said

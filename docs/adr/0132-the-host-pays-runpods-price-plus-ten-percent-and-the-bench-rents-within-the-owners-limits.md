@@ -2,7 +2,7 @@
 
 **Absorbs:** ADRs 45, 49 and 58. They don't disagree.
 
-**Status:** Fixed by the owner (ADR 101), all of it; the owner changed the Bench's limits section in spec #381, and ADR 144 (spec #433) replaced its Rental limit, Day limit, Rental record and rentals of several GPUs with one GPU at a time that ends itself after an hour.
+**Status:** Fixed by the owner (ADR 101), all of it; the owner changed the Bench's limits section in spec #381, and ADR 144 (spec #433) replaced its Rental limit, Day limit, Rental record and rentals of several GPUs with one GPU that ends itself after an hour; spec #443 made that GPU delete itself, when done and an hour after it boots, with no Mac watching it.
 
 ## Anyone may host, and the Host pays RunPod's price plus 10% in Credits
 
@@ -24,11 +24,11 @@ We chose this because a free mode would be a second set of rules, with edge case
 
 ## The Bench rents without asking within the owner's Price limit
 
-A remake of Recorded hearings rents its GPU without asking, on the cheapest Card at or under the Bench's Price limit, $1 an hour, one GPU at a time, each ended after an hour whatever happens and always ended when its work ends (ADR 144). The limit is a constant in the code, and the owner raises it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
+A remake of Recorded hearings rents its GPU without asking, on the cheapest Card at or under the Bench's Price limit, $1 an hour, one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADR 144). The limit is a constant in the code, and the owner raises it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
 
 An agent rents only when it's needed: a Bench run stops because Recorded hearings are missing or stale, or the issue being worked on asks for a rental. What a remake reports it spent goes in that change's pull request, so the owner sees it when deciding the merge.
 
-We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. The Rental limit, the Day limit and the Rental record that once sat beside the Price limit are gone (ADR 144): one GPU at a time that ends within an hour already caps any rental at about $1.
+We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. The Rental limit, the Day limit and the Rental record that once sat beside the Price limit are gone (ADR 144): a GPU that deletes itself within an hour already caps any rental at about $1.
 
 ## Considered options
 

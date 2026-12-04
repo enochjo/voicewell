@@ -3,14 +3,13 @@ RunPod and the clock faked, and the Listener's fake hearing a script the test wr
 (ADR 150). It tests what spec #433 lists; the Bench's scores themselves are judged, never tested."""
 
 import asyncio
-import contextlib
-import itertools
+import io
 import json
-import os
-import signal
+import tarfile
 import subprocess
+import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -57,8 +56,8 @@ from voicewell.bench import (
 from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import Listener
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
-from voicewell.renting import SESSION, BenchJob, Card
-from voicewell.renting.runpod.fake import FakeRunPod, NeverEnds
+from voicewell.renting import Card
+from voicewell.renting.runpod.fake import FakeRunPod
 
 # The Cards RunPod offers: the one it offers unless a test says otherwise, 1 cent a minute; a dearer one within the
 # Bench's Price limit; one a cent an hour above it; and one a session's GPU runs on.
@@ -221,12 +220,25 @@ def hearings_remade(
     tmp_path: Path,
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
-    bench: Path | None = None,
 ) -> HearingsRemade | Stopped:
     """What `scripts/bench remake-hearings` ends in, run in the checkout whose Listener's models are at `builds`, for
-    `scenarios` in the set `made` on `shelf`, on the Mac whose Bench folder is `bench`, by default one of its own:
-    missing Recorded hearings remade on GPUs rented from `runpod`, on its clock."""
-    mac = Mac(shelf, bench or a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
+    `scenarios` in the set `made` on `shelf`, on a Mac of its own: missing Recorded hearings remade on a GPU rented
+    from `runpod`, on its clock, which then boots and does its job, the remake having returned."""
+    remade = remake_started(shelf, made, scenarios, tmp_path, runpod, builds)
+    runpod.boot()
+    return remade
+
+
+def remake_started(
+    shelf: FakeHomeShelf,
+    made: str,
+    scenarios: Sequence[Recipe],
+    tmp_path: Path,
+    runpod: FakeRunPod,
+    builds: tuple[str, ...] = BUILDS,
+) -> HearingsRemade | Stopped:
+    """What `scripts/bench remake-hearings` ends in, as `hearings_remade` says, before any GPU it rented has booted."""
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
     return remake_hearings(mac, ToRemake(scenarios, made, GpuRenting(runpod, {})), a_checkout(tmp_path, builds))
 
 
@@ -255,10 +267,10 @@ def rented_gpus(
     hears: Callable[[Clip], Listener],
     cards: Sequence[Card] = (A4000,),
 ) -> FakeRunPod:
-    """RunPod offering `cards`, on a clock of its own, whose GPUs remake the Recorded hearings asked for, keeping them
-    on `shelf`, each Test clip of `scenarios` heard by `hears`."""
+    """RunPod offering `cards`, on a clock of its own, whose GPUs, once booted, remake the Recorded hearings asked for,
+    keeping them on `shelf`, each Test clip of `scenarios` heard by `hears`."""
     runpod = FakeRunPod(list(cards), SteppedClock())
-    runpod.runs_commands_as(on_a_rented_gpu(scenarios, shelf, hears))
+    runpod.boots_as(on_a_rented_gpu(scenarios, shelf, hears))
     return runpod
 
 
@@ -283,7 +295,12 @@ def hearings_of(
     opened = open_test_clip_set(scenarios, made, shelf, tmp_path / "remaking machine")
     assert not isinstance(opened, Stopped), opened
     hearings = HearingsShelf(shelf)
-    return [kept for clip in opened.test_clips() for kept in hearings.kept_of(hearings.way_needed(clip, builds))]
+    return [
+        kept
+        for clips in opened.by_scenario().values()
+        for clip in clips
+        for kept in hearings.kept_of(hearings.way_needed(clip, builds))
+    ]
 
 
 class TestABenchRun:
@@ -325,6 +342,9 @@ class TestABenchRun:
             assert (results["uncommitted_changes"], results["clips"], results["test_clip_set"]) == (True, clips, made)
             assert {"tcpwer", "final_typical_s", "erasure", "dollars_an_hour_for_a_room"} <= set(results["measures"])
             assert all("tcpwer" in clip for scenario in results["scenarios"] for clip in scenario["test_clips"])
+            # The wrong-Phone Measure was removed once ADR 120's tuning was finished.
+            assert "wrong_phone" not in json.dumps(results)
+        assert "a Phone other than the one that heard" not in quick_summary + full_summary
         assert isinstance(full, Report)
         assert full.folder.name == "2026-01-01-000000-try-it"
         assert quick_summary.startswith("# Quick look on try-it, 1 January 2026 at 00:00 UTC\n")
@@ -382,6 +402,56 @@ class TestABenchRun:
         marked = [line for line in summary.splitlines() if "passed" in line or "broken" in line]
         assert all(line.startswith(("- Typical table: ", "- Talking over each other: ")) for line in marked)
 
+    @pytest.mark.parametrize(("first_quick", "second_quick"), [(True, False), (False, True), (True, True)])
+    def test_a_second_bench_run_on_one_mac_waits_for_the_first_and_says_so_whether_a_quick_look_or_a_full_run(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], first_quick: bool, second_quick: bool
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
+        playing, go = threading.Event(), threading.Event()
+
+        # The first run's replay is held on its first Recorded hearing, so it is still playing when the second starts.
+        class HeldFirst:
+            def get(self, name: str) -> bytes:
+                if name.startswith("recorded-hearings/") and not go.is_set():
+                    playing.set()
+                    assert go.wait(60), "the first run was never let go on"
+                return shelf.get(name)
+
+            put, names, kept_at, address = shelf.put, shelf.names, shelf.kept_at, shelf.address
+            size_in_bytes = shelf.size_in_bytes
+
+        held = HeldFirst()
+        one_mac = tmp_path / "one mac"
+        later = SteppedClock()
+        asyncio.run(later.sleep(60))
+        ended: list[str] = []
+
+        def run(name: str, on: Any, clock: SteppedClock, quick: bool) -> Report | Stopped:
+            mac = Mac(on, one_mac, tmp_path / f"{name} copies", clock)
+            ran = start_a_bench_run(mac, ToPlay([TINY], made, QUICK_LOOK if quick else FullRun()), a_checkout(tmp_path))
+            ended.append(name)
+            return ran
+
+        with ThreadPoolExecutor(2) as runs:
+            first = runs.submit(run, "first", held, SteppedClock(), first_quick)
+            assert playing.wait(60)
+            second = runs.submit(run, "second", shelf, later, second_quick)
+            said = ""
+            for _ in range(100):
+                said += capsys.readouterr().out
+                if "Waiting" in said or second.done():
+                    break
+                time.sleep(0.1)
+            go.set()
+            results_of(first.result()), results_of(second.result())
+
+        assert (
+            said
+            == "Waiting for try-it's run, started 1 January 2026 at 00:00 UTC, to end; this run then plays by itself.\n"
+        )
+        assert ended == ["first", "second"]
+
 
 class TestRemakingHearings:
     def test_a_run_with_a_clip_lacking_a_recorded_hearing_stops_before_playing_and_names_the_clips_and_the_remake_command(
@@ -405,33 +475,50 @@ class TestRemakingHearings:
         assert not [name for name in shelf.fetched if name.startswith("recorded-hearings/")]
         assert list(tmp_path.rglob("results.json")) == []
 
-    def test_remake_hearings_asks_only_for_the_missing_hearings_of_clips_1_to_10_of_each_scenario(
+    def test_remake_hearings_asks_only_for_the_missing_hearings_of_clips_1_to_10_and_the_next_carries_on_with_the_rest(
         self, tmp_path: Path
     ) -> None:
         twelve_clips = replace(TINY, clips=12)
         shelf, made = set_made([twelve_clips], source_meetings(), tmp_path)
         heard: list[str] = []
+        failing = [True]
 
+        # The first GPU's work fails on the fifth clip, as when it runs out of memory; the next GPU's doesn't.
         def listener_for(clip: Clip) -> Listener:
+            if failing[0] and clip.name == "typical-table-5":
+                failing[0] = False
+                raise RuntimeError("the GPU ran out of memory")
             heard.append(clip.name)
             return hears_every_word(clip)
 
         runpod = rented_gpus(shelf, [twelve_clips], listener_for)
 
         first = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
-        rented_by_the_first = dict(runpod.ended)
-        again = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
+        kept_by_the_first = len(hearings_of(shelf, made, [twelve_clips], tmp_path))
+        second = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
+        third = hearings_remade(shelf, made, [twelve_clips], tmp_path, runpod)
 
-        # Clips 11 and 12 are never asked for; once 1 to 10 are kept, nothing is missing and nothing is rented.
-        assert sorted(heard) == sorted(f"typical-table-{number}" for number in range(1, 11))
+        # Clips 11 and 12 are never asked for; the second asks only for what the first didn't keep, and once 1 to 10
+        # are kept, nothing is missing and nothing is rented.
+        assert [
+            json.loads(start.environment["VOICEWELL_REMAKE_ORDER"])["test_clips"]
+            for start in (runpod.started_with.values())
+        ] == [
+            [f"typical-table-{number}" for number in range(1, 11)],
+            [f"typical-table-{number}" for number in range(5, 11)],
+        ]
+        assert heard == [f"typical-table-{number}" for number in range(1, 11)]
+        assert kept_by_the_first == 4
         assert isinstance(first, HearingsRemade), first
-        assert first.said.startswith("Remade the Recorded hearings of 10 of 10 Test clips missing. Rented one ")
-        assert isinstance(again, HearingsRemade), again
-        assert again.said == (
+        assert first.said.startswith("10 of the Test clips a full Bench run plays have no Recorded hearing")
+        assert isinstance(second, HearingsRemade), second
+        assert second.said.startswith("6 of the Test clips a full Bench run plays have no Recorded hearing")
+        assert isinstance(third, HearingsRemade), third
+        assert third.said == (
             "Every Test clip a full Bench run plays has a Recorded hearing heard as this code hears, so nothing was "
             "rented.\n"
         )
-        assert runpod.ended == rented_by_the_first
+        assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
         assert len(hearings_of(shelf, made, [twelve_clips], tmp_path)) == 10
 
     def test_a_clip_with_a_hearing_from_one_kind_of_card_replays_and_no_second_cards_hearing_is_asked_for(
@@ -450,24 +537,14 @@ class TestRemakingHearings:
         results, _ = results_of(bench_run(shelf, made, [TINY], tmp_path))
 
         assert isinstance(remade, HearingsRemade), remade
-        assert runpod.ended == {}
+        assert runpod.started_with == {}
         assert hearings_of(shelf, made, [TINY], tmp_path) == kept
         (clip,) = results["scenarios"][0]["test_clips"]
         assert clip["card"] == "NVIDIA RTX A4000"
 
 
-@contextlib.contextmanager
-def ctrl_c_at_the_keyboard() -> Iterator[None]:
-    """While it lasts, Ctrl-C stops what runs as it does at the keyboard, by raising KeyboardInterrupt."""
-    before = signal.signal(signal.SIGINT, signal.default_int_handler)
-    try:
-        yield
-    finally:
-        signal.signal(signal.SIGINT, before)
-
-
 class TestRemaking:
-    def test_a_remake_rents_one_gpu_on_the_cheapest_card_at_1_dollar_an_hour_or_less_and_nothing_when_none_is_free(
+    def test_a_remake_rents_one_gpu_on_the_cheapest_card_at_1_dollar_an_hour_or_less_and_returns_without_waiting_on_it(
         self, tmp_path: Path
     ) -> None:
         two_clips = replace(TINY, clips=2)
@@ -477,201 +554,125 @@ class TestRemaking:
         none_free = rented_gpus(shelf, [two_clips], hears_every_word, offered)
         none_free.has_free(L4, 0)
         none_free.has_free(A4000, 0)
-        refused = hearings_remade(shelf, made, [two_clips], tmp_path, none_free)
+        refused = remake_started(shelf, made, [two_clips], tmp_path, none_free)
+        put_while_refused = shelf.names("remakes/")
         runpod = rented_gpus(shelf, [two_clips], hears_every_word, offered)
         runpod.has_free(A4000, 0)
-        remade = hearings_remade(shelf, made, [two_clips], tmp_path, runpod)
+        started = remake_started(shelf, made, [two_clips], tmp_path, runpod)
 
         assert isinstance(refused, Stopped)
         assert "No GPU at $1.00 an hour or less is free on RunPod right now, so nothing was rented." in refused.reason
-        assert (none_free.running, none_free.ended) == ({}, {})
-        # One GPU hears both clips, on the cheapest Card free, never the one over $1 an hour, a minute at $0.80 an hour.
-        assert isinstance(remade, HearingsRemade), remade
-        assert remade.said.startswith(
-            "Remade the Recorded hearings of 2 of 2 Test clips missing. Rented one NVIDIA L4, at $0.80 an hour, for "
-            "1 min 0 s: about $0.01 by price × time.\n"
+        assert (none_free.running, none_free.started_with, put_while_refused) == ({}, {}, [])
+        # One GPU, on the cheapest Card free, never the one over $1 an hour, started with its whole job; the remake
+        # returned at once, the GPU still running and nothing yet heard.
+        assert isinstance(started, HearingsRemade), started
+        assert started.said == (
+            "2 of the Test clips a full Bench run plays have no Recorded hearing heard as this code hears. Rented one "
+            "NVIDIA L4, at $0.80 an hour, to remake them; it deletes itself when done, or an hour after it boots, "
+            "whatever happens. Its log is kept on the Home shelf in remakes/2026-01-01-000000-try-it/. Run "
+            "scripts/bench once it is done: it plays once every hearing is there.\n"
         )
-        assert (list(runpod.ended.values()), runpod.running) == ([L4], {})
+        assert (runpod.running, list(runpod.started_with)) == ({"gpu-1": L4}, ["gpu-1"])
+        assert runpod.clock.now() == datetime(2026, 1, 1, tzinfo=UTC)
+        assert hearings_of(shelf, made, [two_clips], tmp_path) == []
+        runpod.boot()
         assert len(hearings_of(shelf, made, [two_clips], tmp_path)) == 2
 
-    def test_a_remakes_gpu_is_started_to_stop_itself_after_an_hour_and_the_mac_ends_it_at_an_hour_keeping_what_it_heard(
+    def test_a_remakes_gpu_is_started_with_its_whole_job_deleting_itself_after_an_hour_or_once_its_log_is_kept(
         self, tmp_path: Path
     ) -> None:
-        two_clips = replace(TINY, clips=2)
-        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
-
-        # The GPU hears the first clip and never finishes the second. RunPod takes a minute to answer the rental,
-        # billing from the ask.
-        def listener_for(clip: Clip) -> Listener:
-            if clip.name == "typical-table-2":
-                raise NeverEnds
-            return model_2_hears_every_word(clip)
-
-        runpod = rented_gpus(shelf, [two_clips], listener_for)
-        runpod.answers_rentals_after(60)
-        cut_off = hearings_remade(shelf, made, [two_clips], tmp_path, runpod, MODEL_2)
-        healthy = rented_gpus(shelf, [two_clips], model_2_hears_every_word)
-        again = hearings_remade(shelf, made, [two_clips], tmp_path, healthy, MODEL_2)
-
-        # The GPU was set to stop itself from its own side an hour after its command started, a minute after the ask,
-        # whatever happens to the Mac.
-        assert runpod.stops_itself_at == {"gpu-1": datetime(2026, 1, 1, 1, 1, tzinfo=UTC)}
-        # The Mac ends it an hour after asking for it, keeping its Runpod log and the clip it finished, and names the
-        # other, which the next remake rents for alone.
-        assert runpod.running == {}
-        assert isinstance(cut_off, HearingsRemade), cut_off
-        assert cut_off.said.startswith(
-            "Remade the Recorded hearings of 1 of 2 Test clips missing. Rented one NVIDIA RTX A4000, at $0.60 an "
-            "hour, for 60 min 0 s: about $0.60 by price × time.\n- typical-table-2 wasn't reached before the GPU's "
-            "hour ran out; run scripts/bench remake-hearings again to carry on.\n"
-        )
-        assert asyncio.run(runpod.spent("gpu-1")) == Decimal("0.60")
-        assert (cut_off.logs / "gpu.runpod.log").exists()
-        assert isinstance(again, HearingsRemade), again
-        assert again.said.startswith("Remade the Recorded hearings of 1 of 1 Test clips missing.")
-        assert len(hearings_of(shelf, made, [two_clips], tmp_path, MODEL_2)) == 2
-
-    def test_a_remake_that_fails_partway_ends_its_gpu_keeping_its_logs_and_finished_clips_and_the_next_remakes_only_the_rest(
-        self, tmp_path: Path
-    ) -> None:
-        two_clips = replace(TINY, clips=2)
-        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
-
-        # The GPU hears the first clip and fails on the second, after a minute at $0.60 an hour.
-        def listener_for(clip: Clip) -> Listener:
-            if clip.name == "typical-table-2":
-                raise RuntimeError("the GPU ran out of memory")
-            return model_2_hears_every_word(clip)
-
-        runpod = rented_gpus(shelf, [two_clips], listener_for)
-        outcome = hearings_remade(shelf, made, [two_clips], tmp_path, runpod, MODEL_2)
-        (kept,) = hearings_of(shelf, made, [two_clips], tmp_path, MODEL_2)
-        healthy = rented_gpus(shelf, [two_clips], model_2_hears_every_word)
-        again = hearings_remade(shelf, made, [two_clips], tmp_path, healthy, MODEL_2)
-
-        assert isinstance(outcome, Stopped)
-        assert "the GPU ran out of memory" in outcome.reason
-        assert "Rented one NVIDIA RTX A4000, at $0.60 an hour, for 1 min 0 s: about $0.01 by price × time." in (
-            outcome.reason
-        )
-        assert runpod.running == {}
-        (logs,) = {file.parent for file in tmp_path.rglob("gpu.log") if "ran out of memory" in file.read_text()}
-        assert (logs / "gpu.runpod.log").exists()
-        assert f"Its logs are kept in {logs}." in outcome.reason
-        assert kept.heard_on().card.name == "NVIDIA RTX A4000"
-        assert isinstance(again, HearingsRemade), again
-        assert again.said.startswith("Remade the Recorded hearings of 1 of 1 Test clips missing.")
-        assert len(hearings_of(shelf, made, [two_clips], tmp_path, MODEL_2)) == 2
-
-    def test_a_remake_stopped_by_ctrl_c_ends_its_gpu_keeping_its_runpod_log_and_finished_clips_and_the_next_remakes_only_the_rest(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        two_clips = replace(TINY, clips=2)
-        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
-
-        # Once the GPU has heard the first clip, the owner presses Ctrl-C, and its work never ends on its own.
-        def listener_for(clip: Clip) -> Listener:
-            if clip.name == "typical-table-2":
-                os.kill(os.getpid(), signal.SIGINT)
-                # Ctrl-C lands on the Mac before it would stop waiting for the GPU's work.
-                time.sleep(1)
-                raise NeverEnds
-            return model_2_hears_every_word(clip)
-
-        runpod = rented_gpus(shelf, [two_clips], listener_for)
-        with ctrl_c_at_the_keyboard(), pytest.raises(KeyboardInterrupt):
-            hearings_remade(shelf, made, [two_clips], tmp_path, runpod, MODEL_2)
-        (kept,) = hearings_of(shelf, made, [two_clips], tmp_path, MODEL_2)
-        healthy = rented_gpus(shelf, [two_clips], model_2_hears_every_word)
-        again = hearings_remade(shelf, made, [two_clips], tmp_path, healthy, MODEL_2)
-
-        assert (runpod.running, list(runpod.ended)) == ({}, ["gpu-1"])
-        assert len(list(tmp_path.rglob("gpu.runpod.log"))) == 2
-        assert "The remake was stopped. Rented one NVIDIA RTX A4000, at $0.60 an hour, for " in caplog.text
-        assert kept.heard_on().card.name == "NVIDIA RTX A4000"
-        assert isinstance(again, HearingsRemade), again
-        assert again.said.startswith("Remade the Recorded hearings of 1 of 1 Test clips missing.")
-
-    def test_a_remake_cut_short_while_its_gpu_is_rented_or_run_still_ends_it_and_says_what_it_rented(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        # The owner presses Ctrl-C while RunPod is renting the GPU, before it answers with the GPU's name.
-        interrupted = rented_gpus(shelf, [TINY], hears_every_word)
-        interrupted.rents_while(lambda: os.kill(os.getpid(), signal.SIGINT))
-        with ctrl_c_at_the_keyboard(), pytest.raises(KeyboardInterrupt):
-            hearings_remade(shelf, made, [TINY], tmp_path, interrupted)
-        # RunPod can't be reached to run the GPU's work.
-        unreachable = rented_gpus(shelf, [TINY], hears_every_word)
-        unreachable.cant_run_on("gpu-1")
-        failed = hearings_remade(shelf, made, [TINY], tmp_path, unreachable)
-
-        for runpod in (interrupted, unreachable):
-            assert (list(runpod.ended), runpod.running) == (["gpu-1"], {})
-        assert "The GPU rented as the remake stopped was ended" in caplog.text
-        assert isinstance(failed, Stopped)
-        assert "RunPod couldn't be reached to run a command on gpu-1" in failed.reason
-        assert "Rented one NVIDIA RTX A4000, at $0.60 an hour, for 0 min 0 s: about $0.00 by price × time." in (
-            failed.reason
-        )
-
-    def test_two_remakes_started_together_on_one_mac_rent_one_gpu(self, tmp_path: Path) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        one_mac = tmp_path / "one mac"
-        second: list[HearingsRemade | Stopped] = []
+        # The checkout has a change not yet committed, which the GPU runs too.
+        checkout = a_checkout(tmp_path)
+        (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
-        # The second is started on the same Mac while the first's GPU is being rented, before RunPod lists it.
-        def second_starts() -> None:
-            if not second:
-                second.append(Stopped("not yet ended"))
-                with ThreadPoolExecutor(1) as other:
-                    ran = other.submit(hearings_remade, shelf, made, [TINY], tmp_path, runpod, bench=one_mac)
-                    second[0] = ran.result()
+        started = remake_started(shelf, made, [TINY], tmp_path, runpod)
 
-        runpod.rents_while(second_starts)
-        first = hearings_remade(shelf, made, [TINY], tmp_path, runpod, bench=one_mac)
+        assert isinstance(started, HearingsRemade), started
+        (start_up,) = runpod.started_with.values()
+        environment = start_up.environment
+        # The GPU deletes itself an hour after it boots, with the key RunPod gives it; the owner's key stays home.
+        assert environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "3600"
+        assert "RUNPOD_API_KEY" not in environment
+        # This checkout's code as it is now waits in the remake's folder on the Home shelf, where the GPU keeps its log.
+        assert environment["VOICEWELL_REMAKE_FOLDER"] == shelf.address("remakes/2026-01-01-000000-try-it/")
+        with tarfile.open(fileobj=io.BytesIO(shelf.files["remakes/2026-01-01-000000-try-it/code.tar.gz"])) as code:
+            assert sorted(code.getnames()) == ["pyproject.toml", "src/code.py", "uv.lock"]
+            sent = code.extractfile("src/code.py")
+            assert sent is not None
+            assert sent.read() == b"# a change not yet committed\n"
 
-        assert isinstance(first, HearingsRemade), first
-        (refused,) = second
-        assert isinstance(refused, Stopped)
-        assert "Another remake's GPU is still running, and only one is rented at a time, so nothing was rented." in (
-            refused.reason
-        )
-        assert (list(runpod.ended), runpod.running) == (["gpu-1"], {})
-
-    def test_only_one_remake_rents_at_a_time_and_the_next_ends_any_bench_gpu_left_past_its_hour_leaving_sessions_alone(
-        self, tmp_path: Path
+    # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl`,
+    # `setsid` and `sleep` faked, as the tooling's tests fake `gh` and `sleep` (ADR 150).
+    @pytest.mark.parametrize(
+        ("ends", "steps", "said"),
+        [
+            ("done", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 0"),
+            ("work fails", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 3"),
+            (
+                "stopped",
+                ["check", "fetch", "log kept", "deleted", "sleeps"],
+                "told to stop.\nThe start-up command ended with exit code 143",
+            ),
+            ("check fails", ["check", "log kept", "deleted", "sleeps"], "couldn't reach its own delete"),
+            ("fetch fails", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 1"),
+            ("a key missing", ["check", "log kept", "deleted", "sleeps"], "TIGRIS_HOME_SECRET: unbound"),
+        ],
+    )
+    def test_a_remakes_gpu_arms_its_timer_and_however_its_start_up_ends_keeps_its_log_and_deletes_itself(
+        self, tmp_path: Path, ends: str, steps: list[str], said: str
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = FakeRunPod([A4000], SteppedClock())
-        # An earlier version's remake was killed outright while its GPU worked, and a session is live.
-        killed = asyncio.run(runpod.rent(A4000, BenchJob("killed")))
-        session = asyncio.run(runpod.rent(H100, SESSION))
-        commands = itertools.count()
-        later: list[HearingsRemade | Stopped] = []
+        runpod = rented_gpus(shelf, [TINY], hears_every_word)
+        remake_started(shelf, made, [TINY], tmp_path, runpod)
+        (start_up,) = runpod.started_with.values()
+        fakes = tmp_path / "fakes"
+        fakes.mkdir()
+        code = io.BytesIO()
+        with tarfile.open(fileobj=code, mode="w:gz") as tar:
+            work = {
+                "work fails": b"echo working; exit 3\n",
+                # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
+                "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
+            }.get(ends, b"echo working; exit 0\n")
+            entry = tarfile.TarInfo("src/voicewell/bench/on_a_rented_gpu.sh")
+            entry.size = len(work)
+            tar.addfile(entry, io.BytesIO(work))
+        (fakes / "code.tar.gz").write_bytes(code.getvalue())
+        calls = fakes / "calls"
+        for name, body in {
+            "setsid": f'echo "timer: $*" >> {calls}',
+            "sleep": f'echo "sleeps" >> {calls}',
+            "curl": f"""
+                case "$*" in
+                  *"-X DELETE"*"https://runpod.fake/pods/gpu-1") echo deleted >> {calls} ;;
+                  *"-o /dev/null"*"https://runpod.fake/pods/gpu-1") echo check >> {calls}; [[ $FAILS != check ]] ;;
+                  *"-o -"*code.tar.gz) echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
+                  *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
+                  *) exit 2 ;;
+                esac""",
+        }.items():
+            (fakes / name).write_text(f"#!/bin/bash\n{body}\n")
+            (fakes / name).chmod(0o755)
+        environment = {
+            **start_up.environment,
+            "RUNPOD_POD_ID": "gpu-1",
+            "RUNPOD_API_KEY": "the GPU's own key",
+            "TIGRIS_HOME_KEY_ID": "id",
+            "TIGRIS_HOME_SECRET": "secret",
+            "PATH": f"{fakes}:/usr/bin:/bin",
+            "TMPDIR": str(tmp_path),
+            "FAILS": ends.removesuffix(" fails"),
+        }
+        if ends == "a key missing":
+            del environment["TIGRIS_HOME_SECRET"]
 
-        # While the first remake's GPU hears its clip, a second, for a newer model build, is started on another Mac;
-        # then, the first's Mac asleep past its hour, a third.
-        def hear(sent: Mapping[str, bytes], secrets: Mapping[str, str]) -> str | None:
-            builds = MODEL_2 if next(commands) == 0 else MODEL_3
-            if builds == MODEL_2:
-                later.append(hearings_remade(shelf, made, [TINY], tmp_path / "2", runpod, MODEL_3))
-                asyncio.run(runpod.clock.sleep(2 * 60 * 60))
-                later.append(hearings_remade(shelf, made, [TINY], tmp_path / "3", runpod, MODEL_3))
-            return on_a_rented_gpu([TINY], shelf, hearing(lambda _clip: [], builds))(sent, secrets)
+        subprocess.run(["bash", "-c", start_up.command], env=environment, check=False, timeout=60)
 
-        runpod.runs_commands_as(hear)
-        first = hearings_remade(shelf, made, [TINY], tmp_path, runpod, MODEL_2)
-
-        assert isinstance(first, HearingsRemade), first
-        assert (first.logs / f"left-over-{killed}.runpod.log").exists()
-        second, third = later
-        assert isinstance(second, Stopped)
-        assert "Another remake's GPU is still running, and only one is rented at a time, so nothing was rented." in (
-            second.reason
-        )
-        assert isinstance(third, HearingsRemade), third
-        # The third ended the first's GPU, left past its hour, keeping its Runpod log, and rented its own.
-        assert len(list(third.logs.glob("left-over-*.runpod.log"))) == 1
-        assert list(runpod.running) == [session]
+        # The timer, armed before anything that can fail, runs beside the rest, so it is checked apart from the order.
+        done = calls.read_text().splitlines()
+        (timer,) = [call for call in done if call.startswith("timer: ")]
+        assert timer.startswith("timer: nohup bash -c")
+        assert [call for call in done if call != timer] == steps
+        assert said in (fakes / "kept.log").read_text()

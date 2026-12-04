@@ -26,7 +26,7 @@ from voicewell.bench import (
     start_a_bench_run,
 )
 from voicewell.startups import log_to_output
-from voicewell.bench.scenarios import recipes_of
+from voicewell.bench.replaying.remaking import REMAKE_ORDER
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.test_clip_set_remaking import compose, count_people, read_source_meetings
 from voicewell.bench.test_clip_set_remaking.ami_mirror.adapter import AmiDownloadSite
@@ -46,8 +46,8 @@ class RentingSettings:
     """What remaking Recorded hearings on a rented GPU needs besides, each read from the variable of its name in
     capitals, such as RUNPOD_API_KEY. A Bench run never rents, so never reads them."""
 
-    # The RunPod account's API key, with All access, which rents the GPU, runs the work on it and ends it (ADR 130). It
-    # stays on the Mac: the GPU stops itself with the key RunPod gives it for itself alone.
+    # The RunPod account's API key, with All access, which rents the GPU (ADR 130). It stays on the Mac: the GPU deletes
+    # itself with the key RunPod gives it for itself alone.
     runpod_api_key: str
     # The owner's read-only Hugging Face key, given only to the GPU's model downloads (ADR 130).
     huggingface_token: str
@@ -57,7 +57,8 @@ class RentingSettings:
 HELP = """\
 scripts/bench                      a Quick look: the first 3 Test clips of each Scenario, played by this checkout's code
 scripts/bench --full               a full run: the first 10 Test clips of each Scenario, played by this checkout's code
-scripts/bench remake-hearings      remakes on a rented GPU the Recorded hearings a full run lacks
+scripts/bench remake-hearings      rents a GPU to remake the hearings a full run lacks, and returns at once; the GPU
+                                   deletes itself when done, or an hour after it boots
 scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
 """
 
@@ -102,24 +103,23 @@ def main() -> None:
 
 def remake_hearings_main() -> None:
     """The command that remakes missing Recorded hearings, run as scripts/bench remake-hearings and never by a Bench
-    run: reads its settings, stopping with each missing one named, then remakes, by this checkout's code, the Recorded
-    hearings missing of the Test clips a full run plays, as `remake_hearings` says, on one GPU rented from RunPod as
-    `OneGpu.run` rents it, printing what it remade, what it rented and what it cost, by the GPU's price and the time
-    the Bench measured, as RunPod bills hours late, or exits 1 saying why it stopped. A rented GPU hears with the GPU
-    listener."""
+    run: reads its settings, stopping with each missing one named, then starts remaking, by this checkout's code, the
+    Recorded hearings missing of the Test clips a full run plays, as `remake_hearings` says, on one GPU rented from
+    RunPod that deletes itself when done, or an hour after it boots, printing what was missing and what it rented,
+    and returns without waiting on it; or exits 1 saying why it stopped. A rented GPU hears with the GPU listener."""
     log_to_output(_ON_THE_MAC)
     home, bench_folder, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
     clock = SystemClock()
     mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
-    # Only the GPU's command sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
+    # Only the GPU sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
     # Face key as HF_TOKEN, the name the models' downloads read it from (ADR 130).
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-    gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key, clock), gpu_secrets)
+    gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets)
     match remake_hearings(mac, ToRemake(SCENARIOS, TEST_CLIP_SET, gpus), _this_checkout()):
         case Stopped(reason):
             sys.exit(reason)
-        case remade:
-            print(remade.said, end="")
+        case started:
+            print(started.said, end="")
 
 
 def _this_checkout() -> Checkout:
@@ -128,9 +128,9 @@ def _this_checkout() -> Checkout:
 
 
 def hear_on_this_gpu_main() -> None:
-    """A remake's work on a GPU the Bench rented, run there by on_a_rented_gpu.sh from the folder holding what the
-    Bench sent: reads its settings and loads the GPU listener's models, then hears each Test clip the Bench asked
-    for with the GPU listener, a new one for each clip's session, keeping each clip's Recorded hearing on the Home
+    """A remake's work on a GPU the Bench rented, run there by on_a_rented_gpu.sh from the folder holding the code
+    the Bench sent: reads its settings and loads the GPU listener's models, then hears each Test clip the Bench asked
+    for in VOICEWELL_REMAKE_ORDER with the GPU listener, a new one for each clip's session, keeping each clip's Recorded hearing on the Home
     shelf as soon as it is heard. Exits 1, saying why, when the GPU has no working GPU (ADR 130), and with the
     failure's traceback if anything else fails. Its App log, such as the cores hearing is offered, goes to its output
     with the rest."""
@@ -138,7 +138,13 @@ def hear_on_this_gpu_main() -> None:
     home = read_settings(os.environ, HomeShelfSettings)
     models = GpuModels()
     # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
-    hear_on_this_gpu(Path.cwd(), recipes_of, home.shelf(), lambda _clip: GpuListener(models, off_the_loop=False))
+    hear_on_this_gpu(
+        os.environ[REMAKE_ORDER],
+        Path.cwd(),
+        SCENARIOS,
+        home.shelf(),
+        lambda _clip: GpuListener(models, off_the_loop=False),
+    )
 
 
 def remake_main() -> None:

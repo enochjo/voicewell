@@ -13,9 +13,11 @@
 # and summary in bench/runs/, in a folder named by the time and the branch.
 # scripts/bench --help lists the Bench's commands; CLAUDE.md says when to run which.
 # The Bench's other commands start here too, taking nothing more, as src/voicewell/bench/commands.py says:
-# scripts/bench remake-hearings remakes, on one GPU at a time rented from RunPod at $1 an hour or less, running this
-# checkout's code and ended after an hour at most, the Recorded hearings a full run lacks, keeping its Runpod log,
-# ending it and saying what it cost; scripts/bench remake remakes the Test clip set.
+# scripts/bench remake-hearings rents one GPU from RunPod at $1 an hour or less, handed this checkout's code and the
+# Recorded hearings a full run lacks, says what it rented and returns; the GPU remakes them, keeps its log on the Home
+# shelf and deletes itself when done, or an hour after it boots, whatever happens. The Mac doesn't watch it: the remake
+# is done when the next scripts/bench plays instead of naming remake-hearings. scripts/bench remake remakes the Test
+# clip set.
 # Keys are read from the Mac's Keychain, here alone for every command, each setting in scripts/accounts.sh's KEYCHAIN_SETTINGS;
 # a missing key is handed over empty, and the command names it. scripts/set-up-accounts puts missing ones there.
 set -euo pipefail

@@ -29,8 +29,9 @@ class HomeShelf(Protocol):
         in UTC, by its name; none when nothing is kept there."""
         ...
 
-    def delete(self, name: str) -> None:
-        """Lets go of the file kept under `name`, so nothing is kept under it; nothing happens when nothing was."""
+    def address(self, folder: str) -> str:
+        """Where another machine holding the Home shelf's keys reaches `folder`, a path of folders ending in `/`, over
+        Amazon S3's protocol: the address of a file in it is this followed by the file's name."""
         ...
 
     def size_in_bytes(self) -> int:

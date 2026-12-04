@@ -43,8 +43,8 @@ class TigrisHomeShelf:
             kept["Key"].removeprefix(SHELF_FOLDER): kept["LastModified"] for kept in self._listed(SHELF_FOLDER + folder)
         }
 
-    def delete(self, name: str) -> None:
-        self._s3.delete_object(Bucket=self._bucket, Key=SHELF_FOLDER + name)
+    def address(self, folder: str) -> str:
+        return f"{TIGRIS}/{self._bucket}/{SHELF_FOLDER}{folder}"
 
     def size_in_bytes(self) -> int:
         return sum(kept["Size"] for kept in self._listed(""))

@@ -1,6 +1,6 @@
-# 144. A small Bench that plays only its own checkout, compared by reading two results files, on one GPU at a time that ends itself
+# 144. A small Bench that plays only its own checkout, compared by reading two results files, its hearings remade on a GPU that deletes itself
 
-**Status:** Fixed by the owner (ADR 101), all of it, in spec #433 (3 December 2026). **Supersedes** these parts of earlier ADRs, each of which points here:
+**Status:** Fixed by the owner (ADR 101), all of it, in spec #433 (3 December 2026); spec #443 (4 December 2026) changed how a remake's GPU ends, from the Mac watching it to the GPU deleting itself. **Supersedes** these parts of earlier ADRs, each of which points here:
 
 - **ADR 132:** "The Bench rents without asking within the owner's limits": the Rental limit, the Day limit, the Rental record and a rental of several GPUs. The Bench's Price limit stays, at $1 an hour.
 - **ADR 140:** "The Tuning clip set", main beside the branch on the scoreboard, Real moves, and a Scenario sized by the moves its clips can tell apart.
@@ -23,17 +23,29 @@ Each run writes **one results file**, named by when it started and its branch, a
 
 **Each Scenario's headline is the share of all its words that came out wrong**: tcpWER pooled over the Scenario's clips, all errors over all reference words, with ADR 142's CHiME-8 clean-up and 5-second collar unchanged, so a longer clip weighs more. The other Measures are scored as before, and each one holding an ADR 100 limit is still marked passed or broken per Scenario, with no verdict across Scenarios. The summary printed at the end words one side, Scenario by Scenario, with no Real move or confidence wording.
 
-## Recorded hearings are remade on one GPU at a time that ends itself
+## Recorded hearings are remade on a GPU that deletes itself
 
-A run whose clips lack a usable Recorded hearing stops before playing and names `scripts/bench remake-hearings`, so renting is always a deliberate step of its own. That command remakes only the missing Recorded hearings of the clips a full run plays, keeps each as soon as it is made, and on a second call carries on with what is still missing. It rents **one GPU at a time**, two remakes started together on one Mac taking turns to check and rent, on the cheapest Card at or under **the Bench's Price limit of $1 an hour**, through the RunPod port sessions use. Every GPU it rents:
+A run whose clips lack a usable Recorded hearing stops before playing and names `scripts/bench remake-hearings`, so renting is always a deliberate step of its own. That command works out which Recorded hearings of the clips a full run plays are missing, and rents **one GPU** on the cheapest Card at or under **the Bench's Price limit of $1 an hour**, through the RunPod port sessions use. It hands the GPU its whole job in the one rental request: a start-up command, run as the GPU boots, and what that command needs. The code being played is too big for that request (RunPod takes up to 100 KB), so once the GPU is rented the Mac puts it in the remake's own folder on the Home shelf, named by when the remake started and its branch, and the start-up command fetches it from there, long before which the GPU is still booting. A remake that rents nothing keeps nothing there. The Mac then says which Card it rented and that the GPU deletes itself when done or after an hour, and returns. It doesn't watch the GPU. The owner learns a remake is done when the next `scripts/bench` plays instead of naming the remake command. When no Card at or under $1 an hour is free, it rents nothing and says so.
 
-- **ends after one hour**, whatever happens. The Mac ends it an hour after asking for it, and that is the guaranteed safeguard. The GPU also stops itself an hour after its work starts, from its own side, so it stops even if the Mac sleeps, crashes or loses its connection: a detached timer on it runs RunPod's own stop command with the key RunPod gives each GPU for itself. The owner's own RunPod key is never placed on a GPU. Whether that GPU's own key is allowed to stop it has **not yet been confirmed by a real test**; if it isn't, the Mac's end is the only end and nothing else changes.
-- **has its Runpod log kept before it is ended**, whether its work succeeds, fails or is interrupted, so a failed remake can always be diagnosed.
-- is ended when its work is done, when it fails, when RunPod can't run it, and on Ctrl-C, even one landing while the GPU is being rented, and the remake says what it rented, for how long and what it cost.
+The GPU's start-up command does everything else, in this order:
+
+1. It starts a detached timer that **deletes the GPU one hour after it boots**, whatever happens, so it is deleted even if the Mac sleeps, crashes or loses its connection the moment after renting. A container restart runs the start-up command again and so re-arms the timer: "an hour after it boots" means its latest boot.
+2. It checks that it can delete itself, by asking RunPod about itself, and deletes itself at once, doing no work, if it can't. A RunPod change can never silently break the safeguard again.
+3. It fetches the code and remakes the missing hearings, keeping each one on the Home shelf as soon as it is heard, so a second remake carries on with only what is still missing.
+4. It copies its log to the remake's folder on the Home shelf, so a failed remake can be diagnosed after the GPU is gone.
+5. It **deletes itself**, whether the work succeeded or failed.
+
+Steps 4 and 5 run however the command ends, after a failed check, fetch or work alike.
+
+The GPU deletes itself through RunPod's own API (`DELETE https://api.runpod.io/v2/pods/$RUNPOD_POD_ID`) with **the key RunPod gives each GPU for itself alone**, and no other way. The owner's own RunPod key never leaves the Mac. A live check on 4 December 2026 rented two GPUs that deleted themselves through the API within about 15 seconds of failing the check in step 2. A third, with its timer set to one minute, was deleted by the timer, and RunPod answered 404 for it about 68 seconds after it started.
+
+**Deleting, not stopping.** The GPU used to *stop* itself after an hour, with `runpodctl pod stop`. That never worked: the template's `runpodctl`, version 1.14.15, answers `unknown command "pod"`, so the Mac's own one-hour end had been the only safeguard. A stop would also have left a stopped GPU on the account, billing for its disk and unseen by the next remake. A delete leaves nothing behind, and a live test proved the GPU's own key is allowed to do it.
+
+Two remakes started at the same moment rent two GPUs. Each still deletes itself within the hour, and hearings both make overwrite each other harmlessly, so the Bench has no check for it.
 
 A Test clip has Recorded hearings for one kind of Card: the Hearings shelf keeps one per way of hearing and set of beats asked, whichever Card heard it first, and a remake asks only for clips with no hearing that replays. Hearings kept before this, named by their Card too, stay where they are and replay as before. ADR 141's rule for when a Recorded hearing is stale is unchanged.
 
-We chose these two money rules alone, the $1 an hour Price limit and the one-hour end, because together they cap any one GPU at about $1, and only one is rented at a time. The Day limit, the Rental limit and their shared records were more rules than the owner asked for.
+We chose these two money rules alone, the $1 an hour Price limit and the one-hour delete, because together they cap any one GPU at about $1. The Day limit, the Rental limit and their shared records were more rules than the owner asked for.
 
 ## Considered options
 
@@ -42,13 +54,16 @@ We chose these two money rules alone, the $1 an hour Price limit and the one-hou
 - **Playing all 30 clips of each Scenario.** Rejected: a few per Scenario show any move worth acting on, and 210 clips took far longer.
 - **Deleting clips 11 to 30.** Rejected: they cost money to compose and hear, and may be played later.
 - **The Tuning clip set and `scripts/bench tune`** (ADR 140). Removed: milestone 2's tuning, its one job, is done. Its folder is deleted from the owner's Mac by hand, never by the Bench.
-- **Up to four GPUs per remake, the Day limit, the Rental limit and the Rental record** (ADR 132). Removed: one GPU at a time under the one-hour end and the Price limit caps the spend more simply.
+- **Up to four GPUs per remake, the Day limit, the Rental limit and the Rental record** (ADR 132). Removed: one GPU per remake under the one-hour delete and the Price limit caps the spend more simply.
 - **Clearing hearings after 30 days, and a hearing per kind of Card** (ADR 141). Removed: one Card's hearings are enough, and nothing needs clearing.
 - **Playing four clips at once.** Rejected: on the 8 GB Mac it used about 5.6 GB and made the Mac unusable during a run.
-- **Putting the owner's RunPod key on the GPU so it can surely stop itself.** Rejected: a key on a rented machine can be read by what runs there; the Mac's own one-hour end already bounds the cost.
+- **Putting the owner's RunPod key on the GPU so it can surely delete itself.** Rejected: a key on a rented machine can be read by what runs there, and the GPU's own key is enough to delete itself.
+- **The Mac watching the GPU for its hour** (spec #433): polling it, ending it from the Mac an hour after renting, a lock so one remake ran at a time, sweeping left-over GPUs, a deadline in the GPU's name, ending it on Ctrl-C, reading RunPod's log before ending it and reporting what it cost. Removed in spec #443: all of it existed only because the Mac, not the GPU, ended the GPU, and it tied the Mac up for up to an hour.
+- **The GPU stopping itself instead of deleting itself.** Rejected: it never worked on the template's `runpodctl`, and a stopped GPU stays on the account.
 
 ## Consequences
 
 - A Quick look and a full run are never compared with each other: their results files say which they were.
-- A GPU that stopped itself is not listed by RunPod as running, so the next remake doesn't see it, and it bills for its disk, about $0.007 an hour, until deleted by hand.
+- Nothing is left on the RunPod account after a remake. If the GPU's delete ever failed, RunPod would keep billing it until deleted by hand; the check before any work exists so that a broken delete is found within seconds, not after an hour.
+- A remake's progress is seen only on the Home shelf: its hearings as they are kept, and its GPU's log once it is done.
 - Comparing two runs that scored different commits on the same clips is the agent's judgment; the Bench doesn't check that the "before" is the right one.

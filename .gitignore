@@ -1,8 +1,5 @@
 .DS_Store
-/bench/ami/
-/bench/test-clip-sets/
-/bench/runs/
-/bench/turns/
+/bench/
 .venv/
 __pycache__/
 .mypy_cache/

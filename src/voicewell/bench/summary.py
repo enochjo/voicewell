@@ -1,14 +1,22 @@
 """A Bench run's summary (ADR 140), a full run's or a Quick look's alike: the run in plain English for the owner, of
 this checkout's code alone, each Scenario on its own with no average or verdict across them, and each ADR 100 limit
-marked passed or broken Scenario by Scenario. It only words what the run found, as its Findings hold it; the Report
+marked passed or broken Scenario by Scenario. It only words what the run found, as `Found` holds it; the Report
 keeps the words in the run's folder."""
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from voicewell.bench.findings import Found, NotScored
-from voicewell.bench.replaying import HEADLINE, HELD_TO_A_LIMIT, UNMARKED, Measure, ScenarioResult
+from voicewell.bench.replaying import (
+    COST,
+    HEADLINE,
+    HELD_TO_A_LIMIT,
+    UNMARKED,
+    Found,
+    Measure,
+    NotScored,
+    ScenarioResult,
+)
 from voicewell.bench.run_record import Clips
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 
@@ -83,9 +91,9 @@ def _a(card: str) -> str:
 
 
 def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
-    """`result`'s figure for `measure`, followed, for a measure that names the Card, as the cost does, by the kinds of
-    Card its clips were heard on, as "$0.42 an hour on an NVIDIA RTX A4000"."""
-    if not measure.names_the_card:
+    """`result`'s figure for `measure`, followed, for the cost, by the kinds of Card its clips were heard on, as
+    "$0.42 an hour on an NVIDIA RTX A4000"."""
+    if measure is not COST:
         return measure.said(result[measure])
     cards = dict.fromkeys(clip.card for clip in result.test_clips)
     return f"{measure.said(result[measure])} on {' and '.join(_a(card) for card in cards)}"

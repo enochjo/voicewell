@@ -1,6 +1,6 @@
 # 141. Recorded hearings go stale by the places and beats a session asks, within 8 samples, never by code
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs ADRs 46 and 68.** ADR 68 put a number on ADR 46's "a few samples" and added the audio converter to what makes a Recorded hearing stale; nothing in the two disagrees. ADR 144 (spec #433) replaced how stale hearings are remade: a Bench run never rents, and `scripts/bench remake-hearings` remakes them on one GPU at a time; clearing and a hearing per kind of Card are gone.
+**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs ADRs 46 and 68.** ADR 68 put a number on ADR 46's "a few samples" and added the audio converter to what makes a Recorded hearing stale; nothing in the two disagrees. ADR 144 (spec #433) replaced how stale hearings are remade: a Bench run never rents, and `scripts/bench remake-hearings` remakes them on one rented GPU that deletes itself; clearing and a hearing per kind of Card are gone.
 
 ## What a Recorded hearing keeps, and when it is stale
 

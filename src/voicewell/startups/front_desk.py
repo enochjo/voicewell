@@ -70,7 +70,7 @@ def main() -> None:
     settings = read_settings(os.environ, FrontDeskSettings)
     clock = SystemClock()
     renting = Renting(
-        RunPodAdapter(settings.runpod_api_key, clock),
+        RunPodAdapter(settings.runpod_api_key),
         # No Session GPUs: Session GPUs has no production adapter yet, and GPU startup is built as that adapter and
         # nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
         None,

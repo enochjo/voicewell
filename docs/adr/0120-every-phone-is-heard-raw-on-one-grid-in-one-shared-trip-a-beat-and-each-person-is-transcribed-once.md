@@ -68,6 +68,8 @@ The two margins were tuned on the Tuning clip set alone (since removed, ADR 144)
 
 Six clips of one Scenario are few: half a decibel of close call moved the headline by 4 to 5 points, so differences of a point or two are not sure, and a full Bench run against main is the check (ADR 142).
 
+The wrong-Phone Measure these margins were tuned against (the share of words taken from a Phone other than the one that heard their speaker best, judged from each Test clip's audio and Answer key) has since been removed from the Bench, with the Test clip set's best-hearing records it scored against ([#448](https://github.com/enochjo/voicewell/issues/448)). It existed only for this tuning, which is finished: it barely moved, and the choices were made on the headline. Git keeps its code for any future work on choosing Phones.
+
 **Recorded hearings** keep every Phone's speech-model guesses, as the Bench records them with every window transcribed, so any way of choosing replays on the Mac without renting a GPU. Each beat also keeps the GPU's seconds of work on it, **listening** and **transcribing** apart, each the beat's share of its Shared trip by the audio it owed the Diarizer, so a replay counts listening for every Phone and transcribing only for the Phones its session chose. A Recorded hearing's format changes when what it keeps changes: keying beats by the Phone's name raised it, and so did keeping listening and transcribing apart; each time every hearing kept before went stale and is remade on the next Bench run, as any stale hearing is (ADR 141). (Old ADR 78's "the hearings recorded before this change still replay" was true of that change; old ADR 90's later format change made them all stale.)
 
 ## Shared trips

@@ -5,12 +5,11 @@ that replays, a command of its own that a Bench run never takes."""
 import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf
 from voicewell.bench.replaying.measures import ClipResult, PlayedClip, Unscored
-from voicewell.bench.replaying.remaking import Order, Remade, Remaking
+from voicewell.bench.replaying.remaking import Order, Remaking
 from voicewell.bench.replaying.replay import PlayedBack, Unheard, replay
 from voicewell.bench.replaying.scoring import score
 from voicewell.bench.replaying.test_clip_set import TestClip, TestClipSet
@@ -20,6 +19,8 @@ from voicewell.hearing import heard_with
 
 # The command that remakes missing Recorded hearings, as a Bench run that lacks one names it.
 REMAKE_HEARINGS = "scripts/bench remake-hearings"
+# The command that plays the Bench, which plays once a remake's hearings are all kept.
+_BENCH = "scripts/bench"
 
 
 @dataclass(frozen=True)
@@ -50,12 +51,9 @@ class NotPlayed:
 
 @dataclass(frozen=True)
 class HearingsRemade:
-    """What remaking ended in: the `remade` rental, None when nothing was missing; the folder `logs` its GPU's logs
-    are kept in; and what it `said`, in plain English, for the owner: what it remade of how many missing, what it
-    rented, for how long and what it cost, which clips it didn't reach, its warnings, and where its logs are."""
+    """What a remake of missing Recorded hearings ended in, what it `said`, in plain English, for the owner: how many
+    were missing, and what it rented to remake them, or that nothing was rented."""
 
-    remade: Remade | None
-    logs: Path
     said: str
 
 
@@ -96,43 +94,32 @@ def remade_here(
     turn: TurnToPlay,
     remaking: Remaking,
     code: Mapping[str, bytes],
-    logs: Path,
 ) -> HearingsRemade | Stopped:
-    """Remakes the Recorded hearings missing of `test_clips`, of `test_clip_set`: each clip is replayed by `here`, one
-    at a time, in `turn`, as `played_here` replays it, and only those with no Recorded hearing that replays are remade,
-    on one GPU through `remaking`, heard by `code`, each file at its path in the checkout, what the GPU left kept in
-    the folder `logs`. Each hearing is kept on the Home shelf as soon as it is heard, so a remake that stops keeps what
-    it made, and the next carries on with what is still missing. Those remade are replayed again, to check they replay.
-    Nothing is rented when nothing is missing.
+    """Starts remaking the Recorded hearings missing of `test_clips`, of `test_clip_set`: each clip is replayed by
+    `here`, one at a time, in `turn`, as `played_here` replays it, and only those with no Recorded hearing that replays
+    are remade, on one GPU through `remaking`, heard by `code`, each file at its path in the checkout. It returns once
+    the GPU is rented, never waiting on it: the GPU keeps each hearing on the Home shelf as soon as it is heard, so the
+    next remake carries on with what is still missing, and keeps its log in `remaking`'s remake folder. Nothing is
+    rented when nothing is missing.
 
-    Stopped, saying why, when the remake stops, or when a hearing it brought home still won't replay, saying where the
-    GPU's logs are."""
+    Stopped, saying why, when nothing could be rented."""
     with taking(turn):
         missing = _unheard(test_clips, here)
     if not missing:
         return HearingsRemade(
-            None,
-            logs,
             "Every Test clip a full Bench run plays has a Recorded hearing heard as this code hears, so nothing was "
-            "rented.\n",
+            "rented.\n"
         )
     order = Order(code, [clip for clip in test_clips if clip.name in missing])
-    remade = remaking.remake(test_clip_set, order, logs)
-    if isinstance(remade, Stopped):
-        return Stopped(f"{_whys(missing)}. Remaking them stopped: {remade.reason}")
-    with taking(turn):
-        still = _unheard(order.test_clips, here)
-    if wont_replay := {name: refused for name, refused in still.items() if name in remade.brought_home}:
-        return Stopped(remade.yet_wont_replay(_whys(wont_replay)))
-    # A remake that returns ran its GPU's work to its end or to its hour, so only one whose hour ran out leaves any.
-    assert remade.ran_out or not still, still
-    lines = [
-        remade.remade_the_recorded_hearings_of(f"{len(missing) - len(still)} of {len(missing)} Test clips missing"),
-        *(f"- {remade.didnt_reach(name)}." for name in still),
-        *(f"- {warning}" for warning in remade.receipt.warnings()),
-        remade.receipt.where_logs_are(),
-    ]
-    return HearingsRemade(remade, logs, "\n".join(lines) + "\n")
+    card = remaking.remake(test_clip_set, order)
+    if isinstance(card, Stopped):
+        return Stopped(f"{_whys(missing)}. Remaking them stopped: {card.reason}")
+    return HearingsRemade(
+        f"{len(missing)} of the Test clips a full Bench run plays have no Recorded hearing heard as this code hears. "
+        f"Rented one {card.name}, at ${card.dollars_per_hour:.2f} an hour, to remake them; it deletes itself when "
+        f"done, or an hour after it boots, whatever happens. Its log is kept on the Home shelf in "
+        f"{remaking.remake_folder}. Run {_BENCH} once it is done: it plays once every hearing is there.\n"
+    )
 
 
 def _unheard(test_clips: Sequence[TestClip], here: Here) -> dict[str, Unheard]:
@@ -156,7 +143,7 @@ def _and(names: Sequence[str]) -> str:
 def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult | Unscored:
     """`clip`, `played_back` from its Recorded hearing, scored; Unscored as `played_here` promises."""
     try:
-        scored = score(played_back.played, clip.answer_key, clip.best_hearing())
+        scored = score(played_back.played, clip.answer_key)
     # Rather than lose the run's other scores (ADR 142).
     except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
         traceback.print_exc()

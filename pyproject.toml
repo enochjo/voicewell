@@ -89,9 +89,9 @@ bench = [
     # Scores each Test clip's Transcript against its Answer key by tcpWER, as CHiME-8 and NOTSOFAR do (ADR 142). The Bench
     # builds its measures from MeetEval's own parts, so an upgrade first checks they still match MeetEval's (ADR 142).
     "meeteval==0.4.3",
-    # Used by CHiME-8's English text clean-up, kept in the Bench as CHiME-8 wrote it (ADR 142).
-    "more-itertools==11.2.1",
-    "regex==2026.11.25",
+    # CHiME-8's own English text clean-up, from its package pinned below, so the Bench cleans up words exactly as
+    # CHiME-8 does (ADR 142). Its tools for other challenges are left out below.
+    "chime-utils",
 ]
 
 [tool.uv]
@@ -107,6 +107,13 @@ environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
+# chime-utils, as published, asks for its tools for other challenges too (azure-cli, pyannote.metrics, torchaudio, and old
+# pins that clash with ours). Its text clean-up loads only these four: jiwer and lhotse for its parent package.
+[[tool.uv.dependency-metadata]]
+name = "chime-utils"
+version = "0.0.1"
+requires-dist = ["regex", "more-itertools", "jiwer", "lhotse"]
+
 # On Linux, torch-cuda takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards (ADR 130), and torch-cpu
 # its CPU-only build; the Mac takes plain PyPI's.
 [[tool.uv.index]]
@@ -120,6 +127,8 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
+# CHiME-8's text clean-up, pinned to commit 1528824.
+chime-utils = { git = "https://github.com/chimechallenge/chime-utils", rev = "152882404f572d40769ef02bf91c5a9a9cfc9c78" }
 torch = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
     { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
@@ -132,8 +141,6 @@ torchaudio = [
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-# CHiME-8's English text clean-up, copied unchanged so the Bench cleans up words exactly as CHiME-8 does (ADR 142).
-extend-exclude = ["src/voicewell/bench/replaying/scoring/chime8_text_cleanup"]
 
 [tool.ruff.lint]
 # Bug-catching rule sets only. Style-opinion rules, and complexity and length limits, stay off
@@ -169,15 +176,11 @@ warn_unreachable = true
 # The tests too, so a fake scripted with the wrong answer to an ask fails here (ADR 131).
 files = ["src", "scripts", "tests"]
 
-# CHiME-8's English text clean-up is copied unchanged (ADR 142), so it is held to CHiME-8's standards, not ours.
-[[tool.mypy.overrides]]
-module = ["voicewell.bench.replaying.scoring.chime8_text_cleanup", "voicewell.bench.replaying.scoring.chime8_text_cleanup.*"]
-ignore_errors = true
-
 # torchaudio ships no type information; Hearing's converter is its one user (ADR 120). Nor do the Bench's room
-# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list (ADR 122).
+# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list (ADR 122), nor
+# CHiME-8's text clean-up.
 [[tool.mypy.overrides]]
-module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*", "kenlm"]
+module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*", "kenlm", "chime_utils.*"]
 ignore_missing_imports = true
 
 # The test seams, the one place they are listed (ADR 150; CODING_STANDARDS.md, Tests): each seam's one test file,

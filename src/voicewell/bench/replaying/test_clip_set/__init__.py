@@ -33,7 +33,6 @@ from voicewell.bench.replaying.test_clip_set.definitions import (
 __all__ = [
     "PHONE_RATE",
     "AnswerLine",
-    "BestHearing",
     "ComposedClip",
     "ComposedPhone",
     "Recipe",
@@ -89,30 +88,6 @@ class _ClipPhone:
     simulated: SimulatedPhone
     recording: _Recording
 
-    def samples_sent_at(self, moments: np.ndarray) -> np.ndarray:
-        """The samples it recorded that it heard at each of `moments`, in clip time, and sent."""
-        sent = self.simulated.samples_sent_at(moments)
-        return sent[sent < len(self.recording.samples())]
-
-
-class BestHearing:
-    """Which of a Test clip's Phones heard each person best, in hindsight (ADR 120), as `TestClip.best_hearing` judges
-    it."""
-
-    def __init__(self, phones: Mapping[str, _ClipPhone], rises: Mapping[str, Mapping[str, float]]) -> None:
-        self._phones = phones
-        self._rises = rises
-
-    def phone(self, person: str, t: float) -> str | None:
-        """The name of the Phone sending at `t`, in clip time, where `person` of the Answer key rose furthest above
-        that Phone's own noise; None when no Phone sending then heard them talk alone and heard the table quiet."""
-        sending_then = {
-            phone: rise
-            for phone, rise in self._rises[person].items()
-            if len(self._phones[phone].samples_sent_at(np.array([t])))
-        }
-        return max(sending_then, key=lambda phone: sending_then[phone], default=None)
-
 
 @dataclass(frozen=True)
 class TestClip:
@@ -142,37 +117,6 @@ class TestClip:
     def phone_seconds(self) -> tuple[float, ...]:
         """How long each of its Phones records, in seconds, in order."""
         return tuple(phone.recording.seconds() for phone in self.phones.values())
-
-    def best_hearing(self) -> BestHearing:
-        """Which of its Phones heard each person best, in hindsight, at each moment: of the Phones sending then, the one
-        where they rose furthest above that Phone's own noise. How far a person rises on a Phone is its audio's mean
-        power over all the time they talked alone while it sent, against its mean power over all the time it sent
-        while nobody at the table talked, by the Answer key; so neither a Phone's own hiss nor its mic's sensitivity
-        makes it seem to hear anyone better (ADR 120). A Phone that never heard the table quiet is never the one.
-
-        Judged from the Phones' own audio and the Answer key alone, not by any rule the Transcript chooses by, so a
-        wrong choice by that rule shows. Every person sits still all through a clip, so their best Phone changes only
-        as Phones tap in or miss audio."""
-        spans = [(line.start_s, line.end_s) for line in self.answer_key]
-        # The first Phone is on the clip's own clock and sends all of it (ADR 140).
-        nobody_talks = _apart_from(0.0, self.seconds(), spans)
-        alone = {line.speaker: np.zeros(0) for line in self.answer_key}
-        for line in self.answer_key:
-            others = [(other.start_s, other.end_s) for other in self.answer_key if other.speaker != line.speaker]
-            alone[line.speaker] = np.concatenate([alone[line.speaker], _apart_from(line.start_s, line.end_s, others)])
-        rises: dict[str, dict[str, float]] = {person: {} for person in alone}
-        for name, phone in self.phones.items():
-            power = phone.recording.samples().astype(np.float64) ** 2
-            quiet = phone.samples_sent_at(nobody_talks)
-            # A Phone that tapped in late enough to never hear the table quiet can't be judged.
-            if not len(quiet):
-                continue
-            noise = float(power[quiet].mean())
-            for person, moments in alone.items():
-                heard = phone.samples_sent_at(moments)
-                if len(heard):
-                    rises[person][name] = float(power[heard].mean()) / noise
-        return BestHearing(self.phones, rises)
 
 
 @dataclass(frozen=True)
@@ -371,10 +315,6 @@ class TestClipSet:
             (self._copy / DESCRIPTION).write_bytes(self._description)
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in self._scenarios}
 
-    def test_clips(self) -> tuple[TestClip, ...]:
-        """Every Test clip of the set, in its order, as `by_scenario` gives them."""
-        return tuple(clip for clips in self.by_scenario().values() for clip in clips)
-
     def first(self, count: int) -> dict[str, tuple[TestClip, ...]]:
         """The first `count` Test clips of each Scenario, alone, by its Scenario's name, in order, as `by_scenario`
         gives every clip; when this machine has no whole copy, only their files are fetched first, making the copy
@@ -416,7 +356,7 @@ def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy:
     def fetch(phone: _KeptPhone) -> None:
         file = copy / phone.file
         if file.exists():
-            # Already fetched, as when a GPU hears both main's and a branch's clips (spec #58, story 60).
+            # Already fetched, by an earlier run on this machine.
             return
         content = shelf.get(f"{SETS}{fingerprint}/{phone.file}")
         assert hashlib.sha256(content).hexdigest() == phone.sha256, f"{phone.file} came back changed"
@@ -427,14 +367,6 @@ def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy:
 
     with ThreadPoolExecutor(FETCHES_AT_ONCE) as fetching_at_once:
         list(fetching_at_once.map(fetch, [phone for clip in clips for phone in clip.phones]))
-
-
-def _apart_from(start_s: float, end_s: float, others: Sequence[Span]) -> np.ndarray:
-    """Every moment from `start_s` to `end_s`, one a sample apart at PHONE_RATE, that lies in none of `others`."""
-    moments = np.arange(start_s, end_s, 1 / PHONE_RATE)
-    for other_start, other_end in others:
-        moments = moments[(moments < other_start) | (moments >= other_end)]
-    return moments
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:

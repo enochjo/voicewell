@@ -71,7 +71,7 @@ Inside Replaying, **Sides** plays both sides: it plays the branch here and main 
 
 ## Runs take turns
 
-One full Bench run plays at a time and the rest wait, first come first served. Quick looks take turns in a lane of their own and never wait behind a full run. Two full runs side by side push the 8 GB Mac into swap, and both finish later than if they had taken turns.
+One full Bench run plays at a time and the rest wait, first come first served. Quick looks take turns in a lane of their own and never wait behind a full run. Two full runs side by side push the 8 GB Mac into swap, and both finish later than if they had taken turns. *Superseded by spec #443:* every Bench run, a Quick look or a full run, takes turns in one lane, so only one plays at a time on a Mac, and a run that is waiting says so.
 
 ## The Quick look
 

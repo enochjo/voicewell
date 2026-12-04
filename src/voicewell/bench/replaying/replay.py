@@ -4,7 +4,7 @@ on the Mac, in seconds, free, or why it has none that replays."""
 import asyncio
 from dataclasses import dataclass, fields
 
-from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf, WayOfHearing
+from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import HeardWith, Refused, Replay, Replayed
 from voicewell.played_table import PlayedTable
@@ -20,13 +20,12 @@ DOLLARS_AN_HOUR_ALLOWED = 1
 class PlayedBack:
     """A Test clip played from its Recorded hearing: the whole clip as `played`, how the replay went, the kind of Card
     that heard it, what a room of ROOM_PHONES Phones would cost an hour on one GPU of that kind, in dollars, from the
-    Card's price and how much of its GPU the replay's listening and transcribing used (ADR 100), and the `way` of hearing it played from."""
+    Card's price and how much of its GPU the replay's listening and transcribing used (ADR 100)."""
 
     played: PlayedTable
     replayed: Replayed
     card: str
     dollars_an_hour_for_a_room: float
-    way: WayOfHearing
 
 
 @dataclass(frozen=True)
@@ -49,9 +48,7 @@ def replay(clip: TestClip, builds: tuple[str, ...], hearings: HearingsShelf) -> 
         played = asyncio.run(clip.play(replaying))
         match replaying.outcome():
             case Replayed() as replayed:
-                return PlayedBack(
-                    played, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on, replayed), kept.way
-                )
+                return PlayedBack(played, replayed, heard_on.card.name, _dollars_an_hour_for_a_room(heard_on, replayed))
             case Refused(phone, why):
                 refusals.append(f"{clip.name} {phone} {why}")
     if not refusals:

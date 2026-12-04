@@ -4,8 +4,8 @@ scoring its Transcript by tcpWER, so a Bench command is told one thing, how the 
 Its main ask is `played_here`: the Test clips played by the code of this process (`Here`), one clip at a time, never
 renting; or NotPlayed, naming the clips with no Recorded hearing that replays and the command that remakes them. That
 command's ask is `remade_here`: the clips' missing Recorded hearings remade on a rented GPU, as `Remaking` remakes them
-(`HearingsRemade`), or Stopped. Runs on one machine take turns to play, one at a time in each lane, full runs' or Quick
-looks' (`Lane`), each holding its `TurnToPlay` only while it plays, never while GPUs remake. A rented GPU's end of a remake is `hear_on_this_gpu`, and
+(`HearingsRemade`), or Stopped. Runs on one machine take turns to play, one at a time, Quick looks and full runs alike,
+each holding its `TurnToPlay` only while it plays. A rented GPU's end of a remake is `hear_on_this_gpu`, and
 `on_a_rented_gpu` the same for a test's fake RunPod.
 
 Each Bench command opens the Test clip set once, at its start (`open_test_clip_set`), checking it against the code's
@@ -15,8 +15,9 @@ played through a session as Replaying plays it (`TestClip.play`) and its Recorde
 beside each hearing what it was heard on: the Card, its price and the GPU time, for the cost.
 
 Every Measure a Test clip is scored on (`MEASURES`), each described once, how the summary words it, and the results
-that hold them (`ClipResult`, `ScenarioResult`) are offered here, so Findings and the summary reach them only through
-this interface, with the Measures that carry an ADR 100 limit (`HELD_TO_A_LIMIT`), each carrying it.
+that hold them (`ClipResult`, `ScenarioResult`), and what a run found (`Found`), are offered here, so the results file
+and the summary reach them only through this interface, with the Measures that carry an ADR 100 limit
+(`HELD_TO_A_LIMIT`), each carrying it.
 `voicewell.bench.replaying.test_clip_set`, the set itself, what it is made from and holds, and how a composed set is
 kept, is used through an interface of its own, composing being outside Replaying.
 
@@ -24,17 +25,20 @@ It never imports any adapter; the ports it uses are handed in.
 """
 
 from voicewell.bench.replaying.measures import (
+    COST,
     HEADLINE,
     HELD_TO_A_LIMIT,
     MEASURES,
     UNMARKED,
     ClipResult,
+    Found,
     Measure,
+    NotScored,
     ScenarioResult,
     Unscored,
 )
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, KeptHearing, WayOfHearing
-from voicewell.bench.replaying.remaking import Remaking, hear_on_this_gpu, on_a_rented_gpu
+from voicewell.bench.replaying.remaking import GpuRenting, Remaking, hear_on_this_gpu, on_a_rented_gpu
 from voicewell.bench.replaying.playing_here import (
     HearingsRemade,
     Here,
@@ -44,21 +48,24 @@ from voicewell.bench.replaying.playing_here import (
     remade_here,
 )
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
-from voicewell.bench.replaying.turns import Lane, TurnToPlay
+from voicewell.bench.replaying.turns import TurnToPlay
 
 __all__ = [
+    "COST",
     "HEADLINE",
     "HELD_TO_A_LIMIT",
     "MEASURES",
     "UNMARKED",
     "ClipResult",
+    "Found",
+    "GpuRenting",
     "HearingsRemade",
     "HearingsShelf",
     "Here",
     "KeptHearing",
-    "Lane",
     "Measure",
     "NotPlayed",
+    "NotScored",
     "Played",
     "Recipe",
     "Remaking",

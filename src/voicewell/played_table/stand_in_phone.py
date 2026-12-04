@@ -518,13 +518,6 @@ class SimulatedPhone:
         clock from its tap."""
         return (self.taps_at_own_clock + samples / self.rate - self.clock_offset) / (1 + self.drift_ppm / 1e6)
 
-    def samples_sent_at(self, moments: np.ndarray) -> np.ndarray:
-        """The sample it hears at each of `moments` that it sends, each numbered from 0 at its tap, in the order of
-        `moments`: none before its tap nor in its Missing audio. Its mic may have fewer."""
-        samples = self.heard_at(moments)
-        sent: np.ndarray = samples[_sends(self, samples)]
-        return sent
-
 
 def _sends(phone: SimulatedPhone, samples: np.ndarray) -> np.ndarray:
     """Whether `phone` sends each of `samples`, numbered as its `heard_at` numbers them: each from its tap on but its

@@ -2,7 +2,6 @@
 so both finish later than if they had taken turns."""
 
 import contextlib
-import enum
 import fcntl
 import json
 from collections.abc import Iterator
@@ -10,39 +9,31 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-class Lane(enum.Enum):
-    """A line of runs taking turns, one run playing in each at a time: full Bench runs, or Quick looks, which never
-    wait behind a full run."""
-
-    FULL_RUNS = "full-runs"
-    QUICK_LOOKS = "quick-looks"
-
-
 @dataclass(frozen=True)
 class TurnToPlay:
-    """A run's turn to play in `lane`, among the runs of every checkout whose lanes are kept in the folder `lanes`, on
-    one machine: the run `whose`, as the branch it is on, started at `started`, as a person reads a time."""
+    """A run's turn to play, among the Bench runs of every checkout, Quick looks and full runs alike, whose line is
+    kept in the folder `line`, on one machine (ADR 144): the run `whose`, as the branch it is on, started at `started`,
+    as a person reads a time."""
 
-    lanes: Path
-    lane: Lane
+    line: Path
     whose: str
     started: str
 
 
 @contextlib.contextmanager
 def taking(turn: TurnToPlay) -> Iterator[None]:
-    """Waits until every run that came earlier in `turn`'s lane has ended, first come first served, then holds the turn
+    """Waits until every run that came earlier in `turn`'s line has ended, first come first served, then holds the turn
     until the block ends. Whenever an earlier run is still playing, first prints at once, flushed, whose run it is and
     when it started, so a background command's output shows why this run hasn't started yet. A turn ends however its
     run does, even when its process is killed."""
-    lane = turn.lanes / turn.lane.value
-    lane.mkdir(parents=True, exist_ok=True)
+    line = turn.line
+    line.mkdir(parents=True, exist_ok=True)
     # Places in line are handed out one at a time; a lock the system holds frees itself however its process ends.
-    with (lane / "line").open("a") as handing_out_places:
+    with (line / "places").open("a") as handing_out_places:
         fcntl.flock(handing_out_places, fcntl.LOCK_EX)
-        earlier = sorted(lane.glob("*.ticket"))
+        earlier = sorted(line.glob("*.ticket"))
         place = int(earlier[-1].stem) + 1 if earlier else 1
-        ticket = lane / f"{place:012d}.ticket"
+        ticket = line / f"{place:012d}.ticket"
         held = ticket.open("w")
         fcntl.flock(held, fcntl.LOCK_EX)
         held.write(json.dumps({"whose": turn.whose, "started": turn.started}))

@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Protocol
 
 from voicewell.renting.card import Card
@@ -30,6 +29,8 @@ SESSION = Session()
 # session's. The adapter and the fake both name and read names by this one rule.
 _SESSION_GPU_NAME = "voicewell"
 _BENCH_JOB_GPU_NAME = "voicewell-bench"
+# The variable of a start-up command's environment holding where its GPU deletes itself, as `rent_to_run` promises.
+PODS_ADDRESS = "VOICEWELL_RUNPOD_PODS"
 
 
 def rental_name(rented_for: RentedFor) -> str:
@@ -41,28 +42,10 @@ def rental_name(rented_for: RentedFor) -> str:
             return f"{_BENCH_JOB_GPU_NAME}-{job}"
 
 
-def rented_for_by_name(name: str) -> RentedFor | None:
-    """Whom the GPU rented on RunPod with the name `name` is for, by the mark `rental_name` gives, or None when it isn't
-    the app's.
-
-    Every name the app has ever rented with is still read, so no GPU of an earlier version is left running unseen.
-    """
-    if name == _SESSION_GPU_NAME:
-        return SESSION
-    # A GPU named without a job, by a Bench run before jobs were named, belongs to a job no run holds.
-    if name.startswith(_BENCH_JOB_GPU_NAME):
-        return BenchJob(name.removeprefix(_BENCH_JOB_GPU_NAME).removeprefix("-"))
-    return None
-
-
-@dataclass(frozen=True)
-class Ran:
-    """How a command run on a GPU ended."""
-
-    # The command's exit code: 0 when it succeeded.
-    exit_code: int
-    # What the command printed, its errors included, in the order printed; only the last megabyte when it printed more.
-    output: str
+def is_a_sessions(name: str) -> bool:
+    """Whether the GPU rented on RunPod with the name `name` is a session's, by the mark `rental_name` gives. A Bench
+    job's GPU, named as any version of the app has named one, never is."""
+    return name == _SESSION_GPU_NAME
 
 
 class RunPod(Protocol):
@@ -80,43 +63,25 @@ class RunPod(Protocol):
         """
         ...
 
-    async def run(
-        self, gpu: str, files: Mapping[str, bytes], command: str, secrets: Mapping[str, str], for_at_most: float
-    ) -> Ran | None:
-        """Runs `command` with bash on the GPU named `gpu`, in a new folder holding `files`, each at its relative path,
-        and returns once the command has ended.
+    async def rent_to_run(self, card: Card, job: BenchJob, command: str, environment: Mapping[str, str]) -> str | None:
+        """Starts one GPU on `card` for the Bench job `job`, as `rent` does, that runs `command` with bash as it boots,
+        with `environment` as its environment variables, so it starts its job with no further call; and returns the
+        GPU's name, which no other GPU has had.
 
-        Waits first for a GPU that was just rented to be up. Only this command sees `secrets`, as environment
-        variables. Returns None once `for_at_most` seconds have passed since the call, waiting included, with the
-        command not yet ended. Either way, and on cancelling, the command runs on until the GPU is ended.
+        Beside `environment`, the command finds RUNPOD_POD_ID, the GPU's name; RUNPOD_API_KEY, a key for that GPU
+        alone; and, as PODS_ADDRESS, the address beneath which, at its name, the GPU is asked about or deleted with
+        that key. The command and its environment must fit in 100 KB, the most RunPod takes in a rental request
+        (docs.runpod.io/api-reference-v2/pods/create-a-pod).
+
+        Returns None when RunPod has no GPU of that Card free; nothing is then rented.
         """
         ...
 
-    async def rented(self) -> dict[str, RentedFor]:
-        """The name of every GPU rented through this port and not yet ended, whichever run of the program rented it,
-        each with whom it was rented for, in no particular order. The account's other GPUs, if any, are never listed."""
-        ...
-
-    async def runpod_log(self, gpu: str) -> str | None:
-        """The Runpod log of the GPU named `gpu`, rented and not yet ended, as text: its System log and its Container
-        log, as many of their last lines as RunPod gives and any that follow while they are read, one line each, in the
-        order RunPod gives them, each starting with "System: " or "Container: " for its part. Read in about a second,
-        and a few seconds at most.
-
-        Returns None when RunPod gives no line of it in that time or can't give it, as its log is lost once the GPU is
-        ended."""
+    async def rented_for_sessions(self) -> set[str]:
+        """The name of every session's GPU rented through this port and not yet ended, whichever run of the program
+        rented it. Bench jobs' GPUs and the account's other GPUs, if any, are never listed."""
         ...
 
     async def end(self, gpu: str) -> None:
         """Ends the GPU named `gpu`, so it is billed no more. Ending a GPU that has already ended succeeds."""
-        ...
-
-    async def spent(self, gpu: str) -> Decimal:
-        """What RunPod has billed the account for the GPU named `gpu`, rented within the last day, in dollars, by its
-        own billing: what it really cost, so far as RunPod has posted it."""
-        ...
-
-    async def charged_today(self) -> Decimal:
-        """What RunPod has charged the account so far on its billing day, in dollars: for everything on the account,
-        sessions' and Bench jobs' GPUs alike, so far as RunPod has posted it."""
         ...

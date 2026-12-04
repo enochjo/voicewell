@@ -22,7 +22,7 @@ from voicewell.renting import Card
 
 # A way of hearing a Test clip's audio: the clip's audio heard with one of everything a hearing is heard with
 # (`HeardWith`), and kept in one format of Recorded hearing. The format is part of it so that a Bench whose hearings are
-# kept another way, such as main's while a branch changes the format, never reads, lists or writes over the other's
+# kept another way, such as by code before a change to the format, never reads, lists or writes over the other's
 # (ADR 141).
 WayOfHearing = NewType("WayOfHearing", str)
 
@@ -53,11 +53,10 @@ class HeardOn:
 
 @dataclass(frozen=True)
 class KeptHearing:
-    """One Recorded hearing on the Hearings shelf, of its `way` of hearing, last kept at `kept_at`. What it was
+    """One Recorded hearing on the Hearings shelf, last kept at `kept_at`. What it was
     `heard_on` and the hearing itself are each fetched from the Home shelf only when asked for, the first a few bytes,
     the second a hearing's millions of guesses."""
 
-    way: WayOfHearing
     kept_at: datetime
     _name: str
     _home: HomeShelf
@@ -101,7 +100,7 @@ class HearingsShelf:
             name.removesuffix(_HEARD_ON): at for name, at in self._home.kept_at(way).items() if name.endswith(_HEARD_ON)
         }
         in_turn = sorted(kept_at, key=lambda name: (kept_at[name], name))
-        return [KeptHearing(way, kept_at[name], name, self._home) for name in in_turn]
+        return [KeptHearing(kept_at[name], name, self._home) for name in in_turn]
 
 
 def _way(audio: str, heard_with: HeardWith) -> WayOfHearing:

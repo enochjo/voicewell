@@ -128,9 +128,3 @@ SCENARIOS = (
 # The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
 # new one here, in the same pull request as the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
-
-
-def recipes_of(fingerprint: str) -> tuple[Recipe, ...]:
-    """The recipes this code says the set kept under `fingerprint` was made from: SCENARIOS, the Test clip set's,
-    whose check then says whether they match."""
-    return SCENARIOS

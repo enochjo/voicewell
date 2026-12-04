@@ -13,8 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from voicewell.bench.checkout import CheckedOut
-from voicewell.bench.findings import Found
-from voicewell.bench.replaying import HELD_TO_A_LIMIT, MEASURES, ClipResult, ScenarioResult
+from voicewell.bench.replaying import HELD_TO_A_LIMIT, MEASURES, ClipResult, Found, ScenarioResult
 from voicewell.bench.run_record import Clips
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 
@@ -57,13 +56,13 @@ def write(folder: Path, naming: Naming, found: Found, home_shelf_bytes: int) -> 
 
 
 def _scenario_as_results(scenario: ScenarioResult) -> dict[str, object]:
-    """One Scenario's results as a results file holds them: each measure's figure, each count totalled, each ADR 100
-    limit marked passed or broken, null when the Scenario has no figure for its measure, and each clip's results as
-    `_clip_as_results` writes them."""
+    """One Scenario's results as a results file holds them: each measure's figure, the Overheard copies' words
+    totalled, each ADR 100 limit marked passed or broken, null when the Scenario has no figure for its measure, and
+    each clip's results as `_clip_as_results` writes them."""
     return {
         "scenario": scenario.scenario,
         **{measure.name: value for measure, value in scenario.figures.items()},
-        **scenario.totals,
+        "overheard_copy_words": scenario.overheard_copy_words,
         "limits": {
             measure.name: None if (value := scenario[measure]) is None else measure.limit_mark(value)
             for measure in HELD_TO_A_LIMIT
@@ -73,8 +72,7 @@ def _scenario_as_results(scenario: ScenarioResult) -> dict[str, object]:
 
 
 def _clip_as_results(clip: ClipResult) -> dict[str, object]:
-    """One Test clip's results as a results file holds them, each measure not measured, and each count behind it, as
-    null (ADR 142)."""
+    """One Test clip's results as a results file holds them, each measure not measured as null (ADR 142)."""
     return {
         "name": clip.name,
         **{measure.name: value for measure, value in clip.measures.items()},

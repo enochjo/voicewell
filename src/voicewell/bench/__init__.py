@@ -23,8 +23,8 @@ names (spec #300).
 
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.home_shelf.fake import FakeHomeShelf
-from voicewell.bench.one_gpu import GpuRenting
 from voicewell.bench.replaying import (
+    GpuRenting,
     HearingsRemade,
     HearingsShelf,
     KeptHearing,

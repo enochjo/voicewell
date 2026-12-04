@@ -20,11 +20,10 @@ from meeteval.wer.matching.greedy_combination_matching import (
 from meeteval.wer.preprocess import preprocess
 from meeteval.wer.wer.time_constrained import align, time_constrained_siso_levenshtein_distance
 
-# CHiME-8's own clean-up, copied unchanged from chime-utils at commit 1528824 (github.com/chimechallenge/chime-utils,
-# chime_utils/text_norm/whisper_like, MIT licence): that package can't be installed without its tools for other
-# challenges.
-from voicewell.bench.replaying.scoring.chime8_text_cleanup import EnglishTextNormalizer
-from voicewell.bench.replaying.test_clip_set import AnswerLine, BestHearing
+# CHiME-8's own clean-up, from chime-utils pinned at commit 1528824 (pyproject.toml).
+from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
+
+from voicewell.bench.replaying.test_clip_set import AnswerLine
 from voicewell.played_table import LineSaved, LiveLine, PlayedTable, Shown
 
 __all__ = ["ClipScore", "score"]
@@ -38,8 +37,7 @@ SHORT_REPLY_SECONDS = 1.0
 # MeetEval scores sessions; each Test clip is scored alone, as one.
 SESSION = "test clip"
 
-# CHiME-8's copy is untyped, and kept unchanged (ADR 142).
-_clean_up = EnglishTextNormalizer()  # type: ignore[no-untyped-call]
+_clean_up = EnglishTextNormalizer()
 
 
 @dataclass(frozen=True)
@@ -48,8 +46,7 @@ class ClipScore:
     `wrong_words` by tcpWER and `wrong_words_whoever_said_them` by greedy tcORC-WER, never more than tcpWER's.
     tcpWER's wrong words are the `missed_words` said but not in the Transcript, the `extra_words` in it but not said,
     of which `overheard_copy_words` are Overheard copies, words said at that moment that the Transcript keeps more than
-    once, and the `misheard_words` in it as a different word. `wrong_phone_words` of the Transcript's words were taken
-    from a Phone other than the one that heard whoever said them best. Each word tcpWER counts as right was first shown
+    once, and the `misheard_words` in it as a different word. Each word tcpWER counts as right was first shown
     by a Phone `firsts` seconds after it was said, and first shown final `finals` seconds after, Live lines included,
     each in the same order, which is no particular one (ADR 143). Of the Answer
     key's `short_replies`, its turns of a second or less with a word left after the clean-up, the words of
@@ -65,7 +62,6 @@ class ClipScore:
     extra_words: int
     misheard_words: int
     overheard_copy_words: int
-    wrong_phone_words: int
     firsts: tuple[float, ...]
     finals: tuple[float, ...]
     short_replies: int
@@ -114,12 +110,6 @@ class ClipScore:
         return self.overheard_copy_words / self.words_said
 
     @property
-    def wrong_phone(self) -> float:
-        """The words taken from a Phone other than the one that heard whoever said them best, as a share of the words
-        said."""
-        return self.wrong_phone_words / self.words_said
-
-    @property
     def first_shown_typical_s(self) -> float | None:
         """First shown, typically: the median of the `firsts`, in seconds; None when no word was right."""
         return float(np.median(self.firsts)) if self.firsts else None
@@ -159,15 +149,9 @@ class ClipScore:
         return 100 * self.voice_changes / self.saved_lines if self.saved_lines else None
 
 
-def score(
-    played: PlayedTable,
-    answer_key: Sequence[AnswerLine],
-    best_hearing: BestHearing,
-) -> ClipScore:
+def score(played: PlayedTable, answer_key: Sequence[AnswerLine]) -> ClipScore:
     """A clip `played` scored against `answer_key`: its Saved lines, the Transcript, by tcpWER and greedy tcORC-WER
-    (ADR 142), however many people said it and however many Temporary voices it is credited to, and by its wrong
-    Phone choices against `best_hearing`, which gives the Phone that heard a person of `answer_key` best at a moment,
-    or None when none did; and by First shown and Final, from what its Phones showed, Live lines included (ADR 143).
+    (ADR 142), however many people said it and however many Temporary voices it is credited to; and by First shown and Final, from what its Phones showed, Live lines included (ADR 143).
 
     For tcpWER every Temporary voice is paired with the Answer key person it fits best, and a word is wrong when
     misheard, missed, extra, credited to the wrong person, or placed more than 5 seconds from when it was said.
@@ -180,10 +164,7 @@ def score(
     Final to the first moment any showed it final, on the session's clock, as `played` shows every Saved line (ADR
     143). A word of a Saved line is shown final in it, and in its Live line once that shows it among its final words;
     it is shown, final or not, wherever it is shown final, and wherever its Live line shows the same word in its place
-    among the words that may still change. A word of the Transcript is a wrong Phone
-    choice when someone said it over any of the time the Transcript says it was said, the first such in the Answer
-    key, and it was taken from a Phone other than the one that heard them best as they started saying it; whoever it
-    is credited to. A turn of `answer_key` lasting a second or less is a short reply, scored only if a word of it is
+    among the words that may still change. A turn of `answer_key` lasting a second or less is a short reply, scored only if a word of it is
     left after the clean-up; it is credited to its speaker's voice when every such word is in the Transcript in the
     voice tcpWER pairs with its speaker, right or misheard, so neither missed nor credited to another voice. An Answer
     key with no words left is a bug. Erasure is counted as `_erased` says, and voice changes as `_voice_changes` says,
@@ -208,7 +189,6 @@ def score(
             word.start,
             word.end,
             (shown_at[number, place], final_at[number, place]),
-            word.phone,
         )
         for number, line in in_order
         for place, word in enumerate(line.words)
@@ -256,11 +236,6 @@ def score(
         if person is not None and person["turn"] in short:
             in_their_voice.setdefault(person["turn"], []).append(voice is not None)
 
-    def from_a_wrong_phone(word: dict[str, Any]) -> bool:
-        """Whether `word` was taken from a Phone other than the one that heard whoever said it best."""
-        sayer = next((one for one in said if the_same_word_then(one, word)), None)
-        return sayer is not None and best_hearing.phone(sayer["speaker"], sayer["said"][0]) not in (None, word["phone"])
-
     # Each word tcpWER counts as right, as said and as heard.
     right = [
         (person, word)
@@ -277,7 +252,6 @@ def score(
         extra_words=scored.insertions,
         misheard_words=scored.substitutions,
         overheard_copy_words=len(overheard),
-        wrong_phone_words=sum(from_a_wrong_phone(word) for word in heard),
         firsts=tuple(word["shown"][0] - person["said"][1] for person, word in right),
         finals=tuple(word["shown"][1] - person["said"][1] for person, word in right),
         short_replies=len(in_their_voice),
@@ -501,22 +475,20 @@ def _greedy_tcorc_wer_errors(said: list[dict[str, Any]], heard: list[dict[str, A
 
 class _Spoken(NamedTuple):
     """One word as said or as heard: who said it, or the voice credited with it, its text and when it was said; when a
-    Phone first showed it and first showed it final, if any did, and the Phone it was taken from, if it was heard;
-    and the Answer key's turn it is of, by its place, if it was said."""
+    Phone first showed it and first showed it final, if any did; and the Answer key's turn it is of, by its place, if it was said."""
 
     speaker: str
     text: str
     start: float
     end: float
     shown: tuple[float, float] | None = None
-    phone: str | None = None
     turn: int | None = None
 
 
 def _segments(words: Iterable[_Spoken]) -> list[dict[str, Any]]:
     """Each word, cleaned up, as one of MeetEval's segments of one session, which MeetEval takes as a dict, with when
-    it was said kept beside the timing MeetEval works on, when a Phone first showed it and first showed it final
-    and the Phone it was taken from, if it was heard, and the Answer key's turn it is of, if it was said; leaving out words cleaned up to
+    it was said kept beside the timing MeetEval works on, when a Phone first showed it and first showed it final,
+    if it was heard, and the Answer key's turn it is of, if it was said; leaving out words cleaned up to
     nothing."""
     segments = []
     for word in words:
@@ -530,7 +502,6 @@ def _segments(words: Iterable[_Spoken]) -> list[dict[str, Any]]:
                     "end_time": word.end,
                     "said": (word.start, word.end),
                     "shown": word.shown,
-                    "phone": word.phone,
                     "turn": word.turn,
                 }
             )
