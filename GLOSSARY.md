@@ -237,15 +237,23 @@ How alike two Voiceprints must be for the app to take them for one person's. A t
 _Avoid_: Threshold, cutoff
 
 **Joining line**:
-How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words.
+How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words. Two voices with different Voice names are not joined by sound.
 _Avoid_: Merge threshold
 
 **Remembered voice**:
-The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
+The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is kept as soon as the voice is named and again as its person goes on talking, without waiting for the session to end. A session compares its Temporary voices with its own Group's Remembered voices only: a Temporary voice takes the name of the one it sounds likeliest, by the Recognising line, and keeps it for the session unless someone gives it another. Each Remembered voice names one Temporary voice at a time. It grows with the person's voice over sessions, from speech that passes the Updating line or that someone names. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
 _Avoid_: Person, known person
 
+**Recognising line**:
+How alike a Temporary voice's pooled Voiceprint and a Remembered voice must be for the Temporary voice to take the Remembered voice's name.
+_Avoid_: Match threshold, identification threshold
+
+**Updating line**:
+How alike a Temporary voice's pooled Voiceprint and the Remembered voice it took the name of must be for that session's speech to refresh the Remembered voice, stricter than the Recognising line, so a wrong match doesn't change who a Remembered voice sounds like.
+_Avoid_: Enrolment threshold, update gate
+
 **Voice name**:
-A name someone gives, in a session, to a Temporary voice. Names go on voices only, never on a single Saved line.
+A name someone gives, in a session, to a Temporary voice. Names go on voices only, never on a single Saved line. One Voice name is one person in a Group, whatever its capitals: a name the Group already remembers makes the voice that Remembered voice, the same name on two Temporary voices joins them, and a new name on a recognised voice corrects it, leaving the first Remembered voice as it was.
 _Avoid_: Label
 
 ### How the models hear
