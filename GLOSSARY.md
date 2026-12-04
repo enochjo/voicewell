@@ -219,7 +219,7 @@ Speech a Phone hears from someone another Phone hears better. Every Phone is lis
 _Avoid_: leak, echo, duplicate
 
 **Overheard copy**:
-A word the Transcript keeps more than once at the moment it was said, as when a second Phone overheard it and both kept it. The Bench counts them per Scenario, a check reported but not limited: transcribing each person once should leave none.
+A word the Transcript keeps more than once at the moment it was said, as when a second Phone overheard it and both kept it. The Bench counts them per Scenario, a check reported but not limited: transcribing each person once, and keeping once a word two Phones heard at the same time (ADR 120), should leave few.
 _Avoid_: duplicate
 
 ### Who said it

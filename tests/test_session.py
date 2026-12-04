@@ -1239,6 +1239,26 @@ class TestEachPersonOnce:
 
         assert shown_by(played, "host") == [(1, ann), (2, bob)]
 
+    def test_one_person_heard_on_two_phones_as_two_voices_not_yet_joined_has_each_word_kept_once(self) -> None:
+        # Bob, heard by both Phones, lets the Clock match place them. Then Ann talks beside the Host's Phone; the Guest's
+        # Phone hears her faintly, and its voiceprints of her sound like someone else's, so she is two voices there.
+        ann = "so the plan is that we meet at the hall at nine"
+        script = [
+            Said("Bob", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 6.0, ann, heard_by={"host": 0.1}),
+            Said("Ann as the Guest's Phone hears her", 6.0, ann, heard_by={"guest": 0.03}),
+        ]
+        across = SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host")), "guest": across}, seconds=15)
+
+        assert shown_by(played, "host") == [(1, "good morning everyone"), (2, ann)]
+        # Her words are kept from the Host's Phone, and only one Live line at a time ever shows them.
+        assert {word.phone for word in played.saved[1].words} == {"host"}
+        assert all(
+            sum(line[0] == "live" and line[1:] != ("", "") for line in showing) <= 1 for showing in showings(played)
+        )
+
     def test_a_person_heard_slightly_better_by_a_second_phone_stays_on_their_current_phone(self) -> None:
         # Ann starts beside the Host's Phone, then turns a little towards the Guest's, which now hears her a touch
         # louder than the Host's does, in the same quiet hiss.
