@@ -12,7 +12,8 @@
 ## Checks
 
 - On the Mac, run only the tests for what you touched and `scripts/check --fast`.
-- If your change could move the Bench's score or GPU spend, run the Bench: `scripts/bench --quick-look` for a quick hint, `scripts/bench` for the summary that goes on the pull request.
+- If your change could move the Bench's score, score before you change anything, then after, and compare the two results files: `scripts/bench` (a Quick look) to try an idea, `scripts/bench --full` to check it more widely.
+- A pull request that may move a score shows its before and after for each Scenario.
 - Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills

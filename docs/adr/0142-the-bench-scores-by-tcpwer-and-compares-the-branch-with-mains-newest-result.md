@@ -1,17 +1,17 @@
 # 142. The Bench scores by tcpWER and compares the branch with main's newest result
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs ADRs 66, 71, 72 and 75**, and records spec #359's decisions for the Bench. ADR 143 replaced its speed and what it scores (spec #381). Read in order:
+**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs ADRs 66, 71, 72 and 75**, and records spec #359's decisions for the Bench. ADR 143 replaced its speed and what it scores (spec #381). **ADR 144 (spec #433) superseded** its Real moves, the per-clip average as a Scenario's headline, comparing the branch with main's newest result and everything under it, Sides, the refusal of a Bench run on main, and the Quick look's six clips and its rules for main; each superseded part is marked in place and kept as it was decided. Read in order:
 
 - ADR 71 replaced ADR 66's tcORC-WER with greedy tcORC-WER, and ADR 76 (now ADR 100) replaced the goal ADR 66 scored for and turned its speed into limits.
 - ADR 72 replaced ADR 22's rejection of keeping main's scores between runs.
 - Spec #359 retired ADR 72's label and everything that rested on it: "nothing the Bench plays changed", "edited while it played", the rejection of keying by main's commit, the rule that Replaying may not load Renting, and the reasons for the modules placed only to keep the label small, and "returning to old code reuses its scores". It also retired ADR 72's "every pull request shows a Bench run", and ADR 75's promise that kept results are read by any version of the code. ADR 72's Quick look, runs taking turns and Replaying's place inside the Bench stand, and so does ADR 75's reading of main's live answer by Measure name.
-- Where spec #359 changed something still in force, the later decision is kept and says so below: a Quick look now keeps main's six-clip result (ADR 72 kept none).
+- Where spec #359 changed something still in force, the later decision is kept and says so below: a Quick look now keeps main's six-clip result (ADR 72 kept none). *Superseded by ADR 144 (spec #433):* a Quick look keeps no main result.
 
 ## How the words are scored
 
 What the Bench scores, a whole played Test clip, and how it measures First shown and Final from what Phones showed, is ADR 143. This section is how it scores the words: the headline and the numbers beside it are scored on the Transcript, the session's Saved lines, each with its Temporary voice and when it was said. Names and tools are those of published tests of many-speaker meeting transcription, so our numbers mean what theirs mean: CHiME-8 and NOTSOFAR rank by tcpWER with tcORC-WER beside it, scored per meeting with MeetEval (`docs/research/meeting-transcription-test-methodology.md`).
 
-**The headline is tcpWER.** For each Test clip, every Temporary voice is paired with the Answer key person it fits best. A word counts as wrong if it was misheard, missed, extra, or credited to the wrong person. A word counts as right only if the Transcript places it within 5 seconds of when the Answer key says it was spoken. The score is wrong words as a share of the words really said. Each Test clip is scored on its own, and a Scenario's score is the average of its clips, so every clip weighs the same.
+**The headline is tcpWER.** For each Test clip, every Temporary voice is paired with the Answer key person it fits best. A word counts as wrong if it was misheard, missed, extra, or credited to the wrong person. A word counts as right only if the Transcript places it within 5 seconds of when the Answer key says it was spoken. The score is wrong words as a share of the words really said. Each Test clip is scored on its own, and a Scenario's score is the average of its clips, so every clip weighs the same. *Superseded by ADR 144 (spec #433):* a Scenario's headline pools all its clips' words, all their wrong words as a share of all the words really said, so a longer clip weighs more.
 
 **tcpWER is exact for any number of people and voices.** MeetEval refuses more than 20 speakers by tcpWER and more than 10 by tcORC-WER, and the first real hearings gave Transcripts of 12 to 21 Temporary voices from 6 to 8 Phones. MeetEval's own note says those limits catch mistaken input, not that the scores stop meaning anything. So the Bench builds tcpWER from MeetEval's own parts, with the same settings as MeetEval's tcpWER, leaving out only the refusal. Pairing voices with people is the Hungarian algorithm, which takes moments at any number. On 300 random clips within the limits it gave the same pairing and the same counts as MeetEval's tcpWER.
 
@@ -24,11 +24,13 @@ What the Bench scores, a whole played Test clip, and how it measures First shown
 
 Before comparing, both the Transcript and the Answer key go through the standard English text clean-up CHiME-8 uses: lowercase, no punctuation, numbers and spellings written one way, filler sounds like "um" dropped. Scores are computed from MeetEval. Only the Overheard count, short-reply credit, and First shown, Final, Erasure and voice changes (ADR 143), are our own code.
 
-**Only the headline, First shown and Final (ADR 143) are marked** as moves beyond or within what the Test clips can tell apart. A move is a **Real move** when the 95% confidence range of the per-clip difference between the branch and main excludes zero; the number of Test clips sets how small a move can be told apart (ADR 140). The other numbers are shown without a mark.
+**Only the headline, First shown and Final (ADR 143) are marked** as moves beyond or within what the Test clips can tell apart. A move is a **Real move** when the 95% confidence range of the per-clip difference between the branch and main excludes zero; the number of Test clips sets how small a move can be told apart (ADR 140). The other numbers are shown without a mark. *Superseded by ADR 144 (spec #433):* no move is marked; Real moves are gone.
 
 **A clip that can't be scored doesn't stop the run.** It is listed as not scored, with why, as a clip without a usable Recorded hearing is, and the traceback is printed.
 
 ## The branch is compared with main's newest result
+
+*Superseded by ADR 144 (spec #433):* this whole section, down to "Who does what inside the Bench". A Bench run plays only its own checkout, a run on main is allowed, and each run writes one results file it never reads back; an agent compares two runs by reading their files.
 
 A full Bench run plays only the branch and compares it with **main's newest result**: main's side of the newest full run, kept on the Mac, that played main's code beside a branch, by `--with-main` or because no usable main result existed, identified by main's commit. The glossary names it Main's newest result. The Summary names that commit, how many commits main has gained since, and their titles. Counting and listing those commits is the Surroundings port's job, since it already knows the branch and main's latest commit. The agent reads the titles and judges whether any of them could have moved a score.
 
@@ -63,9 +65,9 @@ When main is played, main's own checkout answers in writing for the branch's cod
 
 Playing a Test clip from its Recorded hearing and scoring it is **Replaying**, a part of the Bench rather than a twelfth module (ADR 102): the Bench is its only user and its tests enter through the Bench (ADR 150). No caller reaches past Replaying's interface into its Measures; a kept import check holds this.
 
-Inside Replaying, **Sides** plays both sides: it plays the branch here and main from main's own checkout through the Surroundings port, or shows main's newest result when it is handed one, and remakes stale Recorded hearings on rented GPUs when the run may rent (ADR 141). Remaking belongs to Replaying so that Sides can remake.
+Inside Replaying, **Sides** plays both sides: it plays the branch here and main from main's own checkout through the Surroundings port, or shows main's newest result when it is handed one, and remakes stale Recorded hearings on rented GPUs when the run may rent (ADR 141). Remaking belongs to Replaying so that Sides can remake. *Superseded by ADR 144 (spec #433):* there are no Sides: playing here plays this checkout's code, and remaking is its own command, `scripts/bench remake-hearings`, on one rented GPU.
 
-**Findings** works out everything a run found (fresh scores, comparisons with main, Real moves, what wasn't scored and why), so a new Measure is one edit. The Summary and the Report only lay out what Findings hands them.
+**Findings** works out everything a run found (fresh scores, comparisons with main, Real moves, what wasn't scored and why), so a new Measure is one edit. The Summary and the Report only lay out what Findings hands them. *Superseded by ADR 144 (spec #433):* Findings no longer compares with main or marks Real moves.
 
 ## Runs take turns
 
@@ -73,13 +75,15 @@ One full Bench run plays at a time and the rest wait, first come first served. Q
 
 ## The Quick look
 
+*Superseded by ADR 144 (spec #433):* this section's six clips and its rules for main. A Quick look, `scripts/bench`, plays the first 3 Test clips of each Scenario, `scripts/bench --full` the first 10, neither rents, and neither has anything to do with main.
+
 While trying ideas, an agent takes a **Quick look**: the first Test clip of each Scenario, the same six every time, in about a minute. It is a full run's machinery over that smaller choice of clips: one run, with the same Report, results file layout, Findings, Summary and Main's newest result, and the results file records which clips the run chose. Its Summary words every move as a hint, never marks a Real move, because six clips can't reach the 95% confidence a Real move needs, and says how many Scenarios got better. It stops rather than rent a GPU when a Recorded hearing is stale: it never remakes or rents.
 
 A Quick look follows a full run's rules for main: it reuses main's newest result for its six clips, from a full run or a Quick look, and takes `--with-main`. This replaces old ADR 72's "a Quick look's scores are never kept": a Quick look that played main's code keeps main's result for the next Quick look. A full run never reads a Quick look's result, since it holds only six clips; both Reports sit side by side, and a full run tells them apart by the clips each records. A Quick look opens and closes with "a hint, not a verdict", which must stay its first line (#116), so its line saying why main was played is **second**, unlike a full run's first.
 
 ## When the Bench is run
 
-Agents run the Bench when they judge their change could move a score or what it spends. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. When to take a Quick look and when a full run is in CLAUDE.md; `scripts/bench --help` lists the commands.
+Agents run the Bench when they judge their change could move a score or what it spends. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. When to take a Quick look and when a full run is in CLAUDE.md; `scripts/bench --help` lists the commands. *Superseded by ADR 144 (spec #433):* the pull request shows the change's before and after for each Scenario, from two Quick looks or two full runs.
 
 We chose this whole arrangement because a branch run spent about 12 minutes on the Mac, half of it replaying main's unchanged code, and nothing gave an answer while working. Comparing with main's newest result, a run takes about 7 minutes, and a Quick look about one (`docs/research/the-bench-on-the-macs-cores.md`, #113). Replays from Recorded hearings are identical to the last digit, so old ADR 22's reason for never keeping main's scores, that several-Phone scores wobbled from run to run, is gone.
 
@@ -97,12 +101,12 @@ We chose this whole arrangement because a branch run spent about 12 minutes on t
 - **A run on every pull request.** Retired: it contradicted the Bench being paused, and agents can judge when a change could move a score or spend.
 - **Only full Bench runs, with no few-clip mode** (owner, #105). Replaced: even at about 7 minutes a run is too slow, and takes too much of the shared Mac's memory, for trying ideas; a Quick look is labelled a hint and never judges a merge.
 - **Two full runs side by side, or a fifth clip player.** Rejected: swap on the 8 GB Mac; a fifth player saves about 35 seconds.
-- **Renting a machine to replay faster.** Rejected for now: reusing main's newest result makes it unnecessary.
+- **Renting a machine to replay faster.** Rejected for now: reusing main's newest result makes it unnecessary. *Superseded by ADR 144 (spec #433):* with no main to replay, a run replays only its own checkout.
 - **A 1-second time tolerance, because Voicewell is live.** Rejected: the tolerance compares when a word was said with where the Transcript places it, not when it was shown, so a tight one doesn't reward speed. It would count small timing slips, such as one in the Answer key's own word times, as a missed word plus an extra one. Final is scored on its own (ADR 143).
 - **A words-only headline (tcORC-WER).** Rejected: it doesn't test the right person, which ADR 100 puts first.
-- **Pooling every clip's words into one Scenario score.** Rejected: the Real move works clip by clip, so the score it marks is the per-clip average.
+- **Pooling every clip's words into one Scenario score.** Rejected: the Real move works clip by clip, so the score it marks is the per-clip average. *Superseded by ADR 144 (spec #433):* pooling is chosen, as there is no Real move.
 - **Scoring Live lines too.** Left for when Live lines show on the Phone page.
-- **A real-move mark on every number.** Rejected: at 95% about one number in twenty would be marked by luck alone.
+- **A real-move mark on every number.** Rejected: at 95% about one number in twenty would be marked by luck alone. *Superseded by ADR 144 (spec #433):* no number is marked.
 - **Our own scoring code.** Rejected: MeetEval already computes the headline and its breakdown.
 - **Exact tcORC-WER up to 10 voices and greedy past that.** Rejected: clips in one Scenario would be scored two ways, and exact is already too slow from about 8 voices.
 - **Asking MeetEval to raise its limits.** Worth doing, but the Bench can't wait for it, and exact tcORC-WER would still be too slow.
@@ -113,7 +117,7 @@ We chose this whole arrangement because a branch run spent about 12 minutes on t
 - Splitting one person into two Temporary voices costs the second voice's words. Merging two people into one costs the words of whoever is left unpaired.
 - Greedy tcORC-WER can read a little high, so the wrong-person share can read a little low. Neither is marked.
 - Changing the headline, the tolerance or the clean-up makes old scores incomparable, so it needs a new ADR. Upgrading MeetEval means checking that the parts the Bench builds from still give what MeetEval's own tcpWER and greedy tcORC-WER give.
-- Adding, removing or renaming a Measure, or changing the results file's layout, makes every kept main result unusable, so the next full run and the next Quick look each play main and say why. A branch that adds a Measure shows "—" on main's side for it when main is played, until it is merged.
-- Main's newest result may be behind main; the Summary says by how much, and `--with-main` is the agent's remedy.
-- A kept Recorded hearing that refuses to replay is found only by playing, so its run gives its turn up while GPUs remake it and waits for another turn to play it again: other runs never wait on a remake, at the cost of that run's turn not being one for the whole run.
-- Whether the Quick look's six clips point the same way as a full run is unchecked until about ten tuning pull requests have kept both sides (#121).
+- Adding, removing or renaming a Measure, or changing the results file's layout, makes every kept main result unusable, so the next full run and the next Quick look each play main and say why. A branch that adds a Measure shows "—" on main's side for it when main is played, until it is merged. *Superseded by ADR 144 (spec #433):* no kept result is read back.
+- Main's newest result may be behind main; the Summary says by how much, and `--with-main` is the agent's remedy. *Superseded by ADR 144 (spec #433):* there is no main's newest result.
+- A kept Recorded hearing that refuses to replay is found only by playing, so its run gives its turn up while GPUs remake it and waits for another turn to play it again: other runs never wait on a remake, at the cost of that run's turn not being one for the whole run. *Superseded by ADR 144 (spec #433):* a Bench run never rents; it stops and names `scripts/bench remake-hearings`.
+- Whether the Quick look's six clips point the same way as a full run is unchecked until about ten tuning pull requests have kept both sides (#121). *Superseded by ADR 144 (spec #433):* the Quick look is 3 clips of each Scenario, and a full run's 10 include them.

@@ -1,6 +1,6 @@
 # 122. Word statistics in the decoder
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). The dials are tuned on the Tuning clip set ([#428](https://github.com/enochjo/voicewell/issues/428)).
+**Status:** Today's approach, open to change by a new ADR (ADR 101). The dials were tuned on the Tuning clip set ([#428](https://github.com/enochjo/voicewell/issues/428)), which ADR 144 has since removed with `scripts/bench tune`.
 
 How the speech model's guesses become words was ADR 121's "the likeliest guess written in an allowed script at each moment". That rule is replaced here; the rest of ADR 121 holds: the speech model, its top 16 guesses kept in Recorded hearings (of which word statistics reads 3, below), the Spoken languages, and every word taken from the Grid run that heard it mid-window.
 
@@ -42,7 +42,7 @@ Six clips of one Scenario are few: neighbouring values moved the headline by up 
 
 ## Consequences
 
-- KenLM ships only its source, so every install compiles it, about half a minute, with a C++ compiler: on the Mac once, and at every run of the Full checks on GitHub and every start of a GPU, a Bench rental's included, as neither keeps what it installed. A kept ready-built copy would take that out of a session's start, if it matters once sessions run on GPUs.
+- KenLM ships only its source, so every install compiles it, about half a minute, with a C++ compiler: on the Mac once, and at every run of the Full checks on GitHub and every start of a GPU, a Bench remake's included, as neither keeps what it installed. A kept ready-built copy would take that out of a session's start, if it matters once sessions run on GPUs.
 - A program that runs sessions reads the word list as it loads, a second or two, and on a fresh machine fetches it first, so no session waits for it mid-way. The Bench's clip players are forked after, so they share the one copy rather than each reading it, which cost 1.5 s a clip player.
 - Every machine that runs a session, a test or a replay needs openslr.org reachable the first time, as a GPU needs the models' publishers; the Full checks on GitHub fetch it, 13.7 MB, at every run.
 - Decoding runs on the session's event loop, a few tens of milliseconds per transcribed window.

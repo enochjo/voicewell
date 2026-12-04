@@ -1,32 +1,22 @@
-"""Remaking stale Recorded hearings on GPUs rented from RunPod (ADRs 132, 141): the Mac's end, which estimates the
-remake's GPU time, shares the Test clips among up to 4 GPUs of one Bench rental and hands each the code being played
-and its share to hear; and a GPU's end, which hears them."""
+"""Remaking stale Recorded hearings on a GPU rented from RunPod (ADR 141, spec #433): the Mac's end, which hands one
+rented GPU the code being played and the Test clips to hear; and a GPU's end, which hears them."""
 
 import asyncio
 import json
 import tempfile
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.bench_rental import BenchRentals, Part, Receipt, RentedGpu, Start, Task
-from voicewell.bench.run_record import Stopped, counted
+from voicewell.bench.one_gpu import OneGpu, Receipt
+from voicewell.bench.run_record import Stopped
 from voicewell.bench.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
-from voicewell.renting import Card, Ran
+from voicewell.renting import Card
 
 
-# The most GPUs one remake rents, so a full set is remade in about an hour rather than several (spec #58, story 57).
-MOST_GPUS = 4
-# A cautious quote's hearing speed and start: the full remake's GPUs on the 5-core Card sessions rent took 0.070 to
-# about 0.075 GPU seconds per Phone second, start included, and one was stopped at a quote of 0.07, so 0.08
-# (docs/research/the-full-remake-on-two-cards.md); and 2 to 3 minutes per start (docs/research/gpu-start-times.md).
-GPU_SECONDS_PER_PHONE_SECOND = Decimal("0.08")
-START_SECONDS = Decimal(180)
 # What a GPU is told to remake, sent beside the code.
 REMAKE_ORDER = "remake-order.json"
 # The GPU's command, run from a folder holding the code as it is laid out in the checkout.
@@ -35,166 +25,93 @@ COMMAND = "bash src/voicewell/bench/on_a_rented_gpu.sh"
 
 @dataclass(frozen=True)
 class Order:
-    """What one side of a Bench run, the side named `side`, asks a remake for: the Recorded hearings of `test_clips`,
-    heard by `code`, each file at its path in the checkout, main's or a branch's (spec #58, story 60)."""
+    """What a remake is asked for: the Recorded hearings of `test_clips`, heard by `code`, each file at its path in
+    the checkout."""
 
-    side: str
     code: Mapping[str, bytes]
     test_clips: list[TestClip]
 
 
 @dataclass(frozen=True)
 class Remade:
-    """A remake that ended without failing: its rental's `receipt`; and, for each order in turn, the names of the Test
-    clips whose Recorded hearings it `brought_home`, every one a GPU's run heard and kept before ending well. A clip of
-    a GPU's run stopped at its quote isn't counted, though the GPU may have kept it before the stop, as the run's
-    answer is lost with it. It says what it remade, and what came of it, itself, in plain English."""
+    """A remake whose GPU's work didn't fail: its GPU's `receipt`; the names of the Test clips whose Recorded hearings
+    it `brought_home`, every one when the GPU's work ended well, none known when its hour ran out first, though the GPU
+    kept each it heard before; and whether its hour `ran_out`. It says what it remade, and what came of it, itself, in
+    plain English."""
 
     receipt: Receipt
-    brought_home: tuple[frozenset[str], ...]
+    brought_home: frozenset[str]
+    ran_out: bool
 
     def remade_the_recorded_hearings_of(self, test_clips: str) -> str:
-        """That it remade the Recorded hearings of `test_clips`, as "1 of 1 Test clips for try-it and 1 for main", on
-        how many GPUs and at what cost, as its receipt says it, as "Remade on 2 rented GPUs the Recorded hearings of
-        ..., about $0.12 by price × time, stopping at its $0.30 quote."."""
-        on_gpus = counted(self.receipt.gpus, "rented GPU")
-        return f"Remade on {on_gpus} the Recorded hearings of {test_clips}, {self.receipt.what_it_cost()}"
+        """That it remade the Recorded hearings of `test_clips`, as "1 of 1 Test clips missing", and what it rented
+        and cost, as its receipt says it."""
+        return f"Remade the Recorded hearings of {test_clips}. {self.receipt.said()}"
 
     def yet_wont_replay(self, whys: str) -> str:
-        """That Recorded hearings it brought home, and what it spent, still won't replay on this machine, `whys`
-        saying why, and where its GPUs' logs are."""
+        """That Recorded hearings it brought home still won't replay on this machine, `whys` saying why, with what it
+        rented and cost and where its GPU's logs are."""
         return (
-            f"Recorded hearings just remade on rented GPUs, {self.receipt.spent()}, still won't replay on this "
-            f"machine: {whys}. {self.receipt.where_logs_are()}"
+            f"Recorded hearings just remade on a rented GPU still won't replay on this machine: {whys}. "
+            f"{self.receipt.said()} {self.receipt.where_logs_are()}"
         )
 
     def didnt_reach(self, test_clip: str) -> str:
-        """That it stopped at its quote before reaching the Test clip named `test_clip`, which the next Bench run
-        remakes, without a full stop."""
+        """That its GPU's hour ran out before it reached the Test clip named `test_clip`, which the next remake of
+        missing hearings remakes, without a full stop."""
         return (
-            f"{test_clip} wasn't reached by the remake, which stopped at its ${self.receipt.quote:.2f} quote; the "
-            "next Bench run remakes it"
+            f"{test_clip} wasn't reached before the GPU's hour ran out; run scripts/bench remake-hearings again to "
+            "carry on"
         )
-
-
-class _Plan:
-    """A remake's plan for `orders`: its `work`, each order's Test clips after a start of that order's code, each
-    clip's GPU time cautiously quoted from its Phone seconds; and, for a GPU the rental shares the work over, each part
-    of its share with its order's place among `orders` and the deadline the GPU gives it."""
-
-    def __init__(self, orders: Sequence[Order]) -> None:
-        # Each order's code is started on a GPU before that GPU hears the order's clips.
-        starts = [Start(START_SECONDS) for _ in orders]
-        self._place_of = {start: place for place, start in enumerate(starts)}
-        self.work = [
-            Task(clip, GPU_SECONDS_PER_PHONE_SECOND * Decimal(sum(clip.phone_seconds())), start)
-            for order, start in zip(orders, starts, strict=True)
-            for clip in order.test_clips
-        ]
-
-    def parts(self, gpu: RentedGpu[TestClip]) -> Iterator[tuple[int, Part[TestClip], datetime]]:
-        """Each part of `gpu`'s share, in turn, with the place of its order among the orders and when it must be
-        done by, as the GPU gives it."""
-        for part, until in gpu.parts():
-            yield self._place_of[part.start], part, until
 
 
 class Remaking:
-    """Remakes Recorded hearings on GPUs of Bench rentals from `rentals`, within the owner's limits as it rents them,
-    of clips its quote calls `each_clip`, "Test clip" or "Tuning clip". Each GPU is given the code being played, and the
-    rental's secrets: the keys its command needs, to the Bench's folder on the Home shelf and the models' downloads
+    """Remakes Recorded hearings on one GPU at a time from `gpu`. The GPU is given the code being played, and its
+    renting's secrets: the keys its command needs, to the Bench's folder on the Home shelf and the models' downloads
     (ADR 130)."""
 
-    def __init__(self, rentals: BenchRentals, each_clip: str) -> None:
-        self._rentals = rentals
-        self._each_clip = each_clip
+    def __init__(self, gpu: OneGpu) -> None:
+        self._gpu = gpu
 
-    def remake(
-        self, test_clip_set: TestClipSet, orders: Sequence[Order], card_kind: str | None, logs: Path
-    ) -> Remade | Stopped:
-        """Remakes, for each of `orders`, the Recorded hearing of each Test clip it names, of `test_clip_set`, whole,
-        every Phone in it (ADR 120), heard by the code it gives, each file at its path in the checkout: main's or a
-        branch's (spec #58, story 60). Every order is heard in one Bench rental of up to 4
-        GPUs, and no more GPUs than clips, sharing the clips among them; a GPU given clips of several orders hears
-        each order's by its own code in turn. Each GPU keeps each clip's hearing on the Home shelf as soon as it is
-        heard (story 58).
+    def remake(self, test_clip_set: TestClipSet, order: Order, logs: Path) -> Remade | Stopped:
+        """Remakes the Recorded hearing of each Test clip `order` names, of `test_clip_set`, whole, every Phone in it
+        (ADR 120), heard by the code it gives, on one GPU rented, run and ended as `OneGpu.run` promises, its logs kept
+        in the folder `logs`, `gpu.log` holding what it printed, its App log entries among it (ADR 120). The GPU keeps
+        each clip's hearing on the Home shelf as soon as it is heard, so the clips finished stay kept however the remake
+        ends. Answers what it brought home and the GPU's receipt.
 
-        The rental is quoted cautiously, from the clips' Phone seconds and the slowest hearing speeds measured: a
-        start of each order's code on each GPU, and each GPU's share of the clips, at its Card's price; and it rents,
-        stops when the quote passes a limit, records, ends and keeps logs in the folder `logs` as `BenchRentals.rent`
-        promises. Each GPU's work is stopped at the deadline the GPU gives each part of its share. As it ends each GPU, it keeps in
-        `logs` `gpu-1.log` and on, what each printed, its App log entries among it (ADR 120), in the order they were
-        rented, nothing from a run stopped at its quote or failed. Answers which clips of each order it brought home,
-        and the rental's receipt, which says whether it stopped at its quote.
-
-        Stopped, saying why, when the rental rented nothing, as `BenchRentals.rent` says; or when any GPU's work
-        failed, with what each such GPU printed last and what the rental cost, and where its logs are, as the receipt
-        says them; the clips finished stay kept. Stopped by the terminate or hang-up signal, it stops
-        as at Ctrl-C, as `BenchRentals.rent` does.
-        """
-        plan = _Plan(orders)
-        brought_home: list[set[str]] = [set() for _ in orders]
-
-        async def remake_share(gpu: RentedGpu[TestClip]) -> Ran | None:
-            """The run of the last part of the GPU's share it reached, None when that one hadn't ended by the end of
-            the GPU's time or the share was empty."""
-            ran = None
-            printed = ""
-            try:
-                for place, part, until in plan.parts(gpu):
-                    order = _order(test_clip_set, orders[place].side, part.tasks, gpu.card)
-                    ran = await gpu.run({**orders[place].code, REMAKE_ORDER: order}, COMMAND, until)
-                    if ran is None or ran.exit_code != 0:
-                        break
-                    # A run that ended well heard and kept every clip it was given.
-                    brought_home[place] |= {clip.name for clip in part.tasks}
-                    printed += ran.output
-                return ran
-            finally:
-                # A GPU done with its share is ended at once, rather than billing while the others work.
-                await gpu.end(printed)
-
-        async def remake_shares(gpus: Sequence[RentedGpu[TestClip]]) -> list[tuple[Card, Ran | None]]:
-            async with asyncio.TaskGroup() as group:
-                runs = [group.create_task(remake_share(gpu)) for gpu in gpus]
-            return [(gpu.card, run.result()) for gpu, run in zip(gpus, runs, strict=True)]
-
-        rental = self._rentals.rent(
-            most_gpus=MOST_GPUS,
-            work=plan.work,
-            each_task=self._each_clip,
-            card_kind=card_kind,
-            logs=logs,
-            use=remake_shares,
+        Stopped, saying why, when nothing was rented, as `OneGpu.run` says; or when the GPU's work failed, with what it
+        printed last, what it rented and cost, and where its logs are. Stopped by Ctrl-C, or the terminate or hang-up
+        signal, it raises KeyboardInterrupt, as `OneGpu.run` does."""
+        worked = self._gpu.run(
+            lambda card: {**order.code, REMAKE_ORDER: _order(test_clip_set, order.test_clips, card)},
+            COMMAND,
+            logs,
         )
-        if isinstance(rental, Stopped):
-            return rental
-        if failed := [(card, done) for card, done in rental.used if done is not None and done.exit_code != 0]:
-            receipt = rental.receipt
+        if isinstance(worked, Stopped):
+            return worked
+        ran, receipt = worked.ran, worked.receipt
+        if ran is not None and ran.exit_code != 0:
             return Stopped(
-                f"{receipt.stopped()} "
-                + " ".join(
-                    f"A GPU on a {card.name} failed; what it printed last:\n{done.output[-4000:]}"
-                    for card, done in failed
-                )
-                + f" {receipt.where_logs_are()}"
+                f"The GPU failed; what it printed last:\n{ran.output[-4000:]}\n{receipt.said()} "
+                f"{receipt.where_logs_are()}"
             )
-        return Remade(rental.receipt, tuple(frozenset(names) for names in brought_home))
+        brought_home = frozenset(clip.name for clip in order.test_clips) if ran is not None else frozenset[str]()
+        return Remade(receipt, brought_home, ran_out=ran is None)
 
 
 def hear_on_this_gpu(
     sent: Path,
     recipes_of: Callable[[str], Sequence[Recipe]],
     shelf: HomeShelf,
-    listener_for: Callable[[str, TestClip], Listener],
+    listener_for: Callable[[TestClip], Listener],
 ) -> None:
     """The GPU's end of a remake, run from the folder `sent` holding what a Remaking sent: opens the set its order
-    names against the recipes `recipes_of` gives for its fingerprint, the Test clip set's or the Tuning clip set's, from `shelf` into `sent`'s `test-clip-sets`, fetching only the Test clips it names, and
-    plays each through a session that hears it through its own Listener from `listener_for`, given the name of the side
-    the order is for and the clip, keeping what was heard as the clip's Recorded
-    hearing on the Hearings shelf of `shelf` as soon as the clip is heard, one clip at a time, with the Card it names,
-    at the price it gives, unless one like it is already kept, as
-    `HearingsShelf.keep` keeps it, so the Card noise can be measured (spec #58, story 64)."""
+    names against the recipes `recipes_of` gives for its fingerprint, from `shelf` into `sent`'s `test-clip-sets`,
+    fetching only the Test clips it names, and plays each through a session that hears it through its own Listener from
+    `listener_for`, given the clip, keeping what was heard as the clip's Recorded hearing on the Hearings shelf of
+    `shelf` as soon as the clip is heard, one clip at a time, with the Card it names, at the price it gives, as
+    `HearingsShelf.keep` keeps it."""
     asked = json.loads((sent / REMAKE_ORDER).read_bytes())
     local_copies = sent / "test-clip-sets"
     local_copies.mkdir(exist_ok=True)
@@ -208,7 +125,7 @@ def hear_on_this_gpu(
         # Each clip is let go of once kept, as its Phones keep the audio they read to be heard, 11.5 MB a Phone of a
         # 2-minute clip, rather than hold every clip's at once.
         clip = clips.pop(0)
-        recording = RecordingListener(listener_for(asked["side"], clip))
+        recording = RecordingListener(listener_for(clip))
         asyncio.run(clip.play(recording))
         hearings.keep(
             RecordedHearing(heard_with(recording.builds), clip.audio, recording.kept()),
@@ -219,29 +136,28 @@ def hear_on_this_gpu(
 def on_a_rented_gpu(
     scenarios: Sequence[Recipe],
     shelf: HomeShelf,
-    sides: Mapping[str, Callable[[TestClip], Listener]],
+    listener_for: Callable[[TestClip], Listener],
 ) -> Callable[[Mapping[str, bytes], Mapping[str, str]], str | None]:
     """The GPU end of every job the Bench sends a GPU it rents, for a GPU stood in for in this process (ADR 150): given
     the files a job sent, each by its path, and its secrets, it runs the job as the GPU's command would and answers
     what it printed. A remake's is heard as `hear_on_this_gpu` hears it, from a folder of its own holding the remake's
-    order, against `scenarios`, keeping each Recorded hearing on `shelf`, each side's Test clips heard by that side's
-    own Listener from `sides`, by the side's name, as each side's own code would hear them."""
+    order, against `scenarios`, keeping each Recorded hearing on `shelf`, each Test clip heard by its own Listener from
+    `listener_for`, as the code would hear it."""
 
     def run(sent: Mapping[str, bytes], _secrets: Mapping[str, str]) -> str | None:
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / REMAKE_ORDER).write_bytes(sent[REMAKE_ORDER])
-            hear_on_this_gpu(Path(folder), lambda _set: scenarios, shelf, lambda side, clip: sides[side](clip))
+            hear_on_this_gpu(Path(folder), lambda _set: scenarios, shelf, listener_for)
         return None
 
     return run
 
 
-def _order(test_clip_set: TestClipSet, side: str, test_clips: Sequence[TestClip], card: Card) -> bytes:
-    """What a GPU on `card` is told to remake for the side named `side`: `test_clips`, of `test_clip_set`."""
+def _order(test_clip_set: TestClipSet, test_clips: Sequence[TestClip], card: Card) -> bytes:
+    """What a GPU on `card` is told to remake: `test_clips`, of `test_clip_set`."""
     return json.dumps(
         {
             "test_clip_set": test_clip_set.fingerprint,
-            "side": side,
             "test_clips": [clip.name for clip in test_clips],
             **card.written(),
         }

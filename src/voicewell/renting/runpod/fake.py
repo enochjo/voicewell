@@ -2,6 +2,7 @@
 
 import asyncio
 import itertools
+import re
 import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ from voicewell.renting.runpod import Ran, RentedFor, rental_name, rented_for_by_
 COMMAND_SECONDS = 60
 # How many of the event loop's turns reading a Runpod log takes, enough for a stop sent as it starts to land during it.
 READ_TURNS = 20
+# How a command sets its GPU to stop itself, from its own side, after a number of seconds, as RunPod documents
+# scheduling a stop from inside a GPU (docs.runpod.io/pods/manage-pods, "Stop a Pod").
+_STOPS_ITSELF = re.compile(r'sleep (\d+); runpodctl pod stop "\$RUNPOD_POD_ID"')
 
 
 class NeverEnds(Exception):
@@ -47,10 +51,13 @@ class FakeRunPod:
     that marks whom it is for, by the RunPod port's one rule, which `rented` reads back. `running` holds every GPU
     rented and not yet ended, sessions' and Bench jobs' alike, and any `left_running_by_an_earlier_version`, by its
     name, with the Card it is on, and `ended` every GPU rented and since ended, in the order they were ended.
+    `stops_itself_at` holds when each GPU whose command set it to stop itself, as RunPod documents, will stop, by its
+    name.
 
     Each GPU's Runpod log reads as a System line and a Container line naming it, unless `has_runpod_log` says
     otherwise, and is lost once it is ended; `cant_read_runpod_log` makes one GPU's unreadable, and
-    `reads_runpod_logs_while` has something happen while one is read.
+    `reads_runpod_logs_while` has something happen while one is read. `rents_while` has something happen while a GPU
+    is rented, and `cant_run_on` makes running a command on one GPU fail.
     """
 
     def __init__(self, cards: list[Card], clock: Clock) -> None:
@@ -67,6 +74,9 @@ class FakeRunPod:
         self._runpod_logs: dict[str, str] = {}
         self._unreadable_runpod_logs: set[str] = set()
         self._while_reading_runpod_log: Callable[[str], None] = lambda _gpu: None
+        self._while_renting: Callable[[], None] = lambda: None
+        self._cant_run_on: set[str] = set()
+        self.stops_itself_at: dict[str, datetime] = {}
         self._program: Callable[[Mapping[str, bytes], Mapping[str, str]], str | None] = lambda _files, _secrets: None
 
     @property
@@ -107,6 +117,16 @@ class FakeRunPod:
         read starts, as when the owner presses Ctrl-C then."""
         self._while_reading_runpod_log = happening
 
+    def rents_while(self, happening: Callable[[], None]) -> None:
+        """From now on, renting a GPU takes a moment of the event loop's turns, `happening` being called as the rental
+        is asked for, before RunPod has the GPU, as when the owner presses Ctrl-C, or another remake starts, then."""
+        self._while_renting = happening
+
+    def cant_run_on(self, gpu: str) -> None:
+        """From now on, running a command on the GPU named `gpu` fails before the command starts, raising
+        ConnectionError, as when RunPod can't be reached."""
+        self._cant_run_on.add(gpu)
+
     def has_free(self, card: Card, gpus: int) -> None:
         """From now on, only `gpus` GPUs on `card` may run at once; renting another answers that none is free."""
         self._free[card.name] = gpus
@@ -122,10 +142,13 @@ class FakeRunPod:
         return gpu
 
     async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
+        self._while_renting()
         if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
             return None
         gpu = next(self._names)
         self._gpus[gpu] = _Gpu(card, rental_name(rented_for), self.clock.now())
+        # A moment of the event loop's turns, so a stop sent as the rental is asked for lands before RunPod answers.
+        await asyncio.sleep(0)
         await self.clock.sleep(self._answers_after)
         return gpu
 
@@ -134,7 +157,11 @@ class FakeRunPod:
     ) -> Ran | None:
         assert gpu in self.running, f"{gpu} isn't running"
         assert for_at_most >= COMMAND_SECONDS, "a fake GPU's command takes a minute"
+        if gpu in self._cant_run_on:
+            raise ConnectionError(f"RunPod couldn't be reached to run a command on {gpu}")
         started_at = self.clock.now()
+        if stops_itself := _STOPS_ITSELF.search(command):
+            self.stops_itself_at[gpu] = started_at + timedelta(seconds=int(stops_itself[1]))
         # Lets commands started at the same moment on other GPUs start before the clock moves on.
         await asyncio.sleep(0)
         await self._sleep_until(started_at + timedelta(seconds=COMMAND_SECONDS))

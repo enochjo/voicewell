@@ -1,22 +1,16 @@
 """The Hearings shelf (spec #300): the one part of the Bench that knows where Recorded hearings sit on the Home shelf.
 
 Each Test clip's hearings are kept by their way of hearing, one way for each clip's audio and set of things that
-change what the models heard (`HeardWith`), and within it one hearing for each set of beats and places asked and kind
-of Card. Beside each hearing it keeps what the Bench needs of it for cost and the models don't (`HeardOn`): the Card
+change what the models heard (`HeardWith`), and within it one hearing for each set of beats and places asked, on
+whichever kind of Card heard it first (spec #433). Beside each hearing it keeps what the Bench needs of it for cost and the models don't (`HeardOn`): the Card
 that heard it and the Card's price. The GPU time each beat took is kept in the Recorded hearing, listening and
 transcribing apart, so a replay's cost follows the Phones it transcribes (ADR 120).
 Nothing outside this module builds, reads or cuts the name a hearing is kept under; a way of hearing is handed out as an
 opaque `WayOfHearing`, which may be written down and handed back later.
-
-It also keeps, for clearing, a note for each branch of the ways of hearing that branch was last noted as needing, and
-when (`InUse`): each Bench run notes the ways each side it played actually played from, as the side's answer carries
-them back. Clearing hearings no branch needs asks it for those notes and for the ways kept; its rule sits outside
-Replaying.
 """
 
 import hashlib
 import json
-from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import NewType
@@ -29,29 +23,16 @@ from voicewell.renting import Card
 # A way of hearing a Test clip's audio: the clip's audio heard with one of everything a hearing is heard with
 # (`HeardWith`), and kept in one format of Recorded hearing. The format is part of it so that a Bench whose hearings are
 # kept another way, such as main's while a branch changes the format, never reads, lists or writes over the other's
-# (ADR 141). Its text is kept in notes on the Home shelf, so a format's change leaves the old ways to clearing.
+# (ADR 141).
 WayOfHearing = NewType("WayOfHearing", str)
 
 # Where Recorded hearings sit in the Bench's folder on the Home shelf: a folder for each clip's audio, inside it one
-# for each way it was heard, holding for each set of beats and places asked and kind of Card the hearing, under a name
-# ending _HEARING, and beside it what it was heard on, under the same name ending _HEARD_ON. The second is kept last,
-# so a hearing is kept once both are.
+# for each way it was heard, holding for each set of beats and places asked the hearing, under a name ending _HEARING,
+# and beside it what it was heard on, under the same name ending _HEARD_ON. The second is kept last, so a hearing is
+# kept once both are. Hearings kept before spec #433 are named by their kind of Card too, and are read as any other.
 _HEARINGS = "recorded-hearings/"
 _HEARING = ".json.gz"
 _HEARD_ON = ".heard-on.json"
-# Where the notes of the ways of hearing each branch needs sit on the Home shelf, one for each branch, the branch named
-# inside it, so no name is ever cut to find it. The folder keeps its old name so notes written before still count.
-_IN_USE = "hearing-versions-in-use/"
-
-
-@dataclass(frozen=True)
-class InUse:
-    """A note of the ways of hearing the branch named `branch` needed, as of `needed_at`; `branch` is None for a note
-    that is no branch's asked about, as `HearingsShelf.in_use` says."""
-
-    branch: str | None
-    needed_at: datetime
-    ways: frozenset[WayOfHearing]
 
 
 @dataclass(frozen=True)
@@ -98,13 +79,13 @@ class HearingsShelf:
 
     def keep(self, hearing: RecordedHearing, heard_on: HeardOn) -> None:
         """Keeps `hearing`, `heard_on` beside it, unless one like it is already kept: of the same audio, heard the
-        same way, at the same beats and places, on the same kind of Card. One like it is left as it is, so no branch's
-        hearing ever replaces main's (ADR 141); one made on another kind of Card is kept beside it (spec #58, story
-        64). A hearing with nothing kept beside it, left by a Bench stopped while keeping, was never kept, so it is
-        written over."""
+        same way, at the same beats and places, on whatever kind of Card, so a Test clip has one hearing to play for
+        what it is asked (spec #433, story 34). One like it is left as it is, so no hearing ever replaces one kept
+        before (ADR 141). A hearing with nothing kept beside it, left by a Bench stopped while keeping, was never kept,
+        so it is written over."""
         places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]
         way = _way(hearing.audio, hearing.heard_with)
-        name = f"{way}{_fingerprint([places, heard_on.card.name])}"
+        name = f"{way}{_fingerprint(places)}"
         if f"{name}{_HEARD_ON}" in self._home.names(way):
             return
         self._home.put(f"{name}{_HEARING}", hearing.written())
@@ -122,52 +103,9 @@ class HearingsShelf:
         in_turn = sorted(kept_at, key=lambda name: (kept_at[name], name))
         return [KeptHearing(way, kept_at[name], name, self._home) for name in in_turn]
 
-    def ways_kept(self) -> dict[WayOfHearing, datetime]:
-        """Each way of hearing any hearing is kept of, with when a hearing of it was last kept. Nothing is fetched."""
-        last_kept: dict[WayOfHearing, datetime] = {}
-        for name, kept_at in self._home.kept_at(_HEARINGS).items():
-            way = _way_holding(name)
-            last_kept[way] = max(kept_at, last_kept.get(way, kept_at))
-        return last_kept
-
-    def note_in_use(self, branch: str, ways: Collection[WayOfHearing], now: datetime) -> None:
-        """Notes that the branch named `branch` needs `ways`, as of `now`, in place of whatever was noted for it."""
-        note = {"branch": branch, "needed_at": now.isoformat(), "ways": sorted(ways)}
-        self._home.put(_note_of(branch), json.dumps(note).encode())
-
-    def in_use(self, branches: Collection[str]) -> list[InUse]:
-        """Every note of the ways of hearing a branch needs, as `note_in_use` noted them. A note written before notes
-        named their branch is taken as the note of whichever of `branches` it was written for, so an open branch's old
-        note still counts as its own, and as no branch's otherwise."""
-        written_for = {_note_of(branch): branch for branch in branches}
-        notes = []
-        for name in self._home.names(_IN_USE):
-            note = json.loads(self._home.get(name))
-            # A note written before notes named their branch lists its ways as "versions".
-            ways = note["ways"] if "ways" in note else note["versions"]
-            branch = note["branch"] if "branch" in note else written_for.get(name)
-            needed_at = datetime.fromisoformat(note["needed_at"])
-            notes.append(InUse(branch, needed_at, frozenset(map(WayOfHearing, ways))))
-        return notes
-
-    def let_go(self, way: WayOfHearing) -> None:
-        """Lets go of every hearing kept of `way`."""
-        for name in self._home.names(way):
-            self._home.delete(name)
-
-
-def _note_of(branch: str) -> str:
-    """The name the note of the ways of hearing the branch named `branch` needs is kept under."""
-    return f"{_IN_USE}{branch}.json"
-
 
 def _way(audio: str, heard_with: HeardWith) -> WayOfHearing:
     return WayOfHearing(f"{_HEARINGS}{audio}/{_fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])}/")
-
-
-def _way_holding(name: str) -> WayOfHearing:
-    """The way of hearing, as `_way` names it, of the hearing kept under `name`."""
-    return WayOfHearing("/".join(name.split("/")[:3]) + "/")
 
 
 def _fingerprint(value: object) -> str:

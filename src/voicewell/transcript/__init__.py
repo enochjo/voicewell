@@ -64,7 +64,7 @@ CLOSE_CALL_DECIBELS = 3.0
 @dataclass(frozen=True)
 class Dials:
     """The seven guessed values the Transcript is made by (spec #423), each today's unless given: a session runs on
-    today's, TODAYS_DIALS, and only the Bench gives others, to tune them on the Tuning clip set. `word_weight`, `word_bonus`,
+    today's, TODAYS_DIALS, and only a played table may be given others, to try them. `word_weight`, `word_bonus`,
     `kept_guesses` and `beam` are word statistics' dials (ADR 122): how much the word list weighs against the speech
     model, the bonus each word earns, how many of the speech model's guesses at each stretch are kept, at most as many
     as Guesses hold, and how many candidate texts the search keeps, each of those two a whole number of at least 1.

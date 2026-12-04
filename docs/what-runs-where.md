@@ -25,13 +25,13 @@ and open it in Safari on the Mac. ADR 151 says how browser checks come back, lea
 
 | When | Where | Started by | What runs | Time | Can it stop the change? |
 |---|---|---|---|---|---|
-| Trying a change that could move a score | Mac only | The agent | **Quick look**: the first Test clip of each Scenario, the branch beside main | ~1 min | Never, a hint |
-| When the agent judges a change could move a score or the GPU money the Bench spends; no pull request requires one | Mac only | The agent | **Full Bench run**: every clip, the branch compared with main's newest result; main is played too only when there is no usable one, and the Summary says why. May rent GPUs within your limits. | ~7 min, ~12 when main is played too | Never, judged by a person from its Summary in the pull request |
+| Before and after a change that could move a score, to compare the two | Mac only | The agent | **Quick look**, `scripts/bench`: the first 3 Test clips of each Scenario, played by this checkout's code, one clip at a time | a few minutes | Never |
+| Checking a promising change more widely | Mac only | The agent | **Full run**, `scripts/bench --full`: the first 10 Test clips of each Scenario | longer, 70 clips against 21 | Never, judged by a person from the before and after in the pull request |
+| A Bench run stopped because Recorded hearings are missing | One rented GPU | The agent | **Remaking Recorded hearings**, `scripts/bench remake-hearings`: one GPU at a time, at $1 an hour or less, ended after an hour at most | up to an hour | Never |
 
-The Bench's own *tests* (its money rules and scoring) are part of the Full checks on GitHub, about 2.5 of the ~4 to 5
-minutes. The Bench itself never runs on GitHub. A full Bench run that remakes Recorded hearings is the one use of the
-real RunPod connection and the real models: it rents GPUs within your limits ($1 an hour per GPU, $5 a rental, $10 a
-day).
+Each Bench run writes one results file; the agent compares two runs by reading their files. A Bench run never rents.
+The Bench's own *tests* (its money rules and scoring) are part of the Full checks on GitHub. The Bench itself never runs
+on GitHub. Remaking Recorded hearings is the one use of the real RunPod connection and the real models.
 
 Word statistics (ADR 122) adds to every install, on GitHub and on each rented GPU: its library, KenLM, is built from
 source (about half a minute, and it needs a C++ compiler), and the first program on a machine to load the Transcript

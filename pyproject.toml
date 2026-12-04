@@ -12,11 +12,8 @@ deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.commands:main"
-bench-side = "voicewell.bench.side_command:main"
 bench-remake = "voicewell.bench.commands:remake_main"
-bench-remake-tuning-set = "voicewell.bench.commands:remake_tuning_set_main"
-bench-remake-tuning-hearings = "voicewell.bench.commands:remake_tuning_hearings_main"
-bench-tune = "voicewell.bench.commands:tune_main"
+bench-remake-hearings = "voicewell.bench.commands:remake_hearings_main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
