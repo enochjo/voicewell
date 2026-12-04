@@ -355,8 +355,12 @@ A Bench run of the first 10 Test clips of each Scenario, the Quick look's among 
 _Avoid_: Long run, whole run
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
+
+**Translation closeness**:
+A Measure of how close a reader's final translation came to a translation of the same Saved lines made all at once, afterwards. It shows what translating live, as the words are heard, loses. It is compared with no human translation, and is reported, not limited.
+_Avoid_: Translation quality, accuracy, BLEU
 
 **Scenario**:
 A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.
