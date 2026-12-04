@@ -1259,6 +1259,24 @@ class TestEachPersonOnce:
             sum(line[0] == "live" and line[1:] != ("", "") for line in showing) <= 1 for showing in showings(played)
         )
 
+    def test_a_word_two_phones_heard_at_once_stays_with_the_voice_heard_most(self) -> None:
+        # Bob, heard by both Phones, lets the Clock match place them. Ann talks a while beside the Host's Phone alone,
+        # then turns to the Guest's, which hears her louder than the Host's does, but as a voice that isn't hers yet.
+        script = [
+            Said("Bob", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 5.0, "the hall is booked", heard_by={"host": 0.1}),
+            Said("Ann", 9.0, "the keys are with me", heard_by={"host": 0.1}),
+            Said("Ann", 13.0, "and lunch is at noon", heard_by={"host": 0.1}),
+            Said("Ann", 17.0, "so bring your notes", heard_by={"host": 0.1}),
+            Said("Ann as the Guest's Phone hears her", 17.0, "so bring your notes", heard_by={"guest": 0.3}),
+        ]
+        across = SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host")), "guest": across}, seconds=25)
+
+        # Her last words stay under her own voice, the one heard over more of her turns, not the new one.
+        assert shown_by(played, "host")[-1] == (2, "so bring your notes")
+
     def test_a_person_heard_slightly_better_by_a_second_phone_stays_on_their_current_phone(self) -> None:
         # Ann starts beside the Host's Phone, then turns a little towards the Guest's, which now hears her a touch
         # louder than the Host's does, in the same quiet hiss.

@@ -198,8 +198,9 @@ class Transcript:
     is the Phone, of the rest, whose level over the middle stretch rises furthest above its Background noise level,
     for anyone starting to talk. At each beat a voice's words are kept from one Phone only: the one chosen for it or, for a voice not chosen for, the first transcribed Phone that heard it, those chosen for
     new people or anyone starting to talk first. As one person may be two voices on two Phones, a word heard said at the
-    same time on two transcribed Phones is kept once, in Saved and Live lines, from the Phone where its turn rises
-    furthest above its Background noise level, of two as far the one whose words are kept first. A word is credited to the voice of a turn it falls in on its Phone,
+    same time on two transcribed Phones is kept once, in Saved and Live lines, under the voice pooled from more turns,
+    as a person's duplicate voice on a far Phone is usually the newer; of two pooled from as many, from the Phone where its
+    turn rises furthest above its Background noise level; of two as far, the one whose words are kept first. A word is credited to the voice of a turn it falls in on its Phone,
     of those whose words are kept there the one whose turn started last, so a reply inside someone's turn is theirs.
     A word in no turn is credited as if it fell in the turn on its Phone nearest it, since the Diarizer's turns start
     and end a little off the words; on a Phone with no turn heard yet, it is kept for no one, as only a turn's
@@ -365,7 +366,7 @@ class Transcript:
                 if voice := self._kept_voice(word, turns, chosen):
                     rise = max(phone.loudness.rise(turn.loudness) for turn in turns if turn.voice == voice)
                     kept.append(_Kept(word, voice, rise))
-        copies = self._overheard_copies([(one.word, one.rise) for one in kept])
+        copies = self._overheard_copies([(one.word, self._copy_preference(one.voice, one.rise)) for one in kept])
         kept = [one for one in kept if one.word not in copies]
         in_its_stretch = [gap for gap in heard_beat.missing if gap.start < beat.middle_to]
         heard_in_order: list[_Kept | MissingAudio] = [*kept, *in_its_stretch]
@@ -507,7 +508,7 @@ class Transcript:
         # The words each one is heard saying, from the first Phone they are kept from, and when each one heard talking
         # on a transcribed Phone, with no words, is heard from, and where.
         words: dict[int | _Turn, list[Word]] = {}
-        rises: list[tuple[Word, float]] = []
+        preferences: list[tuple[Word, tuple[int, float]]] = []
         talking: dict[int | _Turn, tuple[float, str]] = {}
         for word in past_its_stretch:
             heard_on = self._phones[word.phone]
@@ -517,8 +518,9 @@ class Transcript:
             one = max(kept_here, key=lambda one: started[one], default=None)
             if one is not None and (one not in words or words[one][0].phone == word.phone):
                 words.setdefault(one, []).append(word)
-                rises.append((word, max(heard_on.loudness.rise(turn.loudness) for turn in turns if whose(turn) == one)))
-        copies = self._overheard_copies(rises)
+                rise = max(heard_on.loudness.rise(turn.loudness) for turn in turns if whose(turn) == one)
+                preferences.append((word, self._copy_preference(one, rise)))
+        copies = self._overheard_copies(preferences)
         words = {one: kept for one, said in words.items() if (kept := [word for word in said if word not in copies])}
         for heard_phone in heard:
             if heard_phone.phone in chosen.transcribed:
@@ -593,21 +595,31 @@ class Transcript:
     def _phone(self, name: str) -> "_Phone":
         return self._phones.setdefault(name, _Phone())
 
+    def _copy_preference(self, one: "int | _Turn", rise: float) -> tuple[int, float]:
+        """How strongly a word heard of `one`, a voice or a turn that sounds like no voice yet, is kept over the same
+        word heard at the same time on another Phone, the higher the more: first how many turns the voice is pooled
+        from, none for a turn of no voice, then `rise`, how far its turn rises above its Phone's Background noise level
+        (#498)."""
+        # shortcut: when the two copies really are two people's, the one heard over more turns keeps the word however
+        # much louder the other was; joining a person's two voices sooner would remove the need (#498).
+        return (self._voices.turns(one) if isinstance(one, int) else 0, rise)
+
     @staticmethod
-    def _overheard_copies(rises: Sequence[tuple[Word, float]]) -> set[Word]:
-        """Of `rises`, words each with how far its turn rises above its Phone's Background noise level, the Overheard
-        copies: each word another Phone heard said at the same time and rising further there, of two as far the one
-        later in `rises`, in the order words are kept (ADR 120)."""
+    def _overheard_copies(preferences: Sequence[tuple[Word, tuple[int, float]]]) -> set[Word]:
+        """Of `preferences`, words each with how strongly it is kept over a copy: how many turns its voice is pooled
+        from, then how far its turn rises above its Phone's Background noise level; the Overheard copies: each word
+        another Phone heard said at the same time and kept more strongly there, of two as strong the one later in
+        `preferences`, in the order words are kept (ADR 120)."""
         # shortcut: two people saying the same word at the same moment keep it once, rare enough to accept (#497).
         return {
             word
-            for at, (word, rise) in enumerate(rises)
-            for other_at, (other, other_rise) in enumerate(rises)
+            for at, (word, preference) in enumerate(preferences)
+            for other_at, (other, other_preference) in enumerate(preferences)
             if other.phone != word.phone
             and other.text == word.text
             and other.start < word.end
             and word.start < other.end
-            and (other_rise, -other_at) > (rise, -at)
+            and (other_preference, -other_at) > (preference, -at)
         }
 
     @staticmethod

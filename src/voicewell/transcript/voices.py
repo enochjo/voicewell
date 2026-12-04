@@ -100,6 +100,10 @@ class TemporaryVoices:
         self._changed.add(voice)
         return voice
 
+    def turns(self, voice: int) -> int:
+        """How many turns `voice`, one credited and not joined, is pooled from."""
+        return self._turns[voice]
+
     def __contains__(self, voice: int) -> bool:
         """Whether `voice` is one credited so far and not joined into another."""
         return voice in self._pooled
