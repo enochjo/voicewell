@@ -303,7 +303,7 @@ When a word, which may still change, first appears to a reader. How long after i
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was ever taken back. The Bench measures it from what Stand-in Phones showed, held under ADR 100's 0.2 (ADR 143).
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. Spoken words that give way to their translation are not lost; a translated word taken back is. The Bench measures it from what Stand-in Phones showed, held under 0.2 for hearing and for translation alike (ADRs 100 and 143).
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
@@ -311,7 +311,7 @@ One stretch of one person's speech, its audio and words, cut from one Recording 
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What readers see of one Temporary voice's speech: Saved lines in a row, cleaned and translated as one piece, up to where what they say naturally ends. Someone else's short words in between are a Bubble of their own.
+What a reader sees of one Temporary voice's speech, from its first word to where what they say naturally ends, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. It shows no name until its first Saved line. Someone else's short words in between are a Bubble of their own.
 _Avoid_: Reader view, reading, message, card
 
 **Word statistics**:
