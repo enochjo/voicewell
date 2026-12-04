@@ -11,7 +11,7 @@ import json
 import typing
 from typing import Any, TypeAliasType
 
-from voicewell.phone_link.asks import PHONE_PAGE_ASKS, PhonePageAsk
+from voicewell.phone_link.asks import NOT_LET_IN_STATUS, OWNER_PASS_HEADER, PHONE_PAGE_ASKS, PhonePageAsk
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
 from voicewell.phone_link.lines_shown import lines_shown
@@ -43,7 +43,7 @@ def browser_half() -> str:
     connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
     connection; what a Phone shows from the lines it is sent; and, for every Phone page ask, a type for each of its
     answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader of an arriving
-    answer (ADR 111). The same definitions always give the same text.
+    answer, and the header a Phone page ask carries the Owner pass in (ADR 111). The same definitions always give the same text.
     """
     parts = [_reading_rule()]
     parts.extend(_sent_to_a_phone(ToPhone, "text connection"))
@@ -97,6 +97,13 @@ def browser_half() -> str:
         "  readonly path: string;\n"
         '  readonly answers: { readonly [Kind in Answer["kind"]]: Readonly<Record<string, FieldType>> };\n'
         "}\n"
+    )
+    parts.append(
+        "/** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */\n"
+        f"export const ownerPassHeader = {json.dumps(OWNER_PASS_HEADER)};\n"
+        "\n"
+        "/** The status the Front desk answers a Phone page ask it doesn't let in with. */\n"
+        f"export const notLetInStatus = {NOT_LET_IN_STATUS};\n"
     )
     parts.extend(_phone_page_ask(ask) for ask in PHONE_PAGE_ASKS)
     return "\n".join(parts)

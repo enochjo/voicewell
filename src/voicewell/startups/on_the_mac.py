@@ -35,6 +35,8 @@ SESSION_PORT = 8081
 # The Mac's own Price limit, in dollars an hour, apart from the Front desk's on Fly and the Bench's: high enough for the
 # fake RunPod's one Card, as nothing is paid for.
 PRICE_LIMIT = Decimal("1")
+# The Mac's own Owner pass, apart from the Front desk's on Fly: nothing on the Mac is reachable from other machines.
+OWNER_PASS = "on-the-mac"
 
 
 def main() -> None:
@@ -48,7 +50,7 @@ def main() -> None:
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"))], clock)
     sessions = SessionsOnTheMac(f"http://localhost:{SESSION_PORT}")
-    desk = front_desk(Renting(runpod, sessions, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES)
+    desk = front_desk(Renting(runpod, sessions, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES, OWNER_PASS)
 
     async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
         app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions
@@ -61,7 +63,7 @@ def main() -> None:
         for port in (FRONT_DESK_PORT, SESSION_PORT)
         for address, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6))
     ]
-    print(f"Open http://localhost:{FRONT_DESK_PORT} to try Voicewell. Ctrl-C stops it.")
+    print(f"Open http://localhost:{FRONT_DESK_PORT}/#owner={OWNER_PASS} to try Voicewell. Ctrl-C stops it.")
     asyncio.run(uvicorn.Server(uvicorn.Config(by_port, lifespan="off")).serve(sockets=listening))
 
 

@@ -25,7 +25,7 @@ from voicewell.hearing.listener.replay import (
     Replayed,
     heard_with,
 )
-from voicewell.hearing.timeline import Beat, Levels, MissingAudio, Timeline
+from voicewell.hearing.timeline import Beat, JumpedPastAwayLimit, Levels, MissingAudio, Timeline
 from voicewell.phone_link import Recording
 
 __all__ = [
@@ -130,7 +130,7 @@ class Hearing[Chosen: BeatChoice]:
     Each Phone's Recording only hands its arrivals and its end in, each as it arrives, on the session's clock, so its
     timing checks go out on time whatever is being heard. One hearing task, running while any Phone records or is
     still to be heard, makes every Shared trip, one after another, so their order holds however long the Listener
-    takes or however often it waits (ADR 120). If hearing fails, such as when the Listener does, nothing more is heard
+    takes or however often it waits (ADR 120). A Recording that fails ends alone, as if its Phone had left. If hearing fails, such as when the Listener does, nothing more is heard
     and the session is lost: `lost` returns.
 
     Each Phone is known by its Recording's name, and the Phones in a trip come in the order they tapped to record.
@@ -163,22 +163,32 @@ class Hearing[Chosen: BeatChoice]:
         self._lost = asyncio.Event()
 
     async def record(self, recording: Recording) -> None:
-        """Hears `recording`, which starts now, until it ends, its Phone known by the Recording's name."""
+        """Hears `recording`, which starts now, until it ends, its Phone known by the Recording's name. If taking it
+        fails, at its tap or later, or its audio jumps past the Away limit, it ends there, as if its Phone had left,
+        and every other Phone is heard as before; one App log entry names its Phone and why."""
         phone = recording.name
         assert phone not in self._tapped, "the Phone link gives every Recording a name of its own"
-        self._tapped.append(phone)
-        self._getting_ready.append(phone)
-        if self._hearing is None:
-            self._hearing = asyncio.create_task(self._hear())
+        # Only a tap the Timeline took has a Phone in Hearing's lists to leave; one that failed there was never in them.
+        tapped = False
         try:
             await self._timeline.tapped(recording, self._now())
+            tapped = True
+            self._tapped.append(phone)
+            self._getting_ready.append(phone)
+            if self._hearing is None:
+                self._hearing = asyncio.create_task(self._hear())
             self._handed_in.set()
             async for arrived in recording:
                 await self._timeline.arrived(phone, arrived, self._now())
                 self._handed_in.set()
+        except JumpedPastAwayLimit as jumped:
+            log.warning("The Recording of %s has ended: %s", phone, jumped)
+        except Exception:
+            log.exception("The Recording of %s failed, so it alone has ended", phone)
         finally:
-            self._timeline.left(phone, self._now())
-            self._handed_in.set()
+            if tapped:
+                self._timeline.left(phone, self._now())
+                self._handed_in.set()
 
     async def lost(self) -> None:
         """Returns once hearing has failed and the session is lost; never otherwise."""

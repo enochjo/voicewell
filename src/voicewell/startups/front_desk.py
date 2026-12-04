@@ -40,9 +40,11 @@ class FrontDeskSettings:
     runpod_api_key: str
     # The Price limit: the most a session's GPU may cost, in dollars an hour (ADR 130).
     price_limit: Decimal
+    # The Owner pass: until sign-in exists, only a start of a session carrying it is let in.
+    owner_pass: str
 
 
-def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
+def front_desk(renting: Renting, phone_page_files: Path, owner_pass: str) -> Starlette:
     """The Front desk's web interface.
 
     Its address shows the Phone page: GET / answers with the page's index.html, and every other file in
@@ -50,11 +52,11 @@ def front_desk(renting: Renting, phone_page_files: Path) -> Starlette:
 
     Every Phone page ask, such as starting a session, and the deploy gate, which `deploy-gate` asks and a merge waits
     on before deploying the Front desk (ADR 110), is answered where the Phone link defines it, through `renting`'s job
-    for it (ADR 111).
+    for it (ADR 111). Until sign-in exists, starting a session is let in only with `owner_pass`, the Owner pass.
     """
     return Starlette(
         routes=[
-            *answering_at_the_front_desk(renting),
+            *answering_at_the_front_desk(renting, owner_pass),
             Mount("/", StaticFiles(directory=phone_page_files, html=True)),
         ]
     )
@@ -77,7 +79,7 @@ def main() -> None:
         clock,
         settings.price_limit,
     )
-    app = front_desk(renting, PHONE_PAGE_FILES)
+    app = front_desk(renting, PHONE_PAGE_FILES, settings.owner_pass)
     uvicorn.run(app, host="0.0.0.0", port=8080)  # the Front desk answers on every interface of its host
 
 

@@ -3,6 +3,7 @@ handing it each Recording as it arrives (ADRs 111, 120)."""
 
 import asyncio
 import enum
+import logging
 import secrets
 import typing
 from collections.abc import AsyncIterator, Coroutine
@@ -15,6 +16,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, Close
 from voicewell.phone_link.messages import (
+    RATES,
     READING_LANGUAGES,
     FromPhone,
     FromPhoneOnText,
@@ -32,6 +34,8 @@ from voicewell.phone_link.paths_and_arrivals import (
     read_arrival,
 )
 from voicewell.phone_link.reading_rule import as_sent, read_exactly
+
+log = logging.getLogger(__name__)
 
 
 class Admission(enum.Enum):
@@ -76,7 +80,7 @@ class Recording:
         self.name = name
         # The rate the Phone records at, in samples a second, and when its own clock heard the first sample, in
         # seconds, as its TappedToRecord states them.
-        self.rate = tapped.rate
+        self.rate = int(tapped.rate)
         self.at = tapped.at
         self._websocket = websocket
 
@@ -174,7 +178,8 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
     as it arrives, and `jobs` is then told it left. On its audio connection,
     everything before its TappedToRecord is dropped, and from then on its Recording is handed to `jobs` to hear, as it
     arrives, named as a Phone that names itself names it, or by a name made for it. An audio connection at any other key, or naming its
-    Recording as an earlier audio connection did, is closed as NOT_LET_IN. Once the session is lost, as `jobs` says,
+    Recording as an earlier audio connection did, is closed as NOT_LET_IN, and so is one whose TappedToRecord states a
+    rate not in RATES, with one App log entry naming its Recording and the rate. Once the session is lost, as `jobs` says,
     every connection is dropped, those opened later too (ADR 120).
     """
     audio_keys: set[str] = set()
@@ -230,6 +235,12 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
                 read := _read_from_phone(message["text"]), TappedToRecord
             ):
                 tapped = read
+        if tapped.rate not in RATES:
+            log.warning(
+                "The Recording of %s is refused: it states a rate of %s samples a second", name, f"{tapped.rate:,}"
+            )
+            await websocket.close(Close.NOT_LET_IN.value)
+            return
         await jobs.record(Recording(name, tapped, websocket))
 
     return [WebSocketRoute(TEXT_CONNECTION_PATH, serve_text), WebSocketRoute(AUDIO_CONNECTION_PATH, serve_audio)]

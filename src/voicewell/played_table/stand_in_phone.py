@@ -232,11 +232,12 @@ class _PhonesEnd:
         waiting, self._read = self._read, []
         return waiting
 
-    async def send(self, message: FromPhone | FromPhoneOnText | AudioFrame | str) -> None:
-        """Sends `message` as the page writes it: a message or a stretch of audio, or text that is none, as it stands."""
+    async def send(self, message: FromPhone | FromPhoneOnText | AudioFrame | str | bytes) -> None:
+        """Sends `message` as the page writes it: a message or a stretch of audio, or text or a binary message that is
+        none, as it stands."""
         if isinstance(message, AudioFrame):
             await self._connection.send(message.written())
-        elif isinstance(message, str):
+        elif isinstance(message, str | bytes):
             await self._connection.send(message)
         else:
             # Written as a browser writes it, a whole number without a point, such as a tap when its clock reads 0.
@@ -347,7 +348,7 @@ class StandInPhone:
             await self.leave()
         return self.left
 
-    async def _tap(self, rate: int, at: float) -> None:
+    async def _tap(self, rate: float, at: float) -> None:
         """Taps to record, its mic recording at `rate` from when its own clock read `at`, and says so first."""
         self._recorder, tapped = PhoneRecorder.tap_to_record(rate, at)
         await self._audio_connection.send(tapped)
@@ -375,9 +376,9 @@ class StandInPhone:
         """Answers `check`, when its own clock reads `at`."""
         await self._audio_connection.send(PhoneRecorder.answer_timing_check(check, at))
 
-    async def _send_out_of_turn(self, sent: AudioFrame | str) -> None:
+    async def _send_out_of_turn(self, sent: AudioFrame | str | bytes) -> None:
         """Sends `sent` on its audio connection as it stands, outside its Phone recorder's duties, as a faulty Phone
-        page might: audio before its tap, or text that is no message."""
+        page might: audio before its tap, text that is no message, or a binary message that is no stretch of audio."""
         await self._audio_connection.send(sent)
 
     async def settled(self) -> None:
@@ -512,7 +513,12 @@ class SimulatedPhone:
     `missing`, in seconds of its own audio from its first sample. One that `sends_before_its_tap`, as a faulty Phone
     page does, also sends everything it hears from when it arrives until its tap, each tenth of a second's
     stretch numbered from 0. One that `sends_unreadable`, as a faulty Phone page might, also sends, with each send
-    from its tap on and before anything else in it, text that is no message the Phone link defines. It answers each
+    from its tap on and before anything else in it, text that is no message the Phone link defines. One that `states_rate`, as a faulty or hostile Phone page might,
+    states that rate in its tap rather than `rate`, which it still hears at. One that sends malformed audio from
+    `sends_malformed_at`, as a faulty Phone page might, sends at its first send from then, before any audio in it, a
+    binary message too short to be a stretch of audio. One that `jumps_ahead`, a moment and a number of seconds, as a
+    faulty or hostile Phone page might, numbers on its Recording by that many seconds of audio never heard at its first
+    send from then, before any audio in it. It answers each
     timing check after a round trip drawn evenly from `round_trips`, in seconds, and at a moment drawn evenly within
     that trip, the draws seeded by `seed`, so a Phone described alike answers alike. Through each of its `stalls` it goes
     quiet, sending and answering nothing, then sends everything it held back. It arrives, and is let in, at its first
@@ -531,6 +537,9 @@ class SimulatedPhone:
     stamps_late_by: float = 0.0
     sends_before_its_tap: bool = False
     sends_unreadable: bool = False
+    states_rate: float | None = None
+    sends_malformed_at: float | None = None
+    jumps_ahead: tuple[float, float] | None = None
     missing: tuple[tuple[float, float], ...] = ()
     stalls: tuple[tuple[float, float], ...] = ()
     arrives_at: float = 0.0
@@ -573,7 +582,7 @@ _UNREADABLE = (
     '{"rate": 48000, "at": 0}',
     '{"kind": "tapped_to_record", "rate": 48000}',
     '{"kind": "tapped_to_record", "rate": "48000", "at": 0}',
-    '{"kind": "tapped_to_record", "rate": 48000.5, "at": 0}',
+    '{"kind": "timing_check_answered", "number": 1.5, "at": 0}',
     '{"kind": "timing_check_answered", "number": true, "at": 0}',
     '{"kind": "timing_check_answered", "number": 1, "at": 0, "late": true}',
 )
@@ -595,6 +604,8 @@ class _Playing(StandInPhone):
         self._simulated = simulated
         self._random = np.random.default_rng(simulated.seed)
         self._tapped = False
+        self._sent_malformed = False
+        self._jumped = False
         # How many of its samples it has heard by its last send, each sent but its Missing audio; before its tap, as
         # its `heard_at` numbers them, from when it arrived.
         self._sent = (
@@ -636,7 +647,14 @@ class _Playing(StandInPhone):
         if not self._tapped:
             self._tapped = True
             self._sent = 0
-            await self._tap(phone.rate, phone.taps_at_own_clock + phone.stamps_late_by)
+            stated = phone.rate if phone.states_rate is None else phone.states_rate
+            await self._tap(stated, phone.taps_at_own_clock + phone.stamps_late_by)
+        if phone.sends_malformed_at is not None and sent_at >= phone.sends_malformed_at and not self._sent_malformed:
+            self._sent_malformed = True
+            await self._send_out_of_turn(b"\x00\x00\x00")
+        if phone.jumps_ahead is not None and sent_at >= phone.jumps_ahead[0] and not self._jumped:
+            self._jumped = True
+            self._lose(round(phone.jumps_ahead[1] * phone.rate))
         sending = _sends(phone, np.arange(self._sent, max(self._sent, heard)))
         # Each run of samples alike, sent or lost as Missing audio, as one stretch its Phone recorder numbers on.
         for run in np.split(np.arange(len(sending)), np.flatnonzero(np.diff(sending.astype(int))) + 1):

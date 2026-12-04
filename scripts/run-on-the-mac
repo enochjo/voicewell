@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs Voicewell on the Mac, to try it in a browser: builds the Phone page, then serves the Front desk at
 # http://localhost:8080 and a session at http://localhost:8081, with RunPod faked, so no GPU is rented and nothing
-# is paid for. Open http://localhost:8080 and start a session. Ctrl-C stops it.
+# is paid for. Open the link it prints, which carries the Mac's Owner pass, and start a session. Ctrl-C stops it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

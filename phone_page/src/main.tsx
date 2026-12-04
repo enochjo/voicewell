@@ -29,6 +29,8 @@ interface Held {
 const held = new Map<Connection, Held>();
 // How to keep the recorder just started on each Phone connection, until the pure piece keeps it or lets it go.
 const justStarted = new Map<Connection, () => void>();
+// Where in the browser's own storage the page keeps the Owner pass.
+const ownerPassKey = "owner_pass";
 
 function happen(happening: Happening): void {
   take(next(screen, happening));
@@ -44,11 +46,15 @@ function take(step: Step): void {
 
 function perform(effect: Effect): void {
   switch (effect.kind) {
+    case "keep_owner_pass":
+      localStorage.setItem(ownerPassKey, effect.ownerPass);
+      history.replaceState(null, "", effect.address);
+      return;
     case "start_session":
-      void fetch(startSession.path, { method: startSession.method })
-        .then((response) => response.text())
+      void fetch(startSession.path, { method: startSession.method, headers: effect.headers })
+        .then(async (response) => ({ status: response.status, text: await response.text() }))
         .then(
-          (text) => happen({ kind: "front_desk_answered", text }),
+          ({ status, text }) => happen({ kind: "front_desk_answered", status, text }),
           () => happen({ kind: "front_desk_unreached" }),
         );
       return;
@@ -197,7 +203,10 @@ function record(connection: Connection, { mic, audio, recorder, socket }: OpenRe
 
 function Page({ screen }: { readonly screen: Screen }) {
   const startButton = (
-    <button type="button" onClick={() => happen({ kind: "start_tapped" })}>
+    <button
+      type="button"
+      onClick={() => happen({ kind: "start_tapped", ownerPass: localStorage.getItem(ownerPassKey) })}
+    >
       Start a session
     </button>
   );

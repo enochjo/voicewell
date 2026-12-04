@@ -21,7 +21,7 @@ class PhoneRecorder:
     next_sample: int
 
     @classmethod
-    def tap_to_record(cls, rate: int, at: float) -> tuple["PhoneRecorder", TappedToRecord]:
+    def tap_to_record(cls, rate: float, at: float) -> tuple["PhoneRecorder", TappedToRecord]:
         """The person tapped to record, and the Phone's mic records at `rate` from when its own clock read `at`: its
         Phone recorder, which numbers its first sample 0, and what the Phone sends first."""
         return cls(0), TappedToRecord(rate, at)

@@ -15,7 +15,7 @@ The Phone of whoever started the session at the Front desk. It ends the session 
 _Avoid_: Primary phone
 
 **Front desk**:
-The always-on website where people sign in and start a session. It serves the Phone page, starts a GPU for each session, points every Phone's page to that GPU, and ends the GPU afterwards.
+The always-on website where people sign in and start a session. It serves the Phone page, starts a GPU for each session, points every Phone's page to that GPU, and ends the GPU afterwards. Until sign-in exists, only a Phone holding the Owner pass can start a session there.
 _Avoid_: Website, server
 
 **Guest's Phone**:
@@ -118,7 +118,11 @@ _Avoid_: Join link, guest link
 
 **Host pass**:
 A pass the Front desk gets from the Session app and sends the Host's Phone in with, which makes that Phone the Host's Phone. Each pass works once. A Host coming back within the Away limit is sent in with a fresh one, and so is every new session.
-_Avoid_: Owner pass, Owner link, password
+_Avoid_: Owner link, password
+
+**Owner pass**:
+The secret that lets the owner's Phone start a session at the Front desk until Accounts exist; a start without it is refused before any GPU is rented. It is temporary, replaced by sign-in, and has nothing to do with joining: Guests join by the Invite link without it. Changing it locks out every Phone holding the old one. It differs from a Host pass, which sends the Host's Phone into a session already started.
+_Avoid_: Password, admin key, login
 
 **Session app**:
 The app a session runs in, on a GPU started for that session. Every Phone reaches it at the Session address.
@@ -197,7 +201,7 @@ The most the owner lets a GPU cost an hour. No Card above it is offered or start
 _Avoid_: Budget, cap
 
 **Away limit**:
-How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back.
+How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back. It is also the furthest a Recording's audio may jump ahead: a longer jump ends that Recording, as if its Phone had left, rather than filling it with Missing audio.
 _Avoid_: Idle limit, timeout
 
 ### Choosing a Phone

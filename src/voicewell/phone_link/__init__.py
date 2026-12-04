@@ -42,6 +42,7 @@ from voicewell.phone_link.asks import (
     StartFailed,
     WayIn,
     answering,
+    OWNER_PASS_HEADER,
     answering_at_the_front_desk,
 )
 from voicewell.phone_link.audio_frame import AudioFrame
@@ -100,6 +101,7 @@ __all__ = [
     "VoiceNamed",
     "WayIn",
     "answering",
+    "OWNER_PASS_HEADER",
     "answering_at_the_front_desk",
     "phone_connections",
 ]

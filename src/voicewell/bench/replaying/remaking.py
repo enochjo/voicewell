@@ -66,21 +66,21 @@ class Remaking:
         self._shelf = shelf
         self.remake_folder = remake_folder
 
-    def remake(self, test_clip_set: TestClipSet, order: Order) -> Card | Stopped:
+    def remake(self, test_clip_set: TestClipSet, order: Order) -> tuple[str, Card] | Stopped:
         """Rents one GPU, on the cheapest Card free at PRICE_LIMIT an hour or less, to remake the Recorded hearing of
         each Test clip `order` names, of `test_clip_set`, whole, every Phone in it (ADR 120), heard by the code it
-        gives, and answers its Card at once, never waiting on it. The GPU keeps each clip's hearing on the Home shelf
-        as soon as it is heard, so the clips finished stay kept however its work ends.
+        gives, and answers its name and Card at once, never waiting on it. The GPU keeps each clip's hearing on the Home
+        shelf as soon as it is heard, so the clips finished stay kept however its work ends.
 
         Stopped, renting nothing and keeping nothing on the Home shelf, when no Card at PRICE_LIMIT or less has a GPU
         free."""
-        card = asyncio.run(self._rented(test_clip_set, order.test_clips))
-        if not isinstance(card, Stopped):
+        rented = asyncio.run(self._rented(test_clip_set, order.test_clips))
+        if not isinstance(rented, Stopped):
             # Kept once rented, so a remake that rents nothing keeps nothing; the GPU takes far longer to boot.
             self._shelf.put(f"{self.remake_folder}{CODE}", _packed(order.code))
-        return card
+        return rented
 
-    async def _rented(self, test_clip_set: TestClipSet, test_clips: Sequence[TestClip]) -> Card | Stopped:
+    async def _rented(self, test_clip_set: TestClipSet, test_clips: Sequence[TestClip]) -> tuple[str, Card] | Stopped:
         runpod = self._renting.runpod
 
         async def rent(card: Card) -> str | None:
@@ -98,8 +98,7 @@ class Remaking:
                 f"No GPU at ${PRICE_LIMIT} an hour or less is free on RunPod right now, so nothing was rented. Try "
                 "again later."
             )
-        _gpu, card = rented
-        return card
+        return rented
 
 
 def hear_on_this_gpu(

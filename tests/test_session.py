@@ -1406,6 +1406,124 @@ class TestAListenerFailure:
         }
 
 
+def warnings_naming(caplog: pytest.LogCaptureFixture, phone: str) -> list[str]:
+    """Each App log entry of a warning or worse that names the Phone named `phone`, in the order written."""
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno >= logging.WARNING and phone in record.getMessage()
+    ]
+
+
+class TestOnePhoneCantBreakASession:
+    @pytest.mark.parametrize("rate", [0, -48_000, 10_000_000, 44_100.5])
+    def test_a_phone_that_states_an_impossible_rate_has_its_audio_refused_and_every_other_phone_is_heard(
+        self, rate: float, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1),
+            "bad": SimulatedPhone(sound_at(script, "bad"), states_rate=rate),
+        }
+
+        played = play(script, phones, seconds=11)
+
+        assert played.closed == {"host": (), "guest": (), "bad": (Close.NOT_LET_IN,)}
+        expected = [(1, "good morning everyone"), (1, "shall we start")]
+        assert shown_by(played, "host") == shown_by(played, "guest") == expected
+        (refused,) = warnings_naming(caplog, "bad")
+        assert f"{rate:,}" in refused
+
+    def test_a_phone_whose_recording_fails_after_its_tap_leaves_hearing_and_every_other_phone_is_heard(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1),
+            "bad": SimulatedPhone(sound_at(script, "bad"), sends_malformed_at=4.0),
+        }
+
+        played = play(script, phones, seconds=11)
+
+        assert played.closed["host"] == played.closed["guest"] == ()
+        expected = [(1, "good morning everyone"), (1, "shall we start")]
+        assert shown_by(played, "host") == shown_by(played, "guest") == expected
+        assert len(warnings_naming(caplog, "bad")) == 1
+
+    def test_a_phone_whose_audio_jumps_far_past_the_away_limit_has_its_recording_ended_and_every_other_phone_is_heard(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1),
+            # About 4.1 billion samples on, which as silence would be about 16 GB.
+            "bad": SimulatedPhone(sound_at(script, "bad"), jumps_ahead=(4.0, 24 * 60 * 60.0)),
+        }
+
+        played = play(script, phones, seconds=11)
+
+        assert played.closed["host"] == played.closed["guest"] == ()
+        assert played.closed["bad"] != ()
+        expected = [(1, "good morning everyone"), (1, "shall we start")]
+        assert shown_by(played, "host") == shown_by(played, "guest") == expected
+        (ended,) = warnings_naming(caplog, "bad")
+        assert "Away limit" in ended
+
+    def test_a_phone_whose_audio_jumps_a_minute_or_two_goes_on_recording_its_jump_heard_as_missing_audio(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "jumpy": 0.1}),
+            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1, "jumpy": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1),
+            "jumpy": SimulatedPhone(sound_at(script, "jumpy"), jumps_ahead=(4.0, 90.0)),
+        }
+
+        played = play(script, phones, seconds=11)
+
+        assert played.closed == {"host": (), "guest": (), "jumpy": ()}
+        expected = [(1, "good morning everyone"), (1, "shall we start")]
+        assert shown_by(played, "host") == shown_by(played, "guest") == expected
+        assert warnings_naming(caplog, "jumpy") == []
+
+    def test_a_phone_whose_recording_ended_for_jumping_past_the_away_limit_can_record_again(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "bad": 0.1}),
+            Said("Ann", 8.0, "welcome back", heard_by={"host": 0.1, "bad again": 0.1}),
+            Said("Bob", 14.0, "sorry I dropped out", heard_by={"bad again": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "bad": SimulatedPhone(sound_at(script, "bad"), jumps_ahead=(3.0, 24 * 60 * 60.0)),
+            # Its person, told the connection was lost, starts again and taps to record.
+            "bad again": SimulatedPhone(sound_at(script, "bad again"), arrives_at=5.0, taps_at_own_clock=5.0),
+        }
+
+        played = play(script, phones, seconds=20)
+
+        assert played.closed["bad again"] == ()
+        assert shown_by(played, "host") == [
+            (1, "good morning everyone"),
+            (1, "welcome back"),
+            (2, "sorry I dropped out"),
+        ]
+
+
 class TestNamingVoices:
     def test_a_voice_one_phone_names_shows_its_voice_name_on_every_phone(self) -> None:
         script = [

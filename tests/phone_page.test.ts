@@ -7,13 +7,14 @@ const frontDesk = "https://voicewell.test/";
 
 // The Host's page, after tapping to start a session, waiting for the Front desk's answer.
 function hostStarting() {
-  return next(opened(frontDesk).screen, { kind: "start_tapped" });
+  return next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: "owner-pass-1" });
 }
 
 // The Host's page, sent into the session by the Front desk, before it is told the session is ready.
 function hostJoining() {
   return next(hostStarting().screen, {
     kind: "front_desk_answered",
+    status: 200,
     text: '{"kind": "way_in", "session_address": "https://session.voicewell.test", "host_pass": "host-pass-1"}',
   });
 }
@@ -59,7 +60,7 @@ describe("Joining a session", () => {
       text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1"}',
     });
 
-    expect(started.effects).toEqual([{ kind: "start_session" }]);
+    expect(started.effects).toEqual([{ kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } }]);
     expect(sentIn.effects).toEqual([
       { kind: "connect", connection: "text", address: "wss://session.voicewell.test/phone?host_pass=host-pass-1" },
     ]);
@@ -133,7 +134,9 @@ describe("Joining a session", () => {
       screen: { kind: "session_lost", why: "This link doesn't let you into the session." },
       effects: [{ kind: "let_go", connection: "text" }],
     });
-    expect(next(refused.screen, { kind: "start_tapped" }).effects).toEqual([{ kind: "start_session" }]);
+    expect(next(refused.screen, { kind: "start_tapped", ownerPass: null }).effects).toEqual([
+      { kind: "start_session", headers: {} },
+    ]);
   });
 
   test("a page whose connection to the session drops says it was lost, and can start a session again", () => {
@@ -143,20 +146,58 @@ describe("Joining a session", () => {
       screen: { kind: "session_lost", why: "The connection to the session was lost. Please try again." },
       effects: [{ kind: "let_go", connection: "text" }],
     });
-    expect(next(dropped.screen, { kind: "start_tapped" }).effects).toEqual([{ kind: "start_session" }]);
+    expect(next(dropped.screen, { kind: "start_tapped", ownerPass: null }).effects).toEqual([
+      { kind: "start_session", headers: {} },
+    ]);
   });
 });
 
 describe("Starting a session", () => {
+  test("a page opened with the Owner pass after # keeps it and takes it out of the address", () => {
+    const openedWithPass = opened("https://voicewell.test/#owner=owner-pass-1");
+
+    expect(openedWithPass).toEqual({
+      screen: { kind: "start" },
+      effects: [{ kind: "keep_owner_pass", ownerPass: "owner-pass-1", address: "https://voicewell.test/" }],
+    });
+    expect(opened(frontDesk)).toEqual({ screen: { kind: "start" }, effects: [] });
+  });
+
+  test("the ask to start a session carries the Owner pass the page keeps", () => {
+    const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: "owner-pass-1" });
+
+    expect(started).toEqual({
+      screen: { kind: "starting" },
+      effects: [{ kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } }],
+    });
+  });
+
+  test("a start the Front desk refuses says sessions start only by invitation for now, and can be tried again", () => {
+    const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: null });
+
+    const refused = next(started.screen, { kind: "front_desk_answered", status: 401, text: "" });
+
+    expect(refused).toEqual({
+      screen: { kind: "start_failed", why: "Sessions can only be started by invitation for now." },
+      effects: [],
+    });
+    expect(next(refused.screen, { kind: "start_tapped", ownerPass: null }).screen).toEqual({ kind: "starting" });
+  });
+
   test("a session that can't start shows the Host why, and can be started again", () => {
-    const started = next(opened(frontDesk).screen, { kind: "start_tapped" });
+    const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: null });
 
     const failed = next(started.screen, {
       kind: "front_desk_answered",
+      status: 200,
       text: '{"kind": "start_failed", "why": "No GPU is free right now. Please try again later."}',
     });
     const unreached = next(started.screen, { kind: "front_desk_unreached" });
-    const unreadable = next(started.screen, { kind: "front_desk_answered", text: "<html>Bad Gateway</html>" });
+    const unreadable = next(started.screen, {
+      kind: "front_desk_answered",
+      status: 502,
+      text: "<html>Bad Gateway</html>",
+    });
 
     expect(failed.screen).toEqual({ kind: "start_failed", why: "No GPU is free right now. Please try again later." });
     expect(failed.effects).toEqual([]);
@@ -165,7 +206,9 @@ describe("Starting a session", () => {
       screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." },
       effects: [],
     });
-    expect(next(failed.screen, { kind: "start_tapped" }).effects).toEqual([{ kind: "start_session" }]);
+    expect(next(failed.screen, { kind: "start_tapped", ownerPass: null }).effects).toEqual([
+      { kind: "start_session", headers: {} },
+    ]);
   });
 });
 
@@ -257,7 +300,7 @@ describe("Recording", () => {
   test("a recorder started after the session was lost is let go, mic and all, even once the person tapped to start again", () => {
     const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
     const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
-    const startingAgain = next(lost.screen, { kind: "start_tapped" });
+    const startingAgain = next(lost.screen, { kind: "start_tapped", ownerPass: null });
 
     const started = next(lost.screen, { kind: "recorder_started", rate: 48000, at: 3 });
     const startedLater = next(startingAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
@@ -270,7 +313,7 @@ describe("Recording", () => {
   test("a recorder that fails to start after the session was lost changes nothing, even once the person tapped to start again", () => {
     const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
     const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
-    const startingAgain = next(lost.screen, { kind: "start_tapped" });
+    const startingAgain = next(lost.screen, { kind: "start_tapped", ownerPass: null });
 
     const failed = next(lost.screen, { kind: "recorder_failed" });
     const failedLater = next(startingAgain.screen, { kind: "recorder_failed" });

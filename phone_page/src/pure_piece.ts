@@ -14,6 +14,8 @@ import {
   heard,
   type LineShown,
   linesShown,
+  notLetInStatus,
+  ownerPassHeader,
   type PhoneRecorder,
   readSessionStart,
   readToPhone,
@@ -64,10 +66,10 @@ export type RecorderPart =
 
 /** Something that happened to the page. */
 export type Happening =
-  // The person tapped to start a session.
-  | { readonly kind: "start_tapped" }
-  // The Front desk answered the page's ask to start a session with `text`, as received.
-  | { readonly kind: "front_desk_answered"; readonly text: string }
+  // The person tapped to start a session, on a page keeping `ownerPass`, the Owner pass, or null when it keeps none.
+  | { readonly kind: "start_tapped"; readonly ownerPass: string | null }
+  // The Front desk answered the page's ask to start a session with `status` and `text`, as received.
+  | { readonly kind: "front_desk_answered"; readonly status: number; readonly text: string }
   // The page's ask to start a session got no answer, such as when the Phone lost its connection.
   | { readonly kind: "front_desk_unreached" }
   // `text` arrived on the page's text connection, as received.
@@ -88,9 +90,11 @@ export type Happening =
 
 /** Something the page does. */
 export type Effect =
-  // Ask the Front desk to start a session, where the Phone link's startSession says; its answer comes back as
-  // front_desk_answered, or front_desk_unreached.
-  | { readonly kind: "start_session" }
+  // Keep `ownerPass`, the Owner pass, in the browser's own storage, and show `address` in the address bar instead.
+  | { readonly kind: "keep_owner_pass"; readonly ownerPass: string; readonly address: string }
+  // Ask the Front desk to start a session, where the Phone link's startSession says, with `headers`; its answer comes
+  // back as front_desk_answered, or front_desk_unreached.
+  | { readonly kind: "start_session"; readonly headers: Readonly<Record<string, string>> }
   // Open the Phone connection `connection` at `address`; each message on it comes back as message_arrived, and its
   // close as connection_closed.
   | { readonly kind: "connect"; readonly connection: "text"; readonly address: string }
@@ -124,12 +128,21 @@ export interface Step {
 /**
  * What the page shows and does when it opens at `pageAddress`, its whole address at the Front desk. Opened from an
  * Invite link, which carries the Session address and the session's invite, it joins that session as a Guest's Phone;
- * opened any other way, it offers to start a session.
+ * opened any other way, it offers to start a session. Opened with the Owner pass after #, as `#owner=…`, which the
+ * browser never sends on, it keeps the pass and takes it out of the address bar.
  */
 export function opened(pageAddress: string): Step {
-  const carried = new URL(pageAddress).searchParams;
-  const sessionAddress = carried.get("session_address");
-  const invite = carried.get("invite");
+  const address = new URL(pageAddress);
+  const ownerPass = new URLSearchParams(address.hash.slice(1)).get("owner");
+  if (ownerPass !== null) {
+    address.hash = "";
+    return {
+      screen: { kind: "start" },
+      effects: [{ kind: "keep_owner_pass", ownerPass, address: address.toString() }],
+    };
+  }
+  const sessionAddress = address.searchParams.get("session_address");
+  const invite = address.searchParams.get("invite");
   if (sessionAddress === null || invite === null) {
     return { screen: { kind: "start" }, effects: [] };
   }
@@ -144,8 +157,19 @@ export function opened(pageAddress: string): Step {
 export function next(screen: Screen, happening: Happening): Step {
   switch (happening.kind) {
     case "start_tapped":
-      return { screen: { kind: "starting" }, effects: [{ kind: "start_session" }] };
+      return {
+        screen: { kind: "starting" },
+        effects: [
+          {
+            kind: "start_session",
+            headers: happening.ownerPass === null ? {} : { [ownerPassHeader]: happening.ownerPass },
+          },
+        ],
+      };
     case "front_desk_answered": {
+      if (happening.status === notLetInStatus) {
+        return notLetIn;
+      }
       // An answer the page can't read, such as an error page from on the way, is taken as no answer.
       const answer = readSessionStart(happening.text);
       return answer === undefined ? unreached : afterStarting(answer);
@@ -223,6 +247,12 @@ function movedOnSinceItsSessionWasLost(screen: Screen): boolean {
 // What the page shows when its ask to start a session got no answer it could read.
 const unreached: Step = {
   screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." },
+  effects: [],
+};
+
+// What the page shows when the Front desk doesn't let its ask to start a session in, as without the Owner pass.
+const notLetIn: Step = {
+  screen: { kind: "start_failed", why: "Sessions can only be started by invitation for now." },
   effects: [],
 };
 

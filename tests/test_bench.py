@@ -930,7 +930,7 @@ class TestRemaking:
         assert isinstance(started, HearingsRemade), started
         assert started.said == (
             "2 of the Test clips a full Bench run plays have no Recorded hearing heard as this code hears. Rented one "
-            "NVIDIA L4, at $0.80 an hour, to remake them; it deletes itself when done, or an hour after it boots, "
+            "NVIDIA L4, the GPU named gpu-1 on RunPod, at $0.80 an hour, to remake them; it deletes itself when done, or an hour after it boots, "
             "whatever happens. Its log is kept on the Home shelf in remakes/2026-01-01-000000-try-it/. Run "
             "scripts/bench once it is done: it plays once every hearing is there.\n"
         )
@@ -970,71 +970,120 @@ class TestRemaking:
     @pytest.mark.parametrize(
         ("ends", "steps", "said"),
         [
-            ("done", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 0"),
-            ("work fails", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 3"),
+            ("done", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
+            ("work fails", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
             (
                 "stopped",
-                ["check", "fetch", "log kept", "deleted", "sleeps"],
+                ["check", "fetch", "log kept", "delete 200", "sleeps infinity"],
                 "told to stop.\nThe start-up command ended with exit code 143",
             ),
-            ("check fails", ["check", "log kept", "deleted", "sleeps"], "couldn't reach its own delete"),
-            ("fetch fails", ["check", "fetch", "log kept", "deleted", "sleeps"], "exit code 1"),
-            ("a key missing", ["check", "log kept", "deleted", "sleeps"], "TIGRIS_HOME_SECRET: unbound"),
+            ("check fails", ["check", "log kept", "delete 200", "sleeps infinity"], "couldn't reach its own delete"),
+            ("fetch fails", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 1"),
+            ("a key missing", ["check", "log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
         ],
     )
     def test_a_remakes_gpu_arms_its_timer_and_however_its_start_up_ends_keeps_its_log_and_deletes_itself(
         self, tmp_path: Path, ends: str, steps: list[str], said: str
     ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
-        (start_up,) = runpod.started_with.values()
-        fakes = tmp_path / "fakes"
-        fakes.mkdir()
-        code = io.BytesIO()
-        with tarfile.open(fileobj=code, mode="w:gz") as tar:
-            work = {
-                "work fails": b"echo working; exit 3\n",
-                # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
-                "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
-            }.get(ends, b"echo working; exit 0\n")
-            entry = tarfile.TarInfo("src/voicewell/bench/on_a_rented_gpu.sh")
-            entry.size = len(work)
-            tar.addfile(entry, io.BytesIO(work))
-        (fakes / "code.tar.gz").write_bytes(code.getvalue())
-        calls = fakes / "calls"
-        for name, body in {
-            "setsid": f'echo "timer: $*" >> {calls}',
-            "sleep": f'echo "sleeps" >> {calls}',
-            "curl": f"""
-                case "$*" in
-                  *"-X DELETE"*"https://runpod.fake/pods/gpu-1") echo deleted >> {calls} ;;
-                  *"-o /dev/null"*"https://runpod.fake/pods/gpu-1") echo check >> {calls}; [[ $FAILS != check ]] ;;
-                  *"-o -"*code.tar.gz) echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
-                  *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
-                  *) exit 2 ;;
-                esac""",
-        }.items():
-            (fakes / name).write_text(f"#!/bin/bash\n{body}\n")
-            (fakes / name).chmod(0o755)
-        environment = {
-            **start_up.environment,
-            "RUNPOD_POD_ID": "gpu-1",
-            "RUNPOD_API_KEY": "the GPU's own key",
-            "TIGRIS_HOME_KEY_ID": "id",
-            "TIGRIS_HOME_SECRET": "secret",
-            "PATH": f"{fakes}:/usr/bin:/bin",
-            "TMPDIR": str(tmp_path),
-            "FAILS": ends.removesuffix(" fails"),
-        }
-        if ends == "a key missing":
-            del environment["TIGRIS_HOME_SECRET"]
-
-        subprocess.run(["bash", "-c", start_up.command], env=environment, check=False, timeout=60)
+        timer, done, log = start_up_run(tmp_path, ends)
 
         # The timer, armed before anything that can fail, runs beside the rest, so it is checked apart from the order.
-        done = calls.read_text().splitlines()
-        (timer,) = [call for call in done if call.startswith("timer: ")]
         assert timer.startswith("timer: nohup bash -c")
-        assert [call for call in done if call != timer] == steps
-        assert said in (fakes / "kept.log").read_text()
+        assert done == steps
+        assert said in log
+
+    def test_a_remakes_gpu_tries_its_delete_again_about_once_a_minute_until_runpod_confirms_it_logging_each_failure(
+        self, tmp_path: Path
+    ) -> None:
+        # RunPod answers an error, then can't be reached at all, then another error, then confirms the delete.
+        _timer, done, log = start_up_run(tmp_path, "done", deletes="500 000 503 200")
+
+        failed = ["log kept", "sleeps 60"]
+        assert done == [
+            *["check", "fetch", "log kept"],
+            *["delete 500", *failed, "delete 000", *failed, "delete 503", *failed, "delete 200"],
+            "sleeps infinity",
+        ]
+        assert log.count("Deleting this GPU failed") == 3
+        assert "Deleting this GPU failed: RunPod answered 503" in log
+
+    def test_a_remakes_gpu_already_gone_counts_as_deleted_and_is_not_tried_again(self, tmp_path: Path) -> None:
+        _timer, done, _log = start_up_run(tmp_path, "done", deletes="404")
+
+        assert done == ["check", "fetch", "log kept", "delete 404", "sleeps infinity"]
+
+    def test_a_remakes_gpus_one_hour_timer_tries_its_delete_again_until_runpod_confirms_it_logging_each_failure(
+        self, tmp_path: Path
+    ) -> None:
+        # The timer's time is up at once, before the start-up's work begins, and RunPod is down for its first try.
+        _timer, done, log = start_up_run(tmp_path, "check fails", deletes="502 200", timer_fires=True)
+
+        assert done[:5] == ["sleeps 3600", "delete 502", "log kept", "sleeps 60", "delete 200"]
+        assert "Deleting this GPU failed: RunPod answered 502" in log
+
+
+def start_up_run(
+    tmp_path: Path, ends: str, deletes: str = "200", timer_fires: bool = False
+) -> tuple[str, list[str], str]:
+    """Runs a remake's GPU's start-up command as RunPod would, its work ending as `ends` says, RunPod answering its
+    deletes with the HTTP codes `deletes` lists, in turn, then 200 (000: RunPod couldn't be reached), and its timer's
+    time up at once, before the rest runs, if `timer_fires`. Returns the timer's arming, every other call made, in
+    order, and the log last kept on the Home shelf."""
+    shelf, made = set_made([TINY], source_meetings(), tmp_path)
+    runpod = rented_gpus(shelf, [TINY], hears_every_word)
+    remake_started(shelf, made, [TINY], tmp_path, runpod)
+    (start_up,) = runpod.started_with.values()
+    fakes = tmp_path / "fakes"
+    fakes.mkdir()
+    code = io.BytesIO()
+    with tarfile.open(fileobj=code, mode="w:gz") as tar:
+        work = {
+            "work fails": b"echo working; exit 3\n",
+            # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
+            "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
+        }.get(ends, b"echo working; exit 0\n")
+        entry = tarfile.TarInfo("src/voicewell/bench/on_a_rented_gpu.sh")
+        entry.size = len(work)
+        tar.addfile(entry, io.BytesIO(work))
+    (fakes / "code.tar.gz").write_bytes(code.getvalue())
+    calls = fakes / "calls"
+    calls.touch()
+    for name, body in {
+        # A timer that fires runs to its end before the start-up's first check, so the calls keep one order.
+        "setsid": f'echo "timer: $*" >> {calls}' + (f'; "$@"; touch {fakes}/timer-done' if timer_fires else ""),
+        "sleep": f'echo "sleeps $*" >> {calls}',
+        "curl": f"""
+            case "$*" in
+              *"-X DELETE"*"https://runpod.fake/pods/gpu-1")
+                read -ra answers <<< "$DELETES"
+                answer=${{answers[$(grep -c ^delete {calls})]:-200}}
+                echo "delete $answer" >> {calls}; echo -n "$answer"; [[ $answer != 000 ]] ;;
+              *"-o /dev/null"*"https://runpod.fake/pods/gpu-1")
+                {f"until [[ -e {fakes}/timer-done ]]; do /bin/sleep 0.1; done" if timer_fires else ""}
+                echo check >> {calls}; [[ $FAILS != check ]] ;;
+              *"-o -"*code.tar.gz) echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
+              *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
+              *) exit 2 ;;
+            esac""",
+    }.items():
+        (fakes / name).write_text(f"#!/bin/bash\n{body}\n")
+        (fakes / name).chmod(0o755)
+    environment = {
+        **start_up.environment,
+        "RUNPOD_POD_ID": "gpu-1",
+        "RUNPOD_API_KEY": "the GPU's own key",
+        "TIGRIS_HOME_KEY_ID": "id",
+        "TIGRIS_HOME_SECRET": "secret",
+        "PATH": f"{fakes}:/usr/bin:/bin",
+        "TMPDIR": str(tmp_path),
+        "FAILS": ends.removesuffix(" fails"),
+        "DELETES": deletes,
+    }
+    if ends == "a key missing":
+        del environment["TIGRIS_HOME_SECRET"]
+
+    subprocess.run(["bash", "-c", start_up.command], env=environment, check=False, timeout=60)
+
+    done = calls.read_text().splitlines()
+    (timer,) = [call for call in done if call.startswith("timer: ")]
+    return timer, [call for call in done if call != timer], (fakes / "kept.log").read_text()

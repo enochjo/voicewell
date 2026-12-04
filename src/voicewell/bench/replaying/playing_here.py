@@ -117,14 +117,15 @@ def remade_here(
             "rented.\n"
         )
     order = Order(code, [clip for clip in test_clips if clip.name in missing])
-    card = remaking.remake(test_clip_set, order)
-    if isinstance(card, Stopped):
-        return Stopped(f"{_whys(missing)}. Remaking them stopped: {card.reason}")
+    rented = remaking.remake(test_clip_set, order)
+    if isinstance(rented, Stopped):
+        return Stopped(f"{_whys(missing)}. Remaking them stopped: {rented.reason}")
+    gpu, card = rented
     return HearingsRemade(
         f"{len(missing)} of the Test clips a full Bench run plays have no Recorded hearing heard as this code hears. "
-        f"Rented one {card.name}, at ${card.dollars_per_hour:.2f} an hour, to remake them; it deletes itself when "
-        f"done, or an hour after it boots, whatever happens. Its log is kept on the Home shelf in "
-        f"{remaking.remake_folder}. Run {_BENCH} once it is done: it plays once every hearing is there.\n"
+        f"Rented one {card.name}, the GPU named {gpu} on RunPod, at ${card.dollars_per_hour:.2f} an hour, to remake "
+        f"them; it deletes itself when done, or an hour after it boots, whatever happens. Its log is kept on the Home "
+        f"shelf in {remaking.remake_folder}. Run {_BENCH} once it is done: it plays once every hearing is there.\n"
     )
 
 

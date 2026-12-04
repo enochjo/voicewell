@@ -393,6 +393,15 @@ if ! grep -qx PRICE_LIMIT <<< "$held" || confirm "Change the Price limit?"; then
   until ask PL "Price limit, in dollars an hour:" && [[ "$PL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; do warn "A number, such as 0.6"; done
   printf 'PRICE_LIMIT=%s\n' "$PL" | stage_setting PRICE_LIMIT
 fi
+if ! grep -qx OWNER_PASS <<< "$held" || confirm "Change the Owner pass? Every phone holding the old one is locked out."; then
+  say "The Owner pass lets your phone start sessions until sign-in exists; nobody else can start one."
+  to_keychain voicewell-owner-pass "$(openssl rand -hex 16)"
+  printf 'OWNER_PASS=%s\n' "$(key voicewell-owner-pass)" | stage_setting OWNER_PASS
+fi
+if key voicewell-owner-pass >/dev/null; then
+  say "Open this link once on your phone, so it can start sessions. Don't share it:"
+  say "  https://$DOMAIN/#owner=$(key voicewell-owner-pass)"
+fi
 note "Staged settings go live with the next deploy, which waits for no session to be live or starting."
 note "To make them live now, whatever is running: fly secrets deploy -a $app"
 if gh secret list | grep -q '^FLY_API_TOKEN\b'; then

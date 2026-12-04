@@ -138,13 +138,15 @@ type ToRecorder = TimingCheck
 @dataclass(frozen=True)
 class TappedToRecord:
     """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
-    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120). The Phone's Recording starts
-    here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
+    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120), from 8,000 to 96,000; a Phone that
+    states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
+    is the first it heard after the tap, which it heard when its own clock read `at`.
 
     A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
     """
 
-    rate: int
+    # Read as any number, so a Phone stating a rate with a fraction is refused rather than its tap going unread.
+    rate: float
     at: float
     kind: Literal["tapped_to_record"] = "tapped_to_record"
 
@@ -158,6 +160,10 @@ class TimingCheckAnswered:
     at: float
     kind: Literal["timing_check_answered"] = "timing_check_answered"
 
+
+# Every rate a Phone may record at, in samples a second: every whole number from 8,000 to 96,000, the least and most
+# any phone's mic records at, so a Phone stating another can't break its Recording's hearing (#490).
+RATES = range(8_000, 96_001)
 
 # Every message a Phone sends as text on its audio connection.
 type FromPhone = TappedToRecord | TimingCheckAnswered

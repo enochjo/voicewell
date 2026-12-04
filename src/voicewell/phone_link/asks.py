@@ -2,6 +2,7 @@
 ends of every ask the Front desk answers: each Phone page ask and the deploy gate, with every answer each may get
 (ADR 111)."""
 
+import hmac
 import typing
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
@@ -55,6 +56,10 @@ class Ask[Jobs, Answer]:
         return typing.cast(Answer, answer)
 
 
+# The status an ask that isn't let in is answered with.
+NOT_LET_IN_STATUS = 401
+
+
 def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable[[Request], bool]) -> list[BaseRoute]:
     """The routes that answer each of `asks` at the place its definition gives, through its definition from `jobs`,
     with its answer sent as every message is. An ask `let_in` refuses is answered with a refusal and no answer, and
@@ -64,7 +69,7 @@ def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable
     def route(ask: Ask[Jobs, Any]) -> BaseRoute:
         async def answer(request: Request) -> Response:
             if not let_in(request):
-                return Response(status_code=401)
+                return Response(status_code=NOT_LET_IN_STATUS)
             return JSONResponse(as_sent(await ask.answered_by(jobs)))
 
         return Route(ask.path, answer, methods=[ask.method])
@@ -150,14 +155,29 @@ async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs) -> Deplo
 DEPLOY_GATE: Ask[FrontDeskJobs, DeployGateAnswer] = Ask("/deploy-gate", _whether_any_session_is_live_or_starting)
 
 
+# The header a Phone page ask, such as starting a session, carries the Owner pass in.
+OWNER_PASS_HEADER = "Owner-Pass"
+
+
 def _anyone(request: Request) -> bool:
-    # The Phone page asks before anyone has signed in, and the deploy gate is asked from GitHub, so every ask is let in.
+    # The deploy gate is asked from GitHub, which holds no Owner pass.
     return True
 
 
-def answering_at_the_front_desk(jobs: FrontDeskJobs) -> list[BaseRoute]:
+def answering_at_the_front_desk(jobs: FrontDeskJobs, owner_pass: str) -> list[BaseRoute]:
     """The routes of the Front desk's web interface where it is asked, one per Phone page ask and one for the deploy
     gate, each at the place its definition gives, answered through the job of `jobs` its definition names, with its
     answer named by its kind.
+
+    Until sign-in exists, a Phone page ask is let in only when it carries `owner_pass`, the Owner pass, in
+    OWNER_PASS_HEADER; the deploy gate lets everyone in.
     """
-    return answering((*PHONE_PAGE_ASKS, DEPLOY_GATE), jobs, _anyone)
+
+    def carries_the_owner_pass(request: Request) -> bool:
+        # Compared in constant time, as the Shared secret is, so it can't be guessed a character at a time.
+        return hmac.compare_digest(request.headers.get(OWNER_PASS_HEADER, "").encode(), owner_pass.encode())
+
+    return [
+        *answering(PHONE_PAGE_ASKS, jobs, carries_the_owner_pass),
+        *answering((DEPLOY_GATE,), jobs, _anyone),
+    ]

@@ -24,8 +24,15 @@ KEPT_SECONDS = 60.0
 CONVERTING_VERSION = 1
 # How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
 LEVEL_SAMPLES = round(0.02 * RATE)
+# The Away limit, in seconds: audio that jumps further ahead than this ends its Recording rather than being made
+# silence, so a session never holds hours of made-up audio (#493).
+AWAY_LIMIT_SECONDS = 10 * 60
 # The power given to silence, -100 dB below full scale, so that every level has a decibel value.
 SILENCE_POWER = 1e-10
+
+
+class JumpedPastAwayLimit(Exception):
+    """A Phone's Recording jumped further ahead than the Away limit, so it has ended as if its Phone had left."""
 
 
 @dataclass(frozen=True)
@@ -113,7 +120,9 @@ class Timeline:
         await self._after_arrival(phone, at)
 
     async def arrived(self, phone: str, arrival: AudioFrame | TimingCheckAnswered, at: float) -> None:
-        """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`."""
+        """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`. Raises JumpedPastAwayLimit, taking
+        none of it, for a stretch whose first sample lies more than the Away limit past where the Recording had
+        reached; a shorter jump is Missing audio."""
         match arrival:
             case AudioFrame():
                 self._phones[phone].add(arrival)
@@ -294,6 +303,8 @@ class _Phone:
     def add(self, frame: AudioFrame) -> None:
         gap = frame.first_sample - self.received
         assert gap >= 0, "a Phone sends its audio in the order heard"
+        if gap > AWAY_LIMIT_SECONDS * self.converter.rate:
+            raise JumpedPastAwayLimit(f"its audio jumped {gap / self.converter.rate:,.0f} s ahead, past the Away limit")
         if gap:
             self.missing.append(
                 (

@@ -207,8 +207,9 @@ export function readToRecorder(text: string): ToRecorder | undefined {
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
- * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120). The Phone's Recording starts
- * here: its first sample is the first it heard after the tap, which it heard when its own clock read `at`.
+ * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120), from 8,000 to 96,000; a Phone that
+ * states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
+ * is the first it heard after the tap, which it heard when its own clock read `at`.
  *
  * A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
  */
@@ -441,6 +442,12 @@ export interface PhonePageAsk<Answer extends { readonly kind: string }> {
   readonly path: string;
   readonly answers: { readonly [Kind in Answer["kind"]]: Readonly<Record<string, FieldType>> };
 }
+
+/** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */
+export const ownerPassHeader = "Owner-Pass";
+
+/** The status the Front desk answers a Phone page ask it doesn't let in with. */
+export const notLetInStatus = 401;
 
 /**
  * What sends the Host's Phone into a session: where it connects, the Session address, and the Host pass it
