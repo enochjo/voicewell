@@ -3,6 +3,7 @@
 <!-- Generated from each note's first heading by `uv run python scripts/research_index.py write`. Not edited by hand. -->
 
 - [A full table on the smallest Card a session rents](a-full-table-on-the-smallest-card.md)
+- [A better signal that two Temporary voices are one person](a-turn-heard-louder-on-another-phone.md)
 - [What the best systems do with several far-away microphones at a table](best-systems-for-many-microphones.md)
 - [What each cause of split voices costs](causes-of-split-voices.md)
 - [Changing text and speaker labels a reader has already seen](changing-text-already-shown.md)
