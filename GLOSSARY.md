@@ -374,6 +374,10 @@ On the Mac, runs of the tests take turns: a run waits, saying for which run, unt
 A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 150); its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
+**Bench stage**:
+One of the Bench's four steps, in the order its work flows: 1 Test clip set remaking, 2 Hearings remaking, 3 the Bench run, 4 its Report. Only stage 2 rents a GPU.
+_Avoid_: Phase, step, pipeline
+
 **Quick look**:
 The only kind of Bench run: the first 3 Test clips of each Scenario not Resting, the same clips every time, for a reading on a change in a few minutes. A translated Quick look plays the Typical table's 3 alone. It never rents.
 _Avoid_: Smoke test, quick check, sanity run, full run
@@ -407,12 +411,16 @@ A piece of audio composed from the speech of Source meetings, spoken by a full t
 _Avoid_: Case, moment
 
 **Test clip set**:
-The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside Replaying. A test of the Bench makes a tiny one of its own (ADR 150).
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside the Bench run. A test of the Bench makes a tiny one of its own (ADR 150).
 _Avoid_: Corpus, fixtures
 
 **Test clip set remaking**:
-Composing every Scenario's Test clips afresh from the Source meetings and keeping them as a new Test clip set, done only when someone deliberately asks for it, as `scripts/bench remake`. It sits outside Replaying; it can only move a score through the new set's fingerprint. It differs from remaking Recorded hearings, done on a rented GPU, as `scripts/bench remake-hearings`, for the Test clips of the set already kept whose hearings are missing or stale, which never changes the set: always say which of the two is meant.
+Composing every Scenario's Test clips afresh from the Source meetings and keeping them as a new Test clip set, done only when someone deliberately asks for it, as `scripts/bench remake`. It sits outside the Bench run; it can only move a score through the new set's fingerprint. Not to be confused with Hearings remaking.
 _Avoid_: Recomposing, regenerating the set, remake (alone)
+
+**Hearings remaking**:
+Making Recorded hearings, on a rented GPU, for the Test clips of the set already kept whose hearings are missing or stale, as `scripts/bench remake-hearings`. It never changes the set. It differs from Test clip set remaking: always say which of the two is meant.
+_Avoid_: Recording, remake (alone)
 
 **Answer key**:
 What was really said in a Test clip, by whom and when, word by word.
