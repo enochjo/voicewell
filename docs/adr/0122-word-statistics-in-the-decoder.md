@@ -15,7 +15,9 @@ Each Grid run's words are decoded with **word statistics**: how often words foll
 
 ## The word list, pinned
 
-The word list is **LibriSpeech's pruned 3-gram** (`3-gram.pruned.3e-7.arpa.gz`, 13.7 MB, 200,000 words), from [openslr.org/11](https://www.openslr.org/11/), pinned by its SHA-256 checksum in the code. Its licence is **public domain**, so paid use is allowed with no conditions ([#94](https://github.com/enochjo/voicewell/issues/94), `docs/research/word-statistics-decoder-facts.md`). It is all capitals and the speech model writes lowercase, so it is lowercased as it is kept. Changing the word list is a change to the code, not a setting, like a model's build.
+The word list is **LibriSpeech's 3-gram pruned at 1e-7** (`3-gram.pruned.1e-7.arpa.gz`, 34.1 MB, 200,000 words, about twice the word pairs and three times the word triples of the 3e-7 list it replaced), from [openslr.org/11](https://www.openslr.org/11/), pinned by its SHA-256 checksum in the code. Its licence is **public domain**, so paid use is allowed with no conditions ([#94](https://github.com/enochjo/voicewell/issues/94), `docs/research/word-statistics-decoder-facts.md`). It is all capitals and the speech model writes lowercase, so it is lowercased as it is kept. Changing the word list is a change to the code, not a setting, like a model's build.
+
+It replaced the smaller `3-gram.pruned.3e-7.arpa.gz` (13.7 MB), the list the dials below were tuned with, after [#518](https://github.com/enochjo/voicewell/issues/518) measured it ([#542](https://github.com/enochjo/voicewell/issues/542)). With every dial unchanged, a Bench Quick look's words wrong went: Typical table 50.1 → 49.8%, Talking over each other 81.1 → 79.3%, Big table 61.5 → 60.4%, Short replies 55.8 → 52.3%, with Erasure still under ADR 100's limit (0.09 to 0.16). Each move is within a tie on 3 clips a Scenario (ADR 144), but all four went the same way, and it costs no rental: about 70 MB more memory, a second more to read, and a 34 MB fetch instead of 14 MB.
 
 A program fetches the word list from its publisher the first time it needs it on a machine and keeps it in that machine's cache, so a GPU fetches it as it starts, beside the models (ADR 130), and the Mac once. Reading it takes a second or two.
 
@@ -44,7 +46,7 @@ Six clips of one Scenario are few: neighbouring values moved the headline by up 
 
 - KenLM ships only its source, so every install compiles it, about half a minute, with a C++ compiler: on the Mac once, and at every run of the Full checks on GitHub and every start of a GPU, a Bench remake's included, as neither keeps what it installed. A kept ready-built copy would take that out of a session's start, if it matters once sessions run on GPUs.
 - A program that runs sessions reads the word list as it loads, a second or two, and on a fresh machine fetches it first, so no session waits for it mid-way. The Bench's clip players are forked after, so they share the one copy rather than each reading it, which cost 1.5 s a clip player.
-- Every machine that runs a session, a test or a replay needs openslr.org reachable the first time, as a GPU needs the models' publishers; the Full checks on GitHub fetch it, 13.7 MB, at every run.
+- Every machine that runs a session, a test or a replay needs openslr.org reachable the first time, as a GPU needs the models' publishers; the Full checks on GitHub fetch it, 34.1 MB, at every run.
 - Decoding runs on the session's event loop, a few tens of milliseconds per transcribed window.
 - When word statistics is sure enough, a word the speech model was unsure of can be left out rather than misheard; the word bonus is the dial against it.
 - The session tests decode with the real word list: the Listener's fake's speech model is as sure of its words as the real one, and a line it is scripted to be unsure of shows how word statistics chooses.

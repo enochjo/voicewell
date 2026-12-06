@@ -3,6 +3,8 @@ converted to the models' rate in one place, placed by the Clock match, and the b
 grid placed in it (ADR 120). It alone holds each Phone's audio and decides how much of it is kept."""
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import torch
@@ -17,6 +19,24 @@ from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 WINDOW_SECONDS = 4.0
 TIMES_HEARD = 2
 SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
+
+
+@contextmanager
+def hearing_times(times_heard: int) -> Iterator[None]:
+    """Every session in this process hears each moment `times_heard` times, its Hearing grid spaced to match, until
+    the block ends: a candidate build's beat on the Bench (spec #531), never a live session's."""
+    # shortcut: the beat is a module setting changed for the whole process, as passing it in would thread it through
+    # the Played table, a session's startup, Hearing, the Timeline and every Beat; upgrade if a faster beat is adopted
+    # or two beats must play in one process at once.
+    global TIMES_HEARD, SPACING_SECONDS
+    before = TIMES_HEARD
+    TIMES_HEARD, SPACING_SECONDS = times_heard, WINDOW_SECONDS / times_heard
+    try:
+        yield
+    finally:
+        TIMES_HEARD, SPACING_SECONDS = before, WINDOW_SECONDS / before
+
+
 # Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard (ADR 120).
 KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes every Recorded hearing stale

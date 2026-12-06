@@ -24,7 +24,7 @@ from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.session_gpus.fake import FakeSessionGpus
 from voicewell.startups.front_desk import front_desk, main
 
-A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"))
+A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16)
 OWNER_PASS = "owner-pass-1"
 
 

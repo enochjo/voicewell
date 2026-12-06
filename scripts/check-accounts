@@ -12,6 +12,8 @@ source "$(dirname "$0")/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
+# The Bench's reference translations are made by Opus (#532).
+OPUS=claude-opus-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -100,10 +102,15 @@ check_runpod() {
 
 check_anthropic() {
   need Anthropic anthropic-api-key || return 0
-  if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$HAIKU" \
-      <<< "x-api-key: $(key anthropic-api-key)")" == 200 ]]; then
-    ok Anthropic "the key reaches $HAIKU"
-  else bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU: make one with scripts/set-up-accounts"; fi
+  local model
+  for model in "$HAIKU" "$OPUS"; do
+    if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$model" \
+        <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
+      bad Anthropic "Anthropic refuses the key, or it can't reach $model: make one with scripts/set-up-accounts"
+      return 0
+    fi
+  done
+  ok Anthropic "the key reaches $HAIKU and $OPUS"
 }
 
 check_hugging_face() {

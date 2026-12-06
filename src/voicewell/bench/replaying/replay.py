@@ -11,11 +11,12 @@ from voicewell.bench.replaying.translating import (
     ClipReading,
     ClosenessUnscored,
     Translated,
-    Translating,
+    TranslatingWithReferences,
     TranslationUnscored,
 )
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import HeardWith, Refused, Replay, Replayed
+from voicewell.hearing.candidates import Candidate
 from voicewell.played_table import PlayedTable
 
 # ADR 100's limit on cost: a room of ROOM_PHONES Phones on one rented GPU at no more than DOLLARS_AN_HOUR_ALLOWED to
@@ -49,19 +50,20 @@ class Unheard:
 def replay(
     clip: TestClip,
     builds: tuple[str, ...],
+    candidate: Candidate,
     hearings: HearingsShelf,
-    reading: AsHeard | Translating,
+    reading: AsHeard | TranslatingWithReferences,
     voices: GroupVoices,
 ) -> PlayedBack | Unheard:
     """Plays `clip`, through a session of the Group whose Remembered voices `voices` keeps, from a Recorded hearing on
-    `hearings` made as a Listener with models at `builds` would hear it, every Stand-in Phone reading as `reading`
+    `hearings` made as a Listener with models at `builds` would hear it as `candidate` hears, every Stand-in Phone reading as `reading`
     says: the first that replays, in the order they were first kept, so a run plays the same Card's hearing as the runs before it
     (spec #58, story 64).
     Unheard, naming everything a hearing is heard with, when none is kept, or with every hearing's refusal, when none
     replays. A hearing is fetched only once every one tried before it has refused (#105)."""
     refusals = []
     remembered = voices.remembered()
-    for kept in hearings.kept_of(hearings.way_needed(clip, builds)):
+    for kept in hearings.kept_of(hearings.way_needed(clip, builds, candidate)):
         heard_on = kept.heard_on()
         replaying = Replay(kept.read())
         clip_reading = ClipReading(reading)

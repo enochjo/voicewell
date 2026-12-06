@@ -60,7 +60,12 @@ def main() -> None:
     # then a session keeps its Remembered voices in memory, gone with it, and translates nothing: real behaviour, not
     # the fakes, which are for tests alone (ADRs 131 and 150).
     web_interface = session_gpu(
-        settings.shared_secret, GpuListener(GpuModels()), clock, GroupVoices.kept_in_memory(), ENGLISH, _NoTranslator()
+        settings.shared_secret,
+        GpuListener(GpuModels(), separating=False),
+        clock,
+        GroupVoices.kept_in_memory(),
+        ENGLISH,
+        _NoTranslator(),
     )
     # Reached through the GPU's tunnel.
     uvicorn.run(web_interface, host="0.0.0.0", port=8080)

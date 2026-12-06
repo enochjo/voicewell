@@ -237,7 +237,7 @@ How one person's voice sounded over a stretch of their speech, given for each of
 _Avoid_: Embedding, speaker vector
 
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to a new one, and each voice grows steadier the more its person talks. Two voices are joined into one once their pooled speech clearly sounds alike, by the Joining line, and the Saved lines already shown in the one then change to the other.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to its Louder twin's, or else to a new one, and each voice grows steadier the more its person talks. Two voices are joined into one once their pooled speech clearly sounds alike, by the Joining line, and the Saved lines already shown in the one then change to the other. Within 2 minutes, the Correction pass may also move a Saved line from one voice to another, without joining them.
 _Avoid_: Voice (alone)
 
 **Same-voice line**:
@@ -245,8 +245,20 @@ How alike two Voiceprints must be for the app to take them for one person's. A t
 _Avoid_: Threshold, cutoff
 
 **Joining line**:
-How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words. Two voices with different Voice names are not joined by sound.
+How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words. Two voices with different Voice names are not joined by sound. The Correction pass has a line of its own, by Room-removed likeness, and moves only recent lines.
 _Avoid_: Merge threshold
+
+**Louder twin**:
+A turn's Louder twin is a turn on another Phone, heard louder above that Phone's Background noise level, over nearly the same stretch: each covers at least half of the other in time. When a far Phone's turn sounds like no Temporary voice, it is credited to its Louder twin's voice, as one person heard by a near Phone and a far one. Its Voiceprint is not pooled into that voice, so the voice keeps sounding like its person and not like the room. Two people who merely talk over each other overlap by less than half and stay two voices.
+_Avoid_: Duplicate turn, echo turn
+
+**Room-removed likeness**:
+How alike two Temporary voices sound once each Phone's average Voiceprint so far, its room, is taken out of each: what a Phone's microphone and spot in the room add to every voice it hears. One person heard by a near Phone and a far one sounds more alike this way than by plain likeness. A voice heard only on Phones where nobody else was heard has nothing left to compare.
+_Avoid_: Sub-mean, centred likeness
+
+**Correction pass**:
+Every beat, the app re-decides who said each Saved line whose first word was said in the last 2 minutes, from the voice it was first credited to, with hindsight: a line goes to its Louder twin's voice if that voice is bigger, and the voices at least 0.25 alike by Room-removed likeness have their recent lines credited to the first made of them. A re-credited line changes voice on every Phone, its words never; a Phone let in later sees it as corrected. It may split a line at a speaker change the Diarizer marked, if the pieces, each credited on its own, belong to different voices. It never moves a line between two voices with different Voice names, and it joins no voices. It runs on the session's CPU.
+_Avoid_: Re-diarization, relabelling
 
 **Remembered voice**:
 The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is kept as soon as the voice is named and again as its person goes on talking, without waiting for the session to end. A session compares its Temporary voices with its own Group's Remembered voices only: a Temporary voice takes the name of the one it sounds likeliest, by the Recognising line, and keeps it for the session unless someone gives it another. Each Remembered voice names one Temporary voice at a time. It grows with the person's voice over sessions, from speech that passes the Updating line or that someone names. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
@@ -323,7 +335,7 @@ Words a reader saw and then lost, as a share of the words that ended up final. 0
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
-One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its words and edges never move; its Temporary voice changes only when two voices are joined.
+One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its words never move. Its Temporary voice changes when two voices are joined, or, within 2 minutes of its first word, when the Correction pass re-credits it; after that, only by joining. Within those 2 minutes the Correction pass may also split it in two at a speaker change the Diarizer marked, each piece then a Saved line of its own; that is the only way its edges move.
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
@@ -367,11 +379,11 @@ The only kind of Bench run: the first 3 Test clips of each Scenario not Resting,
 _Avoid_: Smoke test, quick check, sanity run, full run
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:
-A Measure of how close a reader's final translation came to a translation of the same Saved lines made all at once, afterwards. It shows what translating live, as the words are heard, loses. It is compared with no human translation, and is reported, not limited.
+A Measure of how close, by chrF, a reader's final translation came to the Test clip's reference translation: Claude Opus's plain, faithful Korean of the Answer key's words, what was really said. It is made once per Test clip, checked to be Korean, and kept on the Home shelf beside the Test clip set; a clip whose reference came back not Korean, or not at all, has its closeness Unscored (#532). It shows what hearing and translating live lose together. Beside it is the all-at-once ceiling: Haiku's Korean of the Answer key's words translated all at once, scored against the same reference, the best live translation can expect (#533). Between them is the live translation of the true words: the Answer key's words played into Bubbles as they were said and translated live by Haiku as in a session, scored against the same reference (#534). The whole system below it is what hearing loses; it below the ceiling, what translating live loses. It is compared with no human translation, and is reported, not limited.
 _Avoid_: Translation quality, accuracy, BLEU
 
 **Scenario**:
@@ -413,6 +425,10 @@ _Avoid_:
 **Recorded hearing**:
 What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as before and after a change to what the models hear, each heard on one kind of Card, whichever heard it first. It goes stale when anything that changes what the models hear, or Listening's version, changes (ADR 141).
 _Avoid_: Cache
+
+**Candidate build**:
+A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), the beat (2 s today, or 1 s or 0.5 s), and separation (off today): two voices pulled apart where the Diarizer hears two people at once, before the speech model hears them. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying (ADR 141, ADR 144). A session always hears as today's build.
+_Avoid_: Variant, experiment
 
 **Hearings shelf**:
 The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it and that Card's price, which the Bench needs for cost but the models do not; the GPU time each beat took, listening and transcribing apart, is kept in the hearing itself.

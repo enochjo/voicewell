@@ -17,9 +17,12 @@ from voicewell.bench.replaying import (
     GpuRenting,
     Recipe,
     Remaking,
+    AS_HEARD,
     AsHeard,
     Translating,
+    TranslatingWithReferences,
     checked,
+    with_references,
     TestClip,
     TestClipSet,
     TurnToPlay,
@@ -31,6 +34,7 @@ from voicewell.bench.report import Report, ReportToKeep, folder_named
 from voicewell.bench.run_record import Clips, Stopped
 from voicewell.bench.summary import when_said
 from voicewell.clock import Clock
+from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 
 
 @dataclass(frozen=True)
@@ -63,12 +67,14 @@ class QuickLook:
 @dataclass(frozen=True)
 class ToPlay:
     """What a Bench run plays: of the Test clips of `scenarios`, every Scenario of the set `made`, those `chosen`, every
-    Stand-in Phone `reading` as heard, or translated (spec #470)."""
+    Stand-in Phone `reading` as heard, or translated (spec #470), from the Recorded hearings of `candidate`, today's
+    build unless a candidate is named (spec #531)."""
 
     scenarios: Sequence[Recipe]
     made: str
     chosen: QuickLook
     reading: AsHeard | Translating
+    candidate: Candidate = TODAY
 
 
 def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report | Stopped:
@@ -95,8 +101,10 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
 
     A translated run (spec #470) plays the Test clips it chooses, the Typical table's alone, every Stand-in Phone reading Korean, each translation
     taking as long on its clip's session's clock as it took on the Mac's, so it plays at about real speed; a Test clip
-    whose translator gave no answer live has its translation alone left unscored, and one whose Saved lines got none
-    all at once its Translation closeness alone, never a broken limit, the run going on. Stopped, with
+    whose translator gave no answer live has its translation alone left unscored, never a broken limit, the run going
+    on. Each clip's Translation closeness is scored against its reference translation, made first and kept beside the
+    set when none is, as `with_references` makes it; one with none, as it came back not Korean or not at all, has its
+    closeness alone left unscored. Stopped, with
     nothing played, when its first, small translation fails, as `checked` says, before anything else; a run read as
     heard asks no translator anything.
 
@@ -112,17 +120,24 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     if isinstance(opened, Stopped):
         return opened
     by_scenario = chosen.of(opened)
-    report = ReportToKeep.of(mac.bench_folder / "runs", ran_at, checked_out, opened.fingerprint, chosen.clips)
+    reading: AsHeard | TranslatingWithReferences = AS_HEARD
+    if isinstance(to_play.reading, Translating):
+        answer_keys = {clip.name: clip.answer_key for clip in _every(by_scenario)}
+        reading = with_references(to_play.reading, answer_keys, shelf, opened.folder)
+    candidate = to_play.candidate
+    report = ReportToKeep.of(
+        mac.bench_folder / "runs", ran_at, checked_out, opened.fingerprint, chosen.clips, candidate
+    )
     played = played_here(
         _every(by_scenario),
-        Here(checkout.builds, shelf),
+        Here(checkout.builds(candidate), shelf, candidate),
         turn=TurnToPlay(mac.bench_folder / "turns", checked_out.branch, report.when),
-        reading=to_play.reading,
+        reading=reading,
     )
     if isinstance(played, NotPlayed):
         return Stopped(played.why)
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
-    translated = isinstance(to_play.reading, Translating)
+    translated = isinstance(reading, TranslatingWithReferences)
     found = Found.of(chosen.clips, names, played.played_with, played.clips, translated)
     return report.finished(found, mac.clock.now(), shelf.size_in_bytes())
 
@@ -130,12 +145,15 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
 @dataclass(frozen=True)
 class ToRemake:
     """What remaking Recorded hearings is for: of the Test clips of `scenarios`, every Scenario of the set `made`, those
-    `chosen`, a Quick look's, their missing hearings remade on a GPU as `renting` rents it."""
+    `chosen`, a Quick look's, their missing hearings remade on a GPU as `renting` rents it, as each of `candidates`
+    hears, in CANDIDATES's order whatever order they are given in, today's build alone unless candidates are named
+    (spec #531)."""
 
     scenarios: Sequence[Recipe]
     made: str
     renting: GpuRenting
     chosen: QuickLook
+    candidates: Sequence[Candidate] = (TODAY,)
 
 
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> HearingsRemade | Stopped:
@@ -158,7 +176,11 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> Hearin
     return remade_here(
         opened,
         _every(to_remake.chosen.of(opened)),
-        Here(checkout.builds, shelf),
+        # In the spec's order whatever order they were named in, so an hour that runs out skips the last (spec #531).
+        [
+            Here(checkout.builds(candidate), shelf, candidate)
+            for candidate in sorted(to_remake.candidates, key=list(CANDIDATES.values()).index)
+        ],
         turn=TurnToPlay(mac.bench_folder / "turns", branch, when_said(started)),
         remaking=Remaking(to_remake.renting, shelf, remake_folder),
         code=checkout.code(),

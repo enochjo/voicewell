@@ -2,13 +2,14 @@
 // scripts/check fails when this differs from what the Phone link generates (ADR 111).
 
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "string" | "number" | "whole number";
+export type FieldType = "string" | "number" | "whole number" | "whole numbers";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
   "string": (field) => typeof field === "string",
   "number": (field) => typeof field === "number",
   "whole number": (field) => Number.isInteger(field),
+  "whole numbers": (field) => Array.isArray(field) && field.every(Number.isInteger),
 };
 
 // `text`, as received, as the named shape its kind gives, when it is JSON of an object with exactly that kind's
@@ -126,6 +127,17 @@ export interface VoiceNamed {
 }
 
 /**
+ * Tells a Phone that the Correction pass just changed who said the Saved lines `lines`, by id, each sent again
+ * before this, and the Bubbles `bubbles`, by id: it highlights each for a moment, so a reader sees what changed
+ * (spec #531).
+ */
+export interface Corrected {
+  readonly kind: "corrected";
+  readonly lines: readonly number[];
+  readonly bubbles: readonly number[];
+}
+
+/**
  * Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
  * Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
  * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
@@ -147,7 +159,7 @@ export interface BubbleEnded {
 }
 
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -161,6 +173,7 @@ const toPhoneFields = {
   live_line_ended: { id: "whole number" },
   voice_changed: { was: "whole number", voice: "whole number" },
   voice_named: { voice: "whole number", name: "string" },
+  corrected: { lines: "whole numbers", bubbles: "whole numbers" },
   bubble: { id: "whole number", voice: "whole number", translated: "string", spoken: "string" },
   bubble_ended: { id: "whole number" },
 } as const satisfies {

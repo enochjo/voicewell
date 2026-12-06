@@ -21,7 +21,7 @@ from voicewell.hearing import Listener
 from voicewell.phone_link import LineSaved, LiveLine, phone_connections
 from voicewell.played_table.stand_in_phone import ClosedAs, ClosedBySession, Shown, SimulatedPhone, StandInPhones
 from voicewell.session_app import ENGLISH, SessionApp
-from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
+from voicewell.transcript import TODAYS_DIALS, Correction, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
@@ -30,6 +30,7 @@ __all__ = [
     "BubbleDials",
     "ClosedAs",
     "ClosedBySession",
+    "Correction",
     "LineSaved",
     "LiveLine",
     "PlayedTable",
@@ -47,11 +48,13 @@ class PlayedTable:
     """A played table: every Saved line, as the Session app saved them, in the order saved, each line's place its id
     in the lines Phones are sent; and, for each Phone by name, how the session closed each of its connections it
     closed, its text connection's first, and what it showed, and from when, on the session's clock, from when it was
-    let in until the end, or until it left."""
+    let in until the end, or until it left; and every Saved line the Correction pass re-credited, with when, in
+    order."""
 
     saved: tuple[SavedLine, ...]
     closed: Mapping[str, tuple[ClosedAs, ...]]
     shown: Mapping[str, tuple[Shown, ...]]
+    corrected: tuple[Correction, ...] = ()
 
 
 async def play_table(
@@ -93,7 +96,7 @@ async def play_table(
         await table.look_until(session.translated_everything())
         closed = dict(zip(phones, table.closed, strict=True))
         shown = dict(zip(phones, table.shown, strict=True))
-        played = PlayedTable(session.saved(), closed, shown)
+        played = PlayedTable(session.saved(), closed, shown, session.corrections())
         await table.name_voices(names_at_the_end(played))
     return played
 

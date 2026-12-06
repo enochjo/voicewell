@@ -18,6 +18,7 @@ from typing import NewType
 from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
+from voicewell.hearing.candidates import Candidate
 from voicewell.renting import Card
 
 # A way of hearing a Test clip's audio: the clip's audio heard with one of everything a hearing is heard with
@@ -90,9 +91,10 @@ class HearingsShelf:
         self._home.put(f"{name}{_HEARING}", hearing.written())
         self._home.put(f"{name}{_HEARD_ON}", heard_on.written())
 
-    def way_needed(self, clip: TestClip, builds: tuple[str, ...]) -> WayOfHearing:
-        """The way of hearing `clip` that a Listener with models at `builds` would replay."""
-        return _way(clip.audio, heard_with(builds))
+    def way_needed(self, clip: TestClip, builds: tuple[str, ...], candidate: Candidate) -> WayOfHearing:
+        """The way of hearing `clip` that a Listener with models at `builds` would replay, as `candidate` hears: each
+        candidate build's hearings sit under a way of their own, beside today's (spec #531)."""
+        return _way(clip.audio, heard_with(builds, candidate.times_heard, candidate.separating))
 
     def kept_of(self, way: WayOfHearing) -> list[KeptHearing]:
         """Every hearing kept of `way`, in the order they were first kept; none when none is. Nothing is fetched."""

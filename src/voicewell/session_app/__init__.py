@@ -24,6 +24,7 @@ from voicewell.phone_link import (
     ArrivalWithInvite,
     Bubble,
     BubbleEnded,
+    Corrected,
     FromPhoneOnText,
     GuestsPhone,
     HostsPhone,
@@ -38,7 +39,7 @@ from voicewell.phone_link import (
     UNCHOSEN_READING_LANGUAGE,
     VoiceNamed,
 )
-from voicewell.transcript import ChosenAtBeat, Dials, SavedLine, Transcript, TranscriptChange
+from voicewell.transcript import ChosenAtBeat, Correction, Dials, SavedLine, Transcript, TranscriptChange
 
 __all__ = ["ENGLISH", "SessionApp"]
 
@@ -57,7 +58,8 @@ class SessionApp:
     what it saved there, how its Live lines changed and which voices of Saved lines changed. It keeps every Phone it
     lets in until the Phone link says the Phone has left, and sends each one every Live line as it opens, changes and
     ends, every Saved line as it is saved, replacing its Live line, and every change of a Saved line's voice as it
-    changes, so a Stand-in Phone records each, and when, for the Bench (ADRs 111, 121).
+    changes, by joining or by the Correction pass, so a Stand-in Phone records each, and when, for the Bench (ADRs 111,
+    121).
 
     A Phone may ask to name a voice. The Transcript, handed its Group's Remembered voices at the start, decides who is
     who; each voice's Voice name, as it is given, is told every Phone, and the Group's whole set of Remembered voices is
@@ -91,6 +93,8 @@ class SessionApp:
         self._saved: list[LineSaved] = []
         # The same lines as the Transcript saved them.
         self._lines: list[SavedLine] = []
+        # Every Saved line the Correction pass re-credited, as it re-credited it, in order.
+        self._corrections: list[Correction] = []
         # Every Live line shown now, as last sent to Phones, by its id.
         self._live: dict[int, LiveLine] = {}
         # Every Phone let in that hasn't left, each reached through the Phone link, with its Reading language.
@@ -176,6 +180,10 @@ class SessionApp:
         line's place is its id in the lines its Phones are sent."""
         return tuple(self._lines)
 
+    def corrections(self) -> tuple[Correction, ...]:
+        """Every Saved line the Correction pass re-credited so far, in the order re-credited, with when."""
+        return tuple(self._corrections)
+
     def choose(self, beat: BeatToHear) -> ChosenAtBeat:
         """Keeps the Transcribing promise, as the Transcript chooses."""
         return self._transcript.choose(beat)
@@ -190,6 +198,7 @@ class SessionApp:
 
     def _changed(self, change: TranscriptChange) -> None:
         told: list[LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed] = []
+        corrected: list[int] = []
         # Lines saved before are changed before the lines saved now are added, which the Transcript gives in the
         # voice they have now.
         for joined in change.voices_changed:
@@ -203,6 +212,21 @@ class SessionApp:
             ]
             told.append(VoiceChanged(joined.was, joined.voice))
             self._names.pop(joined.was, None)
+        # A line the Correction pass re-credited, or split, is sent again with its id, replacing the one shown; a
+        # piece split off it is sent as a line of its own (ADR 121).
+        for correction in change.corrected:
+            line = correction.line
+            numbers = [number for number, kept in enumerate(self._lines) if kept.live_line == line.live_line]
+            number = numbers[0] if numbers else len(self._lines)
+            if not numbers:
+                self._lines.append(line)
+                self._saved.append(_line_sent(number, line))
+            else:
+                self._lines[number] = line
+                self._saved[number] = _line_sent(number, line)
+            told.append(self._saved[number])
+            self._corrections.append(correction)
+            corrected.append(number)
         for named in change.names:
             self._names[named.voice] = named.name
             told.append(VoiceNamed(named.voice, named.name))
@@ -219,13 +243,7 @@ class SessionApp:
             told.append(LiveLineEnded(ended))
         for line in change.saved:
             self._live.pop(line.live_line, None)
-            sent = LineSaved(
-                len(self._saved),
-                line.voice,
-                _spoken(word.text for word in line.words),
-                line.words[0].start,
-                line.live_line,
-            )
+            sent = _line_sent(len(self._saved), line)
             self._saved.append(sent)
             told.append(sent)
         for message in told:
@@ -233,20 +251,16 @@ class SessionApp:
                 phone.tell(message)
         for joined in change.voices_changed:
             self._bubbles.joined(joined.was, joined.voice)
+        bubbles = self._bubbles.corrected(_saved_speech(correction.line) for correction in change.corrected)
+        # Then every Phone is told which lines it was, and which Bubbles in its Reading language changed with them,
+        # so a correction shows apart from a join.
+        if corrected:
+            for phone, reads_in in self._phones.items():
+                phone.tell(Corrected(tuple(corrected), tuple(bubbles.get(reads_in, ()))))
         # A line saved now is said before any Live line changed now.
         self._bubbles.heard(
             [
-                *(
-                    Speech(
-                        line.live_line,
-                        line.voice,
-                        line.words[0].start,
-                        tuple(word.text for word in line.words),
-                        len(line.words),
-                        True,
-                    )
-                    for line in change.saved
-                ),
+                *(_saved_speech(line) for line in change.saved),
                 *(
                     Speech(
                         live.id,
@@ -271,6 +285,13 @@ class SessionApp:
                 phone.tell(_sent(bubble))
 
 
+def _saved_speech(line: SavedLine) -> Speech:
+    """The Saved line `line` as Bubbles are handed it."""
+    return Speech(
+        line.live_line, line.voice, line.words[0].start, tuple(word.text for word in line.words), len(line.words), True
+    )
+
+
 def _sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
     """`bubble`'s change as a Phone is sent it."""
     match bubble:
@@ -278,6 +299,11 @@ def _sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
             return Bubble(id, _NO_VOICE if voice is None else voice, translated, spoken)
         case BubbleGone(id):
             return BubbleEnded(id)
+
+
+def _line_sent(number: int, line: SavedLine) -> LineSaved:
+    """`line`, the `number`th Saved line, as Phones are sent it."""
+    return LineSaved(number, line.voice, _spoken(word.text for word in line.words), line.words[0].start, line.live_line)
 
 
 def _spoken(words: Iterable[str]) -> str:

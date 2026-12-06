@@ -30,7 +30,7 @@ Translation gets what is left between the two columns: 2 s for its first shown w
 
 Each limit is a line a design must stay within. Whether it does is recorded only in the research note that measures it, never copied here.
 
-**Reported, not limited:** how often a speaker's name changes after a reader has seen it, and how long until it stops changing. No study measures what a wrongly credited or relabelled line costs a reader, so there is nothing to set a limit from. A name changes only on clearly stronger evidence, and two voices are kept apart when unsure.
+**Reported, not limited:** how often a speaker's name changes after a reader has seen it, and how long until it stops changing; and the Correction pass's corrections, how many lines and words it moves and how long after they were said (ADR 121), kept apart from Erasure, which stays the limit on live text alone. No study measures what a wrongly credited or relabelled line costs a reader, so there is nothing to set a limit from. A name changes only on clearly stronger evidence, and two voices are kept apart when unsure.
 
 ## Languages
 

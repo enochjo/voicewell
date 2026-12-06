@@ -8,6 +8,7 @@ import {
   type Connection,
   type Effect,
   type Happening,
+  lineLook,
   next,
   opened,
   type RecorderPart,
@@ -29,6 +30,8 @@ interface Held {
 const held = new Map<Connection, Held>();
 // How to keep the recorder just started on each Phone connection, until the pure piece keeps it or lets it go.
 const justStarted = new Map<Connection, () => void>();
+// Whether the reader prefers reduced motion, read as each line is drawn.
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 // Where in the browser's own storage the page keeps the Owner pass.
 const ownerPassKey = "owner_pass";
 
@@ -85,6 +88,9 @@ function perform(effect: Effect): void {
       justStarted.delete(effect.connection);
       held.get(effect.connection)?.letGo();
       held.delete(effect.connection);
+      return;
+    case "highlight_for":
+      setTimeout(() => happen({ kind: "highlight_over", correction: effect.correction }), effect.seconds * 1000);
       return;
   }
 }
@@ -235,7 +241,7 @@ function Page({ screen }: { readonly screen: Screen }) {
           <ol>
             {screen.lines.map((line) =>
               line.kind === "line_saved" ? (
-                <li key={`saved ${line.id}`}>
+                <li key={`saved ${line.id}`} style={lineLook(screen, line, reducedMotion.matches)}>
                   Voice {line.voice}: {line.words}
                 </li>
               ) : (

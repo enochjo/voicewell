@@ -47,11 +47,15 @@ export type Screen =
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows `lines`, the
-  // Saved lines and Live lines it was sent, as the Phone link shows them, beside its recorder's part.
+  // Saved lines and Live lines it was sent, as the Phone link shows them, beside its recorder's part. Each Saved line a
+  // correction changed in the last 2 seconds is `highlighted`, by its id, with the number of the last correction that
+  // changed it, of the `corrections` it was told of so far.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
       readonly lines: readonly LineShown[];
+      readonly highlighted: ReadonlyMap<number, number>;
+      readonly corrections: number;
       readonly recorder: RecorderPart;
     };
 
@@ -86,7 +90,9 @@ export type Happening =
   // The mic heard `samples`, the next stretch since the last, one channel, each from -1 to 1 of its full scale.
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
   // The open Phone connection `connection` closed, as the Phone link names it, after an error too.
-  | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs };
+  | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs }
+  // The highlight of the lines the correction numbered `correction` changed has shown for its time.
+  | { readonly kind: "highlight_over"; readonly correction: number };
 
 /** Something the page does. */
 export type Effect =
@@ -117,7 +123,9 @@ export type Effect =
   // Phone connection `connection`.
   | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
   // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
-  | { readonly kind: "let_go"; readonly connection: Connection };
+  | { readonly kind: "let_go"; readonly connection: Connection }
+  // After `seconds`, come back as highlight_over for the correction numbered `correction`.
+  | { readonly kind: "highlight_for"; readonly seconds: number; readonly correction: number };
 
 /** What the page shows next, and what it does, in this order. */
 export interface Step {
@@ -224,7 +232,28 @@ export function next(screen: Screen, happening: Happening): Step {
     }
     case "connection_closed":
       return afterClosed(screen, happening.connection, happening.closed);
+    case "highlight_over": {
+      // The session may have been lost since.
+      if (screen.kind !== "in_session") {
+        return unchanged(screen);
+      }
+      const highlighted = [...screen.highlighted].filter(([, correction]) => correction !== happening.correction);
+      return { screen: { ...screen, highlighted: new Map(highlighted) }, effects: [] };
+    }
   }
+}
+
+/**
+ * How `line`, one of the lines `screen` shows, looks: a Saved line a correction just changed is tinted, so a reader
+ * sees it changed, fading in and out, or at once for a reader who prefers reduced motion.
+ */
+export function lineLook(
+  screen: Extract<Screen, { readonly kind: "in_session" }>,
+  line: LineShown,
+  reducedMotion: boolean,
+): { readonly backgroundColor?: string; readonly transition?: string } {
+  const tint = line.kind === "line_saved" && screen.highlighted.has(line.id) ? { backgroundColor: "#fff4c2" } : {};
+  return reducedMotion ? tint : { ...tint, transition: "background-color 0.6s ease" };
 }
 
 // Whether `screen` is one the page may show once the session a recorder was starting for is lost, the person perhaps
@@ -295,7 +324,7 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
 }
 
 // The page is told its state once, while joining, and then each Saved line, each Live line as it changes and ends, and
-// each change of its Saved lines' voice, and each voice's Voice name.
+// each change of its Saved lines' voice, each correction, and each voice's Voice name.
 function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
@@ -308,6 +337,8 @@ function afterTold(screen: Screen, message: ToPhone): Step {
           kind: "in_session",
           audioAddress: connectionAddress(screen.sessionAddress, message.audio_path),
           lines: [],
+          highlighted: new Map(),
+          corrections: 0,
           recorder: { kind: "ready" },
         },
         effects: [],
@@ -318,6 +349,20 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "voice_changed":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
+    // Each line it changed was sent again just before; it is highlighted for about 2 seconds, for every reader. Bubbles
+    // show nowhere on the page yet.
+    case "corrected": {
+      assertShowing(screen, "in_session");
+      const correction = screen.corrections + 1;
+      const highlighted = new Map(screen.highlighted);
+      for (const line of message.lines) {
+        highlighted.set(line, correction);
+      }
+      return {
+        screen: { ...screen, highlighted, corrections: correction },
+        effects: [{ kind: "highlight_for", seconds: 2, correction }],
+      };
+    }
     // Voice names show in the People list, which comes with the session screens (spec #470).
     case "voice_named":
       assertShowing(screen, "in_session");

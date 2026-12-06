@@ -14,6 +14,7 @@ from voicewell.bench.replaying import Found
 from voicewell.bench.results_file import Naming
 from voicewell.bench.run_record import Clips
 from voicewell.bench.summary import said, when_said
+from voicewell.hearing.candidates import Candidate
 
 # A run's summary, in its folder beside its results file.
 SUMMARY = "summary.md"
@@ -37,19 +38,24 @@ class Report:
 @dataclass(frozen=True)
 class ReportToKeep:
     """A Report, kept in `folder` in the Mac's Bench folder's `runs`: of the run of the checkout that held
-    `checked_out`, which started at `ran_at`, choosing `clips` of the set kept under `fingerprint`."""
+    `checked_out`, which started at `ran_at`, choosing `clips` of the set kept under `fingerprint`, played from the
+    Recorded hearings of `candidate`."""
 
     folder: Path
     ran_at: datetime
     checked_out: CheckedOut
     fingerprint: str
     clips: Clips
+    candidate: Candidate
 
     @classmethod
-    def of(cls, runs: Path, ran_at: datetime, checked_out: CheckedOut, fingerprint: str, clips: Clips) -> Self:
+    def of(
+        cls, runs: Path, ran_at: datetime, checked_out: CheckedOut, fingerprint: str, clips: Clips, candidate: Candidate
+    ) -> Self:
         """The Report of the run of the checkout that held `checked_out`, which started at `ran_at`, choosing `clips`
-        of the set kept under `fingerprint`, its folder in `runs` named by when it started and its branch."""
-        return cls(folder_named(runs, ran_at, checked_out.branch), ran_at, checked_out, fingerprint, clips)
+        of the set kept under `fingerprint`, played from `candidate`'s hearings, its folder in `runs` named by when it
+        started and its branch."""
+        return cls(folder_named(runs, ran_at, checked_out.branch), ran_at, checked_out, fingerprint, clips, candidate)
 
     @property
     def when(self) -> str:
@@ -62,7 +68,7 @@ class ReportToKeep:
         Report's folder, made if it isn't yet."""
         took = ended_at - self.ran_at
         naming = Naming(self.ran_at, took, self.checked_out, self.fingerprint, self.clips)
-        summary = said(self.checked_out.branch, self.when, found, home_shelf_bytes, self.folder, took)
+        summary = said(self.checked_out.branch, self.when, found, home_shelf_bytes, self.folder, took, self.candidate)
         self.folder.mkdir(parents=True, exist_ok=True)
         results_file.write(self.folder, naming, found, home_shelf_bytes)
         (self.folder / SUMMARY).write_text(summary)

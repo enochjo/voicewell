@@ -42,7 +42,7 @@ class RunPodAdapter:
             response = (await client.get("/catalog/gpus")).raise_for_status()
         # A GPU is rented with its disk, so its Card's price is the GPU's and the disk's.
         return [
-            Card(gpu["id"], Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR)
+            Card(gpu["id"], Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR, gpu["memory"])
             for gpu in response.json()["gpus"]
             if gpu["secure"]
         ]

@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { next, opened, type Screen, type Step } from "../phone_page/src/pure_piece";
+import { lineLook, next, opened, type Screen, type Step } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -70,6 +70,8 @@ describe("Joining a session", () => {
         kind: "in_session",
         audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1",
         lines: [],
+        highlighted: new Map(),
+        corrections: 0,
         recorder: { kind: "ready" },
       },
       effects: [],
@@ -89,6 +91,8 @@ describe("Joining a session", () => {
       kind: "in_session",
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
       lines: [],
+      highlighted: new Map(),
+      corrections: 0,
       recorder: { kind: "ready" },
     });
   });
@@ -408,6 +412,77 @@ describe("Changing a Saved line's voice", () => {
       [3, "sounds good"],
     ]);
     expect(changed.effects).toEqual([]);
+  });
+});
+
+describe("Highlighting a correction", () => {
+  // A Guest's page showing two of Ann's lines, the second credited to a voice of its own.
+  function twoLines() {
+    const first = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "so the plan is simple", "said_at": 1, "live_line": 0}',
+    });
+    return next(first.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 3, "words": "then we tell everyone", "said_at": 14, "live_line": 1}',
+    });
+  }
+
+  // The second line re-credited to Ann's voice, and the page told it was a correction.
+  function corrected(screen: Screen) {
+    const resent = next(screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "then we tell everyone", "said_at": 14, "live_line": 1}',
+    });
+    return next(resent.screen, { kind: "message_arrived", text: '{"kind": "corrected", "lines": [1], "bubbles": []}' });
+  }
+
+  // The look of each line `screen` shows, for a reader who prefers reduced motion or not.
+  function looks(screen: Screen, reducedMotion: boolean) {
+    return screen.kind === "in_session" ? screen.lines.map((line) => lineLook(screen, line, reducedMotion)) : [];
+  }
+
+  test("a corrected line is highlighted for about 2 seconds, then not", () => {
+    const told = corrected(twoLines().screen);
+
+    expect(linesOn(told.screen)).toEqual([
+      [1, "so the plan is simple"],
+      [1, "then we tell everyone"],
+    ]);
+    const [plain, highlighted] = looks(told.screen, false);
+    expect(plain?.backgroundColor).toBeUndefined();
+    expect(highlighted?.backgroundColor).toBeDefined();
+    expect(highlighted?.transition).toBeDefined();
+    expect(told.effects).toEqual([{ kind: "highlight_for", seconds: 2, correction: 1 }]);
+
+    const over = next(told.screen, { kind: "highlight_over", correction: 1 });
+
+    expect(looks(over.screen, false)).toEqual([plain, plain]);
+    expect(over.effects).toEqual([]);
+  });
+
+  test("with reduced motion, a corrected line is still highlighted, without animation", () => {
+    const told = corrected(twoLines().screen);
+
+    const [plain, highlighted] = looks(told.screen, true);
+    expect(highlighted?.backgroundColor).toEqual(looks(told.screen, false)[1]?.backgroundColor);
+    expect(highlighted?.transition).toBeUndefined();
+    expect(plain?.transition).toBeUndefined();
+  });
+
+  test("a line corrected again stays highlighted until 2 seconds after its last correction", () => {
+    const first = corrected(twoLines().screen);
+    const again = corrected(first.screen);
+
+    const firstOver = next(again.screen, { kind: "highlight_over", correction: 1 });
+
+    expect(looks(firstOver.screen, false)).toEqual(looks(again.screen, false));
+    expect(again.effects).toEqual([{ kind: "highlight_for", seconds: 2, correction: 2 }]);
+    const [plain] = looks(again.screen, false);
+    expect(looks(next(firstOver.screen, { kind: "highlight_over", correction: 2 }).screen, false)).toEqual([
+      plain,
+      plain,
+    ]);
   });
 });
 

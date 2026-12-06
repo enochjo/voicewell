@@ -5,6 +5,7 @@ each Bubble as it changes, in each of them. It owns every rule of when speech is
 and holds nothing up while a translation is out. It translates through the translator's port, inside it."""
 
 import asyncio
+import dataclasses
 import itertools
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -116,6 +117,9 @@ class _Bubble:
     ended: bool = False
     requested: tuple[str, ...] = ()
     asking: bool = False
+    # The translation it showed before a correction moved speech in or out of it, shown in its place, with no grey
+    # words, until it is translated again or its speech changes, so a reader loses only the words that change.
+    shown_before: str | None = None
 
     @property
     def words(self) -> tuple[str, ...]:
@@ -139,6 +143,8 @@ class _Bubble:
     def now(self, held_back: int) -> BubbleNow:
         # The unfinished sentence's last `held_back` translated words are held back, and with them their spoken words,
         # which were asked for, so they show in neither (ADR 121).
+        if self.shown_before is not None:
+            return BubbleNow(self.id, self.voice, self.shown_before, "")
         translated = " ".join(filter(None, (self.finished, _held_back(self.unfinished, held_back))))
         return BubbleNow(self.id, self.voice, translated, " ".join(self.words[self.finished_words + len(self.asked) :]))
 
@@ -247,11 +253,59 @@ class Bubbles:
         other voice, its words and translation as they were, asking nothing more of the translator."""
         for language, reading in self._languages.items():
             for bubble in reading.bubbles.values():
+                bubble.lines = {
+                    line: dataclasses.replace(speech, voice=voice) if speech.voice == was else speech
+                    for line, speech in bubble.lines.items()
+                }
                 if bubble.speaker == was:
                     bubble.speaker = voice
                 if bubble.voice == was:
                     bubble.voice = voice
                     self._show(language, bubble.now(self._dials.held_back))
+
+    def corrected(self, lines: Iterable[Speech]) -> dict[str, list[int]]:
+        """Each of `lines`, a Saved line heard before, was re-credited to another voice, or split, by the Correction
+        pass, or is a piece split off one: in each Reading language read, a line still in its voice stays in its
+        Bubble; any other leaves its Bubble, if it has one, for its new person's Bubble whose first and last lines it
+        was said between, or one of its own. The Bubble it left and the one it joined are each translated again whole,
+        nothing else (ADR 121). Answers with the id of each Bubble that changed and still shows, by its Reading
+        language."""
+        changed: dict[str, dict[int, None]] = {}
+        for line in lines:
+            for language, reading in self._languages.items():
+                left = reading.by_line.get(line.line)
+                was = left.lines.pop(line.line).voice if left is not None else None
+                joined = (
+                    left
+                    if left is not None and was == line.voice
+                    else next(
+                        (
+                            other
+                            for other in reading.bubbles.values()
+                            if other.speaker == line.voice
+                            and other.lines
+                            and min(said.said_at for said in other.lines.values())
+                            <= line.said_at
+                            <= max(said.said_at for said in other.lines.values())
+                        ),
+                        None,
+                    )
+                )
+                if joined is None:
+                    joined = left if left is not None and not left.lines else _Bubble(next(self._ids), line.said_at)
+                    joined.open = False
+                joined.lines = dict(sorted({**joined.lines, line.line: line}.items(), key=lambda kept: kept[1].said_at))
+                reading.by_line[line.line] = joined
+                reading.bubbles[joined.id] = joined
+                reading.bubbles = dict(sorted(reading.bubbles.items(), key=lambda kept: kept[1].said_at))
+                for bubble in (joined,) if left is None or left is joined else (left, joined):
+                    if not bubble.lines:
+                        del reading.bubbles[bubble.id]
+                        self._show(language, BubbleGone(bubble.id))
+                        continue
+                    self._translate_again(language, bubble)
+                    changed.setdefault(language, {})[bubble.id] = None
+        return {language: list(ids) for language, ids in changed.items()}
 
     def shown_in(self, language: str) -> tuple[BubbleNow, ...]:
         """Every Bubble in `language` as it shows now, in the order they began."""
@@ -290,6 +344,7 @@ class Bubbles:
             reading.bubbles[bubble.id] = bubble
             reading.by_line[changed.line] = bubble
         before = bubble.words
+        bubble.shown_before = None
         if changed.words:
             bubble.lines[changed.line] = changed
         else:
@@ -312,6 +367,23 @@ class Bubbles:
         # Words already asked for aren't asked for again, even when that translation failed (spec #470).
         unfinished = words[bubble.finished_words :]
         if unfinished and unfinished != bubble.requested and not bubble.asking:
+            self._ask(language, bubble)
+
+    def _translate_again(self, language: str, bubble: _Bubble) -> None:
+        # `bubble`'s lines changed, so it is translated again whole, from when, and whose, its lines now say, showing
+        # its translation as it was until then; a translation out for it is no longer shown, as it no longer matches
+        # what was last asked.
+        shown = bubble.now(self._dials.held_back).translated
+        said = list(bubble.lines.values())
+        bubble.said_at = said[0].said_at
+        bubble.voice = next((line.voice for line in said if line.saved), None)
+        bubble.speaker = next((line.voice for line in reversed(said) if line.voice is not None), bubble.speaker)
+        bubble.finished, bubble.finished_words, bubble.unfinished, bubble.asked = "", 0, "", ()
+        bubble.ended, bubble.requested = False, ()
+        bubble.finish()
+        bubble.shown_before = shown or None
+        self._show(language, bubble.now(self._dials.held_back))
+        if not bubble.asking:
             self._ask(language, bubble)
 
     def _close(self, language: str, bubble: _Bubble) -> None:
@@ -345,7 +417,10 @@ class Bubbles:
             " ".join(unfinished),
             language,
             tuple(line for _, line in meeting),
-            _held_back(bubble.unfinished, self._dials.held_back),
+            # A Bubble translated again after a correction is asked to keep the translation it still shows.
+            bubble.shown_before
+            if bubble.shown_before is not None
+            else _held_back(bubble.unfinished, self._dials.held_back),
         )
         translating = asyncio.create_task(self._translated(language, bubble, asked, unfinished, bubble.finished_words))
         self._out.add(translating)
@@ -367,11 +442,20 @@ class Bubbles:
             return
         # An answer for words since changed is never shown, nor one asked for before more of the Bubble's sentences
         # finished, as it translates some of them again; the latest unfinished words are asked for instead (spec #470).
-        if bubble.finished_words != finished_words or bubble.words[finished_words:] != words:
+        if (
+            bubble.finished_words != finished_words
+            or bubble.words[finished_words:] != words
+            or bubble.requested != words
+        ):
             if len(bubble.words) > bubble.finished_words:
                 self._ask(language, bubble)
         # With no answer, the spoken words stay shown until the next change asks again.
-        elif translation is not None:
+        elif translation is None:
+            if bubble.shown_before is not None:
+                bubble.shown_before = None
+                self._show(language, bubble.now(self._dials.held_back))
+        else:
+            bubble.shown_before = None
             bubble.unfinished, bubble.asked, bubble.ended = translation.text, words, translation.ended
             # Where its speech naturally ends, its person's next Live line begins a new Bubble.
             if translation.ended:

@@ -17,7 +17,14 @@ from dataclasses import dataclass, field
 
 from voicewell.bench.replaying.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, PlayedBack
 from voicewell.bench.replaying.scoring import ClipScore, NamedWords, ReaderScore
-from voicewell.bench.replaying.translating import AsHeard, ClosenessUnscored, Translated, TranslationUnscored
+from voicewell.bench.replaying.translating import (
+    AsHeard,
+    CeilingUnscored,
+    ClosenessUnscored,
+    Translated,
+    TranslationUnscored,
+    TrueWordsUnscored,
+)
 from voicewell.bench.run_record import Clips
 
 
@@ -285,6 +292,34 @@ MEASURES = (
         Unmarked("from a line first shown to its last voice change"),
         lambda clip: clip.score.last_voice_change_s,
     ),
+    # Corrections, reported but not limited (ADR 100), and apart from Erasure: how many Saved lines, and words, the
+    # Correction pass re-credited, and how long after a line was said, typically and at the slowest (ADR 143).
+    Measure(
+        "corrected_lines_per_100_lines",
+        "{:.1f}",
+        Unmarked("Saved lines re-credited by the Correction pass per 100 Saved lines"),
+        lambda clip: clip.score.corrected_lines_per_100_lines,
+        counts={"corrected_lines": lambda clip: clip.score.corrected_lines},
+    ),
+    Measure(
+        "corrected_words_per_100_words",
+        "{:.1f}",
+        Unmarked("words moved by the Correction pass per 100 saved words"),
+        lambda clip: clip.score.corrected_words_per_100_words,
+        counts={"corrected_words": lambda clip: clip.score.corrected_words},
+    ),
+    Measure(
+        "correction_typical_s",
+        _SECONDS,
+        Unmarked("from a line said to its correction, typically"),
+        lambda clip: clip.score.correction_typical_s,
+    ),
+    Measure(
+        "correction_slowest_s",
+        _SECONDS,
+        Unmarked("from a line said to its correction, at the slowest"),
+        lambda clip: clip.score.correction_slowest_s,
+    ),
     FIRST_SHOWN_TYPICAL,
     FIRST_SHOWN_SLOWEST,
     FINAL_TYPICAL,
@@ -292,13 +327,40 @@ MEASURES = (
     ERASURE,
     COST,
 )
-# Translation closeness (spec #470), reported but not limited: how close, by chrF, a reader's translation at a clip's
-# end is to its Saved lines translated all at once afterwards; scored only of a clip whose translations all answered.
+# Translation closeness (spec #470, #532), reported but not limited: how close, by chrF, a reader's translation at a
+# clip's end is to its reference translation, Opus's Korean of its Answer key's words; scored only of a clip whose
+# translations all answered.
 TRANSLATION_CLOSENESS = Measure(
     "translation_closeness",
     "{:.1f}",
-    Unmarked("Translation closeness (chrF, out of 100) to the Saved lines translated all at once"),
+    Unmarked("Translation closeness (chrF, out of 100) to Opus's Korean of the Answer key"),
     lambda clip: clip.translation.closeness if isinstance(clip.translation, Translated) else None,
+)
+# The all-at-once ceiling (#533), reported but not limited: how close, by chrF, the run's translator's Korean of a
+# clip's Answer key's words, translated all at once, is to the same reference: the best live translation can expect.
+TRANSLATION_CEILING = Measure(
+    "translation_ceiling",
+    "{:.1f}",
+    Unmarked("all-at-once ceiling (chrF, out of 100): Haiku's Korean of the Answer key translated all at once"),
+    lambda clip: (
+        clip.translation.ceiling
+        if isinstance(clip.translation, Translated) and isinstance(clip.translation.ceiling, float)
+        else None
+    ),
+)
+# The live translation of the true words (#534), reported but not limited: how close, by chrF, the run's translator's
+# Korean of a clip's Answer key's words, played into Bubbles as they were said and translated live, is to the same
+# reference. The whole system's closeness below it is what hearing loses; it below the ceiling, what translating live
+# loses.
+TRANSLATION_TRUE_WORDS = Measure(
+    "translation_true_words",
+    "{:.1f}",
+    Unmarked("live translation of the true words (chrF, out of 100): Haiku's Korean of the Answer key played live"),
+    lambda clip: (
+        clip.translation.true_words
+        if isinstance(clip.translation, Translated) and isinstance(clip.translation.true_words, float)
+        else None
+    ),
 )
 # ADR 100's limits on the reader's First shown and Final, in their own language: translated words shown no more than
 # 3 s, and shown final no more than 5 s, after their spoken words are said.
@@ -362,7 +424,7 @@ READER_MEASURES = (
 )
 # Every Measure of a translated run, in the order results hold them and the summary says them: every run's, then those
 # of translating, Translation closeness and the reader's.
-TRANSLATED_MEASURES = (*MEASURES, TRANSLATION_CLOSENESS, *READER_MEASURES)
+TRANSLATED_MEASURES = (*MEASURES, TRANSLATION_CLOSENESS, TRANSLATION_TRUE_WORDS, TRANSLATION_CEILING, *READER_MEASURES)
 
 
 def measures_of(translated: bool) -> tuple[Measure, ...]:
@@ -552,8 +614,16 @@ class Found:
                         not_scored.append(NotScored(name, scenario, why))
                     case ClipResult() as result:
                         scored.append(result)
-                        if isinstance(result.translation, ClosenessUnscored | TranslationUnscored):
-                            translations_unscored.append(NotScored(name, scenario, result.translation.why))
+                        match result.translation:
+                            case (
+                                ClosenessUnscored(why)
+                                | TranslationUnscored(why)
+                                | Translated(_, CeilingUnscored(why), _)
+                                | Translated(_, _, TrueWordsUnscored(why))
+                            ):
+                                translations_unscored.append(NotScored(name, scenario, why))
+                            case _:
+                                pass
             scenarios.append(ScenarioResult.of(scenario, scored, measures_of(translated)))
         played_count = sum(len(names) for names in by_scenario.values())
         named = NamesFound.of([clip for result in scenarios for clip in result.test_clips])

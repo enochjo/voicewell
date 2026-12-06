@@ -22,10 +22,11 @@ from pyctcdecode.language_model import LanguageModel, load_unigram_set_from_arpa
 
 from voicewell.hearing import Guesses
 
-# The word list, pinned: LibriSpeech's pruned 3-gram KenLM word list from openslr.org/11, in the public domain, so paid
-# use is allowed (docs/research/word-statistics-decoder-facts.md). Changing it is a change to the code, not a setting.
-WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.3e-7.arpa.gz"
-WORD_LIST_SHA256 = "0e704566429c26e1557f5c4cff922c44655b4a39190bdfde08d71df363b856fe"
+# The word list, pinned: LibriSpeech's 3-gram KenLM word list pruned at 1e-7, the larger of its two pruned lists (#518),
+# from openslr.org/11, in the public domain, so paid use is allowed (docs/research/word-statistics-decoder-facts.md).
+# Changing it is a change to the code, not a setting.
+WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.1e-7.arpa.gz"
+WORD_LIST_SHA256 = "71dd880667cb6ea3942bb1982988c91fb1208839a21911eeec7e31c857c4bdfb"
 # The dials, tuned on the Tuning clip set for the right words from the right person (ADR 122, #428): how much the word
 # list weighs against the speech model; the bonus each word earns, above #97's 0, which turned misheard words into
 # missed ones; how many of the speech model's guesses at each moment are kept; and how many candidate texts the search

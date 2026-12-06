@@ -48,7 +48,7 @@ def main() -> None:
     """
     log_to_output(logging.WARNING)
     clock = SystemClock()
-    runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"))], clock)
+    runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16)], clock)
     sessions = SessionsOnTheMac(f"http://localhost:{SESSION_PORT}")
     desk = front_desk(Renting(runpod, sessions, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES, OWNER_PASS)
 

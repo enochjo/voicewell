@@ -2,9 +2,11 @@
 changes not yet committed, as git says them, and its code, as a GPU remaking its Recorded hearings is sent it."""
 
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from voicewell.hearing.candidates import Candidate
 
 # The checkout this code runs from, which a Bench command on the Mac plays.
 THIS_CHECKOUT = Path(__file__).parents[3]
@@ -22,10 +24,11 @@ class CheckedOut:
 
 @dataclass(frozen=True)
 class Checkout:
-    """The checkout in `folder`, whose code a Bench command plays, with the Listener whose models are at `builds`."""
+    """The checkout in `folder`, whose code a Bench command plays, with the Listener whose models are at `builds` of
+    each candidate build (spec #531)."""
 
     folder: Path
-    builds: tuple[str, ...]
+    builds: Callable[[Candidate], tuple[str, ...]]
 
     def checked_out(self) -> CheckedOut:
         """What this checkout holds now, as git says it."""

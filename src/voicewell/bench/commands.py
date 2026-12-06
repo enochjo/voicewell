@@ -35,8 +35,9 @@ from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.test_clip_set_remaking import compose, count_people, read_source_meetings
 from voicewell.bench.test_clip_set_remaking.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.checkout import THIS_CHECKOUT
-from voicewell.bubbles.translator.adapter import HaikuTranslator
+from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
 from voicewell.clock.adapter import SystemClock
+from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
@@ -76,7 +77,11 @@ scripts/bench --translate          the Typical table's 3 Test clips, every Phone
                                    Claude Haiku at its real speed, about 7 minutes; needs the internet and the
                                    Anthropic key
 scripts/bench remake-hearings      rents a GPU to remake the hearings a Quick look lacks, and returns at once; the GPU
-                                   deletes itself when done, or an hour after it boots
+                                   deletes itself when done, or an hour after it boots; once none lacks, it says how
+                                   busy each build keeps its Card and whether the Card keeps up
+--candidate NAME                   given to either command above, plays or remakes a candidate build's hearings
+                                   instead of today's; remake-hearings takes several, heard on one GPU in the order
+                                   listed here, whatever order they are given in. The candidates: {candidates}
 scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
 """
 
@@ -102,18 +107,20 @@ def main() -> None:
     log_to_output(_ON_THE_MAC)
     arguments = sys.argv[1:]
     if "--help" in arguments:
-        print(HELP, end="")
+        print(_help(), end="")
         return
     translate = "--translate" in arguments
-    if arguments not in ([], ["--translate"]):
-        sys.exit(HELP)
+    named = _candidates([argument for argument in arguments if argument != "--translate"])
+    if named is None or len(named) > 1 or arguments.count("--translate") > 1:
+        sys.exit(_help())
+    (candidate,) = named or [TODAY]
     home, bench_folder = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
     clock = SystemClock()
     mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
     reading = _translating(clock) if translate else AS_HEARD
     # Translation is judged on plain talk alone, so its run stays short (ADR 144).
     chosen = QuickLook((TYPICAL_TABLE,) if translate else PLAYED_SCENARIOS)
-    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, chosen, reading)
+    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, chosen, reading, candidate)
     match start_a_bench_run(mac, to_play, _this_checkout()):
         case Stopped(reason):
             sys.exit(reason)
@@ -131,8 +138,13 @@ def remake_hearings_main() -> None:
     run: reads its settings, stopping with each missing one named, then starts remaking, by this checkout's code, the
     Recorded hearings missing of the Test clips a Quick look plays, as `remake_hearings` says, on one GPU rented from
     RunPod that deletes itself when done, or an hour after it boots, printing what was missing and what it rented,
-    and returns without waiting on it; or exits 1 saying why it stopped. A rented GPU hears with the GPU listener."""
+    and returns without waiting on it; or exits 1 saying why it stopped. A rented GPU hears with the GPU listener.
+    Given `--candidate NAME`, once or more, it remakes those candidate builds' hearings instead of today's, in
+    CANDIDATES's order, on one GPU (spec #531); given anything else, it prints the Bench's commands and exits 1."""
     log_to_output(_ON_THE_MAC)
+    candidates = _candidates(sys.argv[1:])
+    if candidates is None:
+        sys.exit(_help())
     home, bench_folder, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
     clock = SystemClock()
     mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
@@ -140,7 +152,8 @@ def remake_hearings_main() -> None:
     # Face key as HF_TOKEN, the name the models' downloads read it from (ADR 130).
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
     gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets)
-    match remake_hearings(mac, ToRemake(SCENARIOS, TEST_CLIP_SET, gpus, QuickLook(PLAYED_SCENARIOS)), _this_checkout()):
+    to_remake = ToRemake(SCENARIOS, TEST_CLIP_SET, gpus, QuickLook(PLAYED_SCENARIOS), candidates or [TODAY])
+    match remake_hearings(mac, to_remake, _this_checkout()):
         case Stopped(reason):
             sys.exit(reason)
         case started:
@@ -148,35 +161,52 @@ def remake_hearings_main() -> None:
 
 
 def _translating(clock: SystemClock) -> Translating:
-    """A translated run's reading: Claude Haiku, with the Anthropic key it reads now, stopping with it named when it is
-    missing, timed on `clock`."""
-    settings = read_settings(os.environ, TranslatingSettings)
-    return Translating(HaikuTranslator(settings.anthropic_api_key), clock, TODAYS_BUBBLE_DIALS)
+    """A translated run's reading: Claude Haiku, and Claude Opus for its reference translations, with the Anthropic key
+    it reads now, stopping with it named when it is missing, timed on `clock`."""
+    key = read_settings(os.environ, TranslatingSettings).anthropic_api_key
+    return Translating(HaikuTranslator(key), clock, TODAYS_BUBBLE_DIALS, OpusTranslator(key))
 
 
 def _this_checkout() -> Checkout:
     """The checkout this command runs in, whose code a Bench command plays, hearing with the GPU listener."""
-    return Checkout(THIS_CHECKOUT, GpuListener.builds)
+    return Checkout(THIS_CHECKOUT, lambda candidate: GpuModels.builds_of(candidate.speech_model, candidate.separating))
+
+
+def _candidates(arguments: list[str]) -> list[Candidate] | None:
+    """The candidate builds `arguments` name, each as `--candidate NAME`, in the order named; None when they hold
+    anything else."""
+    names = arguments[1::2]
+    if arguments[0::2] != ["--candidate"] * len(names) or len(arguments) % 2 or not set(names) <= set(CANDIDATES):
+        return None
+    return [CANDIDATES[name] for name in names]
+
+
+def _help() -> str:
+    """What `scripts/bench --help` prints."""
+    return HELP.format(candidates=", ".join(CANDIDATES))
 
 
 def hear_on_this_gpu_main() -> None:
     """A remake's work on a GPU the Bench rented, run there by on_a_rented_gpu.sh from the folder holding the code
     the Bench sent: reads its settings and loads the GPU listener's models, then hears each Test clip the Bench asked
     for in VOICEWELL_REMAKE_ORDER with the GPU listener, a new one for each clip's session, keeping each clip's Recorded hearing on the Home
-    shelf as soon as it is heard. Exits 1, saying why, when the GPU has no working GPU (ADR 130), and with the
+    shelf as soon as it is heard, each candidate build the order names hearing with its own speech model. Exits 1, saying why, when the GPU has no working GPU (ADR 130), and with the
     failure's traceback if anything else fails. Its App log, such as the cores hearing is offered, goes to its output
     with the rest."""
     log_to_output(logging.INFO)
     home = read_settings(os.environ, HomeShelfSettings)
-    models = GpuModels()
-    # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
-    hear_on_this_gpu(
-        os.environ[REMAKE_ORDER],
-        Path.cwd(),
-        SCENARIOS,
-        home.shelf(),
-        lambda _clip: GpuListener(models, off_the_loop=False),
-    )
+    # One speech model's models at a time, loaded as the first candidate build with that model asks for them, the last
+    # let go of first, so even the 7B's fit beside nothing else.
+    loaded: dict[str, GpuModels] = {}
+
+    def listener_for(_clip: object, candidate: Candidate) -> GpuListener:
+        if candidate.speech_model not in loaded:
+            loaded.clear()
+            loaded[candidate.speech_model] = GpuModels(candidate.speech_model)
+        # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
+        return GpuListener(loaded[candidate.speech_model], off_the_loop=False, separating=candidate.separating)
+
+    hear_on_this_gpu(os.environ[REMAKE_ORDER], Path.cwd(), SCENARIOS, home.shelf(), listener_for)
 
 
 def remake_main() -> None:

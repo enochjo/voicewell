@@ -94,6 +94,17 @@ class VoiceNamed:
 
 
 @dataclass(frozen=True)
+class Corrected:
+    """Tells a Phone that the Correction pass just changed who said the Saved lines `lines`, by id, each sent again
+    before this, and the Bubbles `bubbles`, by id: it highlights each for a moment, so a reader sees what changed
+    (spec #531)."""
+
+    lines: tuple[int, ...]
+    bubbles: tuple[int, ...]
+    kind: Literal["corrected"] = "corrected"
+
+
+@dataclass(frozen=True)
 class Bubble:
     """Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
     Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
@@ -118,8 +129,11 @@ class BubbleEnded:
 
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, and then each
 # Saved line as it is saved, each Live line as it changes and ends, each change of its Saved lines' voice, each
-# voice's Voice name as it is given, and each Bubble in its Reading language as it changes and ends (ADR 111).
-type ToPhone = PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded
+# voice's Voice name as it is given, each correction, and each Bubble in its Reading language as it changes and ends
+# (ADR 111).
+type ToPhone = (
+    PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded
+)
 
 
 @dataclass(frozen=True)

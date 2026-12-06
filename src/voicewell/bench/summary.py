@@ -15,11 +15,16 @@ from voicewell.bench.replaying import (
     NamesFound,
     NotScored,
     ScenarioResult,
+    TRANSLATION_CEILING,
+    TRANSLATION_CLOSENESS,
+    TRANSLATION_TRUE_WORDS,
+    a_card,
     held_to_a_limit,
     unmarked,
 )
 from voicewell.bench.run_record import Clips
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
+from voicewell.hearing.candidates import TODAY, Candidate
 
 # Past this many bytes on the Home shelf, the summary warns of its cost (ADR 120).
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
@@ -30,15 +35,18 @@ def when_said(ran_at: datetime) -> str:
     return f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
 
 
-def said(branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta) -> str:
-    """The summary of a run on `branch` that started `when`, kept in `folder`, as it `found`: each Scenario's headline, its other Measures,
+def said(
+    branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta, candidate: Candidate
+) -> str:
+    """The summary of a run on `branch` that started `when`, kept in `folder`, as it `found`, its heading naming
+    `candidate` unless it is today's build: each Scenario's headline, its other Measures,
     and each Measure that carries an ADR 100 limit beside it, as `_scenarios_said` says them; how its voices were
     named, once for the whole run; how full the Home shelf is, `home_shelf_bytes`; then warnings: Bench bugs, place gaps past half the limit (ADR 141), and the Home shelf past
     15 GB (ADR 120); then where it is kept; and
     last, how long the run `took`."""
     translated = ", translated into Korean," if found.translated else ""
     lines = [
-        f"# {_heading(found.clips)}{translated} on {branch}, {when}",
+        f"# {_heading(found.clips)}{_of(candidate)}{translated} on {branch}, {when}",
         "",
         *_scenarios_said(found.scenarios, unmarked(found.measures), held_to_a_limit(found.measures)),
         "",
@@ -75,6 +83,11 @@ def _named_said(named: NamesFound) -> str:
     )
 
 
+def _of(candidate: Candidate) -> str:
+    """Whose Recorded hearings a run played, as its heading names them: nothing for today's build."""
+    return "" if candidate == TODAY else f" of the candidate {candidate.name}"
+
+
 def _heading(clips: Clips) -> str:
     """What the summary of a run of `clips` is headed: a Quick look's as one."""
     match clips:
@@ -90,6 +103,8 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
     for result in results:
         lines.append(f"- {result.scenario}: {HEADLINE.said(result[HEADLINE])}.")
         lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in beside)}.")
+        if (gaps := _gaps_said(result)) is not None:
+            lines.append(f"- {result.scenario}: {gaps}.")
     lines += ["", "Held to ADR 100's limits:", ""]
     lines += [
         f"- {result.scenario}: {_on_its_cards(measure, result)}; {measure.held_said(result[measure])}."
@@ -100,10 +115,27 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
     return lines
 
 
-def _a(card: str) -> str:
-    """The kind of Card named `card` with its article, as "an NVIDIA L4"."""
-    # RunPod's names begin with the maker's, said letter by letter or, as NVIDIA, from a vowel sound.
-    return f"{'an' if card[0] in 'AEFHILMNORSX' else 'a'} {card}"
+def _gaps_said(result: ScenarioResult) -> str | None:
+    """The two gaps in `result`'s translation (#534), in plain English: the whole system's Translation closeness below
+    the live translation of the true words, what hearing loses, and that below the all-at-once ceiling, what
+    translating live loses, and which loses more; None unless all three were scored."""
+    whole, live, ceiling = (
+        result.figures.get(measure) for measure in (TRANSLATION_CLOSENESS, TRANSLATION_TRUE_WORDS, TRANSLATION_CEILING)
+    )
+    if whole is None or live is None or ceiling is None:
+        return None
+    hearing, translating = live - whole, ceiling - live
+    more = "hearing loses more" if hearing > translating else "translating live loses more"
+    return (
+        f"hearing {_loses(hearing)} points of Translation closeness (the whole system against the true words "
+        f"translated live), and translating live {_loses(translating)} (the true words translated live against the "
+        f"all-at-once ceiling): {more}"
+    )
+
+
+def _loses(points: float) -> str:
+    """A gap of `points` as lost, or as gained when the side scored above the one it is held against."""
+    return f"loses {points:.1f}" if points >= 0 else f"gains {-points:.1f}"
 
 
 def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
@@ -112,7 +144,7 @@ def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
     if measure is not COST:
         return measure.said(result[measure])
     cards = dict.fromkeys(clip.card for clip in result.test_clips)
-    return f"{measure.said(result[measure])} on {' and '.join(_a(card) for card in cards)}"
+    return f"{measure.said(result[measure])} on {' and '.join(a_card(card) for card in cards)}"
 
 
 def _warned(

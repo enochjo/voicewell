@@ -345,12 +345,14 @@ def open_test_clip_set(
 class TestClipSet:
     """An opened Test clip set, as `open_test_clip_set` opens it: the set kept under `fingerprint`, made from the
     recipes `scenarios`, which gives its Test clips from this machine's own copy, fetching their files into it from the
-    Home shelf first, each file once (ADR 120). It offers them by Scenario, each Scenario's in the set's order."""
+    Home shelf first, each file once (ADR 120). It offers them by Scenario, each Scenario's in the set's order. Its
+    `folder` on the Home shelf, a path ending in `/`, is where what is kept beside the set goes."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
     ) -> None:
         self.fingerprint = fingerprint
+        self.folder = f"{SETS}{fingerprint}/"
         self._description = description
         kept = {clip.name: clip for clip in _read(description)}
         # The set was checked against the recipes when opened, so it holds each recipe's clips, by their names.

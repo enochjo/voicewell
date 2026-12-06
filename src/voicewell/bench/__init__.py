@@ -24,6 +24,7 @@ names (spec #300).
 """
 
 from voicewell.bench.checkout import Checkout
+from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.bench.replaying import (
     AS_HEARD,
     GpuRenting,
@@ -62,6 +63,9 @@ from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
 
 __all__ = [
     "AS_HEARD",
+    "CANDIDATES",
+    "TODAY",
+    "Candidate",
     "NOISY_ROOM",
     "PLAYED_SCENARIOS",
     "SCENARIOS",

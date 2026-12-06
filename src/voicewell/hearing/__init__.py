@@ -53,6 +53,7 @@ __all__ = [
     "SpeakerTurn",
     "Transcribing",
     "Voiceprint",
+    "Window",
 ]
 
 log = logging.getLogger(__name__)

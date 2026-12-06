@@ -17,6 +17,8 @@ from typing import Any
 
 import torch
 import torchaudio.compliance.kaldi
+import torchaudio.functional
+import torchaudio.pipelines
 from huggingface_hub import hf_hub_download
 from transformers import AutoModelForAudioFrameClassification, AutoModelForCTC, AutoProcessor
 from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization import (
@@ -33,9 +35,13 @@ from voicewell.hearing.listener.listening import (
 
 log = logging.getLogger(__name__)
 
-# The speech model's pinned build, run at half precision (ADR 121).
-SPEECH_MODEL = "hf-audio/omniasr-ctc-3b-v2"
-SPEECH_MODEL_REVISION = "e7483763385b84177e31d6c211ba6e95b3be1688"
+# The speech model's pinned build of each size, as a candidate build names it, each run at half precision: the 3B is
+# today's (ADR 121), the 7B and 1B candidates the Bench records (spec #531).
+SPEECH_MODELS = {
+    "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
+    "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
+    "1B": ("hf-audio/omniasr-ctc-1b-v2", "9e5b822cfca5bdbb03d8a0d42ff736189e15f5b2"),
+}
 SPEECH_MODEL_PRECISION = torch.float16
 # Each window is brought to zero mean and unit variance at this precision, before the speech model hears it at its own.
 SPEECH_NORM_PRECISION = torch.float32
@@ -71,6 +77,19 @@ VOICEPRINT_SPREAD_GUARD = 1e-7
 SPEECH_NORM_GUARD = 1e-5
 # What keeps a silent band's power from a log of zero in the Diarizer's view, as the pinned library's processor has it.
 DIARIZER_LOG_GUARD = 2**-24
+# The separator a candidate build hears two voices apart with where the Diarizer hears two people at once (spec #531,
+# part 5): torchaudio's Conv-TasNet trained on Libri2Mix, pinned by the torchaudio the lock file pins, the one
+# separator of two voices it ships, so no library is added; at full precision, hearing at its own 8 kHz. No separator
+# was measured on our Test clips (docs/research/hearing-both-voices-at-once.md); the Bench rental (#546) measures it.
+SEPARATOR = torchaudio.pipelines.CONVTASNET_BASE_LIBRI2MIX
+SEPARATOR_BUILD_NAME = "CONVTASNET_BASE_LIBRI2MIX of torchaudio 2.8.0"
+SEPARATOR_PRECISION = torch.float32
+# How much of the window's own audio is mixed back into each separated voice, the rest being the voice: a little,
+# which hides the separator's artefacts from the speech model (Iwamoto et al. 2022) while keeping the other voice
+# quieter. An unmeasured starting value.
+MIX_BACK = 0.2
+# What keeps a silent voice's level from a division by zero.
+SEPARATOR_LEVEL_GUARD = 1e-8
 # Each precision as builds names it, in words of the app's own rather than torch's, so a torch upgrade renaming one
 # never makes a Recorded hearing stale.
 _PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
@@ -79,22 +98,10 @@ _PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
 CGROUPS = Path("/sys/fs/cgroup")
 
 
-class GpuModels:
-    """The GPU listener's three models, each at its pinned build, loaded once on this machine's GPU and shared by every
-    session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
-    program: once it finds a GPU to hear on, it counts the CPU cores this machine offers, the fewest of the cores the
-    process may run on and every container CPU limit kept under CGROUPS; writes that number as an App log entry and
-    keeps it as `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the
-    models' work to it.
-
-    Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
-    the models never run on a CPU (ADR 130).
-    """
-
-    # Made from the numbers that change what the models put out, so changing any of them makes every Recorded hearing
-    # stale (ADR 141). Listening's own rules are not here: its version stands for them (LISTENING_VERSION).
-    builds: tuple[str, ...] = (
-        f"Omnilingual CTC 3B, {SPEECH_MODEL} at {SPEECH_MODEL_REVISION}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
+def _builds(size: str, model: str, revision: str) -> tuple[str, ...]:
+    """The models' builds with the Omnilingual CTC speech model of `size`, `model` at `revision`."""
+    return (
+        f"Omnilingual CTC {size}, {model} at {revision}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
         f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
         f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
         f"{SPEECH_NORM_GUARD}",
@@ -107,7 +114,35 @@ class GpuModels:
         f"of sound scaled by {VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
     )
 
-    def __init__(self) -> None:
+
+_SEPARATOR_BUILD = (
+    f"Conv-TasNet, {SEPARATOR_BUILD_NAME}, {_PRECISION[SEPARATOR_PRECISION]}, hearing at {SEPARATOR.sample_rate} a "
+    f"second, each voice at its level in the window with {MIX_BACK} of the window mixed back"
+)
+
+
+class GpuModels:
+    """The GPU listener's three models, each at its pinned build, the speech model of the size `speech_model` names,
+    today's 3B unless a candidate build names another (spec #531), loaded once on this machine's GPU and shared by every
+    session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
+    program: once it finds a GPU to hear on, it counts the CPU cores this machine offers, the fewest of the cores the
+    process may run on and every container CPU limit kept under CGROUPS; writes that number as an App log entry and
+    keeps it as `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the
+    models' work to it.
+
+    Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
+    the models never run on a CPU (ADR 130).
+    """
+
+    @staticmethod
+    def builds_of(speech_model: str, separating: bool) -> tuple[str, ...]:
+        """The models' builds with the speech model of the size `speech_model`, and the separator's when `separating`,
+        made from the numbers that change what the models put out, so changing any of them makes every Recorded
+        hearing stale (ADR 141). Listening's own rules are not here: its version stands for them (LISTENING_VERSION)."""
+        model, revision = SPEECH_MODELS[speech_model]
+        return _builds(speech_model, model, revision) + ((_SEPARATOR_BUILD,) if separating else ())
+
+    def __init__(self, speech_model: str = "3B") -> None:
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
@@ -123,12 +158,12 @@ class GpuModels:
         # container offers; held to those, the CPU's busy share halved (docs/research/phone-ladder.md, #813).
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
-        self.speech_model: Any = AutoModelForCTC.from_pretrained(
-            SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=SPEECH_MODEL_PRECISION
-        )
+        self.builds = self.builds_of(speech_model, separating=False)
+        model, revision = SPEECH_MODELS[speech_model]
+        self.speech_model: Any = AutoModelForCTC.from_pretrained(model, revision=revision, dtype=SPEECH_MODEL_PRECISION)
         self.speech_model.to(self.device).eval()
         # transformers leaves AutoProcessor.from_pretrained unannotated.
-        tokenizer = AutoProcessor.from_pretrained(SPEECH_MODEL, revision=SPEECH_MODEL_REVISION).tokenizer  # type: ignore[no-untyped-call]
+        tokenizer = AutoProcessor.from_pretrained(model, revision=revision).tokenizer  # type: ignore[no-untyped-call]
         silent = {*tokenizer.all_special_ids, self.speech_model.config.blank_token_id}
         # What each of the speech model's tokens adds to what was said: its letters, a word break " ", or nothing.
         self.spellings = [
@@ -162,6 +197,14 @@ class GpuModels:
         self.voiceprint_model = _ResNet34()
         self.voiceprint_model.load_state_dict(weights)
         self.voiceprint_model.to(self.device, VOICEPRINT_MODEL_PRECISION).eval()
+        # Loaded only for a Listener that separates, a candidate build's (spec #531).
+        self.separator: Any = None
+
+    def load_separator(self) -> None:
+        """Loads the separator on this machine's GPU, downloading it first when this machine has none, unless it is
+        loaded already."""
+        if self.separator is None:
+            self.separator = SEPARATOR.get_model().to(self.device, SEPARATOR_PRECISION).eval()
 
     def voiceprint(self, speech: torch.Tensor) -> torch.Tensor:
         """The voiceprint of one person's `speech`, at RATE on the GPU, at least SHORTEST_VOICEPRINT samples, as a
@@ -195,10 +238,10 @@ class _GpuSessionModels:
     loop when `off_the_loop`, so a live session's arrivals and timing checks go on while the models work (ADR 120);
     otherwise it holds the loop, answering at once on a played table's stepped clock, as a replay does (ADR 141)."""
 
-    def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
+    def __init__(self, models: GpuModels, off_the_loop: bool, separating: bool) -> None:
         self._models = models
         self._off_the_loop = off_the_loop
-        self.builds = models.builds
+        self.builds = models.builds + ((_SEPARATOR_BUILD,) if separating else ())
         self.streaming = models.streaming
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
         self._watch = _Stopwatch()
@@ -332,6 +375,26 @@ class _GpuSessionModels:
             # Every voiceprint copied back in one go.
             return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
 
+    def separate(self, windows: Sequence[Window]) -> list[tuple[torch.Tensor, torch.Tensor]]:
+        """Each window heard alone by the separator at its own rate and brought back to RATE; each voice it gives is
+        scaled to its level in the window, as the separator gives none, and MIX_BACK of the window mixed back. Its GPU
+        work is counted as transcribing's, as only transcribed windows are separated."""
+        watch = self._watch
+        separated = []
+        for window in windows:
+            with watch.preparing:
+                heard = window.samples.to(self._models.device, SEPARATOR_PRECISION)
+            with watch.on_gpu(transcribing=True):
+                slower = torchaudio.functional.resample(heard, RATE, SEPARATOR.sample_rate)
+                voices = self._models.separator(slower[None, None])[0]
+                voices = torchaudio.functional.resample(voices, SEPARATOR.sample_rate, RATE)[:, : len(heard)]
+                level = (voices @ heard) / (voices.square().sum(dim=1) + SEPARATOR_LEVEL_GUARD)
+                mixed = (1 - MIX_BACK) * level[:, None] * voices + MIX_BACK * heard
+            with watch.reading_out:
+                back = mixed.cpu()
+            separated.append((back[0], back[1]))
+        return separated
+
 
 class GpuListener(Listening):
     """The Listener the app is tuned for: one session's hearing, Listening over `models`, which every session on this
@@ -342,12 +405,15 @@ class GpuListener(Listening):
     hold it, so a played table's Phones send nothing while the GPU works, just as when the Mac replays the hearing,
     where every trip is answered at once: otherwise the Phones' arrivals and timing checks fall between trips
     differently on the GPU than on the Mac, the Clock match places beats elsewhere, and the hearing won't replay
-    (#414)."""
+    (#414).
 
-    builds = GpuModels.builds
+    When `separating`, as only a candidate build is (spec #531), it separates two voices where the Diarizer hears two
+    people at once, with the separator `models` loads for it."""
 
-    def __init__(self, models: GpuModels, off_the_loop: bool = True) -> None:
-        super().__init__(_GpuSessionModels(models, off_the_loop))
+    def __init__(self, models: GpuModels, off_the_loop: bool = True, *, separating: bool) -> None:
+        if separating:
+            models.load_separator()
+        super().__init__(_GpuSessionModels(models, off_the_loop, separating), separating)
 
 
 def _affinity() -> int:

@@ -6,7 +6,7 @@ import json
 import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypeAliasType
+from typing import TYPE_CHECKING, Any, TypeAliasType
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -41,19 +41,27 @@ class FieldType:
     holds: Callable[[object], bool]
     # The same check, as the browser half makes it of a value named `field`.
     holds_in_typescript: str
+    # The field's value, from JSON as read once it holds.
+    read: Callable[[Any], object]
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, float) and value.is_integer()
 
 
 # The one reading rule's types, by the Python type a field is defined with. Both halves read every message and answer
 # by it: an object with exactly its kind's fields, each of its type here. A whole number is a number with no fraction,
-# however it was written.
-FIELD_TYPES: Mapping[type, FieldType] = {
-    str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"'),
-    float: FieldType("number", "number", lambda value: isinstance(value, float), 'typeof field === "number"'),
-    int: FieldType(
-        "whole number",
-        "number",
-        lambda value: isinstance(value, float) and value.is_integer(),
-        "Number.isInteger(field)",
+# however it was written; whole numbers are a list of them, in order.
+FIELD_TYPES: Mapping[object, FieldType] = {
+    str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
+    float: FieldType("number", "number", lambda value: isinstance(value, float), 'typeof field === "number"', float),
+    int: FieldType("whole number", "number", _whole, "Number.isInteger(field)", int),
+    tuple[int, ...]: FieldType(
+        "whole numbers",
+        "readonly number[]",
+        lambda value: isinstance(value, list) and all(_whole(one) for one in value),
+        "Array.isArray(field) && field.every(Number.isInteger)",
+        lambda value: tuple(int(one) for one in value),
     ),
 }
 
@@ -81,7 +89,7 @@ def read_exactly(text: str, messages: TypeAliasType | type) -> object | None:
             and sorted(body) == sorted(types)
             and all(FIELD_TYPES[types[name]].holds(body[name]) for name in fields)
         ):
-            read: object = kind(**{name: types[name](body[name]) for name in fields})
+            read: object = kind(**{name: FIELD_TYPES[types[name]].read(body[name]) for name in fields})
             return read
     return None
 

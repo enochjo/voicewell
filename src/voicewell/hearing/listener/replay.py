@@ -10,16 +10,28 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from voicewell.hearing.listener import RATE, Guess, Guesses, Heard, Listener, SpeakerTurn, Trip, Voiceprint, Window
-from voicewell.hearing.listener.listening import LISTENING_VERSION
-from voicewell.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_SECONDS
+from voicewell.hearing.listener import (
+    RATE,
+    DiarizerChances,
+    Guess,
+    Guesses,
+    Heard,
+    Listener,
+    Separated,
+    SpeakerTurn,
+    Trip,
+    Voiceprint,
+    Window,
+)
+from voicewell.hearing.listener.listening import LISTENING_VERSION, SEPARATING_VERSION
+from voicewell.hearing.timeline import CONVERTING_VERSION, WINDOW_SECONDS
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
 # replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 141;
 # docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 7"
+FORMAT = "recorded hearing 8"
 
 
 @dataclass(frozen=True)
@@ -35,10 +47,12 @@ class HeardWith:
     listening: int
 
 
-def heard_with(builds: tuple[str, ...]) -> HeardWith:
+def heard_with(builds: tuple[str, ...], times_heard: int, separating: bool) -> HeardWith:
     """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
-    `builds` gives them, answers in a session (ADR 141)."""
-    return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION, LISTENING_VERSION)
+    `builds` gives them, answers in a session (ADR 141), heard `times_heard` times, separating two voices where two
+    people talk at once when `separating` (spec #531)."""
+    listening = SEPARATING_VERSION if separating else LISTENING_VERSION
+    return HeardWith(builds, WINDOW_SECONDS, times_heard, CONVERTING_VERSION, listening)
 
 
 @dataclass(frozen=True)
@@ -83,13 +97,22 @@ class RecordedHearing:
                             beat.phone,
                             beat.beat,
                             beat.place,
-                            [
-                                [g.start, g.end, [[guess.spelling, guess.score] for guess in g.likeliest]]
-                                for g in beat.heard.guesses
-                            ],
+                            _written_guesses(beat.heard.guesses),
                             [[t.speaker, t.start, t.end, _written(t.voiceprint)] for t in beat.heard.turns],
                             beat.listening,
                             beat.transcribing,
+                            [_written_chances(chances) for chances in beat.heard.chances],
+                            # Only a hearing made separating keeps separated voices, so today's is written as before.
+                            *(
+                                [
+                                    [
+                                        [s.speaker, s.start, s.end, _written_guesses(s.guesses)]
+                                        for s in beat.heard.separated
+                                    ]
+                                ]
+                                if beat.heard.separated
+                                else []
+                            ),
                         ]
                         for beat in self.beats
                     ],
@@ -124,25 +147,35 @@ class RecordedHearing:
                     place,
                     Heard(
                         phone,
-                        tuple(
-                            Guesses(
-                                start,
-                                end,
-                                tuple(Guess(sys.intern(spelling), score) for spelling, score in likeliest),
-                            )
-                            for start, end, likeliest in guesses
-                        ),
+                        _read_guesses(guesses),
                         tuple(
                             SpeakerTurn(speaker, start, end, _read(voiceprint))
                             for speaker, start, end, voiceprint in turns
+                        ),
+                        tuple(_read_chances(*kept) for kept in chances),
+                        tuple(
+                            Separated(speaker, start, end, _read_guesses(guessed))
+                            for separated in apart
+                            for speaker, start, end, guessed in separated
                         ),
                     ),
                     listening,
                     transcribing,
                 )
-                for phone, beat, place, guesses, turns, listening, transcribing in _letting_go(beats)
+                for phone, beat, place, guesses, turns, listening, transcribing, chances, *apart in _letting_go(beats)
             ),
         )
+
+
+def _written_guesses(guesses: Sequence[Guesses]) -> list[Any]:
+    return [[g.start, g.end, [[guess.spelling, guess.score] for guess in g.likeliest]] for g in guesses]
+
+
+def _read_guesses(written: list[Any]) -> tuple[Guesses, ...]:
+    return tuple(
+        Guesses(start, end, tuple(Guess(sys.intern(spelling), score) for spelling, score in likeliest))
+        for start, end, likeliest in written
+    )
 
 
 # A voiceprint's numbers kept as single-precision floats, as the voiceprint model gives them, in text: about a
@@ -155,6 +188,19 @@ def _read(written: str) -> Voiceprint:
     numbers = array("f")
     numbers.frombytes(base64.b64decode(written))
     return Voiceprint(tuple(numbers))
+
+
+# The Diarizer's chances kept as single-precision floats, as it gives them, frame after frame, with how many frames.
+def _written_chances(chances: DiarizerChances) -> list[Any]:
+    numbers = array("f", [chance for frame in chances.frames for chance in frame])
+    return [chances.start, chances.end, len(chances.frames), base64.b64encode(numbers.tobytes()).decode()]
+
+
+def _read_chances(start: float, end: float, frames: int, written: str) -> DiarizerChances:
+    numbers = array("f")
+    numbers.frombytes(base64.b64decode(written))
+    speakers = len(numbers) // frames if frames else 0
+    return DiarizerChances(start, end, tuple(tuple(numbers[n * speakers : (n + 1) * speakers]) for n in range(frames)))
 
 
 def _letting_go(rows: list[Any]) -> Iterator[Any]:
@@ -197,8 +243,9 @@ class RecordingListener:
 
 
 def _as_asked(window: Window, heard: Heard) -> Heard:
-    """`heard`, with the speech model's guesses only if `window` was asked to be transcribed."""
-    return heard if window.transcribed else replace(heard, guesses=())
+    """`heard`, with the speech model's guesses, and the voices separated, only if `window` was asked to be
+    transcribed."""
+    return heard if window.transcribed else replace(heard, guesses=(), separated=())
 
 
 @dataclass(frozen=True)

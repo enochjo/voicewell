@@ -23,7 +23,9 @@ and the summary reach them only through this interface, with the Measures that c
 kept, is used through an interface of its own, composing being outside Replaying.
 
 How a run's Stand-in Phones read is `AS_HEARD`, or `Translating`, into Korean, live, through the translator handed
-in, after its first, small translation is `checked`; each clip's translation `Translated`, `ClosenessUnscored` or `TranslationUnscored`.
+in, after its first, small translation is `checked`, knowing each clip's reference translation, made once and kept
+beside the set, its all-at-once ceiling and its live translation of the true words (`with_references`, making it
+`TranslatingWithReferences`); each clip's translation `Translated`, `ClosenessUnscored` or `TranslationUnscored`.
 
 It never imports any adapter; the ports it uses are handed in.
 """
@@ -38,6 +40,9 @@ from voicewell.bench.replaying.measures import (
     NamesFound,
     NotScored,
     ScenarioResult,
+    TRANSLATION_CEILING,
+    TRANSLATION_CLOSENESS,
+    TRANSLATION_TRUE_WORDS,
     Unscored,
     unmarked,
 )
@@ -48,6 +53,7 @@ from voicewell.bench.replaying.playing_here import (
     Here,
     NotPlayed,
     Played,
+    a_card,
     played_here,
     remade_here,
 )
@@ -59,21 +65,28 @@ from voicewell.bench.replaying.translating import (
     ClosenessUnscored,
     Translated,
     Translating,
+    TranslatingWithReferences,
     TranslationUnscored,
     checked,
+    with_references,
 )
 from voicewell.bench.replaying.turns import TurnToPlay
 
 __all__ = [
     "AS_HEARD",
     "COST",
+    "TRANSLATION_CEILING",
+    "TRANSLATION_CLOSENESS",
+    "TRANSLATION_TRUE_WORDS",
     "KOREAN",
     "AsHeard",
     "ClosenessUnscored",
     "Translated",
     "Translating",
+    "TranslatingWithReferences",
     "TranslationUnscored",
     "checked",
+    "with_references",
     "HEADLINE",
     "held_to_a_limit",
     "unmarked",
@@ -102,4 +115,5 @@ __all__ = [
     "open_test_clip_set",
     "played_here",
     "remade_here",
+    "a_card",
 ]

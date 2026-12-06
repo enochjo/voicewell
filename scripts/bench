@@ -12,9 +12,10 @@
 # The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
 # and summary in bench/runs/, in a folder named by the time and the branch.
 # scripts/bench --help lists the Bench's commands; CLAUDE.md says when to run which.
-# The Bench's other commands start here too, taking nothing more, as src/voicewell/bench/commands.py says:
-# scripts/bench remake-hearings rents one GPU from RunPod at $1 an hour or less, handed this checkout's code and the
-# Recorded hearings a Quick look lacks, says what it rented and returns; the GPU remakes them, keeps its log on the Home
+# The Bench's other commands start here too, as src/voicewell/bench/commands.py says:
+# scripts/bench remake-hearings rents one GPU from RunPod at $2 an hour or less, handed this checkout's code and the
+# Recorded hearings a Quick look lacks, today's or, given --candidate NAME, a candidate build's (spec #531), says what
+# it rented and returns; the GPU remakes them, keeps its log on the Home
 # shelf and deletes itself when done, or an hour after it boots, whatever happens. The Mac doesn't watch it: the remake
 # is done when the next scripts/bench plays instead of naming remake-hearings. scripts/bench remake remakes the Test
 # clip set.
@@ -29,9 +30,9 @@ command=bench
 if [[ ${1:-} == remake || ${1:-} == remake-hearings ]]; then
   command=bench-$1
   shift
-  if [[ $# -gt 0 ]]; then
-    # It reads nothing more, so a --help here would start a remake.
-    echo "scripts/bench ${command#bench-} takes nothing more; scripts/bench --help names the Bench's commands." >&2
+  if [[ $command == bench-remake && $# -gt 0 ]]; then
+    # It reads nothing more, so a --help here would start a remake; remake-hearings reads its own --candidate.
+    echo "scripts/bench remake takes nothing more; scripts/bench --help names the Bench's commands." >&2
     exit 1
   fi
 fi

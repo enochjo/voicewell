@@ -67,8 +67,11 @@ class ClipScore:
     `short_replies_credited` are all in the Transcript in their speaker's voice, right or misheard. Of the words its
     Phones showed, `erased_words` were later lost, against the `saved_words` its Saved lines end with (ADR 143). Its
     Phones showed a Saved line's voice change `voice_changes` times, against its `saved_lines`, the last change coming
-    `last_voice_change_s` seconds after its line was first shown, or None when none changed (ADR 143). Each person of
-    its Answer key's words were shown under a name as `names` has them, by the person."""
+    `last_voice_change_s` seconds after its line was first shown, or None when none changed (ADR 143). The Correction
+    pass re-credited `corrected_lines` of its Saved lines, `corrected_words` words, each re-crediting
+    `correction_waits` seconds after its line's last word was said, in order; counted apart from Erasure, as a
+    re-credited line's words never change. Each person of its Answer key's words were shown under a name as `names`
+    has them, by the person."""
 
     words_said: int
     wrong_words: int
@@ -86,6 +89,9 @@ class ClipScore:
     voice_changes: int
     saved_lines: int
     last_voice_change_s: float | None
+    corrected_lines: int
+    corrected_words: int
+    correction_waits: tuple[float, ...]
     names: Mapping[str, NamedWords]
 
     @property
@@ -163,6 +169,27 @@ class ClipScore:
     def voice_changes_per_100_lines(self) -> float | None:
         """How often a shown Saved line's voice changed, for each 100 Saved lines; None when there are none."""
         return 100 * self.voice_changes / self.saved_lines if self.saved_lines else None
+
+    @property
+    def corrected_lines_per_100_lines(self) -> float | None:
+        """How many Saved lines the Correction pass re-credited, for each 100 Saved lines; None when there are none."""
+        return 100 * self.corrected_lines / self.saved_lines if self.saved_lines else None
+
+    @property
+    def corrected_words_per_100_words(self) -> float | None:
+        """How many words the Correction pass moved, for each 100 words the Saved lines end with; None with none."""
+        return 100 * self.corrected_words / self.saved_words if self.saved_words else None
+
+    @property
+    def correction_typical_s(self) -> float | None:
+        """How long after its line was said the Correction pass re-credited it, typically: the median of the
+        `correction_waits`, in seconds; None when nothing was re-credited."""
+        return float(np.median(self.correction_waits)) if self.correction_waits else None
+
+    @property
+    def correction_slowest_s(self) -> float | None:
+        """The slowest of the `correction_waits`, in seconds; None when nothing was re-credited."""
+        return max(self.correction_waits, default=None)
 
 
 @dataclass(frozen=True)
@@ -362,7 +389,8 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     left after the clean-up; it is credited to its speaker's voice when every such word is in the Transcript in the
     voice tcpWER pairs with its speaker, right or misheard, so neither missed nor credited to another voice. An Answer
     key with no words left is a bug. Erasure is counted as `_erased` says, and voice changes as `_voice_changes` says,
-    from every Phone's showings, and the names words were shown under as `_names` says.
+    from every Phone's showings, corrections from the Saved lines the Correction pass re-credited, and the names words
+    were shown under as `_names` says.
     """
     answer_key = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
@@ -456,6 +484,9 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         voice_changes=changes,
         saved_lines=len(played.saved),
         last_voice_change_s=last_change,
+        corrected_lines=len(played.corrected),
+        corrected_words=sum(len(correction.line.words) for correction in played.corrected),
+        correction_waits=tuple(correction.at - correction.line.words[-1].end for correction in played.corrected),
         names=_names(played, clip),
     )
 
@@ -501,7 +532,9 @@ def _first_showings(played: PlayedTable) -> tuple[dict[tuple[int, int], float], 
                 number = saved_of[line.id]
                 words = [word.text for word in played.saved[number].words]
                 finals = len(line.final.split())
-                final = [(number, place) for place in range(finals)]
+                # shortcut: words a Live line showed past the first piece of a line the Correction pass later split
+                # count as first shown when their own piece is; track pieces if delays on split lines start to matter.
+                final = [(number, place) for place in range(min(finals, len(words)))]
                 may_change = [
                     (number, place)
                     for place, word in enumerate(line.provisional.split(), start=finals)

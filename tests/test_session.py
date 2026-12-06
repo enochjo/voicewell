@@ -70,12 +70,16 @@ def play(
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
     translator_delay: float = 0.0,
+    separating: bool = False,
+    rooms: Mapping[str, float] | None = None,
 ) -> PlayedTable:
     """A session held to `spoken_languages`, with Stand-in Phones playing each of `phones` at the table, by name, the
     first being the Host's Phone and the rest Guests' Phones, from the session's start until `seconds` after it, the
     Listener's fake hearing as `script` says, failing at the beat `fails_at_beat` if given; of the Group whose voices
     are `voices`, or of a Group that remembers nobody; the translator's fake answering each translation
-    `translator_delay` seconds after it is asked for, on the session's clock."""
+    `translator_delay` seconds after it is asked for, on the session's clock; its Listener separating two voices
+    where its Diarizer hears two people at once when `separating`, and colouring each Phone's voiceprints with its
+    room's share in `rooms`, by its name."""
     played, _ = play_translating(
         script,
         phones,
@@ -84,6 +88,8 @@ def play(
         spoken_languages=spoken_languages,
         fails_at_beat=fails_at_beat,
         voices=voices,
+        separating=separating,
+        rooms=rooms,
     )
     return played
 
@@ -98,11 +104,13 @@ def play_translating(
     spoken_languages: frozenset[str] = ENGLISH,
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
+    separating: bool = False,
+    rooms: Mapping[str, float] | None = None,
 ) -> tuple[PlayedTable, FakeTranslator]:
     """A session played as `play` plays it, its Bubbles made by `bubble_dials`, today's unless given, with the
     translator's fake answering each translation `translator_delay` seconds after it is asked for, failing each if
     `translator_fails`; and that fake, as the session left it."""
-    listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat)
+    listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat, separating=separating, rooms=rooms)
     group = voices if voices is not None else GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group")
     made: list[FakeTranslator] = []
 
@@ -127,11 +135,16 @@ def shown_by(played: PlayedTable, phone: str, at: float | None = None) -> list[t
 
 
 def the_hosts_phone_alone(
-    script: Sequence[Said], phone: SimulatedPhone, seconds: float, spoken_languages: frozenset[str] = ENGLISH
+    script: Sequence[Said],
+    phone: SimulatedPhone,
+    seconds: float,
+    spoken_languages: frozenset[str] = ENGLISH,
+    separating: bool = False,
 ) -> list[tuple[int, str]]:
     """Each line shown at the end of a session played as `play` plays it, with `phone`, named "host", alone at the
     table, as the Host's Phone: its Temporary voice and words, in the order shown."""
-    return shown_by(play(script, {"host": phone}, seconds, spoken_languages=spoken_languages), "host")
+    played = play(script, {"host": phone}, seconds, spoken_languages=spoken_languages, separating=separating)
+    return shown_by(played, "host")
 
 
 async def closed_with(phones: StandInPhones, arrival: Arrival) -> ClosedAs:
@@ -1173,6 +1186,283 @@ class TestJoiningVoices:
         ]
 
 
+class TestLouderTwin:
+    ANN = "so the plan is that we meet at the hall at nine"
+
+    def ann_beside_the_host(self, the_guest_hears_her: bool) -> list[Said]:
+        """Bob, heard by both Phones, lets the Clock match place them; then Ann talks beside the Host's Phone. If
+        `the_guest_hears_her`, the Guest's Phone hears her too, faintly and unsure of her voice, mishearing one word."""
+        script = [
+            Said("Bob", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 6.0, self.ANN, heard_by={"host": 0.1}),
+        ]
+        if the_guest_hears_her:
+            heard = self.ANN.replace("hall", "hole")
+            script.append(Said("Ann", 6.0, heard, heard_by={"guest": 0.03}, voice_unsure=True))
+        return script
+
+    def test_one_person_heard_loudly_by_one_phone_and_faintly_by_another_is_one_voice_that_doesnt_pool_the_faint_one(
+        self,
+    ) -> None:
+        def played_and_kept(the_guest_hears_her: bool) -> tuple[PlayedTable, RememberedVoice]:
+            script = self.ann_beside_the_host(the_guest_hears_her)
+            voices = GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "our group")
+            # The Host's Phone names Ann's voice once her line is shown.
+            phones = {
+                "host": SimulatedPhone(sound_at(script, "host"), names_voices=((16.0, 2, "Ann"),)),
+                "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+            }
+            played = play(script, phones, seconds=20, voices=voices)
+            (ann,) = [voice for voice in voices.remembered() if voice.name == "Ann"]
+            return played, ann
+
+        played, kept = played_and_kept(the_guest_hears_her=True)
+
+        # The Guest's Phone's faint stretch of her is credited to the voice the Host's Phone hears her louder in.
+        for phone in ("host", "guest"):
+            assert shown_by(played, phone) == [(1, "good morning everyone"), (2, self.ANN)]
+        # Only one Live line at a time ever shows her: the faint stretch's own ends once it is credited.
+        assert all(
+            sum(line[0] == "live" and line[1:] != ("", "") for line in showing) <= 1 for showing in showings(played)
+        )
+        # Her voice still sounds as the Host's Phone heard her: the faint stretch isn't pooled into it.
+        assert kept == played_and_kept(the_guest_hears_her=False)[1]
+
+    def test_two_people_who_overlap_by_less_than_half_stay_two_voices(self) -> None:
+        # Bob, by the Guest's Phone, says a few words in the middle of Ann's line beside the Host's Phone, quieter than
+        # the Host's Phone hears her; neither Phone hears the other's person.
+        script = [
+            Said("Cy", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 6.0, self.ANN, heard_by={"host": 0.1}),
+            Said("Bob", 9.0, "sounds good", heard_by={"guest": 0.03}),
+        ]
+        across = SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host")), "guest": across}, seconds=20)
+
+        assert shown_by(played, "host") == [(1, "good morning everyone"), (2, self.ANN), (3, "sounds good")]
+
+
+class TestCorrectionPass:
+    # The Guest's Phone's room colours every voice it hears.
+    ROOMS = {"guest": 0.2}
+
+    @staticmethod
+    def ann_walks_to_the_far_end(bob_reaches_the_guest_at: float = 19.0) -> list[Said]:
+        """Ann talks beside the Host's Phone, which the Guest's Phone hears faintly enough to place it; Bob answers
+        beside the Host's Phone; then Ann walks to the far end, where only the Guest's Phone hears her, unsure of her
+        voice: a voice of its own. Only once Bob's voice reaches the Guest's Phone too, at `bob_reaches_the_guest_at`,
+        does each Phone's room have more than one voice in it to take out."""
+        return [
+            Said("Ann", 1.0, PLAN, heard_by={"host": 0.1}),
+            Said("Ann", 1.0, PLAN, heard_by={"guest": 0.03}, voice_unsure=True),
+            Said("Ann", 6.0, HALL, heard_by={"host": 0.1}),
+            Said("Bob", 10.0, "and what about lunch then", heard_by={"host": 0.1}),
+            Said("Ann", 14.0, TIME, heard_by={"guest": 0.1}, voice_unsure=True),
+            Said("Bob", bob_reaches_the_guest_at, "we could have sandwiches", heard_by={"host": 0.1, "guest": 0.05}),
+            Said("Ann", bob_reaches_the_guest_at + 4.0, FOOD, heard_by={"guest": 0.1}, voice_unsure=True),
+        ]
+
+    def phones(self, script: Sequence[Said], **host: Any) -> dict[str, SimulatedPhone]:
+        return {
+            "host": SimulatedPhone(sound_at(script, "host"), **host),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+    def test_a_line_credited_to_the_wrong_voice_is_re_credited_on_every_phone_with_its_words_unchanged(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+
+        played = play(script, self.phones(script), seconds=32, rooms=self.ROOMS)
+
+        # Her first line from the far end was shown in a voice of its own; once each room can be taken out, her voices
+        # sound alike, and every Phone shows it in hers.
+        bob = "and what about lunch then"
+        for phone in ("host", "guest"):
+            assert shown_by(played, phone, at=21.0) == [(1, PLAN), (1, HALL), (2, bob), (3, TIME)]
+            assert shown_by(played, phone) == [
+                (1, PLAN),
+                (1, HALL),
+                (2, bob),
+                (1, TIME),
+                (2, "we could have sandwiches"),
+                (1, FOOD),
+            ]
+        assert [(correction.line.voice, correction.line.words) for correction in played.corrected] == [
+            (1, played.saved[3].words)
+        ]
+
+    def test_every_phone_is_told_which_saved_lines_a_correction_changed(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+
+        played = play(script, self.phones(script), seconds=32, rooms=self.ROOMS)
+
+        # Her first line from the far end, the fourth saved, is the one re-credited, and each Phone is told so as it
+        # shows the change, and of no other line.
+        for phone in ("host", "guest"):
+            told = [
+                (shown_by_line(shown.lines)[3], shown.corrected) for shown in played.shown[phone] if shown.corrected
+            ]
+            assert told == [((1, TIME), (3,))]
+
+    def test_each_reader_in_korean_is_told_which_bubbles_a_correction_changed(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=32, rooms=self.ROOMS)
+
+        # Her moved line's Bubble, the third, is the one that changed, and the reader in Korean is told so as it shows
+        # it in her voice; the reader in English is told of no Bubble.
+        told = [
+            (shown.bubbles[2].voice, shown.bubbles_corrected)
+            for shown in played.shown["host"]
+            if shown.bubbles_corrected
+        ]
+        assert told == [(1, (played.shown["host"][-1].bubbles[2].id,))]
+        assert not any(shown.bubbles_corrected for shown in played.shown["guest"])
+
+    def test_a_line_said_more_than_two_minutes_ago_is_not_re_credited(self) -> None:
+        # Bob reaches the Guest's Phone only long after Ann's first line from the far end.
+        script = self.ann_walks_to_the_far_end(bob_reaches_the_guest_at=140.0)
+
+        played = play(script, self.phones(script), seconds=152, rooms=self.ROOMS)
+
+        assert [voice for voice, _ in shown_by(played, "host")] == [1, 1, 2, 3, 2, 1]
+        assert played.corrected == ()
+
+    def test_two_voices_with_different_names_are_never_re_credited_to_each_other(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+        # The Host's Phone names the two voices apart before the room can be taken out.
+        names = ((21.0, 1, "Ann"), (21.0, 3, "Annie"))
+
+        played = play(script, self.phones(script, names_voices=names), seconds=32, rooms=self.ROOMS)
+
+        assert [voice for voice, _ in shown_by(played, "host")] == [1, 1, 2, 3, 2, 3]
+        assert played.corrected == ()
+
+    def test_a_phone_let_in_late_gets_the_lines_as_corrected(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+        # A third Phone is let in after her line is re-credited, and never taps to record.
+        late = SimulatedPhone(sound_at(script, "late"), arrives_at=23.0, taps_at_own_clock=60.0)
+
+        played = play(script, {**self.phones(script), "late": late}, seconds=32, rooms=self.ROOMS)
+
+        assert all((3, TIME) not in shown_by_line(shown.lines) for shown in played.shown["late"])
+        assert (1, TIME) in shown_by(played, "late")
+
+    def test_a_reader_in_korean_sees_moved_speech_in_a_bubble_of_its_own_translated_again(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+
+        played, translator = play_translating(
+            script, self.phones(script, reads_in="kor_Hang"), seconds=32, rooms=self.ROOMS
+        )
+
+        # No Bubble of hers holds the time her line was said in, so it shows in one of its own, in her voice.
+        bob, sandwiches = "and what about lunch then", "we could have sandwiches"
+        tagged = [f"[kor_Hang] {words.upper()}" for words in (f"{PLAN} {HALL}", bob, TIME, sandwiches, FOOD)]
+        assert bubble_voices(played, "host")[-1] == list(zip([1, 2, 1, 2, 1], tagged, strict=True))
+        # Her moved line is translated again, once, and nothing else is.
+        asked = [asked.speech for asked in translator.asked]
+        assert [asked.count(words) for words in (f"{PLAN} {HALL}", bob, TIME, sandwiches, FOOD)] == [1, 1, 2, 1, 1]
+        # It is asked to keep the translation it showed, its last words still held back, unless clearly wrong.
+        again = [asked for asked in translator.asked if asked.speech == TIME][-1]
+        assert again.on_screen == "[kor_Hang] THEN WE TELL EVERYONE"
+
+    def test_a_bubble_translated_again_keeps_its_translation_shown_until_the_new_one_arrives(self) -> None:
+        script = self.ann_walks_to_the_far_end()
+
+        played, _ = play_translating(
+            script, self.phones(script, reads_in="kor_Hang"), seconds=32, translator_delay=1.0, rooms=self.ROOMS
+        )
+
+        # Her moved line's Bubble, the third, keeps the translation it showed while it is translated again.
+        shown = [showing[2][0] for showing in bubble_showings(played, "host") if len(showing) > 2]
+        shown = shown[next(number for number, translated in enumerate(shown) if translated) :]
+        assert all(translated.startswith("[kor_Hang] THEN WE") for translated in shown)
+        assert shown[-1] == f"[kor_Hang] {TIME.upper()}"
+
+    def test_moved_speech_joins_the_bubble_of_its_person_it_was_said_inside_which_is_translated_again(self) -> None:
+        # Ann's short words from the far end, between two of her lines beside the Host's Phone, are a voice of their
+        # own at first, a Bubble of their own that leaves hers whole.
+        script = [
+            Said("Ann", 1.0, PLAN, heard_by={"host": 0.1}),
+            Said("Ann", 1.0, PLAN, heard_by={"guest": 0.03}, voice_unsure=True),
+            Said("Ann", 5.0, "mm right", heard_by={"guest": 0.1}, voice_unsure=True),
+            Said("Ann", 7.0, HALL, heard_by={"host": 0.1}),
+            Said("Bob", 12.0, "and what about lunch then", heard_by={"host": 0.1}),
+            Said("Ann", 16.0, TIME, heard_by={"guest": 0.1}, voice_unsure=True),
+            Said("Bob", 21.0, "we could have sandwiches", heard_by={"host": 0.1, "guest": 0.05}),
+            Said("Ann", 25.0, FOOD, heard_by={"guest": 0.1}, voice_unsure=True),
+        ]
+
+        played, translator = play_translating(
+            script, self.phones(script, reads_in="kor_Hang"), seconds=34, rooms=self.ROOMS
+        )
+
+        bob, sandwiches = "and what about lunch then", "we could have sandwiches"
+        before = [shown for shown in played.shown["host"] if shown.at <= 20.0][-1].bubbles
+        assert (2, "[kor_Hang] MM RIGHT") in [(bubble.voice, bubble.translated) for bubble in before]
+        # Once corrected, they show in her Bubble, in the order said, which is translated again; theirs shows no more.
+        whole = f"{PLAN} mm right {HALL}"
+        tagged = [f"[kor_Hang] {words.upper()}" for words in (whole, bob, TIME, sandwiches, FOOD)]
+        assert bubble_voices(played, "host")[-1] == list(zip([1, 3, 1, 3, 1], tagged, strict=True))
+        asked = [asked.speech for asked in translator.asked]
+        assert [asked.count(words) for words in (whole, f"{PLAN} {HALL}", "mm right", bob)] == [1, 1, 1, 1]
+
+    @staticmethod
+    def bob_answers_ann_at_the_host(answer_by: str) -> list[Said]:
+        """Ann talks beside the Host's Phone and Bob beside the Guest's, each a voice of their own; then Ann goes on,
+        and `answer_by` answers her straight after, beside the Host's Phone, whose room colours every voice it hears
+        so much that anyone there sounds like Ann's voice."""
+        return [
+            Said("Cy", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 5.0, PLAN, heard_by={"host": 0.1}),
+            Said("Bob", 10.0, "and what about lunch then", heard_by={"guest": 0.1}),
+            Said("Ann", 15.0, HALL, heard_by={"host": 0.1}),
+            Said(answer_by, 17.5, "we could have sandwiches", heard_by={"host": 0.1}),
+        ]
+
+    def test_a_line_spoken_by_two_people_is_split_where_the_diarizer_heard_the_speaker_change(self) -> None:
+        script = self.bob_answers_ann_at_the_host(answer_by="Bob")
+
+        played = play(script, self.phones(script), seconds=30, rooms={"host": 0.9})
+
+        # Heard as one line in Ann's voice, it is shown as two, each piece in its own speaker's voice, its words as
+        # they were said.
+        for phone in ("host", "guest"):
+            assert shown_by(played, phone)[-3:] == [
+                (3, "and what about lunch then"),
+                (1, HALL),
+                (3, "we could have sandwiches"),
+            ]
+        assert [" ".join(word.text for word in line.words) for line in played.saved[-2:]] == [
+            HALL,
+            "we could have sandwiches",
+        ]
+
+    def test_a_reader_in_korean_sees_each_piece_of_a_split_line_in_its_own_speakers_bubble(self) -> None:
+        script = self.bob_answers_ann_at_the_host(answer_by="Bob")
+
+        played = play(script, self.phones(script, reads_in="kor_Hang"), seconds=30, rooms={"host": 0.9})
+
+        # Ann's piece stays in her Bubble; Bob's, said after her last line, shows in a Bubble of its own, in his voice.
+        assert bubble_voices(played, "host")[-1][-3:] == [
+            (3, "[kor_Hang] AND WHAT ABOUT LUNCH THEN"),
+            (1, f"[kor_Hang] {HALL.upper()}"),
+            (3, "[kor_Hang] WE COULD HAVE SANDWICHES"),
+        ]
+
+    def test_a_line_with_no_speaker_change_inside_it_is_never_split(self) -> None:
+        script = self.bob_answers_ann_at_the_host(answer_by="Ann")
+
+        played = play(script, self.phones(script), seconds=30, rooms={"host": 0.9})
+
+        for phone in ("host", "guest"):
+            assert shown_by(played, phone)[-1] == (1, f"{HALL} we could have sandwiches")
+
+
 PLAN, HALL, TIME, FOOD = (
     "so the plan for today is simple",
     "first we book the hall",
@@ -1422,6 +1712,47 @@ class TestTalkingAtOnce:
         played = play(script, {"host": by_bob, "guest": by_ann}, seconds=15)
 
         assert shown_by(played, "host") == [(1, "good morning everyone"), (1, ann), (2, bob)]
+
+
+class TestSeparatingTwoAtOnce:
+    # Ann and Bob sit at the one Phone, Ann nearer. Bob talks all through Ann's second line, so without separation
+    # the speech model writes only Ann's louder voice there.
+    ANN = "I would rather we met on monday morning"
+    BOB = "right I agree with that"
+    SCRIPT = (
+        Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+        Said("Ann", 6.0, ANN, heard_by={"host": 0.1}),
+        Said("Bob", 7.0, BOB, heard_by={"host": 0.05}),
+    )
+
+    def test_two_people_talking_at_once_on_one_phone_each_get_their_words_when_separating(self) -> None:
+        transcript = the_hosts_phone_alone(
+            self.SCRIPT, SimulatedPhone(sound_at(self.SCRIPT, "host")), seconds=15, separating=True
+        )
+
+        assert transcript == [(1, "good morning everyone"), (1, self.ANN), (2, self.BOB)]
+
+    def test_one_person_talking_alone_is_heard_the_same_with_separating_on(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Bob", 3.5, "morning ann how was the weekend", heard_by={"host": 0.05}),
+            Said("Ann", 7.0, "lovely thank you we went walking", heard_by={"host": 0.1}),
+        ]
+
+        def heard(separating: bool) -> list[tuple[int, str]]:
+            phone = SimulatedPhone(sound_at(script, "host"))
+            return the_hosts_phone_alone(script, phone, seconds=13, separating=separating)
+
+        assert heard(separating=True) == heard(separating=False)
+
+    def test_two_at_once_the_diarizer_misses_is_not_separated(self) -> None:
+        script = [*self.SCRIPT[:2], replace(self.SCRIPT[2], missed_at_once=True)]
+
+        transcript = the_hosts_phone_alone(
+            script, SimulatedPhone(sound_at(script, "host")), seconds=15, separating=True
+        )
+
+        assert (2, self.BOB) not in transcript
 
 
 class TestAListenerFailure:

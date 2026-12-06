@@ -30,6 +30,7 @@ from voicewell.phone_link.lines_shown import LineSent, LineShown, bubbles_shown,
 from voicewell.phone_link.messages import (
     Bubble,
     BubbleEnded,
+    Corrected,
     FromPhone,
     FromPhoneOnText,
     GuestsPhone,
@@ -74,12 +75,16 @@ class ClosedBySession(Exception):
 class Shown:
     """What a Phone showed from `at`, in seconds on the session's clock from the session's start, until it next
     showed something else: the `lines` shown, Saved lines and Live lines, in order; each voice's Voice name, by the
-    voice's number, of those it was told; and the `bubbles` shown, in its Reading language, in order."""
+    voice's number, of those it was told; the `bubbles` shown, in its Reading language, in order; and the Saved lines,
+    by id, and the Bubbles, by id, a correction it was told of as it showed them changed, which it highlights for a
+    moment."""
 
     at: float
     lines: tuple[LineShown, ...]
     names: Mapping[int, str] = field(default_factory=dict)
     bubbles: tuple[Bubble, ...] = ()
+    corrected: tuple[int, ...] = ()
+    bubbles_corrected: tuple[int, ...] = ()
 
 
 class _Connection:
@@ -316,18 +321,25 @@ class StandInPhone:
         in order: a voice's name as last told."""
         # The page takes its state only while joining; told it again, it fails, so the Stand-in Phone does too.
         assert all(
-            isinstance(message, LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Bubble | BubbleEnded)
+            isinstance(
+                message,
+                LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded,
+            )
             for message in told
         ), f"the session told a Phone its state again: {told}"
         last = self._shown[-1]
-        lines_told = [message for message in told if not isinstance(message, VoiceNamed | Bubble | BubbleEnded)]
+        lines_told = [
+            message for message in told if not isinstance(message, VoiceNamed | Corrected | Bubble | BubbleEnded)
+        ]
         lines = lines_shown([*last.lines, *typing.cast(list[LineSent], lines_told)])
         names = {**last.names, **{named.voice: named.name for named in told if isinstance(named, VoiceNamed)}}
         bubbles = bubbles_shown(
             [*last.bubbles, *(message for message in told if isinstance(message, Bubble | BubbleEnded))]
         )
-        if (lines, names, bubbles) != (last.lines, last.names, last.bubbles):
-            self._shown.append(Shown(self._now(), lines, names, bubbles))
+        corrected = tuple(line for message in told if isinstance(message, Corrected) for line in message.lines)
+        bubbles_corrected = tuple(one for message in told if isinstance(message, Corrected) for one in message.bubbles)
+        if (lines, names, bubbles) != (last.lines, last.names, last.bubbles) or corrected or bubbles_corrected:
+            self._shown.append(Shown(self._now(), lines, names, bubbles, corrected, bubbles_corrected))
 
     @property
     def shown(self) -> tuple[Shown, ...]:
