@@ -19,7 +19,8 @@
       "Bash(./scripts/bench)",
       "Bash(./scripts/bench:*)",
       "Bash(uv run bench:*)",
-      "Bash(uv run --locked bench:*)"
+      "Bash(uv run --locked bench:*)",
+      "mcp__plugin_runpod_runpod__create-pod"
     ]
   }
 }
