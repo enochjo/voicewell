@@ -1,6 +1,6 @@
 # 122. Word statistics in the decoder
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). The dials were tuned on the Tuning clip set ([#428](https://github.com/enochjo/voicewell/issues/428)), which ADR 144 has since removed with `scripts/bench tune`.
+**Status:** Today's approach, open to change by a new ADR (ADR 103). The dials were tuned on the Tuning clip set ([#428](https://github.com/enochjo/voicewell/issues/428)), which ADR 144 has since removed with `scripts/bench tune`.
 
 How the speech model's guesses become words was ADR 121's "the likeliest guess written in an allowed script at each moment". That rule is replaced here; the rest of ADR 121 holds: the speech model, its top 16 guesses kept in Recorded hearings (of which word statistics reads 3, below), the Spoken languages, and every word taken from the Grid run that heard it mid-window.
 

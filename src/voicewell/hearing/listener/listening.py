@@ -26,7 +26,7 @@ from voicewell.hearing.listener import (
 LISTENING_VERSION = 1
 # A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
 TALKING = 0.5
-# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 101), above
+# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 103), above
 # the 0.11 s the voiceprint model needs to pool over at all; no measurement yet says how a shorter or longer one tells
 # voices apart.
 SHORTEST_VOICEPRINT = 4000

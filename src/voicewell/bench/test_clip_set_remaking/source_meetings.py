@@ -1,4 +1,4 @@
-"""The Source meetings kept on the Mac: AMI's headset audio and its human word-timed transcripts (ADR 140)."""
+"""The Source meetings kept on the Mac (ADR 140)."""
 
 import re
 import xml.etree.ElementTree as ElementTree
@@ -15,7 +15,6 @@ from voicewell.bench.replaying.test_clip_set import Span, Word
 from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
 
 NITE = "{http://nite.sourceforge.net/}"
-# AMI's manual annotations, and the folder of its headset audio, `<meeting>.Headset-<channel>.wav`.
 ANNOTATIONS = "ami_public_manual_1.6.2.zip"
 AUDIO = "audio"
 # AMI marks about half its laughs at a moment, with no length; the shortest laugh kept, in seconds, an unmeasured value.
@@ -23,12 +22,9 @@ SHORTEST_LAUGH_SECONDS = 0.3
 
 
 def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiMirror) -> list[SourcePerson]:
-    """Every person of each of `meetings`, by AMI's name such as "IS1001b", each named by AMI's name for them across
-    meetings. Headset audio missing from `folder` is first fetched from `mirror`.
-
-    Each turn is one of AMI's segments, holding its timed words and cut tightly from its first word's start to its
-    last word's end (ADR 140); segments with no word, or with an untimed one, are left out
-    (docs/research/test-clips-and-ami-transcripts.md). Each laugh is one AMI marks as the person's own, by its times, and lasts long enough to be heard."""
+    """Every person of each of `meetings`, by AMI's name such as "IS1001b". Headset audio missing from `folder` is
+    first fetched from `mirror`. A segment with no word, or an untimed one, is left out
+    (docs/research/test-clips-and-ami-transcripts.md)."""
     people = []
     with zipfile.ZipFile(folder / ANNOTATIONS) as annotations:
         listed = ElementTree.fromstring(annotations.read("corpusResources/meetings.xml"))
@@ -49,7 +45,6 @@ def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiMir
 
 
 def _turns_and_laughs(annotations: zipfile.ZipFile, speaker: str) -> tuple[tuple[Turn, ...], tuple[Span, ...]]:
-    """One speaker's segments, each with its words, and their laughs, from their words and segments files."""
     words: dict[str, Word | None] = {}
     order: list[str] = []
     laughs: list[Span] = []

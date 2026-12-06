@@ -1,5 +1,4 @@
-"""The checkout a Bench command runs in, whose code alone it plays (spec #433): its branch, its commit, whether it has
-changes not yet committed, as git says them, and its code, as a GPU remaking its Recorded hearings is sent it."""
+"""The checkout a Bench command runs in, whose code alone it plays (spec #433)."""
 
 import subprocess
 from collections.abc import Callable, Mapping
@@ -14,9 +13,6 @@ THIS_CHECKOUT = Path(__file__).parents[3]
 
 @dataclass(frozen=True)
 class CheckedOut:
-    """What a checkout held as a Bench run started: the `branch` it was on, its `commit`, and whether it had
-    `uncommitted_changes`."""
-
     branch: str
     commit: str
     uncommitted_changes: bool
@@ -24,8 +20,7 @@ class CheckedOut:
 
 @dataclass(frozen=True)
 class Checkout:
-    """The checkout in `folder`, whose code a Bench command plays, with the Listener whose models are at `builds` of
-    each candidate build (spec #531)."""
+    """`builds` gives the Listener's model builds for each candidate build (spec #531)."""
 
     folder: Path
     builds: Callable[[Candidate], tuple[str, ...]]
@@ -39,8 +34,7 @@ class Checkout:
         )
 
     def code(self) -> Mapping[str, bytes]:
-        """This checkout's code as it is now, each file by its path in the checkout: the Python project, its lock file
-        and its source, as a GPU remaking Recorded hearings runs it."""
+        """What a GPU remaking Recorded hearings runs, each file by its path in the checkout."""
         files = {name: (self.folder / name).read_bytes() for name in ("pyproject.toml", "uv.lock")}
         for path in (self.folder / "src").rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:

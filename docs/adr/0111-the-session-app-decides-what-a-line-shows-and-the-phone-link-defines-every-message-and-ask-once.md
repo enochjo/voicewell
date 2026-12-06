@@ -1,6 +1,6 @@
 # 111. The Session app decides what a line shows, and the Phone link defines every message and ask once
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). Spec #400 added the Live line's messages and the voice-change message, and spec #531 the correction.
+**Status:** Today's approach, open to change by a new ADR (ADR 103). Spec #400 added the Live line's messages and the voice-change message, and spec #531 the correction.
 
 **Absorbs:** ADRs 2, 40, 69, 80 and 87. Where they disagree, the later one is kept: ADR 80 replaced ADR 69's "defining an ask is what has it answered" with explicit lists and one shared mechanism, and ADR 87 replaced ADR 69's hand-written deploy gate with an ask. ADR 85 added the one drop outside the fixed set of closes; that decision is ADR 120's, and only its effect on the Phone link is written here. ADR 87's note on the first deploy after the deploy gate moved was about that one deploy, which is past, so it is left out.
 

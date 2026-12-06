@@ -2,7 +2,7 @@
 
 **Absorbs:** ADRs 42, 79, 81 and 83, and spec #359's decision that the Card is inside Renting again. Where they disagree, the later one is kept: ADR 79 moved the asks out of GPU startup into a package of their own; ADR 83 made GPU startup and the Front desk's port to a session's GPU one port, Session GPUs, and made its adapter the one that makes the asks; spec #359 (#368) reversed ADR 81's Card below every module and put it back inside Renting, keeping ADR 81's one written form.
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101).
+**Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 ## Session GPUs, the one port to a session's GPU
 

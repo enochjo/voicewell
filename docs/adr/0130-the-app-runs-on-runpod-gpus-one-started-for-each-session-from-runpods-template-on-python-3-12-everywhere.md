@@ -2,7 +2,7 @@
 
 **Absorbs:** ADRs 24, 26, 35 and 62. Where they disagree, the later one is kept: ADR 62 replaced ADR 35's line that the pin moves only with the speech model's library. ADR 35 also said the Bench's GPU gets the Hugging Face key over its remote login, against its own line that the Bench needs no remote login; the code sends the key with the Bench's command, so that is what is written here.
 
-**Status:** Fixed by the owner: the models run on a RunPod GPU (old 24); a RunPod GPU is started for each session (old 26); Python 3.12 everywhere with PyTorch 2.8.0, held by RunPod's template (old 62). The rest is today's approach, open to change by a new ADR (ADR 101).
+**Status:** Fixed by the owner: the models run on a RunPod GPU (old 24); a RunPod GPU is started for each session (old 26); Python 3.12 everywhere with PyTorch 2.8.0, held by RunPod's template (old 62). The rest is today's approach, open to change by a new ADR (ADR 103).
 
 ## The app's home is a GPU on RunPod
 

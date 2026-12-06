@@ -1,10 +1,10 @@
 # 150. Kept tests enter only at their seams and fake only what lies outside
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101).
+**Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADRs 39, 70, 86 and 88. Where they differ, the later one is kept: ADR 70 made ADR 39's three seams four, and ADR 86 made them five; ADR 88 replaced ADR 39's fakes offered through a module's interface; ADR 73 (now ADR 151) replaced ADR 39's two-minute budget, its pruning and its "never raised" with the suite's Slow line; ADR 91 (now ADR 151) removed ADR 39's journey tests. ADR 88's "the Bench's fakes are loaded only when a test asks (ADR 72)" is replaced by #369: they are loaded with the Bench.
 
-Tests are kept in the repository, held by limits that stop them growing until they block a redesign. They test only what a person or caller relies on, and are the product's living documentation, each naming one behaviour a person or caller would notice (ADR 101). Quality is not a test's job: the Bench judges it (ADR 140), and tests judge behaviour only. While trying ideas, whoever makes a change runs only the tests of what they touched. How fast the suite must be, and who trims it, is ADR 151's Slow line.
+Tests are kept in the repository, held by limits that stop them growing until they block a redesign. They test only what a person or caller relies on, and are the product's living documentation, each naming one behaviour a person or caller would notice (ADR 103). Quality is not a test's job: the Bench judges it (ADR 140), and tests judge behaviour only. While trying ideas, whoever makes a change runs only the tests of what they touched. How fast the suite must be, and who trims it, is ADR 151's Slow line.
 
 ## The five seams
 

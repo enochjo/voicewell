@@ -1,6 +1,6 @@
 # 151. Checks guard main, and the owner holds their switches
 
-**Status:** Fixed by the owner (ADR 101): nothing reaches main without passing the Full checks on GitHub, unless the owner deliberately merges anyway; only the owner trims tests over a Slow line or raises one; and the Phone page has no browser checks while the Bench is the work. The rest is today's approach, open to change by a new ADR (ADR 101).
+**Status:** Fixed by the owner (ADR 103): nothing reaches main without passing the Full checks on GitHub, unless the owner deliberately merges anyway; only the owner trims tests over a Slow line or raises one; and the Phone page has no browser checks while the Bench is the work. The rest is today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADRs 73, 82 and 91, with spec #359's decisions on checks (#360, #370, PR #358). Where they differ, the later one is kept: ADR 91 removed the journeys, their Slow line and Hang stop, and the skipping of them that ADR 74 had added to ADR 73 and that ADR 82 answered with `bench`, so `scripts/what-changed` answers only `documents` or `other`; #360 added `scripts/merge`'s case for the Full checks switched off to ADR 73's merge.
 

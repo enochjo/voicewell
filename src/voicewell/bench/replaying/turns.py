@@ -1,5 +1,4 @@
-"""Bench runs taking turns on one machine (#117, ADR 142): two runs playing at once push the owner's 8 GB Mac into swap,
-so both finish later than if they had taken turns."""
+"""Bench runs on one machine take turns (#117, ADR 142): two at once push the owner's 8 GB Mac into swap."""
 
 import contextlib
 import fcntl
@@ -11,9 +10,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class TurnToPlay:
-    """A run's turn to play, among the Bench runs of every checkout, translated or not, whose line is
-    kept in the folder `line`, on one machine (ADR 144): the run `whose`, as the branch it is on, started at `started`,
-    as a person reads a time."""
+    """`whose` is the run's branch and `started` a time as a person reads it; `line` is shared by every checkout."""
 
     line: Path
     whose: str
@@ -22,10 +19,8 @@ class TurnToPlay:
 
 @contextlib.contextmanager
 def taking(turn: TurnToPlay) -> Iterator[None]:
-    """Waits until every run that came earlier in `turn`'s line has ended, first come first served, then holds the turn
-    until the block ends. Whenever an earlier run is still playing, first prints at once, flushed, whose run it is and
-    when it started, so a background command's output shows why this run hasn't started yet. A turn ends however its
-    run does, even when its process is killed."""
+    """Holds the turn for the block, first come first served, after printing whose run it waits for, if any. A turn
+    ends however its run does, even when its process is killed."""
     line = turn.line
     line.mkdir(parents=True, exist_ok=True)
     # Places in line are handed out one at a time; a lock the system holds frees itself however its process ends.
@@ -48,7 +43,6 @@ def taking(turn: TurnToPlay) -> Iterator[None]:
 
 
 def _wait_for(ticket: Path) -> None:
-    """Waits until the run holding `ticket` ends, saying so first when it hasn't."""
     try:
         theirs = ticket.open()
     except FileNotFoundError:

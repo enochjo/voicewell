@@ -1,6 +1,6 @@
 # 120. Every Phone is heard raw, on one grid, in one Shared trip a beat, and each person is transcribed once
 
-**Status:** Fixed by the owner: every Phone is always listened to. The rest is today's approach, open to change by a new ADR (ADR 101).
+**Status:** Fixed by the owner: every Phone is always listened to. The rest is today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADRs 23, 32, 36, 65, 67, 78, 85 and 90. ADR 36 is absorbed only in what ADR 78 left in force: one Shared trip a beat, and how a trip waits, catches up and hears windows unpadded. ADR 85's amendment to ADR 40 (the code a lost session's connections close with) belongs with ADR 40, now ADR 111, and is only pointed to here. Where these ADRs disagree, the later one is kept, as noted below.
 

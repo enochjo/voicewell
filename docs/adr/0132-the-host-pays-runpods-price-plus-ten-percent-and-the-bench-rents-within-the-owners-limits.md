@@ -2,7 +2,7 @@
 
 **Absorbs:** ADRs 45, 49 and 58. They don't disagree.
 
-**Status:** Fixed by the owner (ADR 101), all of it; the owner changed the Bench's limits section in spec #381, and ADR 144 (spec #433) replaced its Rental limit, Day limit, Rental record and rentals of several GPUs with one GPU that ends itself after an hour; spec #443 made that GPU delete itself, when done and an hour after it boots, with no Mac watching it.
+**Status:** Fixed by the owner (ADR 103), all of it; the owner changed the Bench's limits section in spec #381, and ADR 144 (spec #433) replaced its Rental limit, Day limit, Rental record and rentals of several GPUs with one GPU that ends itself after an hour; spec #443 made that GPU delete itself, when done and an hour after it boots, with no Mac watching it.
 
 ## Anyone may host, and the Host pays RunPod's price plus 10% in Credits
 

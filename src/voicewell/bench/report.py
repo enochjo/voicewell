@@ -1,7 +1,4 @@
-"""The Report: the folder a Bench run leaves in the Mac's Bench folder's `runs`, a Quick look's,
-named by when it started and its branch, and the one owner of where things sit in it: a results file for agents, as
-`voicewell.bench.results_file` lays it out, and a summary for the owner, as the summary's module words what the run
-found."""
+"""The one owner of where things sit in a Bench run's Report folder."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,26 +18,17 @@ SUMMARY = "summary.md"
 
 
 def folder_named(folder: Path, started: datetime, branch: str) -> Path:
-    """The folder in `folder` of what a Bench command started at `started` on `branch` keeps, a run's Report or a
-    remake's GPUs' logs, named by when it started and its branch."""
     return folder / f"{started:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
 
 
 @dataclass(frozen=True)
 class Report:
-    """A finished Bench run's Report, as kept: its `folder`, holding its results file and summary, and the `summary`
-    itself."""
-
     folder: Path
     summary: str
 
 
 @dataclass(frozen=True)
 class ReportToKeep:
-    """A Report, kept in `folder` in the Mac's Bench folder's `runs`: of the run of the checkout that held
-    `checked_out`, which started at `ran_at`, choosing `clips` of the set kept under `fingerprint`, played from the
-    Recorded hearings of `candidate`."""
-
     folder: Path
     ran_at: datetime
     checked_out: CheckedOut
@@ -52,9 +40,6 @@ class ReportToKeep:
     def of(
         cls, runs: Path, ran_at: datetime, checked_out: CheckedOut, fingerprint: str, clips: Clips, candidate: Candidate
     ) -> Self:
-        """The Report of the run of the checkout that held `checked_out`, which started at `ran_at`, choosing `clips`
-        of the set kept under `fingerprint`, played from `candidate`'s hearings, its folder in `runs` named by when it
-        started and its branch."""
         return cls(folder_named(runs, ran_at, checked_out.branch), ran_at, checked_out, fingerprint, clips, candidate)
 
     @property
@@ -63,9 +48,6 @@ class ReportToKeep:
         return when_said(self.ran_at)
 
     def finished(self, found: Found, ended_at: datetime, home_shelf_bytes: int) -> Report:
-        """Keeps the run, which ended at `ended_at`, as it `found`: its results file as `results_file` lays it out,
-        with how many bytes the Home shelf holds, `home_shelf_bytes`; and its summary as `said` words it, in the
-        Report's folder, made if it isn't yet."""
         took = ended_at - self.ran_at
         naming = Naming(self.ran_at, took, self.checked_out, self.fingerprint, self.clips)
         summary = said(self.checked_out.branch, self.when, found, home_shelf_bytes, self.folder, took, self.candidate)

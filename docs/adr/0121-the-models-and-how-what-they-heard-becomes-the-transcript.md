@@ -1,6 +1,6 @@
 # 121. The models, and how what they heard becomes the Transcript
 
-**Status:** Fixed by the owner: the Spoken languages limit what is transcribed; the speech model is from Meta's Omnilingual CTC family; the Diarizer is NVIDIA's Nemotron; and how Bubbles are made, as written below (redecided for live translation in [#456](https://github.com/enochjo/voicewell/issues/456)). The rest is today's approach, open to change by a new ADR (ADR 101). Spec #400 put Live lines on Phones, and joined voices later, so a Saved line's voice may change.
+**Status:** Fixed by the owner: the Spoken languages limit what is transcribed; the speech model is from Meta's Omnilingual CTC family; the Diarizer is NVIDIA's Nemotron; and how Bubbles are made, as written below (redecided for live translation in [#456](https://github.com/enochjo/voicewell/issues/456)). The rest is today's approach, open to change by a new ADR (ADR 103). Spec #400 put Live lines on Phones, and joined voices later, so a Saved line's voice may change.
 
 **Absorbs:** ADRs 12, 13, 14, 18, 37, 77 and 84. ADR 18 is absorbed only in what ADR 77 left in force: the choice of Nemotron as the Diarizer, its pin and how it runs, with the reason speaker changes come from a Diarizer at all and what a Diarizer can't do. Where these ADRs disagree, the later one is kept, as noted below.
 

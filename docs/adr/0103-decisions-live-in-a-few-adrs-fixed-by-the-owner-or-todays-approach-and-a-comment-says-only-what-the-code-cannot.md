@@ -1,8 +1,8 @@
-# 101. Decisions live in a few ADRs, fixed by the owner or today's approach, and the code carries only promises
+# 103. Decisions live in a few ADRs, fixed by the owner or today's approach, and a comment says only what the code can't
 
-**Status:** Fixed by the owner: the two kinds of ADR, how an ADR changes, what gets no ADR, and how research notes and numbers count (from old ADR 61 and spec #359). Today's approach, open to change by a new ADR: comments carry only promises, and the engineering rules and tests (from old ADRs 41 and 55).
+**Status:** Fixed by the owner: the two kinds of ADR, how an ADR changes, what gets no ADR, and how research notes and numbers count (from old ADR 61 and spec #359). Today's approach, open to change by a new ADR: a comment says only what the code can't show (spec #561), and the engineering rules and tests (from old ADRs 41 and 55).
 
-**Absorbs:** ADR 61, as amended by spec #359; ADR 41; ADR 55.
+**Absorbs:** ADR 101, unchanged except its comment rule (spec #561); ADR 101 had absorbed ADR 61, as amended by spec #359, ADR 41 and ADR 55.
 
 ## The kinds of ADR, and how one changes
 
@@ -18,11 +18,11 @@ A number in the docs is either **measured**, with a link to the research note be
 
 We chose this so that the reasons live in one place, the ADRs, and nothing else repeats them, and so that an agent learns one rule by reading one ADR. A separate vision page summarising the ADRs was dropped because it was a second copy that went stale.
 
-## Code carries only promises; the reasoning lives in ADRs
+## A comment says only what the code can't show; the reasoning lives in ADRs
 
-Comments in the code carry promises, what callers of an interface may rely on, and nothing that explains the inside. A promise is written before the code it describes and reviewed as the design. Reasoning lives outside the code: reasoning that spans modules in an ADR, a concept in the glossary, a measurement in a research note. This extends the modules' small interfaces (ADR 102). The one comment allowed inside is a single line saying why, pointing to where the reasoning lives.
+A comment says only what the code can't show: a promise a caller can rely on that the code doesn't make obvious, or a one-line why pointing to an ADR. It never restates the code or an ADR. A promise is written before the code it describes and reviewed as the design. Reasoning lives outside the code: reasoning that spans modules in an ADR, a concept in the glossary, a measurement in a research note. This extends the modules' small interfaces (ADR 102).
 
-We chose this because agents write and read most of the code. An agent reads an inside faster than a comment explaining it, so explanatory comments only go stale and mislead. But no amount of reading tells it which behaviour is promised and which is an accident. Agents also write working, shallow code easily, so a promise written first is the cheapest check of depth.
+We chose this because agents write and read most of the code. An agent reads code faster than a comment restating it, so a restating comment only goes stale and misleads, and a comment repeating an ADR is a second copy to keep true. But where the code doesn't make it obvious, no amount of reading tells an agent which behaviour is promised and which is an accident. Agents also write working, shallow code easily, so a promise written first is the cheapest check of depth.
 
 ## Engineering rules follow named standard sources, and the tests are living documentation
 
@@ -37,7 +37,8 @@ Well-known lint rules that catch real bugs are on from the first commit. Only th
 - **An ADR for each placement of a file or list.** Rejected. That is how 68 ADRs piled up in a week, many recording where something lives and some superseding each other within two days, until the ADRs read as a change log.
 - **Keeping a superseded ADR with a "Replaced by" status line.** Rejected. An agent had to read a chain of them to learn one rule; git history keeps the old text for anyone who needs it.
 - **Ousterhout's comments in full, on every class and function, explaining the inside.** Rejected. They repeat what an agent reads directly, and they go stale.
-- **Comments that only say why.** Rejected. That forbade promises, so callers read the inside and relied on accidents.
+- **Every promise in full, on every interface and setting (ADR 101).** Rejected. Comments restated the code beneath them and repeated the ADRs, a fifth to a third of every Bench file (spec #561).
+- **Comments that only say why.** Rejected. That forbade promises, so callers read the inside and relied on accidents. The rule here differs by keeping a promise where the code doesn't make it obvious.
 - **Comments written afterwards in one sweep.** Rejected. Comments written to pass a check describe the code rather than test its design.
 - **Rules grown from experience, without a named source.** Rejected. The owner can't tell which of them help.
 - **Private words for these ideas (front door, plug, Real adapter, Stand-in).** Rejected. Agents had to guess what they meant, while the standard words recruit what they already know.

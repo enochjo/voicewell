@@ -1,6 +1,4 @@
-"""The settings the Bench's commands read, each kind read only by the commands that need it, all in one call to
-`voicewell.settings.read_settings` per command: the Home shelf's and the Mac's Bench folder. Renting's settings
-sit in `voicewell.bench.commands`, the only commands that rent."""
+"""The settings the Bench's commands read. Renting's sit in `voicewell.bench.commands`, the only commands that rent."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,8 +9,7 @@ from voicewell.home_shelf.adapter import TigrisHomeShelf
 
 @dataclass(frozen=True)
 class HomeShelfSettings:
-    """The Home shelf's bucket on Tigris, and the key that reads and writes it, each read from the variable of its
-    name in capitals, such as TIGRIS_HOME_BUCKET; on the Mac, and on a GPU a Bench run rents, which it sends them."""
+    """Read on the Mac, and on a GPU a remake rents, which the Mac sends them."""
 
     tigris_home_bucket: str
     tigris_home_key_id: str
@@ -25,9 +22,7 @@ class HomeShelfSettings:
 
 @dataclass(frozen=True)
 class MacBenchFolder:
-    """The Mac's folder kept out of git, shared by every checkout, read from MAC_BENCH_FOLDER. It holds the Source
-    meetings in `ami/`, this Mac's copies of Test clip sets in `test-clip-sets/`, and each Bench run's results file
-    and summary in `runs/`."""
+    """The Mac's folder kept out of git, shared by every checkout."""
 
     mac_bench_folder: str
 
@@ -37,7 +32,6 @@ class MacBenchFolder:
         return Path(self.mac_bench_folder)
 
     def local_copies(self) -> Path:
-        """The folder of this Mac's copies of Test clip sets, made if it isn't there yet."""
         local_copies = self.folder / "test-clip-sets"
         local_copies.mkdir(parents=True, exist_ok=True)
         return local_copies

@@ -1,5 +1,4 @@
-"""The Test clip set (ADRs 140, 120): composed only when someone deliberately remakes it, by code outside Replaying, kept
-on the Home shelf under its fingerprint, and played by every machine from its own identical copy."""
+"""The Test clip set (ADRs 120 and 140)."""
 
 import dataclasses
 import hashlib
@@ -47,34 +46,29 @@ __all__ = [
     "open_test_clip_set",
 ]
 
-# Where sets sit in the Bench's folder on the Home shelf, each in a folder named by its fingerprint.
 SETS = "test-clip-sets/"
 DESCRIPTION = "set.json"
 FORMAT = "test clip set 3"
-# How far apart, in seconds, a heard word and a word said in the Answer key may be and still be the same: the
-# Transcript's word timing is the speech model's, a little off the Answer key's (an unmeasured value, ADR 101).
+# The speech model's word timing is a little off the Answer key's; an unmeasured value (ADR 103).
 NEAR_SECONDS = 0.5
-# How many of a set's files a machine fetches from the Home shelf at once: an unmeasured starting value (ADR 101).
+# An unmeasured starting value (ADR 103).
 FETCHES_AT_ONCE = 16
 
 
 class _Recording:
-    """What one Phone of a Test clip records from the moment it taps to record, kept in the file `file`, at PHONE_RATE
-    on its own clock, as 16-bit samples, its Missing audio as silence; as its mic, it hears that, sample for sample.
-    The file is read whole when first heard, and kept from then on."""
+    """Read whole when first heard, and kept from then on."""
 
     def __init__(self, file: Path) -> None:
         self._file = file
         self._samples: np.ndarray | None = None
 
     def samples(self) -> np.ndarray:
-        """Everything it records."""
         if self._samples is None:
             self._samples = np.asarray(soundfile.read(self._file, dtype="int16")[0])
         return self._samples
 
     def seconds(self) -> float:
-        """How long it lasts, in seconds, without reading it."""
+        """Without reading it."""
         return float(soundfile.info(self._file).duration)
 
     def __getstate__(self) -> dict[str, object]:
@@ -82,26 +76,19 @@ class _Recording:
         return {"_file": self._file, "_samples": None}
 
     def __call__(self, first: int, moments: np.ndarray) -> np.ndarray:
-        """As a Simulated Phone's mic: its samples from the `first`, one for each of `moments`; fewer, or none, past
-        its end."""
         return self.samples()[first : first + len(moments)]
 
 
 @dataclass(frozen=True)
 class _ClipPhone:
-    """One Phone of a Test clip: the Simulated Phone that plays it, and what it recorded, which its mic hears."""
-
     simulated: SimulatedPhone
     recording: _Recording
 
 
 @dataclass(frozen=True)
 class TestClip:
-    """One Test clip of one Scenario, with its Answer key in seconds of the first Phone's audio (ADR 140).
-
-    Each of its Phones, by name, in order, is played by the Simulated Phone it was composed as, kept unchanged: it
-    hears what it recorded when the clip was made, with the clock, tap, round trips and seed it was made up with, so
-    it is alike in every run of the clip (ADR 120)."""
+    """Its Answer key is in seconds of the first Phone's audio. Each Phone plays as composed, so it is alike in every
+    run (ADR 120)."""
 
     name: str
     scenario: str
@@ -111,13 +98,8 @@ class TestClip:
     audio: str
 
     async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
-        """The clip played through a session of the Group whose Remembered voices `voices` keeps, that hears through
-        `listener`, as `play_table` plays its Phones, from the clip's start to its end, every Phone reading as
-        `reading` says, and translated as it says; the session's clock runs on the clip's own time, as the first Phone
-        hears it. At its end, once heard, each voice is given the Voice name of the person who said most of its
-        words, as `who_said` finds them, as a person at the table would name it; one already showing that name is
-        left alone, one showing another's corrected (spec #470). So naming never helps the clip's own scores, only
-        later clips' recognition."""
+        """At its end each voice is named after the person who said most of its words, as a person at the table would
+        (spec #470), so naming helps only later clips' recognition, never the clip's own scores."""
         phones = {
             name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
         }
@@ -132,8 +114,6 @@ class TestClip:
         )
 
     def _names_at_the_end(self, played: PlayedTable) -> dict[int, str]:
-        """Each voice of `played` to name, by its number, with the name of the person who said most of its words,
-        but those its first Phone shows by that name already."""
         said: dict[int, Counter[str]] = {}
         for line in played.saved:
             said.setdefault(line.voice, Counter()).update(
@@ -147,12 +127,10 @@ class TestClip:
         }
 
     def who_said(self, line: SavedLine) -> tuple[str | None, ...]:
-        """Who said each word of `line`, by the Answer key: the person whose word said nearest its time, within
-        NEAR_SECONDS, the same word first, or None when nobody said one that near, as an extra word."""
+        """By the Answer key: the nearest word said within NEAR_SECONDS, the same word first; None for an extra word."""
         return tuple(self._who_said(word.text, word.start, word.end) for word in line.words)
 
     def _who_said(self, text: str, start: float, end: float) -> str | None:
-        """Who said the word `text` heard from `start` to `end`, as `who_said` finds them."""
         middle = (start + end) / 2
         near = [
             (_spelt(word.text) != _spelt(text), abs((word.start_s + word.end_s) / 2 - middle), line.speaker)
@@ -163,20 +141,15 @@ class TestClip:
         return min(near)[2] if near else None
 
     def seconds(self) -> float:
-        """How long the clip lasts, in seconds, as long as its first Phone records, which records all of it."""
+        """Its first Phone records all of it."""
         return self.phone_seconds()[0]
 
     def phone_seconds(self) -> tuple[float, ...]:
-        """How long each of its Phones records, in seconds, in order."""
         return tuple(phone.recording.seconds() for phone in self.phones.values())
 
 
 @dataclass(frozen=True)
 class _KeptPhone:
-    """One Phone of a Test clip as the set's description keeps it: its name, its audio's file in the set and that
-    file's SHA-256, and the Simulated Phone it is played as, as composing made it up: its tap on its own clock, its
-    clock's offset and drift, its Missing audio, its timing checks' round trips and its seed (ADR 120)."""
-
     name: str
     file: str
     sha256: str
@@ -188,7 +161,6 @@ class _KeptPhone:
     seed: int
 
     def plays_as(self, recording: "_Recording") -> SimulatedPhone:
-        """The Simulated Phone it is played as, hearing `recording`, exactly as kept."""
         return SimulatedPhone(
             recording,
             PHONE_RATE,
@@ -203,9 +175,6 @@ class _KeptPhone:
 
 @dataclass(frozen=True)
 class _KeptClip:
-    """One Test clip as the set's description keeps it: its name, its Scenario, the recipe it was made from, as JSON,
-    its seed, its Phones, its Answer key and where everything was in its room."""
-
     name: str
     scenario: str
     recipe: Any
@@ -215,19 +184,17 @@ class _KeptClip:
     layout: dict[str, Any]
 
     def audio(self) -> str:
-        """A fingerprint of every Phone's audio file and Missing audio."""
         sent = [[phone.sha256, phone.missing] for phone in self.phones]
         return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
 
 
 def _written(clips: Sequence[_KeptClip]) -> bytes:
-    """The set's description of `clips`, as kept on the Home shelf, whose SHA-256 is the set's fingerprint."""
+    """Its SHA-256 is the set's fingerprint."""
     test_clips = [dataclasses.asdict(clip) for clip in clips]
     return json.dumps({"format": FORMAT, "test_clips": test_clips}, indent=1, sort_keys=True).encode()
 
 
 def _read(description: bytes) -> tuple[_KeptClip, ...]:
-    """The Test clips of the set's `description`, as `_written` writes it."""
     return tuple(
         _KeptClip(
             clip["name"],
@@ -259,10 +226,8 @@ def _read(description: bytes) -> tuple[_KeptClip, ...]:
 def keep_test_clip_set(
     scenarios: Sequence[Recipe], compose: Callable[[Recipe, int], ComposedClip], shelf: HomeShelf, local_copies: Path
 ) -> str:
-    """Keeps the set of every Test clip of `scenarios`, each as `compose` composes it from its recipe and seed, on
-    `shelf` and a copy in `local_copies`, and returns its fingerprint, which the code then records. The same clips
-    composed make the same set (ADR 140). A set already kept under that fingerprint is replaced by its identical
-    self."""
+    """Keeps the set on `shelf`, with a copy in `local_copies`, and returns its fingerprint. The same clips composed
+    make the same set (ADR 140)."""
     making = local_copies / f"making-{os.getpid()}"
     shutil.rmtree(making, ignore_errors=True)
     clips = []
@@ -317,10 +282,8 @@ def keep_test_clip_set(
 def open_test_clip_set(
     scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
 ) -> "TestClipSet | Stopped":
-    """The set kept under `fingerprint`, opened for the code whose recipes are `scenarios`, its copy on this machine
-    in `local_copies`: its description is read from that copy, or from `shelf` when this machine has no whole copy,
-    and checked against the recipes, here alone. Stopped, with nothing fetched but the set's description, when the set
-    was made from other recipes than `scenarios` (ADR 140). A Bench command opens the set once, at its start."""
+    """Checked against `scenarios` here alone: Stopped, with nothing fetched but its description, when it was made
+    from other recipes (ADR 140)."""
     description_file = local_copies / fingerprint / DESCRIPTION
     kept_bytes = (
         description_file.read_bytes() if description_file.exists() else shelf.get(f"{SETS}{fingerprint}/{DESCRIPTION}")
@@ -343,10 +306,8 @@ def open_test_clip_set(
 
 
 class TestClipSet:
-    """An opened Test clip set, as `open_test_clip_set` opens it: the set kept under `fingerprint`, made from the
-    recipes `scenarios`, which gives its Test clips from this machine's own copy, fetching their files into it from the
-    Home shelf first, each file once (ADR 120). It offers them by Scenario, each Scenario's in the set's order. Its
-    `folder` on the Home shelf, a path ending in `/`, is where what is kept beside the set goes."""
+    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 120). `folder`,
+    ending in `/`, is where what is kept beside the set goes on the Home shelf."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
@@ -355,14 +316,12 @@ class TestClipSet:
         self.folder = f"{SETS}{fingerprint}/"
         self._description = description
         kept = {clip.name: clip for clip in _read(description)}
-        # The set was checked against the recipes when opened, so it holds each recipe's clips, by their names.
+        # Checked against the recipes when opened, so every name is there.
         self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
         self._shelf = shelf
         self._copy = local_copies / fingerprint
 
     def by_scenario(self) -> dict[str, tuple[TestClip, ...]]:
-        """Every Test clip of the set, by its Scenario's name, in order, this machine's copy made whole first when it
-        isn't."""
         if not self._whole():
             _fetch([clip for _, clips in self._scenarios for clip in clips], self.fingerprint, self._shelf, self._copy)
             # The description goes last, so a copy holding it is whole (ADR 120).
@@ -370,9 +329,7 @@ class TestClipSet:
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in self._scenarios}
 
     def first(self, count: int) -> dict[str, tuple[TestClip, ...]]:
-        """The first `count` Test clips of each Scenario, alone, by its Scenario's name, in order, as `by_scenario`
-        gives every clip; when this machine has no whole copy, only their files are fetched first, making the copy
-        whole when they are every clip of the set."""
+        """Fetches only their files."""
         if all(count >= len(clips) for _, clips in self._scenarios):
             return self.by_scenario()
         chosen = [(recipe, clips[:count]) for recipe, clips in self._scenarios]
@@ -381,19 +338,16 @@ class TestClipSet:
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in chosen}
 
     def test_clips_named(self, names: Collection[str]) -> tuple[TestClip, ...]:
-        """The Test clips of the set named in `names`, in its order; when this machine has no whole copy, only their
-        files are fetched first, as a rented GPU fetches its share (spec #58, story 58)."""
+        """In the set's order, fetching only their files, as a rented GPU fetches its share (spec #58)."""
         named = [clip for _, clips in self._scenarios for clip in clips if clip.name in names]
         if not self._whole():
             _fetch(named, self.fingerprint, self._shelf, self._copy)
         return tuple(self._test_clip(clip) for clip in named)
 
     def _whole(self) -> bool:
-        """Whether this machine's copy of the set is whole, as it is once it holds the description."""
         return (self._copy / DESCRIPTION).exists()
 
     def _test_clip(self, clip: _KeptClip) -> TestClip:
-        """The Test clip the set's description gives as `clip`, its Phones' files in this machine's copy."""
         phones = {}
         for phone in clip.phones:
             recording = _Recording(self._copy / phone.file)
@@ -402,15 +356,12 @@ class TestClipSet:
 
 
 def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
-    """Fetches each Phone's file of `clips`, of the set kept under `fingerprint`, into this machine's `copy` that it
-    doesn't hold yet, each counting only once it is whole, so runs fetching at once, or a crash, leave no half
-    file in it. Several files are fetched at once, since one at a time left a rented GPU idle for most of its first 20
-    minutes (spec #58, #81)."""
+    """A file counts only once whole, so runs fetching at once, or a crash, leave no half file. Several at once, since
+    one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
 
     def fetch(phone: _KeptPhone) -> None:
         file = copy / phone.file
         if file.exists():
-            # Already fetched, by an earlier run on this machine.
             return
         content = shelf.get(f"{SETS}{fingerprint}/{phone.file}")
         assert hashlib.sha256(content).hexdigest() == phone.sha256, f"{phone.file} came back changed"
@@ -424,7 +375,7 @@ def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy:
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
-    """Each Test clip's name and seed, which with its recipe define it alone (ADR 140)."""
+    """With its recipe, a clip's name and seed define it alone (ADR 140)."""
     slug = recipe.scenario.lower().replace(" ", "-")
     return [
         (f"{slug}-{number}", int(np.random.SeedSequence([recipe.seed, number]).generate_state(1)[0]))
@@ -433,11 +384,9 @@ def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
 
 
 def _as_json(value: Recipe) -> Any:
-    """`value` as JSON reads it back, tuples as lists."""
+    """As JSON reads it back, tuples as lists."""
     return json.loads(json.dumps(dataclasses.asdict(value)))
 
 
 def _spelt(word: str) -> str:
-    """`word`'s letters and digits alone, in lower case, so a word heard and said are alike whatever their capitals and
-    punctuation."""
     return "".join(letter for letter in word.casefold() if letter.isalnum())

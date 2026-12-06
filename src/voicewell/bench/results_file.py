@@ -1,14 +1,5 @@
-"""The results file: what a Bench run, a Quick look, found, kept in its Report's folder for agents to
-read, and the one module that knows its layout, down to each Scenario's and each Test clip's results. It is written
-once per run and never read back by the Bench (spec #433): an agent compares two runs by reading their two files.
-
-A results file holds what was played: when the run started and how long it took, the branch, the commit and whether
-the checkout had changes not yet committed, that it was a Quick look, and, only for a translated run, the Reading
-language it translated into, so it is compared only with another translated run of its kind (spec #470); the Test
-clip set's fingerprint, the Measures scored and what the clips were played with; each Scenario's results, with each
-ADR 100 limit marked passed or broken, and each Test clip's results; each clip not scored, and why; only for a
-translated run, each clip whose translation was left unscored, and why; and, once for the whole run, Named right and
-Named wrong, each with the words counted."""
+"""The one module that knows the results file's layout. It is never read back by the Bench: an agent compares two
+runs by reading their two files (ADR 144)."""
 
 import json
 from collections.abc import Sequence
@@ -27,9 +18,6 @@ RESULTS = "results.json"
 
 @dataclass(frozen=True)
 class Naming:
-    """What names a run in its results file: when it started, `ran_at`, and how long it `took`; what the checkout it
-    played held, `checked_out`; and the set it played, kept under `test_clip_set`, of which it chose `clips`."""
-
     ran_at: datetime
     took: timedelta
     checked_out: CheckedOut
@@ -38,8 +26,6 @@ class Naming:
 
 
 def write(folder: Path, naming: Naming, found: Found, home_shelf_bytes: int) -> None:
-    """Writes the results file of the run named by `naming` in `folder`, as it `found` them: as the module says, with
-    its clips' largest place gaps against the limit (ADR 141), and how many bytes the Home shelf holds, `home_shelf_bytes`."""
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
     results = {
         "started_at": naming.ran_at.isoformat(),
@@ -48,7 +34,7 @@ def write(folder: Path, naming: Naming, found: Found, home_shelf_bytes: int) -> 
         "commit": naming.checked_out.commit,
         "uncommitted_changes": naming.checked_out.uncommitted_changes,
         "clips": naming.clips.value,
-        # A run read as heard says nothing of translating, so its file is as every run's was before it (spec #470).
+        # So a run read as heard writes the file every run wrote before translating (spec #470).
         **({"translated_into": KOREAN} if found.translated else {}),
         "test_clip_set": naming.test_clip_set,
         "measures": [measure.name for measure in found.measures],
@@ -76,9 +62,6 @@ def _as_results(not_scored: Sequence[NotScored]) -> list[dict[str, str]]:
 
 
 def _scenario_as_results(scenario: ScenarioResult) -> dict[str, object]:
-    """One Scenario's results as a results file holds them: each measure's figure, the Overheard copies' words
-    totalled, each ADR 100 limit marked passed or broken, null when the Scenario has no figure for its measure, and
-    each clip's results as `_clip_as_results` writes them."""
     return {
         "scenario": scenario.scenario,
         **{measure.name: value for measure, value in scenario.figures.items()},
@@ -93,7 +76,6 @@ def _scenario_as_results(scenario: ScenarioResult) -> dict[str, object]:
 
 
 def _clip_as_results(clip: ClipResult) -> dict[str, object]:
-    """One Test clip's results as a results file holds them, each measure not measured as null (ADR 142)."""
     return {
         "name": clip.name,
         **{measure.name: value for measure, value in clip.measures.items()},

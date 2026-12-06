@@ -1,6 +1,5 @@
-"""Remaking stale Recorded hearings on a GPU rented from RunPod (ADR 141, spec #443): the Mac's end, which rents one GPU
-handed its whole job and returns; and a GPU's end, which hears the Test clips asked for. The GPU deletes itself, when
-done or an hour after it boots, with a key for itself alone, as `on_a_rented_gpu_at_boot.sh` does (ADR 144)."""
+"""Remaking stale Recorded hearings on a GPU rented from RunPod (ADR 141, spec #443). The GPU deletes itself when
+done or an hour after it boots, whatever happens (ADR 144)."""
 
 import asyncio
 import io
@@ -24,44 +23,31 @@ from voicewell.hearing.candidates import CANDIDATES, Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.renting import BenchJob, Card, RunPod, rent_on_the_cheapest_cards
 
-# The Bench's Price limit, the most a GPU it rents may cost an hour, apart from the Front desk's: the owner sets it,
-# and raises it only by merging a pull request that changes it here (spec #433); $2 since 5 December 2026 (spec #531).
+# The Bench's Price limit, set by the owner alone (spec #433, #531).
 PRICE_LIMIT = Decimal("2.00")
-# How long after it boots a remake's GPU deletes itself, whatever happens (spec #443).
 DELETES_ITSELF_AFTER = timedelta(hours=1)
-# The GPU's start-up command, which RunPod runs with bash as it boots, the variables below in its environment.
 START_UP = (Path(__file__).parents[1] / "on_a_rented_gpu_at_boot.sh").read_text()
-# The Home shelf's address of the remake's folder, which holds the code as CODE and the GPU's log as `gpu.log`; what
-# the GPU is told to remake; and DELETES_ITSELF_AFTER, in seconds.
 REMAKE_FOLDER = "VOICEWELL_REMAKE_FOLDER"
 REMAKE_ORDER = "VOICEWELL_REMAKE_ORDER"
 DELETE_AFTER_SECONDS = "VOICEWELL_DELETE_AFTER_SECONDS"
 CODE = "code.tar.gz"
-# Whom a remake's GPU is rented for, as RunPod's list of GPUs names it.
 _JOB = BenchJob("remake")
 
 
 @dataclass(frozen=True)
 class GpuRenting:
-    """How a remake rents its GPU: from `runpod`, its start-up sent `gpu_secrets`, the keys it needs (ADR 130)."""
-
     runpod: RunPod
     gpu_secrets: Mapping[str, str]
 
 
 @dataclass(frozen=True)
 class Order:
-    """What a remake is asked for: the Recorded hearings of each candidate build's Test clips, `heard_as` lists them in
-    the order they are heard, heard by `code`, each file at its path in the checkout."""
-
     code: Mapping[str, bytes]
     heard_as: list[tuple[Candidate, list[TestClip]]]
 
 
 class Remaking:
-    """Remakes Recorded hearings on one GPU rented as `renting` says, handed its job through `remake_folder`, a folder
-    of the Bench's folder on the Home shelf `shelf`, ending in `/`, where the GPU also keeps its log. The GPU is given
-    its renting's secrets, the keys it needs to the Home shelf and the models' downloads (ADR 130)."""
+    """`remake_folder` ends in `/`; the GPU keeps its log there too."""
 
     def __init__(self, renting: GpuRenting, shelf: HomeShelf, remake_folder: str) -> None:
         self._renting = renting
@@ -69,13 +55,8 @@ class Remaking:
         self.remake_folder = remake_folder
 
     def remake(self, test_clip_set: TestClipSet, order: Order) -> tuple[str, Card] | Stopped:
-        """Rents one GPU, on the cheapest Card free at PRICE_LIMIT an hour or less with the memory every candidate build
-        `order` names needs, to remake the Recorded hearing of each Test clip it names, of `test_clip_set`, whole,
-        every Phone in it (ADR 120), heard by the code it gives as each candidate hears, one candidate after another
-        in its order, and answers its name and Card at once, never waiting on it. The GPU keeps each clip's hearing on the Home
-        shelf as soon as it is heard, so the clips finished stay kept however its work ends.
-
-        Stopped, renting nothing and keeping nothing on the Home shelf, when no such Card has a GPU free."""
+        """Rents the cheapest Card at PRICE_LIMIT or less and returns at once, never waiting on it; clips finished stay
+        kept however the GPU's work ends. Stopped, keeping nothing, when no such Card is free."""
         rented = asyncio.run(self._rented(test_clip_set, order.heard_as))
         if not isinstance(rented, Stopped):
             # Kept once rented, so a remake that rents nothing keeps nothing; the GPU takes far longer to boot.
@@ -114,13 +95,7 @@ def hear_on_this_gpu(
     shelf: HomeShelf,
     listener_for: Callable[[TestClip, Candidate], Listener],
 ) -> None:
-    """The GPU's end of a remake, told to remake `order`, as a Remaking wrote it: opens the set it names against the
-    recipes of `scenarios`, from `shelf` into `folder`'s `test-clip-sets`,
-    fetching only the Test clips it names, and, for each candidate build it names in turn, plays each of that
-    candidate's clips through a session that hears it as the candidate hears, through its own Listener from
-    `listener_for`, given the clip and the candidate, keeping what was heard as the clip's Recorded hearing on the Hearings shelf of
-    `shelf` as soon as the clip is heard, one clip at a time, with the Card it names, at the price it gives, as
-    `HearingsShelf.keep` keeps it."""
+    """Keeps each clip's Recorded hearing as soon as it is heard."""
     asked = json.loads(order)
     local_copies = folder / "test-clip-sets"
     local_copies.mkdir(exist_ok=True)
@@ -134,12 +109,10 @@ def hear_on_this_gpu(
         clips = list(opened.test_clips_named(heard_as["test_clips"]))
         with hearing_times(candidate.times_heard):
             while clips:
-                # Each clip is let go of once kept, as its Phones keep the audio they read to be heard, 11.5 MB a Phone
-                # of a 2-minute clip, rather than hold every clip's at once.
+                # Let go of once kept: its Phones hold 11.5 MB of audio each for a 2-minute clip.
                 clip = clips.pop(0)
                 recording = RecordingListener(listener_for(clip, candidate))
-                # A Recorded hearing is the same whether a run translates or not, and whoever the session's Group
-                # remembers: neither changes anything Hearing asks. So each clip's Group remembers nobody.
+                # Neither translating nor the Group's Remembered voices change anything Hearing asks.
                 asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
                 hearings.keep(
                     RecordedHearing(
@@ -156,10 +129,7 @@ def on_a_rented_gpu(
     shelf: HomeShelf,
     listener_for: Callable[[TestClip, Candidate], Listener],
 ) -> Callable[[Mapping[str, str]], None]:
-    """The work of a remake's GPU, for a GPU stood in for in this process (ADR 150): given the environment its start-up
-    command was rented with, it hears what the remake asked for as `hear_on_this_gpu` hears it, from a folder of its
-    own, against `scenarios`, keeping each Recorded hearing on `shelf`, each Test clip heard by its own Listener from
-    `listener_for`, as the code would hear it."""
+    """A remake's GPU stood in for in this process (ADR 150), given the environment it was rented with."""
 
     def boot(environment: Mapping[str, str]) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -169,7 +139,6 @@ def on_a_rented_gpu(
 
 
 def _order(test_clip_set: TestClipSet, heard_as: Sequence[tuple[Candidate, list[TestClip]]], card: Card) -> str:
-    """What a GPU on `card` is told to remake: each candidate's Test clips `heard_as` lists, of `test_clip_set`."""
     return json.dumps(
         {
             "test_clip_set": test_clip_set.fingerprint,
@@ -183,7 +152,6 @@ def _order(test_clip_set: TestClipSet, heard_as: Sequence[tuple[Candidate, list[
 
 
 def _packed(code: Mapping[str, bytes]) -> bytes:
-    """`code`, each file at its relative path, as one gzipped tar archive."""
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as tar:
         for path, content in code.items():

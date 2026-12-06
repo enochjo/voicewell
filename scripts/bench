@@ -1,26 +1,8 @@
 #!/usr/bin/env bash
-# The Bench (ADR 140), run by hand on the Mac and never part of scripts/check or the push gate: fetches the Test clip set
-# the code names from the Home shelf when this Mac has no copy, and checks it against the Scenarios' recipes, stopping if
-# they differ; then takes a Quick look, playing the first 3 Test clips of each Scenario played by this checkout's code alone,
-# on any branch, main too, one clip at a time, through a session from its Recorded hearing on the Home shelf, scores
-# each by tcpWER, writes one results file and prints a plain-English summary of this side alone. Comparing two runs is
-# reading their two results files.
-# It plays only the Scenarios played, not the Resting ones, and with --translate only the Typical table's 3 clips. Every
-# other clip stays in the set, unplayed.
-# A run never rents a GPU: one whose clips lack a Recorded hearing stops before playing and names
-# scripts/bench remake-hearings.
-# The copy is kept in the main checkout's bench/test-clip-sets/, shared by every worktree, and each run's results file
-# and summary in bench/runs/, in a folder named by the time and the branch.
-# scripts/bench --help lists the Bench's commands; CLAUDE.md says when to run which.
-# The Bench's other commands start here too, as src/voicewell/bench/commands.py says:
-# scripts/bench remake-hearings rents one GPU from RunPod at $2 an hour or less, handed this checkout's code and the
-# Recorded hearings a Quick look lacks, today's or, given --candidate NAME, a candidate build's (spec #531), says what
-# it rented and returns; the GPU remakes them, keeps its log on the Home
-# shelf and deletes itself when done, or an hour after it boots, whatever happens. The Mac doesn't watch it: the remake
-# is done when the next scripts/bench plays instead of naming remake-hearings. scripts/bench remake remakes the Test
-# clip set.
-# Keys are read from the Mac's Keychain, here alone for every command, each setting in scripts/accounts.sh's KEYCHAIN_SETTINGS;
-# a missing key is handed over empty, and the command names it. scripts/set-up-accounts puts missing ones there.
+# The Bench (ADR 140, ADR 144), run by hand on the Mac and never part of scripts/check or the push gate. A Bench run
+# never rents a GPU; scripts/bench remake-hearings rents one that deletes itself. scripts/bench --help lists the
+# commands. Keys come from the Mac's Keychain here alone, for every command; a missing one is handed over empty, and
+# the command names it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh

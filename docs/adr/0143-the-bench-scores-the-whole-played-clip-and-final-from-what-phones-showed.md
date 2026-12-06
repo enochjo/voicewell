@@ -1,6 +1,6 @@
 # 143. The Bench scores the whole played clip, and Final from what Phones showed
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs** ADR 142's definition of speed and its account of what is scored, from spec #381. It fills in, for Final, what ADR 100 left open: "How the Bench measures them is open". ADR 100 itself is unchanged. Spec #400 put Live lines on Phones, which Stand-in Phones record, and measures First shown, Final and Erasure from them, and voice changes from the Saved lines' voices they showed. Spec #531 adds corrections, from the Session app's record of the Correction pass. ADR 144 (spec #433) retired Real moves and comparing with main, so no Measure is marked as a move.
+**Status:** Today's approach, open to change by a new ADR (ADR 103). **Absorbs** ADR 142's definition of speed and its account of what is scored, from spec #381. It fills in, for Final, what ADR 100 left open: "How the Bench measures them is open". ADR 100 itself is unchanged. Spec #400 put Live lines on Phones, which Stand-in Phones record, and measures First shown, Final and Erasure from them, and voice changes from the Saved lines' voices they showed. Spec #531 adds corrections, from the Session app's record of the Correction pass. ADR 144 (spec #433) retired Real moves and comparing with main, so no Measure is marked as a move.
 
 ## What is scored
 

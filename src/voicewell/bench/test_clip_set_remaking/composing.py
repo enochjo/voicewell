@@ -1,5 +1,4 @@
-"""Composing one Test clip from its recipe and seed (ADRs 140 and 120): real turns dealt to a table of people in a
-simulated room, heard by raw Simulated Phones on their own made-up clocks."""
+"""Composing one Test clip from its recipe and seed (ADRs 120 and 140)."""
 
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -22,87 +21,68 @@ from voicewell.bench.replaying.test_clip_set import (
 from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
 from voicewell.played_table import SimulatedPhone
 
-# Every number in this module is an unmeasured starting value, judged by listening and moved by pull request
-# (spec #58, ADR 101); none is measured yet. Numbers left bare are arithmetic: units, rounding and full scale.
+# Every number here is an unmeasured starting value, judged by listening (spec #58, ADR 103), but the bare
+# arithmetic ones. Lengths are in seconds or metres, levels with full scale as 1.
 
 # The table's talk.
-# A turn this short with this few words is a short reply, dealt inside someone else's turn (ADR 140).
+# A turn this short with this few words is a short reply (ADR 140).
 BACKCHANNEL_SECONDS = 1.0
 BACKCHANNEL_WORDS = 2
-# The shortest turn, in seconds, that a short reply is dealt inside, as the Recipe's backchannel_share says.
 HOLDS_A_REPLY_SECONDS = 3.0
-# Turns are dealt until they would fill this many clips, so passing over turns that run past the end leaves enough.
+# Dealt to fill this many clips, so passing over turns that run past the end leaves enough.
 CLIPS_DEALT = 2
-# The longest overlap and pause, in seconds, that a dealt turn takes from the Source meetings' own timing.
 SOURCE_GAP_SECONDS = (-2.0, 3.0)
-# The longest turn, in seconds, that counts as a line for someone who says only a line or two.
+# For someone who says only a line or two.
 LINE_SECONDS = 6.0
-# How many lines someone who says only a line or two says, and the share of the clip they are all dealt within.
 LINES_SAID = (1, 2)
 LINES_WITHIN_CLIP_SHARE = 0.7
-# The earliest place, in the order dealt, a line may be dealt at: after the first main turn.
 EARLIEST_LINE_PLACE = 1
-# The pushes tried, in seconds every pause is shortened by, to reach a clip's level of talking over each other.
-# Pushes up to 8 s reach Talking over each other's 30 to 40% on the Source meetings, where 3 s reached 24%.
+# Every pause is shortened by each push in turn. Up to 8 s reach Talking over each other's 30 to 40% on the Source
+# meetings, where 3 s reached 24%.
 PUSH_SECONDS = (-3.0, 8.0)
 PUSHES_TRIED = 111
-# When the first turn starts, how soon one turn may start after the one before, how soon a person may start again
-# after their own turn, and how near the clip's end a turn may end, in seconds.
 FIRST_TURN_AT_SECONDS = 0.5
 BETWEEN_STARTS_SECONDS = 0.5
 OWN_PAUSE_SECONDS = 0.2
 BEFORE_THE_END_SECONDS = 0.3
-# How far inside the turn it lands in a short reply starts and ends, at the least, in seconds.
 REPLY_AFTER_START_SECONDS = 1.0
 REPLY_BEFORE_END_SECONDS = 1.0
-# How finely talking over each other is measured, in steps a second.
 OVERLAP_STEPS_A_SECOND = 100
-# The table's usual talking level at each person's mouth, as the RMS of their speech, full scale being 1.
+# The RMS of speech at each person's mouth.
 TALKING_LEVEL = 0.05
-# Each turn's edges fade in and out over this long, in seconds, so a cut never clicks.
+# So a cut never clicks.
 FADE_SECONDS = 0.01
 
-# The room and where everyone sits, in metres.
-# Seated heads, the table top and how far each person sits from its edge.
+# The room and where everyone sits.
 HEAD_HEIGHT = 1.2
 TABLE_HEIGHT = 0.75
 SEAT_DISTANCE = 0.35
-# The table's half width, and its half length: this much for each pair of people, but never less than the least.
 TABLE_HALF_WIDTH = 0.5
 TABLE_HALF_LENGTH_A_PAIR = 0.3
 TABLE_HALF_LENGTH_LEAST = 0.8
-# How far each head at the table may stray, either way along its edge, from being evenly spread.
 SEAT_STRAY = 0.1
-# How near a wall someone sitting back from the table may sit, and how near another person's head.
 FAR_SEAT_FROM_A_WALL = 0.4
 BETWEEN_HEADS = 0.6
-# How near the table's edge a Phone may lie, and how high its mic is above the table top.
 PHONE_FROM_THE_EDGE = 0.1
 PHONE_MIC_HEIGHT = 0.01
-# How far out from a wall a sound by a wall is, and how high it may be.
 OUT_FROM_A_WALL = 0.3
 BY_A_WALL_HEIGHT = (0.3, 2.2)
-# The chance a sound by a wall is by the wall where its side of the room starts, rather than the one facing it.
 EITHER_WALL_SHARE = 0.5
-# How many random spots in the room are tried when one must be found far from something, such as every Phone.
 SPOTS_TRIED = 400
 
 # The room's other sounds.
-# The room hum: its mains frequency, the harmonics heard, and the mains hum's share against the fan's rumble.
 MAINS_HERTZ = (50.0, 60.0)
 HUM_HARMONICS = (1, 2, 3)
+# Against the fan's rumble.
 MAINS_SHARE = 0.3
-# How deep the fan's rumble is, as how much of each sample of noise it keeps and how slowly it lets it go.
+# A one-pole filter: how much of each noise sample it keeps, and how slowly it lets it go.
 RUMBLE_KEEPS = 0.02
 RUMBLE_HOLDS = 0.98
-# How far another table's chatter is from the table's edge, from a wall, and from another table's, at the least.
 AWAY_FROM_THE_TABLE = 1.5
 OTHER_TABLE_FROM_A_WALL = 0.8
 BETWEEN_TABLES = 2.0
-# The share of another table's clatter that is someone there laughing; the rest is their cutlery.
+# The rest is cutlery.
 LAUGH_SHARE = 0.4
-# Cutlery: how many clinks, how far apart in seconds, how long each rings, its tones and how fast they die away,
-# how many tones, and how hard each clink is against the hardest.
 CLINKS = (1, 4)
 BETWEEN_CLINKS_SECONDS = (0.08, 0.4)
 CLINK_SECONDS = 0.3
@@ -110,9 +90,7 @@ CLINK_HERTZ = (1500.0, 6500.0)
 CLINK_DECAY_SECONDS = (0.02, 0.08)
 CLINK_TONES = 4
 CLINK_STRENGTH = (0.4, 1.0)
-# A door shutting: its latch's click, as long, its tones, how fast they die away, how many and how loud against the
-# thud; the pause before the thud; and the thud, its tones and how fast they die away, how many, and its knock, as
-# how much of each sample of noise it keeps, how slowly it lets it go and how fast it dies away.
+# A door's latch clicks, then it thuds; LATCH_LEVEL is against the thud.
 LATCH_SECONDS = 0.05
 LATCH_HERTZ = (2000.0, 3500.0)
 LATCH_DECAY_SECONDS = (0.005, 0.01)
@@ -128,33 +106,28 @@ KNOCK_HOLDS = 0.95
 KNOCK_DECAY_SECONDS = 0.05
 
 # The Phones.
-# The loudest sample of a clip's loudest Phone, so no Phone clips (full scale being 1).
+# The loudest Phone's loudest sample, so no Phone clips.
 LOUDEST = 0.5
-# How long after the first Phone, in seconds, every other Phone taps in, at the most, unless it taps in late.
+# Unless it taps in late.
 TAPS_IN_WITHIN_SECONDS = 1.0
-# A level taken as silence, so a silent sound is never divided by zero.
 NEAR_SILENCE = 1e-9
 
 
 @dataclass(frozen=True)
 class _Placed:
-    """One turn placed in the clip: who says it, by their seat, and the clip second it starts."""
-
     seat: int
     turn: Turn
     at_s: float
 
     @property
     def end_s(self) -> float:
-        """The clip second it ends."""
         # Added up in this order, as the Test clip set was composed, so the set stays the same to the last bit.
         return self.at_s + self.turn.end_s - self.turn.start_s
 
 
 @dataclass(frozen=True)
 class _Reply:
-    """A short reply dealt inside a turn: who says it, by their seat, and how far into the turn's spare time it
-    lands, as a share from 0 to 1."""
+    """`where` is how far into the turn's spare time it lands, from 0 to 1."""
 
     seat: int
     turn: Turn
@@ -163,8 +136,6 @@ class _Reply:
 
 @dataclass(frozen=True)
 class _Dealt:
-    """One main turn in the order dealt, with the pause drawn before it and any short reply dealt inside it."""
-
     seat: int
     turn: Turn
     gap_s: float
@@ -230,7 +201,6 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
 
 
 def _levels_db(rng: np.random.Generator, recipe: Recipe, people: int) -> list[float]:
-    """How loud each seated person talks, in dB around the table's usual level, the quiet talkers quieter still."""
     quiet = _some_seats(rng, people, recipe.quiet_talkers)
     return [
         float(rng.uniform(*recipe.talker_level_db))
@@ -240,8 +210,6 @@ def _levels_db(rng: np.random.Generator, recipe: Recipe, people: int) -> list[fl
 
 
 def _heard(rng: np.random.Generator, recipe: Recipe, room: pra.ShoeBox, samples: int) -> np.ndarray:
-    """What each Phone's mic heard of the simulated `room`, at PHONE_RATE, through its own sensitivity, the loudest
-    Phone's loudest sample at LOUDEST."""
     heard: np.ndarray = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
     sensitivity = np.array([_gain(db) for db in rng.uniform(*recipe.phone_sensitivity_db, size=len(heard))])
     heard = heard * sensitivity[:, None]
@@ -250,7 +218,6 @@ def _heard(rng: np.random.Generator, recipe: Recipe, room: pra.ShoeBox, samples:
 
 
 def _answer_key(seated: list[SourcePerson], in_order: list[_Placed]) -> list[AnswerLine]:
-    """Each placed turn as a line of the Answer key, in the order of `in_order`, its words in clip time."""
     return [
         AnswerLine(
             seated[one.seat].person,
@@ -270,17 +237,14 @@ def _answer_key(seated: list[SourcePerson], in_order: list[_Placed]) -> list[Ans
 
 
 def _count(rng: np.random.Generator, between: tuple[int, int]) -> int:
-    """A whole number from `between`'s low to its high, both included."""
     return int(rng.integers(between[0], between[1] + 1))
 
 
 def _some_seats(rng: np.random.Generator, people: int, between: tuple[int, int]) -> set[int]:
-    """A number of different seats drawn from `between`, out of `people`."""
     return {int(seat) for seat in rng.choice(people, _count(rng, between), replace=False)}
 
 
 def _seat(rng: np.random.Generator, pool: list[SourcePerson], count: int) -> list[SourcePerson]:
-    """`count` different people, each from one of their meetings, spread over as many meetings as they allow."""
     by_person: dict[str, list[SourcePerson]] = {}
     for person in sorted(pool, key=lambda one: (one.person, one.meeting)):
         by_person.setdefault(person.person, []).append(person)
@@ -298,8 +262,7 @@ def _seat(rng: np.random.Generator, pool: list[SourcePerson], count: int) -> lis
 
 
 def _meeting_gaps(pool: list[SourcePerson]) -> np.ndarray:
-    """Every pause, or overlap as a negative pause, between one person's turn and the next person's in the Source
-    meetings, in seconds, so dealt turns start from the meetings' own timing (ADR 140)."""
+    """Overlaps as negative pauses (ADR 140)."""
     gaps = []
     for meeting in sorted({person.meeting for person in pool}):
         turns = sorted(
@@ -320,9 +283,7 @@ def _is_reply(turn: Turn) -> bool:
 def _deal(
     rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], few_lines: set[int], gaps: np.ndarray
 ) -> list[_Placed]:
-    """Deals whole turns among the seated people, with uneven shares, and places them in clip time with their pauses
-    pushed toward the clip's level of talking over each other (ADR 140). The people in `few_lines` get one or two
-    short turns each, dealt early enough to fit."""
+    """ADR 140."""
     shares = rng.dirichlet(np.ones(len(seated)))
     turns_left = [
         [turn for turn in person.turns if not _is_reply(turn) and turn.seconds <= recipe.longest_turn_seconds]
@@ -365,8 +326,7 @@ def _deal(
 
 
 def _place(dealt: list[_Dealt], push: float, clip_seconds: float) -> list[_Placed]:
-    """The dealt turns placed with every pause shortened by `push` seconds. A turn that would run past the clip's end
-    is passed over, so a shorter one after it can still fill the clip."""
+    """A turn that would run past the clip's end is passed over, so a shorter one after it can still fill the clip."""
     placed: list[_Placed] = []
     ends: dict[int, float] = {}
     start = end = FIRST_TURN_AT_SECONDS
@@ -392,7 +352,6 @@ def _place(dealt: list[_Dealt], push: float, clip_seconds: float) -> list[_Place
 
 
 def _overlap(placed: list[_Placed], clip_seconds: float) -> float:
-    """The share of the clip's speaking time, in steps of OVERLAP_STEPS_A_SECOND, with two or more people talking."""
     steps = OVERLAP_STEPS_A_SECOND
     talking = np.zeros(round(clip_seconds * steps) + 1, dtype=int)
     for one in placed:
@@ -402,7 +361,6 @@ def _overlap(placed: list[_Placed], clip_seconds: float) -> float:
 
 
 def _track(samples: int, turns: list[tuple[Turn, float]], person: SourcePerson, level: float) -> np.ndarray:
-    """One person's speech alone through the clip, each turn at its place, at `level` RMS while they talk."""
     track = np.zeros(samples)
     fade = round(FADE_SECONDS * SOURCE_RATE)
     talking = np.zeros(samples, dtype=bool)
@@ -417,7 +375,6 @@ def _track(samples: int, turns: list[tuple[Turn, float]], person: SourcePerson, 
 
 
 def _table(room_size: list[float], people: int) -> tuple[float, float, float, float]:
-    """The table at the room's middle, long enough for `people`: its middle, and half its length and width."""
     half_length = max(TABLE_HALF_LENGTH_LEAST, TABLE_HALF_LENGTH_A_PAIR * np.ceil(people / 2))
     return room_size[0] / 2, room_size[1] / 2, half_length, TABLE_HALF_WIDTH
 
@@ -430,8 +387,6 @@ def _seats(
     phone_spots: list[list[float]],
     far_metres: Span,
 ) -> list[list[float]]:
-    """Each person's head: spread evenly around the table's edge in a random order, but for those in `far`, who sit
-    back from the table where their nearest Phone is as near as can be found to a distance drawn from `far_metres`."""
     x, y, half_length, half_width = _table(room_size, people)
     out_length, out_width = half_length + SEAT_DISTANCE, half_width + SEAT_DISTANCE
     perimeter = 4 * (out_length + out_width)
@@ -470,7 +425,6 @@ def _seats(
 
 
 def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int, phones: int) -> list[list[float]]:
-    """Phones lying at random spots on the table, none belonging to anyone (ADR 140)."""
     x, y, half_length, half_width = _table(room_size, people)
     return [
         [
@@ -483,7 +437,6 @@ def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int,
 
 
 def _by_a_wall(rng: np.random.Generator, room_size: list[float]) -> list[float]:
-    """A spot a little way out from one of the room's walls."""
     spot = [
         rng.uniform(OUT_FROM_A_WALL, room_size[0] - OUT_FROM_A_WALL),
         rng.uniform(OUT_FROM_A_WALL, room_size[1] - OUT_FROM_A_WALL),
@@ -495,7 +448,6 @@ def _by_a_wall(rng: np.random.Generator, room_size: list[float]) -> list[float]:
 
 
 def _spots(rng: np.random.Generator, room_size: list[float], margin: float, height: float) -> list[list[float]]:
-    """SPOTS_TRIED random spots at `height`, each at least `margin` metres from every wall."""
     return [
         [rng.uniform(margin, room_size[0] - margin), rng.uniform(margin, room_size[1] - margin), height]
         for _ in range(SPOTS_TRIED)
@@ -514,9 +466,7 @@ def _other_sounds(
     room_size: list[float],
     samples: int,
 ) -> tuple[list[tuple[list[float], np.ndarray]], dict[str, Any]]:
-    """Every sound in the room but the table's talk, each at its own spot (ADR 140): the faint hum; other tables, each a
-    stretch of a Source meeting none of the table's people sat in, with its cutlery and laughter; and the door. Also
-    where each was, for the clip's layout."""
+    """ADR 140."""
     hum_spot, hum = _room_hum(rng, recipe, room_size, samples)
     tables = _other_tables(rng, recipe, pool, seated, room_size, samples)
     door_spot, door, door_at = _the_door(rng, recipe, room_size, samples)
@@ -532,8 +482,6 @@ def _other_sounds(
 def _room_hum(
     rng: np.random.Generator, recipe: Recipe, room_size: list[float], samples: int
 ) -> tuple[list[float], np.ndarray]:
-    """The room's faint hum, by a wall, at a level drawn from the recipe: mains hum and a fan's low rumble. Its spot
-    and its sound."""
     spot = _by_a_wall(rng, room_size)
     level = TALKING_LEVEL * _gain(rng.uniform(*recipe.room_noise_db))
     time = np.arange(samples) / SOURCE_RATE
@@ -554,8 +502,6 @@ def _other_tables(
     room_size: list[float],
     samples: int,
 ) -> list[tuple[list[float], np.ndarray, dict[str, Any]]]:
-    """The other tables, each at a spot well away from the table, the walls and each other, chattering from a Source
-    meeting none of the table's people sat in: each one's spot, sound and layout."""
     x, y, half_length, half_width = _table(room_size, len(seated))
     at_the_table = {person.person for person in seated}
     unseated_meetings = sorted(
@@ -580,8 +526,6 @@ def _other_tables(
 def _another_table(
     rng: np.random.Generator, recipe: Recipe, people: list[SourcePerson], samples: int, spot: list[float]
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Another table at `spot`, its `people` all of one Source meeting: a stretch of that meeting's talk, with their
-    cutlery and laughter laid over it. Its sound and its layout."""
     length = max(turn.end_s for person in people for turn in person.turns)
     from_s = float(rng.uniform(0, length - recipe.clip_seconds))
     # Each person's own turns, cut tightly, so the others' voices their headset caught aren't heard twice.
@@ -619,7 +563,6 @@ def _another_table(
 def _the_door(
     rng: np.random.Generator, recipe: Recipe, room_size: list[float], samples: int
 ) -> tuple[list[float], np.ndarray, np.ndarray]:
-    """The room's door, by a wall, shutting now and then as the recipe says: its spot, its sound and when it shuts."""
     spot = _by_a_wall(rng, room_size)
     door = np.zeros(samples)
     door_at = _times(rng, recipe.door_per_minute, recipe.clip_seconds)
@@ -629,22 +572,18 @@ def _the_door(
 
 
 def _times(rng: np.random.Generator, per_minute: Span, clip_seconds: float) -> np.ndarray:
-    """The clip seconds, in order, that a sound is heard at through a clip `clip_seconds` long, at random, at a rate a
-    minute drawn from `per_minute`."""
     expected = float(rng.uniform(*per_minute)) * clip_seconds / 60
     times: np.ndarray = np.sort(rng.uniform(0, clip_seconds, rng.poisson(expected)))
     return times
 
 
 def _lay(track: np.ndarray, sound: np.ndarray, at_s: float, level: float) -> None:
-    """Adds `sound` to `track` from `at_s`, at `level` RMS over its own length, cut at the track's end."""
     begin = round(at_s * SOURCE_RATE)
     piece = (sound * level / float(np.sqrt(np.mean(sound**2))))[: len(track) - begin]
     track[begin : begin + len(piece)] += piece
 
 
 def _ring(rng: np.random.Generator, seconds: float, hertz: Span, decay_s: Span, modes: int) -> np.ndarray:
-    """A struck thing ringing: `modes` tones from `hertz`, each dying away over a time from `decay_s`."""
     time = np.arange(round(seconds * SOURCE_RATE)) / SOURCE_RATE
     return np.asarray(
         sum(
@@ -656,7 +595,6 @@ def _ring(rng: np.random.Generator, seconds: float, hertz: Span, decay_s: Span, 
 
 
 def _cutlery(rng: np.random.Generator) -> np.ndarray:
-    """A fork or knife against a plate or glass: a few clinks, close together."""
     clinks = _count(rng, CLINKS)
     gaps = np.concatenate([[0.0], np.cumsum(rng.uniform(*BETWEEN_CLINKS_SECONDS, clinks - 1))])
     sound = np.zeros(round((gaps[-1] + CLINK_SECONDS) * SOURCE_RATE))
@@ -667,7 +605,6 @@ def _cutlery(rng: np.random.Generator) -> np.ndarray:
 
 
 def _door_shutting(rng: np.random.Generator) -> np.ndarray:
-    """A door shutting once: its latch clicks, then it thuds into its frame."""
     click = _ring(rng, LATCH_SECONDS, LATCH_HERTZ, LATCH_DECAY_SECONDS, LATCH_TONES)
     knock = lfilter([KNOCK_KEEPS], [1, -KNOCK_HOLDS], rng.normal(size=round(THUD_SECONDS * SOURCE_RATE))) * np.exp(
         -np.arange(round(THUD_SECONDS * SOURCE_RATE)) / (KNOCK_DECAY_SECONDS * SOURCE_RATE)
@@ -679,9 +616,7 @@ def _door_shutting(rng: np.random.Generator) -> np.ndarray:
 
 
 def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list[ComposedPhone]:
-    """Each Phone as the Simulated Phone it is played as, with its made-up clock and tap, any gap, its round trips and
-    its seed, and its audio as it records it through that Phone's own clock, from its tap, with its own hiss. The first
-    is the reference: on the clip's own clock, from its start (ADR 140)."""
+    """The first is the reference: on the clip's own clock, from its start (ADR 140)."""
     count = len(heard)
     joins = np.concatenate([[0.0], rng.uniform(0, TAPS_IN_WITHIN_SECONDS, count - 1)])
     if rng.random() < recipe.late_phones_share:
@@ -721,15 +656,12 @@ def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list
 
 
 def _silent(first: int, moments: np.ndarray) -> np.ndarray:
-    """A mic that has heard nothing yet, while a Phone's clock is being made up."""
     return np.zeros(0, dtype=np.int16)
 
 
 def _recorded(audio: np.ndarray, first: int, moments: np.ndarray) -> np.ndarray:
-    """A mic that hears `audio`, sample for sample, from its tap: from its `first`, one for each of `moments`."""
     return audio[first : first + len(moments)]
 
 
 def _gain(db: float) -> float:
-    """How many times larger a signal `db` decibels louder is."""
     return float(10 ** (db / 20))

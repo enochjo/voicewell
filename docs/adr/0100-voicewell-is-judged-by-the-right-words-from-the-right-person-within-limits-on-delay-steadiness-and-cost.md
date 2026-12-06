@@ -1,6 +1,6 @@
 # 100. Voicewell is judged by the right words from the right person, within limits on delay, steadiness and cost
 
-**Status:** Fixed by the owner (ADR 101). Amended by the owner on 4 December 2026 for live translation through Claude Haiku ([Map #452](https://github.com/enochjo/voicewell/issues/452), [spec #470](https://github.com/enochjo/voicewell/issues/470)): hearing is English only for now, translation's Erasure limit, and the Cost row.
+**Status:** Fixed by the owner (ADR 103). Amended by the owner on 4 December 2026 for live translation through Claude Haiku ([Map #452](https://github.com/enochjo/voicewell/issues/452), [spec #470](https://github.com/enochjo/voicewell/issues/470)): hearing is English only for now, translation's Erasure limit, and the Cost row.
 
 **Absorbs:** ADR 76, whole. ADR 76 had replaced ADR 60, which is not in force and is left to git history.
 

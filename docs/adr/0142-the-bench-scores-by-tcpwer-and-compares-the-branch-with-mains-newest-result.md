@@ -1,6 +1,6 @@
 # 142. The Bench scores by tcpWER and compares the branch with main's newest result
 
-**Status:** Today's approach, open to change by a new ADR (ADR 101). **Absorbs ADRs 66, 71, 72 and 75**, and records spec #359's decisions for the Bench. ADR 143 replaced its speed and what it scores (spec #381). **ADR 144 (spec #433) superseded** its Real moves, the per-clip average as a Scenario's headline, comparing the branch with main's newest result and everything under it, Sides, the refusal of a Bench run on main, and the Quick look's six clips and its rules for main; each superseded part is marked in place and kept as it was decided. Read in order:
+**Status:** Today's approach, open to change by a new ADR (ADR 103). **Absorbs ADRs 66, 71, 72 and 75**, and records spec #359's decisions for the Bench. ADR 143 replaced its speed and what it scores (spec #381). **ADR 144 (spec #433) superseded** its Real moves, the per-clip average as a Scenario's headline, comparing the branch with main's newest result and everything under it, Sides, the refusal of a Bench run on main, and the Quick look's six clips and its rules for main; each superseded part is marked in place and kept as it was decided. Read in order:
 
 - ADR 71 replaced ADR 66's tcORC-WER with greedy tcORC-WER, and ADR 76 (now ADR 100) replaced the goal ADR 66 scored for and turned its speed into limits.
 - ADR 72 replaced ADR 22's rejection of keeping main's scores between runs.

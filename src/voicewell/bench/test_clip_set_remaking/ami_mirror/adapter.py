@@ -1,4 +1,4 @@
-"""AMI's mirror port's adapter: AMI's own download site."""
+"""AMI's mirror port's adapter."""
 
 import asyncio
 import shutil
@@ -8,18 +8,14 @@ from pathlib import Path
 
 from voicewell.clock import Clock
 
-# Where AMI serves each meeting's audio, `<meeting>/audio/<file>`.
 AMI_MIRROR = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus"
-# AMI's site turns some asks away while it is busy (HTTP 503), seen twice while fetching the Source meetings for #71;
-# each such ask is tried again after this many seconds, up to this many times in all.
+# AMI's site answered 503 while busy, twice while fetching the Source meetings for #71.
 BUSY_WAIT_SECONDS = 30.0
 TRIES = 5
 BUSY = 503
 
 
 class AmiDownloadSite:
-    """Keeps the AmiMirror's promise from AMI's download site, waiting on `clock` while the site is busy."""
-
     def __init__(self, clock: Clock) -> None:
         self._clock = clock
 

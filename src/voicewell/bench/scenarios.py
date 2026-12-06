@@ -4,9 +4,7 @@ from dataclasses import replace
 
 from voicewell.bench.replaying import Recipe
 
-# The Source meetings every Scenario draws from: one meeting from each of AMI's sets recorded in Edinburgh and at
-# IDIAP, and two from a set recorded at TNO, holding 131 people, 57 of them women (ADR 140). Each set's people are
-# the same in all its meetings, so a second meeting of a set adds speech but no voice.
+# 131 people, 57 of them women (ADR 140). A second meeting of a set adds speech but no voice.
 SOURCE_MEETINGS = (
     "EN2001a", "EN2002a", "EN2002b", "EN2003a", "EN2004a", "EN2005a", "EN2006a", "EN2009d",
     "ES2002b", "ES2003b", "ES2004b", "ES2005b", "ES2006b", "ES2007c", "ES2008a", "ES2009c",
@@ -15,11 +13,9 @@ SOURCE_MEETINGS = (
     "TS3003b", "TS3003c",
 )  # fmt: skip
 
-# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 101).
+# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 103).
 # About 30 clips of about 2 minutes each, the starting size (spec #58, story 38).
 
-# The Typical table (ADR 140): 8 to 10 people and 6 to 8 Phones in a quiet ordinary room, about 10 to 15% of
-# speaking time talked over.
 TYPICAL_TABLE = Recipe(
     scenario="Typical table",
     seed=20261128,
@@ -57,11 +53,8 @@ TYPICAL_TABLE = Recipe(
     gap_seconds=(0.5, 3.0),
 )
 
-# Each other Scenario is the Typical table with one hard thing turned up (ADR 140). Where the hard thing needs more
-# floor, such as more chairs or other tables, the room grows to hold it and keeps the Typical table's echo.
+# Each other Scenario is the Typical table with one hard thing turned up (ADR 140).
 
-# About 30 to 40% of speaking time talked over, with quick turns, more short replies inside others' turns, and
-# interruptions.
 TALKING_OVER_EACH_OTHER = replace(
     TYPICAL_TABLE,
     scenario="Talking over each other",
@@ -81,7 +74,6 @@ BIG_TABLE = replace(
     room_metres=((7.0, 9.0), (5.0, 7.0), (2.5, 3.2)),
 )
 
-# Several people sitting back 1.5 to 3 metres from every Phone, plus a quiet talker.
 NO_PHONE_NEARBY = replace(
     TYPICAL_TABLE,
     scenario="No Phone nearby",
@@ -91,7 +83,6 @@ NO_PHONE_NEARBY = replace(
     room_metres=((8.0, 10.0), (6.0, 8.0), (2.5, 3.2)),
 )
 
-# A café: other tables chattering, cutlery, laughter and a door.
 NOISY_ROOM = replace(
     TYPICAL_TABLE,
     scenario="Noisy room",
@@ -111,8 +102,7 @@ ECHOEY_ROOM = replace(
     reverberation_seconds=(1.2, 1.8),
 )
 
-# Short replies of a second or less, such as "yes" or "mm", dealt inside every turn long enough to hold one, so
-# crediting is measured where it is weakest. Unlike Talking over each other, nothing else is turned up.
+# Crediting measured where it is weakest.
 SHORT_REPLIES = replace(
     TYPICAL_TABLE,
     scenario="Short replies",
@@ -120,16 +110,13 @@ SHORT_REPLIES = replace(
     backchannel_share=1.0,
 )
 
-# Every Scenario of the Test clip set, each weighed the same (ADR 140), Resting ones too.
+# Resting Scenarios too.
 SCENARIOS = (
     TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM, SHORT_REPLIES
 )  # fmt: skip
 
-# The Scenarios a Quick look plays: plain conversation first, as the owner chose (ADR 144). The rest are Resting
-# Scenarios, about the room's sound rather than the talk, kept whole in the set, unplayed, until the owner brings them
-# back.
+# The rest are Resting, kept whole in the set, unplayed (ADR 144).
 PLAYED_SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, SHORT_REPLIES)
 
-# The fingerprint of the Test clip set made from SCENARIOS, which every machine plays. Remaking the set records the
-# new one here, in the same pull request as the recipes it was made from (ADR 140).
+# Remaking the set records the new one here, with the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
