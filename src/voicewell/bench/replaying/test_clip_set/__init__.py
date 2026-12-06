@@ -71,10 +71,6 @@ class _Recording:
         """Without reading it."""
         return float(soundfile.info(self._file).duration)
 
-    def __getstate__(self) -> dict[str, object]:
-        # A clip handed to a clip player carries its file's name, never audio read already (#105's memory).
-        return {"_file": self._file, "_samples": None}
-
     def __call__(self, first: int, moments: np.ndarray) -> np.ndarray:
         return self.samples()[first : first + len(moments)]
 
@@ -281,13 +277,11 @@ def keep_test_clip_set(
 
 def open_test_clip_set(
     scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
-) -> "TestClipSet | Stopped":
-    """Checked against `scenarios` here alone: Stopped, with nothing fetched but its description, when it was made
+) -> "TestClipSet":
+    """Checked against `scenarios` here alone: stops, with nothing fetched but its description, when it was made
     from other recipes (ADR 140)."""
-    description_file = local_copies / fingerprint / DESCRIPTION
-    kept_bytes = (
-        description_file.read_bytes() if description_file.exists() else shelf.get(f"{SETS}{fingerprint}/{DESCRIPTION}")
-    )
+    _fetch_file(DESCRIPTION, fingerprint, fingerprint, shelf, local_copies / fingerprint)
+    kept_bytes = (local_copies / fingerprint / DESCRIPTION).read_bytes()
     wanted = {
         (name, recipe.scenario, json.dumps(_as_json(recipe), sort_keys=True), seed)
         for recipe in scenarios
@@ -297,7 +291,7 @@ def open_test_clip_set(
         (clip.name, clip.scenario, json.dumps(clip.recipe, sort_keys=True), clip.seed) for clip in _read(kept_bytes)
     }
     if differing := sorted({clip[1] for clip in wanted ^ kept}):
-        return Stopped(
+        raise Stopped(
             f"The Test clip set {fingerprint[:8]} was made from other recipes than the code's for "
             f"{', '.join(differing)}, so nothing was played. Either remake the set with scripts/bench remake "
             "and record its fingerprint as TEST_CLIP_SET, or put the recipes back."
@@ -314,38 +308,23 @@ class TestClipSet:
     ) -> None:
         self.fingerprint = fingerprint
         self.folder = f"{SETS}{fingerprint}/"
-        self._description = description
         kept = {clip.name: clip for clip in _read(description)}
         # Checked against the recipes when opened, so every name is there.
         self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
         self._shelf = shelf
         self._copy = local_copies / fingerprint
 
-    def by_scenario(self) -> dict[str, tuple[TestClip, ...]]:
-        if not self._whole():
-            _fetch([clip for _, clips in self._scenarios for clip in clips], self.fingerprint, self._shelf, self._copy)
-            # The description goes last, so a copy holding it is whole (ADR 120).
-            (self._copy / DESCRIPTION).write_bytes(self._description)
-        return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in self._scenarios}
-
     def first(self, count: int) -> dict[str, tuple[TestClip, ...]]:
         """Fetches only their files."""
-        if all(count >= len(clips) for _, clips in self._scenarios):
-            return self.by_scenario()
         chosen = [(recipe, clips[:count]) for recipe, clips in self._scenarios]
-        if not self._whole():
-            _fetch([clip for _, clips in chosen for clip in clips], self.fingerprint, self._shelf, self._copy)
+        _fetch([clip for _, clips in chosen for clip in clips], self.fingerprint, self._shelf, self._copy)
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in chosen}
 
     def test_clips_named(self, names: Collection[str]) -> tuple[TestClip, ...]:
         """In the set's order, fetching only their files, as a rented GPU fetches its share (spec #58)."""
         named = [clip for _, clips in self._scenarios for clip in clips if clip.name in names]
-        if not self._whole():
-            _fetch(named, self.fingerprint, self._shelf, self._copy)
+        _fetch(named, self.fingerprint, self._shelf, self._copy)
         return tuple(self._test_clip(clip) for clip in named)
-
-    def _whole(self) -> bool:
-        return (self._copy / DESCRIPTION).exists()
 
     def _test_clip(self, clip: _KeptClip) -> TestClip:
         phones = {}
@@ -358,20 +337,25 @@ class TestClipSet:
 def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
     """A file counts only once whole, so runs fetching at once, or a crash, leave no half file. Several at once, since
     one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
-
-    def fetch(phone: _KeptPhone) -> None:
-        file = copy / phone.file
-        if file.exists():
-            return
-        content = shelf.get(f"{SETS}{fingerprint}/{phone.file}")
-        assert hashlib.sha256(content).hexdigest() == phone.sha256, f"{phone.file} came back changed"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")
-        fetching.write_bytes(content)
-        fetching.rename(file)
-
     with ThreadPoolExecutor(FETCHES_AT_ONCE) as fetching_at_once:
-        list(fetching_at_once.map(fetch, [phone for clip in clips for phone in clip.phones]))
+        list(
+            fetching_at_once.map(
+                lambda phone: _fetch_file(phone.file, phone.sha256, fingerprint, shelf, copy),
+                [phone for clip in clips for phone in clip.phones],
+            )
+        )
+
+
+def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
+    file = copy / name
+    if file.exists():
+        return
+    content = shelf.get(f"{SETS}{fingerprint}/{name}")
+    assert hashlib.sha256(content).hexdigest() == sha256, f"{name} came back changed"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")
+    fetching.write_bytes(content)
+    fetching.rename(file)
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:

@@ -48,7 +48,6 @@ from voicewell.bench import (
     TestClip as Clip,
     ToPlay,
     Translating,
-    QuickLook,
     ToRemake,
     Turn,
     Word,
@@ -225,7 +224,7 @@ def bench_run(
     bubble_dials: BubbleDials = TODAYS_BUBBLE_DIALS,
     reference: FakeTranslator | None = None,
     candidate: Candidate = TODAY,
-) -> Report | Stopped:
+) -> Report:
     """What a Bench run ends in, a Quick look of every Scenario of the set, in the checkout whose Listener's models are
     at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
     translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its Bubbles
@@ -235,7 +234,7 @@ def bench_run(
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
     reference = reference or FakeTranslator(clock, 0, in_hangul=True)
     reading = AS_HEARD if translator is None else Translating(translator, clock, bubble_dials, reference)
-    to_play = ToPlay(scenarios, made, QuickLook(scenarios), reading, candidate)
+    to_play = ToPlay(scenarios, made, scenarios, reading, candidate)
     return start_a_bench_run(mac, to_play, a_checkout(tmp_path, builds))
 
 
@@ -261,9 +260,8 @@ def translated_tiny_run(
     )
 
 
-def results_of(ran: Report | Stopped) -> tuple[dict[str, Any], str]:
-    """The results file and the summary of the Bench run that `ran`, which ended in a Report."""
-    assert isinstance(ran, Report), ran
+def results_of(ran: Report) -> tuple[dict[str, Any], str]:
+    """The results file and the summary of the Bench run that `ran`."""
     return json.loads((ran.folder / "results.json").read_text()), ran.summary
 
 
@@ -275,7 +273,7 @@ def hearings_remade(
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
     candidates: Sequence[Candidate] = (TODAY,),
-) -> HearingsRemade | Stopped:
+) -> HearingsRemade:
     """What `scripts/bench remake-hearings` ends in, asked for `candidates`, run in the checkout whose Listener's models are at `builds`, for
     `scenarios` in the set `made` on `shelf`, on a Mac of its own: missing Recorded hearings remade on a GPU rented
     from `runpod`, on its clock, which then boots and does its job, the remake having returned."""
@@ -292,12 +290,12 @@ def remake_started(
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
     candidates: Sequence[Candidate] = (TODAY,),
-) -> HearingsRemade | Stopped:
+) -> HearingsRemade:
     """What `scripts/bench remake-hearings` ends in, as `hearings_remade` says, before any GPU it rented has booted."""
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
     return remake_hearings(
         mac,
-        ToRemake(scenarios, made, GpuRenting(runpod, {}), QuickLook(scenarios), candidates),
+        ToRemake(scenarios, made, GpuRenting(runpod, {}), scenarios, candidates),
         a_checkout(tmp_path, builds),
     )
 
@@ -360,11 +358,10 @@ def hearings_of(
     """Every Recorded hearing kept on `shelf` of the Test clips of `scenarios` in the set `made`, as heard by a
     Listener with models at `builds`, as `candidate` hears."""
     opened = open_test_clip_set(scenarios, made, shelf, tmp_path / "remaking machine")
-    assert not isinstance(opened, Stopped), opened
     hearings = HearingsShelf(shelf)
     return [
         kept
-        for clips in opened.by_scenario().values()
+        for clips in opened.first(max(recipe.clips for recipe in scenarios)).values()
         for clip in clips
         for kept in hearings.kept_of(hearings.way_needed(clip, builds_of(builds)(candidate), candidate))
     ]
@@ -380,7 +377,7 @@ class TestABenchRun:
         runpod = rented_gpus(shelf, [typical, noisy], hears_every_word)
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         remade = remake_hearings(
-            mac, ToRemake([typical, noisy], made, GpuRenting(runpod, {}), QuickLook([typical])), a_checkout(tmp_path)
+            mac, ToRemake([typical, noisy], made, GpuRenting(runpod, {}), [typical]), a_checkout(tmp_path)
         )
         runpod.boot()
         # The checkout has a change not yet committed.
@@ -388,7 +385,7 @@ class TestABenchRun:
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
-        looked = start_a_bench_run(mac, ToPlay([typical, noisy], made, QuickLook([typical]), AS_HEARD), checkout)
+        looked = start_a_bench_run(mac, ToPlay([typical, noisy], made, [typical], AS_HEARD), checkout)
 
         assert isinstance(remade, HearingsRemade), remade
         assert remade.said.startswith("3 of the Test clips a Quick look plays have no Recorded hearing")
@@ -496,9 +493,9 @@ class TestABenchRun:
         asyncio.run(later.sleep(60))
         ended: list[str] = []
 
-        def run(name: str, on: Any, clock: SteppedClock) -> Report | Stopped:
+        def run(name: str, on: Any, clock: SteppedClock) -> Report:
             mac = Mac(on, one_mac, tmp_path / f"{name} copies", clock)
-            ran = start_a_bench_run(mac, ToPlay([TINY], made, QuickLook([TINY]), AS_HEARD), a_checkout(tmp_path))
+            ran = start_a_bench_run(mac, ToPlay([TINY], made, [TINY], AS_HEARD), a_checkout(tmp_path))
             ended.append(name)
             return ran
 
@@ -520,6 +517,18 @@ class TestABenchRun:
             == "Waiting for try-it's run, started 1 January 2026 at 00:00 UTC, to end; this run then plays by itself.\n"
         )
         assert ended == ["first", "second"]
+
+    def test_a_mac_fetches_a_sets_description_from_the_home_shelf_once_however_many_runs_open_it(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+
+        # No Recorded hearing is kept, so each run stops once it has opened the set.
+        for _ in range(2):
+            with pytest.raises(Stopped):
+                bench_run(shelf, made, [TINY], tmp_path)
+
+        assert shelf.fetched.count(f"test-clip-sets/{made}/set.json") == 1
 
 
 def heard_in_anns_voice(scenario: str, words: int) -> Callable[[Clip], list[Said]]:
@@ -657,7 +666,6 @@ class TestCorrections:
         results, _ = results_of(bench_run(shelf, made, [TABLE_OF_FOUR], tmp_path))
 
         # The line's two pieces, its 8 words, are each sent again once it is split, and every word is scored once.
-        assert results["not_scored"] == []
         ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
         assert (clip["corrected_lines"], clip["corrected_words"]) == (2, 8)
 
@@ -779,9 +787,10 @@ class TestATranslatedRun:
         # No internet, so Anthropic can't be reached.
         translator = FakeTranslator(clock, 0)
         translator.fails = True
-        ran = bench_run(shelf, made, [TINY], tmp_path, translator=translator, mac_clock=clock)
+        with pytest.raises(Stopped) as stopped:
+            bench_run(shelf, made, [TINY], tmp_path, translator=translator, mac_clock=clock)
 
-        assert ran == Stopped(
+        assert str(stopped.value) == (
             "Nothing was played: a translated run's first, small translation failed, so this Mac has no internet, "
             "Anthropic is down, or it refused the Anthropic key. Run scripts/check-accounts, then run the Bench again."
         )
@@ -816,7 +825,7 @@ class TestATranslatedRun:
             ToPlay(
                 [two_clips],
                 made,
-                QuickLook([two_clips]),
+                [two_clips],
                 Translating(translator, clock, TODAYS_BUBBLE_DIALS, FakeTranslator(clock, 0, in_hangul=True)),
             ),
             a_checkout(tmp_path),
@@ -829,7 +838,6 @@ class TestATranslatedRun:
         ]
         (scenario,) = results["scenarios"]
         assert [clip["name"] for clip in scenario["test_clips"]] == ["typical-table-1", "typical-table-2"]
-        assert results["not_scored"] == []
         assert f"- A translation left unscored, not a broken limit: {why}." in summary
 
 
@@ -1060,9 +1068,10 @@ class TestRemakingHearings:
         shelf.fetched.clear()
 
         # The branch's new model build has no Recorded hearing yet.
-        ran = bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
+        with pytest.raises(Stopped) as stopped:
+            bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
 
-        assert ran == Stopped(
+        assert str(stopped.value) == (
             "No Test clip was played: typical-table-1 and typical-table-2 have no Recorded hearing heard as this "
             "code hears. Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench "
             "again."
@@ -1131,7 +1140,7 @@ class TestRemakingHearings:
         remade = hearings_remade(shelf, made, [TINY], tmp_path, runpod)
         # Were the clip heard again on the other Card, as a GPU on it would keep it, it isn't kept beside the first.
         (first,) = kept
-        HearingsShelf(shelf).keep(first.read(), replace(first.heard_on(), card=L4))
+        HearingsShelf(shelf).keep(first.read(), L4)
         results, _ = results_of(bench_run(shelf, made, [TINY], tmp_path))
 
         assert isinstance(remade, HearingsRemade), remade
@@ -1151,10 +1160,9 @@ class TestRemakingHearings:
             hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
         shelf.fetched.clear()
 
-        ran = bench_run(shelf, made, [TINY], tmp_path)
+        with pytest.raises(Stopped, match="Run scripts/bench remake-hearings"):
+            bench_run(shelf, made, [TINY], tmp_path)
 
-        assert isinstance(ran, Stopped), ran
-        assert "Run scripts/bench remake-hearings" in ran.reason
         assert not [name for name in shelf.fetched if name.startswith("recorded-hearings/")]
 
     def test_a_replayed_hearing_answers_the_diarizers_chances_of_each_speaker_talking_two_at_once_included(
@@ -1206,16 +1214,16 @@ class TestRemaking:
         none_free = rented_gpus(shelf, [two_clips], hears_every_word, offered)
         none_free.has_free(L4, 0)
         none_free.has_free(A4000, 0)
-        refused = remake_started(shelf, made, [two_clips], tmp_path, none_free)
+        with pytest.raises(Stopped) as refused:
+            remake_started(shelf, made, [two_clips], tmp_path, none_free)
         put_while_refused = shelf.names("remakes/")
         runpod = rented_gpus(shelf, [two_clips], hears_every_word, offered)
         runpod.has_free(A4000, 0)
         started = remake_started(shelf, made, [two_clips], tmp_path, runpod)
 
-        assert isinstance(refused, Stopped)
         assert (
             "No GPU at $2.00 an hour or less with 16 GB or more is free on RunPod right now, so nothing was rented."
-            in refused.reason
+            in str(refused.value)
         )
         assert (none_free.running, none_free.started_with, put_while_refused) == ({}, {}, [])
         # One GPU, on the cheapest Card free, never the one over $2 an hour, started with its whole job; the remake
@@ -1381,13 +1389,13 @@ class TestCandidateBuilds:
         hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=(HALF_SECOND_BEAT,))
 
         results, summary = results_of(bench_run(shelf, made, [TINY], tmp_path, candidate=HALF_SECOND_BEAT))
-        unmade = bench_run(shelf, made, [TINY], tmp_path, candidate=SEVEN_B)
+        with pytest.raises(Stopped) as unmade:
+            bench_run(shelf, made, [TINY], tmp_path, candidate=SEVEN_B)
 
         # Heard every 0.5 s, eight times a 4-second window.
         assert results["played_with"]["times_heard"] == 8
         assert summary.startswith("# Quick look of the candidate beat-0.5s on try-it,")
-        assert isinstance(unmade, Stopped)
-        assert "Run scripts/bench remake-hearings --candidate 7b-half to remake them" in unmade.reason
+        assert "Run scripts/bench remake-hearings --candidate 7b-half to remake them" in str(unmade.value)
 
     def test_a_remake_whose_candidates_hearings_are_all_kept_says_for_each_how_busy_it_keeps_its_card_and_whether_it_keeps_up(
         self, tmp_path: Path
@@ -1406,7 +1414,7 @@ class TestCandidateBuilds:
         # The Listener's fake works its GPU 0.04 s listening to each second of a Phone's audio, so a room of 10
         # Phones keeps it busy at least 0.4 s for each second, well within one.
         for name, line in zip(("7b-half", "beat-0.5s"), lines[1:], strict=True):
-            assert line.startswith(f"- {name}: heard on an NVIDIA L4, a room of 10 Phones keeps its GPU busy 0.")
+            assert line.startswith(f"- {name}: heard on the NVIDIA L4, a room of 10 Phones keeps its GPU busy 0.")
             assert line.endswith("s for each second of audio, so that Card keeps up.")
 
 

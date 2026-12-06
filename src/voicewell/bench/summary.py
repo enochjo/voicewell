@@ -15,11 +15,9 @@ from voicewell.bench.replaying import (
     TRANSLATION_CEILING,
     TRANSLATION_CLOSENESS,
     TRANSLATION_TRUE_WORDS,
-    a_card,
     held_to_a_limit,
     unmarked,
 )
-from voicewell.bench.run_record import Clips
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 from voicewell.hearing.candidates import TODAY, Candidate
 
@@ -35,9 +33,10 @@ def when_said(ran_at: datetime) -> str:
 def said(
     branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta, candidate: Candidate
 ) -> str:
+    of = "" if candidate == TODAY else f" of the candidate {candidate.name}"
     translated = ", translated into Korean," if found.translated else ""
     lines = [
-        f"# {_heading(found.clips)}{_of(candidate)}{translated} on {branch}, {when}",
+        f"# Quick look{of}{translated} on {branch}, {when}",
         "",
         *_scenarios_said(found.scenarios, unmarked(found.measures), held_to_a_limit(found.measures)),
         "",
@@ -46,7 +45,7 @@ def said(
     full = home_shelf_bytes > HOME_SHELF_WARNING_BYTES
     held = f"The Home shelf holds {home_shelf_bytes / 1e9:.1f} GB"
     lines += ["", f"{held}."]
-    warned = _warned(found.scenarios, found.not_scored, found.translations_unscored)
+    warned = _warned(found.scenarios, found.translations_unscored)
     if full:
         # Tigris's price, as ADR 120 gives it.
         warned.append(
@@ -73,16 +72,6 @@ def _named_said(named: NamesFound) -> str:
     )
 
 
-def _of(candidate: Candidate) -> str:
-    return "" if candidate == TODAY else f" of the candidate {candidate.name}"
-
-
-def _heading(clips: Clips) -> str:
-    match clips:
-        case Clips.QUICK_LOOK:
-            return "Quick look"
-
-
 def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure], held: Sequence[Measure]) -> list[str]:
     lines = []
     for result in results:
@@ -95,7 +84,6 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
         f"- {result.scenario}: {_on_its_cards(measure, result)}; {measure.held_said(result[measure])}."
         for measure in held
         for result in results
-        if result.test_clips
     ]
     return lines
 
@@ -124,18 +112,11 @@ def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
     if measure is not COST:
         return measure.said(result[measure])
     cards = dict.fromkeys(clip.card for clip in result.test_clips)
-    return f"{measure.said(result[measure])} on {' and '.join(a_card(card) for card in cards)}"
+    return f"{measure.said(result[measure])} on the {' and the '.join(cards)}"
 
 
-def _warned(
-    results: Sequence[ScenarioResult], unscored: Sequence[NotScored], translations_unscored: Sequence[NotScored]
-) -> list[str]:
+def _warned(results: Sequence[ScenarioResult], translations_unscored: Sequence[NotScored]) -> list[str]:
     return [
-        *(
-            f"- A Bench bug, to fix before trusting this run: {clip.why}; its traceback was printed, and the clip is "
-            "left unscored."
-            for clip in unscored
-        ),
         *(
             f"- {clip.name} replayed with a beat {clip.largest_place_gap_samples} samples from where its Recorded "
             f"hearing kept it, past half the limit of {PLACE_LIMIT_SAMPLES}."

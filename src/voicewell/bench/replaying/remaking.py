@@ -14,7 +14,7 @@ from pathlib import Path
 
 from voicewell.bench.run_record import Stopped
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
+from voicewell.bench.replaying.hearings_shelf import HearingsShelf
 from voicewell.bench.replaying.translating import AS_HEARD, ClipReading
 from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.group_voices import GroupVoices
@@ -54,18 +54,17 @@ class Remaking:
         self._shelf = shelf
         self.remake_folder = remake_folder
 
-    def remake(self, test_clip_set: TestClipSet, order: Order) -> tuple[str, Card] | Stopped:
+    def remake(self, test_clip_set: TestClipSet, order: Order) -> tuple[str, Card]:
         """Rents the cheapest Card at PRICE_LIMIT or less and returns at once, never waiting on it; clips finished stay
-        kept however the GPU's work ends. Stopped, keeping nothing, when no such Card is free."""
+        kept however the GPU's work ends. Stops, keeping nothing, when no such Card is free."""
         rented = asyncio.run(self._rented(test_clip_set, order.heard_as))
-        if not isinstance(rented, Stopped):
-            # Kept once rented, so a remake that rents nothing keeps nothing; the GPU takes far longer to boot.
-            self._shelf.put(f"{self.remake_folder}{CODE}", _packed(order.code))
+        # Kept once rented, so a remake that rents nothing keeps nothing; the GPU takes far longer to boot.
+        self._shelf.put(f"{self.remake_folder}{CODE}", _packed(order.code))
         return rented
 
     async def _rented(
         self, test_clip_set: TestClipSet, heard_as: Sequence[tuple[Candidate, list[TestClip]]]
-    ) -> tuple[str, Card] | Stopped:
+    ) -> tuple[str, Card]:
         runpod = self._renting.runpod
         memory_gb = max(candidate.memory_gb for candidate, _ in heard_as)
 
@@ -81,7 +80,7 @@ class Remaking:
         fits = [card for card in await runpod.cards() if card.memory_gb >= memory_gb]
         rented = await anext(rent_on_the_cheapest_cards(rent, fits, PRICE_LIMIT), None)
         if rented is None:
-            return Stopped(
+            raise Stopped(
                 f"No GPU at ${PRICE_LIMIT} an hour or less with {memory_gb} GB or more is free on RunPod right now, so "
                 "nothing was rented. Try again later."
             )
@@ -100,8 +99,6 @@ def hear_on_this_gpu(
     local_copies = folder / "test-clip-sets"
     local_copies.mkdir(exist_ok=True)
     opened = open_test_clip_set(scenarios, asked["test_clip_set"], shelf, local_copies)
-    # The Mac opened this very set from the Home shelf, with this very code, before renting.
-    assert not isinstance(opened, Stopped), opened
     card = Card.read(asked)
     hearings = HearingsShelf(shelf)
     for heard_as in asked["candidates"]:
@@ -120,7 +117,7 @@ def hear_on_this_gpu(
                         clip.audio,
                         recording.kept(),
                     ),
-                    HeardOn(card),
+                    card,
                 )
 
 

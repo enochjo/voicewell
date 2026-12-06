@@ -6,29 +6,14 @@ import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from voicewell.bench.replaying.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES, PlayedBack
-from voicewell.bench.replaying.scoring import ClipScore, NamedWords, ReaderScore
-from voicewell.bench.replaying.translating import (
-    AsHeard,
-    CeilingUnscored,
-    ClosenessUnscored,
-    Translated,
-    TranslationUnscored,
-    TrueWordsUnscored,
-)
-from voicewell.bench.run_record import Clips
+from voicewell.bench.replaying.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES
+from voicewell.bench.replaying.scoring import ClipScore, ReaderScore
+from voicewell.bench.replaying.translating import AsHeard, Translated, Unanswered
 
 
 @dataclass(frozen=True)
-class Unscored:
-    """A Test clip whose Recorded hearing replayed but whose Transcript couldn't be scored (ADR 142)."""
-
-    why: str
-
-
-@dataclass(frozen=True)
-class PlayedClip:
-    """One Test clip played and scored: the record every Measure is read from. `reader` is None unless every
+class ClipResult:
+    """One Test clip played and scored (ADR 142): the record every Measure is read from. `reader` is None unless every
     translation answered (spec #470)."""
 
     name: str
@@ -38,21 +23,18 @@ class PlayedClip:
     largest_place_gap_samples: int
     place_gap_warning: bool
     card: str
-    translation: AsHeard | Translated | ClosenessUnscored | TranslationUnscored
+    translation: AsHeard | Translated | Unanswered
 
-    @classmethod
-    def of(cls, name: str, scored: ClipScore, reader: ReaderScore | None, played_back: PlayedBack) -> "PlayedClip":
-        replayed = played_back.replayed
-        return cls(
-            name=name,
-            score=scored,
-            reader=reader,
-            dollars_an_hour_for_a_room=played_back.dollars_an_hour_for_a_room,
-            largest_place_gap_samples=replayed.largest_place_gap,
-            place_gap_warning=replayed.near_the_limit,
-            card=played_back.card,
-            translation=played_back.translation,
-        )
+    @property
+    def measures(self) -> dict["Measure", float | None]:
+        return {measure: measure.read(self) for measure in measures_of(not isinstance(self.translation, AsHeard))}
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return {count: read(self) for measure in self.measures for count, read in measure.counts.items()}
+
+    def __getitem__(self, measure: "Measure") -> float | None:
+        return measure.read(self)
 
 
 @dataclass(frozen=True)
@@ -87,8 +69,8 @@ class Measure:
     name: str
     figure: str
     shown: InASentence | Unmarked
-    read: Callable[[PlayedClip], float | None]
-    counts: Mapping[str, Callable[[PlayedClip], int]] = field(default_factory=dict)
+    read: Callable[[ClipResult], float | None]
+    counts: Mapping[str, Callable[[ClipResult], int]] = field(default_factory=dict)
     limit: Limit | None = None
 
     @property
@@ -281,40 +263,39 @@ TRANSLATION_CLOSENESS = Measure(
     "translation_closeness",
     "{:.1f}",
     Unmarked("Translation closeness (chrF, out of 100) to Opus's Korean of the Answer key"),
-    lambda clip: clip.translation.closeness if isinstance(clip.translation, Translated) else None,
+    lambda clip: _score(clip, lambda translated: translated.closeness),
 )
 # #533: the best live translation can expect.
 TRANSLATION_CEILING = Measure(
     "translation_ceiling",
     "{:.1f}",
     Unmarked("all-at-once ceiling (chrF, out of 100): Haiku's Korean of the Answer key translated all at once"),
-    lambda clip: (
-        clip.translation.ceiling
-        if isinstance(clip.translation, Translated) and isinstance(clip.translation.ceiling, float)
-        else None
-    ),
+    lambda clip: _score(clip, lambda translated: translated.ceiling),
 )
 # #534: the whole system's closeness below it is what hearing loses; it below the ceiling, what translating live loses.
 TRANSLATION_TRUE_WORDS = Measure(
     "translation_true_words",
     "{:.1f}",
     Unmarked("live translation of the true words (chrF, out of 100): Haiku's Korean of the Answer key played live"),
-    lambda clip: (
-        clip.translation.true_words
-        if isinstance(clip.translation, Translated) and isinstance(clip.translation.true_words, float)
-        else None
-    ),
+    lambda clip: _score(clip, lambda translated: translated.true_words),
 )
+
+
+def _score(clip: ClipResult, read: Callable[[Translated], float | str]) -> float | None:
+    score = read(clip.translation) if isinstance(clip.translation, Translated) else None
+    return score if isinstance(score, float) else None
+
+
 # ADR 100's limits for the reader, in seconds after the spoken words are said.
 READER_FIRST_SHOWN_SECONDS_ALLOWED = 3
 READER_FINAL_SECONDS_ALLOWED = 5
 
 
-def _reader(read: Callable[[ReaderScore], float | None]) -> Callable[[PlayedClip], float | None]:
+def _reader(read: Callable[[ReaderScore], float | None]) -> Callable[[ClipResult], float | None]:
     return lambda clip: None if clip.reader is None else read(clip.reader)
 
 
-def _reader_count(read: Callable[[ReaderScore], int]) -> Callable[[PlayedClip], int]:
+def _reader_count(read: Callable[[ReaderScore], int]) -> Callable[[ClipResult], int]:
     return lambda clip: 0 if clip.reader is None else read(clip.reader)
 
 
@@ -375,44 +356,6 @@ def held_to_a_limit(measures: Sequence[Measure]) -> tuple[Measure, ...]:
 
 
 @dataclass(frozen=True)
-class ClipResult:
-    """One Test clip's results (ADR 142); `names` feeds the run's Named right and Named wrong."""
-
-    name: str
-    measures: Mapping[Measure, float | None]
-    words_said: int
-    counts: Mapping[str, int]
-    largest_place_gap_samples: int
-    place_gap_warning: bool
-    card: str
-    translation: AsHeard | Translated | ClosenessUnscored | TranslationUnscored
-    names: Mapping[str, NamedWords]
-
-    def __post_init__(self) -> None:
-        measures = measures_of(not isinstance(self.translation, AsHeard))
-        assert list(self.measures) == list(measures), self
-        assert list(self.counts) == [count for measure in measures for count in measure.counts], self
-
-    def __getitem__(self, measure: Measure) -> float | None:
-        return self.measures[measure]
-
-    @classmethod
-    def of(cls, played: PlayedClip) -> "ClipResult":
-        measures = measures_of(not isinstance(played.translation, AsHeard))
-        return cls(
-            name=played.name,
-            measures={measure: measure.read(played) for measure in measures},
-            words_said=played.score.words_said,
-            counts={count: read(played) for measure in measures for count, read in measure.counts.items()},
-            largest_place_gap_samples=played.largest_place_gap_samples,
-            place_gap_warning=played.place_gap_warning,
-            card=played.card,
-            translation=played.translation,
-            names=played.score.names,
-        )
-
-
-@dataclass(frozen=True)
 class NamesFound:
     """How a run's voices were named, its Test clips being one Group's sessions in the order played (spec
     #470): Named right over the words of people from an earlier clip, shown under their own name at Final; Named
@@ -436,13 +379,13 @@ class NamesFound:
         met: set[str] = set()
         returning = right = words = wrong = 0
         for clip in played:
-            for person, named in clip.names.items():
+            for person, named in clip.score.names.items():
                 if person in met:
                     returning += named.words
                     right += named.named_right
                 words += named.words
                 wrong += named.named_wrong
-            met |= set(clip.names)
+            met |= set(clip.score.names)
         return cls(returning, right, words, wrong)
 
 
@@ -452,7 +395,7 @@ class ScenarioResult:
 
     scenario: str
     figures: Mapping[Measure, float | None]
-    overheard_copy_words: int | None
+    overheard_copy_words: int
     test_clips: Sequence[ClipResult]
 
     def __getitem__(self, measure: Measure) -> float | None:
@@ -463,9 +406,9 @@ class ScenarioResult:
         """The headline is pooled over all the clips' words, so a longer clip weighs more (spec #433); every
         other measure is the mean of the clips that have it (ADR 142)."""
         figures = {measure: _mean(measure, clips) for measure in measures}
-        said = sum(clip.words_said for clip in clips)
-        figures[HEADLINE] = sum(clip.counts["wrong_words"] for clip in clips) / said if said else None
-        overheard = sum(clip.counts["overheard_copy_words"] for clip in clips) if clips else None
+        said = sum(clip.score.words_said for clip in clips)
+        figures[HEADLINE] = sum(clip.counts["wrong_words"] for clip in clips) / said
+        overheard = sum(clip.counts["overheard_copy_words"] for clip in clips)
         return cls(scenario, figures, overheard, clips)
 
 
@@ -476,8 +419,8 @@ def _mean(measure: Measure, clips: Sequence[ClipResult]) -> float | None:
 
 @dataclass(frozen=True)
 class NotScored:
-    """A clip not scored, a Bench bug (ADR 142); or a scored clip's translation, or part of it, unscored because
-    its translator gave no answer, never a broken limit (spec #470)."""
+    """A scored clip's translation, or part of it, unscored because its translator gave no answer, never a broken
+    limit (spec #470)."""
 
     name: str
     scenario: str
@@ -488,11 +431,8 @@ class NotScored:
 class Found:
     """What a Bench run found, for the results file and the summary to lay out."""
 
-    clips: Clips
-    played: int
     played_with: Mapping[str, object]
     scenarios: Sequence[ScenarioResult]
-    not_scored: Sequence[NotScored]
     translated: bool
     translations_unscored: Sequence[NotScored]
     named: NamesFound
@@ -504,35 +444,24 @@ class Found:
     @classmethod
     def of(
         cls,
-        clips: Clips,
         by_scenario: Mapping[str, Sequence[str]],
         played_with: Mapping[str, object],
-        played: Mapping[str, ClipResult | Unscored],
+        played: Mapping[str, ClipResult],
         translated: bool,
     ) -> "Found":
-        scenarios, not_scored, translations_unscored = [], [], []
-        for scenario, names in by_scenario.items():
-            scored = []
-            for name in names:
-                match played[name]:
-                    case Unscored(why):
-                        not_scored.append(NotScored(name, scenario, why))
-                    case ClipResult() as result:
-                        scored.append(result)
-                        match result.translation:
-                            case (
-                                ClosenessUnscored(why)
-                                | TranslationUnscored(why)
-                                | Translated(_, CeilingUnscored(why), _)
-                                | Translated(_, _, TrueWordsUnscored(why))
-                            ):
-                                translations_unscored.append(NotScored(name, scenario, why))
-                            case _:
-                                pass
-            scenarios.append(ScenarioResult.of(scenario, scored, measures_of(translated)))
-        played_count = sum(len(names) for names in by_scenario.values())
+        scenarios = [
+            ScenarioResult.of(scenario, [played[name] for name in names], measures_of(translated))
+            for scenario, names in by_scenario.items()
+        ]
+        translations_unscored = [
+            NotScored(clip.name, result.scenario, why)
+            for result in scenarios
+            for clip in result.test_clips
+            if not isinstance(clip.translation, AsHeard)
+            for why in clip.translation.unscored
+        ]
         named = NamesFound.of([clip for result in scenarios for clip in result.test_clips])
-        return cls(clips, played_count, played_with, scenarios, not_scored, translated, translations_unscored, named)
+        return cls(played_with, scenarios, translated, translations_unscored, named)
 
 
 __all__ = [
@@ -546,7 +475,6 @@ __all__ = [
     "Measure",
     "NamesFound",
     "NotScored",
-    "PlayedClip",
     "ScenarioResult",
     "held_to_a_limit",
     "unmarked",

@@ -23,18 +23,6 @@ _HEARD_ON = ".heard-on.json"
 
 
 @dataclass(frozen=True)
-class HeardOn:
-    card: Card
-
-    def written(self) -> bytes:
-        return json.dumps(self.card.written()).encode()
-
-    @staticmethod
-    def read(written: bytes) -> "HeardOn":
-        return HeardOn(Card.read(json.loads(written)))
-
-
-@dataclass(frozen=True)
 class KeptHearing:
     """`heard_on` and `read` each fetch from the Home shelf only when called."""
 
@@ -42,8 +30,8 @@ class KeptHearing:
     _name: str
     _home: HomeShelf
 
-    def heard_on(self) -> HeardOn:
-        return HeardOn.read(self._home.get(f"{self._name}{_HEARD_ON}"))
+    def heard_on(self) -> Card:
+        return Card.read(json.loads(self._home.get(f"{self._name}{_HEARD_ON}")))
 
     def read(self) -> RecordedHearing:
         return RecordedHearing.read(self._home.get(f"{self._name}{_HEARING}"))
@@ -53,7 +41,7 @@ class HearingsShelf:
     def __init__(self, home: HomeShelf) -> None:
         self._home = home
 
-    def keep(self, hearing: RecordedHearing, heard_on: HeardOn) -> None:
+    def keep(self, hearing: RecordedHearing, heard_on: Card) -> None:
         """Never replaces a hearing already kept of the same audio, way and beats and places, on any Card (ADR 141,
         spec #433)."""
         places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]
@@ -62,7 +50,7 @@ class HearingsShelf:
         if f"{name}{_HEARD_ON}" in self._home.names(way):
             return
         self._home.put(f"{name}{_HEARING}", hearing.written())
-        self._home.put(f"{name}{_HEARD_ON}", heard_on.written())
+        self._home.put(f"{name}{_HEARD_ON}", json.dumps(heard_on.written()).encode())
 
     def way_needed(self, clip: TestClip, builds: tuple[str, ...], candidate: Candidate) -> WayOfHearing:
         return _way(clip.audio, heard_with(builds, candidate.times_heard))

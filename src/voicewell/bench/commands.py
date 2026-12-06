@@ -1,5 +1,6 @@
 """The Bench's commands, run by hand and never in the checks."""
 
+import argparse
 import logging
 import os
 import sys
@@ -15,10 +16,8 @@ from voicewell.bench import (
     SCENARIOS,
     TEST_CLIP_SET,
     TYPICAL_TABLE,
-    QuickLook,
     GpuRenting,
     Mac,
-    Report,
     Stopped,
     ToPlay,
     ToRemake,
@@ -29,6 +28,7 @@ from voicewell.bench import (
     start_a_bench_run,
 )
 from voicewell.startups import log_to_output
+from voicewell.bench.replaying import AsHeard
 from voicewell.bench.replaying.remaking import REMAKE_ORDER
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench.test_clip_set_remaking import compose, count_people, read_source_meetings
@@ -82,40 +82,38 @@ def main() -> None:
     """scripts/bench: a Quick look, or with `--translate` the translated run, printing its summary or exiting 1 saying
     why it stopped. Without `--translate` it asks Haiku nothing and needs no internet."""
     log_to_output(_ON_THE_MAC)
-    arguments = sys.argv[1:]
-    if "--help" in arguments:
-        print(_help(), end="")
-        return
-    translate = "--translate" in arguments
-    named = _candidates([argument for argument in arguments if argument != "--translate"])
-    if named is None or len(named) > 1 or arguments.count("--translate") > 1:
-        sys.exit(_help())
-    (candidate,) = named or [TODAY]
+    parser = _parser()
+    parser.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--candidate", choices=CANDIDATES, default=TODAY.name, metavar="NAME", help=argparse.SUPPRESS)
+    arguments = parser.parse_args()
     home, bench_folder = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
     clock = SystemClock()
     mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
-    reading = _translating(clock) if translate else AS_HEARD
+    reading: AsHeard | Translating = AS_HEARD
+    if arguments.translate:
+        key = read_settings(os.environ, TranslatingSettings).anthropic_api_key
+        reading = Translating(HaikuTranslator(key), clock, TODAYS_BUBBLE_DIALS, OpusTranslator(key))
     # Translation is judged on plain talk alone, so its run stays short (ADR 144).
-    chosen = QuickLook((TYPICAL_TABLE,) if translate else PLAYED_SCENARIOS)
-    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, chosen, reading, candidate)
-    match start_a_bench_run(mac, to_play, _this_checkout()):
-        case Stopped(reason):
-            sys.exit(reason)
-        case Report(_, summary):
-            print(summary)
-            print(
-                "Agents: if this run played your pull request's final code, show this summary on the pull "
-                "request under a ## Bench heading, exactly as printed, with your judgment of the trade beneath "
-                "it. Any later edit needs another run."
-            )
+    played = (TYPICAL_TABLE,) if arguments.translate else PLAYED_SCENARIOS
+    to_play = ToPlay(SCENARIOS, TEST_CLIP_SET, played, reading, CANDIDATES[arguments.candidate])
+    try:
+        report = start_a_bench_run(mac, to_play, _this_checkout())
+    except Stopped as stopped:
+        sys.exit(str(stopped))
+    print(report.summary)
+    print(
+        "Agents: if this run played your pull request's final code, show this summary on the pull "
+        "request under a ## Bench heading, exactly as printed, with your judgment of the trade beneath "
+        "it. Any later edit needs another run."
+    )
 
 
 def remake_hearings_main() -> None:
     """scripts/bench remake-hearings: returns once the GPU is rented, without waiting on it."""
     log_to_output(_ON_THE_MAC)
-    candidates = _candidates(sys.argv[1:])
-    if candidates is None:
-        sys.exit(_help())
+    parser = _parser()
+    parser.add_argument("--candidate", choices=CANDIDATES, action="append", metavar="NAME", help=argparse.SUPPRESS)
+    named = parser.parse_args().candidate or [TODAY.name]
     home, bench_folder, renting = read_settings(os.environ, HomeShelfSettings, MacBenchFolder, RentingSettings)
     clock = SystemClock()
     mac = Mac(home.shelf(), bench_folder.folder, bench_folder.local_copies(), clock)
@@ -123,34 +121,25 @@ def remake_hearings_main() -> None:
     # Face key as HF_TOKEN, the name the models' downloads read it from (ADR 130).
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
     gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets)
-    to_remake = ToRemake(SCENARIOS, TEST_CLIP_SET, gpus, QuickLook(PLAYED_SCENARIOS), candidates or [TODAY])
-    match remake_hearings(mac, to_remake, _this_checkout()):
-        case Stopped(reason):
-            sys.exit(reason)
-        case started:
-            print(started.said, end="")
-
-
-def _translating(clock: SystemClock) -> Translating:
-    key = read_settings(os.environ, TranslatingSettings).anthropic_api_key
-    return Translating(HaikuTranslator(key), clock, TODAYS_BUBBLE_DIALS, OpusTranslator(key))
+    to_remake = ToRemake(SCENARIOS, TEST_CLIP_SET, gpus, PLAYED_SCENARIOS, [CANDIDATES[name] for name in named])
+    try:
+        started = remake_hearings(mac, to_remake, _this_checkout())
+    except Stopped as stopped:
+        sys.exit(str(stopped))
+    print(started.said, end="")
 
 
 def _this_checkout() -> Checkout:
     return Checkout(THIS_CHECKOUT, lambda candidate: GpuModels.builds_of(candidate.speech_model))
 
 
-def _candidates(arguments: list[str]) -> list[Candidate] | None:
-    """None when `arguments` hold anything but `--candidate NAME` pairs."""
-    names = arguments[1::2]
-    if arguments[0::2] != ["--candidate"] * len(names) or len(arguments) % 2 or not set(names) <= set(CANDIDATES):
-        return None
-    return [CANDIDATES[name] for name in names]
-
-
-def _help() -> str:
-    """What `scripts/bench --help` prints."""
-    return HELP.format(candidates=", ".join(CANDIDATES))
+def _parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        prog="scripts/bench",
+        allow_abbrev=False,
+        description=HELP.format(candidates=", ".join(CANDIDATES)),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
 
 
 def hear_on_this_gpu_main() -> None:

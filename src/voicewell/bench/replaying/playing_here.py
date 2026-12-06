@@ -1,12 +1,11 @@
 """Playing here and remaking (spec #433)."""
 
-import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 
 from voicewell.home_shelf import HomeShelf
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf
-from voicewell.bench.replaying.measures import ClipResult, PlayedClip, Unscored
+from voicewell.bench.replaying.measures import ClipResult
 from voicewell.bench.replaying.remaking import Order, Remaking
 from voicewell.bench.replaying.replay import ROOM_PHONES, PlayedBack, Unheard, replay
 from voicewell.bench.replaying.scoring import score, scored_for_the_reader
@@ -14,7 +13,6 @@ from voicewell.bench.replaying.test_clip_set import TestClip, TestClipSet
 from voicewell.bench.replaying.translating import (
     AS_HEARD,
     AsHeard,
-    ClosenessUnscored,
     Translated,
     TranslatingWithReferences,
 )
@@ -40,14 +38,7 @@ class Played:
     """`played_with` is everything besides the audio that changes what the models hear (ADR 141)."""
 
     played_with: dict[str, object]
-    clips: dict[str, ClipResult | Unscored]
-
-
-@dataclass(frozen=True)
-class NotPlayed:
-    """The run keeps no results."""
-
-    why: str
+    clips: dict[str, ClipResult]
 
 
 @dataclass(frozen=True)
@@ -57,31 +48,30 @@ class HearingsRemade:
 
 def played_here(
     test_clips: Sequence[TestClip], here: Here, *, turn: TurnToPlay, reading: AsHeard | TranslatingWithReferences
-) -> Played | NotPlayed:
-    """Never rents a GPU. A missing Recorded hearing is NotPlayed before anything plays or a turn is taken; a clip
-    that can't be scored is Unscored, its traceback printed, and the run goes on (ADR 142)."""
+) -> Played:
+    """Never rents a GPU. Stops before anything plays or a turn is taken when a Recorded hearing is missing, and at
+    the first clip whose every kept hearing refuses to replay."""
     candidate = here.candidate
     played_with = asdict(heard_with(here.builds, candidate.times_heard))
     hearings = HearingsShelf(here.shelf)
     if none_kept := [
         clip.name for clip in test_clips if not hearings.kept_of(hearings.way_needed(clip, here.builds, candidate))
     ]:
-        return NotPlayed(
-            f"No Test clip was played: {_and(none_kept)} {'has' if len(none_kept) == 1 else 'have'} no Recorded "
-            f"hearing heard as this code hears. {_remake_them(candidate)}"
+        *others, last = none_kept
+        listed = f"{', '.join(others)} and {last}" if others else last
+        raise Stopped(
+            f"No Test clip was played: {listed} {'have' if others else 'has'} no Recorded hearing heard as this code "
+            f"hears. {_remake_them(candidate)}"
         )
-    played: dict[str, ClipResult | Unscored] = {}
-    refused: list[str] = []
+    played: dict[str, ClipResult] = {}
     voices = _the_runs_group()
     with taking(turn):
         for clip in test_clips:
             match replay(clip, here.builds, candidate, hearings, reading, voices):
                 case Unheard(why):
-                    refused.append(why)
+                    raise Stopped(f"No results were kept: {why}. {_remake_them(candidate)}")
                 case PlayedBack() as played_back:
                     played[clip.name] = _scored(clip, played_back)
-    if refused:
-        return NotPlayed(f"No results were kept: {'; '.join(refused)}. {_remake_them(candidate)}")
     return Played(played_with, played)
 
 
@@ -93,7 +83,7 @@ def remade_here(
     turn: TurnToPlay,
     remaking: Remaking,
     code: Mapping[str, bytes],
-) -> HearingsRemade | Stopped:
+) -> HearingsRemade:
     """Remakes, on one rented GPU, only the hearings that don't replay, and returns once it is rented, never waiting
     on it; the GPU keeps each hearing as soon as it is heard, so the next remake carries on (spec #531). With nothing
     missing it rents nothing and says whether each candidate's Card keeps up (#528)."""
@@ -112,10 +102,11 @@ def remade_here(
     order = Order(
         code, [(candidate, [clip for clip in test_clips if clip.name in whys]) for candidate, whys in unheard if whys]
     )
-    rented = remaking.remake(test_clip_set, order)
-    if isinstance(rented, Stopped):
-        return Stopped(f"{_whys(missing)}. Remaking them stopped: {rented.reason}")
-    gpu, card = rented
+    try:
+        gpu, card = remaking.remake(test_clip_set, order)
+    except Stopped as stopped:
+        whys = "; ".join(unheard.why for unheard in missing.values())
+        raise Stopped(f"{whys}. Remaking them stopped: {stopped}") from None
     # Each candidate's count, so a remake after one whose hour ran out says whose hearings it skipped (spec #531).
     counts = ", ".join(f"{candidate.name}: {len(clips)}" for candidate, clips in order.heard_as)
     each = (
@@ -143,14 +134,9 @@ def _keeps_up(candidate: Candidate, by_clip: Mapping[str, PlayedBack | Unheard])
     busy = busiest.replayed.listening * ROOM_PHONES + busiest.replayed.transcribing
     keeps_up = "keeps up" if busy < 1 else "doesn't keep up"
     return (
-        f"- {candidate.name}: heard on {a_card(busiest.card)}, a room of {ROOM_PHONES} Phones keeps its GPU busy "
+        f"- {candidate.name}: heard on the {busiest.card}, a room of {ROOM_PHONES} Phones keeps its GPU busy "
         f"{busy:.2f} s for each second of audio, so that Card {keeps_up}.\n"
     )
-
-
-def a_card(card: str) -> str:
-    # RunPod's names begin with the maker's, said letter by letter or, as NVIDIA, from a vowel sound.
-    return f"{'an' if card[0] in 'AEFHILMNORSX' else 'a'} {card}"
 
 
 def _the_runs_group() -> GroupVoices:
@@ -163,22 +149,19 @@ def _remake_them(candidate: Candidate) -> str:
     return f"Run {REMAKE_HEARINGS}{named} to remake them on a rented GPU, then run the Bench again."
 
 
-def _and(names: Sequence[str]) -> str:
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-
-
-def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult | Unscored:
-    try:
-        scored = score(played_back.played, clip)
-        # Only a clip whose every live translation answered is scored for its reader (spec #470).
-        answered = isinstance(played_back.translation, Translated | ClosenessUnscored)
-        reader = scored_for_the_reader(played_back.played) if answered else None
-    # Rather than lose the run's other scores (ADR 142).
-    except Exception as failure:  # noqa: BLE001 - a clip that can't be scored, for whatever reason.
-        traceback.print_exc()
-        return Unscored(f"{clip.name}'s Transcript couldn't be scored ({failure})")
-    return ClipResult.of(PlayedClip.of(clip.name, scored, reader, played_back))
-
-
-def _whys(unheard: Mapping[str, Unheard]) -> str:
-    return "; ".join(clip.why for clip in unheard.values())
+def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult:
+    scored = score(played_back.played, clip)
+    # Only a clip whose every live translation answered is scored for its reader (spec #470).
+    answered = isinstance(played_back.translation, Translated)
+    reader = scored_for_the_reader(played_back.played) if answered else None
+    replayed = played_back.replayed
+    return ClipResult(
+        clip.name,
+        scored,
+        reader,
+        played_back.dollars_an_hour_for_a_room,
+        replayed.largest_place_gap,
+        replayed.near_the_limit,
+        played_back.card,
+        played_back.translation,
+    )

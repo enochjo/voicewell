@@ -27,7 +27,7 @@ Before comparing, both the Transcript and the Answer key go through the standard
 
 **Only the headline, First shown and Final (ADR 143) are marked** as moves beyond or within what the Test clips can tell apart. A move is a **Real move** when the 95% confidence range of the per-clip difference between the branch and main excludes zero; the number of Test clips sets how small a move can be told apart (ADR 140). The other numbers are shown without a mark. *Superseded by ADR 144 (spec #433):* no move is marked; Real moves are gone.
 
-**A clip that can't be scored doesn't stop the run.** It is listed as not scored, with why, as a clip without a usable Recorded hearing is, and the traceback is printed.
+**A clip that can't be scored doesn't stop the run.** It is listed as not scored, with why, as a clip without a usable Recorded hearing is, and the traceback is printed. *Superseded by spec #561:* a clip that can't be scored is a bug in scoring, and it stops the run with the error, keeping nothing, so the bug gets fixed rather than worked around; nothing is ever listed as not scored. A Recorded hearing that refuses to replay stops the run at that clip too.
 
 ## The branch is compared with main's newest result
 
@@ -72,7 +72,7 @@ Inside Replaying, **Sides** plays both sides: it plays the branch here and main 
 
 ## Runs take turns
 
-One full Bench run plays at a time and the rest wait, first come first served. Quick looks take turns in a lane of their own and never wait behind a full run. Two full runs side by side push the 8 GB Mac into swap, and both finish later than if they had taken turns. *Superseded by spec #443:* every Bench run, a Quick look or a full run, takes turns in one lane, so only one plays at a time on a Mac, and a run that is waiting says so.
+One full Bench run plays at a time and the rest wait, first come first served. Quick looks take turns in a lane of their own and never wait behind a full run. Two full runs side by side push the 8 GB Mac into swap, and both finish later than if they had taken turns. *Superseded by spec #443:* every Bench run, a Quick look or a full run, takes turns in one lane, so only one plays at a time on a Mac, and a run that is waiting says so. *Superseded by spec #561:* the lane is one lock the system frees however a run ends, so a run waiting behind another plays once it ends, but which of several waiting runs plays next is not promised: first come first served is gone.
 
 ## The Quick look
 

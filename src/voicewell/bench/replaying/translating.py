@@ -1,11 +1,12 @@
 """Translating on the Bench (spec #470), `scripts/bench --translate`. A translation that fails makes its clip's
-score Unscored, never a broken limit."""
+score unscored, never a broken limit."""
 
 import asyncio
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from voicewell.bench.run_record import Stopped
@@ -50,56 +51,45 @@ class Translating:
 @dataclass(frozen=True)
 class TranslatingWithReferences:
     translating: Translating
-    references: Mapping[str, "str | ClosenessUnscored"]
-    ceilings: Mapping[str, "float | CeilingUnscored"]
-    true_words: Mapping[str, "float | TrueWordsUnscored"]
+    # A clip's translation scored from what it played, its ceiling and true words scored before it plays.
+    scoring: Mapping[str, Callable[[PlayedTable], "Translated"]]
 
 
 @dataclass(frozen=True)
 class Translated:
-    """Scores by chrF out of 100 against the clip's reference translation (#532, #533, #534)."""
+    """Each score is chrF out of 100 against the clip's reference translation (#532, #533, #534), or the reason it
+    isn't scored, so a failure never reads as a broken limit (spec #470)."""
 
-    closeness: float
-    ceiling: "float | CeilingUnscored"
-    true_words: "float | TrueWordsUnscored"
+    closeness: float | str
+    ceiling: float | str
+    true_words: float | str
 
-
-@dataclass(frozen=True)
-class TrueWordsUnscored:
-    why: str
-
-
-@dataclass(frozen=True)
-class CeilingUnscored:
-    why: str
+    @property
+    def unscored(self) -> tuple[str, ...]:
+        # A reason shared by several scores is given once.
+        scores = (self.closeness, self.ceiling, self.true_words)
+        return tuple(dict.fromkeys(score for score in scores if isinstance(score, str)))
 
 
 @dataclass(frozen=True)
-class ClosenessUnscored:
-    """What the reader saw is still scored; only Translation closeness isn't (#532)."""
+class Unanswered:
+    """A live translation gave no whole answer, so neither the clip's translation nor its reader is scored (spec
+    #470)."""
 
     why: str
 
-
-@dataclass(frozen=True)
-class TranslationUnscored:
-    """Nothing of the clip's reading is scored, so a failure never reads as a broken limit (spec #470)."""
-
-    why: str
+    @property
+    def unscored(self) -> tuple[str, ...]:
+        return (self.why,)
 
 
-def checked(reading: AsHeard | Translating) -> Stopped | None:
-    match reading:
-        case AsHeard():
-            return None
-        case Translating(translator):
-            if asyncio.run(translator.translate(_CHECK)) is None:
-                return Stopped(
-                    "Nothing was played: a translated run's first, small translation failed, so this Mac has no "
-                    "internet, Anthropic is down, or it refused the Anthropic key. Run scripts/check-accounts, then "
-                    "run the Bench again."
-                )
-            return None
+def check(reading: AsHeard | Translating) -> None:
+    if isinstance(reading, Translating) and asyncio.run(reading.translator.translate(_CHECK)) is None:
+        raise Stopped(
+            "Nothing was played: a translated run's first, small translation failed, so this Mac has no "
+            "internet, Anthropic is down, or it refused the Anthropic key. Run scripts/check-accounts, then "
+            "run the Bench again."
+        )
 
 
 class ClipReading:
@@ -131,20 +121,14 @@ class ClipReading:
             case TranslatingWithReferences(translating=Translating(translator, clock)):
                 return timed_on(clock, _Counted(translator, self._answered))(session_clock)
 
-    def translation(
-        self, name: str, played: PlayedTable
-    ) -> AsHeard | Translated | ClosenessUnscored | TranslationUnscored:
+    def translation(self, name: str, played: PlayedTable) -> AsHeard | Translated | Unanswered:
         match self._reading:
             case AsHeard():
                 return AS_HEARD
-            case TranslatingWithReferences(references=references, ceilings=ceilings, true_words=true_words):
+            case TranslatingWithReferences(scoring=scoring):
                 if self._failed:
-                    return TranslationUnscored(f"{name}'s translator gave no whole answer at least once")
-                match references[name]:
-                    case ClosenessUnscored() as unscored:
-                        return unscored
-                    case str(reference):
-                        return Translated(chrf(_read_at_the_end(played), reference), ceilings[name], true_words[name])
+                    return Unanswered(f"{name}'s translator gave no whole answer at least once")
+                return scoring[name](played)
 
     def _answered(self, answer: Translation | None) -> None:
         self._failed = self._failed or answer is None
@@ -155,49 +139,47 @@ def with_references(
 ) -> TranslatingWithReferences:
     """A reference translation is made once and kept in `folder` for every later run (#532); one not in Korean is
     kept nowhere, as chrF can't catch a wrong reference."""
-    references: dict[str, str | ClosenessUnscored] = {}
-    ceilings: dict[str, float | CeilingUnscored] = {}
-    true_words: dict[str, float | TrueWordsUnscored] = {}
+    scoring: dict[str, Callable[[PlayedTable], Translated]] = {}
     for name, answer_key in answer_keys.items():
         words = _said(answer_key)
         kept = f"{folder}reference-translations/{name}.txt"
         if kept in shelf.names(f"{folder}reference-translations/"):
-            references[name] = shelf.get(kept).decode()
+            reference = shelf.get(kept).decode()
         elif (made := asyncio.run(reading.reference.translate(ToTranslate(words, KOREAN, (), "")))) is None:
-            references[name] = ClosenessUnscored(
-                f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
-            )
+            why = f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
+            scoring[name] = partial(_unscored, Translated(why, why, why))
+            continue
         elif not _korean(made.text):
-            references[name] = ClosenessUnscored(
+            why = (
                 f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
                 "closeness isn't scored"
             )
+            scoring[name] = partial(_unscored, Translated(why, why, why))
+            continue
         else:
             shelf.put(kept, made.text.encode())
-            references[name] = made.text
-        if isinstance(reference := references[name], str):
-            at_once = asyncio.run(reading.translator.translate(ToTranslate(words, KOREAN, (), "")))
-            ceilings[name] = _chrf_or(
-                None if at_once is None else at_once.text,
-                reference,
-                CeilingUnscored(
-                    f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling "
-                    "isn't scored"
-                ),
-            )
-            true_words[name] = _chrf_or(
-                asyncio.run(_true_words_read(answer_key, reading)),
-                reference,
-                TrueWordsUnscored(
-                    f"{name}'s Answer key translated live got no whole answer at least once, so its live translation "
-                    "of the true words isn't scored"
-                ),
-            )
-    return TranslatingWithReferences(reading, references, ceilings, true_words)
+            reference = made.text
+        ceiling: float | str = (
+            f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling isn't scored"
+        )
+        if (at_once := asyncio.run(reading.translator.translate(ToTranslate(words, KOREAN, (), "")))) is not None:
+            ceiling = chrf(at_once.text, reference)
+        true_words: float | str = (
+            f"{name}'s Answer key translated live got no whole answer at least once, so its live translation of the "
+            "true words isn't scored"
+        )
+        if (live := asyncio.run(_true_words_read(answer_key, reading))) is not None:
+            true_words = chrf(live, reference)
+        scoring[name] = partial(_scored, reference, ceiling, true_words)
+    return TranslatingWithReferences(reading, scoring)
 
 
-def _chrf_or[Unscored](translated: str | None, reference: str, unscored: Unscored) -> float | Unscored:
-    return unscored if translated is None else chrf(translated, reference)
+def _unscored(translated: Translated, _played: PlayedTable) -> Translated:
+    return translated
+
+
+def _scored(reference: str, ceiling: float | str, true_words: float | str, played: PlayedTable) -> Translated:
+    return Translated(chrf(_read_at_the_end(played), reference), ceiling, true_words)
 
 
 def _said(answer_key: "Sequence[AnswerLine]") -> str:

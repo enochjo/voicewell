@@ -15,7 +15,6 @@ from voicewell.bench.replaying.measures import (
     TRANSLATION_CEILING,
     TRANSLATION_CLOSENESS,
     TRANSLATION_TRUE_WORDS,
-    Unscored,
     unmarked,
 )
 from voicewell.bench.replaying.hearings_shelf import HearingsShelf, KeptHearing, WayOfHearing
@@ -23,9 +22,7 @@ from voicewell.bench.replaying.remaking import GpuRenting, Remaking, hear_on_thi
 from voicewell.bench.replaying.playing_here import (
     HearingsRemade,
     Here,
-    NotPlayed,
     Played,
-    a_card,
     played_here,
     remade_here,
 )
@@ -34,12 +31,10 @@ from voicewell.bench.replaying.translating import (
     AS_HEARD,
     KOREAN,
     AsHeard,
-    ClosenessUnscored,
     Translated,
     Translating,
     TranslatingWithReferences,
-    TranslationUnscored,
-    checked,
+    check,
     with_references,
 )
 from voicewell.bench.replaying.turns import TurnToPlay
@@ -52,12 +47,10 @@ __all__ = [
     "TRANSLATION_TRUE_WORDS",
     "KOREAN",
     "AsHeard",
-    "ClosenessUnscored",
     "Translated",
     "Translating",
     "TranslatingWithReferences",
-    "TranslationUnscored",
-    "checked",
+    "check",
     "with_references",
     "HEADLINE",
     "held_to_a_limit",
@@ -71,7 +64,6 @@ __all__ = [
     "KeptHearing",
     "Measure",
     "NamesFound",
-    "NotPlayed",
     "NotScored",
     "Played",
     "Recipe",
@@ -80,12 +72,10 @@ __all__ = [
     "TestClip",
     "TestClipSet",
     "TurnToPlay",
-    "Unscored",
     "WayOfHearing",
     "hear_on_this_gpu",
     "on_a_rented_gpu",
     "open_test_clip_set",
     "played_here",
     "remade_here",
-    "a_card",
 ]

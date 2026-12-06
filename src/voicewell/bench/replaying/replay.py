@@ -1,20 +1,19 @@
 """Replay from Recorded hearings on the Hearings shelf (spec #58), on the Mac, free."""
 
 import asyncio
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
-from voicewell.bench.replaying.hearings_shelf import HeardOn, HearingsShelf
+from voicewell.bench.replaying.hearings_shelf import HearingsShelf
 from voicewell.bench.replaying.test_clip_set import TestClip
 from voicewell.bench.replaying.translating import (
     AsHeard,
     ClipReading,
-    ClosenessUnscored,
     Translated,
     TranslatingWithReferences,
-    TranslationUnscored,
+    Unanswered,
 )
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing import HeardWith, Refused, Replay, Replayed
+from voicewell.hearing import Refused, Replay, Replayed
 from voicewell.hearing.candidates import Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.played_table import PlayedTable
@@ -30,7 +29,7 @@ class PlayedBack:
     replayed: Replayed
     card: str
     dollars_an_hour_for_a_room: float
-    translation: AsHeard | Translated | ClosenessUnscored | TranslationUnscored
+    translation: AsHeard | Translated | Unanswered
 
 
 @dataclass(frozen=True)
@@ -60,26 +59,16 @@ def replay(
             played = asyncio.run(clip.play(replaying, clip_reading, voices))
         match replaying.outcome():
             case Replayed() as replayed:
-                dollars = _dollars_an_hour_for_a_room(heard_on, replayed)
-                return PlayedBack(
-                    played, replayed, heard_on.card.name, dollars, clip_reading.translation(clip.name, played)
-                )
+                # Transcribing follows the people talking, not the Phones (ADR 120).
+                dollars = float(heard_on.dollars_per_hour) * (replayed.listening * ROOM_PHONES + replayed.transcribing)
+                return PlayedBack(played, replayed, heard_on.name, dollars, clip_reading.translation(clip.name, played))
             case Refused(phone, why):
                 # A play that refused to replay names nobody for the Group's later sessions.
                 voices.keep(remembered)
                 refusals.append(f"{clip.name} {phone} {why}")
     if not refusals:
-        return _none_kept(clip)
+        return Unheard(
+            f"{clip.name} has no Recorded hearing of its audio heard with today's builds, window seconds, times heard, "
+            "converter and listening"
+        )
     return Unheard("; ".join(refusals))
-
-
-def _dollars_an_hour_for_a_room(heard_on: HeardOn, replayed: Replayed) -> float:
-    # Transcribing follows the people talking, not the Phones (ADR 120).
-    return float(heard_on.card.dollars_per_hour) * (replayed.listening * ROOM_PHONES + replayed.transcribing)
-
-
-def _none_kept(clip: TestClip) -> Unheard:
-    *others, last = [field.name.replace("_", " ") for field in fields(HeardWith)]
-    return Unheard(
-        f"{clip.name} has no Recorded hearing of its audio heard with today's {', '.join(others)} and {last}"
-    )

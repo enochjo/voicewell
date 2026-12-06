@@ -31,7 +31,6 @@ from voicewell.bench.scenarios import (
 )
 from voicewell.bench.start_up import (
     Mac,
-    QuickLook,
     ToPlay,
     ToRemake,
     remake_hearings,
@@ -59,7 +58,6 @@ __all__ = [
     "HearingsShelf",
     "KeptHearing",
     "Mac",
-    "QuickLook",
     "Recipe",
     "Report",
     "SourcePerson",
