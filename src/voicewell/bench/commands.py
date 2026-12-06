@@ -169,7 +169,7 @@ def _translating(clock: SystemClock) -> Translating:
 
 def _this_checkout() -> Checkout:
     """The checkout this command runs in, whose code a Bench command plays, hearing with the GPU listener."""
-    return Checkout(THIS_CHECKOUT, lambda candidate: GpuModels.builds_of(candidate.speech_model, candidate.separating))
+    return Checkout(THIS_CHECKOUT, lambda candidate: GpuModels.builds_of(candidate.speech_model))
 
 
 def _candidates(arguments: list[str]) -> list[Candidate] | None:
@@ -204,7 +204,7 @@ def hear_on_this_gpu_main() -> None:
             loaded.clear()
             loaded[candidate.speech_model] = GpuModels(candidate.speech_model)
         # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
-        return GpuListener(loaded[candidate.speech_model], off_the_loop=False, separating=candidate.separating)
+        return GpuListener(loaded[candidate.speech_model], off_the_loop=False)
 
     hear_on_this_gpu(os.environ[REMAKE_ORDER], Path.cwd(), SCENARIOS, home.shelf(), listener_for)
 

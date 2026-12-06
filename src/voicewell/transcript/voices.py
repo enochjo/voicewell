@@ -6,6 +6,8 @@ import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
 from voicewell.hearing import Voiceprint
 
 # A Voiceprint sounds like a voice whose pooled Voiceprint is at least this like it, as a likeness from -1 to 1, higher
@@ -88,6 +90,9 @@ class TemporaryVoices:
         # Phone's, of every voice's turns heard on it: the Phone's room, as its average Voiceprint so far.
         self._by_phone: dict[int, dict[str, _Sum]] = {}
         self._rooms: dict[str, _Sum] = {}
+        # Each voice's Room-removed Voiceprint that has anything left, scaled to a length of 1, a row each, and the
+        # voices in the order of the rows: worked out once a Beat, when first asked for since a turn was credited.
+        self._room_removed_cache: tuple[list[int], np.ndarray] | None = None
 
     def sounds_like(self, voiceprint: Voiceprint) -> int | None:
         """The voice whose pooled Voiceprint is likeliest `voiceprint`, if at least SAME_VOICE_LINE like it; else
@@ -106,8 +111,9 @@ class TemporaryVoices:
             self._pooled[voice] = (0.0,) * len(voiceprint.values)
             self._turns[voice] = 0
             self._by_phone[voice] = {}
-        scaled = _scaled(voiceprint.values)
-        self._pooled[voice] = tuple(mine + value for mine, value in zip(self._pooled[voice], scaled, strict=True))
+        scaled = np.array(_scaled(voiceprint.values))
+        self._room_removed_cache = None
+        self._pooled[voice] = tuple((np.array(self._pooled[voice]) + scaled).tolist())
         self._turns[voice] += 1
         self._changed.add(voice)
         by_phone = self._by_phone[voice]
@@ -118,25 +124,17 @@ class TemporaryVoices:
     def in_hindsight(self) -> dict[int, int]:
         """Each voice, by the voice the Correction pass credits its recent lines to: of the voices at least
         ROOM_REMOVED_LINE alike by Room-removed likeness, the likeliest two first, but never two of different Voice
-        names, the first made, so a person's lines go to their first voice and stay there as more join it. A voice alike none
-        is its own."""
-        # A voice heard only where nobody else was has nothing left once its rooms are taken out.
-        removed = {voice: self._room_removed(voice) for voice in self._pooled}
-        removed = {voice: values for voice, values in removed.items() if math.hypot(*values) > NOTHING_LEFT}
-        pairs = sorted(
-            (
-                (_likeness(removed[one], removed[other]), one, other)
-                for one in removed
-                for other in removed
-                if one < other
-            ),
-            reverse=True,
-        )
+        names, the first made, so a person's lines go to their first voice and stay there as more join it. A voice
+        alike none is its own."""
+        voices, removed = self._room_removed_voiceprints()
+        likenesses = removed @ removed.T
+        ones, others = np.nonzero(np.triu(likenesses >= ROOM_REMOVED_LINE, 1))
+        # The likeliest pair first, and of pairs as alike, the later voices first, as sorting the pairs reversed did.
+        order = np.lexsort((-others, -ones, -likenesses[ones, others]))
+        pairs = [(voices[ones[at]], voices[others[at]]) for at in order]
         # Each voice's group, as the list of its voices, shared by every voice in it.
         groups = {voice: [voice] for voice in self._pooled}
-        for likeness, one, other in pairs:
-            if likeness < ROOM_REMOVED_LINE:
-                break
+        for one, other in pairs:
             if groups[one] is groups[other]:
                 continue
             names = {_compared(self._names[voice]) for voice in groups[one] + groups[other] if voice in self._names}
@@ -151,30 +149,44 @@ class TemporaryVoices:
         """The voice whose Room-removed Voiceprint is likeliest that of `turns`, each a turn's Voiceprint and the
         Phone it was heard on, its room taken out, if at least ROOM_REMOVED_LINE like it; else None, as for turns with
         nothing left once their rooms are taken out."""
-        removed = self._rooms_taken_out((phone, _scaled(voiceprint.values), 1) for voiceprint, phone in turns)
-        if math.hypot(*removed) <= NOTHING_LEFT:
+        removed = self._minus_rooms((phone, np.array(_scaled(voiceprint.values)), 1) for voiceprint, phone in turns)
+        length = float(np.linalg.norm(removed))
+        voices, theirs = self._room_removed_voiceprints()
+        if length <= NOTHING_LEFT or not voices:
             return None
-        voices = {voice: self._room_removed(voice) for voice in self._pooled}
-        likenesses = {
-            voice: _likeness(removed, values) for voice, values in voices.items() if math.hypot(*values) > NOTHING_LEFT
-        }
-        likeliest = max(likenesses, key=lambda voice: likenesses[voice], default=None)
-        return likeliest if likeliest is not None and likenesses[likeliest] >= ROOM_REMOVED_LINE else None
+        likenesses = theirs @ (removed / length)
+        likeliest = int(np.argmax(likenesses))
+        return voices[likeliest] if likenesses[likeliest] >= ROOM_REMOVED_LINE else None
 
-    def _room_removed(self, voice: int) -> tuple[float, ...]:
-        """`voice`'s pooled Voiceprint with the room of each Phone it was heard on taken out, as many times as it was
-        heard there."""
-        return self._rooms_taken_out((phone, mine.values, mine.count) for phone, mine in self._by_phone[voice].items())
+    def _room_removed_voiceprints(self) -> tuple[list[int], np.ndarray]:
+        """Each voice's pooled Voiceprint with the room of each Phone it was heard on taken out, as many times as it
+        was heard there, scaled to a length of 1, a row each, and the voices in the order of the rows, in the order
+        made; but a voice heard only where nobody else was, with nothing left once its rooms are taken out."""
+        if self._room_removed_cache is None:
+            voices = list(self._pooled)
+            removed = np.array(
+                [
+                    self._minus_rooms((phone, mine.values, mine.count) for phone, mine in self._by_phone[voice].items())
+                    for voice in voices
+                ]
+                or np.zeros((0, 0))
+            )
+            lengths = np.linalg.norm(removed, axis=1)
+            left = lengths > NOTHING_LEFT
+            self._room_removed_cache = (
+                [voice for voice, kept in zip(voices, left, strict=True) if kept],
+                removed[left] / lengths[left, None],
+            )
+        return self._room_removed_cache
 
-    def _rooms_taken_out(self, heard: Iterable[tuple[str, Sequence[float], int]]) -> tuple[float, ...]:
+    def _minus_rooms(self, heard: Iterable[tuple[str, np.ndarray, int]]) -> np.ndarray:
         """The sum of `heard`, each the name of a Phone and the sum of `count` Voiceprints heard on it, each scaled,
         with that Phone's room taken out `count` times."""
-        removed = [0.0] * len(next(iter(self._rooms.values())).values)
+        removed = np.zeros(len(next(iter(self._rooms.values())).values))
         for phone, values, count in heard:
             room = self._rooms[phone]
-            for at, (value, in_room) in enumerate(zip(values, room.values, strict=True)):
-                removed[at] += value - count * in_room / room.count
-        return tuple(removed)
+            removed += values - count * room.values / room.count
+        return removed
 
     def turns(self, voice: int) -> int:
         """How many turns `voice`, one credited and not joined, is pooled from."""
@@ -272,6 +284,7 @@ class TemporaryVoices:
         """Joins `one` and `other`, as `join` says, and gives the voice joined and the one it was joined into. The
         joined voice's name goes with it, unless the other has one."""
         joined, into = (one, other) if self._turns[one] < self._turns[other] else (other, one)
+        self._room_removed_cache = None
         self._pooled[into] = tuple(a + b for a, b in zip(self._pooled[into], self._pooled.pop(joined), strict=True))
         self._turns[into] += self._turns.pop(joined)
         self._changed.add(into)
@@ -302,17 +315,16 @@ class TemporaryVoices:
 class _Sum:
     """Voiceprints' values summed, number by number, and how many were summed."""
 
-    values: tuple[float, ...]
+    values: np.ndarray
     count: int
 
     @staticmethod
     def none() -> "_Sum":
-        return _Sum((), 0)
+        return _Sum(np.zeros(0), 0)
 
-    def plus(self, values: Sequence[float], count: int) -> "_Sum":
+    def plus(self, values: np.ndarray, count: int) -> "_Sum":
         """This sum with `values`, a sum of `count` voiceprints, added."""
-        mine = self.values or (0.0,) * len(values)
-        return _Sum(tuple(a + b for a, b in zip(mine, values, strict=True)), self.count + count)
+        return _Sum(values.copy() if not self.count else self.values + values, self.count + count)
 
 
 def _compared(name: str) -> str:

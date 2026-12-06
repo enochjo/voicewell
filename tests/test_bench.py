@@ -80,24 +80,19 @@ H100 = Card("NVIDIA H100 80GB HBM3", Decimal("3.00"), 80)
 BUILDS = ("speech model 1", "diarizer 1")
 MODEL_2 = ("speech model 2", "diarizer 1")
 MODEL_3 = ("speech model 3", "diarizer 1")
-# Two candidate builds (spec #531, part 4): a bigger speech model, needing a 24 GB Card, and a faster beat.
+# Candidate builds (spec #531, part 4): a bigger speech model, needing a 24 GB Card, and two faster beats.
 SEVEN_B = CANDIDATES["7b-half"]
 HALF_SECOND_BEAT = CANDIDATES["beat-0.5s"]
-# The candidate that separates two voices where the Diarizer hears two people at once (spec #531, part 5).
-SEPARATION = CANDIDATES["separation"]
+ONE_SECOND_BEAT = CANDIDATES["beat-1s"]
 
 
 def builds_of(builds: tuple[str, ...]) -> Callable[[Candidate], tuple[str, ...]]:
     """The builds of the Listener's fake at `builds` for each candidate build, as the GPU listener's are: another
-    speech model's for a candidate of another size, today's for one that changes only the beat, and a separator's
-    besides for one that separates."""
+    speech model's for a candidate of another size, and today's for one that changes only the beat."""
     return lambda candidate: (
-        (
-            builds
-            if candidate.speech_model == TODAY.speech_model
-            else (f"speech model {candidate.speech_model}", *builds[1:])
-        )
-        + (("separator 1",) if candidate.separating else ())
+        builds
+        if candidate.speech_model == TODAY.speech_model
+        else (f"speech model {candidate.speech_model}", *builds[1:])
     )
 
 
@@ -321,9 +316,7 @@ def hearing(
     script: Callable[[Clip], list[Said]], builds: tuple[str, ...] = BUILDS
 ) -> Callable[[Clip, Candidate], Listener]:
     """The Listener's fake of `builds`, hearing each Test clip as `script` has it, as each candidate build's."""
-    return lambda clip, candidate: FakeListener(
-        script(clip), builds_of(builds)(candidate), separating=candidate.separating
-    )
+    return lambda clip, candidate: FakeListener(script(clip), builds_of(builds)(candidate))
 
 
 hears_every_word = hearing(heard_as_said)
@@ -1025,6 +1018,37 @@ class TestTranslationCloseness:
             "all-at-once ceiling): hearing loses more." in summary
         )
 
+    def test_a_candidates_true_words_are_translated_live_at_its_own_beat(self, tmp_path: Path) -> None:
+        # A translator that keeps whatever it was shown, so what a reader reads at the end turns on which words were
+        # said by the beats it was asked at.
+        class KeepsWhatItShowed(FakeTranslator):
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                answer = await super().translate(asked)
+                return answer if answer is None or not asked.on_screen else Translation(asked.on_screen, answer.ended)
+
+        shelf, made = set_made([ONE_PERSON], table_of(), tmp_path)
+        runpod = rented_gpus(shelf, [ONE_PERSON], hears_every_word)
+        remade = hearings_remade(shelf, made, [ONE_PERSON], tmp_path, runpod, candidates=(TODAY, ONE_SECOND_BEAT))
+        assert isinstance(remade, HearingsRemade), remade
+
+        def true_words_at(candidate: Candidate) -> Any:
+            clock = SteppedClock()
+            results, _ = results_of(
+                bench_run(
+                    shelf,
+                    made,
+                    [ONE_PERSON],
+                    tmp_path,
+                    translator=KeepsWhatItShowed(clock, 0.5, in_hangul=True),
+                    mac_clock=clock,
+                    candidate=candidate,
+                )
+            )
+            return results["scenarios"][0]["translation_true_words"]
+
+        # Asked every 1 s, not every 2 s, the true words are asked with other words said, so they read differently.
+        assert true_words_at(ONE_SECOND_BEAT) != true_words_at(TODAY)
+
 
 class TestRemakingHearings:
     def test_a_run_with_a_clip_lacking_a_recorded_hearing_stops_before_playing_and_names_the_clips_and_the_remake_command(
@@ -1331,7 +1355,7 @@ class TestCandidateBuilds:
             return hears_every_word(clip, candidate)
 
         runpod = rented_gpus(shelf, [TINY], out_of_time_after_the_7b, (L4,))
-        named = (SEPARATION, HALF_SECOND_BEAT, SEVEN_B)
+        named = (ONE_SECOND_BEAT, HALF_SECOND_BEAT, SEVEN_B)
 
         hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=named)
         next_remake = remake_started(shelf, made, [TINY], tmp_path, runpod, candidates=named)
@@ -1342,11 +1366,11 @@ class TestCandidateBuilds:
                 for candidate in json.loads(start.environment["VOICEWELL_REMAKE_ORDER"])["candidates"]
             ]
             for start in runpod.started_with.values()
-        ] == [["7b-half", "beat-0.5s", "separation"], ["beat-0.5s", "separation"]]
+        ] == [["7b-half", "beat-0.5s", "beat-1s"], ["beat-0.5s", "beat-1s"]]
         assert isinstance(next_remake, HearingsRemade), next_remake
         assert next_remake.said.startswith(
             "2 of the Test clips a Quick look plays have no Recorded hearing heard as this code hears, counting each "
-            "candidate build's apart (beat-0.5s: 1, separation: 1). "
+            "candidate build's apart (beat-0.5s: 1, beat-1s: 1). "
         )
 
     def test_a_bench_run_replays_a_named_candidates_hearings_and_one_with_none_names_the_remake_for_that_candidate(
@@ -1384,34 +1408,6 @@ class TestCandidateBuilds:
         for name, line in zip(("7b-half", "beat-0.5s"), lines[1:], strict=True):
             assert line.startswith(f"- {name}: heard on an NVIDIA L4, a room of 10 Phones keeps its GPU busy 0.")
             assert line.endswith("s for each second of audio, so that Card keeps up.")
-
-
-class TestSeparationCandidate:
-    def test_a_separation_candidates_hearings_keep_both_voices_where_two_talk_at_once_and_replay_beside_todays(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-
-        # Ann talks from 1 s to 3 s and Bob from 1.5 s to 2.5 s, over her, heard on every Phone.
-        def two_at_once(clip: Clip) -> list[Said]:
-            heard_by = dict.fromkeys(clip.phones, 0.1)
-            return [Said("ann", 1.0, "a b c d", heard_by), Said("bob", 1.5, "e f", heard_by)]
-
-        runpod = rented_gpus(shelf, [TINY], hearing(two_at_once))
-        hearings_remade(shelf, made, [TINY], tmp_path, runpod)
-        hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=(SEPARATION,))
-        (todays,) = hearings_of(shelf, made, [TINY], tmp_path)
-        (separating,) = hearings_of(shelf, made, [TINY], tmp_path, candidate=SEPARATION)
-        results, summary = results_of(bench_run(shelf, made, [TINY], tmp_path, candidate=SEPARATION))
-        todays_results, _ = results_of(bench_run(shelf, made, [TINY], tmp_path))
-
-        separated = [apart for beat in separating.read().beats for apart in beat.heard.separated]
-        assert {apart.speaker for apart in separated} == {0, 1}
-        assert not [beat for beat in todays.read().beats if beat.heard.separated]
-        # Listening's version is raised for the candidate alone (ADR 141).
-        assert results["played_with"]["listening"] == 2
-        assert todays_results["played_with"]["listening"] == 1
-        assert summary.startswith("# Quick look of the candidate separation on try-it,")
 
 
 def start_up_run(

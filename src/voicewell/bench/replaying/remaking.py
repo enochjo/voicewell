@@ -143,7 +143,7 @@ def hear_on_this_gpu(
                 asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
                 hearings.keep(
                     RecordedHearing(
-                        heard_with(recording.builds, candidate.times_heard, candidate.separating),
+                        heard_with(recording.builds, candidate.times_heard),
                         clip.audio,
                         recording.kept(),
                     ),

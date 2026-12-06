@@ -94,7 +94,7 @@ class HearingsShelf:
     def way_needed(self, clip: TestClip, builds: tuple[str, ...], candidate: Candidate) -> WayOfHearing:
         """The way of hearing `clip` that a Listener with models at `builds` would replay, as `candidate` hears: each
         candidate build's hearings sit under a way of their own, beside today's (spec #531)."""
-        return _way(clip.audio, heard_with(builds, candidate.times_heard, candidate.separating))
+        return _way(clip.audio, heard_with(builds, candidate.times_heard))
 
     def kept_of(self, way: WayOfHearing) -> list[KeptHearing]:
         """Every hearing kept of `way`, in the order they were first kept; none when none is. Nothing is fetched."""

@@ -95,30 +95,15 @@ class DiarizerChances:
 
 
 @dataclass(frozen=True)
-class Separated:
-    """One voice pulled out of a transcribed window where the Diarizer heard two of its Phone's speakers talking at
-    once (spec #531): the speech model's guesses over each stretch of the whole window as that voice, in order, and
-    `speaker`, the Diarizer speaker the voice is. Of the words heard in the window, those starting from `start` to
-    `end`, on the session's clock, are heard from its separated voices in place of its own guesses."""
-
-    speaker: int
-    start: float
-    end: float
-    guesses: tuple[Guesses, ...]
-
-
-@dataclass(frozen=True)
 class Heard:
     """What the Listener heard of one Phone at a beat: the speech model's guesses over each stretch of its Grid run's
     window, in order, none when the window wasn't transcribed, every turn the Diarizer heard in the audio it was
-    owed, each with its voiceprint, the Diarizer's raw chances that turns came from, a step at a time, in order, and,
-    when the Listener separates voices and the transcribed window held two people at once, the two voices separated."""
+    owed, each with its voiceprint, the Diarizer's raw chances that turns came from, a step at a time, in order."""
 
     phone: str
     guesses: tuple[Guesses, ...]
     turns: tuple[SpeakerTurn, ...]
     chances: tuple[DiarizerChances, ...] = ()
-    separated: tuple[Separated, ...] = ()
 
 
 @dataclass(frozen=True)

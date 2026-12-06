@@ -25,7 +25,6 @@ from voicewell.bench.run_record import Stopped
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import heard_with
 from voicewell.hearing.candidates import TODAY, Candidate
-from voicewell.hearing.timeline import hearing_times
 
 # The command that remakes missing Recorded hearings, as a Bench run that lacks one names it.
 REMAKE_HEARINGS = "scripts/bench remake-hearings"
@@ -80,7 +79,7 @@ def played_here(
     NotPlayed, naming each clip and REMAKE_HEARINGS, when any clip has no Recorded hearing heard as `here` hears, found
     before anything is played or a turn taken; or when, played, every hearing of any clip refuses to replay."""
     candidate = here.candidate
-    played_with = asdict(heard_with(here.builds, candidate.times_heard, candidate.separating))
+    played_with = asdict(heard_with(here.builds, candidate.times_heard))
     hearings = HearingsShelf(here.shelf)
     if none_kept := [
         clip.name for clip in test_clips if not hearings.kept_of(hearings.way_needed(clip, here.builds, candidate))
@@ -92,7 +91,7 @@ def played_here(
     played: dict[str, ClipResult | Unscored] = {}
     refused: list[str] = []
     voices = _the_runs_group()
-    with taking(turn), hearing_times(candidate.times_heard):
+    with taking(turn):
         for clip in test_clips:
             match replay(clip, here.builds, candidate, hearings, reading, voices):
                 case Unheard(why):
@@ -160,8 +159,7 @@ def remade_here(
 def _heard(test_clips: Sequence[TestClip], here: Here) -> dict[str, PlayedBack | Unheard]:
     """Each of `test_clips` replayed as `here` hears, by its name, or why it has no Recorded hearing that replays."""
     hearings, voices = HearingsShelf(here.shelf), _the_runs_group()
-    with hearing_times(here.candidate.times_heard):
-        return {clip.name: replay(clip, here.builds, here.candidate, hearings, AS_HEARD, voices) for clip in test_clips}
+    return {clip.name: replay(clip, here.builds, here.candidate, hearings, AS_HEARD, voices) for clip in test_clips}
 
 
 def _keeps_up(candidate: Candidate, by_clip: Mapping[str, PlayedBack | Unheard]) -> str:

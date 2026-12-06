@@ -427,7 +427,7 @@ What the models heard of one Test clip, kept on the Home shelf, so the Bench can
 _Avoid_: Cache
 
 **Candidate build**:
-A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), the beat (2 s today, or 1 s or 0.5 s), and separation (off today): two voices pulled apart where the Diarizer hears two people at once, before the speech model hears them. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying (ADR 141, ADR 144). A session always hears as today's build.
+A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), and the beat (2 s today, or 1 s or 0.5 s). Separation, two voices pulled apart where the Diarizer hears two people at once, was a candidate build; it lost on every Scenario (#549) and lives on the branch `spec-531-545-separation`. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying (ADR 141, ADR 144). A session always hears as today's build.
 _Avoid_: Variant, experiment
 
 **Hearings shelf**:

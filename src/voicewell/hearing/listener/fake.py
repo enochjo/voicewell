@@ -64,9 +64,6 @@ STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
 # it hears. A script whose two Phones with rooms would share one fails at once.
 ROOMS_NUMBERS = 8
 ROOMS = VOICEPRINT_NUMBERS - ROOMS_NUMBERS
-# The Diarizer's chance of a missed_at_once line's speaker talking where another speaker talks over it: below the line
-# at which a speaker is talking, so it hears only the other there. A value chosen, not measured.
-MISSED_AT_ONCE = 0.3
 
 
 @dataclass(frozen=True)
@@ -78,8 +75,7 @@ class Said:
     next guesses, far less likely, or, when the speech model is `unsure`, only a little less likely; and it is less sure
     of every guess over the words it mishears. A line whose `voice_unsure` is one the voiceprint model is unsure of, as a
     short turn or one in a noisy room: its voiceprints sound like how its speaker sounds when unsure more than like
-    their other turns. A line `missed_at_once` is one the Diarizer misses wherever another speaker its Phone hears
-    talks over it, as it misses a third to a half of two people at once (#526)."""
+    their other turns."""
 
     speaker: str
     at: float
@@ -88,7 +84,6 @@ class Said:
     misheard_by: Mapping[str, str] = field(default_factory=dict)
     unsure: bool = False
     voice_unsure: bool = False
-    missed_at_once: bool = False
 
     @property
     def end(self) -> float:
@@ -119,12 +114,7 @@ class FakeListener(Listening):
     unsure: about 0.95 like their other unsure turns', and only about 0.36 like their other turns'. A Phone given a share
     in `rooms`, by its name, colours every voiceprint it hears with its room: that share of it points its room's own
     way, the rest as above, so one person sounds less alike on two Phones, and two people more alike on one. It gives `builds`
-    as its models' builds, so a test can stand in for any. Where a missed_at_once line is talked over, the Diarizer
-    gives its speaker a chance of MISSED_AT_ONCE, 0.3, and so hears only the other.
-
-    When `separating`, the scripted separator pulls out of a window the voices of the two of its Phone's speakers who
-    talk longest in it, each exactly as its Phone hears them, the one the Diarizer numbers later first; and the scripted
-    speech model hears a voice so pulled out as it hears the window, but with its speaker louder than anyone else.
+    as its models' builds, so a test can stand in for any.
 
     Each trip says its GPU worked LISTENING_GPU_SECONDS_PER_PHONE_SECOND, 0.04 s, listening to each second of audio
     the trip's windows owed the Diarizer, and TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND, 0.05 s, transcribing each such
@@ -137,10 +127,9 @@ class FakeListener(Listening):
         script: Sequence[Said],
         builds: tuple[str, ...],
         fails_at_beat: int | None = None,
-        separating: bool = False,
         rooms: Mapping[str, float] | None = None,
     ) -> None:
-        super().__init__(_ScriptedModels(script, builds, fails_at_beat, rooms or {}), separating)
+        super().__init__(_ScriptedModels(script, builds, fails_at_beat, rooms or {}))
 
 
 class ModelsFailed(Exception):
@@ -205,8 +194,6 @@ class _ScriptedModels:
         speakers = set(said.speaker for said in script)
         self._persons_number = {speaker: zlib.crc32(speaker.encode()) % PERSONS_NUMBERS for speaker in speakers}
         assert len(set(self._persons_number.values())) == len(speakers), f"two of {speakers} would sound alike"
-        # Each voice the separator last pulled out, by the object holding its audio, with whose voice it is.
-        self._pulled_out: dict[int, tuple[torch.Tensor, str]] = {}
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
@@ -245,48 +232,12 @@ class _ScriptedModels:
             speakers = self._speakers(step.phone)
             frames = step.starts_at + torch.arange(frames_per_step, dtype=torch.float64) * frame_samples / RATE
             talking = torch.zeros(frames_per_step, len(speakers))
-            lines = self._lines(step.phone)
-            for said in lines:
+            for said in self._lines(step.phone):
                 talks = ((frames >= said.at) & (frames < said.end)).float()
-                if said.missed_at_once and any(other.speaker != said.speaker for other in lines):
-                    over = [
-                        (frames >= other.at) & (frames < other.end) for other in lines if other.speaker != said.speaker
-                    ]
-                    talks[torch.stack(over).any(dim=0) & (talks > 0)] = MISSED_AT_ONCE
                 column = speakers.index(said.speaker)
                 talking[:, column] = torch.maximum(talking[:, column], talks)
             chances.append(talking)
         return chances
-
-    def separate(self, windows: Sequence[Window]) -> list[tuple[torch.Tensor, torch.Tensor]]:
-        self._pulled_out = {}
-        pairs = []
-        for window in windows:
-            times = window.starts_at + torch.arange(len(window.samples), dtype=torch.float64) / RATE
-            ends_at = float(times[-1])
-            lines = self._lines(window.phone)
-            longest = sorted(
-                self._speakers(window.phone),
-                key=lambda speaker: (
-                    -sum(
-                        max(0.0, min(ends_at, said.end) - max(window.starts_at, said.at))
-                        for said in lines
-                        if said.speaker == speaker
-                    )
-                ),
-            )[:2]
-            voices = []
-            for speaker in sorted(longest, key=self._speakers(window.phone).index, reverse=True):
-                voice = torch.zeros(len(window.samples), dtype=torch.float64)
-                for said in lines:
-                    if said.speaker == speaker:
-                        talking = (times >= said.at) & (times < said.end)
-                        voice += talking * said.heard_by[window.phone] * _voice(speaker, times)
-                voice = voice.float()
-                self._pulled_out[id(voice)] = (voice, speaker)
-                voices.append(voice)
-            pairs.append((voices[0], voices[1]))
-        return pairs
 
     def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
         return [self._voiceprint(stretch) for stretch in stretches]
@@ -328,10 +279,9 @@ class _ScriptedModels:
 
     def _transcribe(self, window: Window) -> tuple[tuple[Guess, ...], ...]:
         ends_at = window.starts_at + len(window.samples) / RATE
-        _, pulled_out = self._pulled_out.get(id(window.samples), (None, None))
-        # Each heard word's loudness, louder for a voice pulled out of the window, start, spellings in the order the
+        # Each heard word's loudness, start, spellings in the order the
         # speech model guesses them, whether it is unsure of them, and how much less likely it finds every guess over it.
-        words: list[tuple[tuple[bool, float], float, tuple[str, ...], bool, float]] = []
+        words: list[tuple[float, float, tuple[str, ...], bool, float]] = []
         for said in self._lines(window.phone):
             misheard = said.misheard_by.get(window.phone)
             spellings = list(zip(*(spelt.split() for spelt in (misheard, said.words) if spelt), strict=True))
@@ -339,8 +289,7 @@ class _ScriptedModels:
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
                     doubt = MISHEARD if misheard and spelt[0] != spelt[-1] else 0.0
-                    loudness = (said.speaker == pulled_out, said.heard_by[window.phone])
-                    words.append((loudness, start, spelt, said.unsure, doubt))
+                    words.append((said.heard_by[window.phone], start, spelt, said.unsure, doubt))
         moments: list[tuple[Guess, ...]] = []
         for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):
             start = window.starts_at + number * MOMENT_SECONDS

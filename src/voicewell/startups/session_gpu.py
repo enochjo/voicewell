@@ -61,7 +61,7 @@ def main() -> None:
     # the fakes, which are for tests alone (ADRs 131 and 150).
     web_interface = session_gpu(
         settings.shared_secret,
-        GpuListener(GpuModels(), separating=False),
+        GpuListener(GpuModels()),
         clock,
         GroupVoices.kept_in_memory(),
         ENGLISH,

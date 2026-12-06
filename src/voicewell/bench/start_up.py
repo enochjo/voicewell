@@ -34,6 +34,7 @@ from voicewell.bench.report import Report, ReportToKeep, folder_named
 from voicewell.bench.run_record import Clips, Stopped
 from voicewell.bench.summary import when_said
 from voicewell.clock import Clock
+from voicewell.hearing.timeline import hearing_times
 from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 
 
@@ -94,19 +95,18 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     Listener hears, before anything is played; or when every hearing kept of a clip refuses to replay.
 
     Runs on the machine take turns to play, first come first served, in its `turns` (#117), translated or not
-    alike in one line, so only one plays at a time (ADR 144): a turn is taken only to play, once every run that came earlier
-    has ended. A run that has to wait first prints at
-    once, flushed, whose run it waits for and when that started, then plays by itself; a run that ended however it
-    did, killed too, never holds up the next.
+    alike in one line, so only one plays at a time (ADR 144): a turn is taken only to play, once every run that came
+    earlier has ended. A run that has to wait first prints at once, flushed, whose run it waits for and when that
+    started, then plays by itself; a run that ended however it did, killed too, never holds up the next.
 
-    A translated run (spec #470) plays the Test clips it chooses, the Typical table's alone, every Stand-in Phone reading Korean, each translation
-    taking as long on its clip's session's clock as it took on the Mac's, so it plays at about real speed; a Test clip
-    whose translator gave no answer live has its translation alone left unscored, never a broken limit, the run going
-    on. Each clip's Translation closeness is scored against its reference translation, made first and kept beside the
-    set when none is, as `with_references` makes it; one with none, as it came back not Korean or not at all, has its
-    closeness alone left unscored. Stopped, with
-    nothing played, when its first, small translation fails, as `checked` says, before anything else; a run read as
-    heard asks no translator anything.
+    A translated run (spec #470) plays the Test clips it chooses, the Typical table's alone, every Stand-in Phone
+    reading Korean, each translation taking as long on its clip's session's clock as it took on the Mac's, so it plays
+    at about real speed; a Test clip whose translator gave no answer live has its translation alone left unscored,
+    never a broken limit, the run going on. Each clip's Translation closeness is scored against its reference
+    translation, made first and kept beside the set when none is, as `with_references` makes it, at the candidate's
+    Times heard; one with none, as it came back not Korean or not at all, has its closeness alone left unscored.
+    Stopped, with nothing played, when its first, small translation fails, as `checked` says, before anything else; a
+    run read as heard asks no translator anything.
 
     Once played, the run is kept in its Report, named by the time on the Mac's clock as it started and `checkout`'s
     branch, as `finished` keeps it, with how long it took on that clock. Stopped, with nothing played, when the set
@@ -120,11 +120,13 @@ def start_a_bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report |
     if isinstance(opened, Stopped):
         return opened
     by_scenario = chosen.of(opened)
+    candidate = to_play.candidate
     reading: AsHeard | TranslatingWithReferences = AS_HEARD
     if isinstance(to_play.reading, Translating):
         answer_keys = {clip.name: clip.answer_key for clip in _every(by_scenario)}
-        reading = with_references(to_play.reading, answer_keys, shelf, opened.folder)
-    candidate = to_play.candidate
+        # The true words are translated live at the candidate's Beat, as its system plays (#554).
+        with hearing_times(candidate.times_heard):
+            reading = with_references(to_play.reading, answer_keys, shelf, opened.folder)
     report = ReportToKeep.of(
         mac.bench_folder / "runs", ran_at, checked_out, opened.fingerprint, chosen.clips, candidate
     )

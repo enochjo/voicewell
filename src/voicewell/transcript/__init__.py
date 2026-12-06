@@ -230,13 +230,11 @@ class Transcript:
     of those whose words are kept there the one whose turn started last, so a reply inside someone's turn is theirs.
     A word in no turn is credited as if it fell in the turn on its Phone nearest it, since the Diarizer's turns start
     and end a little off the words; on a Phone with no turn heard yet, it is kept for no one, as only a turn's
-    voiceprint says who is talking (ADR 121). Where the Listener separated two voices out of a Phone's window, the
-    words starting in their stretch are heard from those voices instead of the window, each credited as above but
-    only among the turns of the Diarizer speaker its voice is.
+    voiceprint says who is talking (ADR 121).
 
     A Saved line is one Temporary voice's kept words, in the order said, cut at a pause, before its longest line
-    length, at Missing audio in the Phone its last word came from, or where another voice's word, not heard from a
-    voice separated out, is kept from that Phone. It is saved once it is cut, once a pause after it is certain on that Phone, or once that Phone has been
+    length, at Missing audio in the Phone its last word came from, or where another voice's word is kept from that
+    Phone. It is saved once it is cut, once a pause after it is certain on that Phone, or once that Phone has been
     heard to the end. Only final words are saved.
 
     After each beat is taken, two voices whose pooled speech clearly sounds alike, as Temporary voices tell, are
@@ -295,8 +293,6 @@ class Transcript:
         self._chosen: dict[Beat, ChosenAtBeat] = {}
         # The Phone each voice was last chosen, its current Phone.
         self._current: dict[int, str] = {}
-        # The Diarizer speaker each word heard at the beat being taken from a voice separated out of its window is of.
-        self._separated_from: dict[Word, int] = {}
         # Each Saved line the Correction pass may still re-credit, in the order saved.
         self._recent: list[_Recent] = []
 
@@ -368,8 +364,7 @@ class Transcript:
         beat = heard_beat.beat
         for heard in heard_beat.heard:
             self._phone(heard.phone).add_turns(heard.turns)
-        self._separated_from = {}
-        heard_words = {heard.phone: self._heard_words(heard, final=beat.at) for heard in heard_beat.heard}
+        heard_words = {heard.phone: self._words(heard.guesses, beat.at, heard.phone) for heard in heard_beat.heard}
         self._settle_close_calls(chosen, beat, heard_words)
         # The Live lines with no word final that end at the beat.
         ended: list[int] = []
@@ -403,7 +398,7 @@ class Transcript:
                 if not beat.middle_from <= word.start < beat.middle_to:
                     continue
                 # Each turn the word falls in, or nearest it, is credited once a word is heard in it (ADR 121).
-                turns = phone.turns_of(word, self._separated_from.get(word))
+                turns = phone.turns_of(word)
                 for turn in turns:
                     if turn.voice is None:
                         self._credit(turn, self._voices.credit(turn.voiceprint, heard.phone), ended)
@@ -419,9 +414,7 @@ class Transcript:
                 case MissingAudio(phone=missing_from):
                     saved += self._save_where(lambda line: line.phone == missing_from)
                 case _Kept(word, voice):
-                    # Two voices separated out of one Phone's audio talk at once, so neither cuts the other's line.
-                    if word not in self._separated_from:
-                        saved += self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
+                    saved += self._save_where(lambda line: line.phone == word.phone and line.voice != voice)
                     saved += self._save_where(lambda line: line.voice == voice and line.cut_before(word))
                     self._numbers.setdefault(voice, max(self._numbers.values(), default=0) + 1)
                     if voice not in self._lines:
@@ -516,7 +509,9 @@ class Transcript:
         was said less than CORRECTION_SECONDS ago, from the voice it was heard as, and gives each line saved before
         that it re-credits; `saved`, the lines saved now, are given in the voice decided. A line goes to its Louder
         twin's voice with hindsight, the voice of the louder twin of most of its words, if that voice is pooled from
-        more turns; then to the voice Temporary voices credit that voice's recent lines to by Room-removed likeness.
+        more turns; then to the voice Temporary voices credit that voice's recent lines to by Room-removed likeness. A
+        line whose first word was said more than REMEMBERED_SECONDS ago, its turns forgotten, skips both turn-based
+        steps, as a line and as a piece, and goes straight to that voice.
         Its words never change, and a line is never re-credited between two voices of different Voice names.
 
         A line is split at each speaker change the Diarizer marked inside it, if its pieces, each credited on its own,
@@ -532,11 +527,14 @@ class Transcript:
 
         def decided(recent: _Recent) -> int:
             heard_as = recent.heard_as
-            twin = self._louder_twin_in_hindsight(recent)
+            # Past REMEMBERED_SECONDS its turns are forgotten, and the nearest turn left may be anyone's later one.
+            remembered = recent.line.words[0].start >= at - REMEMBERED_SECONDS
+            twin = self._louder_twin_in_hindsight(recent) if remembered else None
             if twin is not None and self._voices.turns(twin) > self._voices.turns(heard_as):
                 heard_as = twin
             elif (
-                recent.piece
+                remembered
+                and recent.piece
                 and (alike := self._voices.sounds_like_with_rooms_removed(self._turns_of(recent))) is not None
             ):
                 heard_as = alike
@@ -598,7 +596,7 @@ class Transcript:
         turns = {
             id(turn): (turn.voiceprint, word.phone)
             for word in recent.line.words
-            for turn in self._phones[word.phone].turns_of(word, None)
+            for turn in self._phones[word.phone].turns_of(word)
             if turn.voice == recent.heard_as
         }
         return list(turns.values())
@@ -608,7 +606,7 @@ class Transcript:
         the voice it was heard as, if another; else None."""
         twins: dict[int | None, int] = {}
         for word in recent.line.words:
-            turns = [turn for turn in self._phones[word.phone].turns_of(word, None) if turn.voice == recent.heard_as]
+            turns = [turn for turn in self._phones[word.phone].turns_of(word) if turn.voice == recent.heard_as]
             voices = {self._louder_twins_voice(word.phone, turn) for turn in turns} - {None}
             twin = next(iter(voices)) if len(voices) == 1 else None
             twins[twin] = twins.get(twin, 0) + 1
@@ -664,7 +662,7 @@ class Transcript:
         scores = []
         for word, score in words:
             if beat.middle_from <= word.start < beat.middle_to:
-                turns = heard_on.turns_of(word, self._separated_from.get(word))
+                turns = heard_on.turns_of(word)
                 voices = {
                     turn.voice if turn.voice is not None else self._voices.sounds_like(turn.voiceprint)
                     for turn in turns
@@ -706,7 +704,7 @@ class Transcript:
         talking: dict[int | _Turn, tuple[float, str]] = {}
         for word in past_its_stretch:
             heard_on = self._phones[word.phone]
-            turns = heard_on.turns_of(word, self._separated_from.get(word))
+            turns = heard_on.turns_of(word)
             started = {whose(turn): turn.start for turn in sorted(turns, key=lambda turn: turn.start)}
             kept_here = [one for one in started if kept_from(one, word.phone)]
             one = max(kept_here, key=lambda one: started[one], default=None)
@@ -834,20 +832,6 @@ class Transcript:
             started[turn.voice] = max(turn.start, started.get(turn.voice, turn.start))
         kept_here = chosen.keep_from(word.phone, started)
         return max(kept_here, key=lambda voice: started[voice], default=None)
-
-    def _heard_words(self, heard: Heard, final: float) -> list[tuple[Word, float]]:
-        """The words `heard` holds, as `_words` decodes them, each becoming `final` then: where two voices were
-        separated out of its window, those starting in their stretch from each voice, each noted as of its speaker,
-        and elsewhere from the window's own guesses."""
-        words = self._words(heard.guesses, final, heard.phone)
-        for separated in heard.separated:
-            words = [(word, score) for word, score in words if not separated.start <= word.start < separated.end]
-        for separated in heard.separated:
-            for word, score in self._words(separated.guesses, final, heard.phone):
-                if separated.start <= word.start < separated.end:
-                    self._separated_from[word] = separated.speaker
-                    words.append((word, score))
-        return sorted(words, key=lambda heard_word: heard_word[0].start)
 
     def _words(self, window: Sequence[Guesses], final: float, phone: str) -> list[tuple[Word, float]]:
         """The words the Phone named `phone` heard, decoded with word statistics from the guesses over `window`'s
@@ -1017,14 +1001,9 @@ class _Phone:
         """The Diarizer speakers with a turn partly within the stretch from `start` to `end`."""
         return {speaker for speaker, turns in self.turns.items() if any(t.start < end and start < t.end for t in turns)}
 
-    def turns_of(self, word: Word, speaker: int | None) -> list[_Turn]:
-        """The turns `word` falls partly within, or else the one turn nearest it, of every Diarizer speaker, or of
-        `speaker` alone when the word was heard from their voice separated out; none when no such turn was heard."""
-        if speaker is None:
-            return self.turns_between(word.start, word.end) or self.turns_nearest(word.start, word.end)
-        theirs = self.turns.get(speaker, [])
-        within = [turn for turn in theirs if turn.start < word.end and word.start < turn.end]
-        return within or sorted(theirs, key=lambda turn: max(turn.start - word.end, word.start - turn.end))[:1]
+    def turns_of(self, word: Word) -> list[_Turn]:
+        """The turns `word` falls partly within, or else the one turn nearest it; none when no turn was heard."""
+        return self.turns_between(word.start, word.end) or self.turns_nearest(word.start, word.end)
 
     def turns_nearest(self, start: float, end: float) -> list[_Turn]:
         """The one turn nearest the stretch from `start` to `end`, or none when no turn was heard here."""

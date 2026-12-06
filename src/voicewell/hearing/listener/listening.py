@@ -4,7 +4,7 @@ real models, its adapter beside it; the Listener's fake is Listening over script
 
 import bisect
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import NamedTuple, Protocol
 
 import torch
@@ -15,7 +15,6 @@ from voicewell.hearing.listener import (
     Guess,
     Guesses,
     Heard,
-    Separated,
     SpeakerTurn,
     Trip,
     Voiceprint,
@@ -25,9 +24,6 @@ from voicewell.hearing.listener import (
 # Raised by hand with every change to what Listening answers for the same model outputs, which makes every Recorded
 # hearing stale (ADR 141), as the converter's version is.
 LISTENING_VERSION = 1
-# Listening's version when it separates two voices where the Diarizer hears two people at once (spec #531), raised from
-# LISTENING_VERSION as separating changes what it answers.
-SEPARATING_VERSION = 2
 # A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
 TALKING = 0.5
 # The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 101), above
@@ -108,12 +104,6 @@ class Models(Protocol):
         changes it."""
         ...
 
-    def separate(self, windows: Sequence[Window]) -> list[tuple[torch.Tensor, torch.Tensor]]:
-        """For each of `windows`, in order, the two voices the separator pulls out of its audio, in no order of their
-        own, each as long as the window, at its level there, with a little of the window's own audio mixed back in.
-        Asked only of a Listener that separates."""
-        ...
-
 
 class Listening:
     """A Listener that hears through `models`, each Phone with a Diarizer stream of its own.
@@ -130,13 +120,10 @@ class Listening:
     nearer than that to the Phone's first sample.
     """
 
-    def __init__(self, models: Models, separating: bool) -> None:
+    def __init__(self, models: Models) -> None:
         self._models = models
         self.builds = models.builds
         self._streams: dict[str, _DiarizerStream] = {}
-        self._separating = separating
-        # Each Phone's Diarizer chances over its latest window, which separating gates on.
-        self._chances: dict[str, list[DiarizerChances]] = {}
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         return await self._models.trip(windows, lambda: self._heard(windows))
@@ -145,39 +132,10 @@ class Listening:
         guesses = self._guesses(windows)
         talks, chances = self._talks(windows)
         turns = self._with_voiceprints(windows, talks)
-        separated = self._separated(windows, chances) if self._separating else [()] * len(windows)
         return [
-            Heard(window.phone, guessed, turned, chanced, apart)
-            for window, guessed, turned, chanced, apart in zip(windows, guesses, turns, chances, separated, strict=True)
+            Heard(window.phone, guessed, turned, chanced)
+            for window, guessed, turned, chanced in zip(windows, guesses, turns, chances, strict=True)
         ]
-
-    def _separated(
-        self, windows: Sequence[Window], chances: Sequence[tuple[DiarizerChances, ...]]
-    ) -> list[tuple[Separated, ...]]:
-        """Each window's two voices, for a transcribed window in which its Phone's Diarizer, as far as it has heard,
-        has two or more speakers talking at once (spec #531): each voice the speaker whose talking its loudness follows
-        more closely of the two who talk most then, its words heard from the first such frame to the last, or to the
-        window's end when two still talk at the last frame heard. None for any other window."""
-        at_once: list[tuple[int, _AtOnce]] = []
-        for number, (window, chanced) in enumerate(zip(windows, chances, strict=True)):
-            heard = self._chances.setdefault(window.phone, [])
-            heard[:] = [kept for kept in [*heard, *chanced] if kept.end > window.starts_at]
-            if window.transcribed and (found := _two_at_once(window, heard, self._models.streaming)) is not None:
-                at_once.append((number, found))
-        voices = self._models.separate([windows[number] for number, _ in at_once])
-        apart: list[tuple[Window, int]] = []
-        for (number, found), pair in zip(at_once, voices, strict=True):
-            window = windows[number]
-            for voice, speaker in zip(pair, found.speakers_of(pair, window), strict=True):
-                apart.append((replace(window, samples=voice), speaker))
-        guesses = iter(self._guesses([voice for voice, _ in apart]))
-        separated: list[tuple[Separated, ...]] = [() for _ in windows]
-        for number, found in at_once:
-            separated[number] = tuple(
-                Separated(speaker, found.start, found.end, next(guesses)) for _, speaker in apart[:2]
-            )
-            apart = apart[2:]
-        return separated
 
     def _guesses(self, windows: Sequence[Window]) -> list[tuple[Guesses, ...]]:
         transcribed = [window for window in windows if window.transcribed]
@@ -239,63 +197,6 @@ class Listening:
             tuple(SpeakerTurn(talk.speaker, talk.start, talk.end, next(voiceprints)) for talk in talked)
             for talked in talks
         ]
-
-
-@dataclass(frozen=True)
-class _AtOnce:
-    """Where in a window its Phone's Diarizer heard two speakers at once: every frame heard within the window, by
-    when each starts on the session's clock, `times`, and each speaker's chance in it, `chances`; the two speakers
-    who talk most where two talk at once, `talking`; the stretch of the window whose words are heard apart; and how
-    many samples a frame lasts."""
-
-    times: torch.Tensor
-    chances: torch.Tensor
-    talking: tuple[int, int]
-    start: float
-    end: float
-    frame: int
-
-    def speakers_of(self, voices: tuple[torch.Tensor, torch.Tensor], window: Window) -> tuple[int, int]:
-        """Which of the two speakers talking each of `voices`, pulled out of `window`, is: the first voice is the
-        first speaker if its loudness, less the second voice's, rises where the first speaker's chance, less the
-        second's, does, frame by frame; otherwise the second."""
-        first = ((self.times - window.starts_at) * RATE).round().long()
-        at = (first[:, None] + torch.arange(self.frame)).clamp(max=len(window.samples) - 1)
-        louder = voices[0][at].square().mean(dim=1) - voices[1][at].square().mean(dim=1)
-        one, other = self.talking
-        follows = float((louder * (self.chances[:, one] - self.chances[:, other])).sum()) >= 0
-        return (one, other) if follows else (other, one)
-
-
-def _two_at_once(window: Window, heard: Sequence[DiarizerChances], streaming: Streaming) -> _AtOnce | None:
-    """Where in `window` its Phone's Diarizer, whose chances so far are `heard`, stepping as `streaming` says, heard
-    two or more speakers talking at once; None where it heard none."""
-    ends_at = window.starts_at + len(window.samples) / RATE
-    times: list[float] = []
-    frames: list[tuple[float, ...]] = []
-    for kept in heard:
-        for number, frame in enumerate(kept.frames):
-            at = kept.start + number * (kept.end - kept.start) / len(kept.frames)
-            if window.starts_at <= at < ends_at:
-                times.append(at)
-                frames.append(frame)
-    if not frames:
-        return None
-    chances = torch.tensor(frames)
-    both = ((chances > TALKING).sum(dim=1) >= 2).nonzero()[:, 0]
-    if len(both) == 0:
-        return None
-    one, other = chances[both].sum(dim=0).topk(2).indices.tolist()
-    last = int(both[-1])
-    end = ends_at if last == len(times) - 1 else times[last] + streaming.frame_samples / RATE
-    return _AtOnce(
-        torch.tensor(times, dtype=torch.float64),
-        chances,
-        (one, other),
-        times[int(both[0])],
-        end,
-        streaming.frame_samples,
-    )
 
 
 def _each_spelling_once(likeliest: Sequence[Guess]) -> tuple[Guess, ...]:

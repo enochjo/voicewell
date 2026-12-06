@@ -17,13 +17,12 @@ from voicewell.hearing.listener import (
     Guesses,
     Heard,
     Listener,
-    Separated,
     SpeakerTurn,
     Trip,
     Voiceprint,
     Window,
 )
-from voicewell.hearing.listener.listening import LISTENING_VERSION, SEPARATING_VERSION
+from voicewell.hearing.listener.listening import LISTENING_VERSION
 from voicewell.hearing.timeline import CONVERTING_VERSION, WINDOW_SECONDS
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
@@ -47,12 +46,10 @@ class HeardWith:
     listening: int
 
 
-def heard_with(builds: tuple[str, ...], times_heard: int, separating: bool) -> HeardWith:
+def heard_with(builds: tuple[str, ...], times_heard: int) -> HeardWith:
     """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
-    `builds` gives them, answers in a session (ADR 141), heard `times_heard` times, separating two voices where two
-    people talk at once when `separating` (spec #531)."""
-    listening = SEPARATING_VERSION if separating else LISTENING_VERSION
-    return HeardWith(builds, WINDOW_SECONDS, times_heard, CONVERTING_VERSION, listening)
+    `builds` gives them, answers in a session (ADR 141), heard `times_heard` times."""
+    return HeardWith(builds, WINDOW_SECONDS, times_heard, CONVERTING_VERSION, LISTENING_VERSION)
 
 
 @dataclass(frozen=True)
@@ -102,17 +99,6 @@ class RecordedHearing:
                             beat.listening,
                             beat.transcribing,
                             [_written_chances(chances) for chances in beat.heard.chances],
-                            # Only a hearing made separating keeps separated voices, so today's is written as before.
-                            *(
-                                [
-                                    [
-                                        [s.speaker, s.start, s.end, _written_guesses(s.guesses)]
-                                        for s in beat.heard.separated
-                                    ]
-                                ]
-                                if beat.heard.separated
-                                else []
-                            ),
                         ]
                         for beat in self.beats
                     ],
@@ -153,16 +139,11 @@ class RecordedHearing:
                             for speaker, start, end, voiceprint in turns
                         ),
                         tuple(_read_chances(*kept) for kept in chances),
-                        tuple(
-                            Separated(speaker, start, end, _read_guesses(guessed))
-                            for separated in apart
-                            for speaker, start, end, guessed in separated
-                        ),
                     ),
                     listening,
                     transcribing,
                 )
-                for phone, beat, place, guesses, turns, listening, transcribing, chances, *apart in _letting_go(beats)
+                for phone, beat, place, guesses, turns, listening, transcribing, chances in _letting_go(beats)
             ),
         )
 
@@ -243,9 +224,8 @@ class RecordingListener:
 
 
 def _as_asked(window: Window, heard: Heard) -> Heard:
-    """`heard`, with the speech model's guesses, and the voices separated, only if `window` was asked to be
-    transcribed."""
-    return heard if window.transcribed else replace(heard, guesses=(), separated=())
+    """`heard`, with the speech model's guesses only if `window` was asked to be transcribed."""
+    return heard if window.transcribed else replace(heard, guesses=())
 
 
 @dataclass(frozen=True)
