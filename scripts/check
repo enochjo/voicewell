@@ -66,6 +66,8 @@ check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
 check "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
   uv run --locked python scripts/phone_link_browser_half.py check
+check "the research notes' list matches the notes (run uv run python scripts/research_index.py write if not)" \
+  uv run --locked python scripts/research_index.py check
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Phone page builds" scripts/build-phone-page
