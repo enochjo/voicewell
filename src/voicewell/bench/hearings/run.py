@@ -44,7 +44,8 @@ CODE = "code.tar.gz"
 
 def main() -> None:
     """scripts/bench remake-hearings: sends the order to RunPod and finishes. The GPU does the work later, and RunPod
-    emails the owner when the GPU starts, fails, or its wait runs out."""
+    emails the owner when the GPU starts, fails, or its wait runs out. Running it again before that GPU has put its
+    hearings on the Home shelf asks for a second GPU: nothing looks for the earlier request."""
     log_to_output(ON_THE_MAC)
     arguments = parser()
     arguments.add_argument(

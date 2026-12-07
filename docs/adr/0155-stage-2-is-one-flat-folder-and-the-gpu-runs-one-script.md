@@ -22,6 +22,6 @@ We chose this because the owner couldn't follow stage 2: what the GPU runs sat i
 
 ## Consequences
 
-- Stage 2's `CONTEXT.md` is three steps and drops ADR 154's Reads, Does, Writes and Check headings: the steps' details live once, beside their code, in `run.py`'s and `job.sh`'s comments.
+- The steps' details live once, beside their code, in `run.py`'s and `job.sh`'s comments.
 - Tests stand in for a rented GPU by calling `record_hearings` with a fake RunPod's environment, in the test file; `on_a_rented_gpu`, the stand-in `hear.py` held for them, is gone.
 - `job.sh` is sent whole with every request; it stays far under RunPod's 100 KB limit.

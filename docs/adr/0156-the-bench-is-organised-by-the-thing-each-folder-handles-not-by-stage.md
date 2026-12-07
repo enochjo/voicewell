@@ -18,8 +18,6 @@ remaking hearings replays through it too.
 
 Kept from ADR 154:
 
-- **The map.** `bench/CONTEXT.md` routes each job to its command and folder; `scripts/bench --help` prints its
-  `## You want, run, go to` section.
 - **Each command owns its `run.py`.** Its `main` reads the settings and plugs in outside services; one function holds
   the whole job with them handed in, and tests call that.
 - **Outputs go to the Home shelf and the Mac's Bench folder,** not an `output/` folder: clips and hearings are
