@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What a change touches, and so which checks it needs (ADR 151). The one place that works out what changed and says what
-# a document is, for the push gate (scripts/git-hooks/pre-push), the Full checks and the Front desk's deploy on GitHub
+# a document is, for the push gate (scripts/git-hooks/pre-push), the Checks and Tests and the Front desk's deploy on GitHub
 # (.github/workflows).
 # Usage: scripts/what-changed <commit> [<later commit>]. Compares the files of the two commits, the later one HEAD
 # unless named, and prints one word:

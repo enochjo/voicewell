@@ -1,14 +1,13 @@
-# Every pull request, drafts included, runs the Full checks (scripts/check, as the owner runs it on the Mac) on
-# GitHub's standard Linux machine, and shows a green or red result on the pull request (ADR 151).
-# GitHub is not set to refuse a red merge: the plan doesn't allow it, and the owner keeps the choice to merge anyway.
-name: Full checks
+# Every pull request, drafts included, runs the Tests (scripts/test) on GitHub's standard Linux machine, and shows a
+# green or red result on the pull request (ADR 151). The Checks run beside them, in checks.yml; each has its own switch
+# (gh workflow disable / enable).
+name: Tests
 
 on:
   pull_request:
 
-# A newer push to the same pull request cancels the run still going for it, so only its latest commit is checked.
 concurrency:
-  group: full-checks-${{ github.event.pull_request.number }}
+  group: tests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 # It needs no secret. It only reads the repository, and writes only issues, for the Slow-line issue.
@@ -17,10 +16,10 @@ permissions:
   issues: write
 
 jobs:
-  full-checks:
+  tests:
     runs-on: ubuntu-24.04
-    # A last guard against a run that hangs, a little above the suite's Hang stop plus the installing and
-    # the other checks; scripts/check_runs.py limits, a Fast check, fails if it is ever written below that.
+    # A last guard against a run that hangs, a little above the Tests' Hang stop plus the installing;
+    # scripts/check_runs.py limits, one of the Checks, fails if it is ever written below that.
     timeout-minutes: 15
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
@@ -40,32 +39,12 @@ jobs:
           [[ "$what" != documents ]] || echo "Only documents changed: skipping the checks."
           echo "what=$what" >> "$GITHUB_OUTPUT"
 
-      # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
-      # default groups hold PyTorch's CPU-only build, so this machine, which has no GPU, skips its NVIDIA libraries,
-      # and every later `uv run --locked` keeps it (pyproject.toml). The
-      # uv cache is off: saving its 3.25 GB after the checks ran the machine out of disk and failed a passing run (run
-      # 46343478255), and restoring it saved nothing: 69 s (run 46346248925), where downloading took 59 s and 66 s
-      # (runs 46339774238 and 46343478255).
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: ./.github/actions/install
         if: &checking steps.changed.outputs.what != 'documents'
-        with:
-          enable-cache: false
-      - name: Install Python and the libraries
-        if: *checking
-        run: uv sync --locked
 
-      - uses: actions/cache@v6.1.0
+      - name: Run the Tests
         if: *checking
-        with:
-          path: ~/.npm
-          key: npm-${{ hashFiles('package-lock.json') }}
-      - name: Install the Phone page's libraries
-        if: *checking
-        run: uv run --locked npm ci --no-audit --no-fund
-
-      - name: Run the Full checks
-        if: *checking
-        run: time scripts/check
+        run: time scripts/test
 
       # A run over a Slow line still passes; the owner is told in the run's summary and in one needs-triage issue
       # (scripts/slow_line_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.

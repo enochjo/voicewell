@@ -352,16 +352,16 @@ _Avoid_: Output, log
 
 ### Checking quality
 
-**Full checks**:
-Every check the code must pass, including the tests. They take minutes and their speed depends on how busy the machine is. Unlike the **Bench**, they pass or fail a change.
-_Avoid_: CI, the suite, scripts/check
+**Checks**:
+Every rule the code must pass without running a test. They take seconds and give the same answer however busy the machine is. Every push runs them.
+_Avoid_: Fast checks, quick checks, pre-push checks, smoke test
 
-**Fast checks**:
-The **Full checks** without the tests: the lock files, format, lint and types (the Python's and the Phone page's), the Phone page building, layers, the Phone link's message types, the Front desk's freedom from machine-learning libraries and from what only tests and the Bench load, every GPU install asking for PyTorch's CUDA build, the tests' shape, GitHub's guard and the merge's wait outlasting every **Hang stop**, and every shell script passing shellcheck. They take seconds and give the same answer however busy the machine is.
-_Avoid_: Quick checks, pre-push checks, smoke test
+**Tests**:
+Every kept test, run together as one timed run. They take minutes and their speed depends on how busy the machine is. Every pull request runs them beside the **Checks**, and while the owner has both switched on, both must pass before a merge to main. Unlike the **Bench**, they pass or fail a change.
+_Avoid_: Full checks, CI, the suite
 
 **Slow line**:
-How long the tests may take in the **Full checks** before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
+How long the **Tests** may take before the run warns that they have grown. It is set from real runs on the machine whose run a merge waits for. Crossing it warns and never fails; the owner decides whether to trim the tests or, deliberately and with a new ADR, raise the line.
 _Avoid_: Budget, time limit
 
 **Hang stop**:

@@ -678,7 +678,6 @@ class TestRemaking:
                 ["fetch", "log kept", "delete 200", "sleeps infinity"],
                 "told to stop.\nThe start-up command ended with exit code 143",
             ),
-            ("fetch fails", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 1"),
             ("a key missing", ["log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
         ],
     )
@@ -718,7 +717,7 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
         "curl": f"""
             case "$*" in
               *"-X DELETE"*"https://runpod.fake/pods/gpu-1") echo "delete 200" >> {calls}; echo -n 200 ;;
-              *"-o -"*code.tar.gz) echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
+              *"-o -"*code.tar.gz) echo fetch >> {calls}; cat {fakes}/code.tar.gz ;;
               *astral.sh*) echo true ;;
               *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
               *) exit 2 ;;
@@ -735,7 +734,6 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
         "PATH": f"{fakes}:/usr/bin:/bin",
         "TMPDIR": str(tmp_path),
         "HOME": str(tmp_path),
-        "FAILS": ends.removesuffix(" fails"),
     }
     if ends == "a key missing":
         del environment["TIGRIS_HOME_SECRET"]

@@ -112,8 +112,8 @@ match sys.argv[1:]:
         answer({"behind_by": github["base"].index(compared[1]) - github["base"].index(head["took_in"])}, rest)
     case ["api", path, *rest] if (runs := re.fullmatch(place + r"commits/(\w+)/check-runs\?per_page=100", path)):
         answer({"check_runs": github["check_runs"].get(runs[1], [])}, rest)
-    case ["api", path, *rest] if re.fullmatch(place + r"actions/workflows/full-checks\.yml", path):
-        answer({"state": github["full_checks"]}, rest)
+    case ["api", path, *rest] if (workflow := re.fullmatch(place + r"actions/workflows/(checks|tests)\.yml", path)):
+        answer({"state": github["workflows"][workflow[1]]}, rest)
     case ["pr", "update-branch", number] if int(number) == pull_request["number"]:
         if github["update_conflicts"]:
             sys.exit("merge conflict between base and head")
@@ -180,8 +180,8 @@ class FakeGitHub:
             "check_runs": {},
             "update_conflicts": False,
             "sha_after_update": UPDATED_TIP,
-            # The Full checks workflow's state as GitHub's API names it: "active", or "disabled_manually" once switched off.
-            "full_checks": "active",
+            # Each workflow's state as GitHub's API names it: "active", or "disabled_manually" once switched off.
+            "workflows": {"checks": "active", "tests": "active"},
         }
 
     def merge(self) -> subprocess.CompletedProcess[str]:
@@ -212,7 +212,7 @@ class TestMerging:
         self, tmp_path: Path
     ) -> None:
         github = FakeGitHub(tmp_path)
-        github.checks_on(BRANCH_TIP, a_check("full-checks"), a_check("a skipped one", "skipped"))
+        github.checks_on(BRANCH_TIP, a_check("checks"), a_check("tests"), a_check("a skipped one", "skipped"))
 
         merging = github.merge()
 
@@ -221,13 +221,11 @@ class TestMerging:
 
     def test_a_red_check_refuses_naming_the_check_and_where_to_read_it(self, tmp_path: Path) -> None:
         github = FakeGitHub(tmp_path)
-        github.checks_on(BRANCH_TIP, a_check("lint"), a_check("full-checks", "failure"))
+        github.checks_on(BRANCH_TIP, a_check("lint"), a_check("tests", "failure"))
 
         merging = github.merge()
 
         assert merging.returncode == 1
-        assert (
-            "full-checks: failure, read it at https://github.com/enochjo/voicewell/runs/full-checks" in merging.stderr
-        )
+        assert "tests: failure, read it at https://github.com/enochjo/voicewell/runs/tests" in merging.stderr
         assert "lint" not in merging.stderr
         assert github.merged() is None

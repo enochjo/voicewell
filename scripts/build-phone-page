@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Phone page into phone_page/dist, from where the Front desk serves it (ADR 110). The one way it is
-# built: by the Fast checks (scripts/check), on the Mac by scripts/run-on-the-mac, and in the Front desk's image
+# built: by the Checks (scripts/check), on the Mac by scripts/run-on-the-mac, and in the Front desk's image
 # (Dockerfile).
 set -euo pipefail
 cd "$(dirname "$0")/.."

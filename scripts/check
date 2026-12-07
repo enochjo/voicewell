@@ -2,28 +2,17 @@
 # Runs the checks (ADRs 150, 151). Prints one line per check, ✅ or ❌ with what it said,
 # and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
 # like uv run --locked, it only brings the installed libraries to the lock files.
-# With no option it runs the Full checks, which GitHub runs on every pull request. With --fast it runs the
-# Fast checks, which every push runs: the same list, stopping before the tests.
+# They take seconds and run no tests: every push runs them, and GitHub runs them beside scripts/test on every pull
+# request.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-fast=0
-case "${1:-}" in
-  "") ;;
-  --fast) fast=1 ;;
-  *) echo "Usage: scripts/check [--fast]" >&2; exit 2 ;;
-esac
-
 failed=0
-# check_and_show also prints what a passing check said.
-check() { run_check "" "$@"; }
-check_and_show() { run_check show "$@"; }
-run_check() {
-  local show="$1" name="$2" said; shift 2
+check() {
+  local name="$1" said; shift
   if said=$("$@" 2>&1); then
     printf '✅ %s\n' "$name"
-    [[ -z "$show" ]] || printf '\n%s\n' "$said"
   else
     printf '❌ %s\n%s\n\n' "$name" "$said"
     failed=1
@@ -79,9 +68,4 @@ check "tests live only at their seams and enter only through them" uv run --lock
 check "the GitHub guard and the merge's wait outlast the suite's Hang stop" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck
-# The Fast checks are every check above this line: the tests below take minutes, so a push skips them.
-((fast)) && exit "$failed"
-# Last, so the list of every test's name ends what the owner reads.
-check_and_show "the tests pass, timed against their Slow line" uv run --locked python scripts/check_runs.py suite
-
 exit "$failed"

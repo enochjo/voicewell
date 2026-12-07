@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git runs this before every push, once scripts/set-up has switched it on.
-# It refuses any push to main, which must pass the Full checks on GitHub first; git push --no-verify skips this.
-# Otherwise it refuses the push if a Fast check fails, so a push takes seconds (ADR 151).
+# It refuses any push to main, which must pass the Checks and the Tests on GitHub first; git push --no-verify skips this.
+# Otherwise it refuses the push if one of the Checks fails, so a push takes seconds (ADR 151).
 # When the pushed commits change only documents, or nothing, as when a new branch is made from one the remote has, it
 # skips the checks (scripts/what-changed). A merge counts the files it brings in, so a branch of documents that merges
 # main in is checked (PR #142).
@@ -15,7 +15,7 @@ remote="$1"
 to_check=()
 while read -r _local_ref local_sha remote_ref remote_sha; do
   if [[ "$remote_ref" == refs/heads/main ]]; then
-    echo "Push refused: main gets changes only through a pull request whose Full checks pass on GitHub."
+    echo "Push refused: main gets changes only through a pull request that passes the Checks and the Tests on GitHub."
     echo "To push to main deliberately anyway, the owner can run: git push --no-verify"
     exit 1
   fi
@@ -39,7 +39,7 @@ if [[ -n "$(git status --porcelain)" ]] || [[ "${to_check[*]}" != "$(git rev-par
   exit 1
 fi
 
-if ! scripts/check --fast; then
+if ! scripts/check; then
   echo
   echo "Push refused: a check failed. Fix it, commit, and push again."
   exit 1

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The one way agents merge a pull request to main (ADR 151). It runs nothing on the Mac: GitHub runs the Full checks
-# on every pull request (.github/workflows/full-checks.yml), and this waits for their result. While the owner has
-# switched the Full checks off (gh workflow disable), it merges without waiting for a run that never comes.
+# The one way agents merge a pull request to main (ADR 151). It runs nothing on the Mac: GitHub runs the Checks and the
+# Tests on every pull request (.github/workflows/checks.yml and tests.yml), and this waits for their results. The owner
+# switches each on or off on its own (gh workflow disable); while both are off, it merges without waiting for a run
+# that never comes.
 # The owner's merge button on GitHub is unchanged, and GitHub doesn't refuse a red merge; this command is what does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,8 +21,9 @@ with the branch it merges into (main, in real use). It runs nothing on this Mac.
   3. If a check is red, it refuses, saying which check failed and where to read it.
   4. If every check is green, it merges in the repo's usual way (squash).
 
-While the Full checks workflow is switched off on GitHub, it still does step 1, then says
-"Full checks are switched off; merging without them" and merges at once, skipping 2 and 3.
+While the Checks and the Tests are both switched off on GitHub, it still does step 1, then says
+"Checks and Tests are switched off; merging without them" and merges at once, skipping 2 and 3.
+With only one switched off, it waits for the other alone.
 
 It refuses, without merging, when the update hits a conflict (fix it on the branch and push),
 when the pull request is a draft, closed or already merged, or when no check starts.
@@ -44,8 +46,8 @@ trap 'refuse "a call to GitHub failed (scripts/merge line $LINENO); see its mess
 head_sha() { gh pr view "$pr" --json headRefOid --jq .headRefOid; }
 
 # The checks reported on a documents-only pull request within 20 seconds of its update (PR #167), so 3 minutes with
-# nothing started means no run is coming. The wait for a running one ends past the Full checks' own guard
-# (timeout-minutes in .github/workflows/full-checks.yml); scripts/check_runs.py limits, a Fast check, holds it so.
+# nothing started means no run is coming. The wait for a running one ends past the Tests' own guard
+# (timeout-minutes in .github/workflows/tests.yml); scripts/check_runs.py limits, one of the Checks, holds it so.
 # Asking every 15 s, an unmeasured starting value (ADR 103), is little beside a run of minutes,
 # and an hour's wait at two calls an ask uses 480 of the 5,000 calls an hour GitHub allows a signed-in user
 # (GitHub's documentation, "Rate limits for the REST API").
@@ -58,10 +60,16 @@ read -r state draft base url < <(gh pr view "$pr" --json state,isDraft,baseRefNa
 [[ $draft == false ]] || refuse "#$pr is a draft. Mark it ready first: gh pr ready $pr"
 say "Merging #$pr into $base: $url"
 
-# Whether the Full checks workflow is switched on ("true" or "false"): GitHub names its state "active", or
-# "disabled_manually" once the owner switches it off.
-full_checks_on=$(gh api "repos/{owner}/{repo}/actions/workflows/full-checks.yml" --jq '.state == "active"') \
-  || refuse "can't ask GitHub whether the Full checks are switched on."
+# Whether the Checks' or the Tests' workflow is switched on: GitHub names a workflow's state "active", or
+# "disabled_manually" once the owner switches it off. Each switched-on workflow's job name goes into awaited, a jq
+# list, so the wait isn't ended by one workflow's run before GitHub has started the other's.
+switched_on=false awaited=""
+for job in checks tests; do
+  workflow_state=$(gh api "repos/{owner}/{repo}/actions/workflows/$job.yml" --jq .state) \
+    || refuse "can't ask GitHub whether $job.yml is switched on."
+  [[ $workflow_state != active ]] || switched_on=true awaited+="${awaited:+,}\"$job\""
+done
+awaited="[$awaited]"
 look="Look at $url/checks"
 
 # How many of the base branch's commits the pull request's latest commit lacks.
@@ -71,7 +79,8 @@ behind() {
   gh api "repos/{owner}/{repo}/compare/$base_sha...$1" --jq .behind_by
 }
 
-# Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page.
+# Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page. It is
+# green only once every awaited job has a run.
 checks() {
   # shellcheck disable=SC2016 # the $ names are jq's, which gh reads, not the shell's
   gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '
@@ -79,8 +88,9 @@ checks() {
     | if ($runs | length) == 0 then "none"
       elif any($runs[]; .status != "completed") then "pending"
       else [$runs[] | select(.conclusion | IN("success", "neutral", "skipped") | not)] as $red
-        | if ($red | length) == 0 then "green"
-          else "red", ($red[] | "  \(.name): \(.conclusion), read it at \(.html_url)") end
+        | if ($red | length) > 0 then "red", ($red[] | "  \(.name): \(.conclusion), read it at \(.html_url)")
+          elif ('"$awaited"' - [$runs[].name] | length) > 0 then "pending"
+          else "green" end
       end'
 }
 
@@ -106,8 +116,8 @@ Merge $base into the branch, resolve the conflict, push, and run this again."
     say "The branch is now at $short; a fresh run starts on it."
   fi
 
-  if [[ $full_checks_on != true ]]; then
-    say "Full checks are switched off; merging without them."
+  if [[ $switched_on != true ]]; then
+    say "Checks and Tests are switched off; merging without them."
     break
   fi
 
@@ -145,9 +155,9 @@ Fix the branch, push, and run this again."
   break
 done
 
-# 4. Green (or Full checks switched off) and up to date: merge in the repo's usual way. GitHub refuses if the branch
+# 4. Green (or Checks and Tests switched off) and up to date: merge in the repo's usual way. GitHub refuses if the branch
 # moved since the checks ran, or since it was brought up to date.
-if [[ $full_checks_on == true ]]; then
+if [[ $switched_on == true ]]; then
   say "Green on $short and up to date with $base: merging (squash)."
 else
   say "$short is up to date with $base: merging (squash)."

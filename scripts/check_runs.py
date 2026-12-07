@@ -1,6 +1,6 @@
-"""The suite, the Full checks' one timed run, on the clock (ADRs 150, 151).
+"""The Tests' one timed run (scripts/test), on the clock (ADRs 150, 151).
 
-`python scripts/check_runs.py suite` runs it, as scripts/check does: pytest's seams and then Vitest's. It fails when a
+`python scripts/check_runs.py suite` runs it, as scripts/test does: pytest's seams and then Vitest's. It fails when a
 test fails, or when a seam file is missing or holds no tests. On success it prints its time against its Slow line, its
 slowest tests, and every test's name grouped by the program it enters and its feature, and saves its time in
 .check-timings.json, which git ignores. A run over the Slow line still passes, with a warning; only a run still going
@@ -10,8 +10,8 @@ file.
 On the Mac, test runs take turns (scripts/taking_turns.py): the suite waits for any other run before its clock starts,
 so the Slow line and the Hang stop time the tests, not the wait.
 
-`python scripts/check_runs.py limits`, one of the Fast checks, fails when the Full checks' guard on GitHub
-(.github/workflows/full-checks.yml) could stop them before the suite reached its Hang stop, or when scripts/merge's
+`python scripts/check_runs.py limits`, one of the Checks, fails when the Tests' guard on GitHub
+(.github/workflows/tests.yml) could stop them before the suite reached its Hang stop, or when scripts/merge's
 wait for a running check ends before that guard.
 
 `saved_crossing` reads back the saved run when it was over the Slow line, for scripts/slow_line_issue.py, after a run
@@ -35,7 +35,7 @@ from project_settings import PHONE_PAGE_SEAM, PYTHON_SEAMS, ROOT
 from taking_turns import taking_turns
 
 # How long the suite may take on the clock before it warns that it has grown; a run over it passes. The owner decides
-# whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three Full-check runs on GitHub,
+# whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three runs of the Tests on GitHub,
 # whose run a merge waits for: the slowest of the three plus 25%, rounded up to a whole minute (#159, ADR 151). The Mac
 # uses the same line. The suite took 141.4 s, 177.8 s and 175.8 s: 177.8 s × 1.25 = 222.3 s, so 4 minutes.
 SLOW_LINE_SECONDS = 4 * 60
@@ -45,7 +45,7 @@ HANG_STOP_SECONDS = 10 * 60
 # A run stopped at its Hang stop is stopped as Ctrl-C would stop it, and forced this much later: stopping the programs
 # takes seconds, so half a minute more means the test runner itself is stuck.
 STOP_GRACE_SECONDS = 30
-# What the Full checks spend on GitHub besides the suite: installing, and the other checks (PR #163).
+# What the Tests spend on GitHub besides running the tests: installing (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
 # How many of the slowest tests a run prints and saves.
 SLOWEST_SHOWN = 5
@@ -291,24 +291,24 @@ def saved_crossing() -> TimedRun | None:
 
 
 def limit_breaches() -> list[str]:
-    """Where the Full checks' guard on GitHub, or scripts/merge's wait for a running check, is written shorter than
+    """Where the Tests' guard on GitHub, or scripts/merge's wait for a running check, is written shorter than
     the suite's Hang stop allows for. Both are read from their own files, where their own reasons are given."""
-    workflow = (ROOT / ".github/workflows/full-checks.yml").read_text()
-    guard_minutes = int(must_find(r"^\s*timeout-minutes:\s*(\d+)\s*$", workflow, "full-checks.yml's timeout-minutes"))
+    workflow = (ROOT / ".github/workflows/tests.yml").read_text()
+    guard_minutes = int(must_find(r"^\s*timeout-minutes:\s*(\d+)\s*$", workflow, "tests.yml's timeout-minutes"))
     merge_wait = int(must_find(r"\brun_wait=(\d+)\b", (ROOT / "scripts/merge").read_text(), "scripts/merge's run_wait"))
     # The suite stopped at its Hang stop, and forced at the end of its grace, after the setup.
     longest = SETUP_SECONDS_ON_GITHUB + HANG_STOP_SECONDS + STOP_GRACE_SECONDS
     breaches = []
     if guard_minutes * 60 < longest:
         breaches.append(
-            f".github/workflows/full-checks.yml's timeout-minutes of {guard_minutes} could stop the Full checks "
+            f".github/workflows/tests.yml's timeout-minutes of {guard_minutes} could stop the Tests "
             f"before a stuck run reaches its Hang stop: the setup and the suite's Hang stop and grace take up to "
             f"{as_duration(longest)} (scripts/check_runs.py)"
         )
     if merge_wait < guard_minutes * 60:
         breaches.append(
-            f"scripts/merge's run_wait of {as_duration(merge_wait)} ends before the Full checks' guard of "
-            f"{guard_minutes} min (.github/workflows/full-checks.yml), so it could refuse a run that is still allowed"
+            f"scripts/merge's run_wait of {as_duration(merge_wait)} ends before the Tests' guard of "
+            f"{guard_minutes} min (.github/workflows/tests.yml), so it could refuse a run that is still allowed"
         )
     return breaches
 

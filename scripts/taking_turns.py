@@ -7,7 +7,7 @@ started, runs this file as a command before its tests (vitest.config.ts's global
 `python3 scripts/taking_turns.py <how the run was started>...` takes the lock for that run, prints "held" once its
 turn has come, and lets the lock go once the run closes its input, as it does on ending, however it ends. The suite
 (scripts/check_runs.py) takes it before starting its clock, so the Slow line and the Hang stop time the tests, not the
-wait; the test runners it starts see the lock is theirs already. The Fast checks run no tests and never take it.
+wait; the test runners it starts see the lock is theirs already. The Checks run no tests and never take it.
 
 The operating system holds the lock for the run and lets it go when the run ends, however it ends, a crash included,
 so a lock whose holder is no longer running never blocks the next run. A run that has to wait says which run it waits

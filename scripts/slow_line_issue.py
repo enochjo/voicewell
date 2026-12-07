@@ -1,6 +1,6 @@
-"""Tells the owner, in one issue, when a GitHub run of the Full checks went over the suite's Slow line (ADR 151).
+"""Tells the owner, in one issue, when a GitHub run of the Tests went over the suite's Slow line (ADR 151).
 
-Run by the Full checks' workflow (.github/workflows/full-checks.yml) after scripts/check, never by scripts/check
+Run by the Tests' workflow (.github/workflows/tests.yml) after scripts/test, never by scripts/test
 itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.
 It reads the time this run saved (scripts/check_runs.py keeps a run over its line like any other). When the suite
 went over its Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
@@ -22,7 +22,7 @@ from check_runs import OVER_THE_LINE_ADVICE, TimedRun, as_duration, saved_crossi
 ISSUE_TITLE = "The tests are over their Slow line"
 ISSUE_LABEL = "needs-triage"
 ABOUT_THE_ISSUE = (
-    "A GitHub run of the Full checks went over the Slow line. Going over the Slow line warns; it never fails a run.\n\n"
+    "A GitHub run of the Tests went over the Slow line. Going over the Slow line warns; it never fails a run.\n\n"
     f"{OVER_THE_LINE_ADVICE} Each later run over the line adds a comment here while this issue is open.\n\n"
 )
 
@@ -53,7 +53,7 @@ def tell_the_owner(report: str) -> str:
 def main() -> int:
     """Tells the owner when this run crossed the Slow line: 0 when told or nothing to tell, 1 when telling failed."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
-        print("Only the Full checks' run on GitHub tells the owner; on the Mac, scripts/check prints the warning.")
+        print("Only the Tests' run on GitHub tells the owner; on the Mac, scripts/test prints the warning.")
         return 2
     # Read first, so a workflow that doesn't pass one fails on every run, not only the first slow one.
     environment = os.environ

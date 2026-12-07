@@ -1,0 +1,47 @@
+# Every pull request, drafts included, runs the Checks (scripts/check) on GitHub's standard Linux machine, and shows a
+# green or red result on the pull request (ADR 151). The Tests run beside them, in tests.yml; each has its own switch
+# (gh workflow disable / enable). GitHub is not set to refuse a red merge: the plan doesn't allow it, and the owner
+# keeps the choice to merge anyway.
+name: Checks
+
+on:
+  pull_request:
+
+# A newer push to the same pull request cancels the run still going for it, so only its latest commit is checked.
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# It needs no secret, and only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    # A last guard against a run that hangs; the Checks themselves take seconds once installed.
+    timeout-minutes: 15
+    steps:
+      # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # A run skipped by a path filter would leave the pull request waiting forever, so a documents-only pull request
+      # still runs, and passes here without the checks. That is scripts/what-changed's answer for the whole pull request,
+      # as for the push gate's pushed commits. The steps after this run only when more than documents changed: that
+      # condition is written once, as &checking, and named as *checking where it stands alone.
+      - name: Find what the pull request changes
+        id: changed
+        run: |
+          what=$(scripts/what-changed HEAD^1)
+          [[ "$what" != documents ]] || echo "Only documents changed: skipping the checks."
+          echo "what=$what" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/install
+        if: &checking steps.changed.outputs.what != 'documents'
+
+      - name: Run the Checks
+        if: *checking
+        run: time scripts/check

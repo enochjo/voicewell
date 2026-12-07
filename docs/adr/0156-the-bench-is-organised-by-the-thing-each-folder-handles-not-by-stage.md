@@ -27,7 +27,7 @@ Kept from ADR 154:
 - **Outputs go to the Home shelf and the Mac's Bench folder,** not an `output/` folder: clips and hearings are
   gigabytes, shared by every checkout.
 
-Three rules, held by `scripts/check --fast`:
+Three rules, held by `scripts/check`:
 
 1. **One way down:** `report`, `scoring`, `hearings`, `clip_set`, then the loose files. Scoring's command hands its
    scores straight to the Report, so only it imports `report` from below.

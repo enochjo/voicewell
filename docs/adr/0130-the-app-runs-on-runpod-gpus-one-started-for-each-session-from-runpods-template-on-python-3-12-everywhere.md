@@ -30,7 +30,7 @@ We chose this because a ready-made image of our own made the workflow heavier an
 
 ## Python 3.12 and PyTorch 2.8.0 everywhere, held by RunPod's template
 
-Every part of the app off the Phone runs on Python 3.12, the GPU, the Front desk and the owner's Mac alike, with PyTorch pinned to 2.8.0. One tool installs Python and every library, pinned exactly in one lock file. Each program installs only its own groups of libraries from that file: the Front desk installs no machine-learning library (ADR 131), and a GPU names PyTorch's CUDA build, where the Full checks take its CPU-only build.
+Every part of the app off the Phone runs on Python 3.12, the GPU, the Front desk and the owner's Mac alike, with PyTorch pinned to 2.8.0. One tool installs Python and every library, pinned exactly in one lock file. Each program installs only its own groups of libraries from that file: the Front desk installs no machine-learning library (ADR 131), and a GPU names PyTorch's CUDA build, where the Checks and Tests take its CPU-only build.
 
 Python and PyTorch are held at the versions RunPod's template carries, and nothing else holds them there. Both of the GPU listener's models load through one library that accepts these versions. Everything moves to a newer Python or PyTorch together: the pin moves only with a newer RunPod template, in one change for every program, and the Bench's Recorded hearings are remade then to see whether hearing changed.
 

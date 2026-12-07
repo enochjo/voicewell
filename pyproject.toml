@@ -61,14 +61,14 @@ dev = [
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
     "types-regex==2026.11.25.20261127",
-    # Checks every shell script, in the Fast checks.
+    # Checks every shell script, in the Checks.
     "shellcheck-py==0.11.0.1",
     # Reads GitHub's answers in the tooling tests' fake gh as gh's own --jq does.
     "jq==1.13.0",
 ]
 # PyTorch, pinned by ADR 130 to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
-# torch-cuda, the CUDA build, and the Full checks on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
+# torch-cuda, the CUDA build, and the Checks and Tests on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
 # libraries (about 2.4 GB, 68 s of installing in run 46348691856). On the Mac both groups hold plain PyPI's one build.
 torch-cpu = [
     "torch==2.8.0",

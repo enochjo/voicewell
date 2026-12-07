@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs the Tests (ADRs 150, 151): every seam's tests, pytest's and then Vitest's, timed against their Slow line. They
+# take minutes; GitHub runs them beside scripts/check on every pull request. Prints every test's name last, and exits 1
+# if a test failed or the run hit its Hang stop. One seam's tests alone: uv run pytest tests/<file>.
+set -euo pipefail
+cd "$(dirname "$0")/.." || exit 1
+exec uv run --locked python scripts/check_runs.py suite

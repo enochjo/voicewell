@@ -31,7 +31,7 @@ Each behaviour has one test: a new check of a tested behaviour joins its test, a
 
 The fake `gh` and `sleep` are written into the scratch folder by the test file itself, as every fake used only by tests is kept in its seam's file. The fake `gh` refuses any call it doesn't know, so a new call in `merge` fails a test rather than passing quietly. The owner approved this seam (spec #337) because `what-changed` decides whether GitHub skips the checks and `merge` decides whether code reaches main, so one wrong rule in either could silently skip every check or merge red code.
 
-**shellcheck** runs in the Fast checks on every shell script the repository keeps, named `.sh` or with a first line that runs bash or sh, installed from the lock files as shellcheck-py. A finding is fixed, or silenced on its line with a mark that names the rule and says why, as for the other linters.
+**shellcheck** runs in the Checks on every shell script the repository keeps, named `.sh` or with a first line that runs bash or sh, installed from the lock files as shellcheck-py. A finding is fixed, or silenced on its line with a mark that names the rule and says why, as for the other linters.
 
 ## Ports and their fakes
 
@@ -67,5 +67,5 @@ We chose kept tests because keeping none left a refactor with nothing kept to sh
 ## Consequences
 
 - Each new seam's test file is kept under the suite's Slow line, which is not raised for it.
-- Most of `merge`'s promises beyond a green merge and a red check are not tested, left for the owner to weigh against the Slow line: no check starting; a branch behind main brought up to date, and a conflict doing so; the Full checks switched off (#360); a draft or a pull request not open; refusing after an hour of checks still running (with every call to the fake `gh` a new program, the 240 asks of that hour take about 20 seconds); waiting again when main moves during the wait; starting over when someone pushes to the branch during the wait; and refusing when GitHub stops answering, when it doesn't show the updated branch within a minute, when it won't merge, or when the pull request can't be read.
+- Most of `merge`'s promises beyond a green merge and a red check are not tested, left for the owner to weigh against the Slow line: no check starting; a branch behind main brought up to date, and a conflict doing so; the Checks and the Tests both switched off (#360), or only one of them; waiting until each switched-on workflow has a run, so one finishing first doesn't end the wait; a draft or a pull request not open; refusing after an hour of checks still running (with every call to the fake `gh` a new program, the 240 asks of that hour take about 20 seconds); waiting again when main moves during the wait; starting over when someone pushes to the branch during the wait; and refusing when GitHub stops answering, when it doesn't show the updated branch within a minute, when it won't merge, or when the pull request can't be read.
 - The push gate is not tested through the tooling's seam; shellcheck alone checks it.

@@ -44,9 +44,9 @@ Six clips of one Scenario are few: neighbouring values moved the headline by up 
 
 ## Consequences
 
-- KenLM ships only its source, so every install compiles it, about half a minute, with a C++ compiler: on the Mac once, and at every run of the Full checks on GitHub and every start of a GPU, a Bench remake's included, as neither keeps what it installed. A kept ready-built copy would take that out of a session's start, if it matters once sessions run on GPUs.
+- KenLM ships only its source, so every install compiles it, about half a minute, with a C++ compiler: on the Mac once, and at every run of the Checks and of the Tests on GitHub and every start of a GPU, a Bench remake's included, as neither keeps what it installed. A kept ready-built copy would take that out of a session's start, if it matters once sessions run on GPUs.
 - A program that runs sessions reads the word list as it loads, a second or two, and on a fresh machine fetches it first, so no session waits for it mid-way. The Bench's clip players are forked after, so they share the one copy rather than each reading it, which cost 1.5 s a clip player.
-- Every machine that runs a session, a test or a replay needs openslr.org reachable the first time, as a GPU needs the models' publishers; the Full checks on GitHub fetch it, 34.1 MB, at every run.
+- Every machine that runs a session, a test or a replay needs openslr.org reachable the first time, as a GPU needs the models' publishers; the Tests on GitHub fetch it, 34.1 MB, at every run.
 - Decoding runs on the session's event loop, a few tens of milliseconds per transcribed window.
 - When word statistics is sure enough, a word the speech model was unsure of can be left out rather than misheard; the word bonus is the dial against it.
 - The session tests decode with the real word list: the Listener's fake's speech model is as sure of its words as the real one, and a line it is scripted to be unsure of shows how word statistics chooses.

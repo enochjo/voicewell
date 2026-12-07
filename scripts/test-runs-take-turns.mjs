@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // this run dies first, as it dies. Vitest runs this before its tests, as vitest.config.ts's global setup. It is plain
 // JavaScript, as the Phone page's type check knows only the browser's names, not Node's.
 export default async function takeTurn() {
-  const script = fileURLToPath(new URL("scripts/taking_turns.py", import.meta.url));
+  const script = fileURLToPath(new URL("taking_turns.py", import.meta.url));
   const holder = spawn("python3", [script, "vitest", ...process.argv.slice(2)], {
     stdio: ["pipe", "pipe", "inherit"],
   });
