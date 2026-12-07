@@ -11,9 +11,9 @@ front-desk = "voicewell.startups.front_desk:main"
 deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
-bench = "voicewell.bench.stage3_bench_run.run:main"
-bench-remake = "voicewell.bench.stage1_remake_test_clips.run:main"
-bench-remake-hearings = "voicewell.bench.stage2_remake_hearings.run:main"
+bench = "voicewell.bench.scoring.run:main"
+bench-remake = "voicewell.bench.clip_set.run:main"
+bench-remake-hearings = "voicewell.bench.hearings.run:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -268,14 +268,14 @@ root_package = "voicewell"
 name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-# Of the Bench, only a stage's command and the GPU's entry point plug in outside services, never the rest of a stage or
-# of `_shared` (ADR 154).
+# Of the Bench, only a command (`run.py`) and the GPU's entry point plug in outside services, never the rest of a
+# folder (ADR 156).
 allowed_importers = [
     "voicewell.startups.**",
-    "voicewell.bench.stage1_remake_test_clips.run",
-    "voicewell.bench.stage2_remake_hearings.run",
-    "voicewell.bench.stage2_remake_hearings.hear",
-    "voicewell.bench.stage3_bench_run.run",
+    "voicewell.bench.clip_set.run",
+    "voicewell.bench.hearings.run",
+    "voicewell.bench.hearings.hear",
+    "voicewell.bench.scoring.run",
 ]
 
 # Modules are layered one way (ADR 102). Every layer is optional until a ticket creates it;
@@ -320,47 +320,58 @@ protected_modules = [
 ]
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
-# The Bench's stages run in order over its one shared folder; every layer is required, so a renamed stage fails (ADR 154).
+# The Bench's folders, each named for the thing it handles, use only the folders below them (ADR 156); every layer is
+# required, so a renamed folder fails.
 [[tool.importlinter.contracts]]
-name = "The Bench's stages run in order"
+name = "The Bench's folders are layered one way"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    # Stage 4 reads what stage 3 scores.
-    "stage4_report",
-    "stage3_bench_run",
-    "stage1_remake_test_clips | stage2_remake_hearings",
-    "_shared",
+    # The Report reads what scoring finds.
+    "report",
+    "scoring",
+    # Hearings replay a Test clip set, so the set knows nothing of them.
+    "hearings",
+    "clip_set",
+    "checkout | command_line | mac | settings | stopped",
 ]
-# Stage 3's command hands its scores straight to stage 4, so only it imports stage 4.
-ignore_imports = ["voicewell.bench.stage3_bench_run.run -> voicewell.bench.stage4_report.report"]
+# Scoring's command hands its scores straight to the Report.
+ignore_imports = ["voicewell.bench.scoring.run -> voicewell.bench.report"]
+
+# Each Bench folder's `__init__` lists what the other folders may use; only it and the Bench's interface, which starts
+# the commands, reach inside (ADR 156).
+[[tool.importlinter.contracts]]
+name = "Only clip_set imports its insides"
+type = "protected"
+protected_modules = ["voicewell.bench.clip_set.*"]
+allowed_importers = ["voicewell.bench", "voicewell.bench.clip_set", "voicewell.bench.clip_set.**"]
+# Each name is that one module, so the Bench's interface isn't taken for every module under it.
+as_packages = false
 
 [[tool.importlinter.contracts]]
-name = "Stage 4 never runs stage 3"
-type = "forbidden"
-source_modules = ["voicewell.bench.stage4_report"]
-forbidden_modules = ["voicewell.bench.stage3_bench_run.run"]
+name = "Only hearings imports its insides"
+type = "protected"
+protected_modules = ["voicewell.bench.hearings.*"]
+allowed_importers = ["voicewell.bench", "voicewell.bench.hearings", "voicewell.bench.hearings.**"]
+# Each name is that one module, so the Bench's interface isn't taken for every module under it.
+as_packages = false
 
-# Stage 1 composes a set without knowing how one is played (ADR 154).
 [[tool.importlinter.contracts]]
-name = "Stage 1 composes without knowing how a set is played"
-type = "forbidden"
-source_modules = ["voicewell.bench.stage1_remake_test_clips"]
-forbidden_modules = ["voicewell.bench._shared.replay"]
+name = "Only scoring imports its insides"
+type = "protected"
+protected_modules = ["voicewell.bench.scoring.*"]
+allowed_importers = ["voicewell.bench", "voicewell.bench.scoring", "voicewell.bench.scoring.**"]
+# Each name is that one module, so the Bench's interface isn't taken for every module under it.
+as_packages = false
 
-# Replay plays a Test clip set, so the set knows nothing of Replay.
 [[tool.importlinter.contracts]]
-name = "A Test clip set knows nothing of Replay"
-type = "forbidden"
-source_modules = ["voicewell.bench._shared.test_clip_set"]
-forbidden_modules = ["voicewell.bench._shared.replay"]
+name = "Only report imports its insides"
+type = "protected"
+protected_modules = ["voicewell.bench.report.*"]
+allowed_importers = ["voicewell.bench", "voicewell.bench.report", "voicewell.bench.report.**"]
+# Each name is that one module, so the Bench's interface isn't taken for every module under it.
+as_packages = false
 
-# Layers let a higher stage import a lower one (ADR 154); stages 3 and 4 play and report a set and its hearings, never remake them.
-[[tool.importlinter.contracts]]
-name = "Playing and reporting never remake"
-type = "forbidden"
-source_modules = ["voicewell.bench.stage3_bench_run", "voicewell.bench.stage4_report"]
-forbidden_modules = ["voicewell.bench.stage1_remake_test_clips", "voicewell.bench.stage2_remake_hearings"]
 
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
 # no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.

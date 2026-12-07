@@ -1160,9 +1160,7 @@ class TestRemakingHearings:
         # The hearing is kept as code before the raise to keeping the Diarizer's chances kept it (#544).
         with monkeypatch.context() as before:
             before.setattr("voicewell.hearing.listener.replay.FORMAT", "recorded hearing 7")
-            before.setattr(
-                "voicewell.bench._shared.replay.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7"
-            )
+            before.setattr("voicewell.bench.hearings.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7")
             hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
         shelf.fetched.clear()
 

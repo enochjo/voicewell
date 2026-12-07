@@ -1,0 +1,390 @@
+"""The Test clip set (ADRs 120 and 140)."""
+
+import dataclasses
+import hashlib
+import io
+import json
+import os
+import shutil
+from collections import Counter
+from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+import numpy as np
+import soundfile
+
+from voicewell.home_shelf import HomeShelf
+from voicewell.bench.stopped import Stopped
+from voicewell.bubbles import BubbleDials
+from voicewell.bubbles.translator import Translator
+from voicewell.clock.fake import SteppedClock
+from voicewell.group_voices import GroupVoices
+from voicewell.hearing import Listener
+from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
+from voicewell.bench.clip_set.definitions import (
+    PHONE_RATE,
+    AnswerLine,
+    ComposedClip,
+    ComposedPhone,
+    Recipe,
+    Span,
+    Word,
+)
+
+__all__ = [
+    "PHONE_RATE",
+    "AnswerLine",
+    "ComposedClip",
+    "ComposedPhone",
+    "Recipe",
+    "Span",
+    "TestClip",
+    "TestClipSet",
+    "Word",
+    "keep_test_clip_set",
+    "open_test_clip_set",
+]
+
+SETS = "test-clip-sets/"
+DESCRIPTION = "set.json"
+FORMAT = "test clip set 3"
+# The speech model's word timing is a little off the Answer key's; an unmeasured value (ADR 103).
+NEAR_SECONDS = 0.5
+# An unmeasured starting value (ADR 103).
+FETCHES_AT_ONCE = 16
+
+
+class _Recording:
+    """Read whole when first heard, and kept from then on."""
+
+    def __init__(self, file: Path) -> None:
+        self._file = file
+        self._samples: np.ndarray | None = None
+
+    def samples(self) -> np.ndarray:
+        if self._samples is None:
+            self._samples = np.asarray(soundfile.read(self._file, dtype="int16")[0])
+        return self._samples
+
+    def seconds(self) -> float:
+        """Without reading it."""
+        return float(soundfile.info(self._file).duration)
+
+    def __call__(self, first: int, moments: np.ndarray) -> np.ndarray:
+        return self.samples()[first : first + len(moments)]
+
+
+@dataclass(frozen=True)
+class _ClipPhone:
+    simulated: SimulatedPhone
+    recording: _Recording
+
+
+class ClipReading(Protocol):
+    """How a clip's Phones read what is said, which Replay's own reading gives."""
+
+    @property
+    def reads_in(self) -> str | None: ...
+
+    @property
+    def bubble_dials(self) -> BubbleDials: ...
+
+    def translator(self, session_clock: SteppedClock) -> Translator: ...
+
+
+@dataclass(frozen=True)
+class TestClip:
+    """Its Answer key is in seconds of the first Phone's audio. Each Phone plays as composed, so it is alike in every
+    run (ADR 120)."""
+
+    name: str
+    scenario: str
+    phones: Mapping[str, _ClipPhone]
+    answer_key: tuple[AnswerLine, ...]
+    # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
+    audio: str
+
+    async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
+        """At its end each voice is named after the person who said most of its words, as a person at the table would
+        (spec #470), so naming helps only later clips' recognition, never the clip's own scores."""
+        phones = {
+            name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
+        }
+        return await play_table(
+            listener,
+            phones,
+            self.seconds(),
+            voices,
+            reading.translator,
+            self._names_at_the_end,
+            bubble_dials=reading.bubble_dials,
+        )
+
+    def _names_at_the_end(self, played: PlayedTable) -> dict[int, str]:
+        said: dict[int, Counter[str]] = {}
+        for line in played.saved:
+            said.setdefault(line.voice, Counter()).update(
+                person for person in self.who_said(line) if person is not None
+            )
+        shown = played.shown[next(iter(self.phones))][-1].names
+        return {
+            voice: person
+            for voice, people in said.items()
+            if people and shown.get(voice) != (person := people.most_common(1)[0][0])
+        }
+
+    def who_said(self, line: SavedLine) -> tuple[str | None, ...]:
+        """By the Answer key: the nearest word said within NEAR_SECONDS, the same word first; None for an extra word."""
+        return tuple(self._who_said(word.text, word.start, word.end) for word in line.words)
+
+    def _who_said(self, text: str, start: float, end: float) -> str | None:
+        middle = (start + end) / 2
+        near = [
+            (_spelt(word.text) != _spelt(text), abs((word.start_s + word.end_s) / 2 - middle), line.speaker)
+            for line in self.answer_key
+            for word in line.words
+            if word.start_s - NEAR_SECONDS <= end and start <= word.end_s + NEAR_SECONDS
+        ]
+        return min(near)[2] if near else None
+
+    def seconds(self) -> float:
+        """Its first Phone records all of it."""
+        return self.phone_seconds()[0]
+
+    def phone_seconds(self) -> tuple[float, ...]:
+        return tuple(phone.recording.seconds() for phone in self.phones.values())
+
+
+@dataclass(frozen=True)
+class _KeptPhone:
+    name: str
+    file: str
+    sha256: str
+    taps_at_own_clock: float
+    clock_offset: float
+    drift_ppm: float
+    missing: tuple[Span, ...]
+    round_trips: Span
+    seed: int
+
+    def plays_as(self, recording: "_Recording") -> SimulatedPhone:
+        return SimulatedPhone(
+            recording,
+            PHONE_RATE,
+            taps_at_own_clock=self.taps_at_own_clock,
+            clock_offset=self.clock_offset,
+            drift_ppm=self.drift_ppm,
+            missing=self.missing,
+            round_trips=self.round_trips,
+            seed=self.seed,
+        )
+
+
+@dataclass(frozen=True)
+class _KeptClip:
+    name: str
+    scenario: str
+    recipe: Any
+    seed: int
+    phones: tuple[_KeptPhone, ...]
+    answer_key: tuple[AnswerLine, ...]
+    layout: dict[str, Any]
+
+    def audio(self) -> str:
+        sent = [[phone.sha256, phone.missing] for phone in self.phones]
+        return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
+
+
+def _written(clips: Sequence[_KeptClip]) -> bytes:
+    """Its SHA-256 is the set's fingerprint."""
+    test_clips = [dataclasses.asdict(clip) for clip in clips]
+    return json.dumps({"format": FORMAT, "test_clips": test_clips}, indent=1, sort_keys=True).encode()
+
+
+def _read(description: bytes) -> tuple[_KeptClip, ...]:
+    return tuple(
+        _KeptClip(
+            clip["name"],
+            clip["scenario"],
+            clip["recipe"],
+            clip["seed"],
+            tuple(
+                _KeptPhone(
+                    **{
+                        **phone,
+                        "missing": tuple((start, end) for start, end in phone["missing"]),
+                        "round_trips": tuple(phone["round_trips"]),
+                    }
+                )
+                for phone in clip["phones"]
+            ),
+            tuple(
+                AnswerLine(
+                    line["speaker"], line["start_s"], line["end_s"], tuple(Word(**word) for word in line["words"])
+                )
+                for line in clip["answer_key"]
+            ),
+            clip["layout"],
+        )
+        for clip in json.loads(description)["test_clips"]
+    )
+
+
+def keep_test_clip_set(
+    scenarios: Sequence[Recipe], compose: Callable[[Recipe, int], ComposedClip], shelf: HomeShelf, local_copies: Path
+) -> str:
+    """Keeps the set on `shelf`, with a copy in `local_copies`, and returns its fingerprint. The same clips composed
+    make the same set (ADR 140)."""
+    making = local_copies / f"making-{os.getpid()}"
+    shutil.rmtree(making, ignore_errors=True)
+    clips = []
+    for recipe in scenarios:
+        for name, seed in _clips_of(recipe):
+            clip = compose(recipe, seed)
+            phones = []
+            for number, phone in enumerate(clip.phones, start=1):
+                file = f"{name}/phone-{number}.flac"
+                flac = io.BytesIO()
+                soundfile.write(flac, phone.audio, PHONE_RATE, format="FLAC", subtype="PCM_16")
+                (making / name).mkdir(parents=True, exist_ok=True)
+                (making / file).write_bytes(flac.getvalue())
+                simulated = phone.plays_as
+                phones.append(
+                    _KeptPhone(
+                        f"phone-{number}",
+                        file,
+                        hashlib.sha256(flac.getvalue()).hexdigest(),
+                        simulated.taps_at_own_clock,
+                        simulated.clock_offset,
+                        simulated.drift_ppm,
+                        simulated.missing,
+                        simulated.round_trips,
+                        simulated.seed,
+                    )
+                )
+            clips.append(
+                _KeptClip(
+                    name,
+                    recipe.scenario,
+                    _as_json(recipe),
+                    seed,
+                    tuple(phones),
+                    tuple(clip.answer_key),
+                    clip.layout,
+                )
+            )
+    description = _written(clips)
+    fingerprint = hashlib.sha256(description).hexdigest()
+    for kept in clips:
+        for kept_phone in kept.phones:
+            shelf.put(f"{SETS}{fingerprint}/{kept_phone.file}", (making / kept_phone.file).read_bytes())
+    # The description goes last, so a set whose description is kept is whole.
+    shelf.put(f"{SETS}{fingerprint}/{DESCRIPTION}", description)
+    (making / DESCRIPTION).write_bytes(description)
+    shutil.rmtree(local_copies / fingerprint, ignore_errors=True)
+    making.rename(local_copies / fingerprint)
+    return fingerprint
+
+
+def open_test_clip_set(
+    scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
+) -> "TestClipSet":
+    """Checked against `scenarios` here alone: stops, with nothing fetched but its description, when it was made
+    from other recipes (ADR 140)."""
+    _fetch_file(DESCRIPTION, fingerprint, fingerprint, shelf, local_copies / fingerprint)
+    kept_bytes = (local_copies / fingerprint / DESCRIPTION).read_bytes()
+    wanted = {
+        (name, recipe.scenario, json.dumps(_as_json(recipe), sort_keys=True), seed)
+        for recipe in scenarios
+        for name, seed in _clips_of(recipe)
+    }
+    kept = {
+        (clip.name, clip.scenario, json.dumps(clip.recipe, sort_keys=True), clip.seed) for clip in _read(kept_bytes)
+    }
+    if differing := sorted({clip[1] for clip in wanted ^ kept}):
+        raise Stopped(
+            f"The Test clip set {fingerprint[:8]} was made from other recipes than the code's for "
+            f"{', '.join(differing)}, so nothing was played. Either remake the set with scripts/bench remake "
+            "and record its fingerprint as TEST_CLIP_SET, or put the recipes back."
+        )
+    return TestClipSet(tuple(scenarios), fingerprint, kept_bytes, shelf, local_copies)
+
+
+class TestClipSet:
+    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 120). `folder`,
+    ending in `/`, is where what is kept beside the set goes on the Home shelf."""
+
+    def __init__(
+        self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
+    ) -> None:
+        self.fingerprint = fingerprint
+        self.folder = f"{SETS}{fingerprint}/"
+        kept = {clip.name: clip for clip in _read(description)}
+        # Checked against the recipes when opened, so every name is there.
+        self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
+        self._shelf = shelf
+        self._copy = local_copies / fingerprint
+
+    def first(self, count: int) -> dict[str, tuple[TestClip, ...]]:
+        """Fetches only their files."""
+        chosen = [(recipe, clips[:count]) for recipe, clips in self._scenarios]
+        _fetch([clip for _, clips in chosen for clip in clips], self.fingerprint, self._shelf, self._copy)
+        return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in chosen}
+
+    def test_clips_named(self, names: Collection[str]) -> tuple[TestClip, ...]:
+        """In the set's order, fetching only their files, as a rented GPU fetches its share (spec #58)."""
+        named = [clip for _, clips in self._scenarios for clip in clips if clip.name in names]
+        _fetch(named, self.fingerprint, self._shelf, self._copy)
+        return tuple(self._test_clip(clip) for clip in named)
+
+    def _test_clip(self, clip: _KeptClip) -> TestClip:
+        phones = {}
+        for phone in clip.phones:
+            recording = _Recording(self._copy / phone.file)
+            phones[phone.name] = _ClipPhone(phone.plays_as(recording), recording)
+        return TestClip(clip.name, clip.scenario, phones, clip.answer_key, clip.audio())
+
+
+def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
+    """A file counts only once whole, so runs fetching at once, or a crash, leave no half file. Several at once, since
+    one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
+    with ThreadPoolExecutor(FETCHES_AT_ONCE) as fetching_at_once:
+        list(
+            fetching_at_once.map(
+                lambda phone: _fetch_file(phone.file, phone.sha256, fingerprint, shelf, copy),
+                [phone for clip in clips for phone in clip.phones],
+            )
+        )
+
+
+def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
+    file = copy / name
+    if file.exists():
+        return
+    content = shelf.get(f"{SETS}{fingerprint}/{name}")
+    assert hashlib.sha256(content).hexdigest() == sha256, f"{name} came back changed"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")
+    fetching.write_bytes(content)
+    fetching.rename(file)
+
+
+def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
+    """With its recipe, a clip's name and seed define it alone (ADR 140)."""
+    slug = recipe.scenario.lower().replace(" ", "-")
+    return [
+        (f"{slug}-{number}", int(np.random.SeedSequence([recipe.seed, number]).generate_state(1)[0]))
+        for number in range(1, recipe.clips + 1)
+    ]
+
+
+def _as_json(value: Recipe) -> Any:
+    """As JSON reads it back, tuples as lists."""
+    return json.loads(json.dumps(dataclasses.asdict(value)))
+
+
+def _spelt(word: str) -> str:
+    return "".join(letter for letter in word.casefold() if letter.isalnum())

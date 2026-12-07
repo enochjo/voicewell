@@ -375,7 +375,7 @@ A tool for tuning the app while working on it. It plays Scenarios through the co
 _Avoid_: Test suite, gate
 
 **Bench stage**:
-One of the Bench's four steps, in the order its work flows: 1 Test clip set remaking, 2 Hearings remaking, 3 the Bench run, 4 its Report. Only stage 2 rents a GPU.
+One of the Bench's four steps, in the order its work flows: 1 Test clip set remaking, run as `scripts/bench remake`; 2 Hearings remaking, as `scripts/bench remake-hearings`; 3 the Bench run, as `scripts/bench`; 4 its Report, written by the Bench run. Only stage 2 rents a GPU.
 _Avoid_: Phase, step, pipeline
 
 **Quick look**:

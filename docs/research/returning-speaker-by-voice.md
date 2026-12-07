@@ -88,7 +88,7 @@ From AMI's own `corpusResources/meetings.xml` (in `ami_public_manual_1.6.2.zip`,
 - **Non-scenario sets that span weeks:** EN2001a/b/d/e (8 Feb – 8 Mar 2005, five people; MEE067 misses b), EN2002a–d (8 Feb – 8 Mar 2005, four people; FEO070 misses c), EN2009b–d (24 Oct – 7 Nov 2005), EN2006a/b (same day).
 - **The same person across different sets (190 people in all; 30 appear in more than one set):** at IDIAP, IS people reappear in IN and IB meetings months later. For example, FIE038 is in IS1008 (Dec 2004) and IB4001/2/5/10/11 (Oct 2004 – Apr 2005). MIO016 and MIO050 are in IS1000 and IN1001/IN1014/IN1002/IN1016. MIO078 is in IS1006, IB4005 and IN1002/12/13. MIO022, MIO023, MIO020, MIO043, MIO076, MIO077, FIO041 and MIE080 each link an IS set to an IN meeting. At Edinburgh, FEE083 is in EN2005a (29 Apr 2005) and EN2009b–d (Oct–Nov 2005).
 
-**What the Bench keeps** (`SOURCE_MEETINGS` in `src/voicewell/bench/_shared/test_clip_set/scenarios.py`, 35 meetings, 131 people, about 24 hours):
+**What the Bench keeps** (`SOURCE_MEETINGS` in `src/voicewell/bench/clip_set/scenarios.py`, 35 meetings, 131 people, about 24 hours):
 
 - One meeting of every ES and IS set, EN2001a, EN2003a–EN2006a and EN2009d.
 - **Two meetings of one set, twice:** EN2002a and EN2002b (same four people, 8 and 22 Feb 2005) and TS3003b and TS3003c (same day).

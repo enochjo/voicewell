@@ -1,24 +1,8 @@
 """The Bench (ADR 140). This interface is its seam (ADR 150): every outside system is handed in rather than built, so a
-test enters exactly where each stage's command does."""
+test enters exactly where each command does."""
 
-from voicewell.bench._shared.checkout import Checkout
-from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
-from voicewell.bench._shared.replay import AS_HEARD, HearingsShelf, KeptHearing, Translating
-from voicewell.bench.stage2_remake_hearings import (
-    GpuRenting,
-    HearingsRemade,
-    ToRemake,
-    record_hearings,
-    remake_hearings,
-)
-from voicewell.bench._shared.test_clip_set import Recipe
-from voicewell.bench._shared.test_clip_set.storage import TestClip, keep_test_clip_set, open_test_clip_set
-from voicewell.bench._shared.test_clip_set.definitions import Word
-from voicewell.bench.stage4_report.report import Report
-from voicewell.bench._shared.mac import Mac
-from voicewell.bench._shared.stopped import Stopped
-from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
-from voicewell.bench._shared.test_clip_set.scenarios import (
+from voicewell.bench.checkout import Checkout
+from voicewell.bench.clip_set import (
     NOISY_ROOM,
     PLAYED_SCENARIOS,
     SCENARIOS,
@@ -26,9 +10,24 @@ from voicewell.bench._shared.test_clip_set.scenarios import (
     TALKING_OVER_EACH_OTHER,
     TEST_CLIP_SET,
     TYPICAL_TABLE,
+    Recipe,
+    SourcePerson,
+    TestClip,
+    Turn,
+    Word,
+    compose,
+    keep_test_clip_set,
+    open_test_clip_set,
 )
-from voicewell.bench.stage3_bench_run.run import ToPlay, bench_run
-from voicewell.bench.stage1_remake_test_clips import SourcePerson, Turn, compose
+from voicewell.bench.hearings import AS_HEARD, HearingsShelf, KeptHearing, Translating
+from voicewell.bench.hearings.hear import record_hearings
+from voicewell.bench.hearings.run import GpuRenting, HearingsRemade, ToRemake, remake_hearings
+from voicewell.bench.mac import Mac
+from voicewell.bench.report import Report
+from voicewell.bench.scoring.run import ToPlay, bench_run
+from voicewell.bench.stopped import Stopped
+from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
+from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
 
 __all__ = [
     "AS_HEARD",

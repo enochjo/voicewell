@@ -77,9 +77,9 @@ from pathlib import Path
 from meeteval.wer.wer.time_constrained import align
 
 from voicewell.bench import PLAYED_SCENARIOS, SCENARIOS, TEST_CLIP_SET, AS_HEARD, HearingsShelf, open_test_clip_set
-from voicewell.bench._shared.replay.replay import replay
-from voicewell.bench.stage3_bench_run.scoring import COLLAR_SECONDS, _clean_up, _segments, _Spoken, _tcpwer
-from voicewell.bench._shared.settings import HomeShelfSettings, MacBenchFolder
+from voicewell.bench.hearings.replaying import replay
+from voicewell.bench.scoring.scoring import COLLAR_SECONDS, _clean_up, _segments, _Spoken, _tcpwer
+from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing.listener.adapter import GpuListener
 from voicewell.hearing.timeline import Beat
