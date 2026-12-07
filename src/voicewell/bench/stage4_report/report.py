@@ -5,17 +5,14 @@ from datetime import datetime
 from pathlib import Path
 
 from voicewell.bench.stage4_report import results_file
-from voicewell.bench.checkout import CheckedOut
+from voicewell.bench._shared.checkout import CheckedOut
 from voicewell.bench.stage3_bench_run import Found
-from voicewell.bench.stage4_report.summary import said, when_said
+from voicewell.bench._shared.mac import when_said
+from voicewell.bench.stage4_report.summary import said
 from voicewell.hearing.candidates import Candidate
 
 # A run's summary, in its folder beside its results file.
 SUMMARY = "summary.md"
-
-
-def folder_named(folder: Path, started: datetime, branch: str) -> Path:
-    return folder / f"{started:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
 
 
 @dataclass(frozen=True)

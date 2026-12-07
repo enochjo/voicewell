@@ -11,18 +11,20 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import soundfile
 
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.run_record import Stopped
-from voicewell.bench.replay.translating import ClipReading
+from voicewell.bench._shared.stopped import Stopped
+from voicewell.bubbles import BubbleDials
+from voicewell.bubbles.translator import Translator
+from voicewell.clock.fake import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
-from voicewell.bench.test_clip_set.definitions import (
+from voicewell.bench._shared.test_clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,
@@ -79,6 +81,18 @@ class _Recording:
 class _ClipPhone:
     simulated: SimulatedPhone
     recording: _Recording
+
+
+class ClipReading(Protocol):
+    """How a clip's Phones read what is said, which Replay's own reading gives."""
+
+    @property
+    def reads_in(self) -> str | None: ...
+
+    @property
+    def bubble_dials(self) -> BubbleDials: ...
+
+    def translator(self, session_clock: SteppedClock) -> Translator: ...
 
 
 @dataclass(frozen=True)

@@ -4,9 +4,9 @@ import asyncio
 from dataclasses import dataclass
 
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.replay.hearings_shelf import HearingsShelf
-from voicewell.bench.replay.a_test_clip_set import TestClip
-from voicewell.bench.replay.translating import (
+from voicewell.bench._shared.replay.hearings_shelf import HearingsShelf
+from voicewell.bench._shared.test_clip_set.storage import TestClip
+from voicewell.bench._shared.replay.translating import (
     AsHeard,
     ClipReading,
     Translated,

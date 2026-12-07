@@ -55,5 +55,5 @@ fi
 cd "$(mktemp -d)" || exit
 on_the_shelf -o code.tar.gz | tar xz || exit
 # Waited for in the background, so a stop is heard at once.
-PYTHONUNBUFFERED=1 bash src/voicewell/bench/stage2_remake_hearings/on_a_rented_gpu.sh &
+PYTHONUNBUFFERED=1 bash src/voicewell/bench/stage2_remake_hearings/gpu/work.sh &
 wait $!

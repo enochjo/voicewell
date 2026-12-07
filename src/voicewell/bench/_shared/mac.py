@@ -1,10 +1,35 @@
-"""Bench runs on one machine take turns (#117, ADR 142): two at once push the owner's 8 GB Mac into swap."""
+"""The Mac as the Bench sees it. Bench runs on one machine take turns (#117, ADR 142): two at once push the owner's
+8 GB Mac into swap."""
 
 import contextlib
 import fcntl
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+
+from voicewell.clock import Clock
+from voicewell.home_shelf import HomeShelf
+
+
+@dataclass(frozen=True)
+class Mac:
+    """`bench_folder` is shared by every checkout on the Mac: runs keep their Reports and take turns there."""
+
+    shelf: HomeShelf
+    bench_folder: Path
+    local_copies: Path
+    clock: Clock
+
+
+def folder_named(folder: Path, started: datetime, branch: str) -> Path:
+    """A run's or a remake's own folder in `folder`, named for when it started and its branch."""
+    return folder / f"{started:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
+
+
+def when_said(ran_at: datetime) -> str:
+    """As "2 December 2026 at 14:05 UTC"."""
+    return f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
 
 
 @dataclass(frozen=True)

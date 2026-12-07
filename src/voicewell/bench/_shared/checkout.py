@@ -8,7 +8,7 @@ from pathlib import Path
 from voicewell.hearing.candidates import Candidate
 
 # The checkout this code runs from, which a Bench command on the Mac plays.
-THIS_CHECKOUT = Path(__file__).parents[3]
+THIS_CHECKOUT = Path(__file__).parents[4]
 
 
 @dataclass(frozen=True)

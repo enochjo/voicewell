@@ -3,24 +3,23 @@
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from voicewell.bench.replay import (
+from voicewell.bench._shared.replay import (
     BENCH,
     AsHeard,
     HearingsShelf,
     Here,
     PlayedBack,
-    TestClip,
     Translated,
     TranslatingWithReferences,
-    TurnToPlay,
     Unheard,
     replay,
-    taking,
     the_runs_group,
 )
+from voicewell.bench._shared.mac import TurnToPlay, taking
+from voicewell.bench._shared.test_clip_set.storage import TestClip
 from voicewell.bench.stage3_bench_run.measures import ClipResult
 from voicewell.bench.stage3_bench_run.scoring import score, scored_for_the_reader
-from voicewell.bench.run_record import Stopped
+from voicewell.bench._shared.stopped import Stopped
 from voicewell.hearing import heard_with
 from voicewell.hearing.candidates import TODAY, Candidate
 

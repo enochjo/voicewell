@@ -21,7 +21,7 @@ from meeteval.wer.wer.time_constrained import align, time_constrained_siso_leven
 # CHiME-8's own clean-up, from chime-utils pinned at commit 1528824 (pyproject.toml).
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
-from voicewell.bench.replay.a_test_clip_set import TestClip
+from voicewell.bench._shared.test_clip_set.storage import TestClip
 from voicewell.bubbles import SENTENCE_ENDS
 from voicewell.played_table import LineSaved, LiveLine, PlayedTable, Shown
 

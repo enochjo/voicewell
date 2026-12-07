@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A remake's work on a GPU the Bench rented (ADR 130), run by on_a_rented_gpu_at_boot.sh from the folder holding the
+# A remake's work on a GPU the Bench rented (ADR 130), run by boot.sh from the folder holding the
 # code the Mac sent. Exits 1 at the first failure.
 set -euo pipefail
 
@@ -13,5 +13,5 @@ uv export --locked --quiet --no-default-groups --group session --group torch-cud
 uv pip install --system --break-system-packages --python "$(command -v python3)" --index-strategy unsafe-best-match \
   --extra-index-url https://download.pytorch.org/whl/cu128 --no-deps -r requirements.txt
 echo "Installed in $SECONDS s; hearing the Test clips."
-PYTHONPATH=src python3 -c 'from voicewell.bench.commands import hear_on_this_gpu_main; hear_on_this_gpu_main()'
+PYTHONPATH=src python3 -c 'from voicewell.bench.stage2_remake_hearings.gpu.hear import main; main()'
 echo "Every Test clip asked for is heard and kept on the Home shelf, in $SECONDS s in all."

@@ -11,7 +11,7 @@ import numpy as np
 import soundfile
 
 from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiMirror
-from voicewell.bench.test_clip_set.definitions import Span, Word
+from voicewell.bench._shared.test_clip_set.definitions import Span, Word
 from voicewell.bench.stage1_remake_test_clips.definitions import SOURCE_RATE, SourcePerson, Turn
 
 NITE = "{http://nite.sourceforge.net/}"

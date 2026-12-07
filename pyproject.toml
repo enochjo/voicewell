@@ -11,9 +11,9 @@ front-desk = "voicewell.startups.front_desk:main"
 deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
-bench = "voicewell.bench.commands:main"
-bench-remake = "voicewell.bench.commands:remake_main"
-bench-remake-hearings = "voicewell.bench.commands:remake_hearings_main"
+bench = "voicewell.bench.stage3_bench_run.run:main"
+bench-remake = "voicewell.bench.stage1_remake_test_clips.run:main"
+bench-remake-hearings = "voicewell.bench.stage2_remake_hearings.run:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -268,8 +268,15 @@ root_package = "voicewell"
 name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-# Of the Bench, only its commands and settings plug in outside services, never a stage or base folder (ADR 152).
-allowed_importers = ["voicewell.startups.**", "voicewell.bench.commands", "voicewell.bench.settings"]
+# Of the Bench, only a stage's command and the GPU's entry point plug in outside services, never the rest of a stage or
+# of `_shared` (ADR 154).
+allowed_importers = [
+    "voicewell.startups.**",
+    "voicewell.bench.stage1_remake_test_clips.run",
+    "voicewell.bench.stage2_remake_hearings.run",
+    "voicewell.bench.stage2_remake_hearings.gpu.hear",
+    "voicewell.bench.stage3_bench_run.run",
+]
 
 # Modules are layered one way (ADR 102). Every layer is optional until a ticket creates it;
 # each module ticket moves its module into its own place in the middle.
@@ -313,27 +320,47 @@ protected_modules = [
 ]
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
-# The Bench's stages run in order over its two base folders; every layer is required, so a renamed stage fails (ADR 152).
+# The Bench's stages run in order over its one shared folder; every layer is required, so a renamed stage fails (ADR 154).
 [[tool.importlinter.contracts]]
 name = "The Bench's stages run in order"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    "commands",
-    "start_up",
+    # Stage 4 reads what stage 3 scores.
     "stage4_report",
-    "stage1_remake_test_clips | stage2_remake_hearings | stage3_bench_run",
-    "replay",
-    "test_clip_set",
-    "run_record : checkout : settings",
+    "stage3_bench_run",
+    "stage1_remake_test_clips | stage2_remake_hearings",
+    "_shared",
 ]
+# Stage 3's command hands its scores straight to stage 4, so only it imports stage 4.
+ignore_imports = ["voicewell.bench.stage3_bench_run.run -> voicewell.bench.stage4_report.report"]
 
-# Stage 1 composes a set without knowing how one is played (ADR 152).
+[[tool.importlinter.contracts]]
+name = "Stage 4 never runs stage 3"
+type = "forbidden"
+source_modules = ["voicewell.bench.stage4_report"]
+forbidden_modules = ["voicewell.bench.stage3_bench_run.run"]
+
+# Stage 1 composes a set without knowing how one is played (ADR 154).
 [[tool.importlinter.contracts]]
 name = "Stage 1 composes without knowing how a set is played"
 type = "forbidden"
 source_modules = ["voicewell.bench.stage1_remake_test_clips"]
-forbidden_modules = ["voicewell.bench.replay"]
+forbidden_modules = ["voicewell.bench._shared.replay"]
+
+# Replay plays a Test clip set, so the set knows nothing of Replay.
+[[tool.importlinter.contracts]]
+name = "A Test clip set knows nothing of Replay"
+type = "forbidden"
+source_modules = ["voicewell.bench._shared.test_clip_set"]
+forbidden_modules = ["voicewell.bench._shared.replay"]
+
+# Layers let a higher stage import a lower one (ADR 154); stages 3 and 4 play and report a set and its hearings, never remake them.
+[[tool.importlinter.contracts]]
+name = "Playing and reporting never remake"
+type = "forbidden"
+source_modules = ["voicewell.bench.stage3_bench_run", "voicewell.bench.stage4_report"]
+forbidden_modules = ["voicewell.bench.stage1_remake_test_clips", "voicewell.bench.stage2_remake_hearings"]
 
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
 # no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.

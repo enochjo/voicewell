@@ -77,12 +77,13 @@ from pathlib import Path
 from meeteval.wer.wer.time_constrained import align
 
 from voicewell.bench import PLAYED_SCENARIOS, SCENARIOS, TEST_CLIP_SET, AS_HEARD, HearingsShelf, open_test_clip_set
-from voicewell.bench.replaying.replay import replay
-from voicewell.bench.replaying.scoring import COLLAR_SECONDS, _clean_up, _segments, _Spoken, _tcpwer
-from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
+from voicewell.bench._shared.replay.replay import replay
+from voicewell.bench.stage3_bench_run.scoring import COLLAR_SECONDS, _clean_up, _segments, _Spoken, _tcpwer
+from voicewell.bench._shared.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing.listener.adapter import GpuListener
 from voicewell.hearing.timeline import Beat
+from voicewell.home_shelf.adapter import TigrisHomeShelf
 from voicewell.settings import read_settings
 from voicewell.transcript import TODAYS_DIALS, Transcript
 
@@ -148,7 +149,7 @@ def anything_near(words, start, end):
 
 def main():
     home, bench = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
-    shelf = home.shelf()
+    shelf = TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
     opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, shelf, bench.local_copies())
     played_names = {r.scenario for r in PLAYED_SCENARIOS}
     hearings = HearingsShelf(shelf)

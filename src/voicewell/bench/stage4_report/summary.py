@@ -1,7 +1,7 @@
 """A Bench run's summary in plain English for the owner (ADR 140)."""
 
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from voicewell.bench.stage3_bench_run import (
@@ -23,11 +23,6 @@ from voicewell.hearing.candidates import TODAY, Candidate
 
 # Past this many bytes on the Home shelf, the summary warns of its cost (ADR 120).
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
-
-
-def when_said(ran_at: datetime) -> str:
-    """As "2 December 2026 at 14:05 UTC"."""
-    return f"{ran_at.day} {ran_at:%B %Y at %H:%M} UTC"
 
 
 def said(

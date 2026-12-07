@@ -1,4 +1,4 @@
-"""Stage 3, the Bench run: playing here and scoring (ADR 152); see README.md."""
+"""Stage 3, the Bench run: playing here and scoring (ADR 152); see CONTEXT.md."""
 
 from voicewell.bench.stage3_bench_run.measures import (
     COST,

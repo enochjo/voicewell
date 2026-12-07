@@ -6,9 +6,9 @@ import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from voicewell.bench.replay.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES
+from voicewell.bench._shared.replay.replay import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES
 from voicewell.bench.stage3_bench_run.scoring import ClipScore, ReaderScore
-from voicewell.bench.replay.translating import AsHeard, Translated, Unanswered
+from voicewell.bench._shared.replay.translating import AsHeard, Translated, Unanswered
 
 
 @dataclass(frozen=True)

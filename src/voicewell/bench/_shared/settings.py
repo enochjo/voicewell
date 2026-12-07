@@ -1,10 +1,7 @@
-"""The settings the Bench's commands read. Renting's sit in `voicewell.bench.commands`, the only commands that rent."""
+"""Every setting and key the Bench's commands read."""
 
 from dataclasses import dataclass
 from pathlib import Path
-
-from voicewell.home_shelf import HomeShelf
-from voicewell.home_shelf.adapter import TigrisHomeShelf
 
 
 @dataclass(frozen=True)
@@ -14,10 +11,6 @@ class HomeShelfSettings:
     tigris_home_bucket: str
     tigris_home_key_id: str
     tigris_home_secret: str
-
-    def shelf(self) -> HomeShelf:
-        """The Home shelf these settings name."""
-        return TigrisHomeShelf(self.tigris_home_bucket, self.tigris_home_key_id, self.tigris_home_secret)
 
 
 @dataclass(frozen=True)
@@ -35,3 +28,22 @@ class MacBenchFolder:
         local_copies = self.folder / "test-clip-sets"
         local_copies.mkdir(parents=True, exist_ok=True)
         return local_copies
+
+
+@dataclass(frozen=True)
+class RentingSettings:
+    """A Bench run never rents, so never reads these."""
+
+    # Stays on the Mac: the GPU deletes itself with the key RunPod gives it for itself alone (ADR 130).
+    runpod_api_key: str
+    # Given only to the GPU's model downloads (ADR 130).
+    huggingface_token: str
+    # Where RunPod emails the owner as a remake's GPU starts, fails or stops waiting; an address on the RunPod account.
+    runpod_notify_email: str
+
+
+@dataclass(frozen=True)
+class TranslatingSettings:
+    """A run read as heard never reads this."""
+
+    anthropic_api_key: str

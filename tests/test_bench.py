@@ -57,7 +57,7 @@ from voicewell.bench import (
     on_a_rented_gpu,
     open_test_clip_set,
     remake_hearings,
-    start_a_bench_run,
+    bench_run as start_a_bench_run,
 )
 from voicewell.bubbles.translator import ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
@@ -1159,7 +1159,9 @@ class TestRemakingHearings:
         # The hearing is kept as code before the raise to keeping the Diarizer's chances kept it (#544).
         with monkeypatch.context() as before:
             before.setattr("voicewell.hearing.listener.replay.FORMAT", "recorded hearing 7")
-            before.setattr("voicewell.bench.replay.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7")
+            before.setattr(
+                "voicewell.bench._shared.replay.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7"
+            )
             hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
         shelf.fetched.clear()
 
@@ -1587,7 +1589,7 @@ def start_up_run(
             # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
             "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
         }.get(ends, b"echo working; exit 0\n")
-        entry = tarfile.TarInfo("src/voicewell/bench/stage2_remake_hearings/on_a_rented_gpu.sh")
+        entry = tarfile.TarInfo("src/voicewell/bench/stage2_remake_hearings/gpu/work.sh")
         entry.size = len(work)
         tar.addfile(entry, io.BytesIO(work))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())

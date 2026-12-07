@@ -9,7 +9,7 @@ import numpy as np
 import pyroomacoustics as pra
 from scipy.signal import lfilter, resample_poly
 
-from voicewell.bench.test_clip_set.definitions import (
+from voicewell.bench._shared.test_clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,

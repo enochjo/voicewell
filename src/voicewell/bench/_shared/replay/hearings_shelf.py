@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import NewType
 
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.replay.a_test_clip_set import TestClip
+from voicewell.bench._shared.test_clip_set.storage import TestClip
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
 from voicewell.hearing.candidates import Candidate
 from voicewell.renting import Card

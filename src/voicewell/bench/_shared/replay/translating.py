@@ -8,8 +8,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 
-from voicewell.bench.run_record import Stopped
-from voicewell.bench.test_clip_set.definitions import AnswerLine
+from voicewell.bench._shared.stopped import Stopped
+from voicewell.bench._shared.test_clip_set.definitions import AnswerLine
 from voicewell.bubbles import Bubbles, Speech
 from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.bubbles.translator.fake import FakeTranslator
