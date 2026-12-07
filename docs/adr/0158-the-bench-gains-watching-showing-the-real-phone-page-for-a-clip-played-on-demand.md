@@ -2,6 +2,8 @@
 
 **Status:** Today's approach, open to change by a new ADR (ADR 103).
 
+**Changed by:** ADR 159, which superseded "A clip is played on demand, never read back" and "Played as a run plays it": Watching now shows the newest Bench run's saved screens, and plays nothing.
+
 **Changes:** ADR 102's "the Bench is its scoreboard only, without the live replay": the Bench now also shows what a Phone page showed during a Test clip (spec #615).
 
 A score can't say whether the product is pleasant to read along with. So the Bench gains **Watching**, run as `scripts/bench watch`. It serves one page on the Mac alone and opens it in the browser. The page lists the Quick look's Test clips by Scenario; picking one plays it there and then, through this checkout's code, exactly as a Bench run plays it, then plays a Phone's Recording beside that Phone's screen, fed each message its Stand-in Phone received at the moment it arrived. Dragging to a moment rebuilds the screen from the start up to it.

@@ -330,8 +330,10 @@ name = "The Bench's folders are layered one way"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    # The Report reads what scoring finds; Watching plays a clip as scoring's run does, beside it (ADR 158).
-    "report | watching",
+    # Watching shows the screens a Report kept (ADR 159).
+    "watching",
+    # The Report reads what scoring finds.
+    "report",
     "scoring",
     # Hearings replay a Test clip set, so the set knows nothing of them.
     "hearings",

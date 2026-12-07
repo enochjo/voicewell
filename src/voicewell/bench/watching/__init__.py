@@ -1,2 +1,2 @@
-"""Watching (spec #615): playing one Test clip as a Bench run plays it, and the Watching page that shows it. Nothing
-here is used by another folder; the Bench's interface starts its command."""
+"""Watching (spec #615, ADR 159): the Watching page, which shows the screens the newest Bench run of each language
+kept. Nothing here is used by another folder; the Bench's interface starts its command."""

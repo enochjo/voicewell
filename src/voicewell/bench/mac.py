@@ -11,6 +11,9 @@ from pathlib import Path
 from voicewell.clock import Clock
 from voicewell.home_shelf import HomeShelf
 
+# Where in the Bench folder runs keep their Reports.
+RUNS = "runs"
+
 
 @dataclass(frozen=True)
 class Mac:
@@ -36,7 +39,7 @@ class Mac:
 
     def run_folder(self, started: datetime, branch: str) -> Path:
         """Where a Bench run keeps its Report."""
-        return folder_named(self.bench_folder / "runs", started, branch)
+        return folder_named(self.bench_folder / RUNS, started, branch)
 
     def turn(self, whose: str, started: str) -> "TurnToPlay":
         """A run's turn, taken in the lock every checkout on this Mac shares."""

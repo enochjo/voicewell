@@ -1,6 +1,6 @@
 """Playing here (spec #433): a Bench run on the Mac, never renting a GPU."""
 
-from collections.abc import Collection, Generator
+from collections.abc import Collection, Generator, Mapping
 from dataclasses import asdict, dataclass
 
 from voicewell.bench.checkout import Checkout
@@ -17,6 +17,7 @@ from voicewell.bench.scoring.translation_closeness import (
 )
 from voicewell.hearing.candidates import TODAY, Candidate
 from voicewell.hearing.timeline import hearing_times
+from voicewell.played_table import Received
 
 
 @dataclass(frozen=True)
@@ -34,11 +35,13 @@ class Played:
 
     played_with: dict[str, object]
     clips: dict[str, ClipResult]
+    # What each Phone received during each Test clip, by the clip's name, kept for Watching (ADR 159).
+    received: dict[str, Mapping[str, tuple[Received, ...]]]
 
 
 @dataclass(frozen=True)
 class PlayingHere:
-    """A Quick look made ready to play here, on the Mac, as a Bench run and Watching both play it."""
+    """A Quick look made ready to play here, on the Mac, as a Bench run plays it."""
 
     hearings: QuickLookHearings
     reading: AsHeard | TranslationCloseness
@@ -50,7 +53,7 @@ class PlayingHere:
         return self.hearings.played_back(read, turn)
 
     def scored(self, clip: TestClip, played_back: PlayedBack) -> ClipResult:
-        """`clip` played back, scored as a Bench run scores it; Watching shows these same Measures (spec #615)."""
+        """`clip` played back, scored as a Bench run scores it."""
         return _scored(clip, played_back, self.reading)
 
 
@@ -75,8 +78,11 @@ def playing_here(mac: Mac, to_play: ToPlay, checkout: Checkout, scored: Collecti
 
 def played_here(playing: PlayingHere, turn: TurnToPlay) -> Played:
     """Every Test clip played back in `turn` and scored."""
-    played = {clip.name: playing.scored(clip, played_back) for clip, played_back in playing.played_back(turn)}
-    return Played(asdict(playing.hearings.heard_with), played)
+    played, received = {}, {}
+    for clip, played_back in playing.played_back(turn):
+        played[clip.name] = playing.scored(clip, played_back)
+        received[clip.name] = played_back.played.received
+    return Played(asdict(playing.hearings.heard_with), played, received)
 
 
 def _scored(clip: TestClip, played_back: PlayedBack, reading: AsHeard | TranslationCloseness) -> ClipResult:

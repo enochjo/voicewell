@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { lineLook, next, opened, type Screen, type Step, voiceShown } from "../phone_page/src/pure_piece";
+import { bubbleLook, lineLook, next, opened, type Screen, type Step, voiceShown } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -80,8 +80,10 @@ describe("Joining a session", () => {
         audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1",
         lines: [],
         bubbles: [],
+        readsBubbles: false,
         names: new Map(),
         highlighted: new Map(),
+        highlightedBubbles: new Map(),
         corrections: 0,
         recorder: { kind: "ready" },
       },
@@ -103,8 +105,10 @@ describe("Joining a session", () => {
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
       lines: [],
       bubbles: [],
+      readsBubbles: false,
       names: new Map(),
       highlighted: new Map(),
+      highlightedBubbles: new Map(),
       corrections: 0,
       recorder: { kind: "ready" },
     });
@@ -324,6 +328,28 @@ describe("Highlighting a correction", () => {
     expect(looks(over.screen)).toEqual([plain, plain]);
     expect(over.effects).toEqual([]);
   });
+
+  test("a Bubble a correction changed is highlighted as a corrected line is, then not", () => {
+    const shown = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+    });
+    const told = next(shown.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "corrected", "lines": [], "bubbles": [0]}',
+    });
+    const bubbleLooks = (screen: Screen) =>
+      screen.kind === "in_session" ? screen.bubbles.map((bubble) => bubbleLook(screen, bubble, false)) : [];
+
+    const [plain] = bubbleLooks(shown.screen);
+    expect(plain?.backgroundColor).toBeUndefined();
+    expect(bubbleLooks(told.screen)[0]?.backgroundColor).toBeDefined();
+    expect(told.effects).toEqual([{ kind: "highlight_for", seconds: 2, correction: 1 }]);
+
+    const over = next(told.screen, { kind: "highlight_over", correction: 1 });
+
+    expect(bubbleLooks(over.screen)).toEqual([plain]);
+  });
 });
 
 describe("Showing Live lines", () => {
@@ -404,5 +430,21 @@ describe("Showing Bubbles", () => {
     expect(told.screen.kind === "in_session" && told.screen.bubbles.map((bubble) => bubble.heard)).toEqual([
       "good morning",
     ]);
+  });
+
+  test("a page sent a Bubble keeps showing Bubbles, not lines, once every Bubble has ended", () => {
+    const lined = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1.25, "live_line": 0}',
+    });
+    const bubbled = next(lined.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+    });
+    const ended = next(bubbled.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
+
+    const readsBubbles = (step: Step) => step.screen.kind === "in_session" && step.screen.readsBubbles;
+    expect([lined, bubbled, ended].map(readsBubbles)).toEqual([false, true, true]);
+    expect(bubblesOn(ended.screen)).toEqual([]);
   });
 });

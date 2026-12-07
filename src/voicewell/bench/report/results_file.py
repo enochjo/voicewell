@@ -1,8 +1,10 @@
-"""The one module that knows the results file's layout. It is never read back by the Bench: an agent compares two
-runs by reading their two files (ADR 144)."""
+"""The one module that knows the results file's layout. The Bench reads it back only for Watching, to know a run's
+language, candidate build, start and branch (ADR 159): an agent compares two runs by reading their two files
+(ADR 144)."""
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from voicewell.bench.checkout import CheckedOut
 from voicewell.bench.hearings import KOREAN
 from voicewell.bench.scoring import ClipResult, Found, NotScored, ScenarioResult
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
+from voicewell.hearing.candidates import Candidate
 
 # A run's results file, in its Report's folder.
 RESULTS = "results.json"
@@ -23,6 +26,7 @@ def write(
     test_clip_set: str,
     found: Found,
     home_shelf_bytes: int,
+    candidate: Candidate,
 ) -> None:
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
     results = {
@@ -32,6 +36,7 @@ def write(
         "commit": checked_out.commit,
         "uncommitted_changes": checked_out.uncommitted_changes,
         "clips": "Quick look",
+        "candidate": candidate.name,
         # So a run read as heard writes the file every run wrote before translating (spec #470).
         **({"translated_into": KOREAN} if found.translated else {}),
         "test_clip_set": test_clip_set,
@@ -51,6 +56,28 @@ def write(
         "home_shelf_bytes": home_shelf_bytes,
     }
     (folder / RESULTS).write_text(json.dumps(results, indent=1))
+
+
+@dataclass(frozen=True)
+class RunRead:
+    """What Watching knows of a run from its results file: whether it was translated, the name of the candidate build
+    it heard as, None for a run kept before its file named one, when it started and its branch."""
+
+    translated: bool
+    candidate: str | None
+    started_at: datetime
+    branch: str
+
+
+def read(folder: Path) -> RunRead:
+    """The run whose results file is in `folder`, as Watching knows it."""
+    results = json.loads((folder / RESULTS).read_text())
+    return RunRead(
+        "translated_into" in results,
+        results.get("candidate"),
+        datetime.fromisoformat(results["started_at"]),
+        results["branch"],
+    )
 
 
 def _as_results(unscored: Sequence[NotScored]) -> list[dict[str, str]]:

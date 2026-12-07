@@ -1,22 +1,14 @@
-// The Watching page (ADR 158): lists the Quick look's Test clips, asks scripts/bench watch to play one, then plays a
-// Phone's Recording beside the real Phone page's screen, fed each message that Phone received at its moment. Built
+// The Watching page (ADR 158, ADR 159): lists the Test clips of the newest Bench run of each language, then plays a
+// Phone's Recording beside the real Phone page's screen, fed each message that Phone received at its moment in that run. Built
 // apart from the Phone page, so it never ships with the Front desk.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
 import { SessionView } from "../../../../../phone_page/src/session_view";
 
-interface Listed {
-  readonly scenario: string;
-  readonly name: string;
-  // Read in Korean, translated live, as a translated Quick look reads it.
-  readonly korean: boolean;
-  readonly wait_seconds: number;
-}
-
-// shortcut: these shapes are written by hand here and again in run.py, not generated as the Phone link's browser half is
-// (ADR 111); generate both from one definition if they grow or drift.
-// What to watch, as scripts/bench watch gives it: each message `at` seconds on the session's clock, as it was sent.
+// shortcut: these shapes are written by hand here and again in report/screens.py, not generated as the Phone link's
+// browser half is (ADR 111); generate both from one definition if they grow or drift.
+// What a Phone received, as a Bench run kept it: each message `at` seconds on the session's clock, as it was sent.
 interface Received {
   readonly at: number;
   readonly message: unknown;
@@ -24,7 +16,6 @@ interface Received {
 // Its Recording is on its own clock, from its tap: see recordingAt.
 interface PhoneToWatch {
   readonly name: string;
-  readonly recording: string;
   readonly received: readonly Received[];
   readonly recording_at_session_start: number;
   readonly recording_seconds_per_session_second: number;
@@ -37,19 +28,24 @@ interface AnswerLine {
   readonly words: readonly { readonly text: string }[];
 }
 interface Watched {
+  readonly scenario: string;
   readonly name: string;
   readonly phones: readonly PhoneToWatch[];
   readonly answer_key: readonly AnswerLine[];
-  // Each Measure said in a sentence, as a Bench run scores this clip.
+  // Each Measure said in a sentence, as the Bench run scored this clip.
   readonly measures: readonly string[];
 }
-
-type Showing =
-  | { readonly kind: "choosing" }
-  | { readonly kind: "warning"; readonly clip: Listed }
-  | { readonly kind: "playing"; readonly clip: Listed }
-  | { readonly kind: "stopped"; readonly why: string }
-  | { readonly kind: "watching"; readonly clip: Listed; readonly watched: Watched };
+// The newest Bench run of a language that kept its screens: when it started, its branch, and each Test clip it played.
+interface SavedRun {
+  readonly started: string;
+  readonly branch: string;
+  readonly clips: readonly Watched[];
+}
+type Language = "english" | "korean";
+const LANGUAGES: readonly { readonly language: Language; readonly said: string; readonly run: string }[] = [
+  { language: "english", said: "", run: "scripts/bench" },
+  { language: "korean", said: " in Korean", run: "scripts/bench --translate" },
+];
 
 // A Phone page opened from an Invite link, so the first message it received, its state, lets it into the session.
 const JOINING = "http://watching/?session_address=http%3A%2F%2Fsession&invite=watching";
@@ -110,108 +106,68 @@ function screenAt(shown: readonly { readonly at: number; readonly screen: Screen
 }
 
 function Page() {
-  const [listed, setListed] = useState<readonly Listed[]>([]);
-  const [showing, setShowing] = useState<Showing>({ kind: "choosing" });
+  const [runs, setRuns] = useState<Readonly<Record<Language, SavedRun | null>> | null>(null);
+  const [chosen, setChosen] = useState<{ readonly language: Language; readonly watched: Watched } | null>(null);
   useEffect(() => {
-    void fetch("/clips")
+    void fetch("/runs")
       .then((response) => response.json())
-      .then(setListed);
+      .then(setRuns);
   }, []);
-  const play = async (clip: Listed) => {
-    setShowing({ kind: "playing", clip });
-    const response = await fetch(`/watch/${clip.name}${clip.korean ? "?in=korean" : ""}`, { method: "POST" });
-    setShowing(
-      response.ok
-        ? { kind: "watching", clip, watched: (await response.json()) as Watched }
-        : { kind: "stopped", why: await response.text() },
-    );
-  };
-  const scenarios = [...new Set(listed.map((clip) => clip.scenario))];
   return (
     <main style={{ fontFamily: "system-ui", display: "flex", gap: "2em" }}>
-      <nav>
-        {scenarios.map((scenario) => (
-          <section key={scenario}>
-            <h2>{scenario}</h2>
-            <ul>
-              {listed
-                .filter((clip) => clip.scenario === scenario)
-                .map((clip) => (
-                  <li key={`${clip.name}${clip.korean ? " in Korean" : ""}`}>
-                    <button
-                      type="button"
-                      disabled={showing.kind === "playing"}
-                      // A Korean clip warns of its spend first; nothing is asked of the translator until Play.
-                      onClick={() => (clip.korean ? setShowing({ kind: "warning", clip }) : void play(clip))}
-                    >
-                      {clip.name}
-                      {clip.korean ? " in Korean" : ""}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
+      {/* A fixed width, so a long run heading wraps instead of pushing the clip aside. */}
+      <nav style={{ flex: "0 0 16em" }}>
+        {LANGUAGES.map(({ language, said, run }) => {
+          const saved = runs?.[language];
+          if (saved === undefined) {
+            return null;
+          }
+          if (saved === null) {
+            return <p key={language}>No {run} run has kept its screens yet.</p>;
+          }
+          const scenarios = [...new Set(saved.clips.map((clip) => clip.scenario))];
+          return (
+            <section key={language}>
+              <p>
+                From {run} on {saved.branch}, {saved.started}:
+              </p>
+              {scenarios.map((scenario) => (
+                <section key={scenario}>
+                  <h2>{scenario}</h2>
+                  <ul>
+                    {saved.clips
+                      .filter((clip) => clip.scenario === scenario)
+                      .map((clip) => (
+                        <li key={clip.name}>
+                          <button type="button" onClick={() => setChosen({ language, watched: clip })}>
+                            {clip.name}
+                            {said}
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+              ))}
+            </section>
+          );
+        })}
       </nav>
       <section style={{ flex: 1 }}>
-        <Shown showing={showing} play={(clip) => void play(clip)} cancel={() => setShowing({ kind: "choosing" })} />
+        {chosen === null ? (
+          <p>Pick a Test clip to watch it as its Bench run played it.</p>
+        ) : (
+          <Watching
+            key={`${chosen.language} ${chosen.watched.name}`}
+            language={chosen.language}
+            watched={chosen.watched}
+          />
+        )}
       </section>
     </main>
   );
 }
 
-function about(seconds: number): string {
-  return seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
-}
-
-function Shown({
-  showing,
-  play,
-  cancel,
-}: {
-  readonly showing: Showing;
-  readonly play: (clip: Listed) => void;
-  readonly cancel: () => void;
-}) {
-  switch (showing.kind) {
-    case "choosing":
-      return <p>Pick a Test clip to play it through this checkout's code.</p>;
-    case "warning":
-      return (
-        <div role="alert">
-          <p>
-            {showing.clip.name} in Korean is translated live by Haiku, as a translated Quick look is, after the
-            translated Quick look's clips before it, so it costs about a cent for each clip played and takes about{" "}
-            {about(showing.clip.wait_seconds)}.
-          </p>
-          <button type="button" onClick={() => play(showing.clip)}>
-            Play it
-          </button>{" "}
-          <button type="button" onClick={cancel}>
-            Cancel
-          </button>
-        </div>
-      );
-    case "playing":
-      return (
-        <p role="status">
-          Playing {showing.clip.name}
-          {showing.clip.korean ? " in Korean" : ""}, after the Quick look's clips before it, as a Bench run plays them.
-          This takes about {about(showing.clip.wait_seconds)}.
-        </p>
-      );
-    case "stopped":
-      return (
-        <p role="alert" style={{ whiteSpace: "pre-wrap" }}>
-          {showing.why}
-        </p>
-      );
-    case "watching":
-      return <Watching key={`${showing.clip.name} ${showing.clip.korean}`} watched={showing.watched} />;
-  }
-}
-
-function Watching({ watched }: { readonly watched: Watched }) {
+function Watching({ language, watched }: { readonly language: Language; readonly watched: Watched }) {
   // Phone 1 first. One audio player for every Phone, so its own volume, the one volume, carries across switches.
   const [chosen, setChosen] = useState(0);
   const phone = watched.phones[chosen] as PhoneToWatch;
@@ -290,7 +246,7 @@ function Watching({ watched }: { readonly watched: Watched }) {
         ))}
       </ul>
       {/* biome-ignore lint/a11y/useMediaCaption: the screen beside it is the captions. */}
-      <audio ref={audio} controls src={phone.recording} />
+      <audio ref={audio} controls src={`/recordings/${language}/${watched.name}/${phone.name}`} />
       {beforeTap ? (
         <p role="status">
           {phone.name} hadn't started recording yet at this moment; its Recording starts when it tapped, about{" "}

@@ -14,7 +14,7 @@ from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_t
 from voicewell.bench.scoring.measures import Found
 from voicewell.bench.scoring.played_here import ToPlay, played_here, playing_here
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences, TranslationCloseness
-from voicewell.bench.report import Report, ReportToKeep
+from voicewell.bench.report import Report, ReportToKeep, saved_screens
 from voicewell.hearing.candidates import CANDIDATES
 from voicewell.played_table import TODAYS_BUBBLE_DIALS
 from voicewell.startups import log_to_output
@@ -41,7 +41,12 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
     played = played_here(playing, mac.turn(checked_out.branch, report.when))
     translated = isinstance(playing.reading, TranslationCloseness)
     found = Found.of(names, played.played_with, played.clips, translated)
-    return report.finished(found, mac.clock.now(), mac.shelf.size_in_bytes())
+    shown = [
+        saved_screens(clip, played.received[clip.name], played.clips[clip.name])
+        for clips in by_scenario.values()
+        for clip in clips
+    ]
+    return report.finished(found, mac.clock.now(), mac.shelf.size_in_bytes(), shown)
 
 
 def main() -> None:

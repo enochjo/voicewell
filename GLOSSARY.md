@@ -383,7 +383,7 @@ The only kind of Bench run: the first 3 Test clips of each Scenario not Resting,
 _Avoid_: Smoke test, quick check, sanity run, full run
 
 **Watching**:
-Playing one Test clip through this checkout's code and showing, in step with a Phone's Recording, what the Phone page showed, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it plays the clip when it is picked, as a Bench run plays it, and never rents (ADR 158).
+Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing and costs nothing (ADR 159).
 _Avoid_: Replay, playback, viewer, demo
 
 **Measure**:
@@ -451,7 +451,7 @@ What a Bench run found, worked out once from its scores: each Scenario's scores,
 _Avoid_: Results, verdict
 
 **Report**:
-The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, and a plain-English summary for the owner. The Bench never reads a Report back: agents compare two runs by reading their results files.
+The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, which Watching shows. Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
 _Avoid_: Run folder, output, results
 
 **Mac**:
