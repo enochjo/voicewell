@@ -1,5 +1,4 @@
-"""The Bench run's scoring: playing here and the Measures (ADR 156); see CONTEXT.md. What other Bench folders may use;
-`run.py` is `scripts/bench`."""
+"""Scoring a Bench run: playing here and the Measures."""
 
 from voicewell.bench.scoring.measures import (
     COST,

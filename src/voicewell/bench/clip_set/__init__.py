@@ -1,5 +1,4 @@
-"""The Test clip set: what one is, the Scenarios, composing one from the Source meetings, and keeping and opening it
-(ADR 156); see CONTEXT.md. What other Bench folders may use; `run.py` is `scripts/bench remake`."""
+"""The Test clip set and the Scenarios: composing, keeping and opening a set."""
 
 from voicewell.bench.clip_set.composing import compose
 from voicewell.bench.clip_set.definitions import AnswerLine, Recipe, Word

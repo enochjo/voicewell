@@ -1,5 +1,4 @@
-"""The command scripts/bench, and the whole Bench run with its outside services handed in, which tests call; see
-CONTEXT.md."""
+"""The command scripts/bench, and the whole Bench run with its outside services handed in, which tests call."""
 
 import argparse
 import os

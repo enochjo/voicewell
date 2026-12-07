@@ -1,4 +1,4 @@
-"""The Report: the Results file and the summary (ADR 156); see CONTEXT.md. What other Bench folders may use."""
+"""The Report: the Results file and the summary."""
 
 from voicewell.bench.report.report import Report, ReportToKeep
 

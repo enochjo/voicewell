@@ -1,4 +1,4 @@
-"""The command scripts/bench remake, and the whole remake with its outside services handed in; see CONTEXT.md."""
+"""The command scripts/bench remake, and the whole remake with its outside services handed in."""
 
 import os
 from collections.abc import Sequence

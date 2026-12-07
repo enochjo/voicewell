@@ -1,4 +1,4 @@
-"""The GPU half of a remake: what job.sh runs on a GPU the Bench rented (see CONTEXT.md)."""
+"""The GPU half of a remake: what job.sh runs on a GPU the Bench rented."""
 
 import asyncio
 import functools

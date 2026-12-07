@@ -1,6 +1,5 @@
-"""Recorded hearings: replaying a Test clip from its hearing, the Hearings shelf, translating, and remaking hearings on
-one rented GPU (ADR 156); see CONTEXT.md. What other Bench folders may use; `run.py` is `scripts/bench
-remake-hearings` and `hear.py` the GPU's half."""
+"""Recorded hearings: replaying and translating a Test clip from its hearing, the Hearings shelf, and remaking
+hearings on a rented GPU."""
 
 from voicewell.bench.hearings.hearings_shelf import HearingsShelf, KeptHearing
 from voicewell.bench.hearings.replaying import (
