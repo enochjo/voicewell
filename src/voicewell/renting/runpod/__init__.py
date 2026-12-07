@@ -37,23 +37,12 @@ PODS_ADDRESS = "VOICEWELL_RUNPOD_PODS"
 
 class LineStatus(StrEnum):
     """Where a request that waited in RunPod's line is in its life, by RunPod's names: still waiting, rented, failed
-    (RunPod says why in its email), its wait run out, or cancelled."""
+    (RunPod says why in its email), or its wait run out."""
 
     QUEUED = "QUEUED"
     DEPLOYED = "DEPLOYED"
     FAILED = "FAILED"
     EXPIRED = "EXPIRED"
-    CANCELLED = "CANCELLED"
-
-
-@dataclass(frozen=True)
-class InLine:
-    """A request that waited in RunPod's line: its name, its Card's, where it is in its life, and when its wait ends."""
-
-    name: str
-    card: str
-    status: LineStatus
-    expires_at: datetime
 
 
 class Refused(Exception):
@@ -99,13 +88,13 @@ class RunPod(Protocol):
         expires_at: datetime,
         notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> bool:
+    ) -> None:
         """Asks for one GPU on `card` for the Bench job `job`, as `rent` does, that runs `command` with bash as it
         boots, with `environment` as its environment variables, so it starts its job with no further call. RunPod
         rents it at once when that Card has one free, and otherwise keeps the request in its own line, renting it as
         soon as one is, until `expires_at`, with the Mac off, and emails `notify_email`, an address on the RunPod
         account, when the GPU starts or the request fails or runs out of time. Calls `show` with the request exactly as
-        sent, just before sending it, and returns whether the request waits in line, rather than renting at once.
+        sent, just before sending it.
 
         Beside `environment`, the command finds RUNPOD_POD_ID, the GPU's name; RUNPOD_API_KEY, a key for that GPU
         alone; and, as PODS_ADDRESS, the address beneath which, at its name, the GPU is asked about or deleted with
@@ -114,16 +103,6 @@ class RunPod(Protocol):
 
         Raises Refused, with RunPod's reason, when RunPod refuses the request outright; nothing is then asked for.
         """
-        ...
-
-    async def in_line(self, job: BenchJob) -> list[InLine]:
-        """Every request `queue_to_run` left waiting in line for the Bench job `job`, whatever became of it, newest
-        first."""
-        ...
-
-    async def cancel(self, request: str) -> None:
-        """Takes the request named `request` out of RunPod's line, so it never rents; one no longer QUEUED is left as
-        it is, and that succeeds."""
         ...
 
     async def rented_for_sessions(self) -> set[str]:

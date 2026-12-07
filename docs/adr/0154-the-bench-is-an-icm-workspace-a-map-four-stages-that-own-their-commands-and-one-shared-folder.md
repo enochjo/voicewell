@@ -1,5 +1,7 @@
 # 154. The Bench is an ICM workspace: a map, four stages that own their commands, and one shared folder
 
+**Changed by:** ADR 155, which flattened stage 2 into `job.py`, `run.py`, `job.sh` and `hear.py`, merging the two GPU scripts.
+
 **Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADR 152's layout around its four stage folders: its two base folders, the commands, start-up, run record, checkout and settings on top, its `README.md` contracts and its three import rules. ADR 150's wording of the Bench's seam where it said the Bench's interface offers "its command". ADR 153's numbered steps in the job file. (Spec #591, #592 to #596; decided in a grilling session and the prototype on branch `worktree-prototype-bench-icm-layout`.)

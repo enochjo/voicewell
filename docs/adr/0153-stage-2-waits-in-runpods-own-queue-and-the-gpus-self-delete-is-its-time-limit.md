@@ -1,5 +1,7 @@
 # 153. Stage 2 waits in RunPod's own queue, and the GPU's self-delete is its time limit
 
+**Changed by:** ADR 155, which names one Card, `CARD`, in place of `CARDS`: one request, and no cancelling of the others.
+
 **Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 **Replaces:** the Bench's $2/hour Price limit, its memory check and its cheapest-Card walk for Hearings remaking (spec #433, #531). Live sessions keep the Card picker and their own Price limit (ADR 130).

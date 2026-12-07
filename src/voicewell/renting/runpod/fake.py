@@ -12,7 +12,6 @@ from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
     PODS_ADDRESS,
     BenchJob,
-    InLine,
     LineStatus,
     Refused,
     RentedFor,
@@ -79,7 +78,6 @@ class FakeRunPod:
         self._booted: set[str] = set()
         self.queued: dict[str, QueuedRequest] = {}
         self._refuses: str | None = None
-        self._cancel_fails: str | None = None
 
     @property
     def running(self) -> dict[str, Card]:
@@ -135,10 +133,6 @@ class FakeRunPod:
         """From now on, refuses every request to queue, for `reason`."""
         self._refuses = reason
 
-    def fails_to_cancel(self, reason: str) -> None:
-        """From now on, every cancel fails for `reason`, as when RunPod doesn't answer, cancelling nothing."""
-        self._cancel_fails = reason
-
     def checks_its_queue(self) -> None:
         """Goes through every waiting request once, as RunPod does about every five minutes: one whose time has come
         expires, and one whose Card has a GPU free is rented, its GPU then waiting to boot."""
@@ -160,7 +154,7 @@ class FakeRunPod:
         expires_at: datetime,
         notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> bool:
+    ) -> None:
         start_up = StartUp(command, {**environment, PODS_ADDRESS: "https://runpod.fake/pods"})
         show(
             {
@@ -176,22 +170,8 @@ class FakeRunPod:
         # As RunPod, it rents at once when it can, and only otherwise keeps the request waiting.
         if (gpu := self._rent(card, job)) is not None:
             self.started_with[gpu] = start_up
-            return False
+            return
         self.queued[f"queued-{len(self.queued) + 1}"] = QueuedRequest(card, job, start_up, expires_at, notify_email)
-        return True
-
-    async def in_line(self, job: BenchJob) -> list[InLine]:
-        return [
-            InLine(name, request.card.name, request.status, request.expires_at)
-            for name, request in reversed(self.queued.items())
-            if request.job == job
-        ]
-
-    async def cancel(self, request: str) -> None:
-        if self._cancel_fails is not None:
-            raise ConnectionError(self._cancel_fails)
-        if self.queued[request].status == LineStatus.QUEUED:
-            self.queued[request].status = LineStatus.CANCELLED
 
     async def rented_for_sessions(self) -> set[str]:
         # Read from each GPU's name on RunPod, by the one rule the adapter reads it by.

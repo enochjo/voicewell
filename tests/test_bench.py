@@ -7,10 +7,11 @@ import io
 import json
 import re
 import tarfile
+import tempfile
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -54,7 +55,7 @@ from voicewell.bench import (
     Word,
     compose,
     keep_test_clip_set,
-    on_a_rented_gpu,
+    record_hearings,
     open_test_clip_set,
     remake_hearings,
     bench_run as start_a_bench_run,
@@ -68,10 +69,9 @@ from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import Card
 from voicewell.renting.runpod.fake import FakeRunPod
 
-# The Cards RunPod offers: stage 2's job file's two, which RunPod offers unless a test says otherwise; and others no
+# The Cards RunPod offers: the one job.py names, which RunPod offers unless a test says otherwise; and others no
 # remake asks for.
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24)
-A4500 = Card("NVIDIA RTX A4500", Decimal("0.25"), 20)
 L4 = Card("NVIDIA L4", Decimal("0.80"), 24)
 H100 = Card("NVIDIA H100 80GB HBM3", Decimal("3.00"), 80)
 
@@ -326,12 +326,17 @@ def rented_gpus(
     shelf: FakeHomeShelf,
     scenarios: Sequence[Recipe],
     hears: Callable[[Clip, Candidate], Listener],
-    cards: Sequence[Card] = (A5000, A4500),
+    cards: Sequence[Card] = (A5000,),
 ) -> FakeRunPod:
     """RunPod offering `cards`, on a clock of its own, whose GPUs, once booted, remake the Recorded hearings asked for,
     keeping them on `shelf`, each Test clip of `scenarios` heard by `hears`."""
     runpod = FakeRunPod(list(cards), SteppedClock())
-    runpod.boots_as(on_a_rented_gpu(scenarios, shelf, hears, runpod))
+
+    def boot(environment: Mapping[str, str]) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            record_hearings(environment, Path(folder), scenarios, shelf, hears)
+
+    runpod.boots_as(boot)
     return runpod
 
 
@@ -1205,14 +1210,13 @@ class TestRemakingHearings:
 
 
 class TestRemaking:
-    def test_a_remake_waits_in_runpods_line_for_each_named_card_in_order_returning_at_once_and_hears_once_one_is_free(
+    def test_a_remake_waits_in_runpods_line_for_the_named_card_returning_at_once_and_hears_once_one_is_free(
         self, tmp_path: Path
     ) -> None:
         two_clips = replace(TINY, clips=2)
         shelf, made = set_made([two_clips], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [two_clips], hears_every_word)
         runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         secrets = {"HF_TOKEN": "hf-the-secret-token", "TIGRIS_HOME_SECRET": "the-home-shelf-secret"}
 
@@ -1222,10 +1226,10 @@ class TestRemaking:
             a_checkout(tmp_path),
         )
 
-        # One request per Card the job file names, in its order, each waiting 12 hours, its GPU deleting itself an
-        # hour after it boots; nothing runs yet, and the remake's code is kept once RunPod accepted.
-        request, second = runpod.queued.values()
-        assert [(one.card, one.status) for one in (request, second)] == [(A5000, "QUEUED"), (A4500, "QUEUED")]
+        # One request for job.py's Card, waiting 12 hours, its GPU deleting itself an hour after it boots; nothing
+        # runs yet, and the remake's code is kept once RunPod accepted.
+        (request,) = runpod.queued.values()
+        assert (request.card, request.status) == (A5000, "QUEUED")
         assert request.expires_at == datetime(2026, 1, 1, 12, tzinfo=UTC)
         assert request.start_up.environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "3600"
         assert (runpod.running, runpod.started_with) == ({}, {})
@@ -1237,9 +1241,7 @@ class TestRemaking:
         assert "hf-the-secret-token" not in started.said
         assert "the-home-shelf-secret" not in started.said
         assert '"HF_TOKEN": "<hidden>"' in started.said
-        assert (
-            "waiting in line for an NVIDIA RTX A5000 or an NVIDIA RTX A4500 until 2026-01-01 12:00 UTC" in started.said
-        )
+        assert "waiting in line for an NVIDIA RTX A5000 until 2026-01-01 12:00 UTC, at $0.27 an hour" in started.said
 
         runpod.has_free(A5000, 1)
         runpod.checks_its_queue()
@@ -1249,50 +1251,12 @@ class TestRemaking:
         assert list(runpod.running.values()) == [A5000]
         assert len(hearings_of(shelf, made, [two_clips], tmp_path)) == 2
 
-    def test_the_first_cards_gpu_to_start_hearing_cancels_the_other_cards_request_so_only_one_gpu_runs(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
-
-        runpod.has_free(A4500, 1)
-        runpod.checks_its_queue()
-        runpod.boot()
-        runpod.has_free(A5000, 1)
-        runpod.checks_its_queue()
-
-        assert [request.status for request in runpod.queued.values()] == ["CANCELLED", "DEPLOYED"]
-        assert list(runpod.started_with) == ["gpu-1"]
-        assert len(hearings_of(shelf, made, [TINY], tmp_path)) == 1
-
-    def test_a_remakes_gpu_that_cant_cancel_the_other_cards_request_still_hears_and_keeps_its_clips(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
-        runpod.fails_to_cancel("RunPod didn't answer")
-
-        runpod.has_free(A4500, 1)
-        runpod.checks_its_queue()
-        runpod.boot()
-
-        assert len(hearings_of(shelf, made, [TINY], tmp_path)) == 1
-        # Its log says so; the A5000's request may then start a second GPU, capped by its own time limit.
-        assert "RunPod didn't answer" in caplog.text
-
     def test_runpod_is_asked_to_email_the_settings_address_when_a_remakes_gpu_starts_fails_or_its_wait_runs_out(
         self, tmp_path: Path
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
         runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
 
         started = remake_hearings(
@@ -1301,23 +1265,21 @@ class TestRemaking:
             a_checkout(tmp_path),
         )
 
-        # Every Card's request carries the address, so whichever GPU starts, RunPod emails.
-        assert [request.notify_email for request in runpod.queued.values()] == ["owner@example.com"] * 2
+        assert [request.notify_email for request in runpod.queued.values()] == ["owner@example.com"]
         assert isinstance(started, HearingsRemade), started
-        assert started.said.count('"notifyEmail": "owner@example.com"') == 2
+        assert '"notifyEmail": "owner@example.com"' in started.said
 
-    def test_a_queued_remake_whose_wait_runs_out_with_no_card_free_rents_nothing(self, tmp_path: Path) -> None:
+    def test_a_queued_remake_whose_wait_runs_out_with_the_card_never_free_rents_nothing(self, tmp_path: Path) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
         runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
         remake_started(shelf, made, [TINY], tmp_path, runpod)
 
         asyncio.run(runpod.clock.sleep(12 * 60 * 60))
         runpod.has_free(A5000, 1)
         runpod.checks_its_queue()
 
-        assert [request.status for request in runpod.queued.values()] == ["EXPIRED", "EXPIRED"]
+        assert [request.status for request in runpod.queued.values()] == ["EXPIRED"]
         assert (runpod.running, runpod.started_with) == ({}, {})
 
     def test_a_remake_runpod_refuses_stops_with_runpods_reason_keeping_nothing(self, tmp_path: Path) -> None:
@@ -1373,15 +1335,10 @@ class TestRemaking:
         remake_started(shelf, made, [TINY], tmp_path, runpod)
         (start_up,) = runpod.started_with.values()
         # The GPU runs a copy of this repository's `src/`, from the folder the copy is unpacked in.
-        repository = Path(__file__).parents[1]
+        src = Path(__file__).parents[1] / "src"
 
-        scripts = [repository / script for script in re.findall(r"\bbash (src/\S+)", start_up.command)]
-        assert scripts and all(script.is_file() for script in scripts), scripts
-        modules = [
-            repository / "src" / f"{module.replace('.', '/')}.py"
-            for script in scripts
-            for module in re.findall(r"from (voicewell\.\S+) import", script.read_text())
-        ]
+        found = re.findall(r"from (voicewell\.\S+) import", start_up.command)
+        modules = [src / f"{module.replace('.', '/')}.py" for module in found]
         assert modules and all(module.is_file() for module in modules), modules
 
     # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl`,
@@ -1389,16 +1346,15 @@ class TestRemaking:
     @pytest.mark.parametrize(
         ("ends", "steps", "said"),
         [
-            ("done", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
-            ("work fails", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
+            ("done", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
+            ("work fails", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
             (
                 "stopped",
-                ["check", "fetch", "log kept", "delete 200", "sleeps infinity"],
+                ["fetch", "log kept", "delete 200", "sleeps infinity"],
                 "told to stop.\nThe start-up command ended with exit code 143",
             ),
-            ("check fails", ["check", "log kept", "delete 200", "sleeps infinity"], "couldn't reach its own delete"),
-            ("fetch fails", ["check", "fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 1"),
-            ("a key missing", ["check", "log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
+            ("fetch fails", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 1"),
+            ("a key missing", ["log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
         ],
     )
     def test_a_remakes_gpu_arms_its_timer_and_however_its_start_up_ends_keeps_its_log_and_deletes_itself(
@@ -1411,16 +1367,17 @@ class TestRemaking:
         assert done == steps
         assert said in log
 
-    def test_a_remakes_gpu_tries_its_delete_again_about_once_a_minute_until_runpod_confirms_it_logging_each_failure(
+    def test_a_remakes_gpu_retries_both_its_deletes_about_once_a_minute_until_runpod_confirms_logging_each_failure(
         self, tmp_path: Path
     ) -> None:
-        # RunPod answers an error, then can't be reached at all, then another error, then confirms the delete.
-        _timer, done, log = start_up_run(tmp_path, "done", deletes="500 000 503 200")
+        # The timer's time is up at once, before the work begins: RunPod answers an error, then can't be reached, then
+        # confirms. The work then fails, and the start-up's own delete gets another error before RunPod confirms.
+        _timer, done, log = start_up_run(tmp_path, "fetch fails", deletes="500 000 200 503 200", timer_fires=True)
 
         failed = ["log kept", "sleeps 60"]
         assert done == [
-            *["check", "fetch", "log kept"],
-            *["delete 500", *failed, "delete 000", *failed, "delete 503", *failed, "delete 200"],
+            *["sleeps 3600", "delete 500", *failed, "delete 000", *failed, "delete 200"],
+            *["fetch", "log kept", "delete 503", *failed, "delete 200"],
             "sleeps infinity",
         ]
         assert log.count("Deleting this GPU failed") == 3
@@ -1429,16 +1386,7 @@ class TestRemaking:
     def test_a_remakes_gpu_already_gone_counts_as_deleted_and_is_not_tried_again(self, tmp_path: Path) -> None:
         _timer, done, _log = start_up_run(tmp_path, "done", deletes="404")
 
-        assert done == ["check", "fetch", "log kept", "delete 404", "sleeps infinity"]
-
-    def test_a_remakes_gpus_one_hour_timer_tries_its_delete_again_until_runpod_confirms_it_logging_each_failure(
-        self, tmp_path: Path
-    ) -> None:
-        # The timer's time is up at once, before the start-up's work begins, and RunPod is down for its first try.
-        _timer, done, log = start_up_run(tmp_path, "check fails", deletes="502 200", timer_fires=True)
-
-        assert done[:5] == ["sleeps 3600", "delete 502", "log kept", "sleeps 60", "delete 200"]
-        assert "Deleting this GPU failed: RunPod answered 502" in log
+        assert done == ["fetch", "log kept", "delete 404", "sleeps infinity"]
 
 
 class TestCandidateBuilds:
@@ -1497,31 +1445,28 @@ def start_up_run(
     fakes.mkdir()
     code = io.BytesIO()
     with tarfile.open(fileobj=code, mode="w:gz") as tar:
-        work = {
-            "work fails": b"echo working; exit 3\n",
-            # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
-            "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
-        }.get(ends, b"echo working; exit 0\n")
-        entry = tarfile.TarInfo("src/voicewell/bench/stage2_remake_hearings/gpu/work.sh")
-        entry.size = len(work)
-        tar.addfile(entry, io.BytesIO(work))
+        tar.addfile(tarfile.TarInfo("src/code.py"), io.BytesIO(b""))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())
+    working = fakes / "working"
     calls = fakes / "calls"
     calls.touch()
     for name, body in {
-        # A timer that fires runs to its end before the start-up's first check, so the calls keep one order.
+        # A timer that fires runs to its end before the start-up's fetch, so the calls keep one order.
         "setsid": f'echo "timer: $*" >> {calls}' + (f'; "$@"; touch {fakes}/timer-done' if timer_fires else ""),
         "sleep": f'echo "sleeps $*" >> {calls}',
+        "uv": "true",
+        # The hearing, the work's last step: it ends as `ends` says, or waits to be told to stop.
+        "python3": f"touch {working}; " + {"work fails": "exit 3", "stopped": "/bin/sleep 5"}.get(ends, "exit 0"),
         "curl": f"""
             case "$*" in
               *"-X DELETE"*"https://runpod.fake/pods/gpu-1")
                 read -ra answers <<< "$DELETES"
                 answer=${{answers[$(grep -c ^delete {calls})]:-200}}
                 echo "delete $answer" >> {calls}; echo -n "$answer"; [[ $answer != 000 ]] ;;
-              *"-o /dev/null"*"https://runpod.fake/pods/gpu-1")
+              *"-o -"*code.tar.gz)
                 {f"until [[ -e {fakes}/timer-done ]]; do /bin/sleep 0.1; done" if timer_fires else ""}
-                echo check >> {calls}; [[ $FAILS != check ]] ;;
-              *"-o -"*code.tar.gz) echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
+                echo fetch >> {calls}; [[ $FAILS != fetch ]] && cat {fakes}/code.tar.gz ;;
+              *astral.sh*) echo true ;;
               *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
               *) exit 2 ;;
             esac""",
@@ -1536,13 +1481,21 @@ def start_up_run(
         "TIGRIS_HOME_SECRET": "secret",
         "PATH": f"{fakes}:/usr/bin:/bin",
         "TMPDIR": str(tmp_path),
+        "HOME": str(tmp_path),
         "FAILS": ends.removesuffix(" fails"),
         "DELETES": deletes,
     }
     if ends == "a key missing":
         del environment["TIGRIS_HOME_SECRET"]
 
-    subprocess.run(["bash", "-c", start_up.command], env=environment, check=False, timeout=60)
+    gpu = subprocess.Popen(["bash", "-c", start_up.command], env=environment)
+    if ends == "stopped":
+        # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
+        deadline = time.monotonic() + 60
+        while not working.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        gpu.terminate()
+    gpu.wait(timeout=60)
 
     done = calls.read_text().splitlines()
     (timer,) = [call for call in done if call.startswith("timer: ")]

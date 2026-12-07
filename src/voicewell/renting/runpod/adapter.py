@@ -11,8 +11,6 @@ from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
     PODS_ADDRESS,
     BenchJob,
-    InLine,
-    LineStatus,
     Refused,
     RentedFor,
     is_a_sessions,
@@ -74,7 +72,7 @@ class RunPodAdapter:
         expires_at: datetime,
         notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> bool:
+    ) -> None:
         # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots. With `queue`,
         # RunPod still rents at once when it can (201), and only otherwise keeps the request waiting (202).
         pod = _pod(
@@ -92,31 +90,7 @@ class RunPodAdapter:
             response = await client.post("/pods", json=pod)
         if response.is_client_error:
             raise Refused(response.text)
-        return response.raise_for_status().status_code == httpx2.codes.ACCEPTED
-
-    async def in_line(self, job: BenchJob) -> list[InLine]:
-        # One page holds up to 1000 requests, far more than the Bench ever sends.
-        async with self._client() as client:
-            response = (await client.get("/queued-pods")).raise_for_status()
-        # Sorted by when each was sent, newest first, as the port promises, whatever order RunPod lists them in.
-        requests = sorted(
-            (request for request in response.json()["queuedPods"] if request["name"] == rental_name(job)),
-            key=lambda request: datetime.fromisoformat(request["createdAt"]),
-            reverse=True,
-        )
-        return [
-            InLine(
-                request["id"],
-                request["gpu"]["id"],
-                LineStatus(request["status"]),
-                datetime.fromisoformat(request["queue"]["expiresAt"]),
-            )
-            for request in requests
-        ]
-
-    async def cancel(self, request: str) -> None:
-        async with self._client() as client:
-            (await client.delete(f"/queued-pods/{request}")).raise_for_status()
+        response.raise_for_status()
 
     async def rented_for_sessions(self) -> set[str]:
         # One page holds up to 1000 GPUs, far more than the app ever has at once.

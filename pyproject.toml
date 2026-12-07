@@ -274,7 +274,7 @@ allowed_importers = [
     "voicewell.startups.**",
     "voicewell.bench.stage1_remake_test_clips.run",
     "voicewell.bench.stage2_remake_hearings.run",
-    "voicewell.bench.stage2_remake_hearings.gpu.hear",
+    "voicewell.bench.stage2_remake_hearings.hear",
     "voicewell.bench.stage3_bench_run.run",
 ]
 

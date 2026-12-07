@@ -8,7 +8,7 @@ from voicewell.bench.stage2_remake_hearings import (
     GpuRenting,
     HearingsRemade,
     ToRemake,
-    on_a_rented_gpu,
+    record_hearings,
     remake_hearings,
 )
 from voicewell.bench._shared.test_clip_set import Recipe
@@ -63,7 +63,7 @@ __all__ = [
     "bench_run",
     "compose",
     "keep_test_clip_set",
-    "on_a_rented_gpu",
+    "record_hearings",
     "open_test_clip_set",
     "remake_hearings",
 ]

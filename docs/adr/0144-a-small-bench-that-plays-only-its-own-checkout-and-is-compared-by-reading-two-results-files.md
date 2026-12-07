@@ -1,5 +1,7 @@
 # 144. A small Bench that plays only its own checkout, compared by reading two results files, its hearings remade on a GPU that deletes itself
 
+**Changed by:** ADR 155, which removed step 2, the GPU checking it can reach its own delete before working.
+
 **Status:** Fixed by the owner (ADR 103), all of it, in spec #433 (3 December 2026); spec #443 (4 December 2026) changed how a remake's GPU ends, from the Mac watching it to the GPU deleting itself; spec #470 added the translated run and made a run one Group's meetings; on 4 December 2026 the owner removed the full run, rested three Scenarios and cut the translated run to the Typical table's 3 clips; on 5 December 2026 the owner raised the Bench's Price limit from $1 to $2 an hour, and spec #531 added candidate builds. **Supersedes** these parts of earlier ADRs, each of which points here:
 
 - **ADR 132:** "The Bench rents without asking within the owner's limits": the Rental limit, the Day limit, the Rental record and a rental of several GPUs. The Bench's Price limit stays, at $1 an hour.

@@ -8,7 +8,7 @@ from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
 from voicewell.renting.card import Card
-from voicewell.renting.runpod import SESSION, BenchJob, LineStatus, Refused, RunPod
+from voicewell.renting.runpod import SESSION, BenchJob, Refused, RunPod
 from voicewell.renting.session_gpus import SessionGpus
 
 __all__ = [
@@ -17,7 +17,6 @@ __all__ = [
     "BenchJob",
     "Card",
     "HostPassAnswer",
-    "LineStatus",
     "Refused",
     "Renting",
     "RunPod",
