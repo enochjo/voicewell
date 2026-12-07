@@ -10,8 +10,7 @@ from voicewell.bench._shared.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.bench._shared.test_clip_set import Recipe
 from voicewell.bench._shared.test_clip_set.scenarios import SCENARIOS
 from voicewell.bench._shared.test_clip_set.storage import keep_test_clip_set
-from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiMirror
-from voicewell.bench.stage1_remake_test_clips.ami_mirror.adapter import AmiDownloadSite
+from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiDownloadSite
 from voicewell.bench.stage1_remake_test_clips.composing import compose
 from voicewell.bench.stage1_remake_test_clips.source_meetings import count_people, read_source_meetings
 from voicewell.clock.adapter import SystemClock
@@ -32,7 +31,7 @@ def main() -> None:
 
 
 def remake_test_clips(
-    scenarios: Sequence[Recipe], ami_folder: Path, ami: AmiMirror, shelf: HomeShelf, local_copies: Path
+    scenarios: Sequence[Recipe], ami_folder: Path, ami: AmiDownloadSite, shelf: HomeShelf, local_copies: Path
 ) -> str:
     """Composes every Scenario's Test clips afresh from the Source meetings, fetching from `ami` any `ami_folder`
     lacks, keeps the new set on `shelf` and in `local_copies`, and returns its fingerprint."""

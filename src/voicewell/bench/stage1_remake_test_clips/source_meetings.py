@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiMirror
+from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiDownloadSite
 from voicewell.bench._shared.test_clip_set.definitions import Span, Word
 from voicewell.bench.stage1_remake_test_clips.definitions import SOURCE_RATE, SourcePerson, Turn
 
@@ -21,7 +21,7 @@ AUDIO = "audio"
 SHORTEST_LAUGH_SECONDS = 0.3
 
 
-def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiMirror) -> list[SourcePerson]:
+def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiDownloadSite) -> list[SourcePerson]:
     """Every person of each of `meetings`, by AMI's name such as "IS1001b". Headset audio missing from `folder` is
     first fetched from `mirror`. A segment with no word, or an untimed one, is left out
     (docs/research/test-clips-and-ami-transcripts.md)."""

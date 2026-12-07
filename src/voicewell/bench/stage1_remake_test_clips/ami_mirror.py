@@ -1,4 +1,4 @@
-"""AMI's mirror port's adapter."""
+"""AMI's download site, where Stage 1 fetches Source meetings it lacks. Nothing tested fetches, so it has no fake."""
 
 import asyncio
 import shutil
@@ -20,6 +20,8 @@ class AmiDownloadSite:
         self._clock = clock
 
     def fetch(self, meeting: str, file_name: str, to: Path) -> None:
+        """Puts `meeting`'s audio file `file_name`, such as "IS1001b.Headset-0.wav", at `to`, which holds either the
+        whole file or nothing, even when fetching fails partway."""
         partial_file = to.with_name(f"{to.name}.part")
         for tried in range(1, TRIES + 1):
             try:
