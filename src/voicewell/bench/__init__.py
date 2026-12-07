@@ -3,24 +3,15 @@ test enters exactly where `voicewell.bench.commands` does."""
 
 from voicewell.bench.checkout import Checkout
 from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
-from voicewell.bench.replaying import (
-    AS_HEARD,
-    GpuRenting,
-    HearingsRemade,
-    HearingsShelf,
-    KeptHearing,
-    Recipe,
-    TestClip,
-    hear_on_this_gpu,
-    on_a_rented_gpu,
-    open_test_clip_set,
-    Translating,
-)
-from voicewell.bench.replaying.test_clip_set import Word, keep_test_clip_set
-from voicewell.bench.report import Report
+from voicewell.bench.replay import AS_HEARD, HearingsShelf, KeptHearing, TestClip, Translating, open_test_clip_set
+from voicewell.bench.stage2_remake_hearings import GpuRenting, HearingsRemade, hear_on_this_gpu, on_a_rented_gpu
+from voicewell.bench.test_clip_set import Recipe
+from voicewell.bench.replay.a_test_clip_set import keep_test_clip_set
+from voicewell.bench.test_clip_set.definitions import Word
+from voicewell.bench.stage4_report.report import Report
 from voicewell.bench.run_record import Stopped
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
-from voicewell.bench.scenarios import (
+from voicewell.bench.test_clip_set.scenarios import (
     NOISY_ROOM,
     PLAYED_SCENARIOS,
     SCENARIOS,
@@ -36,7 +27,7 @@ from voicewell.bench.start_up import (
     remake_hearings,
     start_a_bench_run,
 )
-from voicewell.bench.test_clip_set_remaking import SourcePerson, Turn, compose
+from voicewell.bench.stage1_remake_test_clips import SourcePerson, Turn, compose
 
 __all__ = [
     "AS_HEARD",

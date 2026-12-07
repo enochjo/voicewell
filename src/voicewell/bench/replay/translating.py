@@ -7,9 +7,9 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING
 
 from voicewell.bench.run_record import Stopped
+from voicewell.bench.test_clip_set.definitions import AnswerLine
 from voicewell.bubbles import Bubbles, Speech
 from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.bubbles.translator.fake import FakeTranslator
@@ -18,10 +18,6 @@ from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import timeline
 from voicewell.home_shelf import HomeShelf
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials, PlayedTable, timed_on
-
-if TYPE_CHECKING:
-    # Only named: the Test clip set plays through ClipReading, so importing it here would go round in a circle.
-    from voicewell.bench.replaying.test_clip_set import AnswerLine
 
 KOREAN = "kor_Hang"
 _CHECK = ToTranslate("Good morning, everyone.", KOREAN, (), "")

@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from voicewell.bench import results_file
+from voicewell.bench.stage4_report import results_file
 from voicewell.bench.checkout import CheckedOut
-from voicewell.bench.replaying import Found
-from voicewell.bench.summary import said, when_said
+from voicewell.bench.stage3_bench_run import Found
+from voicewell.bench.stage4_report.summary import said, when_said
 from voicewell.hearing.candidates import Candidate
 
 # A run's summary, in its folder beside its results file.

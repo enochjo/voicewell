@@ -265,10 +265,11 @@ root_package = "voicewell"
 # Each adapter lives in a module named `adapter`, in its port's own package beside its fake (ADR 150),
 # and a startup or the Bench imports it by that path; the owning module's `__init__` doesn't re-export it.
 [[tool.importlinter.contracts]]
-name = "Only the startups and the Bench build adapters"
+name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-allowed_importers = ["voicewell.startups.**", "voicewell.bench.**"]
+# Of the Bench, only its commands and settings plug in outside services, never a stage or base folder (ADR 152).
+allowed_importers = ["voicewell.startups.**", "voicewell.bench.commands", "voicewell.bench.settings"]
 
 # Modules are layered one way (ADR 102). Every layer is optional until a ticket creates it;
 # each module ticket moves its module into its own place in the middle.
@@ -312,19 +313,27 @@ protected_modules = [
 ]
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
-# Replaying plays on what it is handed, and the Test clip set it plays is composed outside it.
+# The Bench's stages run in order over its two base folders; every layer is required, so a renamed stage fails (ADR 152).
 [[tool.importlinter.contracts]]
-name = "Replaying never imports any adapter, or the composing of the Test clip set"
-type = "forbidden"
-source_modules = ["voicewell.bench.replaying"]
-forbidden_modules = ["voicewell.**.adapter", "voicewell.bench.test_clip_set_remaking"]
+name = "The Bench's stages run in order"
+type = "layers"
+containers = ["voicewell.bench"]
+layers = [
+    "commands",
+    "start_up",
+    "stage4_report",
+    "stage1_remake_test_clips | stage2_remake_hearings | stage3_bench_run",
+    "replay",
+    "test_clip_set",
+    "run_record : checkout : settings",
+]
 
-# Replaying's interface is the whole truth about it: Findings and the summary reach its Measures through it (#367).
+# Stage 1 composes a set without knowing how one is played (ADR 152).
 [[tool.importlinter.contracts]]
-name = "Only Replaying imports its Measures directly"
-type = "protected"
-protected_modules = ["voicewell.bench.replaying.measures"]
-allowed_importers = ["voicewell.bench.replaying", "voicewell.bench.replaying.**"]
+name = "Stage 1 composes without knowing how a set is played"
+type = "forbidden"
+source_modules = ["voicewell.bench.stage1_remake_test_clips"]
+forbidden_modules = ["voicewell.bench.replay"]
 
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
 # no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.

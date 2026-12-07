@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.bench.replaying.test_clip_set import Span, Word
+from voicewell.bench.test_clip_set.definitions import Span, Word
 
 # Samples a second.
 SOURCE_RATE = 16_000

@@ -64,7 +64,7 @@ When main is played, main's own checkout answers in writing for the branch's cod
 
 ## Who does what inside the Bench
 
-Playing a Test clip from its Recorded hearing and scoring it is **Replaying**, a part of the Bench rather than a twelfth module (ADR 102): the Bench is its only user and its tests enter through the Bench (ADR 150). No caller reaches past Replaying's interface into its Measures; a kept import check holds this.
+Playing a Test clip from its Recorded hearing and scoring it is a part of the Bench rather than a twelfth module (ADR 102): the Bench is its only user and its tests enter through the Bench (ADR 150). Playing a clip back is the Bench's `replay/` base folder, which Hearings remaking (stage 2) and the Bench run (stage 3) both use, and the Measures and scoring are the Bench run's (ADR 152, #583, which supersedes this part's earlier name, Replaying).
 
 Inside Replaying, **Sides** plays both sides: it plays the branch here and main from main's own checkout through the Surroundings port, or shows main's newest result when it is handed one, and remakes stale Recorded hearings on rented GPUs when the run may rent (ADR 141). Remaking belongs to Replaying so that Sides can remake. *Superseded by ADR 144 (spec #433):* there are no Sides: playing here plays this checkout's code, and remaking is its own command, `scripts/bench remake-hearings`, on one rented GPU.
 

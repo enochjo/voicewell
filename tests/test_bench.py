@@ -5,6 +5,7 @@ RunPod and the clock faked, and the Listener's fake hearing a script the test wr
 import asyncio
 import io
 import json
+import re
 import tarfile
 import subprocess
 import threading
@@ -1156,7 +1157,7 @@ class TestRemakingHearings:
         # The hearing is kept as code before the raise to keeping the Diarizer's chances kept it (#544).
         with monkeypatch.context() as before:
             before.setattr("voicewell.hearing.listener.replay.FORMAT", "recorded hearing 7")
-            before.setattr("voicewell.bench.replaying.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7")
+            before.setattr("voicewell.bench.replay.hearings_shelf.RECORDED_HEARING_FORMAT", "recorded hearing 7")
             hearings_remade(shelf, made, [TINY], tmp_path, rented_gpus(shelf, [TINY], hears_every_word))
         shelf.fetched.clear()
 
@@ -1265,6 +1266,24 @@ class TestRemaking:
             sent = code.extractfile("src/code.py")
             assert sent is not None
             assert sent.read() == b"# a change not yet committed\n"
+
+    def test_every_file_a_remakes_gpu_runs_is_where_its_start_up_command_runs_it_from(self, tmp_path: Path) -> None:
+        # A Quick look never runs a remake's GPU, so a moved script would otherwise go unseen until one is rented.
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [TINY], hears_every_word)
+        remake_started(shelf, made, [TINY], tmp_path, runpod)
+        (start_up,) = runpod.started_with.values()
+        # The GPU runs a copy of this repository's `src/`, from the folder the copy is unpacked in.
+        repository = Path(__file__).parents[1]
+
+        scripts = [repository / script for script in re.findall(r"\bbash (src/\S+)", start_up.command)]
+        assert scripts and all(script.is_file() for script in scripts), scripts
+        modules = [
+            repository / "src" / f"{module.replace('.', '/')}.py"
+            for script in scripts
+            for module in re.findall(r"from (voicewell\.\S+) import", script.read_text())
+        ]
+        assert modules and all(module.is_file() for module in modules), modules
 
     # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl`,
     # `setsid` and `sleep` faked, as the tooling's tests fake `gh` and `sleep` (ADR 150).
@@ -1438,7 +1457,7 @@ def start_up_run(
             # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
             "stopped": b"echo working; kill -TERM $PPID; /bin/sleep 2\n",
         }.get(ends, b"echo working; exit 0\n")
-        entry = tarfile.TarInfo("src/voicewell/bench/on_a_rented_gpu.sh")
+        entry = tarfile.TarInfo("src/voicewell/bench/stage2_remake_hearings/on_a_rented_gpu.sh")
         entry.size = len(work)
         tar.addfile(entry, io.BytesIO(work))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())

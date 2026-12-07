@@ -42,7 +42,6 @@ the_end() {
 trap the_end EXIT
 trap 'echo "The GPU was told to stop."; exit 143' TERM INT HUP
 # Appended to, as the timer's failed deletes write to the same log.
-# Appended to, as the timer's failed deletes are written to the same log.
 exec >> "$log" 2>&1
 
 # 2. A GPU that can't reach its own delete with its own key does no work.
@@ -56,5 +55,5 @@ fi
 cd "$(mktemp -d)" || exit
 on_the_shelf -o code.tar.gz | tar xz || exit
 # Waited for in the background, so a stop is heard at once.
-PYTHONUNBUFFERED=1 bash src/voicewell/bench/on_a_rented_gpu.sh &
+PYTHONUNBUFFERED=1 bash src/voicewell/bench/stage2_remake_hearings/on_a_rented_gpu.sh &
 wait $!

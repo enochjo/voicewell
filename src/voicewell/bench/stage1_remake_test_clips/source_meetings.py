@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from voicewell.bench.test_clip_set_remaking.ami_mirror import AmiMirror
-from voicewell.bench.replaying.test_clip_set import Span, Word
-from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
+from voicewell.bench.stage1_remake_test_clips.ami_mirror import AmiMirror
+from voicewell.bench.test_clip_set.definitions import Span, Word
+from voicewell.bench.stage1_remake_test_clips.definitions import SOURCE_RATE, SourcePerson, Turn
 
 NITE = "{http://nite.sourceforge.net/}"
 ANNOTATIONS = "ami_public_manual_1.6.2.zip"

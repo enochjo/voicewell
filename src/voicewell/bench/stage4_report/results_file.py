@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from voicewell.bench.checkout import CheckedOut
-from voicewell.bench.replaying import KOREAN, ClipResult, Found, NotScored, ScenarioResult
+from voicewell.bench.replay import KOREAN
+from voicewell.bench.stage3_bench_run import ClipResult, Found, NotScored, ScenarioResult
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 
 # A run's results file, in its Report's folder.

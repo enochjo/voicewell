@@ -3,9 +3,10 @@
 import asyncio
 from dataclasses import dataclass
 
-from voicewell.bench.replaying.hearings_shelf import HearingsShelf
-from voicewell.bench.replaying.test_clip_set import TestClip
-from voicewell.bench.replaying.translating import (
+from voicewell.home_shelf import HomeShelf
+from voicewell.bench.replay.hearings_shelf import HearingsShelf
+from voicewell.bench.replay.a_test_clip_set import TestClip
+from voicewell.bench.replay.translating import (
     AsHeard,
     ClipReading,
     Translated,
@@ -14,13 +15,20 @@ from voicewell.bench.replaying.translating import (
 )
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Refused, Replay, Replayed
-from voicewell.hearing.candidates import Candidate
+from voicewell.hearing.candidates import TODAY, Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.played_table import PlayedTable
 
 # ADR 100's limit on cost.
 ROOM_PHONES = 10
 DOLLARS_AN_HOUR_ALLOWED = 1
+
+
+@dataclass(frozen=True)
+class Here:
+    builds: tuple[str, ...]
+    shelf: HomeShelf
+    candidate: Candidate = TODAY
 
 
 @dataclass(frozen=True)
@@ -72,3 +80,8 @@ def replay(
             "converter and listening"
         )
     return Unheard("; ".join(refusals))
+
+
+def the_runs_group() -> GroupVoices:
+    """A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly (spec #470)."""
+    return GroupVoices.kept_in_memory()

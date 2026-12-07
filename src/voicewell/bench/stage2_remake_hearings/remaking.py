@@ -14,9 +14,9 @@ from pathlib import Path
 
 from voicewell.bench.run_record import Stopped
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.replaying.hearings_shelf import HearingsShelf
-from voicewell.bench.replaying.translating import AS_HEARD, ClipReading
-from voicewell.bench.replaying.test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
+from voicewell.bench.replay.hearings_shelf import HearingsShelf
+from voicewell.bench.replay.translating import AS_HEARD, ClipReading
+from voicewell.bench.replay.a_test_clip_set import Recipe, TestClip, TestClipSet, open_test_clip_set
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
 from voicewell.hearing.candidates import CANDIDATES, Candidate
@@ -26,7 +26,7 @@ from voicewell.renting import BenchJob, Card, RunPod, rent_on_the_cheapest_cards
 # The Bench's Price limit, set by the owner alone (spec #433, #531).
 PRICE_LIMIT = Decimal("2.00")
 DELETES_ITSELF_AFTER = timedelta(hours=1)
-START_UP = (Path(__file__).parents[1] / "on_a_rented_gpu_at_boot.sh").read_text()
+START_UP = (Path(__file__).parent / "on_a_rented_gpu_at_boot.sh").read_text()
 REMAKE_FOLDER = "VOICEWELL_REMAKE_FOLDER"
 REMAKE_ORDER = "VOICEWELL_REMAKE_ORDER"
 DELETE_AFTER_SECONDS = "VOICEWELL_DELETE_AFTER_SECONDS"

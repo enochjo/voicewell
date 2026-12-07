@@ -18,11 +18,11 @@ import soundfile
 
 from voicewell.home_shelf import HomeShelf
 from voicewell.bench.run_record import Stopped
-from voicewell.bench.replaying.translating import ClipReading
+from voicewell.bench.replay.translating import ClipReading
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
-from voicewell.bench.replaying.test_clip_set.definitions import (
+from voicewell.bench.test_clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,

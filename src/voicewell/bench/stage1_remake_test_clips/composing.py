@@ -9,7 +9,7 @@ import numpy as np
 import pyroomacoustics as pra
 from scipy.signal import lfilter, resample_poly
 
-from voicewell.bench.replaying.test_clip_set import (
+from voicewell.bench.test_clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,
@@ -18,7 +18,7 @@ from voicewell.bench.replaying.test_clip_set import (
     Span,
     Word,
 )
-from voicewell.bench.test_clip_set_remaking.definitions import SOURCE_RATE, SourcePerson, Turn
+from voicewell.bench.stage1_remake_test_clips.definitions import SOURCE_RATE, SourcePerson, Turn
 from voicewell.played_table import SimulatedPhone
 
 # Every number here is an unmeasured starting value, judged by listening (spec #58, ADR 103), but the bare

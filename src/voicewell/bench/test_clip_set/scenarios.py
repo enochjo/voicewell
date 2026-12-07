@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from voicewell.bench.replaying import Recipe
+from voicewell.bench.test_clip_set.definitions import Recipe
 
 # 131 people, 57 of them women (ADR 140). A second meeting of a set adds speech but no voice.
 SOURCE_MEETINGS = (

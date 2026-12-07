@@ -28,11 +28,11 @@ from voicewell.bench import (
     start_a_bench_run,
 )
 from voicewell.startups import log_to_output
-from voicewell.bench.replaying import AsHeard
-from voicewell.bench.replaying.remaking import REMAKE_ORDER
+from voicewell.bench.replay import AsHeard
+from voicewell.bench.stage2_remake_hearings.remaking import REMAKE_ORDER
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
-from voicewell.bench.test_clip_set_remaking import compose, count_people, read_source_meetings
-from voicewell.bench.test_clip_set_remaking.ami_mirror.adapter import AmiDownloadSite
+from voicewell.bench.stage1_remake_test_clips import compose, count_people, read_source_meetings
+from voicewell.bench.stage1_remake_test_clips.ami_mirror.adapter import AmiDownloadSite
 from voicewell.bench.checkout import THIS_CHECKOUT
 from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
 from voicewell.clock.adapter import SystemClock
@@ -63,18 +63,22 @@ class TranslatingSettings:
 
 
 HELP = """\
-scripts/bench                      a Quick look: the first 3 Test clips of each Scenario played, by this checkout's
-                                   code, about 6 minutes
-scripts/bench --translate          the Typical table's 3 Test clips, every Phone reading Korean, translated live by
-                                   Claude Haiku at its real speed, about 7 minutes; needs the internet and the
-                                   Anthropic key
-scripts/bench remake-hearings      rents a GPU to remake the hearings a Quick look lacks, and returns at once; the GPU
+The Bench's commands, in the order its stages run (ADR 152):
+
+1  scripts/bench remake            remakes the Test clip set from the Source meetings and prints its fingerprint
+2  scripts/bench remake-hearings   rents a GPU to remake the hearings a Quick look lacks, and returns at once; the GPU
                                    deletes itself when done, or an hour after it boots; once none lacks, it says how
                                    busy each build keeps its Card and whether the Card keeps up
---candidate NAME                   given to either command above, plays or remakes a candidate build's hearings
-                                   instead of today's; remake-hearings takes several, heard on one GPU in the order
-                                   listed here, whatever order they are given in. The candidates: {candidates}
-scripts/bench remake               remakes the Test clip set from the Source meetings and prints its fingerprint
+3  scripts/bench                   a Quick look: the first 3 Test clips of each Scenario played, by this checkout's
+                                   code, about 6 minutes
+3  scripts/bench --translate       the Typical table's 3 Test clips, every Phone reading Korean, translated live by
+                                   Claude Haiku at its real speed, about 7 minutes; needs the internet and the
+                                   Anthropic key
+4  no command                      stage 3's run writes the Results file and its summary
+
+--candidate NAME                   given to stage 2's or stage 3's command, plays or remakes a candidate build's
+                                   hearings instead of today's; remake-hearings takes several, heard on one GPU in the
+                                   order listed here, whatever order they are given in. The candidates: {candidates}
 """
 
 
