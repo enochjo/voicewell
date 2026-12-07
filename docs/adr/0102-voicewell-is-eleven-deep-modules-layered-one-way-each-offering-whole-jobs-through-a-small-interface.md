@@ -1,5 +1,7 @@
 # 102. Voicewell is eleven deep modules, layered one way, each offering whole jobs through a small interface
 
+**Changed by:** ADR 158, which gives the Bench Watching, showing the real Phone page for a Test clip played on demand, so the Bench is no longer its scoreboard only.
+
 **Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADR 21, with the Bench now above the startups (spec #359); ADR 51, with the Card inside Renting again (spec #359 reversed ADR 81's amendment) and without picking, which ADR 78 removed.

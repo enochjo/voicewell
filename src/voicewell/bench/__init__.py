@@ -24,9 +24,11 @@ from voicewell.bench.hearings.hear import record_hearings
 from voicewell.bench.hearings.run import GpuRenting, HearingsRemade, ToRemake, remake_hearings
 from voicewell.bench.mac import Mac
 from voicewell.bench.report import Report
-from voicewell.bench.scoring.run import ToPlay, bench_run
+from voicewell.bench.scoring.played_here import ToPlay
+from voicewell.bench.scoring.run import bench_run
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 from voicewell.bench.stopped import Stopped
+from voicewell.bench.watching.run import PhoneToWatch, ToWatch, Watched, watch
 from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
 
@@ -57,9 +59,12 @@ __all__ = [
     "TestClip",
     "ToPlay",
     "ToRemake",
+    "PhoneToWatch",
+    "ToWatch",
     "Translating",
     "TranslatingWithReferences",
     "Turn",
+    "Watched",
     "Word",
     "bench_run",
     "compose",
@@ -67,4 +72,5 @@ __all__ = [
     "record_hearings",
     "open_test_clip_set",
     "remake_hearings",
+    "watch",
 ]

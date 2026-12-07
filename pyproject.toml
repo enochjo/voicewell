@@ -14,6 +14,7 @@ on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.scoring.run:main"
 bench-remake = "voicewell.bench.clip_set.run:main"
 bench-remake-hearings = "voicewell.bench.hearings.run:main"
+bench-watch = "voicewell.bench.watching.run:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -277,6 +278,7 @@ allowed_importers = [
     "voicewell.bench.hearings.run",
     "voicewell.bench.hearings.hear",
     "voicewell.bench.scoring.run",
+    "voicewell.bench.watching.run",
 ]
 
 # Modules are layered one way (ADR 102). Every layer is optional until a ticket creates it;
@@ -328,8 +330,8 @@ name = "The Bench's folders are layered one way"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    # The Report reads what scoring finds.
-    "report",
+    # The Report reads what scoring finds; Watching plays a clip as scoring's run does, beside it (ADR 158).
+    "report | watching",
     "scoring",
     # Hearings replay a Test clip set, so the set knows nothing of them.
     "hearings",
@@ -372,6 +374,14 @@ name = "Only report imports its insides"
 type = "protected"
 protected_modules = ["voicewell.bench.report.*"]
 allowed_importers = ["voicewell.bench", "voicewell.bench.report", "voicewell.bench.report.**"]
+# Each name is that one module, so the Bench's interface isn't taken for every module under it.
+as_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Only watching imports its insides"
+type = "protected"
+protected_modules = ["voicewell.bench.watching.*"]
+allowed_importers = ["voicewell.bench", "voicewell.bench.watching", "voicewell.bench.watching.**"]
 # Each name is that one module, so the Bench's interface isn't taken for every module under it.
 as_packages = false
 

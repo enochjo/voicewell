@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { lineLook, next, opened, type Screen, type Step } from "../phone_page/src/pure_piece";
+import { lineLook, next, opened, type Screen, type Step, voiceShown } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -43,6 +43,15 @@ function linesOn(screen: Screen) {
   );
 }
 
+// Each Bubble `screen` shows, in the order shown: its Temporary voice, its words in the Reading language, and the
+// spoken words not yet translated, shown after them in grey.
+function bubblesOn(screen: Screen) {
+  if (screen.kind !== "in_session") {
+    return [];
+  }
+  return screen.bubbles.map((bubble) => [bubble.voice, bubble.translated, bubble.spoken]);
+}
+
 // What `step` does, each audio frame it sends written out as its bytes, so the frame is compared byte for byte.
 function doneWithBytes(step: Step) {
   return step.effects.map((effect) =>
@@ -70,6 +79,8 @@ describe("Joining a session", () => {
         kind: "in_session",
         audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1",
         lines: [],
+        bubbles: [],
+        names: new Map(),
         highlighted: new Map(),
         corrections: 0,
         recorder: { kind: "ready" },
@@ -91,6 +102,8 @@ describe("Joining a session", () => {
       kind: "in_session",
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
       lines: [],
+      bubbles: [],
+      names: new Map(),
       highlighted: new Map(),
       corrections: 0,
       recorder: { kind: "ready" },
@@ -241,6 +254,31 @@ describe("Changing a Saved line's voice", () => {
   });
 });
 
+describe("Naming a voice", () => {
+  test("a voice's Voice name shows in place of its number on its Saved lines and Bubbles, the last name told", () => {
+    const saved = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1, "live_line": 0}',
+    });
+    const named = next(saved.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "voice_named", "voice": 1, "name": "Bob"}',
+    });
+    const renamed = next(named.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "voice_named", "voice": 1, "name": "Ann"}',
+    });
+
+    expect(
+      [saved, named, renamed].map((step) => step.screen.kind === "in_session" && voiceShown(step.screen, 1)),
+    ).toEqual(["Voice 1", "Bob", "Ann"]);
+    expect(renamed.screen.kind === "in_session" && voiceShown(renamed.screen, 2)).toBe("Voice 2");
+    // A Bubble shows no voice until its first Saved line.
+    expect(renamed.screen.kind === "in_session" && voiceShown(renamed.screen, 0)).toBe("");
+    expect(renamed.effects).toEqual([]);
+  });
+});
+
 describe("Highlighting a correction", () => {
   // A Guest's page showing two of Ann's lines, the second credited to a voice of its own.
   function twoLines() {
@@ -328,5 +366,43 @@ describe("Showing Live lines", () => {
       [1, "shall we start"],
     ]);
     expect([listening, heard, final, replaced].map((step) => step.effects)).toEqual([[], [], [], []]);
+  });
+});
+
+describe("Showing Bubbles", () => {
+  test("a Bubble shows its words, a later one with its id replaces it in place, and it goes when it ends", () => {
+    const ann = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": "좋은", "spoken": "", "heard": "good"}',
+    });
+    const bob = next(ann.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": "네", "spoken": "", "heard": "yes"}',
+    });
+    const grown = next(bob.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+    });
+    const ended = next(grown.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
+
+    expect(bubblesOn(ann.screen)).toEqual([[0, "좋은", ""]]);
+    expect(bubblesOn(grown.screen)).toEqual([
+      [1, "좋은 아침입니다", ""],
+      [2, "네", ""],
+    ]);
+    expect(bubblesOn(ended.screen)).toEqual([[2, "네", ""]]);
+    expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
+  });
+
+  test("a translated Bubble keeps its newest spoken words not yet translated, and the English behind its translation, to show beneath it", () => {
+    const told = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "shall we start", "heard": "good morning"}',
+    });
+
+    expect(bubblesOn(told.screen)).toEqual([[1, "좋은 아침입니다", "shall we start"]]);
+    expect(told.screen.kind === "in_session" && told.screen.bubbles.map((bubble) => bubble.heard)).toEqual([
+      "good morning",
+    ]);
   });
 });

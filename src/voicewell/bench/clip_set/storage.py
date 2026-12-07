@@ -78,9 +78,26 @@ class _Recording:
 
 
 @dataclass(frozen=True)
+class RecordingClock:
+    """Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the
+    session's moment `t`, in seconds, is its Recording's second `at_session_start + seconds_per_session_second * t`,
+    negative before its tap."""
+
+    at_session_start: float
+    seconds_per_session_second: float
+
+
+@dataclass(frozen=True)
 class _ClipPhone:
     simulated: SimulatedPhone
     recording: _Recording
+    # The Recording's file, which the Watching page streams.
+    file: Path
+
+    @property
+    def recording_clock(self) -> RecordingClock:
+        clock = self.simulated.clock
+        return RecordingClock(clock(0.0) - self.simulated.taps_at_own_clock, clock(1.0) - clock(0.0))
 
 
 class ClipReading(Protocol):
@@ -353,8 +370,9 @@ class TestClipSet:
     def _test_clip(self, clip: _KeptClip) -> TestClip:
         phones = {}
         for phone in clip.phones:
-            recording = _Recording(self._copy / phone.file)
-            phones[phone.name] = _ClipPhone(phone.plays_as(recording), recording)
+            file = self._copy / phone.file
+            recording = _Recording(file)
+            phones[phone.name] = _ClipPhone(phone.plays_as(recording), recording, file)
         return TestClip(clip.name, clip.scenario, phones, clip.answer_key, clip.audio())
 
 

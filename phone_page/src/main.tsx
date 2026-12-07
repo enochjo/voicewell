@@ -8,7 +8,6 @@ import {
   type Connection,
   type Effect,
   type Happening,
-  lineLook,
   next,
   opened,
   type RecorderPart,
@@ -18,6 +17,7 @@ import {
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
+import { SessionView } from "./session_view";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
 let screen: Screen;
@@ -238,23 +238,7 @@ function Page({ screen }: { readonly screen: Screen }) {
       return (
         <main>
           <Recorder part={screen.recorder} />
-          <ol>
-            {screen.lines.map((line) =>
-              line.kind === "line_saved" ? (
-                <li key={`saved ${line.id}`} style={lineLook(screen, line, reducedMotion.matches)}>
-                  Voice {line.voice}: {line.words}
-                </li>
-              ) : (
-                // A Live line shows no voice: listening dots before its first word, then its final words, and those
-                // that may still change greyed after them.
-                <li key={`live ${line.id}`}>
-                  {line.final === "" && line.provisional === "" ? "…" : line.final}
-                  {line.final !== "" && line.provisional !== "" ? " " : ""}
-                  <span style={{ opacity: 0.5 }}>{line.provisional}</span>
-                </li>
-              ),
-            )}
-          </ol>
+          <SessionView screen={screen} reducedMotion={reducedMotion.matches} />
         </main>
       );
   }

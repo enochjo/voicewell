@@ -295,8 +295,8 @@ def _saved_speech(line: SavedLine) -> Speech:
 def _sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
     """`bubble`'s change as a Phone is sent it."""
     match bubble:
-        case BubbleNow(id, voice, translated, spoken):
-            return Bubble(id, _NO_VOICE if voice is None else voice, translated, spoken)
+        case BubbleNow(id, voice, translated, spoken, heard):
+            return Bubble(id, _NO_VOICE if voice is None else voice, translated, spoken, heard)
         case BubbleGone(id):
             return BubbleEnded(id)
 

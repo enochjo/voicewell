@@ -1,13 +1,31 @@
 """Playing here (spec #433): a Bench run on the Mac, never renting a GPU."""
 
+from collections.abc import Collection, Generator
 from dataclasses import asdict, dataclass
 
-from voicewell.bench.hearings import AS_HEARD, AsHeard, PlayedBack, QuickLookHearings
-from voicewell.bench.mac import TurnToPlay
-from voicewell.bench.clip_set import TestClip
+from voicewell.bench.checkout import Checkout
+from voicewell.bench.hearings import AS_HEARD, AsHeard, PlayedBack, QuickLookHearings, check
+from voicewell.bench.mac import Mac, TurnToPlay
+from voicewell.bench.clip_set import QuickLook, TestClip
 from voicewell.bench.scoring.measures import ClipResult
 from voicewell.bench.scoring.scoring import score, scored_for_the_reader
-from voicewell.bench.scoring.translation_closeness import Translated, TranslationCloseness
+from voicewell.bench.scoring.translation_closeness import (
+    Translated,
+    TranslatingWithReferences,
+    TranslationCloseness,
+    translation_closeness,
+)
+from voicewell.hearing.candidates import TODAY, Candidate
+from voicewell.hearing.timeline import hearing_times
+
+
+@dataclass(frozen=True)
+class ToPlay:
+    """A Quick look, from `candidate`'s Recorded hearings (spec #531)."""
+
+    quick_look: QuickLook
+    reading: AsHeard | TranslatingWithReferences
+    candidate: Candidate = TODAY
 
 
 @dataclass(frozen=True)
@@ -18,11 +36,47 @@ class Played:
     clips: dict[str, ClipResult]
 
 
-def played_here(hearings: QuickLookHearings, *, turn: TurnToPlay, reading: AsHeard | TranslationCloseness) -> Played:
-    """Never rents a GPU. Stops as `hearings` does when a Recorded hearing is missing."""
-    read = reading if isinstance(reading, AsHeard) else reading.translating
-    played = {clip.name: _scored(clip, played_back, reading) for clip, played_back in hearings.played_back(read, turn)}
-    return Played(asdict(hearings.heard_with), played)
+@dataclass(frozen=True)
+class PlayingHere:
+    """A Quick look made ready to play here, on the Mac, as a Bench run and Watching both play it."""
+
+    hearings: QuickLookHearings
+    reading: AsHeard | TranslationCloseness
+
+    def played_back(self, turn: TurnToPlay) -> Generator[tuple[TestClip, PlayedBack]]:
+        """Each Test clip played back, in order, in `turn`, never renting a GPU; stops as the hearings do when a
+        Recorded hearing is missing or refuses to replay."""
+        read = self.reading if isinstance(self.reading, AsHeard) else self.reading.translating
+        return self.hearings.played_back(read, turn)
+
+    def scored(self, clip: TestClip, played_back: PlayedBack) -> ClipResult:
+        """`clip` played back, scored as a Bench run scores it; Watching shows these same Measures (spec #615)."""
+        return _scored(clip, played_back, self.reading)
+
+
+def playing_here(mac: Mac, to_play: ToPlay, checkout: Checkout, scored: Collection[str]) -> PlayingHere:
+    """`to_play` made ready to play in `checkout`, with the Translation closeness of the Test clips named `scored` made
+    ready when it is translated. Stops, playing nothing, when a translated reading's first, small translation fails."""
+    check(to_play.reading if isinstance(to_play.reading, AsHeard) else to_play.reading.translating)
+    candidate = to_play.candidate
+    reading: AsHeard | TranslationCloseness = AS_HEARD
+    if isinstance(to_play.reading, TranslatingWithReferences):
+        answer_keys = {
+            clip.name: clip.answer_key
+            for clips in to_play.quick_look.test_clips.values()
+            for clip in clips
+            if clip.name in scored
+        }
+        # The true words are translated live at the candidate's Beat, as its system plays (#554).
+        with hearing_times(candidate.times_heard):
+            reading = translation_closeness(to_play.reading, answer_keys, to_play.quick_look.test_clip_set)
+    return PlayingHere(QuickLookHearings(to_play.quick_look, candidate, checkout.builds(candidate), mac.shelf), reading)
+
+
+def played_here(playing: PlayingHere, turn: TurnToPlay) -> Played:
+    """Every Test clip played back in `turn` and scored."""
+    played = {clip.name: playing.scored(clip, played_back) for clip, played_back in playing.played_back(turn)}
+    return Played(asdict(playing.hearings.heard_with), played)
 
 
 def _scored(clip: TestClip, played_back: PlayedBack, reading: AsHeard | TranslationCloseness) -> ClipResult:

@@ -19,5 +19,5 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["phone_page", "tests", "*.ts"]
+  "include": ["phone_page", "src/voicewell/bench/watching/page", "tests", "*.ts"]
 }

@@ -9,3 +9,4 @@ __pycache__/
 node_modules/
 phone_page/dist/
 /.check-timings.json
+src/voicewell/bench/watching/page/dist/

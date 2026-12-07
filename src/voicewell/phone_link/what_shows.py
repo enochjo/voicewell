@@ -42,7 +42,8 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
 def bubbles_shown(received: Iterable[Bubble | BubbleEnded]) -> tuple[Bubble, ...]:
     """The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
     each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
-    (ADR 121). The Stand-in Phone shows by it; the Phone page draws no Bubble yet."""
+    (ADR 121). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
+    it."""
     shown: dict[int, Bubble] = {}
     for bubble in received:
         match bubble:

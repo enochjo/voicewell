@@ -339,7 +339,7 @@ One stretch of one person's speech, its audio and words, cut from one Recording 
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one Temporary voice's speech, from its first word to where what they say naturally ends, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. It shows no name until its first Saved line. Someone else's short words in between are a Bubble of their own.
+What a reader sees of one Temporary voice's speech, from its first word to where what they say naturally ends, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's short words in between are a Bubble of their own.
 _Avoid_: Reader view, reading, message, card
 
 **Word statistics**:
@@ -381,6 +381,10 @@ _Avoid_: Phase, step, pipeline
 **Quick look**:
 The only kind of Bench run: the first 3 Test clips of each Scenario not Resting, the same clips every time, for a reading on a change in a few minutes. A translated Quick look plays the Typical table's 3 alone. It never rents.
 _Avoid_: Smoke test, quick check, sanity run, full run
+
+**Watching**:
+Playing one Test clip through this checkout's code and showing, in step with a Phone's Recording, what the Phone page showed, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it plays the clip when it is picked, as a Bench run plays it, and never rents (ADR 158).
+_Avoid_: Replay, playback, viewer, demo
 
 **Measure**:
 One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).

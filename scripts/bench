@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 source scripts/accounts.sh
 
 command=bench
-if [[ ${1:-} == remake || ${1:-} == remake-hearings ]]; then
+if [[ ${1:-} == remake || ${1:-} == remake-hearings || ${1:-} == watch ]]; then
   command=bench-$1
   shift
   if [[ $command == bench-remake && $# -gt 0 ]]; then
@@ -17,6 +17,10 @@ if [[ ${1:-} == remake || ${1:-} == remake-hearings ]]; then
     echo "scripts/bench remake takes nothing more; scripts/bench --help names the Bench's commands." >&2
     exit 1
   fi
+fi
+if [[ $command == bench-watch ]]; then
+  # The Watching page is built apart from the Phone page, so it never ships with the Front desk (ADR 158).
+  uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
 fi
 settings=()
 for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done

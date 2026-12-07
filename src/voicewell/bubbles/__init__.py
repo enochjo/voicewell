@@ -80,13 +80,15 @@ class Speech:
 class BubbleNow:
     """One Bubble as it shows now in one Reading language: its `id`, which no other Bubble of the session has; the
     Temporary voice it is credited with, `voice`, by its number, or None until its first Saved line; its `translated`
-    words; and after them its `spoken` words, as heard, which show in grey until their translation arrives. Each word
-    is followed by one space but the last."""
+    words; and after them its `spoken` words, as heard, which show in grey until their translation arrives; and the
+    words heard before those, `heard`, whose translation is asked for or shown, which show in small text beneath. Each
+    word is followed by one space but the last."""
 
     id: int
     voice: int | None
     translated: str
     spoken: str
+    heard: str
 
 
 @dataclass(frozen=True)
@@ -143,10 +145,12 @@ class _Bubble:
     def now(self, held_back: int) -> BubbleNow:
         # The unfinished sentence's last `held_back` translated words are held back, and with them their spoken words,
         # which were asked for, so they show in neither (ADR 121).
+        words = self.words
         if self.shown_before is not None:
-            return BubbleNow(self.id, self.voice, self.shown_before, "")
+            return BubbleNow(self.id, self.voice, self.shown_before, "", " ".join(words))
         translated = " ".join(filter(None, (self.finished, _held_back(self.unfinished, held_back))))
-        return BubbleNow(self.id, self.voice, translated, " ".join(self.words[self.finished_words + len(self.asked) :]))
+        behind = self.finished_words + len(self.asked)
+        return BubbleNow(self.id, self.voice, translated, " ".join(words[behind:]), " ".join(words[:behind]))
 
     def finish(self) -> None:
         # Each sentence of the translation asked for whose spoken words are still those heard, all final, and

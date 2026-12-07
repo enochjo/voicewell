@@ -109,13 +109,15 @@ class Bubble:
     """Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
     Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
     none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
-    heard, shown in grey; each followed by one space but the last. A Bubble sent again with the same id replaces the
-    one shown (ADR 121)."""
+    heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
+    shown in small text beneath, so a reader can check a translation against what was said; each followed by one space but the last. A
+    Bubble sent again with the same id replaces the one shown (ADR 121)."""
 
     id: int
     voice: int
     translated: str
     spoken: str
+    heard: str
     kind: Literal["bubble"] = "bubble"
 
 

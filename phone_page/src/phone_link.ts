@@ -141,8 +141,9 @@ export interface Corrected {
  * Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
  * Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
  * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
- * heard, shown in grey; each followed by one space but the last. A Bubble sent again with the same id replaces the
- * one shown (ADR 121).
+ * heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
+ * shown in small text beneath, so a reader can check a translation against what was said; each followed by one space but the last. A
+ * Bubble sent again with the same id replaces the one shown (ADR 121).
  */
 export interface Bubble {
   readonly kind: "bubble";
@@ -150,6 +151,7 @@ export interface Bubble {
   readonly voice: number;
   readonly translated: string;
   readonly spoken: string;
+  readonly heard: string;
 }
 
 /** Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back. */
@@ -174,7 +176,7 @@ const toPhoneFields = {
   voice_changed: { was: "whole number", voice: "whole number" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
-  bubble: { id: "whole number", voice: "whole number", translated: "string", spoken: "string" },
+  bubble: { id: "whole number", voice: "whole number", translated: "string", spoken: "string", heard: "string" },
   bubble_ended: { id: "whole number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
@@ -392,6 +394,29 @@ export function linesShown(
   return [...saved.values(), ...live.values()].sort(
     (one, other) => one.said_at - other.said_at || isLive(one) - isLive(other) || one.id - other.id,
   );
+}
+
+/**
+ * The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
+ * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
+ * (ADR 121). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
+ * it.
+ */
+export function bubblesShown(
+  received: readonly (Bubble | BubbleEnded)[],
+): readonly Bubble[] {
+  const shown = new Map<number, Bubble>();
+  for (const bubble of received) {
+    switch (bubble.kind) {
+      case "bubble":
+        shown.set(bubble.id, bubble);
+        break;
+      case "bubble_ended":
+        shown.delete(bubble.id);
+        break;
+    }
+  }
+  return [...shown.values()];
 }
 
 /** A Phone arriving at the session with its Host pass, to be let in as the Host's Phone. */

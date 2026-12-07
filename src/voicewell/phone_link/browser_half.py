@@ -14,9 +14,11 @@ from typing import Any, TypeAliasType
 from voicewell.phone_link.asks import NOT_LET_IN_STATUS, OWNER_PASS_HEADER, PHONE_PAGE_ASKS, PhonePageAsk
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
-from voicewell.phone_link.lines_shown import lines_shown
+from voicewell.phone_link.what_shows import bubbles_shown, lines_shown
 from voicewell.phone_link.messages import (
     READING_LANGUAGES,
+    Bubble,
+    BubbleEnded,
     FromPhone,
     FromPhoneOnText,
     LineSaved,
@@ -70,6 +72,7 @@ def browser_half() -> str:
     parts.append(_audio_frame())
     parts.append(_phone_recorder())
     parts.append(_lines_shown())
+    parts.append(_bubbles_shown())
     parts.append(_arrival())
     codes = "".join(f"  {close.name}: {close.value},\n" for close in Close)
     parts.append(
@@ -322,6 +325,34 @@ def _lines_shown() -> str:
         "  return [...saved.values(), ...live.values()].sort(\n"
         "    (one, other) => one.said_at - other.said_at || isLive(one) - isLive(other) || one.id - other.id,\n"
         "  );\n"
+        "}\n"
+    )
+
+
+def _bubbles_shown() -> str:
+    """What a Phone shows from the Bubbles it is sent, a function of the same name, input and words as the Phone
+    link's, written out here as the Phone link's does it, which a worked example checks."""
+    first, other = Bubble(0, 0, "", "good", ""), Bubble(1, 2, "네", "", "yes")
+    again = Bubble(0, 1, "좋은 아침", "", "good morning")
+    assert bubbles_shown([first, other, again]) == (again, other), "the browser half replaces Bubbles another way"
+    assert bubbles_shown([first, other, again, BubbleEnded(0)]) == (other,), "the browser half ends Bubbles another way"
+    bubble, ended = Bubble.__name__, BubbleEnded.__name__
+    # A Map keeps each id where it was first set, as the Phone link's dict does.
+    return (
+        f"{_doc_comment(bubbles_shown)}export function {_camel(bubbles_shown.__name__)}(\n"
+        f"  received: readonly ({bubble} | {ended})[],\n): readonly {bubble}[] {{\n"
+        f"  const shown = new Map<number, {bubble}>();\n"
+        "  for (const bubble of received) {\n"
+        "    switch (bubble.kind) {\n"
+        f"      case {json.dumps(kind_of(Bubble))}:\n"
+        "        shown.set(bubble.id, bubble);\n"
+        "        break;\n"
+        f"      case {json.dumps(kind_of(BubbleEnded))}:\n"
+        "        shown.delete(bubble.id);\n"
+        "        break;\n"
+        "    }\n"
+        "  }\n"
+        "  return [...shown.values()];\n"
         "}\n"
     )
 

@@ -46,13 +46,17 @@ from voicewell.bench import (
     Translating,
     TranslatingWithReferences,
     ToRemake,
+    PhoneToWatch,
+    ToWatch,
     Turn,
+    Watched,
     Word,
     compose,
     keep_test_clip_set,
     record_hearings,
     open_test_clip_set,
     remake_hearings,
+    watch,
     bench_run as start_a_bench_run,
 )
 from voicewell.bubbles.translator.fake import FakeTranslator
@@ -750,3 +754,172 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
     done = calls.read_text().splitlines()
     (timer,) = [call for call in done if call.startswith("timer: ")]
     return timer, [call for call in done if call != timer], (fakes / "kept.log").read_text()
+
+
+def watched(
+    shelf: FakeHomeShelf,
+    made: str,
+    scenarios: Sequence[Recipe],
+    tmp_path: Path,
+    clip: str,
+    builds: tuple[str, ...] = BUILDS,
+    translator: FakeTranslator | None = None,
+    mac_clock: SteppedClock | None = None,
+) -> Watched:
+    """What `scripts/bench watch` gives the page on picking the Test clip `clip` of a Quick look of `scenarios` in the set
+    `made` on `shelf`, in the checkout whose Listener's models are at `builds`, on a Mac of its own, whose clock is
+    `mac_clock` if given; in Korean, read live by `translator`, if given, timed on that clock, its reference
+    translations made by the translator's fake writing Hangul, as a translated Bench run's are. It is handed no
+    RunPod."""
+    clock = mac_clock or SteppedClock()
+    mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
+    if translator is None:
+        return watch(mac, ToWatch(a_quick_look(mac, made, scenarios), clip), a_checkout(tmp_path, builds))
+    reading = TranslatingWithReferences(
+        Translating(translator, clock, TODAYS_BUBBLE_DIALS), FakeTranslator(clock, 0, in_hangul=True)
+    )
+    to_watch = ToWatch(a_quick_look(mac, made, scenarios, translated=True), clip, reading=reading)
+    return watch(mac, to_watch, a_checkout(tmp_path, builds))
+
+
+class TestWatching:
+    def test_watching_a_clip_gives_each_phones_recording_and_every_message_it_received_with_when_alike_every_time(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY, clips=2)
+        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+        clip = a_quick_look(mac, made, [two_clips]).test_clips[TINY.scenario][1]
+
+        first = watched(shelf, made, [two_clips], tmp_path, "typical-table-2")
+        again = watched(shelf, made, [two_clips], tmp_path, "typical-table-2")
+
+        # Alike but for the keys a session makes afresh for each Phone, told first, which the page never shows.
+        assert [phone.received[1:] for phone in first.phones] == [phone.received[1:] for phone in again.phones]
+        assert first.name == "typical-table-2"
+        assert first.answer_key == clip.answer_key
+        assert [phone.name for phone in first.phones] == list(clip.phones)
+        said = sorted(word.text for line in clip.answer_key for word in line.words)
+        for phone, told in zip(first.phones, ("hosts_phone", "guests_phone"), strict=True):
+            assert phone.recording.name == f"{phone.name}.flac"
+            assert phone.recording.exists()
+            moments = [at for at, _ in phone.received]
+            assert moments == sorted(moments)
+            assert phone.received[0][1]["kind"] == told
+            saved = {message["id"]: (at, message) for at, message in phone.received if message["kind"] == "line_saved"}
+            # Every word said is shown in a Saved line, each Saved line arriving after it was said.
+            assert sorted(word for _, line in saved.values() for word in line["words"].split()) == said
+            assert all(at >= line["said_at"] for at, line in saved.values())
+            # By its end, the Bench has named each voice after its Answer-key person, and the Phone was told so.
+            named = {message["name"] for _, message in phone.received if message["kind"] == "voice_named"}
+            assert named == {line.speaker for line in clip.answer_key}
+
+    def test_a_watched_clips_measures_are_those_a_bench_run_gives_that_clip(self, tmp_path: Path) -> None:
+        two_clips = replace(TINY, clips=2)
+        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
+
+        watched_clip = watched(shelf, made, [two_clips], tmp_path, "typical-table-2")
+        results, _ = results_of(bench_run(shelf, made, [two_clips], tmp_path))
+
+        (scenario,) = results["scenarios"]
+        (in_the_run,) = [clip for clip in scenario["test_clips"] if clip["name"] == "typical-table-2"]
+        shown = {measure.name: value for measure, value in watched_clip.measures.items()}
+        assert set(shown) == {
+            "tcpwer",
+            "first_shown_typical_s",
+            "first_shown_slowest_s",
+            "final_typical_s",
+            "final_slowest_s",
+            "erasure",
+        }
+        assert shown == {name: in_the_run[name] for name in shown}
+
+    def test_watching_a_clip_lacking_a_recorded_hearing_stops_saying_what_a_bench_run_says_and_rents_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        two_clips = replace(TINY, clips=2)
+        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
+        shelf.fetched.clear()
+
+        # The branch's new model build has no Recorded hearing yet.
+        with pytest.raises(Stopped) as by_watching:
+            watched(shelf, made, [two_clips], tmp_path, "typical-table-1", MODEL_2)
+        with pytest.raises(Stopped) as by_a_run:
+            bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
+
+        assert str(by_watching.value) == str(by_a_run.value)
+        assert "Run scripts/bench remake-hearings to remake them on a rented GPU" in str(by_watching.value)
+        assert [name for name in shelf.fetched if name.startswith("recorded-hearings/")] == []
+
+    def test_watching_a_phone_that_taps_late_on_a_clock_of_its_own_puts_its_messages_on_its_recording(
+        self, tmp_path: Path
+    ) -> None:
+        # Phone 2 taps 2 seconds into the 5-second clip, its clock 3 seconds ahead and running 0.2% fast.
+        late = replace(
+            TINY,
+            late_phones_share=1.0,
+            late_phones=(1, 1),
+            late_by_clip_share=(0.4, 0.4),
+            phone_offset_seconds=(3.0, 3.0),
+            phone_drift_ppm=(2000.0, 2000.0),
+        )
+        shelf, made = set_made([late], source_meetings(), tmp_path)
+        hearings_remade(shelf, made, [late], tmp_path, rented_gpus(shelf, [late], hears_every_word))
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+        clip = a_quick_look(mac, made, [late]).test_clips[TINY.scenario][0]
+
+        first, second = watched(shelf, made, [late], tmp_path, "typical-table-1").phones
+
+        def on_recording(phone: PhoneToWatch, session_seconds: float) -> float:
+            clock = phone.recording_clock
+            return clock.at_session_start + clock.seconds_per_session_second * session_seconds
+
+        # Phone 1's Recording is on the session's clock.
+        assert on_recording(first, 0.0) == 0.0
+        assert on_recording(first, 4.0) == 4.0
+        # Phone 2's Recording starts at its tap and ends with the clip, so a message arriving then is heard then.
+        assert on_recording(second, 2.0) == pytest.approx(0.0, abs=1e-6)
+        assert on_recording(second, 5.0) == pytest.approx(clip.phones["phone-2"].recording.seconds(), abs=1e-3)
+        # It was let in before it tapped, so what it was told first comes before its Recording.
+        assert on_recording(second, second.received[0][0]) < 0
+
+    def test_watching_a_clip_in_korean_shows_each_bubble_with_the_english_heard_and_the_closeness_a_translated_run_gives(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        translator = FakeTranslator(clock, 0.5, in_hangul=True)
+        watched_clip = watched(
+            shelf, made, [ONE_PERSON], tmp_path, "typical-table-1", translator=translator, mac_clock=clock
+        )
+        results, _ = translated_by(shelf, made, tmp_path, clock, FakeTranslator(clock, 0, in_hangul=True))
+
+        (in_the_run,) = results["scenarios"][0]["test_clips"]
+        shown = {measure.name: value for measure, value in watched_clip.measures.items()}
+        assert "translation_closeness" in shown
+        assert shown == {name: in_the_run[name] for name in shown}
+        # The one person's every word is read in one Korean Bubble, which ends carrying every word the Phone heard.
+        said = " ".join(word.text for line in watched_clip.answer_key for word in line.words)
+        bubbles = [message for _, message in watched_clip.phones[0].received if message["kind"] == "bubble"]
+        assert {bubble["id"] for bubble in bubbles} == {bubbles[-1]["id"]}
+        assert bubbles[-1]["heard"] == said
+        assert bubbles[-1]["translated"]
+        assert not [letter for letter in bubbles[-1]["translated"] if letter.isascii() and letter.isalpha()]
+
+    def test_watching_in_korean_with_no_translator_to_reach_says_so_and_plays_nothing(self, tmp_path: Path) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        unreachable = FakeTranslator(clock, 0.5, in_hangul=True)
+        unreachable.fails = True
+        shelf.fetched.clear()
+
+        with pytest.raises(Stopped) as stopped:
+            watched(shelf, made, [ONE_PERSON], tmp_path, "typical-table-1", translator=unreachable, mac_clock=clock)
+
+        assert str(stopped.value).startswith("Nothing was played: a translated run's first, small translation failed")
+        assert len(unreachable.asked) == 1
+        assert [name for name in shelf.fetched if name.startswith("recorded-hearings/")] == []

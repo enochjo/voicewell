@@ -8,7 +8,7 @@ loads it, and the Front desk's image leaves it out. It holds the Stand-in Phone 
 stand_in_phone, and playing a table, here; this interface offers all of them."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from starlette.applications import Starlette
 
@@ -19,7 +19,14 @@ from voicewell.clock.fake import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.phone_link import LineSaved, LiveLine, phone_connections
-from voicewell.played_table.stand_in_phone import ClosedAs, ClosedBySession, Shown, SimulatedPhone, StandInPhones
+from voicewell.played_table.stand_in_phone import (
+    ClosedAs,
+    ClosedBySession,
+    Received,
+    Shown,
+    SimulatedPhone,
+    StandInPhones,
+)
 from voicewell.session_app import ENGLISH, SessionApp
 from voicewell.transcript import TODAYS_DIALS, Correction, Dials, SavedLine
 
@@ -34,6 +41,7 @@ __all__ = [
     "LineSaved",
     "LiveLine",
     "PlayedTable",
+    "Received",
     "SavedLine",
     "Shown",
     "SimulatedPhone",
@@ -48,12 +56,15 @@ class PlayedTable:
     """A played table: every Saved line, as the Session app saved them, in the order saved, each line's place its id
     in the lines Phones are sent; and, for each Phone by name, how the session closed each of its connections it
     closed, its text connection's first, and what it showed, and from when, on the session's clock, from when it was
-    let in until the end, or until it left; and every Saved line the Correction pass re-credited, with when, in
-    order."""
+    let in until the end, or until it left; every Saved line the Correction pass re-credited, with when, in order;
+    and, for each Phone by name, every message it was sent on its text connection, with when it arrived, in arrival
+    order, over the same stretch as what it showed and then the Voice names given at the end, from which the Phone
+    link's rules give again what it showed."""
 
     saved: tuple[SavedLine, ...]
     closed: Mapping[str, tuple[ClosedAs, ...]]
     shown: Mapping[str, tuple[Shown, ...]]
+    received: Mapping[str, tuple[Received, ...]]
     corrected: tuple[Correction, ...] = ()
 
 
@@ -82,7 +93,8 @@ async def play_table(
     asked for has answered, the clock moving on until it has; then the Host's Phone asks the session to give each voice
     the Voice name `names_at_the_end` gives it, by its number, from the table played so far, as a person at the table
     would, and every Phone leaves. What each Phone showed is what it showed before those asks, so the names asked at
-    the end change only what the session's Group keeps."""
+    the end change only what the session's Group keeps; what each Phone received ends with them, as a Phone page
+    shows them."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays.
     clock = SteppedClock.moved_only_by_steps()
     session = SessionApp(listener, clock, voices, spoken_languages, dials, bubble_dials, translator(clock))
@@ -96,9 +108,10 @@ async def play_table(
         await table.look_until(session.translated_everything())
         closed = dict(zip(phones, table.closed, strict=True))
         shown = dict(zip(phones, table.shown, strict=True))
-        played = PlayedTable(session.saved(), closed, shown, session.corrections())
+        received = dict(zip(phones, table.received, strict=True))
+        played = PlayedTable(session.saved(), closed, shown, received, session.corrections())
         await table.name_voices(names_at_the_end(played))
-    return played
+        return replace(played, received=dict(zip(phones, table.received, strict=True)))
 
 
 def timed_on(clock: Clock, translator: Translator) -> Callable[[SteppedClock], Translator]:

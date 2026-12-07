@@ -26,7 +26,7 @@ from starlette.types import ASGIApp, Message
 from voicewell.clock.fake import SteppedClock
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, ClosedAs, closed_as
-from voicewell.phone_link.lines_shown import LineSent, LineShown, bubbles_shown, lines_shown
+from voicewell.phone_link.what_shows import LineSent, LineShown, bubbles_shown, lines_shown
 from voicewell.phone_link.messages import (
     Bubble,
     BubbleEnded,
@@ -51,7 +51,17 @@ from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass
 from voicewell.phone_link.phone_recorder import PhoneRecorder
 from voicewell.phone_link.reading_rule import as_sent, read_exactly
 
-__all__ = ["ClosedAs", "ClosedBySession", "Mic", "Shown", "SimulatedPhone", "StandInPhone", "StandInPhones", "Table"]
+__all__ = [
+    "ClosedAs",
+    "ClosedBySession",
+    "Mic",
+    "Received",
+    "Shown",
+    "SimulatedPhone",
+    "StandInPhone",
+    "StandInPhones",
+    "Table",
+]
 
 # How often a Stand-in Phone sends what its Simulated Phone has heard since it last sent, in seconds, as a Phone page
 # does.
@@ -85,6 +95,15 @@ class Shown:
     bubbles: tuple[Bubble, ...] = ()
     corrected: tuple[int, ...] = ()
     bubbles_corrected: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class Received:
+    """A message a Phone was sent on its text connection, `message`, and `at`, in seconds on the session's clock from
+    the session's start, the moment it arrived, as the Phone looked."""
+
+    at: float
+    message: ToPhone
 
 
 class _Connection:
@@ -294,6 +313,8 @@ class StandInPhone:
         self._now = now
         # What it has shown, and from when, in order: nothing, from when it was let in, at first.
         self._shown: list[Shown] = [Shown(now(), ())]
+        # Every message it was sent on its text connection, in arrival order: its state, as it was let in, at first.
+        self._received: list[Received] = [Received(self._shown[0].at, told)]
 
     async def open_audio_at(self, path: str) -> None:
         """Opens this Phone's audio connection at `path`, under the Session address, rather than where its state
@@ -327,6 +348,7 @@ class StandInPhone:
             )
             for message in told
         ), f"the session told a Phone its state again: {told}"
+        self._received.extend(Received(self._now(), typing.cast(ToPhone, message)) for message in told)
         last = self._shown[-1]
         lines_told = [
             message for message in told if not isinstance(message, VoiceNamed | Corrected | Bubble | BubbleEnded)
@@ -347,6 +369,13 @@ class StandInPhone:
         shows every line that has arrived by when it last looked, and looks now."""
         self.look()
         return tuple(self._shown)
+
+    @property
+    def received(self) -> tuple[Received, ...]:
+        """Every message this Phone was sent on its text connection, and when it arrived, in arrival order, from its
+        state as it was let in until now, or until it left; it looks now."""
+        self.look()
+        return tuple(self._received)
 
     def look(self) -> None:
         """Looks now, unless it has left, showing every line and Bubble that has arrived."""
@@ -736,6 +765,12 @@ class Table:
         """For each Phone at the table, in the order seated, what it has shown, and from when, until now, or until it
         left; nothing while it is still to arrive."""
         return [place.shown if isinstance(place, _Playing) else () for place in self._places]
+
+    @property
+    def received(self) -> list[tuple[Received, ...]]:
+        """For each Phone at the table, in the order seated, every message it was sent on its text connection, and when
+        it arrived, until now, or until it left; nothing while it is still to arrive."""
+        return [place.received if isinstance(place, _Playing) else () for place in self._places]
 
     @property
     def closed(self) -> list[tuple[ClosedAs, ...]]:

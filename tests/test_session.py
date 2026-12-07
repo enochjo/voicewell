@@ -16,12 +16,19 @@ from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.phone_link import (
+    Bubble,
+    BubbleEnded,
     Arrival,
     ArrivalWithHostPass,
     ArrivalWithInvite,
     Close,
     GuestsPhone,
     HostsPhone,
+    LiveLine,
+    LiveLineEnded,
+    VoiceChanged,
+    bubbles_shown,
+    lines_shown,
 )
 from voicewell.played_table import (
     TODAYS_BUBBLE_DIALS,
@@ -301,6 +308,40 @@ FIVE_HELD_BACK = BubbleDials(held_back=5)
 EVERY_WORD_SHOWN = BubbleDials(held_back=0)
 
 
+class TestReceived:
+    def test_each_phone_gives_back_every_message_it_received_in_order_and_rebuilding_from_them_gives_its_last_screen(
+        self,
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 4.0, "and to you.", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), arrives_at=3.0),
+        }
+
+        played, _ = play_translating(script, phones, seconds=8, translator_delay=1.0)
+
+        for name in phones:
+            received = played.received[name]
+            # Its state first, as it was let in, then everything after it, each at its moment, in arrival order.
+            assert isinstance(received[0].message, HostsPhone if name == "host" else GuestsPhone)
+            assert received[0].at == played.shown[name][0].at
+            moments = [one.at for one in received]
+            assert moments == sorted(moments)
+            # Built again by the Phone link's rules, the messages give the screen the Phone last showed.
+            messages = [one.message for one in received[1:]]
+            last = played.shown[name][-1]
+            assert (
+                lines_shown(m for m in messages if isinstance(m, LineSaved | LiveLine | LiveLineEnded | VoiceChanged))
+                == last.lines
+            )
+            assert bubbles_shown(m for m in messages if isinstance(m, Bubble | BubbleEnded)) == last.bubbles
+            assert last.lines
+        assert played.shown["host"][-1].bubbles
+
+
 class TestBubbles:
     def test_a_reader_in_korean_sees_spoken_words_in_grey_in_a_bubble_until_their_translation_replaces_them(
         self,
@@ -324,6 +365,9 @@ class TestBubbles:
             [("", "everyone.")],
             [("[kor_Hang] GOOD MORNING EVERYONE.", "")],
         ]
+        # Beneath it, in small text, the words heard behind its translation, those asked for included; none before.
+        heard = [tuple(bubble.heard for bubble in shown.bubbles) for shown in played.shown["host"]]
+        assert list(dict.fromkeys(heard)) == [(), ("",), ("good morning",), ("good morning everyone.",)]
         # A Phone with no Reading language reads English as heard, with no Bubble.
         assert bubble_showings(played, "guest") == [[]]
         assert shown_by(played, "guest") == [(1, "good morning everyone.")]

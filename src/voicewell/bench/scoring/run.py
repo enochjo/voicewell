@@ -3,40 +3,21 @@
 import argparse
 import os
 import sys
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.command_line import ON_THE_MAC, parser
-from voicewell.bench.from_settings import mac_from_settings
+from voicewell.bench.from_settings import claude_from_settings, mac_from_settings
 from voicewell.bench.mac import Mac
-from voicewell.bench.hearings import AS_HEARD, AsHeard, QuickLookHearings, Translating, check
-from voicewell.bench.settings import TranslatingSettings
+from voicewell.bench.hearings import AS_HEARD, AsHeard, Translating
 from voicewell.bench.stopped import Stopped
-from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, TestClip, open_test_clip_set
+from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_test_clip_set
 from voicewell.bench.scoring.measures import Found
-from voicewell.bench.scoring.played_here import played_here
-from voicewell.bench.scoring.translation_closeness import (
-    TranslatingWithReferences,
-    TranslationCloseness,
-    translation_closeness,
-)
+from voicewell.bench.scoring.played_here import ToPlay, played_here, playing_here
+from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences, TranslationCloseness
 from voicewell.bench.report import Report, ReportToKeep
-from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
-from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
-from voicewell.hearing.timeline import hearing_times
+from voicewell.hearing.candidates import CANDIDATES
 from voicewell.played_table import TODAYS_BUBBLE_DIALS
-from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
-
-
-@dataclass(frozen=True)
-class ToPlay:
-    """A Quick look, from `candidate`'s Recorded hearings (spec #531)."""
-
-    quick_look: QuickLook
-    reading: AsHeard | TranslatingWithReferences
-    candidate: Candidate = TODAY
 
 
 def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
@@ -45,39 +26,22 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
     Never rents a GPU (spec #433). Stops, keeping nothing, when a translated run's first
     small translation fails, when a chosen clip has no Recorded hearing, or at the first clip whose every kept hearing
     refuses to replay, naming `remake_hearings`. Runs on the Mac take turns (ADR 144)."""
-    shelf = mac.shelf
     ran_at = mac.clock.now()
-    check(to_play.reading if isinstance(to_play.reading, AsHeard) else to_play.reading.translating)
-    checked_out = checkout.checked_out()
-    opened = to_play.quick_look.test_clip_set
     by_scenario = to_play.quick_look.test_clips
-    candidate = to_play.candidate
-    reading: AsHeard | TranslationCloseness = AS_HEARD
-    if isinstance(to_play.reading, TranslatingWithReferences):
-        answer_keys = {clip.name: clip.answer_key for clip in _every(by_scenario)}
-        # The true words are translated live at the candidate's Beat, as its system plays (#554).
-        with hearing_times(candidate.times_heard):
-            reading = translation_closeness(to_play.reading, answer_keys, opened)
+    names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
+    playing = playing_here(mac, to_play, checkout, [name for each in names.values() for name in each])
+    checked_out = checkout.checked_out()
     report = ReportToKeep(
         mac.run_folder(ran_at, checked_out.branch),
         ran_at,
         checked_out,
-        opened.fingerprint,
-        candidate,
+        to_play.quick_look.test_clip_set.fingerprint,
+        to_play.candidate,
     )
-    played = played_here(
-        QuickLookHearings(to_play.quick_look, candidate, checkout.builds(candidate), shelf),
-        turn=mac.turn(checked_out.branch, report.when),
-        reading=reading,
-    )
-    names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
-    translated = isinstance(reading, TranslationCloseness)
+    played = played_here(playing, mac.turn(checked_out.branch, report.when))
+    translated = isinstance(playing.reading, TranslationCloseness)
     found = Found.of(names, played.played_with, played.clips, translated)
-    return report.finished(found, mac.clock.now(), shelf.size_in_bytes())
-
-
-def _every(by_scenario: Mapping[str, Sequence[TestClip]]) -> list[TestClip]:
-    return [clip for clips in by_scenario.values() for clip in clips]
+    return report.finished(found, mac.clock.now(), mac.shelf.size_in_bytes())
 
 
 def main() -> None:
@@ -90,9 +54,8 @@ def main() -> None:
     mac, checkout = mac_from_settings(os.environ)
     reading: AsHeard | TranslatingWithReferences = AS_HEARD
     if given.translate:
-        key = read_settings(os.environ, TranslatingSettings).anthropic_api_key
-        translating = Translating(HaikuTranslator(key), mac.clock, TODAYS_BUBBLE_DIALS)
-        reading = TranslatingWithReferences(translating, OpusTranslator(key))
+        haiku, opus = claude_from_settings(os.environ)
+        reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
         to_play = ToPlay(QuickLook(opened, given.translate), reading, CANDIDATES[given.candidate])

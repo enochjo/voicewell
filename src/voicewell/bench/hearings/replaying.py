@@ -3,7 +3,7 @@ playing back the rest, on the Mac, free. `scripts/bench` and `scripts/bench rema
 always agree."""
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
 
 from voicewell.bench.clip_set import QuickLook, TestClip
@@ -78,7 +78,7 @@ class QuickLookHearings:
         whys = {name: unheard.why for name, unheard in played.items() if isinstance(unheard, Unheard)}
         return Missing(whys, self._candidate) if whys else None
 
-    def played_back(self, reading: AsHeard | Translating, turn: TurnToPlay) -> Iterator[tuple[TestClip, PlayedBack]]:
+    def played_back(self, reading: AsHeard | Translating, turn: TurnToPlay) -> Generator[tuple[TestClip, PlayedBack]]:
         """Each Test clip played back, in `turn`. Raises Stopped, saying what `missing` would, before anything plays or
         a turn is taken when a Test clip has no hearing kept, and at the first whose every kept hearing refuses."""
         if none_kept := {

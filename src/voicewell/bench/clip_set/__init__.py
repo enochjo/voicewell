@@ -12,7 +12,13 @@ from voicewell.bench.clip_set.scenarios import (
     QuickLook,
 )
 from voicewell.bench.clip_set.source_definitions import SourcePerson, Turn
-from voicewell.bench.clip_set.storage import TestClip, TestClipSet, keep_test_clip_set, open_test_clip_set
+from voicewell.bench.clip_set.storage import (
+    RecordingClock,
+    TestClip,
+    TestClipSet,
+    keep_test_clip_set,
+    open_test_clip_set,
+)
 
 __all__ = [
     "NOISY_ROOM",
@@ -25,6 +31,7 @@ __all__ = [
     "QuickLook",
     "Recipe",
     "SourcePerson",
+    "RecordingClock",
     "TestClip",
     "TestClipSet",
     "Turn",

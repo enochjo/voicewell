@@ -8,6 +8,8 @@ import {
   answerTimingCheck,
   arrivalPath,
   audioFrame,
+  type Bubble,
+  bubblesShown,
   type ClosedAs,
   connectionAddress,
   type FromPhone,
@@ -47,13 +49,16 @@ export type Screen =
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows `lines`, the
-  // Saved lines and Live lines it was sent, as the Phone link shows them, beside its recorder's part. Each Saved line a
+  // Saved lines and Live lines it was sent, as the Phone link shows them, and the `bubbles` it was sent, as the Phone
+  // link shows them, beside its recorder's part, each voice by the Voice name last told it, in `names`. Each Saved line a
   // correction changed in the last 2 seconds is `highlighted`, by its id, with the number of the last correction that
   // changed it, of the `corrections` it was told of so far.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
       readonly lines: readonly LineShown[];
+      readonly bubbles: readonly Bubble[];
+      readonly names: ReadonlyMap<number, string>;
       readonly highlighted: ReadonlyMap<number, number>;
       readonly corrections: number;
       readonly recorder: RecorderPart;
@@ -256,6 +261,14 @@ export function lineLook(
   return reducedMotion ? tint : { ...tint, transition: "background-color 0.6s ease" };
 }
 
+/**
+ * Who `screen` shows said a line or Bubble of the Temporary voice numbered `voice`: its Voice name, else "Voice"
+ * and its number, or nothing for 0, a Bubble with no voice yet.
+ */
+export function voiceShown(screen: Extract<Screen, { readonly kind: "in_session" }>, voice: number): string {
+  return voice === 0 ? "" : (screen.names.get(voice) ?? `Voice ${voice}`);
+}
+
 // Whether `screen` is one the page may show once the session a recorder was starting for is lost, the person perhaps
 // having tapped to start again: a recorder of that session that only then finishes starting is let go, and one that
 // only then fails changes nothing.
@@ -337,6 +350,8 @@ function afterTold(screen: Screen, message: ToPhone): Step {
           kind: "in_session",
           audioAddress: connectionAddress(screen.sessionAddress, message.audio_path),
           lines: [],
+          bubbles: [],
+          names: new Map(),
           highlighted: new Map(),
           corrections: 0,
           recorder: { kind: "ready" },
@@ -349,8 +364,8 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "voice_changed":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
-    // Each line it changed was sent again just before; it is highlighted for about 2 seconds, for every reader. Bubbles
-    // show nowhere on the page yet.
+    // Each line it changed was sent again just before; it is highlighted for about 2 seconds, for every reader. The
+    // Bubbles it changed aren't highlighted yet.
     case "corrected": {
       assertShowing(screen, "in_session");
       const correction = screen.corrections + 1;
@@ -363,15 +378,15 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         effects: [{ kind: "highlight_for", seconds: 2, correction }],
       };
     }
-    // Voice names show in the People list, which comes with the session screens (spec #470).
+    // A voice's lines and Bubbles show its Voice name, as the Stand-in Phone shows them (spec #615, story 23).
     case "voice_named":
       assertShowing(screen, "in_session");
-      return unchanged(screen);
-    // A Phone reads English until it chooses a Reading language, and the page offers no choice yet (spec #470).
+      return { screen: { ...screen, names: new Map(screen.names).set(message.voice, message.name) }, effects: [] };
+    // Sent only to a Phone reading a language other than the spoken one; the page offers no choice yet (spec #470).
     case "bubble":
     case "bubble_ended":
       assertShowing(screen, "in_session");
-      return unchanged(screen);
+      return { screen: { ...screen, bubbles: bubblesShown([...screen.bubbles, message]) }, effects: [] };
   }
 }
 
