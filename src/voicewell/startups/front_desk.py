@@ -6,7 +6,6 @@ It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-g
 import os
 import sys
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 from typing import assert_never
 
@@ -23,7 +22,7 @@ from voicewell.phone_link import (
     SessionLiveOrStarting,
     answering_at_the_front_desk,
 )
-from voicewell.renting import Renting
+from voicewell.renting import SESSION_CARDS, Renting
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
@@ -34,12 +33,10 @@ PHONE_PAGE_FILES = Path(__file__).resolve().parents[3] / "phone_page/dist"
 
 @dataclass(frozen=True)
 class FrontDeskSettings:
-    """The Front desk's settings, each read from the variable of its name in capitals, such as PRICE_LIMIT."""
+    """The Front desk's settings, each read from the variable of its name in capitals, such as OWNER_PASS."""
 
     # The RunPod account's API key, which rents and ends every session's GPU.
     runpod_api_key: str
-    # The Price limit: the most a session's GPU may cost, in dollars an hour (ADR 130).
-    price_limit: Decimal
     # The Owner pass: until sign-in exists, only a start of a session carrying it is let in.
     owner_pass: str
 
@@ -77,7 +74,7 @@ def main() -> None:
         # nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
         None,
         clock,
-        settings.price_limit,
+        SESSION_CARDS,
     )
     app = front_desk(renting, PHONE_PAGE_FILES, settings.owner_pass)
     uvicorn.run(app, host="0.0.0.0", port=8080)  # the Front desk answers on every interface of its host

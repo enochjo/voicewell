@@ -6,9 +6,9 @@ import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from voicewell.bench.hearings import DOLLARS_AN_HOUR_ALLOWED, ROOM_PHONES
 from voicewell.bench.scoring.scoring import ClipScore, ReaderScore
-from voicewell.bench.hearings import AsHeard, Translated, Unanswered
+from voicewell.bench.hearings import AsHeard
+from voicewell.bench.scoring.translation_closeness import Translated, Unanswered
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,6 @@ class ClipResult:
     name: str
     score: ClipScore
     reader: ReaderScore | None
-    dollars_an_hour_for_a_room: float
     largest_place_gap_samples: int
     place_gap_warning: bool
     card: str
@@ -148,13 +147,6 @@ ERASURE = Measure(
     counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.saved_words},
     limit=Limit(ERASURE_ALLOWED, under=True),
 )
-COST = Measure(
-    "dollars_an_hour_for_a_room",
-    "${:.2f}",
-    InASentence(f"a room of {ROOM_PHONES} Phones costs {{}} an hour"),
-    lambda clip: clip.dollars_an_hour_for_a_room,
-    limit=Limit(DOLLARS_AN_HOUR_ALLOWED),
-)
 # In the order results hold them and the summary says them.
 MEASURES = (
     HEADLINE,
@@ -256,7 +248,6 @@ MEASURES = (
     FINAL_TYPICAL,
     FINAL_SLOWEST,
     ERASURE,
-    COST,
 )
 # Spec #470, #532.
 TRANSLATION_CLOSENESS = Measure(
@@ -465,7 +456,6 @@ class Found:
 
 
 __all__ = [
-    "COST",
     "HEADLINE",
     "MEASURES",
     "TRANSLATED_MEASURES",

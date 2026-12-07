@@ -1,4 +1,4 @@
-# 132. The Host pays RunPod's price plus 10%, tested in Stripe's test mode, and the Bench rents within the owner's Price limit
+# 132. The Host pays RunPod's price plus 10%, tested in Stripe's test mode, and the Bench rents without asking
 
 **Absorbs:** ADRs 45, 49 and 58. They don't disagree.
 
@@ -8,7 +8,7 @@
 
 Anyone with a Google account may sign in at the Front desk, and whoever starts a session is its Host and pays for it from their Credits; guests join by the session's invite link without signing in, as in a video meeting. Nobody, the owner included, has rules of their own: the owner tops up and pays like anyone.
 
-A session costs exactly what RunPod charges for its Card, for every minute it holds the GPU, start-up and failed starts included, plus 10%. Each minute is charged as it begins, and a session ends when the Credits left can't cover its next minute, so Credits never go below zero and every minute on a receipt is one that was paid for. Sessions run only on Secure Cards, cheapest first.
+A session costs exactly what RunPod charges for its Card, for every minute it holds the GPU, start-up and failed starts included, plus 10%. Each minute is charged as it begins, and a session ends when the Credits left can't cover its next minute, so Credits never go below zero and every minute on a receipt is one that was paid for. Sessions run only on Secure Cards, from the owner's Card list (ADR 130).
 
 Credits are counted in dollars and bought in fixed amounts through Stripe's own checkout page. A top-up adds what was paid less Stripe's fee, and Credits are spent oldest purchase first, so any Account can refund its unspent Credits from the last 90 days itself, except while it hosts a live session. Stripe's fee is never refunded.
 
@@ -22,13 +22,13 @@ Until Voicewell launches as a paid service, Credits are bought through Stripe's 
 
 We chose this because a free mode would be a second set of rules, with edge cases to build and then throw away, while Stripe's test mode tests the real thing.
 
-## The Bench rents without asking within the owner's Price limit
+## The Bench rents without asking, on its own Card
 
-A remake of Recorded hearings rents its GPU without asking, on the cheapest Card at or under the Bench's Price limit, $1 an hour, one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADR 144). The limit is a constant in the code, and the owner raises it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
+A remake of Recorded hearings rents its GPU without asking, on the one Card its job settings name, one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADRs 144 and 155). The Card is a constant in the code, and the owner changes it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
 
 An agent rents only when it's needed: a Bench run stops because Recorded hearings are missing or stale, or the issue being worked on asks for a rental. What a remake reports it spent goes in that change's pull request, so the owner sees it when deciding the merge.
 
-We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. The Rental limit, the Day limit and the Rental record that once sat beside the Price limit are gone (ADR 144): a GPU that deletes itself within an hour already caps any rental at about $1.
+We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. A GPU on one named Card that deletes itself within an hour already caps any rental (ADR 144).
 
 ## Considered options
 
@@ -42,5 +42,5 @@ We chose this because the typed yes kept agents from ever renting. An agent has 
 - **Refunds only by hand from Stripe's dashboard.** Rejected: work for the owner on every request, and a power only the owner holds.
 - **A free mode in the code while testing, with payments switched on at launch.** Rejected: a second set of rules to build and throw away.
 - **The Bench always asks before renting.** Replaced: agents never rented, and the Bench stayed unplayable until the owner was at the keyboard.
-- **A typed yes for a quote past a limit.** Removed in spec #381: no one is at the keyboard when an agent runs the Bench, so the question only ever declined, and the owner raising the limit by pull request leaves a record of what was agreed.
+- **A typed yes for a quote past a limit.** Removed in spec #381: no one is at the keyboard when an agent runs the Bench, so the question only ever declined, and the owner changing what the Bench rents by pull request leaves a record of what was agreed.
 - **The limits in a settings file.** Rejected: a setting can be changed by whoever runs the command, while a pull request the owner merges can't.

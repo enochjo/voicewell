@@ -6,27 +6,23 @@ from functools import partial
 from pathlib import Path
 
 from voicewell.bench.command_line import ON_THE_MAC
-from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
+from voicewell.bench.from_settings import mac_from_settings
 from voicewell.bench.clip_set.definitions import Recipe
 from voicewell.bench.clip_set.scenarios import SCENARIOS
 from voicewell.bench.clip_set.storage import keep_test_clip_set
 from voicewell.bench.clip_set.ami_mirror import AmiDownloadSite
 from voicewell.bench.clip_set.composing import compose
 from voicewell.bench.clip_set.source_meetings import count_people, read_source_meetings
-from voicewell.clock.adapter import SystemClock
 from voicewell.home_shelf import HomeShelf
-from voicewell.home_shelf.adapter import TigrisHomeShelf
-from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 
 
 def main() -> None:
     """scripts/bench remake."""
     log_to_output(ON_THE_MAC)
-    home, mac = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
-    ami = AmiDownloadSite(SystemClock())
-    fingerprint = remake_test_clips(SCENARIOS, mac.folder / "ami", ami, shelf, mac.local_copies())
+    mac, _ = mac_from_settings(os.environ)
+    ami = AmiDownloadSite(mac.clock)
+    fingerprint = remake_test_clips(SCENARIOS, mac.ami, ami, mac.shelf, mac.local_copies)
     print(f'Record it in src/voicewell/bench/clip_set/scenarios.py as TEST_CLIP_SET = "{fingerprint}"')
 
 

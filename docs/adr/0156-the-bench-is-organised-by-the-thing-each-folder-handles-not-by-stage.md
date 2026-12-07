@@ -1,5 +1,9 @@
 # 156. The Bench is organised by the thing each folder handles, not by stage
 
+**Changed by:** ADR 157, which keeps in `hearings/` only how a Test clip is read, as heard or translated, puts
+Translation closeness and its reference translations in `scoring/`, and adds a sixth loose file, `from_settings.py`,
+which builds adapters too.
+
 **Status:** Today's approach, open to change by a new ADR (ADR 103).
 
 **Absorbs:** ADR 154, except its four stage folders, its `_shared/` folder and its six import rules; ADR 154 had

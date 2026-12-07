@@ -268,10 +268,11 @@ root_package = "voicewell"
 name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-# Of the Bench, only a command (`run.py`) and the GPU's entry point plug in outside services, never the rest of a
-# folder (ADR 156).
+# Of the Bench, only a command (`run.py`), the GPU's entry point, and what they build from settings plug in outside
+# services, never the rest of a folder (ADR 156).
 allowed_importers = [
     "voicewell.startups.**",
+    "voicewell.bench.from_settings",
     "voicewell.bench.clip_set.run",
     "voicewell.bench.hearings.run",
     "voicewell.bench.hearings.hear",
@@ -333,6 +334,8 @@ layers = [
     # Hearings replay a Test clip set, so the set knows nothing of them.
     "hearings",
     "clip_set",
+    # The Home shelf and the Mac, built from settings for every command.
+    "from_settings",
     "checkout | command_line | mac | settings | stopped",
 ]
 # Scoring's command hands its scores straight to the Report.

@@ -1,10 +1,9 @@
 """The Scenarios the Bench plays, by their recipes, and the Test clip set made from them (ADR 140)."""
 
-from collections.abc import Sequence
 from dataclasses import replace
 
 from voicewell.bench.clip_set.definitions import Recipe
-from voicewell.bench.clip_set.storage import TestClip, TestClipSet
+from voicewell.bench.clip_set.storage import TestClipSet
 
 # 131 people, 57 of them women (ADR 140). A second meeting of a set adds speech but no voice.
 SOURCE_MEETINGS = (
@@ -117,14 +116,22 @@ SCENARIOS = (
     TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM, SHORT_REPLIES
 )  # fmt: skip
 
-# The rest are Resting, kept whole in the set, unplayed (ADR 144).
-PLAYED_SCENARIOS = (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, SHORT_REPLIES)
+# Kept whole in the set, unplayed (ADR 144).
+RESTING = (NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
 
 # Remaking the set records the new one here, with the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
 
 
-def quick_look(opened: TestClipSet, played: Sequence[Recipe]) -> dict[str, tuple[TestClip, ...]]:
-    """A Quick look: the first 3 clips of each Scenario in `played`, by Scenario (ADR 144)."""
-    scenarios = {recipe.scenario for recipe in played}
-    return {scenario: clips for scenario, clips in opened.first(3).items() if scenario in scenarios}
+class QuickLook:
+    """A Quick look (ADR 144) of `test_clip_set`: `test_clips` are the first 3 of each Scenario that isn't Resting, by
+    Scenario. Translated, only the Typical table's: translation is judged on plain talk alone, so its run stays short."""
+
+    def __init__(self, test_clip_set: TestClipSet, translated: bool = False) -> None:
+        resting = {recipe.scenario for recipe in RESTING}
+        self.test_clip_set = test_clip_set
+        self.test_clips = {
+            scenario: clips
+            for scenario, clips in test_clip_set.first(3).items()
+            if (scenario == TYPICAL_TABLE.scenario if translated else scenario not in resting)
+        }

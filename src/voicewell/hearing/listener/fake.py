@@ -23,7 +23,7 @@ LETTER_MOMENTS = round(WORD_SECONDS / MOMENT_SECONDS) - 1
 # A word is heard only where every hundredth of a second of it holds sound at least this loud, as a share of full scale.
 SOUND = 0.01
 # How many seconds the fake's GPU works listening to each second of audio a trip owes the Diarizer, and transcribing
-# each such second of a window it transcribes: made-up figures, so tests can work out a cost by hand.
+# each such second of a window it transcribes: made-up figures.
 LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
 TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
 # How much less likely, as a log score, the speech model finds the right letter than the misheard one at each moment of

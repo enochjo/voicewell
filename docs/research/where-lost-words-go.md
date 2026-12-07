@@ -76,15 +76,13 @@ from pathlib import Path
 
 from meeteval.wer.wer.time_constrained import align
 
-from voicewell.bench import PLAYED_SCENARIOS, SCENARIOS, TEST_CLIP_SET, AS_HEARD, HearingsShelf, open_test_clip_set
+from voicewell.bench import SCENARIOS, TEST_CLIP_SET, AS_HEARD, HearingsShelf, QuickLook, open_test_clip_set
+from voicewell.bench.from_settings import mac_from_settings
 from voicewell.bench.hearings.replaying import replay
 from voicewell.bench.scoring.scoring import COLLAR_SECONDS, _clean_up, _segments, _Spoken, _tcpwer
-from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing.listener.adapter import GpuListener
 from voicewell.hearing.timeline import Beat
-from voicewell.home_shelf.adapter import TigrisHomeShelf
-from voicewell.settings import read_settings
 from voicewell.transcript import TODAYS_DIALS, Transcript
 
 NEAR = 1.0  # seconds a heard word's middle may sit from the said word's middle and still be the same word
@@ -148,10 +146,10 @@ def anything_near(words, start, end):
 
 
 def main():
-    home, bench = read_settings(os.environ, HomeShelfSettings, MacBenchFolder)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
-    opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, shelf, bench.local_copies())
-    played_names = {r.scenario for r in PLAYED_SCENARIOS}
+    mac, _ = mac_from_settings(os.environ)
+    shelf = mac.shelf
+    opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, shelf, mac.local_copies)
+    played_names = set(QuickLook(opened).test_clips)
     hearings = HearingsShelf(shelf)
     builds = GpuListener.builds
     group = GroupVoices.kept_in_memory()

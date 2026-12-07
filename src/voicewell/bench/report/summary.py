@@ -5,7 +5,6 @@ from datetime import timedelta
 from pathlib import Path
 
 from voicewell.bench.scoring import (
-    COST,
     HEADLINE,
     Found,
     Measure,
@@ -71,12 +70,14 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
     lines = []
     for result in results:
         lines.append(f"- {result.scenario}: {HEADLINE.said(result[HEADLINE])}.")
+        cards = dict.fromkeys(clip.card for clip in result.test_clips)
+        lines.append(f"- {result.scenario}: heard on the {' and the '.join(cards)}.")
         lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in beside)}.")
         if (gaps := _gaps_said(result)) is not None:
             lines.append(f"- {result.scenario}: {gaps}.")
     lines += ["", "Held to ADR 100's limits:", ""]
     lines += [
-        f"- {result.scenario}: {_on_its_cards(measure, result)}; {measure.held_said(result[measure])}."
+        f"- {result.scenario}: {measure.said(result[measure])}; {measure.held_said(result[measure])}."
         for measure in held
         for result in results
     ]
@@ -101,13 +102,6 @@ def _gaps_said(result: ScenarioResult) -> str | None:
 
 def _loses(points: float) -> str:
     return f"loses {points:.1f}" if points >= 0 else f"gains {-points:.1f}"
-
-
-def _on_its_cards(measure: Measure, result: ScenarioResult) -> str:
-    if measure is not COST:
-        return measure.said(result[measure])
-    cards = dict.fromkeys(clip.card for clip in result.test_clips)
-    return f"{measure.said(result[measure])} on the {' and the '.join(cards)}"
 
 
 def _warned(results: Sequence[ScenarioResult], translations_unscored: Sequence[NotScored]) -> list[str]:

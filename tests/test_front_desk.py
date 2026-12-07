@@ -19,12 +19,15 @@ from voicewell.phone_link import (
     StartFailed,
     WayIn,
 )
-from voicewell.renting import HOST_PASS_ASK, BenchJob, Card, HostPassAnswer, Renting
+from voicewell.renting import HOST_PASS_ASK, SESSION_CARDS, BenchJob, Card, HostPassAnswer, Renting
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.session_gpus.fake import FakeSessionGpus
 from voicewell.startups.front_desk import front_desk, main
 
 A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16)
+RTX_2000_ADA = Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.30"), 16)
+A4500 = Card("NVIDIA RTX A4500", Decimal("0.20"), 20)
+H100 = Card("NVIDIA H100 80GB HBM3", Decimal("0.10"), 80)
 OWNER_PASS = "owner-pass-1"
 
 
@@ -37,7 +40,7 @@ def a_front_desk(
     gpus = FakeSessionGpus(runpod, "https://session.voicewell.test")
     if host_pass is not None:
         gpus.answer(HOST_PASS_ASK, HostPassAnswer(host_pass))
-    renting = Renting(runpod, gpus if sessions_can_start else None, runpod.clock, price_limit=Decimal("1"))
+    renting = Renting(runpod, gpus if sessions_can_start else None, runpod.clock, SESSION_CARDS)
     return TestClient(front_desk(renting, phone_page_files, OWNER_PASS))
 
 
@@ -68,6 +71,26 @@ class TestStartingASession:
         assert runpod.clock.now() == asked_at
         assert runpod.running == {}
         assert runpod.ended == {}
+
+    def test_a_session_rents_the_first_free_card_on_the_list_in_its_order(self, tmp_path: Path) -> None:
+        # Priced so that picking by price would choose another: the H100, which isn't on the list, or the A4500.
+        runpod = FakeRunPod([H100, A4500, A4000, RTX_2000_ADA], SteppedClock())
+        runpod.has_free(RTX_2000_ADA, 0)
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        start_a_session(desk)
+
+        assert list(runpod.running.values()) == [A4000]
+
+    def test_when_no_card_on_the_list_is_free_no_session_starts_and_the_host_is_told_why(self, tmp_path: Path) -> None:
+        runpod = FakeRunPod([H100, A4000], SteppedClock())
+        runpod.has_free(A4000, 0)
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        response = start_a_session(desk)
+
+        assert START_SESSION.read(response.text) == StartFailed("No GPU is free right now. Please try again later.")
+        assert runpod.running == {}
 
     @pytest.mark.parametrize("owner_pass", [None, "", "owner-pass-2", OWNER_PASS + "x"])
     def test_a_start_without_the_owner_pass_is_refused_and_rents_no_gpu(
@@ -134,7 +157,6 @@ class TestStartingUp:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("RUNPOD_API_KEY", raising=False)
-        monkeypatch.setenv("PRICE_LIMIT", "a dollar or so")
         monkeypatch.setenv("OWNER_PASS", " ")
 
         with pytest.raises(SystemExit) as stopped:
@@ -142,20 +164,16 @@ class TestStartingUp:
 
         said = str(stopped.value.code)
         assert "RUNPOD_API_KEY is missing" in said
-        assert "PRICE_LIMIT isn't a number" in said
         assert "OWNER_PASS is missing" in said
-        assert "a dollar or so" not in said
 
     def test_a_front_desk_reads_no_setting_for_reaching_sessions_while_none_can_start(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for name in ("RUNPOD_API_KEY", "PRICE_LIMIT", "OWNER_PASS"):
+        for name in ("RUNPOD_API_KEY", "OWNER_PASS"):
             monkeypatch.delenv(name, raising=False)
 
         with pytest.raises(SystemExit) as stopped:
             main()
 
-        # Its own three settings are all it misses: none for reaching a session's GPU.
-        assert stopped.value.code == (
-            "The program can't start: RUNPOD_API_KEY is missing; PRICE_LIMIT is missing; OWNER_PASS is missing."
-        )
+        # Its own two settings are all it misses: none for reaching a session's GPU, and no price.
+        assert stopped.value.code == "The program can't start: RUNPOD_API_KEY is missing; OWNER_PASS is missing."

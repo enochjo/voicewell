@@ -1,7 +1,6 @@
 """Scoring a Bench run: playing here and the Measures."""
 
 from voicewell.bench.scoring.measures import (
-    COST,
     HEADLINE,
     held_to_a_limit,
     ClipResult,
@@ -17,7 +16,6 @@ from voicewell.bench.scoring.measures import (
 )
 
 __all__ = [
-    "COST",
     "HEADLINE",
     "TRANSLATION_CEILING",
     "TRANSLATION_CLOSENESS",

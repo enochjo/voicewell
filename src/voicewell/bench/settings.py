@@ -24,11 +24,6 @@ class MacBenchFolder:
         """The Mac's Bench folder."""
         return Path(self.mac_bench_folder)
 
-    def local_copies(self) -> Path:
-        local_copies = self.folder / "test-clip-sets"
-        local_copies.mkdir(parents=True, exist_ok=True)
-        return local_copies
-
 
 @dataclass(frozen=True)
 class RentingSettings:

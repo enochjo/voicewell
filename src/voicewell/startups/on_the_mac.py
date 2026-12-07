@@ -19,7 +19,7 @@ from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing.listener.fake import FakeListener
-from voicewell.renting import Card, Renting
+from voicewell.renting import SESSION_CARDS, Card, Renting
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.front_desk_asks import FrontDeskAsk
 from voicewell.session_app import ENGLISH
@@ -32,9 +32,6 @@ if TYPE_CHECKING:
 
 FRONT_DESK_PORT = 8080
 SESSION_PORT = 8081
-# The Mac's own Price limit, in dollars an hour, apart from the Front desk's on Fly and the Bench's: high enough for the
-# fake RunPod's one Card, as nothing is paid for.
-PRICE_LIMIT = Decimal("1")
 # The Mac's own Owner pass, apart from the Front desk's on Fly: nothing on the Mac is reachable from other machines.
 OWNER_PASS = "on-the-mac"
 
@@ -50,7 +47,7 @@ def main() -> None:
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16)], clock)
     sessions = SessionsOnTheMac(f"http://localhost:{SESSION_PORT}")
-    desk = front_desk(Renting(runpod, sessions, clock, price_limit=PRICE_LIMIT), PHONE_PAGE_FILES, OWNER_PASS)
+    desk = front_desk(Renting(runpod, sessions, clock, SESSION_CARDS), PHONE_PAGE_FILES, OWNER_PASS)
 
     async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
         app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions

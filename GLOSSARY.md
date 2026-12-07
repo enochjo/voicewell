@@ -193,12 +193,12 @@ One kind of GPU on RunPod's own Secure machines, at one hourly price. A session'
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses a Card for a session's GPU, or for the GPU of a Bench remake, among those that hold the GPU listener and cost no more than the highest price it is handed, the Price limit for a session's: the cheapest that has one free.
+What chooses the Card for a session's GPU: the first on the Session Card list that has one free, in the list's order, comparing no prices. A Bench remake rents on its own one Card instead.
 _Avoid_: Scheduler, allocator
 
-**Price limit**:
-The most the owner lets a GPU cost an hour. No Card above it is offered or started. The Front desk has one, and the Bench has its own for the GPUs it rents.
-_Avoid_: Budget, cap
+**Session Card list**:
+The Cards a session's GPU may be rented on, approved by the owner and kept in one settings block in Renting, cheapest first. Each holds the GPU listener. Changing it is a reviewed change to the code. When none on it is free, a session doesn't start and the Host is told why.
+_Avoid_: Allow list, whitelist
 
 **Away limit**:
 How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back. It is also the furthest a Recording's audio may jump ahead: a longer jump ends that Recording, as if its Phone had left, rather than filling it with Missing audio.
@@ -383,7 +383,7 @@ The only kind of Bench run: the first 3 Test clips of each Scenario not Resting,
 _Avoid_: Smoke test, quick check, sanity run, full run
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final, Erasure and cost are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:
@@ -439,7 +439,7 @@ A named way of hearing the Bench can record and replay beside today's, to measur
 _Avoid_: Variant, experiment
 
 **Hearings shelf**:
-The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it and that Card's price, which the Bench needs for cost but the models do not; the GPU time each beat took, listening and transcribing apart, is kept in the hearing itself.
+The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, which a Bench run's results name for each Test clip; the GPU time each beat took, listening and transcribing apart, is kept in the hearing itself.
 _Avoid_: Hearing store, hearings folder
 
 **Findings**:

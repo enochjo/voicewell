@@ -4,12 +4,12 @@ test enters exactly where each command does."""
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.clip_set import (
     NOISY_ROOM,
-    PLAYED_SCENARIOS,
     SCENARIOS,
     SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
     TEST_CLIP_SET,
     TYPICAL_TABLE,
+    QuickLook,
     Recipe,
     SourcePerson,
     TestClip,
@@ -25,6 +25,7 @@ from voicewell.bench.hearings.run import GpuRenting, HearingsRemade, ToRemake, r
 from voicewell.bench.mac import Mac
 from voicewell.bench.report import Report
 from voicewell.bench.scoring.run import ToPlay, bench_run
+from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 from voicewell.bench.stopped import Stopped
 from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
@@ -35,7 +36,6 @@ __all__ = [
     "TODAY",
     "Candidate",
     "NOISY_ROOM",
-    "PLAYED_SCENARIOS",
     "SCENARIOS",
     "SHORT_REPLIES",
     "TALKING_OVER_EACH_OTHER",
@@ -49,6 +49,7 @@ __all__ = [
     "HearingsShelf",
     "KeptHearing",
     "Mac",
+    "QuickLook",
     "Recipe",
     "Report",
     "SourcePerson",
@@ -57,6 +58,7 @@ __all__ = [
     "ToPlay",
     "ToRemake",
     "Translating",
+    "TranslatingWithReferences",
     "Turn",
     "Word",
     "bench_run",

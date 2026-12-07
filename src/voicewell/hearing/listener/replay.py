@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from voicewell.hearing.listener import (
-    RATE,
     DiarizerChances,
     Guess,
     Guesses,
@@ -56,7 +55,7 @@ def heard_with(builds: tuple[str, ...], times_heard: int) -> HeardWith:
 class KeptBeat:
     """What the Listener heard of the Phone named `phone` at the `beat`th beat of the Hearing grid, where that beat
     fell in its audio, as Window gives it, and the seconds its GPU worked `listening` to the window and `transcribing`
-    it, kept apart so a replay's cost follows the Phones it transcribes (ADR 120)."""
+    it."""
 
     phone: str
     beat: int
@@ -231,15 +230,10 @@ def _as_asked(window: Window, heard: Heard) -> Heard:
 @dataclass(frozen=True)
 class Replayed:
     """A replay that answered every beat from its Recorded hearing: the largest gap, in samples, between where a beat
-    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141); and how much of a GPU
-    like the one that made the hearing it kept busy (ADR 120): `listening` to each Phone, in seconds of the GPU's work
-    for each second of a Phone's audio, and `transcribing` the Phones the session chose, in seconds of the GPU's work
-    for each second of the session, however many Phones it had."""
+    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141)."""
 
     largest_place_gap: int
     near_the_limit: bool
-    listening: float
-    transcribing: float
 
 
 @dataclass(frozen=True)
@@ -265,11 +259,6 @@ class Replay:
         self._asked: set[tuple[str, int]] = set()
         self._largest_gap = 0
         self._refused: Refused | None = None
-        # The GPU's seconds of work kept for the beats asked, listening to them all and transcribing those asked to
-        # be, and the seconds of each Phone's audio they owed the Diarizer.
-        self._listening = 0.0
-        self._transcribing = 0.0
-        self._owed: dict[str, int] = {}
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         return Trip([self._answer(window) for window in windows], None)
@@ -291,9 +280,6 @@ class Replay:
         self._asked.add((window.phone, window.beat))
         if self._refused is not None or kept is None:
             return Heard(window.phone, (), ())
-        self._listening += kept.listening
-        self._transcribing += kept.transcribing if window.transcribed else 0.0
-        self._owed[window.phone] = self._owed.get(window.phone, 0) + window.diarizer_owed
         return _as_asked(window, kept.heard)
 
     def outcome(self) -> Replayed | Refused:
@@ -303,12 +289,4 @@ class Replay:
         if unasked := sorted(set(self._kept) - self._asked):
             phone, beat = unasked[0]
             return Refused(phone, f"was never asked beat {beat}, which the hearing kept")
-        phone_seconds = sum(self._owed.values()) / RATE
-        # Each Phone owes the Diarizer the whole session once, so the session lasted a Phone's seconds on average.
-        session_seconds = phone_seconds / len(self._owed) if self._owed else 0.0
-        return Replayed(
-            self._largest_gap,
-            self._largest_gap > PLACE_LIMIT_SAMPLES / 2,
-            self._listening / phone_seconds if phone_seconds else 0.0,
-            self._transcribing / session_seconds if session_seconds else 0.0,
-        )
+        return Replayed(self._largest_gap, self._largest_gap > PLACE_LIMIT_SAMPLES / 2)

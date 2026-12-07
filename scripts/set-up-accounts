@@ -402,11 +402,6 @@ fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
-if ! grep -qx PRICE_LIMIT <<< "$held" || confirm "Change the Price limit?"; then
-  say "The Price limit is the most a session's GPU may cost, in dollars an hour (ADR 130). 0 refuses every start."
-  until ask PL "Price limit, in dollars an hour:" && [[ "$PL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; do warn "A number, such as 0.6"; done
-  printf 'PRICE_LIMIT=%s\n' "$PL" | stage_setting PRICE_LIMIT
-fi
 if ! grep -qx OWNER_PASS <<< "$held" || confirm "Change the Owner pass? Every phone holding the old one is locked out."; then
   say "The Owner pass lets your phone start sessions until sign-in exists; nobody else can start one."
   to_keychain voicewell-owner-pass "$(openssl rand -hex 16)"

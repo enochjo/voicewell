@@ -314,14 +314,14 @@ def open_test_clip_set(
 
 
 class TestClipSet:
-    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 120). `folder`,
-    ending in `/`, is where what is kept beside the set goes on the Home shelf."""
+    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 120), and keeps
+    its Test clips' reference translations beside it on the Home shelf."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
     ) -> None:
         self.fingerprint = fingerprint
-        self.folder = f"{SETS}{fingerprint}/"
+        self._references = f"{SETS}{fingerprint}/reference-translations/"
         kept = {clip.name: clip for clip in _read(description)}
         # Checked against the recipes when opened, so every name is there.
         self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
@@ -339,6 +339,16 @@ class TestClipSet:
         named = [clip for _, clips in self._scenarios for clip in clips if clip.name in names]
         _fetch(named, self.fingerprint, self._shelf, self._copy)
         return tuple(self._test_clip(clip) for clip in named)
+
+    def reference_translation(self, name: str) -> str | None:
+        """The Test clip `name`'s kept reference translation, if one is kept."""
+        kept = f"{self._references}{name}.txt"
+        return self._shelf.get(kept).decode() if kept in self._shelf.names(self._references) else None
+
+    def keep_reference_translation(self, name: str, translation: str) -> None:
+        """Keeps `translation` as the Test clip `name`'s reference translation on the Home shelf, beside this set, so
+        `reference_translation` returns it in every later run; one kept before is replaced."""
+        self._shelf.put(f"{self._references}{name}.txt", translation.encode())
 
     def _test_clip(self, clip: _KeptClip) -> TestClip:
         phones = {}

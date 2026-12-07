@@ -14,12 +14,33 @@ from voicewell.home_shelf import HomeShelf
 
 @dataclass(frozen=True)
 class Mac:
-    """`bench_folder` is shared by every checkout on the Mac: runs keep their Reports and take turns there."""
+    """`bench_folder` is shared by every checkout on the Mac: runs keep their Reports and take turns there, and the
+    Mac keeps its copies of Test clip sets in `local_copies` and its AMI download in `ami`."""
 
     shelf: HomeShelf
     bench_folder: Path
     local_copies: Path
     clock: Clock
+
+    @classmethod
+    def in_folder(cls, shelf: HomeShelf, bench_folder: Path, clock: Clock) -> "Mac":
+        """The Mac whose copies of Test clip sets are kept in its Bench folder."""
+        local_copies = bench_folder / "test-clip-sets"
+        local_copies.mkdir(parents=True, exist_ok=True)
+        return cls(shelf, bench_folder, local_copies, clock)
+
+    @property
+    def ami(self) -> Path:
+        """Where the Mac keeps the Source meetings it fetched from AMI."""
+        return self.bench_folder / "ami"
+
+    def run_folder(self, started: datetime, branch: str) -> Path:
+        """Where a Bench run keeps its Report."""
+        return folder_named(self.bench_folder / "runs", started, branch)
+
+    def turn(self, whose: str, started: str) -> "TurnToPlay":
+        """A run's turn, taken in the lock every checkout on this Mac shares."""
+        return TurnToPlay(self.bench_folder / "turn.lock", whose, started)
 
 
 def folder_named(folder: Path, started: datetime, branch: str) -> Path:
