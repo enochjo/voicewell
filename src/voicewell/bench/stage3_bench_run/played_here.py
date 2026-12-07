@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
 from voicewell.bench.replay import (
+    BENCH,
     AsHeard,
     HearingsShelf,
     Here,
@@ -22,8 +23,6 @@ from voicewell.bench.stage3_bench_run.scoring import score, scored_for_the_reade
 from voicewell.bench.run_record import Stopped
 from voicewell.hearing import heard_with
 from voicewell.hearing.candidates import TODAY, Candidate
-
-REMAKE_HEARINGS = "scripts/bench remake-hearings"
 
 
 @dataclass(frozen=True)
@@ -65,7 +64,7 @@ def played_here(
 
 def _remake_them(candidate: Candidate) -> str:
     named = "" if candidate == TODAY else f" --candidate {candidate.name}"
-    return f"Run {REMAKE_HEARINGS}{named} to remake them on a rented GPU, then run the Bench again."
+    return f"Run {BENCH} remake-hearings{named} to remake them on a rented GPU, then run the Bench again."
 
 
 def _scored(clip: TestClip, played_back: PlayedBack) -> ClipResult:

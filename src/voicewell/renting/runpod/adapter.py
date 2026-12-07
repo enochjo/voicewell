@@ -1,13 +1,23 @@
 """The RunPod port's adapter: RunPod's REST API, version 2."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 import httpx2
 
 from voicewell.renting.card import Card
-from voicewell.renting.runpod import PODS_ADDRESS, BenchJob, RentedFor, is_a_sessions, rental_name
+from voicewell.renting.runpod import (
+    PODS_ADDRESS,
+    BenchJob,
+    InLine,
+    LineStatus,
+    Refused,
+    RentedFor,
+    is_a_sessions,
+    rental_name,
+)
 
 API = "https://api.runpod.io/v2"
 # RunPod's own template, whose Python and PyTorch match ADR 130's pins exactly, so a GPU keeps its PyTorch.
@@ -48,30 +58,65 @@ class RunPodAdapter:
         ]
 
     async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
-        return await self._rent(card, rented_for, {})
-
-    async def rent_to_run(self, card: Card, job: BenchJob, command: str, environment: Mapping[str, str]) -> str | None:
-        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots.
-        start_up = {"entrypoint": ["bash", "-c"], "cmd": [command], "env": {**environment, PODS_ADDRESS: f"{API}/pods"}}
-        return await self._rent(card, job, start_up)
-
-    async def _rent(self, card: Card, rented_for: RentedFor, start_up: Mapping[str, Any]) -> str | None:
-        """Rents one GPU on `card` for `rented_for`, with RunPod's create-pod fields `start_up` added, or returns None
-        when none of that Card is free."""
-        pod = {
-            "name": rental_name(rented_for),
-            "image": TEMPLATE_IMAGE,
-            "cloud": "SECURE",
-            "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
-            "disk": DISK_GB,
-            **start_up,
-        }
         async with self._client() as client:
-            response = await client.post("/pods", json=pod)
+            response = await client.post("/pods", json=_pod(card, rented_for, {}))
         if response.status_code == httpx2.codes.BAD_REQUEST and NONE_FREE in response.text:
             return None
         gpu: str = response.raise_for_status().json()["id"]
         return gpu
+
+    async def queue_to_run(
+        self,
+        card: Card,
+        job: BenchJob,
+        command: str,
+        environment: Mapping[str, str],
+        expires_at: datetime,
+        notify_email: str,
+        show: Callable[[Mapping[str, Any]], None],
+    ) -> bool:
+        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots. With `queue`,
+        # RunPod still rents at once when it can (201), and only otherwise keeps the request waiting (202).
+        pod = _pod(
+            card,
+            job,
+            {
+                "entrypoint": ["bash", "-c"],
+                "cmd": [command],
+                "env": {**environment, PODS_ADDRESS: f"{API}/pods"},
+                "queue": {"expiresAt": expires_at.isoformat(timespec="seconds"), "notifyEmail": notify_email},
+            },
+        )
+        show(pod)
+        async with self._client() as client:
+            response = await client.post("/pods", json=pod)
+        if response.is_client_error:
+            raise Refused(response.text)
+        return response.raise_for_status().status_code == httpx2.codes.ACCEPTED
+
+    async def in_line(self, job: BenchJob) -> list[InLine]:
+        # One page holds up to 1000 requests, far more than the Bench ever sends.
+        async with self._client() as client:
+            response = (await client.get("/queued-pods")).raise_for_status()
+        # Sorted by when each was sent, newest first, as the port promises, whatever order RunPod lists them in.
+        requests = sorted(
+            (request for request in response.json()["queuedPods"] if request["name"] == rental_name(job)),
+            key=lambda request: datetime.fromisoformat(request["createdAt"]),
+            reverse=True,
+        )
+        return [
+            InLine(
+                request["id"],
+                request["gpu"]["id"],
+                LineStatus(request["status"]),
+                datetime.fromisoformat(request["queue"]["expiresAt"]),
+            )
+            for request in requests
+        ]
+
+    async def cancel(self, request: str) -> None:
+        async with self._client() as client:
+            (await client.delete(f"/queued-pods/{request}")).raise_for_status()
 
     async def rented_for_sessions(self) -> set[str]:
         # One page holds up to 1000 GPUs, far more than the app ever has at once.
@@ -87,3 +132,16 @@ class RunPodAdapter:
         # RunPod no longer knows a GPU that has already ended.
         if response.status_code != httpx2.codes.NOT_FOUND:
             response.raise_for_status()
+
+
+def _pod(card: Card, rented_for: RentedFor, fields: Mapping[str, Any]) -> dict[str, Any]:
+    """RunPod's create-pod request for one GPU on `card` for `rented_for`, sessions' and the Bench's alike, with the
+    create-pod fields `fields` added."""
+    return {
+        "name": rental_name(rented_for),
+        "image": TEMPLATE_IMAGE,
+        "cloud": "SECURE",
+        "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
+        "disk": DISK_GB,
+        **fields,
+    }

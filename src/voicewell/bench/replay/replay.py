@@ -19,6 +19,8 @@ from voicewell.hearing.candidates import TODAY, Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.played_table import PlayedTable
 
+# The command that plays the Bench, as stage 2's and stage 3's messages name it.
+BENCH = "scripts/bench"
 # ADR 100's limit on cost.
 ROOM_PHONES = 10
 DOLLARS_AN_HOUR_ALLOWED = 1

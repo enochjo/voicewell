@@ -10,7 +10,7 @@ set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod runpod-email anthropic hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
 # The Bench's reference translations are made by Opus (#532).
 OPUS=claude-opus-5-5
@@ -98,6 +98,17 @@ check_runpod() {
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
     ok Runpod "the key has All access, so it can run commands on a GPU"
   else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/set-up-accounts"; fi
+}
+
+# RunPod emails the owner here as a remake's GPU starts, fails or stops waiting; it takes only the account's address.
+check_runpod_email() {
+  need "Runpod email" runpod-notify-email || return 0
+  local account
+  account=$(runpod_account_email)
+  if [[ -z "$account" ]]; then bad "Runpod email" "can't read the RunPod account's address until its key works"
+  elif [[ "$(tr '[:upper:]' '[:lower:]' <<< "$account")" == "$(key runpod-notify-email | tr '[:upper:]' '[:lower:]')" ]]; then
+    ok "Runpod email" "the saved address is the RunPod account's, so RunPod can email it"
+  else bad "Runpod email" "the saved address isn't the RunPod account's: run scripts/set-up-accounts"; fi
 }
 
 check_anthropic() {

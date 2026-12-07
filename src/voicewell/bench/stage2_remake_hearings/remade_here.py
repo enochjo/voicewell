@@ -2,9 +2,11 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 from voicewell.bench.replay import (
     AS_HEARD,
+    BENCH,
     ROOM_PHONES,
     HearingsShelf,
     Here,
@@ -17,11 +19,10 @@ from voicewell.bench.replay import (
     taking,
     the_runs_group,
 )
-from voicewell.bench.stage2_remake_hearings.remaking import Order, Remaking
+from voicewell.bench.stage2_remake_hearings import job
+from voicewell.bench.stage2_remake_hearings.remaking import Order, Remaking, Waiting
 from voicewell.bench.run_record import Stopped
 from voicewell.hearing.candidates import TODAY, Candidate
-
-_BENCH = "scripts/bench"
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,8 @@ def remade_here(
     remaking: Remaking,
     code: Mapping[str, bytes],
 ) -> HearingsRemade:
-    """Remakes, on one rented GPU, only the hearings that don't replay, and returns once it is rented, never waiting
-    on it; the GPU keeps each hearing as soon as it is heard, so the next remake carries on (spec #531). With nothing
+    """Remakes, on one rented GPU, only the hearings that don't replay, and returns once RunPod accepts the request,
+    never waiting on it; the GPU keeps each hearing as soon as it is heard, so the next remake carries on (spec #531). With nothing
     missing it rents nothing and says whether each candidate's Card keeps up (#528)."""
     with taking(turn):
         heard = [(here, _heard(test_clips, here)) for here in heres]
@@ -57,10 +58,22 @@ def remade_here(
         code, [(candidate, [clip for clip in test_clips if clip.name in whys]) for candidate, whys in unheard if whys]
     )
     try:
-        gpu, card = remaking.remake(test_clip_set, order)
+        queued = remaking.remake(test_clip_set, order)
     except Stopped as stopped:
         whys = "; ".join(unheard.why for unheard in missing.values())
         raise Stopped(f"{whys}. Remaking them stopped: {stopped}") from None
+    if isinstance(queued, Waiting):
+        return HearingsRemade(
+            f"{len(missing)} of the Test clips a Quick look plays have no Recorded hearing heard as this code hears, "
+            f"but the last remake is already waiting in line until {queued.until:%Y-%m-%d %H:%M} UTC, so nothing new "
+            "was sent.\n"
+        )
+    gave_up = (
+        ""
+        if queued.gave_up is None
+        else f"The last wait in line gave up at {queued.gave_up:%Y-%m-%d %H:%M} UTC with no Card free, so nothing was "
+        "rented.\n"
+    )
     # Each candidate's count, so a remake after one whose hour ran out says whose hearings it skipped (spec #531).
     counts = ", ".join(f"{candidate.name}: {len(clips)}" for candidate, clips in order.heard_as)
     each = (
@@ -68,11 +81,16 @@ def remade_here(
         if [candidate for candidate, _ in order.heard_as] == [TODAY]
         else f", counting each candidate build's apart ({counts})"
     )
+    hours = job.TIME / timedelta(hours=1)
     return HearingsRemade(
-        f"{len(missing)} of the Test clips a Quick look plays have no Recorded hearing heard as this code hears{each}. "
-        f"Rented one {card.name}, the GPU named {gpu} on RunPod, at ${card.dollars_per_hour:.2f} an hour, to remake "
-        f"them; it deletes itself when done, or an hour after it boots, whatever happens. Its log is kept on the Home "
-        f"shelf in {remaking.remake_folder}. Run {_BENCH} once it is done: it plays once every hearing is there.\n"
+        f"{gave_up}{len(missing)} of the Test clips a Quick look plays have no Recorded hearing heard as this code "
+        f"hears{each}. "
+        f"Asked RunPod for one GPU to remake them, sending:\n{queued.request}\nIt is waiting in line for "
+        f"{' or '.join(f'an {card.name}' for card in queued.cards)} until {queued.until:%Y-%m-%d %H:%M} UTC, and "
+        f"starts as soon as one is free, at {' or '.join(f'${card.dollars_per_hour:.2f}' for card in queued.cards)} "
+        f"an hour; it deletes itself when done, or {hours:g} hour{'s' * (hours != 1)} after it boots, whatever "
+        f"happens. Its log is kept on the Home shelf in {remaking.remake_folder}. Run {BENCH} once it is done: it "
+        "plays once every hearing is there.\n"
     )
 
 

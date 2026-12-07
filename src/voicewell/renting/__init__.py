@@ -8,7 +8,7 @@ from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
 from voicewell.renting.card import Card
-from voicewell.renting.runpod import SESSION, BenchJob, RunPod
+from voicewell.renting.runpod import SESSION, BenchJob, LineStatus, Refused, RunPod
 from voicewell.renting.session_gpus import SessionGpus
 
 __all__ = [
@@ -17,6 +17,8 @@ __all__ = [
     "BenchJob",
     "Card",
     "HostPassAnswer",
+    "LineStatus",
+    "Refused",
     "Renting",
     "RunPod",
     "SessionGpus",
@@ -32,7 +34,7 @@ ASK_EVERY = timedelta(seconds=2)
 async def rent_on_the_cheapest_cards(
     rent: Callable[[Card], Awaitable[str | None]], cards: Iterable[Card], price_limit: Decimal
 ) -> AsyncIterator[tuple[str, Card]]:
-    """The Card picker, which sessions and the Bench share (ADR 130): rents GPUs with `rent`, one each time the caller
+    """The Card picker, which sessions use (ADR 130): rents GPUs with `rent`, one each time the caller
     asks for the next, each on the cheapest of `cards` that has one free and costs no more an hour than
     `price_limit` dollars, and gives each one's name with its Card the moment it is rented, so the caller holds it
     at once. Ends when no such Card has a GPU free."""

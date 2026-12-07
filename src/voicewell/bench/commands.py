@@ -53,6 +53,8 @@ class RentingSettings:
     runpod_api_key: str
     # Given only to the GPU's model downloads (ADR 130).
     huggingface_token: str
+    # Where RunPod emails the owner as a remake's GPU starts, fails or stops waiting; an address on the RunPod account.
+    runpod_notify_email: str
 
 
 @dataclass(frozen=True)
@@ -66,9 +68,10 @@ HELP = """\
 The Bench's commands, in the order its stages run (ADR 152):
 
 1  scripts/bench remake            remakes the Test clip set from the Source meetings and prints its fingerprint
-2  scripts/bench remake-hearings   rents a GPU to remake the hearings a Quick look lacks, and returns at once; the GPU
-                                   deletes itself when done, or an hour after it boots; once none lacks, it says how
-                                   busy each build keeps its Card and whether the Card keeps up
+2  scripts/bench remake-hearings   queues a GPU in RunPod's line, as stage 2's job file says, to remake the hearings a
+                                   Quick look lacks, and returns at once; the GPU deletes itself when done, or when the
+                                   job file's time limit runs out; once none lacks, it says how busy each build keeps
+                                   its Card and whether the Card keeps up
 3  scripts/bench                   a Quick look: the first 3 Test clips of each Scenario played, by this checkout's
                                    code, about 6 minutes
 3  scripts/bench --translate       the Typical table's 3 Test clips, every Phone reading Korean, translated live by
@@ -113,7 +116,7 @@ def main() -> None:
 
 
 def remake_hearings_main() -> None:
-    """scripts/bench remake-hearings: returns once the GPU is rented, without waiting on it."""
+    """scripts/bench remake-hearings: returns once RunPod accepts the request, without waiting on the GPU."""
     log_to_output(_ON_THE_MAC)
     parser = _parser()
     parser.add_argument("--candidate", choices=CANDIDATES, action="append", metavar="NAME", help=argparse.SUPPRESS)
@@ -124,7 +127,7 @@ def remake_hearings_main() -> None:
     # Only the GPU sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
     # Face key as HF_TOKEN, the name the models' downloads read it from (ADR 130).
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-    gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets)
+    gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets, renting.runpod_notify_email)
     to_remake = ToRemake(SCENARIOS, TEST_CLIP_SET, gpus, PLAYED_SCENARIOS, [CANDIDATES[name] for name in named])
     try:
         started = remake_hearings(mac, to_remake, _this_checkout())
@@ -161,7 +164,9 @@ def hear_on_this_gpu_main() -> None:
         # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
         return GpuListener(loaded[candidate.speech_model], off_the_loop=False)
 
-    hear_on_this_gpu(os.environ[REMAKE_ORDER], Path.cwd(), SCENARIOS, home.shelf(), listener_for)
+    # The key RunPod gives this GPU alone, which also cancels this job's other requests still waiting in line.
+    runpod = RunPodAdapter(os.environ["RUNPOD_API_KEY"])
+    hear_on_this_gpu(os.environ[REMAKE_ORDER], Path.cwd(), SCENARIOS, home.shelf(), listener_for, runpod)
 
 
 def remake_main() -> None:

@@ -101,8 +101,8 @@ class ToRemake:
 
 
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> HearingsRemade:
-    """Rents one GPU to remake the missing Recorded hearings of a Quick look's clips, and returns once it is rented,
-    never waiting on it. Running it again carries on with what is still missing; nothing is rented when nothing is.
+    """Asks RunPod for one GPU to remake the missing Recorded hearings of a Quick look's clips, and returns once RunPod
+    accepts, never waiting on it. Running it again carries on with what is still missing; nothing is rented when nothing is.
     Stops, with nothing rented, when the set can't be opened, or as `remade_here` stops."""
     shelf, started = mac.shelf, mac.clock.now()
     branch = checkout.checked_out().branch
@@ -117,7 +117,7 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> Hearin
             for candidate in sorted(to_remake.candidates, key=list(CANDIDATES.values()).index)
         ],
         turn=TurnToPlay(mac.bench_folder / "turn.lock", branch, when_said(started)),
-        remaking=Remaking(to_remake.renting, shelf, remake_folder),
+        remaking=Remaking(to_remake.renting, shelf, remake_folder, started),
         code=checkout.code(),
     )
 
