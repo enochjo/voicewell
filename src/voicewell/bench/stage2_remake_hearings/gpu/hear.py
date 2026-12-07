@@ -1,6 +1,7 @@
 """The GPU half of a remake: what work.sh runs on a GPU the Bench rented, and its stand-in for tests (see CONTEXT.md)."""
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -36,15 +37,12 @@ def main() -> None:
     (ADR 130), and with the traceback if anything else fails."""
     log_to_output(logging.INFO)
     home = read_settings(os.environ, HomeShelfSettings)
-    # One speech model's models at a time, so even the 7B's fit.
-    loaded: dict[str, GpuModels] = {}
+    # Loaded once, on the first clip: the order names one candidate.
+    models = functools.cache(GpuModels)
 
     def listener_for(_clip: object, candidate: Candidate) -> GpuListener:
-        if candidate.speech_model not in loaded:
-            loaded.clear()
-            loaded[candidate.speech_model] = GpuModels(candidate.speech_model)
         # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
-        return GpuListener(loaded[candidate.speech_model], off_the_loop=False)
+        return GpuListener(models(candidate.speech_model), off_the_loop=False)
 
     # The key RunPod gives this GPU alone, which also cancels this job's other requests still waiting in line.
     runpod = RunPodAdapter(os.environ["RUNPOD_API_KEY"])
@@ -71,24 +69,19 @@ def hear_on_this_gpu(
     opened = open_test_clip_set(scenarios, asked["test_clip_set"], shelf, MacBenchFolder(str(folder)).local_copies())
     card = Card.read(asked)
     hearings = HearingsShelf(shelf)
-    for heard_as in asked["candidates"]:
-        candidate = CANDIDATES[heard_as["candidate"]]
-        clips = list(opened.test_clips_named(heard_as["test_clips"]))
-        with hearing_times(candidate.times_heard):
-            while clips:
-                # Let go of once kept: its Phones hold 11.5 MB of audio each for a 2-minute clip.
-                clip = clips.pop(0)
-                recording = RecordingListener(listener_for(clip, candidate))
-                # Neither translating nor the Group's Remembered voices change anything Hearing asks.
-                asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
-                hearings.keep(
-                    RecordedHearing(
-                        heard_with(recording.builds, candidate.times_heard),
-                        clip.audio,
-                        recording.kept(),
-                    ),
-                    card,
-                )
+    candidate = CANDIDATES[asked["candidate"]]
+    clips = list(opened.test_clips_named(asked["test_clips"]))
+    with hearing_times(candidate.times_heard):
+        while clips:
+            # Let go of once kept: its Phones hold 11.5 MB of audio each for a 2-minute clip.
+            clip = clips.pop(0)
+            recording = RecordingListener(listener_for(clip, candidate))
+            # Neither translating nor the Group's Remembered voices change anything Hearing asks.
+            asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
+            hearings.keep(
+                RecordedHearing(heard_with(recording.builds, candidate.times_heard), clip.audio, recording.kept()),
+                card,
+            )
 
 
 async def _cancel_the_others(runpod: RunPod) -> None:

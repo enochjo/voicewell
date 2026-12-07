@@ -10,14 +10,14 @@ The Bench's commands, in the order its stages run:
 | You want to | Run | Go to |
 | --- | --- | --- |
 | 1. make a new Test clip set from the Source meetings, and print its fingerprint | `scripts/bench remake` | `stage1_remake_test_clips/` |
-| 2. remake the hearings a Quick look lacks, on a GPU queued in RunPod's line; returns at once, and with none lacking says whether each build's Card keeps up | `scripts/bench remake-hearings` | `stage2_remake_hearings/` (the rented GPU's part: `gpu/`) |
+| 2. remake the hearings a Quick look lacks: sends the order to RunPod and finishes; the GPU does the work later and RunPod emails you | `scripts/bench remake-hearings` | `stage2_remake_hearings/` (the rented GPU's part: `gpu/`) |
 | 3. score your change: a Quick look, the first 3 Test clips of each Scenario, about 6 minutes | `scripts/bench` | `stage3_bench_run/` |
 | 3. score translation: the Typical table's 3 Test clips read in Korean, translated live by Claude Haiku, about 7 minutes; needs the internet and the Anthropic key | `scripts/bench --translate` | `stage3_bench_run/` |
 | 4. read or change the Results file and its summary | none; stage 3's run writes them | `stage4_report/` |
 | change a Scenario, the Test clip set, a setting or key, or replay | none | `_shared/` |
 
-`--candidate NAME`, given to stage 2's or stage 3's command, plays or remakes a candidate build's hearings instead of
-today's; `remake-hearings` takes several, heard on one GPU in the order the candidates are listed below.
+`--candidate NAME`, given to stage 2's or stage 3's command, remakes or plays one candidate build's hearings instead of
+today's.
 
 ## The one rule
 

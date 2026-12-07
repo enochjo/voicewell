@@ -273,12 +273,12 @@ def hearings_remade(
     tmp_path: Path,
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
-    candidates: Sequence[Candidate] = (TODAY,),
+    candidate: Candidate = TODAY,
 ) -> HearingsRemade:
-    """What `scripts/bench remake-hearings` ends in, asked for `candidates`, run in the checkout whose Listener's models are at `builds`, for
+    """What `scripts/bench remake-hearings` ends in, asked for `candidate`, run in the checkout whose Listener's models are at `builds`, for
     `scenarios` in the set `made` on `shelf`, on a Mac of its own: missing Recorded hearings remade on a GPU rented
     from `runpod`, on its clock, which then boots and does its job, the remake having returned."""
-    remade = remake_started(shelf, made, scenarios, tmp_path, runpod, builds, candidates)
+    remade = remake_started(shelf, made, scenarios, tmp_path, runpod, builds, candidate)
     runpod.boot()
     return remade
 
@@ -290,13 +290,13 @@ def remake_started(
     tmp_path: Path,
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
-    candidates: Sequence[Candidate] = (TODAY,),
+    candidate: Candidate = TODAY,
 ) -> HearingsRemade:
     """What `scripts/bench remake-hearings` ends in, as `hearings_remade` says, before any GPU it rented has booted."""
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
     return remake_hearings(
         mac,
-        ToRemake(scenarios, made, GpuRenting(runpod, {}, "owner@example.com"), scenarios, candidates),
+        ToRemake(scenarios, made, GpuRenting(runpod, {}, "owner@example.com"), scenarios, candidate),
         a_checkout(tmp_path, builds),
     )
 
@@ -1039,8 +1039,8 @@ class TestTranslationCloseness:
 
         shelf, made = set_made([ONE_PERSON], table_of(), tmp_path)
         runpod = rented_gpus(shelf, [ONE_PERSON], hears_every_word)
-        remade = hearings_remade(shelf, made, [ONE_PERSON], tmp_path, runpod, candidates=(TODAY, ONE_SECOND_BEAT))
-        assert isinstance(remade, HearingsRemade), remade
+        hearings_remade(shelf, made, [ONE_PERSON], tmp_path, runpod)
+        hearings_remade(shelf, made, [ONE_PERSON], tmp_path, runpod, candidate=ONE_SECOND_BEAT)
 
         def true_words_at(candidate: Candidate) -> Any:
             clock = SteppedClock()
@@ -1107,15 +1107,10 @@ class TestRemakingHearings:
 
         # Clips 4 and 5 are never asked for; the second asks only for what the first didn't keep, and once 1 to 3
         # are kept, nothing is missing and nothing is rented.
-        assert [
-            [
-                (candidate["candidate"], *candidate["test_clips"])
-                for candidate in json.loads(start.environment["VOICEWELL_REMAKE_ORDER"])["candidates"]
-            ]
-            for start in (runpod.started_with.values())
-        ] == [
-            [("today", *[f"typical-table-{number}" for number in range(1, 4)])],
-            [("today", *[f"typical-table-{number}" for number in range(2, 4)])],
+        orders = [json.loads(start.environment["VOICEWELL_REMAKE_ORDER"]) for start in runpod.started_with.values()]
+        assert [(order["candidate"], *order["test_clips"]) for order in orders] == [
+            ("today", *[f"typical-table-{number}" for number in range(1, 4)]),
+            ("today", *[f"typical-table-{number}" for number in range(2, 4)]),
         ]
         assert heard == [f"typical-table-{number}" for number in range(1, 4)]
         assert kept_by_the_first == 1
@@ -1124,8 +1119,9 @@ class TestRemakingHearings:
         assert isinstance(second, HearingsRemade), second
         assert second.said.startswith("2 of the Test clips a Quick look plays have no Recorded hearing")
         assert isinstance(third, HearingsRemade), third
-        assert third.said.startswith(
-            "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
+        assert (
+            third.said
+            == "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
             "rented.\n"
         )
         assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
@@ -1324,44 +1320,6 @@ class TestRemaking:
         assert [request.status for request in runpod.queued.values()] == ["EXPIRED", "EXPIRED"]
         assert (runpod.running, runpod.started_with) == ({}, {})
 
-    def test_a_second_remake_while_its_requests_wait_in_line_sends_nothing_and_says_it_is_already_waiting(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
-        kept = shelf.names("remakes/")
-        asyncio.run(runpod.clock.sleep(60 * 60))
-
-        again = remake_started(shelf, made, [TINY], tmp_path, runpod)
-
-        assert len(runpod.queued) == 2
-        assert shelf.names("remakes/") == kept
-        assert "already waiting in line until 2026-01-01 12:00 UTC" in again.said
-        assert "sending" not in again.said
-
-    def test_a_remake_after_the_last_wait_ran_out_says_it_gave_up_with_nothing_rented_then_queues_again(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        runpod.has_free(A5000, 0)
-        runpod.has_free(A4500, 0)
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
-        asyncio.run(runpod.clock.sleep(13 * 60 * 60))
-        runpod.checks_its_queue()
-
-        again = remake_started(shelf, made, [TINY], tmp_path, runpod)
-
-        assert (runpod.running, runpod.started_with) == ({}, {})
-        assert again.said.startswith(
-            "The last wait in line gave up at 2026-01-01 12:00 UTC with no Card free, so nothing was rented.\n"
-        )
-        assert [request.status for request in runpod.queued.values()] == ["EXPIRED", "EXPIRED", "QUEUED", "QUEUED"]
-        assert "waiting in line for an NVIDIA RTX A5000 or an NVIDIA RTX A4500 until 2026-01-02 01:00 UTC" in again.said
-
     def test_a_remake_runpod_refuses_stops_with_runpods_reason_keeping_nothing(self, tmp_path: Path) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
@@ -1371,6 +1329,16 @@ class TestRemaking:
             remake_started(shelf, made, [TINY], tmp_path, runpod)
 
         assert "RunPod refused the request: INSUFFICIENT_BALANCE" in str(refused.value)
+        assert (runpod.queued, runpod.running, shelf.names("remakes/")) == ({}, {}, [])
+
+    def test_a_remake_whose_code_cant_be_read_asks_runpod_for_nothing(self, tmp_path: Path) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [TINY], hears_every_word)
+        (a_checkout(tmp_path).folder / "uv.lock").unlink()
+
+        with pytest.raises(FileNotFoundError):
+            remake_started(shelf, made, [TINY], tmp_path, runpod)
+
         assert (runpod.queued, runpod.running, shelf.names("remakes/")) == ({}, {}, [])
 
     def test_a_remakes_gpu_is_started_with_its_whole_job_deleting_itself_after_an_hour_or_once_its_log_is_kept(
@@ -1474,7 +1442,7 @@ class TestRemaking:
 
 
 class TestCandidateBuilds:
-    def test_a_remake_asked_for_candidates_rents_one_gpu_for_them_all_and_keeps_each_under_its_own_way_of_hearing(
+    def test_a_remake_asked_for_a_candidate_keeps_its_hearings_under_its_own_way_of_hearing_leaving_todays(
         self, tmp_path: Path
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
@@ -1482,60 +1450,27 @@ class TestCandidateBuilds:
         todays = hearings_of(shelf, made, [TINY], tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
 
-        started = remake_started(shelf, made, [TINY], tmp_path, runpod, candidates=(SEVEN_B, HALF_SECOND_BEAT))
+        started = remake_started(shelf, made, [TINY], tmp_path, runpod, candidate=SEVEN_B)
         runpod.boot()
         results, _ = results_of(bench_run(shelf, made, [TINY], tmp_path))
 
         assert isinstance(started, HearingsRemade), started
         assert list(runpod.running.values()) == [A5000]
         (start_up,) = runpod.started_with.values()
-        assert [
-            (candidate["candidate"], candidate["test_clips"])
-            for candidate in json.loads(start_up.environment["VOICEWELL_REMAKE_ORDER"])["candidates"]
-        ] == [("7b-half", ["typical-table-1"]), ("beat-0.5s", ["typical-table-1"])]
+        order = json.loads(start_up.environment["VOICEWELL_REMAKE_ORDER"])
+        assert (order["candidate"], order["test_clips"]) == ("7b-half", ["typical-table-1"])
         assert len(hearings_of(shelf, made, [TINY], tmp_path, candidate=SEVEN_B)) == 1
-        assert len(hearings_of(shelf, made, [TINY], tmp_path, candidate=HALF_SECOND_BEAT)) == 1
         # Today's hearing is left as it was, and today's code still replays it.
         assert hearings_of(shelf, made, [TINY], tmp_path) == todays
         assert results["played_with"]["times_heard"] == 2
         assert results["played_with"]["builds"] == list(BUILDS)
-
-    def test_a_remake_hears_candidates_in_the_specs_order_and_the_next_names_each_candidate_whose_hearings_were_skipped(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-
-        # The GPU's hour runs out once the 7B is heard, so it hears nothing more.
-        def out_of_time_after_the_7b(clip: Clip, candidate: Candidate) -> Listener:
-            if candidate != SEVEN_B:
-                raise RuntimeError("the GPU deleted itself an hour after it booted")
-            return hears_every_word(clip, candidate)
-
-        runpod = rented_gpus(shelf, [TINY], out_of_time_after_the_7b)
-        named = (ONE_SECOND_BEAT, HALF_SECOND_BEAT, SEVEN_B)
-
-        hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=named)
-        next_remake = remake_started(shelf, made, [TINY], tmp_path, runpod, candidates=named)
-
-        assert [
-            [
-                candidate["candidate"]
-                for candidate in json.loads(start.environment["VOICEWELL_REMAKE_ORDER"])["candidates"]
-            ]
-            for start in runpod.started_with.values()
-        ] == [["7b-half", "beat-0.5s", "beat-1s"], ["beat-0.5s", "beat-1s"]]
-        assert isinstance(next_remake, HearingsRemade), next_remake
-        assert next_remake.said.startswith(
-            "2 of the Test clips a Quick look plays have no Recorded hearing heard as this code hears, counting each "
-            "candidate build's apart (beat-0.5s: 1, beat-1s: 1). "
-        )
 
     def test_a_bench_run_replays_a_named_candidates_hearings_and_one_with_none_names_the_remake_for_that_candidate(
         self, tmp_path: Path
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=(HALF_SECOND_BEAT,))
+        hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidate=HALF_SECOND_BEAT)
 
         results, summary = results_of(bench_run(shelf, made, [TINY], tmp_path, candidate=HALF_SECOND_BEAT))
         with pytest.raises(Stopped) as unmade:
@@ -1545,28 +1480,6 @@ class TestCandidateBuilds:
         assert results["played_with"]["times_heard"] == 8
         assert summary.startswith("# Quick look of the candidate beat-0.5s on try-it,")
         assert "Run scripts/bench remake-hearings --candidate 7b-half to remake them" in str(unmade.value)
-
-    def test_a_remake_whose_candidates_hearings_are_all_kept_says_for_each_how_busy_it_keeps_its_card_and_whether_it_keeps_up(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word)
-        candidates = (SEVEN_B, HALF_SECOND_BEAT)
-        hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=candidates)
-
-        again = hearings_remade(shelf, made, [TINY], tmp_path, runpod, candidates=candidates)
-
-        assert isinstance(again, HearingsRemade), again
-        assert list(runpod.started_with) == ["gpu-1"]
-        lines = again.said.splitlines()
-        assert lines[0].startswith("Every Test clip a Quick look plays has a Recorded hearing")
-        # The Listener's fake works its GPU 0.04 s listening to each second of a Phone's audio, so a room of 10
-        # Phones keeps it busy at least 0.4 s for each second, well within one.
-        for name, line in zip(("7b-half", "beat-0.5s"), lines[1:], strict=True):
-            assert line.startswith(
-                f"- {name}: heard on the NVIDIA RTX A5000, a room of 10 Phones keeps its GPU busy 0."
-            )
-            assert line.endswith("s for each second of audio, so that Card keeps up.")
 
 
 def start_up_run(
