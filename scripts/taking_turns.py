@@ -14,7 +14,7 @@ so a lock whose holder is no longer running never blocks the next run. A run tha
 for, as the holder wrote itself into the lock's file.
 
 Off the Mac (the checks on GitHub, a GPU) there is no lock. VOICEWELL_TEST_LOCK names another lock file to take turns
-at, on any machine, as the tooling tests do, so the runs they start never wait for the run testing them.
+at, on any machine.
 
 It doesn't import pytest, so the shape check doesn't take it for a test. It runs on any Python 3 the Mac has, as
 Vitest may be started outside the project's own.

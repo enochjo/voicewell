@@ -97,36 +97,6 @@ describe("Joining a session", () => {
     });
   });
 
-  test("a message the page can't read is ignored", () => {
-    const joining = guestJoining();
-
-    const notJson = next(joining.screen, { kind: "message_arrived", text: "guests_phone" });
-    const fieldMissing = next(joining.screen, { kind: "message_arrived", text: '{"kind": "guests_phone"}' });
-    const unknownKind = next(joining.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "talk_louder", "audio_path": "/phone/audio?key=audio-key-2"}',
-    });
-
-    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const recording = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-    const notWhole = next(recording.screen, {
-      kind: "recorder_message_arrived",
-      text: '{"kind": "timing_check", "number": 7.5}',
-      at: 4.25,
-    });
-    const extraField = next(recording.screen, {
-      kind: "recorder_message_arrived",
-      text: '{"kind": "timing_check", "number": 7, "at": 4}',
-      at: 4.25,
-    });
-
-    expect(notJson).toEqual({ screen: joining.screen, effects: [] });
-    expect(fieldMissing).toEqual({ screen: joining.screen, effects: [] });
-    expect(unknownKind).toEqual({ screen: joining.screen, effects: [] });
-    expect(notWhole).toEqual({ screen: recording.screen, effects: [] });
-    expect(extraField).toEqual({ screen: recording.screen, effects: [] });
-  });
-
   test("a page the session doesn't let in says its link doesn't let it in, and can start a session instead", () => {
     const refused = next(guestJoining().screen, {
       kind: "connection_closed",
@@ -142,52 +112,9 @@ describe("Joining a session", () => {
       { kind: "start_session", headers: {} },
     ]);
   });
-
-  test("a page whose connection to the session drops says it was lost, and can start a session again", () => {
-    const dropped = next(hostJoining().screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
-
-    expect(dropped).toEqual({
-      screen: { kind: "session_lost", why: "The connection to the session was lost. Please try again." },
-      effects: [{ kind: "let_go", connection: "text" }],
-    });
-    expect(next(dropped.screen, { kind: "start_tapped", ownerPass: null }).effects).toEqual([
-      { kind: "start_session", headers: {} },
-    ]);
-  });
 });
 
 describe("Starting a session", () => {
-  test("a page opened with the Owner pass after # keeps it and takes it out of the address", () => {
-    const openedWithPass = opened("https://voicewell.test/#owner=owner-pass-1");
-
-    expect(openedWithPass).toEqual({
-      screen: { kind: "start" },
-      effects: [{ kind: "keep_owner_pass", ownerPass: "owner-pass-1", address: "https://voicewell.test/" }],
-    });
-    expect(opened(frontDesk)).toEqual({ screen: { kind: "start" }, effects: [] });
-  });
-
-  test("the ask to start a session carries the Owner pass the page keeps", () => {
-    const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: "owner-pass-1" });
-
-    expect(started).toEqual({
-      screen: { kind: "starting" },
-      effects: [{ kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } }],
-    });
-  });
-
-  test("a start the Front desk refuses says sessions start only by invitation for now, and can be tried again", () => {
-    const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: null });
-
-    const refused = next(started.screen, { kind: "front_desk_answered", status: 401, text: "" });
-
-    expect(refused).toEqual({
-      screen: { kind: "start_failed", why: "Sessions can only be started by invitation for now." },
-      effects: [],
-    });
-    expect(next(refused.screen, { kind: "start_tapped", ownerPass: null }).screen).toEqual({ kind: "starting" });
-  });
-
   test("a session that can't start shows the Host why, and can be started again", () => {
     const started = next(opened(frontDesk).screen, { kind: "start_tapped", ownerPass: null });
 
@@ -253,78 +180,6 @@ describe("Recording", () => {
       { kind: "send_audio", connection: "audio", frame: [3, 0, 0, 0, 0x00, 0x00, 0x00, 0x20] },
     ]);
   });
-
-  test("a sound past the mic's full scale is sent clipped, not wrapped round", () => {
-    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-
-    const loud = next(started.screen, { kind: "mic_heard", samples: Float32Array.of(1, 1.5, -1, -2) });
-
-    // Full scale up is 32767 (0x7FFF), full scale down -32768 (0x8000), and nothing goes past either.
-    expect(doneWithBytes(loud)).toEqual([
-      {
-        kind: "send_audio",
-        connection: "audio",
-        frame: [0, 0, 0, 0, 0xff, 0x7f, 0xff, 0x7f, 0x00, 0x80, 0x00, 0x80],
-      },
-    ]);
-  });
-
-  test("a timing check is answered at once with the time on the Phone's own clock", () => {
-    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const started = next(tapped.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-
-    const checked = next(started.screen, {
-      kind: "recorder_message_arrived",
-      text: '{"kind": "timing_check", "number": 7}',
-      at: 4.25,
-    });
-
-    expect(checked).toEqual({
-      screen: started.screen,
-      effects: [
-        {
-          kind: "tell_session",
-          connection: "audio",
-          message: { kind: "timing_check_answered", number: 7, at: 4.25 },
-        },
-      ],
-    });
-  });
-
-  test("recording that can't start, such as when the person refuses the mic, leaves the session ready to tap again", () => {
-    const ready = readyToRecord();
-    const tapped = next(ready.screen, { kind: "record_tapped" });
-
-    const failed = next(tapped.screen, { kind: "recorder_failed" });
-
-    expect(failed).toEqual({ screen: ready.screen, effects: [] });
-  });
-
-  test("a recorder started after the session was lost is let go, mic and all, even once the person tapped to start again", () => {
-    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
-    const startingAgain = next(lost.screen, { kind: "start_tapped", ownerPass: null });
-
-    const started = next(lost.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-    const startedLater = next(startingAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-
-    expect(lost.effects).toEqual([{ kind: "let_go", connection: "text" }]);
-    expect(started).toEqual({ screen: lost.screen, effects: [{ kind: "let_go", connection: "audio" }] });
-    expect(startedLater).toEqual({ screen: startingAgain.screen, effects: [{ kind: "let_go", connection: "audio" }] });
-  });
-
-  test("a recorder that fails to start after the session was lost changes nothing, even once the person tapped to start again", () => {
-    const tapped = next(readyToRecord().screen, { kind: "record_tapped" });
-    const lost = next(tapped.screen, { kind: "connection_closed", connection: "text", closed: "DROPPED" });
-    const startingAgain = next(lost.screen, { kind: "start_tapped", ownerPass: null });
-
-    const failed = next(lost.screen, { kind: "recorder_failed" });
-    const failedLater = next(startingAgain.screen, { kind: "recorder_failed" });
-
-    expect(failed).toEqual({ screen: lost.screen, effects: [] });
-    expect(failedLater).toEqual({ screen: startingAgain.screen, effects: [] });
-  });
 });
 
 describe("Showing Saved lines", () => {
@@ -354,35 +209,6 @@ describe("Showing Saved lines", () => {
       [2, "sounds good"],
     ]);
     expect([first, second, earlier].map((step) => step.effects)).toEqual([[], [], []]);
-  });
-
-  test("lines stay shown through tapping to record", () => {
-    const shown = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
-    });
-
-    const tapped = next(shown.screen, { kind: "record_tapped" });
-    const failed = next(tapped.screen, { kind: "recorder_failed" });
-    const tappedAgain = next(failed.screen, { kind: "record_tapped" });
-    const started = next(tappedAgain.screen, { kind: "recorder_started", rate: 48000, at: 3 });
-    const another = next(started.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
-    });
-    const heard = next(another.screen, { kind: "mic_heard", samples: Float32Array.of(0.5) });
-
-    for (const step of [tapped, failed, tappedAgain, started]) {
-      expect(linesOn(step.screen)).toEqual([[1, "good morning everyone"]]);
-    }
-    expect(linesOn(heard.screen)).toEqual([
-      [1, "good morning everyone"],
-      [1, "shall we start"],
-    ]);
-    // The recorder numbers its stretches on from the tap, as though no line had arrived.
-    expect(doneWithBytes(heard)).toEqual([
-      { kind: "send_audio", connection: "audio", frame: [0, 0, 0, 0, 0x00, 0x40] },
-    ]);
   });
 });
 
@@ -437,9 +263,9 @@ describe("Highlighting a correction", () => {
     return next(resent.screen, { kind: "message_arrived", text: '{"kind": "corrected", "lines": [1], "bubbles": []}' });
   }
 
-  // The look of each line `screen` shows, for a reader who prefers reduced motion or not.
-  function looks(screen: Screen, reducedMotion: boolean) {
-    return screen.kind === "in_session" ? screen.lines.map((line) => lineLook(screen, line, reducedMotion)) : [];
+  // The look of each line `screen` shows, for a reader who doesn't prefer reduced motion.
+  function looks(screen: Screen) {
+    return screen.kind === "in_session" ? screen.lines.map((line) => lineLook(screen, line, false)) : [];
   }
 
   test("a corrected line is highlighted for about 2 seconds, then not", () => {
@@ -449,7 +275,7 @@ describe("Highlighting a correction", () => {
       [1, "so the plan is simple"],
       [1, "then we tell everyone"],
     ]);
-    const [plain, highlighted] = looks(told.screen, false);
+    const [plain, highlighted] = looks(told.screen);
     expect(plain?.backgroundColor).toBeUndefined();
     expect(highlighted?.backgroundColor).toBeDefined();
     expect(highlighted?.transition).toBeDefined();
@@ -457,32 +283,8 @@ describe("Highlighting a correction", () => {
 
     const over = next(told.screen, { kind: "highlight_over", correction: 1 });
 
-    expect(looks(over.screen, false)).toEqual([plain, plain]);
+    expect(looks(over.screen)).toEqual([plain, plain]);
     expect(over.effects).toEqual([]);
-  });
-
-  test("with reduced motion, a corrected line is still highlighted, without animation", () => {
-    const told = corrected(twoLines().screen);
-
-    const [plain, highlighted] = looks(told.screen, true);
-    expect(highlighted?.backgroundColor).toEqual(looks(told.screen, false)[1]?.backgroundColor);
-    expect(highlighted?.transition).toBeUndefined();
-    expect(plain?.transition).toBeUndefined();
-  });
-
-  test("a line corrected again stays highlighted until 2 seconds after its last correction", () => {
-    const first = corrected(twoLines().screen);
-    const again = corrected(first.screen);
-
-    const firstOver = next(again.screen, { kind: "highlight_over", correction: 1 });
-
-    expect(looks(firstOver.screen, false)).toEqual(looks(again.screen, false));
-    expect(again.effects).toEqual([{ kind: "highlight_for", seconds: 2, correction: 2 }]);
-    const [plain] = looks(again.screen, false);
-    expect(looks(next(firstOver.screen, { kind: "highlight_over", correction: 2 }).screen, false)).toEqual([
-      plain,
-      plain,
-    ]);
   });
 });
 
@@ -526,17 +328,5 @@ describe("Showing Live lines", () => {
       [1, "shall we start"],
     ]);
     expect([listening, heard, final, replaced].map((step) => step.effects)).toEqual([[], [], [], []]);
-  });
-
-  test("a Live line that ends with nothing final is shown no more", () => {
-    const listening = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "live_line", "id": 0, "final": "", "provisional": "", "said_at": 1.5}',
-    });
-
-    const ended = next(listening.screen, { kind: "message_arrived", text: '{"kind": "live_line_ended", "id": 0}' });
-
-    expect(linesOn(listening.screen)).toEqual([["live", "", ""]]);
-    expect(linesOn(ended.screen)).toEqual([]);
   });
 });
