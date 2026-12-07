@@ -58,6 +58,7 @@ from voicewell.bench import (
     newest_saved_run,
     bench_run as start_a_bench_run,
 )
+from voicewell.bubbles.translator import ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import Listener
@@ -527,6 +528,33 @@ class TestATranslatedRun:
         # The second run finds the reference kept, asks for none, and scores against it alike.
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
+
+    def test_a_translated_run_whose_reference_translation_breaks_fails_even_when_no_clip_is_answered(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        class Broken(FakeTranslator):
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                raise RuntimeError("Opus broke")
+
+        class AnswersOnlyTheFirst(FakeTranslator):
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                self.fails = bool(self.asked)
+                return await super().translate(asked)
+
+        # The first, small translation answers, so the clips play, each Unanswered.
+        with pytest.raises(RuntimeError, match="Opus broke"):
+            bench_run(
+                shelf,
+                made,
+                [ONE_PERSON],
+                tmp_path,
+                translator=AnswersOnlyTheFirst(clock, 0.5, in_hangul=True),
+                mac_clock=clock,
+                reference=Broken(clock, 0),
+            )
 
 
 class TestRemakingHearings:

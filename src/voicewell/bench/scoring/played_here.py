@@ -1,6 +1,7 @@
 """Playing here (spec #433): a Bench run on the Mac, never renting a GPU."""
 
 from collections.abc import Collection, Generator, Mapping
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 
 from voicewell.bench.checkout import Checkout
@@ -79,9 +80,10 @@ def playing_here(mac: Mac, to_play: ToPlay, checkout: Checkout, scored: Collecti
 def played_here(playing: PlayingHere, turn: TurnToPlay) -> Played:
     """Every Test clip played back in `turn` and scored."""
     played, received = {}, {}
-    for clip, played_back in playing.played_back(turn):
-        played[clip.name] = playing.scored(clip, played_back)
-        received[clip.name] = played_back.played.received
+    with nullcontext() if isinstance(playing.reading, AsHeard) else playing.reading.made_while_playing():
+        for clip, played_back in playing.played_back(turn):
+            played[clip.name] = playing.scored(clip, played_back)
+            received[clip.name] = played_back.played.received
     return Played(asdict(playing.hearings.heard_with), played, received)
 
 

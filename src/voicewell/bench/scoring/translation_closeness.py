@@ -5,7 +5,9 @@ translation that fails makes its clip's score unscored, never a broken limit (sp
 import asyncio
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
 
@@ -61,59 +63,100 @@ class TranslatingWithReferences:
 
 @dataclass(frozen=True)
 class TranslationCloseness:
-    """A translated run's Translation closeness, ready before any clip plays: `translating` is how each clip is read,
-    and `of` scores a played clip."""
+    """A translated run's Translation closeness: `translating` is how each clip is read, and `of` scores a played clip.
+    The clips are played inside `made_while_playing`, as the rest of each clip's scores are made meanwhile."""
 
     translating: Translating
-    # A clip's translation scored from what it played, its ceiling and true words scored before it plays.
-    scoring: Mapping[str, Callable[[PlayedTable], Translated]]
+    # A clip's translation scored from what it played, its ceiling and true words still being made as the clips play.
+    scoring_made: "Future[dict[str, Callable[[PlayedTable], Translated]]]"
+    # Where they are being made, so a run that stops early can stop them.
+    making: asyncio.AbstractEventLoop
 
     def of(self, name: str, played_back: PlayedBack) -> Translated | Unanswered:
-        """`name`'s three scores from what it played, or Unanswered when any live translation gave no whole answer.
-        `name` must be one of the Test clips this was made for."""
+        """`name`'s three scores from what it played, or Unanswered when any live translation gave no whole answer;
+        may wait for the scores made while the clips play, raising their failure. `name` must be one of the Test clips
+        this was made for."""
         if not played_back.answered:
             return Unanswered(f"{name}'s translator gave no whole answer at least once")
-        return self.scoring[name](played_back.played)
+        return self.scoring_made.result()[name](played_back.played)
+
+    @contextmanager
+    def made_while_playing(self) -> Iterator[None]:
+        """Waits, once the block ends, for every clip's scores, raising their failure; a block that raises stops them,
+        waiting for no translation still out."""
+        try:
+            yield
+        except BaseException:
+            # Raises only when they are already made, and the loop closed.
+            with suppress(RuntimeError):
+                self.making.call_soon_threadsafe(_stop_every_task, self.making)
+            raise
+        self.scoring_made.result()
+
+
+def _stop_every_task(loop: asyncio.AbstractEventLoop) -> None:
+    for task in asyncio.all_tasks(loop):
+        task.cancel()
 
 
 def translation_closeness(
     run: TranslatingWithReferences, answer_keys: "Mapping[str, Sequence[AnswerLine]]", test_clip_set: TestClipSet
 ) -> TranslationCloseness:
     """A reference translation is made once and kept beside `test_clip_set` for every later run (#532); one not in
-    Korean is kept nowhere, as chrF can't catch a wrong reference."""
+    Korean is kept nowhere, as chrF can't catch a wrong reference. Every clip's scores, besides those from what it
+    played, are made while the clips play."""
+    # Read now, as each played clip changes the beat and restores it. shortcut: the beat is a process-wide setting
+    # (see hearing_times in voicewell.hearing.timeline); upgrade along with it.
+    beat = timeline.SPACING_SECONDS
+
+    async def every_clip() -> dict[str, Callable[[PlayedTable], Translated]]:
+        made = await asyncio.gather(
+            *(_clip_scoring(name, answer_key, run, test_clip_set, beat) for name, answer_key in answer_keys.items())
+        )
+        return dict(zip(answer_keys, made, strict=True))
+
+    making = asyncio.new_event_loop()
+    working = ThreadPoolExecutor(1)
+    scoring_made = working.submit(asyncio.run, every_clip(), loop_factory=lambda: making)
+    working.shutdown(wait=False)
+    return TranslationCloseness(run.translating, scoring_made, making)
+
+
+async def _clip_scoring(
+    name: str,
+    answer_key: "Sequence[AnswerLine]",
+    run: TranslatingWithReferences,
+    test_clip_set: TestClipSet,
+    beat: float,
+) -> Callable[[PlayedTable], Translated]:
     reading = run.translating
-    scoring: dict[str, Callable[[PlayedTable], Translated]] = {}
-    for name, answer_key in answer_keys.items():
-        words = _said(answer_key)
-        if (kept := test_clip_set.reference_translation(name)) is not None:
-            reference = kept
-        elif (made := asyncio.run(run.reference.translate(ToTranslate(words, KOREAN, (), "")))) is None:
-            why = f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
-            scoring[name] = partial(_unscored, Translated(why, why, why))
-            continue
-        elif not _korean(made.text):
-            why = (
-                f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
-                "closeness isn't scored"
-            )
-            scoring[name] = partial(_unscored, Translated(why, why, why))
-            continue
-        else:
-            test_clip_set.keep_reference_translation(name, made.text)
-            reference = made.text
-        ceiling: float | str = (
-            f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling isn't scored"
+    words = _said(answer_key)
+    if (kept := test_clip_set.reference_translation(name)) is not None:
+        reference = kept
+    elif (made := await run.reference.translate(ToTranslate(words, KOREAN, (), ""))) is None:
+        why = f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
+        return partial(_unscored, Translated(why, why, why))
+    elif not _korean(made.text):
+        why = (
+            f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
+            "closeness isn't scored"
         )
-        if (at_once := asyncio.run(reading.translator.translate(ToTranslate(words, KOREAN, (), "")))) is not None:
-            ceiling = chrf(at_once.text, reference)
-        true_words: float | str = (
-            f"{name}'s Answer key translated live got no whole answer at least once, so its live translation of the "
-            "true words isn't scored"
-        )
-        if (live := asyncio.run(_true_words_read(answer_key, reading))) is not None:
-            true_words = chrf(live, reference)
-        scoring[name] = partial(_scored, reference, ceiling, true_words)
-    return TranslationCloseness(reading, scoring)
+        return partial(_unscored, Translated(why, why, why))
+    else:
+        test_clip_set.keep_reference_translation(name, made.text)
+        reference = made.text
+    ceiling: float | str = (
+        f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling isn't scored"
+    )
+    if (at_once := await reading.translator.translate(ToTranslate(words, KOREAN, (), ""))) is not None:
+        ceiling = chrf(at_once.text, reference)
+    true_words: float | str = (
+        f"{name}'s Answer key translated live got no whole answer at least once, so its live translation of the "
+        "true words isn't scored"
+    )
+    if (live := await _true_words_read(answer_key, reading, beat)) is not None:
+        true_words = chrf(live, reference)
+    return partial(_scored, reference, ceiling, true_words)
 
 
 def _unscored(translated: Translated, _played: PlayedTable) -> Translated:
@@ -129,7 +172,7 @@ def _said(answer_key: "Sequence[AnswerLine]") -> str:
     return "\n".join(" ".join(word.text for word in line.words) for line in turns)
 
 
-async def _true_words_read(answer_key: "Sequence[AnswerLine]", reading: Translating) -> str | None:
+async def _true_words_read(answer_key: "Sequence[AnswerLine]", reading: Translating, beat: float) -> str | None:
     """The Answer key's words played into Bubbles as said and translated live, as in a session (#534)."""
     clock = SteppedClock.moved_only_by_steps()
     clip_reading = ClipReading(reading)
@@ -139,7 +182,7 @@ async def _true_words_read(answer_key: "Sequence[AnswerLine]", reading: Translat
     voices = {speaker: number for number, speaker in enumerate(dict.fromkeys(turn.speaker for turn in turns))}
     # One more than the words shown once the turn is saved.
     shown = [0] * len(turns)
-    beat, now = timeline.SPACING_SECONDS, 0.0
+    now = 0.0
     while any(count <= len(turn.words) for count, turn in zip(shown, turns, strict=True)):
         now += beat
         # Lets each translation asked for start, pausing the clock while it is out, before the clock moves on.
