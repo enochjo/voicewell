@@ -20,3 +20,5 @@ Scores this checkout's code on Test clips. Run by hand on the Mac, never part of
 
 `--candidate NAME`, given to `scripts/bench remake-hearings` or `scripts/bench`, remakes or plays one candidate
 build's hearings instead of today's.
+
+`--no-intestines`, given to `scripts/bench`, keeps no Intestines beside the screens Watching shows (ADR 160).

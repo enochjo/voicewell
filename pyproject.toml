@@ -302,7 +302,8 @@ layers = [
     "phone_link",
     # The Home shelf's port, which the Bench and Group voices both keep files through (ADR 150).
     "home_shelf",
-    "(clock) | (settings)",
+    # The Intestines' port, which the Transcript and the rest say each key moment to (spec #625).
+    "(clock) | (settings) | (intestines)",
 ]
 
 # The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the

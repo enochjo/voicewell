@@ -42,7 +42,7 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
     translated = isinstance(playing.reading, TranslationCloseness)
     found = Found.of(names, played.played_with, played.clips, translated)
     shown = [
-        saved_screens(clip, played.received[clip.name], played.clips[clip.name])
+        saved_screens(clip, played.received[clip.name], played.clips[clip.name], played.intestines[clip.name])
         for clips in by_scenario.values()
         for clip in clips
     ]
@@ -55,6 +55,7 @@ def main() -> None:
     log_to_output(ON_THE_MAC)
     arguments = parser(candidate=True)
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
+    arguments.add_argument("--no-intestines", action="store_true", help=argparse.SUPPRESS)
     given = arguments.parse_args()
     mac, checkout = mac_from_settings(os.environ)
     reading: AsHeard | TranslatingWithReferences = AS_HEARD
@@ -63,7 +64,9 @@ def main() -> None:
         reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
-        to_play = ToPlay(QuickLook(opened, given.translate), reading, CANDIDATES[given.candidate])
+        to_play = ToPlay(
+            QuickLook(opened, given.translate), reading, not given.no_intestines, CANDIDATES[given.candidate]
+        )
         report = bench_run(mac, to_play, checkout)
     except Stopped as stopped:
         sys.exit(str(stopped))

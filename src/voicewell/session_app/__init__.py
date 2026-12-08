@@ -2,7 +2,8 @@
 
 It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, for a GPU and
 for the Mac, and playing a table, for the Bench and the session tests, each handing it its Listener, its clock, its
-Group's voices, its Spoken languages, the dials its Transcript is made by and its translator. It offers its jobs to
+Group's voices, its Spoken languages, the dials its Transcript is made by, its translator and the Recorder it tells
+each key moment, for the Intestines. It offers its jobs to
 them, and through them to the Front desk asks' GPU end (ADR 131) and to the
 Phone link (ADR 111). It knows neither the Front desk asks nor the Shared secret.
 """
@@ -17,6 +18,7 @@ from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import BeatToHear, HeardBeat, Hearing, Listener
+from voicewell.intestines import Recorder
 from voicewell.phone_link import (
     Admission,
     Arrival,
@@ -69,7 +71,9 @@ class SessionApp:
     Each Phone reads in the Reading language it chose, English until it chooses. It hands Bubbles each Live line's
     words as they change, its Saved lines and voice changes, translated through `translator` into every Reading
     language read other than the Spoken languages, its Bubbles made by `bubble_dials`, and sends each Phone every
-    Bubble in its Reading language as it changes; a Phone reading a Spoken language is sent no Bubble."""
+    Bubble in its Reading language as it changes; a Phone reading a Spoken language is sent no Bubble.
+
+    Its Transcript and Bubbles tell `recorder` each key moment as it happens, for the Intestines (spec #625)."""
 
     def __init__(
         self,
@@ -80,13 +84,14 @@ class SessionApp:
         dials: Dials,
         bubble_dials: BubbleDials,
         translator: Translator,
+        recorder: Recorder,
     ) -> None:
         self._unused_host_passes: set[str] = set()
         # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 132).
         self._invite = secrets.token_urlsafe(16)
         self._voices = voices
         remembered = tuple(transcript.RememberedVoice(voice.name, voice.voiceprint) for voice in voices.remembered())
-        self._transcript = Transcript(spoken_languages, dials, remembered)
+        self._transcript = Transcript(spoken_languages, dials, remembered, recorder)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
@@ -100,7 +105,7 @@ class SessionApp:
         # Every Phone let in that hasn't left, each reached through the Phone link, with its Reading language.
         self._phones: dict[Phone, str] = {}
         self._spoken_languages = spoken_languages
-        self._bubbles = Bubbles(translator, clock, bubble_dials, self._bubble_changed)
+        self._bubbles = Bubbles(translator, clock, bubble_dials, self._bubble_changed, recorder)
         self._hearing = Hearing(listener, clock, self)
 
     async def give_host_pass(self) -> str:

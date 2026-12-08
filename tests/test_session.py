@@ -103,7 +103,17 @@ def play_translating(
         return made[0]
 
     played = asyncio.run(
-        play_table(listener, phones, seconds, group, translator, lambda _: {}, ENGLISH, bubble_dials=bubble_dials)
+        play_table(
+            listener,
+            phones,
+            seconds,
+            group,
+            translator,
+            lambda _: {},
+            ENGLISH,
+            bubble_dials=bubble_dials,
+            intestines=False,
+        )
     )
     return played, made[0]
 

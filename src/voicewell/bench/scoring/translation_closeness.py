@@ -17,6 +17,7 @@ from voicewell.bubbles import Bubbles, Speech
 from voicewell.bubbles.translator import ToTranslate, Translator
 from voicewell.clock.fake import SteppedClock
 from voicewell.hearing import timeline
+from voicewell.intestines import KEEPS_NOTHING
 from voicewell.played_table import PlayedTable
 
 # The standard chrF's (Popović 2015).
@@ -176,7 +177,9 @@ async def _true_words_read(answer_key: "Sequence[AnswerLine]", reading: Translat
     """The Answer key's words played into Bubbles as said and translated live, as in a session (#534)."""
     clock = SteppedClock.moved_only_by_steps()
     clip_reading = ClipReading(reading)
-    bubbles = Bubbles(clip_reading.translator(clock), clock, reading.bubble_dials, lambda _language, _bubble: None)
+    bubbles = Bubbles(
+        clip_reading.translator(clock), clock, reading.bubble_dials, lambda _language, _bubble: None, KEEPS_NOTHING
+    )
     bubbles.read_in(frozenset({KOREAN}))
     turns = sorted(answer_key, key=lambda line: line.start_s)
     voices = {speaker: number for number, speaker in enumerate(dict.fromkeys(turn.speaker for turn in turns))}

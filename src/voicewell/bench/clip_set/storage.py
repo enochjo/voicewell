@@ -124,9 +124,12 @@ class TestClip:
     # A fingerprint of everything its Phones send but when: the same exactly when the audio is.
     audio: str
 
-    async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
+    async def play(
+        self, listener: Listener, reading: ClipReading, voices: GroupVoices, intestines: bool
+    ) -> PlayedTable:
         """At its end each voice is named after the person who said most of its words, as a person at the table would
-        (spec #470), so naming helps only later clips' recognition, never the clip's own scores."""
+        (spec #470), so naming helps only later clips' recognition, never the clip's own scores. Keeps its Intestines
+        when `intestines` asks."""
         phones = {
             name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
         }
@@ -138,6 +141,7 @@ class TestClip:
             reading.translator,
             self._names_at_the_end,
             bubble_dials=reading.bubble_dials,
+            intestines=intestines,
         )
 
     def _names_at_the_end(self, played: PlayedTable) -> dict[int, str]:

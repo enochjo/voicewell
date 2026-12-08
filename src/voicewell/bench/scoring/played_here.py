@@ -18,15 +18,17 @@ from voicewell.bench.scoring.translation_closeness import (
 )
 from voicewell.hearing.candidates import TODAY, Candidate
 from voicewell.hearing.timeline import hearing_times
-from voicewell.played_table import Received
+from voicewell.played_table import Moment, Received
 
 
 @dataclass(frozen=True)
 class ToPlay:
-    """A Quick look, from `candidate`'s Recorded hearings (spec #531)."""
+    """A Quick look, from `candidate`'s Recorded hearings (spec #531), keeping each Test clip's Intestines unless
+    `intestines` is false, as `--no-intestines` asks."""
 
     quick_look: QuickLook
     reading: AsHeard | TranslatingWithReferences
+    intestines: bool
     candidate: Candidate = TODAY
 
 
@@ -38,6 +40,8 @@ class Played:
     clips: dict[str, ClipResult]
     # What each Phone received during each Test clip, by the clip's name, kept for Watching (ADR 159).
     received: dict[str, Mapping[str, tuple[Received, ...]]]
+    # Each Test clip's Intestines, by its name, or None for a clip played without keeping them.
+    intestines: dict[str, tuple[Moment, ...] | None]
 
 
 @dataclass(frozen=True)
@@ -46,12 +50,13 @@ class PlayingHere:
 
     hearings: QuickLookHearings
     reading: AsHeard | TranslationCloseness
+    intestines: bool
 
     def played_back(self, turn: TurnToPlay) -> Generator[tuple[TestClip, PlayedBack]]:
         """Each Test clip played back, in order, in `turn`, never renting a GPU; stops as the hearings do when a
         Recorded hearing is missing or refuses to replay."""
         read = self.reading if isinstance(self.reading, AsHeard) else self.reading.translating
-        return self.hearings.played_back(read, turn)
+        return self.hearings.played_back(read, turn, self.intestines)
 
     def scored(self, clip: TestClip, played_back: PlayedBack) -> ClipResult:
         """`clip` played back, scored as a Bench run scores it."""
@@ -74,17 +79,19 @@ def playing_here(mac: Mac, to_play: ToPlay, checkout: Checkout, scored: Collecti
         # The true words are translated live at the candidate's Beat, as its system plays (#554).
         with hearing_times(candidate.times_heard):
             reading = translation_closeness(to_play.reading, answer_keys, to_play.quick_look.test_clip_set)
-    return PlayingHere(QuickLookHearings(to_play.quick_look, candidate, checkout.builds(candidate), mac.shelf), reading)
+    hearings = QuickLookHearings(to_play.quick_look, candidate, checkout.builds(candidate), mac.shelf)
+    return PlayingHere(hearings, reading, to_play.intestines)
 
 
 def played_here(playing: PlayingHere, turn: TurnToPlay) -> Played:
     """Every Test clip played back in `turn` and scored."""
-    played, received = {}, {}
+    played, received, intestines = {}, {}, {}
     with nullcontext() if isinstance(playing.reading, AsHeard) else playing.reading.made_while_playing():
         for clip, played_back in playing.played_back(turn):
             played[clip.name] = playing.scored(clip, played_back)
             received[clip.name] = played_back.played.received
-    return Played(asdict(playing.hearings.heard_with), played, received)
+            intestines[clip.name] = played_back.played.intestines
+    return Played(asdict(playing.hearings.heard_with), played, received, intestines)
 
 
 def _scored(clip: TestClip, played_back: PlayedBack, reading: AsHeard | TranslationCloseness) -> ClipResult:

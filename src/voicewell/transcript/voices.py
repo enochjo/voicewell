@@ -97,14 +97,21 @@ class TemporaryVoices:
     def sounds_like(self, voiceprint: Voiceprint) -> int | None:
         """The voice whose pooled Voiceprint is likeliest `voiceprint`, if at least SAME_VOICE_LINE like it; else
         None."""
+        return self._sounds_like(voiceprint)[0]
+
+    def _sounds_like(self, voiceprint: Voiceprint) -> tuple[int | None, float | None]:
+        """The voice `sounds_like` gives, and how like `voiceprint` the likeliest voice is, None with no voice yet."""
         likenesses = {voice: _likeness(voiceprint.values, pooled) for voice, pooled in self._pooled.items()}
         likeliest = max(likenesses, key=lambda voice: likenesses[voice], default=None)
-        return likeliest if likeliest is not None and _one_persons(likenesses[likeliest]) else None
+        if likeliest is None:
+            return None, None
+        return (likeliest if _one_persons(likenesses[likeliest]) else None), likenesses[likeliest]
 
-    def credit(self, voiceprint: Voiceprint, phone: str) -> int:
+    def credit(self, voiceprint: Voiceprint, phone: str) -> tuple[int, float | None]:
         """The voice a turn sounding like `voiceprint`, heard on the Phone named `phone`, is credited to, the one it
-        sounds like or else a new one, its voiceprint pooled into the voice's."""
-        voice = self.sounds_like(voiceprint)
+        sounds like or else a new one, its voiceprint pooled into the voice's; and how like it the likeliest voice
+        before was, None if there was none."""
+        voice, likeness = self._sounds_like(voiceprint)
         if voice is None:
             self._made += 1
             voice = self._made
@@ -119,7 +126,7 @@ class TemporaryVoices:
         by_phone = self._by_phone[voice]
         by_phone[phone] = by_phone.get(phone, _Sum.none()).plus(scaled, 1)
         self._rooms[phone] = self._rooms.get(phone, _Sum.none()).plus(scaled, 1)
-        return voice
+        return voice, likeness
 
     def in_hindsight(self) -> dict[int, int]:
         """Each voice, by the voice the Correction pass credits its recent lines to: of the voices at least
@@ -145,10 +152,10 @@ class TemporaryVoices:
                 groups[voice] = groups[one]
         return {voice: min(group) for voice, group in groups.items()}
 
-    def sounds_like_with_rooms_removed(self, turns: Sequence[tuple[Voiceprint, str]]) -> int | None:
+    def sounds_like_with_rooms_removed(self, turns: Sequence[tuple[Voiceprint, str]]) -> tuple[int, float] | None:
         """The voice whose Room-removed Voiceprint is likeliest that of `turns`, each a turn's Voiceprint and the
-        Phone it was heard on, its room taken out, if at least ROOM_REMOVED_LINE like it; else None, as for turns with
-        nothing left once their rooms are taken out."""
+        Phone it was heard on, its room taken out, with how alike, if at least ROOM_REMOVED_LINE; else None, as for
+        turns with nothing left once their rooms are taken out."""
         removed = self._minus_rooms((phone, np.array(_scaled(voiceprint.values)), 1) for voiceprint, phone in turns)
         length = float(np.linalg.norm(removed))
         voices, theirs = self._room_removed_voiceprints()
@@ -156,7 +163,16 @@ class TemporaryVoices:
             return None
         likenesses = theirs @ (removed / length)
         likeliest = int(np.argmax(likenesses))
-        return voices[likeliest] if likenesses[likeliest] >= ROOM_REMOVED_LINE else None
+        likeness = float(likenesses[likeliest])
+        return (voices[likeliest], likeness) if likeness >= ROOM_REMOVED_LINE else None
+
+    def room_removed_likeness(self, one: int, other: int) -> float | None:
+        """How alike the Room-removed Voiceprints of `one` and `other` are, as `in_hindsight` compares them, or None if
+        either has nothing left once its rooms are taken out."""
+        voices, removed = self._room_removed_voiceprints()
+        if one not in voices or other not in voices:
+            return None
+        return float(removed[voices.index(one)] @ removed[voices.index(other)])
 
     def _room_removed_voiceprints(self) -> tuple[list[int], np.ndarray]:
         """Each voice's pooled Voiceprint with the room of each Phone it was heard on taken out, as many times as it
@@ -196,13 +212,13 @@ class TemporaryVoices:
         """Whether `voice` is one credited so far and not joined into another."""
         return voice in self._pooled
 
-    def join(self) -> list[tuple[int, int]]:
+    def join(self) -> list[tuple[int, int, float | None]]:
         """Joins every two voices whose pooled Voiceprints are at least its Joining line alike, but two with Voice
-        names of their own, the likeliest two first, and gives each join as the voice joined and the voice it was
-        joined into, in the order joined. Of two voices, the one pooled from fewer turns is joined into the other, or
+        names of their own, the likeliest two first, and gives each join as the voice joined, the voice it was joined
+        into and how alike they were, in the order joined. Of two voices, the one pooled from fewer turns is joined into the other, or
         of two pooled from as many, the later made into the earlier, so the fewest lines change voice. A joined voice's
         turns are pooled into the other's, and it is credited no more."""
-        joins: list[tuple[int, int]] = []
+        joins: list[tuple[int, int, float | None]] = []
         while True:
             pairs = [
                 (_likeness(self._pooled[one], self._pooled[other]), one, other)
@@ -213,17 +229,18 @@ class TemporaryVoices:
             likeness, one, other = max(pairs, default=(-math.inf, 0, 0))
             if likeness < self._joining_line:
                 return joins
-            joins.append(self._joined(one, other))
+            joins.append((*self._joined(one, other), likeness))
 
-    def name(self, voice: int, name: str) -> list[tuple[int, int]]:
+    def name(self, voice: int, name: str) -> list[tuple[int, int, float | None]]:
         """Gives `voice`, one credited and not joined, the Voice name `name`, but for spaces at its ends; another voice
-        with that name is joined with it, given as `join` gives it. A name of nothing but spaces names nobody."""
+        with that name is joined with it, given as `join` gives it, with no likeness, as it is joined by its name. A
+        name of nothing but spaces names nobody."""
         if not name.strip():
             return []
-        joins = []
+        joins: list[tuple[int, int, float | None]] = []
         for other in [other for other, given in self._names.items() if _compared(given) == _compared(name)]:
             if other != voice:
-                joins.append(self._joined(voice, other))
+                joins.append((*self._joined(voice, other), None))
                 voice = joins[-1][1]
         if voice in self._recognised and _compared(self._names[voice]) != _compared(name):
             # A correction: the voice was never the person first matched, so their Remembered voice is left as it was.
@@ -233,11 +250,12 @@ class TemporaryVoices:
         self._recognised.discard(voice)
         return joins
 
-    def recognise(self) -> None:
+    def recognise(self) -> list[tuple[int, str, float]]:
         """Compares each voice with no name whose pooled Voiceprint changed since last compared with the Group's
         Remembered voices as given at the start of the session, those whose name no voice has, and names it as the
         likeliest if at least RECOGNISING_LINE like it. The likeliest voice and Remembered voice of all are matched
-        first, then the likeliest of the rest, so each Remembered voice names one voice at a time."""
+        first, then the likeliest of the rest, so each Remembered voice names one voice at a time; and gives each voice
+        so named, with the name and how alike they were."""
         taken = {_compared(name) for name in self._names.values()}
         pairs = sorted(
             (
@@ -250,11 +268,14 @@ class TemporaryVoices:
             reverse=True,
         )
         self._changed.clear()
+        recognised = []
         for likeness, voice, name in pairs:
             if likeness >= RECOGNISING_LINE and voice not in self._names and _compared(name) not in taken:
                 self._names[voice] = name
                 self._recognised.add(voice)
                 taken.add(_compared(name))
+                recognised.append((voice, name, likeness))
+        return recognised
 
     def named(self) -> dict[int, str]:
         """Each named voice's Voice name, by the voice."""

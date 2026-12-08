@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from voicewell.bubbles.translator import MeetingLine, ToTranslate, Translation, Translator
 from voicewell.clock import Clock
+from voicewell.intestines import Recorder
 
 __all__ = ["SENTENCE_ENDS", "TODAYS_BUBBLE_DIALS", "BubbleDials", "BubbleGone", "BubbleNow", "Bubbles", "Speech"]
 
@@ -218,7 +219,9 @@ class Bubbles:
     Each Bubble is translated once for each Reading language read, however many read it, with one translation out at
     a time. One that answers for words that changed since it was asked is not shown, and the latest words are asked
     for at once; one that fails, or takes longer than the dials' time limit, is given up, its spoken words staying
-    shown, and the next change asks again. Nothing waits for a translation but `translated_everything`."""
+    shown, and the next change asks again. Nothing waits for a translation but `translated_everything`.
+
+    It tells `recorder` each ask of the translator and each answer, for the Intestines (spec #625)."""
 
     def __init__(
         self,
@@ -226,8 +229,10 @@ class Bubbles:
         clock: Clock,
         dials: BubbleDials,
         show: Callable[[str, BubbleNow | BubbleGone], None],
+        recorder: Recorder,
     ) -> None:
         self._translator = translator
+        self._recorder = recorder
         self._clock = clock
         self._dials = dials
         self._show = show
@@ -471,15 +476,38 @@ class Bubbles:
         # The translator's answer to `asked`, or None once the time limit passes on the session's clock, so the
         # Bench's clock counts the translator's real time (#477). Awaited here, not in a task of its own, so an answer
         # is shown as soon as it arrives.
+        # When it was asked, only if the Recorder keeps moments, to say how long the answer took.
+        sent = self._clock.now() if self._recorder.keeps else None
+        if sent is not None:
+            self._recorder.said(
+                "Translation", None, "asked", f'Asked the translator for {asked.reading_language} of "{asked.speech}".'
+            )
         try:
             async with asyncio.timeout(None) as limit:
                 ending = asyncio.create_task(self._end_at_time_limit(limit))
                 try:
-                    return await self._translator.translate(asked)
+                    translation = await self._translator.translate(asked)
                 finally:
                     ending.cancel()
         except TimeoutError:
-            return None
+            translation = None
+            timed_out = True
+        else:
+            timed_out = False
+        if sent is not None:
+            took = (self._clock.now() - sent).total_seconds()
+            limit_said = f"the time limit of {self._dials.time_limit} s"
+            if timed_out:
+                said = f'No answer for "{asked.speech}": it timed out at {limit_said}; its spoken words stay shown.'
+            elif translation is None:
+                said = (
+                    f'No answer for "{asked.speech}": the translator gave no translation, within {limit_said}, after '
+                    f"{took:.1f} s, as when it fails or refuses; its spoken words stay shown."
+                )
+            else:
+                said = f'Answered after {took:.1f} s for "{asked.speech}": "{translation.text}".'
+            self._recorder.said("Translation", None, "no answer" if translation is None else "answered", said)
+        return translation
 
     async def _end_at_time_limit(self, limit: asyncio.Timeout) -> None:
         # Ends `limit` once the time limit has passed on the session's clock, which the loop's own clock doesn't keep.

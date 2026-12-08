@@ -13,6 +13,7 @@ from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
+from voicewell.intestines import KEEPS_NOTHING
 from voicewell.phone_link import phone_connections
 from voicewell.renting.front_desk_asks.gpu_end import gpu_end
 from voicewell.session_app import ENGLISH, SessionApp
@@ -44,7 +45,9 @@ def session_gpu(
     It answers the Front desk asks that carry `shared_secret` at the addresses their definitions give, and serves
     Phone connections at the paths the Phone link defines.
     """
-    session = SessionApp(listener, clock, voices, spoken_languages, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator)
+    session = SessionApp(
+        listener, clock, voices, spoken_languages, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator, KEEPS_NOTHING
+    )
     return Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)])
 
 

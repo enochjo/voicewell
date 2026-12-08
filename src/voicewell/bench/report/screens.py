@@ -24,7 +24,7 @@ from voicewell.bench.scoring import (
 )
 from voicewell.hearing.candidates import TODAY
 from voicewell.phone_link import as_sent
-from voicewell.played_table import Received
+from voicewell.played_table import Moment, Received
 
 # A run's screens file, in its Report's folder beside its results file.
 SCREENS = "screens.json"
@@ -32,10 +32,16 @@ SCREENS = "screens.json"
 SHOWN: tuple[Measure, ...] = (HEADLINE, FIRST_SHOWN_TYPICAL, FIRST_SHOWN_SLOWEST, FINAL_TYPICAL, FINAL_SLOWEST, ERASURE)
 
 
-def saved_screens(clip: TestClip, received: Mapping[str, tuple[Received, ...]], result: ClipResult) -> dict[str, Any]:
+def saved_screens(
+    clip: TestClip,
+    received: Mapping[str, tuple[Received, ...]],
+    result: ClipResult,
+    intestines: tuple[Moment, ...] | None,
+) -> dict[str, Any]:
     """`clip` as Watching shows it: each of its Phones, Phone 1 first, with its Recording's file, where the session's
     moments fall in that Recording, and every message it received, as sent, with when it arrived, in seconds on the
-    session's clock; its Answer key, on Phone 1's clock; and its Measures, each said as the summary says it."""
+    session's clock; its Answer key, on Phone 1's clock; its Measures, each said as the summary says it; and its
+    Intestines, each moment on the session's clock, or None when the run didn't keep them."""
     shown = (*SHOWN, TRANSLATION_CLOSENESS) if TRANSLATION_CLOSENESS in result.measures else SHOWN
     return {
         "scenario": clip.scenario,
@@ -55,6 +61,7 @@ def saved_screens(clip: TestClip, received: Mapping[str, tuple[Received, ...]], 
             measure.said(result[measure]) + ("" if measure.limit is None else f"; {measure.held_said(result[measure])}")
             for measure in shown
         ],
+        "intestines": None if intestines is None else [dataclasses.asdict(moment) for moment in intestines],
     }
 
 

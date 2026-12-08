@@ -37,12 +37,23 @@ KEPT_GUESSES = 3
 BEAM = 50
 
 
+class TopGuess(NamedTuple):
+    """What the speech model's likeliest guesses alone spell over a decoded word's stretches, `text`, and how sure the
+    model was of each, as a chance a stretch: `word_sureness` of the word decoded, `sureness` of this (spec #625)."""
+
+    text: str
+    word_sureness: float
+    sureness: float
+
+
 class DecodedWord(NamedTuple):
-    """One word decoded, and when it was said, from `start` to `end`, on the session's clock."""
+    """One word decoded, and when it was said, from `start` to `end`, on the session's clock; with its `top_guess` when
+    asked for, else None."""
 
     text: str
     start: float
     end: float
+    top_guess: TopGuess | None
 
 
 class WordStatistics:
@@ -65,10 +76,11 @@ class WordStatistics:
         self._kept_guesses = kept_guesses
         self._beam = beam
 
-    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
+    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool], top_guesses: bool) -> list[DecodedWord]:
         """The words heard over `window`'s stretches, in order, from its kept guesses, the likeliest guesses at each stretch
         for which `allowed` holds; a stretch with none is heard as nothing. Each word is said from the start of the
-        first stretch it was spelt in to the end of its last."""
+        first stretch it was spelt in to the end of its last, with its top guess only when `top_guesses` asks, as only
+        the Intestines read it."""
         labels = ["", " "]
         rows: list[dict[int, float]] = []
         for stretch in window:
@@ -94,9 +106,38 @@ class WordStatistics:
             # The decoder keeps the word list in a table shared by every decoder, until it is cleaned up.
             decoder.cleanup()
         return [
-            DecodedWord(word, window[first].start, window[max(after - 1, first)].end)
+            DecodedWord(
+                word,
+                window[first].start,
+                window[max(after - 1, first)].end,
+                _top_guess(word, window[first : max(after, first + 1)], allowed) if top_guesses else None,
+            )
             for word, (first, after) in spelt_in
         ]
+
+
+def _top_guess(word: str, stretches: Sequence[Guesses], allowed: Callable[[str], bool]) -> TopGuess:
+    """What the likeliest allowed guess at each of `stretches` alone spells, and how sure the speech model was of
+    `word` and of that, each the chance a stretch its guesses there had, on average in log score. Reads only the scores
+    the decoder was given, so it changes no word."""
+    letters: list[str] = []
+    last = None
+    tops, its = [], []
+    for stretch in stretches:
+        guesses = [guess for guess in stretch.likeliest if allowed(guess.spelling)]
+        top = guesses[0] if guesses else None
+        if top is not None and top.spelling != last:
+            letters.append(top.spelling)
+        last = None if top is None else top.spelling
+        tops.append(-math.inf if top is None else top.score)
+        # shortcut: `word`'s own guess at a stretch is taken as its likeliest one spelling a part of it or a word
+        # break, as the decoder's path isn't given back; upgrade if the explanations mislead.
+        its.append(
+            max(
+                (guess.score for guess in guesses if guess.spelling in word or guess.spelling == " "), default=-math.inf
+            )
+        )
+    return TopGuess(" ".join("".join(letters).split()), math.exp(sum(its) / len(its)), math.exp(sum(tops) / len(tops)))
 
 
 class _WordList(LanguageModel):
