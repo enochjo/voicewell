@@ -74,14 +74,12 @@ class QuickLookHearings:
         """Plays back every Test clip, as heard, in `turn`: only replaying shows a stale hearing (ADR 141)."""
         voices = _the_runs_group()
         with taking(turn):
-            played = {clip.name: self._replay(clip, AS_HEARD, voices, intestines=False) for clip in self._clips}
+            played = {clip.name: self._replay(clip, AS_HEARD, voices) for clip in self._clips}
         whys = {name: unheard.why for name, unheard in played.items() if isinstance(unheard, Unheard)}
         return Missing(whys, self._candidate) if whys else None
 
-    def played_back(
-        self, reading: AsHeard | Translating, turn: TurnToPlay, intestines: bool
-    ) -> Generator[tuple[TestClip, PlayedBack]]:
-        """Each Test clip played back, in `turn`, keeping its Intestines when `intestines` asks. Raises Stopped, saying what `missing` would, before anything plays or
+    def played_back(self, reading: AsHeard | Translating, turn: TurnToPlay) -> Generator[tuple[TestClip, PlayedBack]]:
+        """Each Test clip played back, in `turn`. Raises Stopped, saying what `missing` would, before anything plays or
         a turn is taken when a Test clip has no hearing kept, and at the first whose every kept hearing refuses."""
         if none_kept := {
             clip.name: _NONE_KEPT for clip in self._clips if not self._hearings.kept_of(self._way_needed(clip))
@@ -90,7 +88,7 @@ class QuickLookHearings:
         voices = _the_runs_group()
         with taking(turn):
             for clip in self._clips:
-                match self._replay(clip, reading, voices, intestines):
+                match self._replay(clip, reading, voices):
                     case Unheard(why):
                         raise Stopped(Missing({clip.name: why}, self._candidate).said)
                     case PlayedBack() as played_back:
@@ -99,9 +97,7 @@ class QuickLookHearings:
     def _way_needed(self, clip: TestClip) -> WayOfHearing:
         return self._hearings.way_needed(clip, self._builds, self._candidate)
 
-    def _replay(
-        self, clip: TestClip, reading: AsHeard | Translating, voices: GroupVoices, intestines: bool
-    ) -> PlayedBack | Unheard:
+    def _replay(self, clip: TestClip, reading: AsHeard | Translating, voices: GroupVoices) -> PlayedBack | Unheard:
         """Plays the first kept hearing that replays, in the order they were kept, so a run plays the same Card's
         hearing as the runs before it (spec #58); a hearing is fetched only once every one before it has refused
         (#105). Else why none replays."""
@@ -111,7 +107,7 @@ class QuickLookHearings:
             replaying = Replay(kept.read())
             clip_reading = ClipReading(reading)
             with hearing_times(self._candidate.times_heard):
-                played = asyncio.run(clip.play(replaying, clip_reading, voices, intestines))
+                played = asyncio.run(clip.play(replaying, clip_reading, voices))
             match replaying.outcome():
                 case Replayed() as replayed:
                     return PlayedBack(played, replayed, kept.heard_on().name, clip_reading.answered)

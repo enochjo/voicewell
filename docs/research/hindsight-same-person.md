@@ -218,7 +218,11 @@ def saved_and_pooled(self):
     transcript = self._transcript
     pooled_then.append(
         (
-            {n: transcript._voices._pooled[v] for v, n in transcript._numbers.items() if v in transcript._voices._pooled},
+            {
+                n: transcript._voices._pooled[v]
+                for v, n in transcript._numbers.items()
+                if v in transcript._voices._pooled
+            },
             dict(transcript._numbers),
             {v: transcript._voices._turns[v] for v in transcript._voices._turns},
             dict(state["parent"]),
@@ -347,13 +351,23 @@ def main():
             for turn, phone, rise, voice in turns_then:
                 n = number(voice)
                 if n is not None:
-                    recs.append(dict(n=str(n), phone=phone, start=turn.start, end=turn.end, rise=rise,
-                                     vp=unit(turn.voiceprint.values)))
+                    recs.append(
+                        dict(
+                            n=str(n),
+                            phone=phone,
+                            start=turn.start,
+                            end=turn.end,
+                            rise=rise,
+                            vp=unit(turn.voiceprint.values),
+                        )
+                    )
             # per-phone mean of turn voiceprints (the room-and-microphone of each Phone)
             phone_sum = defaultdict(lambda: None)
             phone_count = Counter()
             for r in recs:
-                phone_sum[r["phone"]] = r["vp"] if phone_sum[r["phone"]] is None else add(phone_sum[r["phone"]], r["vp"])
+                phone_sum[r["phone"]] = (
+                    r["vp"] if phone_sum[r["phone"]] is None else add(phone_sum[r["phone"]], r["vp"])
+                )
                 phone_count[r["phone"]] += 1
             phone_mean = {p: [x / phone_count[p] for x in s] for p, s in phone_sum.items()}
             by_voice = defaultdict(list)
@@ -405,29 +419,52 @@ def main():
 
             rows = []
             for i, a in enumerate(voices):
-                for b in voices[i + 1:]:
+                for b in voices[i + 1 :]:
                     pa, pb = prints[a], prints[b]
                     common = set(pa["per_phone"]) & set(pb["per_phone"])
                     same_phone = max((cos(pa["per_phone"][p], pb["per_phone"][p]) for p in common), default=None)
                     clash = sum(
                         max(0.0, min(x["end"], y["end"]) - max(x["start"], y["start"]))
-                        for x in by_voice[a] for y in by_voice[b] if x["phone"] == y["phone"]
+                        for x in by_voice[a]
+                        for y in by_voice[b]
+                        if x["phone"] == y["phone"]
                     )
                     together = sum(
                         max(0.0, min(x["end"], y["end"]) - max(x["start"], y["start"]))
-                        for x in by_voice[a] for y in by_voice[b] if x["phone"] != y["phone"]
+                        for x in by_voice[a]
+                        for y in by_voice[b]
+                        if x["phone"] != y["phone"]
                     )
-                    talk = min(sum(x["end"] - x["start"] for x in by_voice[a]), sum(y["end"] - y["start"] for y in by_voice[b]))
-                    twins = sum(1 for x in by_voice[a] if x["twin"][1] is not None and x["twin"][0] >= 0.5 and x["twin"][1]["n"] == b)
-                    twins += sum(1 for y in by_voice[b] if y["twin"][1] is not None and y["twin"][0] >= 0.5 and y["twin"][1]["n"] == a)
-                    rows.append(dict(
-                        a=a, b=b, one=person_of_voice[a] == person_of_voice[b],
-                        pooled=raw[(a, b)], snorm=snorm(a, b),
-                        centred=cos(pa["centred"], pb["centred"]),
-                        same_phone=same_phone, shared=shared[frozenset((a, b))],
-                        clash=clash, together_share=together / talk if talk else 0.0, twins=twins,
-                        turns_a=len(by_voice[a]), turns_b=len(by_voice[b]),
-                    ))
+                    talk = min(
+                        sum(x["end"] - x["start"] for x in by_voice[a]), sum(y["end"] - y["start"] for y in by_voice[b])
+                    )
+                    twins = sum(
+                        1
+                        for x in by_voice[a]
+                        if x["twin"][1] is not None and x["twin"][0] >= 0.5 and x["twin"][1]["n"] == b
+                    )
+                    twins += sum(
+                        1
+                        for y in by_voice[b]
+                        if y["twin"][1] is not None and y["twin"][0] >= 0.5 and y["twin"][1]["n"] == a
+                    )
+                    rows.append(
+                        dict(
+                            a=a,
+                            b=b,
+                            one=person_of_voice[a] == person_of_voice[b],
+                            pooled=raw[(a, b)],
+                            snorm=snorm(a, b),
+                            centred=cos(pa["centred"], pb["centred"]),
+                            same_phone=same_phone,
+                            shared=shared[frozenset((a, b))],
+                            clash=clash,
+                            together_share=together / talk if talk else 0.0,
+                            twins=twins,
+                            turns_a=len(by_voice[a]),
+                            turns_b=len(by_voice[b]),
+                        )
+                    )
             pair_rows += [{**r, "clip": clip.name} for r in rows]
 
             # ---- corrections, relabelling words --------------------------------------------------------------
@@ -444,8 +481,11 @@ def main():
             # hindsight louder twin, word by word
             def twin_of_word(w, cover, only_smaller):
                 phone = phone_of.get(id(w))
-                cands = [r for r in by_voice.get(w["speaker"], []) if r["phone"] == phone
-                         and r["start"] - 0.3 <= mid(w) <= r["end"] + 0.3]
+                cands = [
+                    r
+                    for r in by_voice.get(w["speaker"], [])
+                    if r["phone"] == phone and r["start"] - 0.3 <= mid(w) <= r["end"] + 0.3
+                ]
                 if not cands:
                     return w["speaker"]
                 r = max(cands, key=lambda r: r["start"])
@@ -462,25 +502,34 @@ def main():
             }
             for line in (0.20, 0.25, 0.30):
                 variants[f"join: same-Phone likeness >= {line}"] = join_by(
-                    lambda r, line=line: r["same_phone"] is not None and r["same_phone"] >= line)
+                    lambda r, line=line: r["same_phone"] is not None and r["same_phone"] >= line
+                )
             for line in (0.25, 0.30, 0.35):
                 variants[f"join: room-removed likeness >= {line}"] = join_by(lambda r, line=line: r["centred"] >= line)
             for line in (1.5, 2.0, 2.5):
                 variants[f"join: s-norm >= {line}"] = join_by(lambda r, line=line: r["snorm"] >= line)
             for k in (3, 5, 10):
                 variants[f"join: louder twins >= {k}"] = join_by(lambda r, k=k: r["twins"] >= k)
-                variants[f"join: louder twins >= {k}, no clash"] = join_by(lambda r, k=k: r["twins"] >= k and r["clash"] < 0.5)
+                variants[f"join: louder twins >= {k}, no clash"] = join_by(
+                    lambda r, k=k: r["twins"] >= k and r["clash"] < 0.5
+                )
             for k in (2, 5):
-                variants[f"join: shared words >= {k}, no clash"] = join_by(lambda r, k=k: r["shared"] >= k and r["clash"] < 0.5)
+                variants[f"join: shared words >= {k}, no clash"] = join_by(
+                    lambda r, k=k: r["shared"] >= k and r["clash"] < 0.5
+                )
             variants["join: twins >= 3 and pooled >= 0.25, no clash"] = join_by(
-                lambda r: r["twins"] >= 3 and r["pooled"] >= 0.25 and r["clash"] < 0.5)
+                lambda r: r["twins"] >= 3 and r["pooled"] >= 0.25 and r["clash"] < 0.5
+            )
             variants["join: twins >= 3 and room-removed >= 0.2, no clash"] = join_by(
-                lambda r: r["twins"] >= 3 and r["centred"] >= 0.2 and r["clash"] < 0.5)
+                lambda r: r["twins"] >= 3 and r["centred"] >= 0.2 and r["clash"] < 0.5
+            )
             for cover in (0.5, 0.7):
                 variants[f"re-credit word to louder twin, cover {cover}"] = relabelled(
-                    lambda w, cover=cover: twin_of_word(w, cover, False))
+                    lambda w, cover=cover: twin_of_word(w, cover, False)
+                )
                 variants[f"re-credit word to louder twin, cover {cover}, bigger voice only"] = relabelled(
-                    lambda w, cover=cover: twin_of_word(w, cover, True))
+                    lambda w, cover=cover: twin_of_word(w, cover, True)
+                )
             for name, words in variants.items():
                 _, errors = _tcpwer(said, words)
                 totals[name].update(errors=errors.errors, said=errors.length)

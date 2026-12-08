@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from project_settings import PHONE_PAGE_SEAM, ROOT, SEAMS, Seam
+from project_settings import ROOT, SEAMS, VITEST_SEAMS, Seam
 
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
@@ -90,7 +90,7 @@ def python_seam_breaches(seam: Seam) -> list[str]:
     return breaches
 
 
-def phone_page_seam_breaches(seam: Seam) -> list[str]:
+def page_seam_breaches(seam: Seam) -> list[str]:
     breaches = []
     text = (ROOT / seam.path).read_text()
     allowed = {(ROOT / interface).as_posix() for interface in seam.interface}
@@ -114,10 +114,10 @@ def test_runner_config_breaches() -> list[str]:
     vitest = (ROOT / "vitest.config.ts").read_text()
     include = re.search(r"\binclude:\s*\[([^\]]*)\]", vitest)
     included = re.findall(r"""['"]([^'"]+)['"]""", include.group(1)) if include else []
-    if included != [PHONE_PAGE_SEAM.path]:
+    if included != list(VITEST_SEAMS):
         breaches.append(
-            f"vitest.config.ts includes {', '.join(included) or 'nothing'}, but pyproject.toml's seam for "
-            f"{PHONE_PAGE_SEAM.title} is {PHONE_PAGE_SEAM.path}"
+            f"vitest.config.ts includes {', '.join(included) or 'nothing'}, but pyproject.toml's seams Vitest runs "
+            f"are {', '.join(VITEST_SEAMS)}"
         )
     return breaches
 
@@ -135,7 +135,7 @@ def check_shape() -> int:
         elif seam.is_python:
             breaches += python_seam_breaches(seam)
         else:
-            breaches += phone_page_seam_breaches(seam)
+            breaches += page_seam_breaches(seam)
     breaches += test_runner_config_breaches()
     for breach in breaches:
         print(breach)

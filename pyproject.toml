@@ -247,11 +247,23 @@ path = "tests/test_tooling.py"
 title = "The tooling"
 interface = []
 
-# Vitest runs it (vitest.config.ts's include); the others, pytest.
+# Vitest runs it and Watching's (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page.test.ts"
 title = "The Phone page"
 interface = ["phone_page/src/pure_piece"]
+libraries = ["vitest"]
+
+# Watching's data half, read from a sample Watching file that scripts/check reads through the Watching file's one
+# definition (spec #639).
+[[tool.voicewell.test-seams]]
+path = "tests/watching.test.ts"
+title = "Watching"
+interface = [
+    "src/voicewell/bench/watching/page/shown",
+    "src/voicewell/bench/watching/page/watching_file",
+    "src/voicewell/bench/watching/page/sample.watching.json",
+]
 libraries = ["vitest"]
 
 # Run one seam's tests by hand as `uv run pytest tests/<file>`.

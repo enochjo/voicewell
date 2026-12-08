@@ -1,6 +1,6 @@
 # 144. A small Bench that plays only its own checkout, compared by reading two results files, its hearings remade on a GPU that deletes itself
 
-**Changed by:** ADR 155, which removed step 2, the GPU checking it can reach its own delete before working; and ADR 159, under which a run also keeps its screens and Watching reads the newest run's back, so "never reads one back" holds for comparing runs only.
+**Changed by:** ADR 155, which removed step 2, the GPU checking it can reach its own delete before working; ADR 159, under which a run also keeps its screens and Watching read the newest run's results file back; and spec #639, under which Watching asks the Report for the newest run of a language, read from its Watching file, so Watching no longer reads results files and "never reads one back" holds again.
 
 **Status:** Fixed by the owner (ADR 103), all of it, in spec #433 (3 December 2026); spec #443 (4 December 2026) changed how a remake's GPU ends, from the Mac watching it to the GPU deleting itself; spec #470 added the translated run and made a run one Group's meetings; on 4 December 2026 the owner removed the full run, rested three Scenarios and cut the translated run to the Typical table's 3 clips; spec #531 added candidate builds. **Supersedes** these parts of earlier ADRs, each of which points here:
 

@@ -23,7 +23,7 @@ from voicewell.bench.hearings import AS_HEARD, HearingsShelf, KeptHearing, Trans
 from voicewell.bench.hearings.hear import record_hearings
 from voicewell.bench.hearings.run import GpuRenting, HearingsRemade, ToRemake, remake_hearings
 from voicewell.bench.mac import Mac
-from voicewell.bench.report import Report, newest_saved_run
+from voicewell.bench.report import Report, WatchedClip, WatchedPhone, newest_run
 from voicewell.bench.scoring.played_here import ToPlay
 from voicewell.bench.scoring.run import bench_run
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
@@ -65,7 +65,9 @@ __all__ = [
     "bench_run",
     "compose",
     "keep_test_clip_set",
-    "newest_saved_run",
+    "newest_run",
+    "WatchedClip",
+    "WatchedPhone",
     "record_hearings",
     "open_test_clip_set",
     "remake_hearings",

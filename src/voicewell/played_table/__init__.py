@@ -9,6 +9,7 @@ stand_in_phone, and playing a table, here; this interface offers all of them."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from starlette.applications import Starlette
 
@@ -18,7 +19,7 @@ from voicewell.clock import Clock
 from voicewell.clock.fake import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
-from voicewell.intestines import KEEPS_NOTHING, Lane, Moment
+from voicewell.intestines import Moment, Saying
 from voicewell.phone_link import LineSaved, LiveLine, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
@@ -61,15 +62,15 @@ class PlayedTable:
     let in until the end, or until it left; every Saved line the Correction pass re-credited, with when, in order;
     and, for each Phone by name, every message it was sent on its text connection, with when it arrived, in arrival
     order, over the same stretch as what it showed and then the Voice names given at the end, from which the Phone
-    link's rules give again what it showed; and its Intestines, every key moment in the order said, or None when it
-    was played without keeping them."""
+    link's rules give again what it showed; and its Intestines, every key moment in the order said, on the same
+    session's clock as what each Phone received."""
 
     saved: tuple[SavedLine, ...]
     closed: Mapping[str, tuple[ClosedAs, ...]]
     shown: Mapping[str, tuple[Shown, ...]]
     received: Mapping[str, tuple[Received, ...]]
     corrected: tuple[Correction, ...]
-    intestines: tuple[Moment, ...] | None
+    intestines: tuple[Moment, ...]
 
 
 async def play_table(
@@ -83,7 +84,6 @@ async def play_table(
     dials: Dials = TODAYS_DIALS,
     *,
     bubble_dials: BubbleDials,
-    intestines: bool,
 ) -> PlayedTable:
     """Plays `phones`, each by its name, through a session held to `spoken_languages` that hears through `listener`,
     its Transcript made by `dials`, today's unless given, and its Bubbles by `bubble_dials`, its Group's Remembered
@@ -99,14 +99,13 @@ async def play_table(
     the Voice name `names_at_the_end` gives it, by its number, from the table played so far, as a person at the table
     would, and every Phone leaves. What each Phone showed is what it showed before those asks, so the names asked at
     the end change only what the session's Group keeps; what each Phone received ends with them, as a Phone page
-    shows them. Its Intestines are kept only when `intestines` asks; a session test's table keeps none, as a real
-    session doesn't."""
+    shows them. Its Intestines are always kept, timed from the same session start as what each Phone received."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays.
     clock = SteppedClock.moved_only_by_steps()
-    kept = _Keeping(clock) if intestines else None
-    recorder = kept or KEEPS_NOTHING
-    session = SessionApp(listener, clock, voices, spoken_languages, dials, bubble_dials, translator(clock), recorder)
-    async with StandInPhones(Starlette(routes=phone_connections(session)), clock) as stand_ins:
+    started = clock.now()
+    kept = _Keeping(clock, started)
+    session = SessionApp(listener, clock, voices, spoken_languages, dials, bubble_dials, translator(clock), kept)
+    async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
         await table.play_until(seconds)
         # Every Phone stays until hearing has finished, so each Saved line is shown, and every word given its Final
@@ -117,26 +116,25 @@ async def play_table(
         closed = dict(zip(phones, table.closed, strict=True))
         shown = dict(zip(phones, table.shown, strict=True))
         received = dict(zip(phones, table.received, strict=True))
-        moments = None if kept is None else tuple(kept.moments)
-        played = PlayedTable(session.saved(), closed, shown, received, session.corrections(), moments)
+        played = PlayedTable(session.saved(), closed, shown, received, session.corrections(), tuple(kept.moments))
         await table.name_voices(names_at_the_end(played))
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
 
 
 class _Keeping:
-    """A Recorder keeping every moment said, in order, each timed on the session's clock `clock`, started now, as the
+    """A Recorder keeping every moment said, in order, each timed on the session's clock `clock` from `started`, as the
     Stand-in Phones time what each Phone received."""
 
     keeps = True
 
-    def __init__(self, clock: Clock) -> None:
+    def __init__(self, clock: Clock, started: datetime) -> None:
         self._clock = clock
-        self._started = clock.now()
+        self._started = started
         self.moments: list[Moment] = []
 
-    def said(self, lane: Lane, phone: str | None, label: str, explanation: str, live_line: int | None = None) -> None:
+    def said(self, saying: Saying) -> None:
         at = (self._clock.now() - self._started).total_seconds()
-        self.moments.append(Moment(at, lane, phone, label, explanation, live_line))
+        self.moments.append(Moment(**vars(saying), at=at))
 
 
 def timed_on(clock: Clock, translator: Translator) -> Callable[[SteppedClock], Translator]:

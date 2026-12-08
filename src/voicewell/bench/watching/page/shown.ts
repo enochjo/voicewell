@@ -1,0 +1,473 @@
+// Watching's data half: what Watching shows of a saved Test clip at a moment, with no drawing in it. The page,
+// watching.tsx, draws it and keeps the Recording's playback in step; tests/watching.test.ts tests it without a browser.
+import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
+import type {
+  Moment as KeptMoment,
+  Lane,
+  Language,
+  Received,
+  WatchedClip,
+  WatchedPhone,
+  WatchingFile,
+} from "./watching_file";
+
+// A moment drawn in a lane: one the Bench run kept, or one of the Sent to Phone lane, drawn from what a Phone received.
+export type Moment = Omit<KeptMoment, "lane"> & { readonly lane: Lane | "Sent to Phone" };
+
+// The newest saved run of each language, or null for a language with none.
+export type Runs = Readonly<Record<Language, WatchingFile | null>>;
+
+const LANGUAGES: readonly { readonly language: Language; readonly named: string; readonly run: string }[] = [
+  { language: "english", named: "English", run: "scripts/bench" },
+  { language: "korean", named: "Korean", run: "scripts/bench --translate" },
+];
+
+// A Test clip of a run, as the drop-down offers it: named with its language and its run's date and branch.
+export interface Choice {
+  readonly value: string;
+  readonly text: string;
+  readonly language: Language;
+  readonly watched: WatchedClip;
+}
+
+// The drop-down of every Test clip of both runs, a group for each Scenario of each language, and a line telling how to
+// keep a run for each language with none; nothing until the runs arrive.
+export function menu(runs: Runs | null): {
+  readonly groups: readonly { readonly label: string; readonly choices: readonly Choice[] }[];
+  readonly notKept: readonly string[];
+} {
+  const groups = LANGUAGES.flatMap(({ language, named }) => {
+    const saved = runs?.[language];
+    if (saved === undefined || saved === null) {
+      return [];
+    }
+    return [...new Set(saved.clips.map((clip) => clip.scenario))].map((scenario) => ({
+      label: `${scenario}, ${named}`,
+      choices: saved.clips
+        .filter((clip) => clip.scenario === scenario)
+        .map((clip) => ({
+          value: `${language} ${clip.name}`,
+          text: `${clip.name} (${named}, ${saved.branch}, ${saved.started})`,
+          language,
+          watched: clip,
+        })),
+    }));
+  });
+  const notKept = LANGUAGES.filter(({ language }) => runs?.[language] === null).map(
+    ({ run }) => `No ${run} run has kept a Watching file yet.`,
+  );
+  return { groups, notKept };
+}
+
+// The second of `phone`'s Recording heard at the session's moment `session`, negative before its tap, and back. The
+// Answer key is on Phone 1's Recording, so the session's moment reaches it through recordingAt(phones[0], ...).
+export function recordingAt(phone: WatchedPhone, session: number): number {
+  return phone.recording_at_session_start + phone.recording_seconds_per_session_second * session;
+}
+export function sessionAt(phone: WatchedPhone, recording: number): number {
+  return (recording - phone.recording_at_session_start) / phone.recording_seconds_per_session_second;
+}
+
+// The seconds from the session's moment `session` until `phone` tapped to record, or null once it had.
+export function untilTap(phone: WatchedPhone, session: number): number | null {
+  return recordingAt(phone, session) < 0 ? sessionAt(phone, 0) - session : null;
+}
+
+// The Answer key at the session's moment `session`: each line with when it starts, its True speaker and words, whether
+// it had begun by then, and whether it is still being said; and `current`, the line last begun, or -1. Its times are
+// on Phone 1's Recording.
+export function answerKeyAt(
+  clip: WatchedClip,
+  session: number,
+): {
+  readonly current: number;
+  readonly lines: readonly {
+    readonly start: number;
+    readonly speaker: string;
+    readonly said: string;
+    readonly begun: boolean;
+    readonly lit: boolean;
+  }[];
+} {
+  const at = recordingAt(clip.phones[0] as WatchedPhone, session);
+  const current = clip.answer_key.findLastIndex((line) => line.start_s <= at);
+  return {
+    current,
+    lines: clip.answer_key.map((line, index) => ({
+      start: line.start_s,
+      speaker: line.speaker,
+      said: line.words.map((word) => word.text).join(" "),
+      begun: line.start_s <= at,
+      lit: index === current && at <= line.end_s,
+    })),
+  };
+}
+
+// A Phone page opened from an Invite link, so the first message it received, its state, lets it into the session.
+const JOINING = "http://watching/?session_address=http%3A%2F%2Fsession&invite=watching";
+
+// Every screen the Phone page showed, from when, in order: each message fed to the pure piece at its moment, and each
+// highlight ended when the page's timer would have ended it, on the same clock. Made once, so dragging to any moment
+// shows the screen exactly as it was then, no message fed twice or skipped.
+function screens(received: readonly Received[]): { readonly at: number; readonly screen: Screen }[] {
+  let screen = opened(JOINING).screen;
+  const shown = [{ at: Number.NEGATIVE_INFINITY, screen }];
+  const highlightsEnding: { at: number; correction: number }[] = [];
+  const take = (at: number, step: Step) => {
+    screen = step.screen;
+    for (const effect of step.effects) {
+      if (effect.kind === "highlight_for") {
+        highlightsEnding.push({ at: at + effect.seconds, correction: effect.correction });
+      }
+    }
+    shown.push({ at, screen });
+  };
+  const endHighlightsUntil = (until: number) => {
+    highlightsEnding.sort((one, other) => one.at - other.at);
+    for (let ending = highlightsEnding[0]; ending !== undefined && ending.at <= until; ending = highlightsEnding[0]) {
+      highlightsEnding.shift();
+      take(ending.at, next(screen, { kind: "highlight_over", correction: ending.correction }));
+    }
+  };
+  for (const { at, message } of received) {
+    endHighlightsUntil(at);
+    take(at, next(screen, { kind: "message_arrived", text: JSON.stringify(message) }));
+  }
+  endHighlightsUntil(Number.POSITIVE_INFINITY);
+  return shown;
+}
+
+// The screen shown at `at`: the last that began by then.
+function screenAt(shown: readonly { readonly at: number; readonly screen: Screen }[], at: number): Screen {
+  let low = 0;
+  let high = shown.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((shown[middle]?.at ?? 0) <= at) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return (shown[low] as { readonly screen: Screen }).screen;
+}
+
+// Every lane, top to bottom in the order the work flows; Sent to Phone is drawn from what each Phone received. A
+// record, so a Lane left out fails the build rather than going undrawn.
+const EVERY_LANE: Readonly<Record<Moment["lane"], null>> = {
+  Hearing: null,
+  "Who said it": null,
+  Lines: null,
+  Cleanup: null,
+  Translation: null,
+  "Sent to Phone": null,
+};
+const LANES = Object.keys(EVERY_LANE) as Moment["lane"][];
+// Each moment's row is packed once per clip at this fixed scale, 16 s across 800 px, so rows never move as time does.
+const PACKED_SECONDS_PER_PX = 16 / 800;
+// The most rows of chips, and of bars, a lane grows, so all six fit the panel; one past them shares the last row, a
+// chip's neighbour there shortened to make room, a bar drawn over the one before.
+const MOST_ROWS = 3;
+
+// The watched Phone's own, or the whole session's: drawn in full, the rest as thin grey ticks, a line per Phone.
+const isWatched = (each: { readonly phone: string | null }, phone: string) =>
+  each.phone === null || each.phone === phone;
+
+// What a moment's chip says.
+export const chipText = (moment: Moment) => (moment.phone === null ? "" : `${moment.phone} `) + moment.label;
+
+// Each moment's row in its lane, and when the next moment in that row starts, if one does: the first row free by the
+// moment's time, a row free again once its chip ends at the packing scale.
+function packed(moments: readonly Moment[]): { readonly row: number; readonly next: number | undefined }[] {
+  const rows: number[] = [];
+  const ends: number[] = [];
+  for (const moment of moments) {
+    let row = ends.findIndex((end) => end <= moment.at);
+    if (row < 0) {
+      row = Math.min(ends.length, MOST_ROWS - 1);
+    }
+    const pixels = Math.min(200, chipText(moment).length * 7 + 14);
+    ends[row] = moment.at + (pixels + 8) * PACKED_SECONDS_PER_PX;
+    rows.push(row);
+  }
+  return rows.map((row, index) => ({
+    row,
+    next: moments.find((_, later) => later > index && rows[later] === row)?.at,
+  }));
+}
+
+// A Live line as a Phone was sent it, from its first words until it ended: each message that grew it, then its end,
+// each a moment, so a click on the bar explains the one at the now-line.
+export interface LiveBar {
+  readonly start: number;
+  readonly end: number;
+  readonly sends: readonly Moment[];
+  // The Phone that heard it, for a Hearing bar, one Phone's beats that fed one Live line; else the Phone sent it.
+  readonly phone: string;
+  // Its end, if it was sent one.
+  readonly ended?: Moment | undefined;
+}
+interface SentToPhone {
+  readonly bars: readonly LiveBar[];
+  readonly moments: readonly Moment[];
+}
+
+// The Sent to Phone lane: every Phone's sends, in time order, built from the very messages each screen was fed, so it
+// agrees with the screens.
+function sentToPhones(phones: readonly WatchedPhone[]): SentToPhone {
+  const each = phones.map(sentToPhone);
+  return {
+    bars: each.flatMap((sent) => sent.bars).sort((one, other) => one.start - other.start),
+    moments: each.flatMap((sent) => sent.moments).sort((one, other) => one.at - other.at),
+  };
+}
+
+// The Sent to Phone lane of `phone` alone.
+function sentToPhone(phone: WatchedPhone): SentToPhone {
+  const lines = new Map<number, Moment[]>();
+  const worded = new Set<Moment>();
+  const ends = new Map<number, Moment>();
+  const moments: Moment[] = [];
+  const said = (at: number, label: string, explanation: string): Moment => ({
+    at,
+    lane: "Sent to Phone",
+    phone: phone.name,
+    label,
+    explanation,
+    live_line: null,
+  });
+  for (const { at, message } of phone.received) {
+    const sent = message;
+    switch (sent.kind) {
+      case "live_line": {
+        const sends = lines.get(sent.id) ?? [];
+        lines.set(sent.id, sends);
+        const words = `${sent.final} ${sent.provisional}`.trim();
+        // A Live line is sent before its first word, and a later send can take all its words back.
+        const tookBack = sends.some((each) => worded.has(each));
+        if (words === "") {
+          sends.push(
+            said(
+              at,
+              tookBack ? "words taken back" : "no words yet",
+              `Live line ${sent.id} was sent with no words` +
+                (tookBack ? ", all it had taken back" : ", none heard yet") +
+                ": the Phone shows listening dots.",
+            ),
+          );
+        } else {
+          const send = said(
+            at,
+            `"${words}"`,
+            `Live line ${sent.id} was sent its words so far: "${sent.final}" settled` +
+              (sent.provisional === "" ? "." : `, and "${sent.provisional}" still a guess that may change.`),
+          );
+          worded.add(send);
+          sends.push(send);
+        }
+        break;
+      }
+      case "live_line_ended": {
+        const end = said(at, "ended", `Live line ${sent.id} ended: the Phone stops showing it as still being said.`);
+        ends.set(sent.id, end);
+        lines.get(sent.id)?.push(end);
+        break;
+      }
+      case "hosts_phone":
+      case "guests_phone":
+        moments.push(said(at, "joined", "The session told the Phone it had joined, and where to send its Recording."));
+        break;
+      case "line_saved":
+        moments.push(
+          said(
+            at,
+            `Saved line ${sent.id}`,
+            `Saved line ${sent.id} was sent, from Live line ${sent.live_line}: Voice ${sent.voice} said "${sent.words}".`,
+          ),
+        );
+        break;
+      case "voice_changed":
+        moments.push(
+          said(
+            at,
+            `Voice ${sent.was} → Voice ${sent.voice}`,
+            `The lines shown as Voice ${sent.was} are now shown as Voice ${sent.voice}.`,
+          ),
+        );
+        break;
+      case "voice_named":
+        moments.push(
+          said(
+            at,
+            `Voice ${sent.voice} named ${sent.name}`,
+            `Voice ${sent.voice}'s lines now show the name ${sent.name}.`,
+          ),
+        );
+        break;
+      case "corrected":
+        moments.push(
+          said(
+            at,
+            "corrected",
+            `The ${sent.lines.length} lines and ${sent.bubbles.length} Bubbles just sent again were changed by the ` +
+              "Correction pass; the Phone highlights them for about 2 seconds.",
+          ),
+        );
+        break;
+      case "bubble":
+        moments.push(said(at, `Bubble ${sent.id}`, `Bubble ${sent.id} was sent, translated: "${sent.translated}".`));
+        break;
+      case "bubble_ended":
+        moments.push(
+          said(at, `Bubble ${sent.id} ended`, `Bubble ${sent.id} ended: the Phone stops showing it as growing.`),
+        );
+        break;
+      default:
+        // A message kind the Phone link gains fails the build here until the lane can show it.
+        sent satisfies never;
+    }
+  }
+  // A Live line never ended still shows, at least half a second wide.
+  const bars = [...lines].map(([id, sends]) => {
+    const start = (sends[0] as Moment).at;
+    const end = Math.max(start + 0.5, (sends.at(-1) as Moment).at);
+    return { start, end, sends, phone: phone.name, ended: ends.get(id) };
+  });
+  return { bars, moments };
+}
+
+// The Hearing bars, one per Phone and Live line its beats fed.
+function hearingBars(moments: readonly Moment[]): LiveBar[] {
+  const byPhone = new Map<string, Map<number, Moment[]>>();
+  for (const moment of moments) {
+    if (moment.lane === "Hearing" && moment.phone !== null && moment.live_line != null) {
+      const lines = byPhone.get(moment.phone) ?? new Map<number, Moment[]>();
+      byPhone.set(moment.phone, lines);
+      lines.set(moment.live_line, [...(lines.get(moment.live_line) ?? []), moment]);
+    }
+  }
+  return [...byPhone].flatMap(([phone, lines]) =>
+    [...lines.values()].map((beats) => {
+      const start = (beats[0] as Moment).at;
+      return { start, end: (beats.at(-1) as Moment).at + 0.5, sends: beats, phone };
+    }),
+  );
+}
+
+// Each bar's row: the first row free by its start.
+function barRows(bars: readonly LiveBar[]): number[] {
+  const ends: number[] = [];
+  return bars.map((bar) => {
+    let row = ends.findIndex((end) => end <= bar.start);
+    if (row < 0) {
+      row = Math.min(ends.length, MOST_ROWS - 1);
+    }
+    ends[row] = bar.end;
+    return row;
+  });
+}
+
+// A lane as Watching shows it to one Phone: its chips, each in its row with when the next in that row starts; its bars,
+// each in its row; how many rows of each; and every other Phone's marks, its moments as bars of no length, each on its
+// Phone's thin grey line, one per other Phone, in `greyLines`' order, unless no other Phone has a mark in it.
+interface LaneShown {
+  readonly lane: Moment["lane"];
+  readonly chips: readonly { readonly moment: Moment; readonly row: number; readonly next: number | undefined }[];
+  readonly bars: readonly { readonly bar: LiveBar; readonly row: number }[];
+  readonly barRows: number;
+  readonly chipRows: number;
+  readonly others: readonly LiveBar[];
+  readonly greyLines: readonly string[];
+}
+
+// A Test clip as Watching shows it: worked out once, then asked at each moment.
+export interface ClipShown {
+  // The Phone page's screen of the Phone numbered `phone`, Phone 1 first, at the session's moment `session`.
+  readonly screenAt: (phone: number, session: number) => Screen;
+  // Each lane, top to bottom, as the Phone named `phone` is watched.
+  readonly lanes: (phone: string) => readonly LaneShown[];
+  // The moment the lanes are drawn about at the session's moment `now`: at the Recording's end, when `now` is
+  // endless, the last moment kept.
+  readonly lanesAt: (now: number) => number;
+  // The moment a step of `by` lands on from the session's moment `now`, as the Phone named `phone` is watched: the
+  // next or previous chip, or a bar's first moment, from `picked` if playback is still on it; undefined past the ends.
+  readonly step: (phone: string, picked: Moment | null, now: number, by: 1 | -1) => Moment | undefined;
+}
+
+export function watchedClip(clip: WatchedClip): ClipShown {
+  const shown = clip.phones.map((phone) => screens(phone.received));
+  const sent = sentToPhones(clip.phones);
+  const kept = clip.intestines;
+  const lanes = (phone: string) =>
+    LANES.map((lane) => {
+      const toPhone = lane === "Sent to Phone";
+      // Words heard are drawn as Hearing bars, not chips.
+      const everyMoment = toPhone
+        ? sent.moments
+        : kept.filter((moment) => moment.lane === lane && moment.live_line == null);
+      const everyBar = toPhone ? sent.bars : lane === "Hearing" ? hearingBars(kept) : [];
+      const inLane = everyMoment.filter((each) => isWatched(each, phone));
+      const bars = everyBar.filter((each) => isWatched(each, phone));
+      const others: LiveBar[] = [
+        ...everyBar.filter((each) => !isWatched(each, phone)),
+        ...everyMoment
+          .filter((each) => !isWatched(each, phone))
+          .map((each) => ({ start: each.at, end: each.at, sends: [each], phone: each.phone as string })),
+      ];
+      const rowsOfBars = barRows(bars);
+      const rows = packed(inLane);
+      return {
+        lane,
+        chips: inLane.map((moment, index) => ({ moment, ...(rows[index] as (typeof rows)[number]) })),
+        bars: bars.map((bar, index) => ({ bar, row: rowsOfBars[index] ?? 0 })),
+        barRows: Math.max(0, ...rowsOfBars.map((row) => row + 1)),
+        chipRows: Math.max(0, ...rows.map(({ row }) => row + 1)),
+        others,
+        greyLines: others.length > 0 ? clip.phones.map((each) => each.name).filter((name) => name !== phone) : [],
+      };
+    });
+  // The moments a step can land on, in time order: each chip drawn, and each of the watched Phone's bars' first
+  // moment, a bar being one step; other Phones' ticks are skipped.
+  const steppable = (phone: string) =>
+    [
+      ...kept.filter((each) => each.live_line == null),
+      ...sent.moments,
+      ...[...hearingBars(kept), ...sent.bars].map((bar) => bar.sends[0] as Moment),
+    ]
+      .filter((each) => isWatched(each, phone))
+      .sort((one, other) => one.at - other.at);
+  return {
+    screenAt: (phone, session) => screenAt(shown[phone] ?? [], session),
+    lanes,
+    lanesAt: (now) => (Number.isFinite(now) ? now : Math.max(0, ...kept.map((moment) => moment.at))),
+    step: (phone, picked, now, by) => {
+      const moments = steppable(phone);
+      const index = picked !== null && Math.abs(picked.at - now) < 0.01 ? moments.indexOf(picked) : -1;
+      if (index >= 0) {
+        return moments[index + by];
+      }
+      return by > 0 ? moments.find((each) => each.at > now) : moments.findLast((each) => each.at < now);
+    },
+  };
+}
+
+// A bar at the lanes' moment `at`: how much of it is done, as a percentage; the moment it shows then, which a click
+// explains; and its words then, the message sent by then, not its end.
+export function barAt(
+  lane: Moment["lane"],
+  bar: LiveBar,
+  at: number,
+): { readonly done: number; readonly shownNow: Moment; readonly label: string } {
+  const done = Math.min(100, Math.max(0, ((at - bar.start) / (bar.end - bar.start)) * 100));
+  const shownNow = bar.sends.findLast((send) => send.at <= at) ?? (bar.sends[0] as Moment);
+  const words = bar.sends.findLast((send) => send.at <= at && send !== bar.ended) ?? bar.sends[0];
+  const label = lane === "Hearing" ? `${bar.phone} heard: "${words?.label}"` : `${bar.phone} ${words?.label}`;
+  return { done, shownNow, label };
+}
+
+// What the panel's foot says of the moment `picked`, at the lanes' moment `at`.
+export function explanation(picked: Moment | null, at: number): string {
+  return picked === null
+    ? "Click a moment to see what happened and why."
+    : `${picked.at > at ? "Coming, not yet: " : ""}${picked.at.toFixed(1)} s · ${picked.lane} · ${picked.phone ?? "the whole session"}: ${picked.explanation}`;
+}

@@ -455,7 +455,7 @@ What a Bench run found, worked out once from its scores: each Scenario's scores,
 _Avoid_: Results, verdict
 
 **Report**:
-The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, with its Intestines unless the run was told `--no-intestines`, which Watching shows (ADR 160). Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
+The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, with its Intestines, which Watching shows (ADR 160). Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
 _Avoid_: Run folder, output, results
 
 **Mac**:

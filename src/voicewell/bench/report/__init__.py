@@ -1,6 +1,21 @@
-"""The Report: the Results file, the summary and the screens file."""
+"""The Report: a Bench run's results file, summary and Watching file, and where they are kept."""
 
-from voicewell.bench.report.report import Report, ReportToKeep
-from voicewell.bench.report.screens import newest_saved_run, recording_file, saved_screens
+from voicewell.bench.report.report import Report, ReportToKeep, newest_run
+from voicewell.bench.report.watching_file import (
+    WatchedClip,
+    WatchedPhone,
+    WatchingFile,
+    recording_file,
+    watched_clip,
+)
 
-__all__ = ["Report", "ReportToKeep", "newest_saved_run", "recording_file", "saved_screens"]
+__all__ = [
+    "Report",
+    "ReportToKeep",
+    "WatchedClip",
+    "WatchedPhone",
+    "WatchingFile",
+    "newest_run",
+    "recording_file",
+    "watched_clip",
+]

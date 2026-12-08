@@ -63,7 +63,7 @@ def record_hearings(
             clip = clips.pop(0)
             recording = RecordingListener(listener_for(clip, candidate))
             # Neither translating nor the Group's Remembered voices change anything Hearing asks.
-            asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory(), intestines=False))
+            asyncio.run(clip.play(recording, ClipReading(AS_HEARD), GroupVoices.kept_in_memory()))
             hearings.keep(
                 RecordedHearing(heard_with(recording.builds, candidate.times_heard), clip.audio, recording.kept()),
                 card,

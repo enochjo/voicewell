@@ -18,9 +18,9 @@ class Seam:
     path: str
     # The program its tests are printed under.
     title: str
-    # What its test may import: for a Python seam, Voicewell modules; for the Phone page, its pure piece's path.
+    # What its test may import: for a Python seam, Voicewell modules; for a page, the paths of what its test reads.
     interface: frozenset[str]
-    # Test libraries the Phone page's test may import besides its interface; none for a Python seam.
+    # Test libraries a page's test may import besides its interface; none for a Python seam.
     libraries: frozenset[str]
 
     @property
@@ -37,8 +37,8 @@ SEAMS = [
     for seam in _VOICEWELL["test-seams"]
 ]
 PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
-# The Phone page's is the one seam Vitest runs; the table listing a second fails here.
-(PHONE_PAGE_SEAM,) = [seam for seam in SEAMS if not seam.is_python]
+# The seams Vitest runs, the Phone page's and Watching's, by their test file.
+VITEST_SEAMS = {seam.path: seam for seam in SEAMS if not seam.is_python}
 
 # The import-linter contract naming the modules only the session tests and the Bench play Phones with.
 KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Played table"

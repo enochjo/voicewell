@@ -40,6 +40,7 @@
 - [Where to set the Updating line: how alike strangers' pooled voices are](updating-line.md)
 - [Telling by sound that two Phones' speakers are one person](voice-by-sound.md)
 - [Which voiceprint model tells Voicewell's speakers apart: WeSpeaker ResNet34 or SpeechBrain ECAPA](voiceprint-models-on-test-clips.md)
+- [What keeping the Intestines costs a Bench run](what-keeping-the-intestines-costs-a-bench-run.md)
 - [What people following live captions and translation value most](what-live-caption-readers-value.md)
 - [Where lost words go, recounted on the hearings the Bench plays](where-lost-words-go-recounted.md)
 - [Where the lost words go](where-lost-words-go.md)

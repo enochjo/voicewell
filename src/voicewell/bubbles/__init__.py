@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from voicewell.bubbles.translator import MeetingLine, ToTranslate, Translation, Translator
 from voicewell.clock import Clock
-from voicewell.intestines import Recorder
+from voicewell.intestines import Recorder, Saying
 
 __all__ = ["SENTENCE_ENDS", "TODAYS_BUBBLE_DIALS", "BubbleDials", "BubbleGone", "BubbleNow", "Bubbles", "Speech"]
 
@@ -480,7 +480,12 @@ class Bubbles:
         sent = self._clock.now() if self._recorder.keeps else None
         if sent is not None:
             self._recorder.said(
-                "Translation", None, "asked", f'Asked the translator for {asked.reading_language} of "{asked.speech}".'
+                Saying(
+                    "Translation",
+                    None,
+                    "asked",
+                    f'Asked the translator for {asked.reading_language} of "{asked.speech}".',
+                )
             )
         try:
             async with asyncio.timeout(None) as limit:
@@ -506,7 +511,7 @@ class Bubbles:
                 )
             else:
                 said = f'Answered after {took:.1f} s for "{asked.speech}": "{translation.text}".'
-            self._recorder.said("Translation", None, "no answer" if translation is None else "answered", said)
+            self._recorder.said(Saying("Translation", None, "no answer" if translation is None else "answered", said))
         return translation
 
     async def _end_at_time_limit(self, limit: asyncio.Timeout) -> None:

@@ -12,7 +12,8 @@ ADR 152 had replaced ADR 142's Replaying (spec #582, #583).
 
 The Bench's folders are named for what they hold: `clip_set/` the Test clip set and the Scenarios, `hearings/` Recorded
 hearings with replaying, translating and remaking them, `scoring/` the Bench run and the Measures, `report/` the
-Results file and the summary. What every folder uses, the settings, the Mac, the checkout, the commands' parser and the
+Report: the Results file, the summary and the Watching file, where in the Bench folder each run keeps them, and the
+newest run of a language, which Watching asks it for (spec #639). What every folder uses, the settings, the Mac, the checkout, the commands' parser and the
 "can't go on" error, sits beside them in five files, each named for its job. ADR 155's four files for remaking hearings
 stay in force, now in `hearings/`.
 

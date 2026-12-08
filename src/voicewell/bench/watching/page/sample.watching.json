@@ -1,0 +1,184 @@
+{
+  "started": "2026-12-08 09:30",
+  "branch": "sample",
+  "language": "korean",
+  "candidate": "sample-candidate",
+  "clips": [
+    {
+      "scenario": "Two people talk",
+      "name": "two-people-1",
+      "phones": [
+        {
+          "name": "Phone 1",
+          "recording_file": "phone-1.wav",
+          "recording_at_session_start": 2.0,
+          "recording_seconds_per_session_second": 1.0,
+          "received": [
+            {
+              "at": 0.1,
+              "message": { "kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=1" }
+            },
+            { "at": 1.0, "message": { "kind": "live_line", "id": 1, "final": "", "provisional": "", "said_at": 1.0 } },
+            {
+              "at": 1.5,
+              "message": { "kind": "live_line", "id": 1, "final": "hello", "provisional": "there", "said_at": 1.0 }
+            },
+            {
+              "at": 2.5,
+              "message": {
+                "kind": "line_saved",
+                "id": 1,
+                "voice": 2,
+                "words": "hello there",
+                "said_at": 1.0,
+                "live_line": 1
+              }
+            },
+            {
+              "at": 3.0,
+              "message": { "kind": "live_line", "id": 2, "final": "", "provisional": "um", "said_at": 3.0 }
+            },
+            { "at": 3.4, "message": { "kind": "live_line", "id": 2, "final": "", "provisional": "", "said_at": 3.0 } },
+            { "at": 3.6, "message": { "kind": "live_line_ended", "id": 2 } },
+            { "at": 4.0, "message": { "kind": "voice_changed", "was": 2, "voice": 1 } },
+            { "at": 4.5, "message": { "kind": "voice_named", "voice": 1, "name": "Ana" } },
+            {
+              "at": 4.9,
+              "message": {
+                "kind": "line_saved",
+                "id": 1,
+                "voice": 1,
+                "words": "hello there",
+                "said_at": 1.0,
+                "live_line": 1
+              }
+            },
+            { "at": 5.0, "message": { "kind": "corrected", "lines": [1], "bubbles": [] } },
+            {
+              "at": 8.0,
+              "message": {
+                "kind": "bubble",
+                "id": 1,
+                "voice": 1,
+                "translated": "안녕",
+                "spoken": "there",
+                "heard": "hello"
+              }
+            },
+            { "at": 9.0, "message": { "kind": "bubble_ended", "id": 1 } }
+          ]
+        },
+        {
+          "name": "Phone 2",
+          "recording_file": "phone-2.wav",
+          "recording_at_session_start": -3.0,
+          "recording_seconds_per_session_second": 1.0,
+          "received": [
+            { "at": 0.2, "message": { "kind": "guests_phone", "audio_path": "/phone/audio?key=2" } },
+            {
+              "at": 5.0,
+              "message": { "kind": "live_line", "id": 3, "final": "hi", "provisional": "", "said_at": 5.0 }
+            },
+            { "at": 6.0, "message": { "kind": "live_line_ended", "id": 3 } }
+          ]
+        }
+      ],
+      "answer_key": [
+        {
+          "speaker": "A",
+          "start_s": 3.0,
+          "end_s": 4.0,
+          "words": [
+            { "text": "hello", "start_s": 3.0, "end_s": 3.4 },
+            { "text": "there", "start_s": 3.5, "end_s": 4.0 }
+          ]
+        },
+        { "speaker": "B", "start_s": 7.0, "end_s": 7.5, "words": [{ "text": "hi", "start_s": 7.0, "end_s": 7.5 }] }
+      ],
+      "measures": ["Words wrong: 10%", "Who said it wrong: 0%"],
+      "intestines": [
+        {
+          "lane": "Hearing",
+          "phone": "Phone 1",
+          "label": "hello",
+          "explanation": "Heard hello.",
+          "live_line": 1,
+          "at": 1.2
+        },
+        {
+          "lane": "Hearing",
+          "phone": "Phone 1",
+          "label": "hello there",
+          "explanation": "Heard hello there.",
+          "live_line": 1,
+          "at": 1.6
+        },
+        {
+          "lane": "Who said it",
+          "phone": null,
+          "label": "turn found",
+          "explanation": "A turn.",
+          "live_line": null,
+          "at": 2.0
+        },
+        {
+          "lane": "Who said it",
+          "phone": null,
+          "label": "Voice 2",
+          "explanation": "Credited.",
+          "live_line": null,
+          "at": 2.1
+        },
+        {
+          "lane": "Who said it",
+          "phone": null,
+          "label": "joined",
+          "explanation": "Joined.",
+          "live_line": null,
+          "at": 2.2
+        },
+        {
+          "lane": "Who said it",
+          "phone": null,
+          "label": "recognised",
+          "explanation": "Known.",
+          "live_line": null,
+          "at": 2.3
+        },
+        {
+          "lane": "Who said it",
+          "phone": null,
+          "label": "turn found",
+          "explanation": "Later.",
+          "live_line": null,
+          "at": 20.0
+        },
+        {
+          "lane": "Lines",
+          "phone": "Phone 1",
+          "label": "line cut",
+          "explanation": "Cut.",
+          "live_line": null,
+          "at": 2.4
+        },
+        { "lane": "Hearing", "phone": "Phone 2", "label": "hi", "explanation": "Heard hi.", "live_line": 3, "at": 4.8 },
+        {
+          "lane": "Cleanup",
+          "phone": null,
+          "label": "re-credited",
+          "explanation": "Moved.",
+          "live_line": null,
+          "at": 4.9
+        },
+        {
+          "lane": "Translation",
+          "phone": "Phone 2",
+          "label": "asked",
+          "explanation": "Asked.",
+          "live_line": null,
+          "at": 7.5
+        }
+      ]
+    }
+  ]
+}

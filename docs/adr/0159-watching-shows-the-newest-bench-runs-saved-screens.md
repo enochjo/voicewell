@@ -8,7 +8,7 @@
 
 Watching played a clip each time it was picked, after the Quick look's clips before it, so a Korean clip took about 4 minutes of real Haiku calls and two comparison translations before anything showed. Every Bench run has already played every clip, so it now keeps what it played.
 
-**A Bench run keeps its screens.** Beside its results file and summary, every run, `scripts/bench` and `scripts/bench --translate` alike, keeps a screens file: for each Test clip, each Phone's Recording, where the session's moments fall in it, and every message the Phone received, as sent, with when; the clip's Answer key; and its Measures, said as the summary says them.
+**A Bench run keeps its screens.** Beside its results file and summary, every run, `scripts/bench` and `scripts/bench --translate` alike, keeps its screens, today in its Watching file (ADR 160): for each Test clip, each Phone's Recording, where the session's moments fall in it, and every message the Phone received, as sent, with when; the clip's Answer key; and its Measures, said as the summary says them.
 
 **Watching opens the newest run of each language at once.** `scripts/bench watch` lists the English clips of the newest `scripts/bench` run that kept its screens, and the Korean clips of the newest `scripts/bench --translate` run, each of today's build: a `--candidate` run, which the results file names, is passed over. It names each run by when it started and its branch. Picking a clip shows it at once: nothing plays, nothing is asked of Claude, and nothing costs money. It doesn't say whether the code has changed since that run, and it offers no older runs; to watch new code, run the Bench. A language with no run that kept its screens says so.
 

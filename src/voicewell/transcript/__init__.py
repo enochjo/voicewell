@@ -22,7 +22,7 @@ from voicewell.hearing import (
     SpeakerTurn,
     Voiceprint,
 )
-from voicewell.intestines import Recorder
+from voicewell.intestines import Recorder, Saying
 from voicewell.transcript.loudness import Loudness, TurnLoudness
 from voicewell.transcript.voices import (
     JOINING_LINE,
@@ -475,11 +475,13 @@ class Transcript:
         if keeps:
             for voice, name, likeness in recognised:
                 self._recorder.said(
-                    "Who said it",
-                    None,
-                    f'recognised as "{name}"',
-                    f'{self._called(voice)} was recognised as the Remembered voice "{name}": '
-                    f"{likeness:.2f} alike, at or above the Recognising line {RECOGNISING_LINE}.",
+                    Saying(
+                        "Who said it",
+                        None,
+                        f'recognised as "{name}"',
+                        f'{self._called(voice)} was recognised as the Remembered voice "{name}": '
+                        f"{likeness:.2f} alike, at or above the Recognising line {RECOGNISING_LINE}.",
+                    )
                 )
         voices_changed = self._join(joins, saved, ended)
         self._remember(saved)
@@ -559,7 +561,9 @@ class Transcript:
                 if likeness is None
                 else f"{likeness:.2f} alike, at least the Joining line {self._dials.joining_line}"
             )
-            self._recorder.said("Cleanup", None, "voices joined", f"Voice {was} was joined into Voice {now}: {why}.")
+            self._recorder.said(
+                Saying("Cleanup", None, "voices joined", f"Voice {was} was joined into Voice {now}: {why}.")
+            )
         return changed
 
     def _remember(self, saved: Sequence[SavedLine]) -> None:
@@ -651,11 +655,13 @@ class Transcript:
                     for piece, voice in zip(pieces, decisions, strict=True)
                 )
                 self._recorder.said(
-                    "Cleanup",
-                    recent.line.words[-1].phone,
-                    "split",
-                    f'Saved line {recent.line.live_line}, "{_words_of(recent.line)}", was split at a speaker change'
-                    f" into {len(pieces)} lines: {into}.",
+                    Saying(
+                        "Cleanup",
+                        recent.line.words[-1].phone,
+                        "split",
+                        f'Saved line {recent.line.live_line}, "{_words_of(recent.line)}", was split at a speaker change'
+                        f" into {len(pieces)} lines: {into}.",
+                    )
                 )
             for piece in pieces[1:]:
                 piece.line = dataclasses.replace(piece.line, live_line=self._open_live_line())
@@ -679,11 +685,13 @@ class Transcript:
                 corrections.append(Correction(recent.line, at))
                 if keeps and id(recent) not in split:
                     self._recorder.said(
-                        "Cleanup",
-                        recent.line.words[-1].phone,
-                        "re-credited",
-                        f'Saved line {recent.line.live_line}, "{_words_of(recent.line)}", was re-credited from Voice'
-                        f" {was} to Voice {recent.line.voice}: {why}.",
+                        Saying(
+                            "Cleanup",
+                            recent.line.words[-1].phone,
+                            "re-credited",
+                            f'Saved line {recent.line.live_line}, "{_words_of(recent.line)}", was re-credited from Voice'
+                            f" {was} to Voice {recent.line.voice}: {why}.",
+                        )
                     )
         return corrections
 
@@ -763,20 +771,24 @@ class Transcript:
     def _said_turns_found(self, phone: str, turns: Sequence["_Turn"]) -> None:
         for turn in turns:
             self._recorder.said(
-                "Who said it",
-                phone,
-                "turn found",
-                f"The Diarizer marked a turn from {turn.start:.1f} s to {turn.end:.1f} s.",
+                Saying(
+                    "Who said it",
+                    phone,
+                    "turn found",
+                    f"The Diarizer marked a turn from {turn.start:.1f} s to {turn.end:.1f} s.",
+                )
             )
 
     def _said_credited(self, phone: str, turn: "_Turn", voice: int, why: str, *, new: bool = False) -> None:
         to = "a new voice" if new else self._called(voice)
         unshown = ", a voice no Phone shows yet," if not new and voice not in self._numbers else ""
         self._recorder.said(
-            "Who said it",
-            phone,
-            f"credited to {to}",
-            f"The turn from {turn.start:.1f} s to {turn.end:.1f} s was credited to {to}{unshown}: {why}.",
+            Saying(
+                "Who said it",
+                phone,
+                f"credited to {to}",
+                f"The turn from {turn.start:.1f} s to {turn.end:.1f} s was credited to {to}{unshown}: {why}.",
+            )
         )
 
     def _settle_close_calls(
@@ -994,11 +1006,13 @@ class Transcript:
         for text, start, end, top in self._word_statistics.words(window, self._in_spoken_scripts, self._recorder.keeps):
             if top is not None and text != top.text and beat.middle_from <= start < beat.middle_to:
                 self._recorder.said(
-                    "Hearing",
-                    phone,
-                    f"word picked: {text}",
-                    f'Word statistics picked "{text}" ({top.word_sureness:.0%} sure) over the speech model\'s top guess '
-                    f'"{top.text}" ({top.sureness:.0%} sure), said at {start:.1f} s: the word list finds it likelier.',
+                    Saying(
+                        "Hearing",
+                        phone,
+                        f"word picked: {text}",
+                        f'Word statistics picked "{text}" ({top.word_sureness:.0%} sure) over the speech model\'s top guess '
+                        f'"{top.text}" ({top.sureness:.0%} sure), said at {start:.1f} s: the word list finds it likelier.',
+                    )
                 )
             final = beat.at
             scores = [
@@ -1035,22 +1049,24 @@ class Transcript:
             finals = " ".join(text for text, final in words if final)
             rest = " ".join(text for text, final in words if not final)
             self._recorder.said(
-                "Hearing",
-                phone,
-                " ".join(lines.get(live) or [text for text, _ in words]),
-                f"The Grid run at the beat at {beat.at:.1f} s heard, for Live line {live}: "
-                + "; ".join(
-                    part
-                    for part in (finals and f'"{finals}", now final', rest and f'"{rest}", which may still change')
-                    if part
+                Saying(
+                    "Hearing",
+                    phone,
+                    " ".join(lines.get(live) or [text for text, _ in words]),
+                    f"The Grid run at the beat at {beat.at:.1f} s heard, for Live line {live}: "
+                    + "; ".join(
+                        part
+                        for part in (finals and f'"{finals}", now final', rest and f'"{rest}", which may still change')
+                        if part
+                    )
+                    + ".",
+                    live,
                 )
-                + ".",
-                live,
             )
 
     def _said_saved(self, line: "_Line", why: str) -> None:
         said = f'Live line {line.live}, "{_words_of(line)}", was saved: {why}.'
-        self._recorder.said("Lines", line.phone, "saved line", said)
+        self._recorder.said(Saying("Lines", line.phone, "saved line", said))
 
 
 @dataclass

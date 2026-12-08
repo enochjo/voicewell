@@ -5,7 +5,6 @@ RunPod and the clock faked, and the Listener's fake hearing a script the test wr
 import asyncio
 import io
 import json
-import re
 import tarfile
 import tempfile
 import subprocess
@@ -56,7 +55,9 @@ from voicewell.bench import (
     record_hearings,
     open_test_clip_set,
     remake_hearings,
-    newest_saved_run,
+    newest_run,
+    WatchedClip,
+    WatchedPhone,
     bench_run as start_a_bench_run,
 )
 from voicewell.bubbles.translator import ToTranslate, Translation
@@ -210,20 +211,18 @@ def bench_run(
     mac_clock: SteppedClock | None = None,
     reference: FakeTranslator | None = None,
     bench_folder: Path | None = None,
-    intestines: bool = True,
 ) -> Report:
     """What a Bench run ends in, a Quick look of every Scenario of the set, in the checkout whose Listener's models are
     at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
     translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its reference
     translations made by `reference`, the translator's fake writing Hangul unless given, or else read as heard. It is
-    handed no RunPod. The Mac's Bench folder is `bench_folder` if given. It keeps its Intestines unless `intestines` is
-    false, as `--no-intestines` asks."""
+    handed no RunPod. The Mac's Bench folder is `bench_folder` if given."""
     clock = mac_clock or SteppedClock()
     mac = Mac(shelf, bench_folder or a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
     reference = reference or FakeTranslator(clock, 0, in_hangul=True)
     translating = None if translator is None else Translating(translator, clock, TODAYS_BUBBLE_DIALS)
     reading = AS_HEARD if translating is None else TranslatingWithReferences(translating, reference)
-    to_play = ToPlay(a_quick_look(mac, made, scenarios, translator is not None), reading, intestines=intestines)
+    to_play = ToPlay(a_quick_look(mac, made, scenarios, translator is not None), reading)
     return start_a_bench_run(mac, to_play, a_checkout(tmp_path, builds))
 
 
@@ -351,9 +350,7 @@ class TestABenchRun:
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
-        looked = start_a_bench_run(
-            mac, ToPlay(a_quick_look(mac, made, [typical, noisy]), AS_HEARD, intestines=True), checkout
-        )
+        looked = start_a_bench_run(mac, ToPlay(a_quick_look(mac, made, [typical, noisy]), AS_HEARD), checkout)
 
         assert isinstance(remade, HearingsRemade), remade
         assert remade.said.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
@@ -789,23 +786,17 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
     return timer, [call for call in done if call != timer], (fakes / "kept.log").read_text()
 
 
-def screens_of(ran: Report, clip: str) -> dict[str, Any]:
-    """The screens the Bench run that `ran` kept of its Test clip `clip`, as Watching reads its newest run."""
-    saved = newest_saved_run(ran.folder.parent, translated=False)
+def bench_folder_of(ran: Report) -> Path:
+    """The Mac's Bench folder the Bench run that `ran` kept its Report in."""
+    return ran.folder.parent.parent
+
+
+def screens_of(ran: Report, clip: str) -> WatchedClip:
+    """The Watching file's Test clip the Bench run that `ran` kept of its Test clip `clip`, as Watching reads its newest run."""
+    saved = newest_run(bench_folder_of(ran), "english")
     assert saved is not None
-    (screens,) = [each for each in saved.clips if each["name"] == clip]
+    (screens,) = [each for each in saved.clips if each.name == clip]
     return screens
-
-
-def cleanup_of(tmp_path: Path, hears: Callable[[Clip, Candidate], Listener], clip_seconds: float) -> list[Any]:
-    """The Cleanup lane's moments a Bench run kept of the first Test clip of a tiny set whose clips last `clip_seconds`,
-    each heard by `hears`, as Watching reads its newest run."""
-    tiny = replace(TINY, clip_seconds=clip_seconds)
-    shelf, made = set_made([tiny], source_meetings(), tmp_path)
-    hearings_remade(shelf, made, [tiny], tmp_path, rented_gpus(shelf, [tiny], hears))
-    intestines = screens_of(bench_run(shelf, made, [tiny], tmp_path), "typical-table-1")["intestines"]
-    cleanup = [moment for moment in intestines if moment["lane"] == "Cleanup"]
-    return cleanup
 
 
 class TestWatching:
@@ -820,30 +811,40 @@ class TestWatching:
 
         ran = bench_run(shelf, made, [two_clips], tmp_path)
 
-        saved = newest_saved_run(ran.folder.parent, translated=False)
+        saved = newest_run(bench_folder_of(ran), "english")
         assert saved is not None
-        assert [each["name"] for each in saved.clips] == ["typical-table-1", "typical-table-2"]
-        assert saved.branch == "try-it"
+        assert [each.name for each in saved.clips] == ["typical-table-1", "typical-table-2"]
+        # The Watching file names its run, and is the one file Watching reads.
+        assert (saved.branch, saved.language, saved.candidate) == ("try-it", "english", TODAY.name)
+        assert saved.started == "1 January 2026 at 00:00 UTC"
+        assert sorted(kept.name for kept in ran.folder.iterdir()) == ["results.json", "summary.md", "watching.json"]
         screens = screens_of(ran, "typical-table-2")
-        assert screens["scenario"] == TINY.scenario
-        assert [line["speaker"] for line in screens["answer_key"]] == [line.speaker for line in clip.answer_key]
-        assert [phone["name"] for phone in screens["phones"]] == list(clip.phones)
-        assert len(screens["measures"]) == 6
+        assert screens.scenario == TINY.scenario
+        assert [line.speaker for line in screens.answer_key] == [line.speaker for line in clip.answer_key]
+        assert [phone.name for phone in screens.phones] == list(clip.phones)
+        assert len(screens.measures) == 6
         said = sorted(word.text for line in clip.answer_key for word in line.words)
-        for phone, told in zip(screens["phones"], ("hosts_phone", "guests_phone"), strict=True):
-            recording = Path(phone["recording_file"])
-            assert recording.name == f"{phone['name']}.flac"
+        for phone, told in zip(screens.phones, ("hosts_phone", "guests_phone"), strict=True):
+            recording = Path(phone.recording_file)
+            assert recording.name == f"{phone.name}.flac"
             assert recording.exists()
-            received = [(each["at"], each["message"]) for each in phone["received"]]
+            received = [(each.at, each.message) for each in phone.received]
             assert [at for at, _ in received] == sorted(at for at, _ in received)
-            assert received[0][1]["kind"] == told
-            lines = {message["id"]: (at, message) for at, message in received if message["kind"] == "line_saved"}
+            assert received[0][1].kind == told
+            lines = {message.id: (at, message) for at, message in received if message.kind == "line_saved"}
             # Every word said is shown in a Saved line, each Saved line arriving after it was said.
-            assert sorted(word for _, line in lines.values() for word in line["words"].split()) == said
-            assert all(at >= line["said_at"] for at, line in lines.values())
+            assert sorted(word for _, line in lines.values() for word in line.words.split()) == said
+            assert all(at >= line.said_at for at, line in lines.values())
             # By its end, the Bench has named each voice after its Answer-key person, and the Phone was told so.
-            named = {message["name"] for _, message in received if message["kind"] == "voice_named"}
+            named = {message.name for _, message in received if message.kind == "voice_named"}
             assert named == {line.speaker for line in clip.answer_key}
+        # Its Intestines reach the saved run, in order on the session's clock, each of one of its Phones or of the
+        # whole session. The played table's tests check each Moment itself.
+        intestines = screens.intestines
+        assert {"Hearing", "Lines", "Who said it"} <= {moment.lane for moment in intestines}
+        assert {moment.phone for moment in intestines} <= {*clip.phones, None}
+        assert [moment.at for moment in intestines] == sorted(moment.at for moment in intestines)
+        assert 0 < intestines[-1].at <= TINY.clip_seconds + 1
 
     def test_a_kept_phone_that_taps_late_on_a_clock_of_its_own_has_its_messages_on_its_recording(
         self, tmp_path: Path
@@ -862,10 +863,10 @@ class TestWatching:
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
         clip = a_quick_look(mac, made, [late]).test_clips[TINY.scenario][0]
 
-        first, second = screens_of(bench_run(shelf, made, [late], tmp_path), "typical-table-1")["phones"]
+        first, second = screens_of(bench_run(shelf, made, [late], tmp_path), "typical-table-1").phones
 
-        def on_recording(phone: dict[str, Any], session_seconds: float) -> float:
-            start, rate = phone["recording_at_session_start"], phone["recording_seconds_per_session_second"]
+        def on_recording(phone: WatchedPhone, session_seconds: float) -> float:
+            start, rate = phone.recording_at_session_start, phone.recording_seconds_per_session_second
             return float(start + rate * session_seconds)
 
         # Phone 1's Recording is on the session's clock.
@@ -875,7 +876,7 @@ class TestWatching:
         assert on_recording(second, 2.0) == pytest.approx(0.0, abs=1e-6)
         assert on_recording(second, 5.0) == pytest.approx(clip.phones["phone-2"].recording.seconds(), abs=1e-3)
         # It was let in before it tapped, so what it was told first comes before its Recording.
-        assert on_recording(second, second["received"][0]["at"]) < 0
+        assert on_recording(second, second.received[0].at) < 0
 
     def test_watching_shows_the_newest_run_of_each_language_a_korean_one_with_each_bubble_and_its_closeness(
         self, tmp_path: Path
@@ -895,67 +896,31 @@ class TestWatching:
         )
         english = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
 
-        runs = bench_folder / "runs"
         # The newest Korean run is older than the newest English one, which Watching passes over for Korean.
         assert english.folder.name > korean.folder.name
-        as_heard, translated = newest_saved_run(runs, translated=False), newest_saved_run(runs, translated=True)
+        # Watching never reads a results file: they are for agents comparing runs (ADR 144).
+        for ran in (korean, english):
+            (ran.folder / "results.json").unlink()
+        as_heard, translated = newest_run(bench_folder, "english"), newest_run(bench_folder, "korean")
         assert as_heard is not None and translated is not None
-        assert as_heard.clips == [screens_of(english, "typical-table-1")]
+        assert as_heard.clips == (screens_of(english, "typical-table-1"),)
         (screens,) = translated.clips
-        assert len(screens["measures"]) == 7
-        assert "Translation closeness" in screens["measures"][-1]
+        assert len(screens.measures) == 7
+        assert "Translation closeness" in screens.measures[-1]
         # The one person's every word is read in one Korean Bubble, which ends carrying every word the Phone heard.
-        said = " ".join(word["text"] for line in screens["answer_key"] for word in line["words"])
-        received = [each["message"] for each in screens["phones"][0]["received"]]
-        bubbles = [message for message in received if message["kind"] == "bubble"]
-        assert {bubble["id"] for bubble in bubbles} == {bubbles[-1]["id"]}
-        assert bubbles[-1]["heard"] == said
-        assert bubbles[-1]["translated"]
-        assert not [letter for letter in bubbles[-1]["translated"] if letter.isascii() and letter.isalpha()]
-        # Its Translation lane: each ask of the translator, for the whole session, says what was asked, and each
-        # answer comes the fake's 0.5 s later, saying so; a run read as heard asks nothing.
-        translation = [moment for moment in screens["intestines"] if moment["lane"] == "Translation"]
-        asks = [moment for moment in translation if moment["label"] == "asked"]
-        answers = [moment for moment in translation if moment["label"] == "answered"]
-        assert asks
-        assert len(asks) + len(answers) == len(translation)
-        assert {moment["phone"] for moment in translation} == {None}
-        for ask, answer in zip(asks, answers, strict=True):
-            assert "kor_Hang" in ask["explanation"]
-            assert ask["explanation"].split('"')[1] in said
-            assert answer["at"] == pytest.approx(ask["at"] + 0.5)
-            assert "0.5 s" in answer["explanation"]
-        assert said.endswith(asks[-1]["explanation"].split('"')[1])
-        assert not [moment for moment in as_heard.clips[0]["intestines"] if moment["lane"] == "Translation"]
-
-    def test_a_bench_runs_no_answer_says_whether_the_translator_timed_out_or_answered_without_a_translation(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-
-        def no_answers(translator: FakeTranslator, run: str) -> list[str]:
-            ran = bench_run(shelf, made, [ONE_PERSON], tmp_path / run, translator=translator, mac_clock=clock)
-            saved = newest_saved_run(ran.folder.parent, translated=True)
-            assert saved is not None
-            (screens,) = saved.clips
-            return [moment["explanation"] for moment in screens["intestines"] if moment["label"] == "no answer"]
-
-        class FailsAfterTheCheck(FakeTranslator):
-            async def translate(self, asked: ToTranslate) -> Translation | None:
-                answer = await super().translate(asked)
-                self.fails = True
-                return answer
-
-        # One answers 3 s after it is asked, past the time limit of 2 s; the other, once past the Bench's first small
-        # check, answers at once, with nothing.
-        clock = SteppedClock()
-        slow = no_answers(FakeTranslator(clock, 3.0), "slow")
-        empty = no_answers(FailsAfterTheCheck(clock, 0.0), "failing")
-
-        assert slow
-        assert all("timed out at the time limit of 2.0 s" in said for said in slow)
-        assert empty
-        assert all("the translator gave no translation, within the time limit of 2.0 s" in said for said in empty)
+        said = " ".join(word.text for line in screens.answer_key for word in line.words)
+        received = [each.message for each in screens.phones[0].received]
+        bubbles = [message for message in received if message.kind == "bubble"]
+        assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
+        assert bubbles[-1].heard == said
+        assert bubbles[-1].translated
+        assert not [letter for letter in bubbles[-1].translated if letter.isascii() and letter.isalpha()]
+        # Its Translation lane's Moments reach the saved run, each ask of the translator answered; a run read as heard
+        # asks nothing. The played table's tests check each Moment itself.
+        translation = [(moment.label, moment.phone) for moment in screens.intestines if moment.lane == "Translation"]
+        assert translation
+        assert translation == [("asked", None), ("answered", None)] * (len(translation) // 2)
+        assert not [moment for moment in as_heard.clips[0].intestines if moment.lane == "Translation"]
 
     def test_watching_passes_over_a_newer_run_of_a_candidate_build(self, tmp_path: Path) -> None:
         shelf, made = answer_key_heard(tmp_path)
@@ -973,264 +938,32 @@ class TestWatching:
         # The candidate's run starts a minute after today's.
         asyncio.run(clock.step(60))
         mac = Mac(shelf, bench_folder, tmp_path / "bench machine", clock)
-        to_play = ToPlay(a_quick_look(mac, made, [ONE_PERSON]), AS_HEARD, True, candidate)
+        to_play = ToPlay(a_quick_look(mac, made, [ONE_PERSON]), AS_HEARD, candidate)
         of_candidate = start_a_bench_run(mac, to_play, a_checkout(tmp_path))
 
         assert of_candidate.folder.name > today.folder.name
         assert results_of(of_candidate)[0]["candidate"] == "1b-half"
-        saved = newest_saved_run(bench_folder / "runs", translated=False)
+        saved = newest_run(bench_folder, "english")
         assert saved is not None
         assert saved.started == "1 January 2026 at 00:00 UTC"
 
-    def test_a_bench_run_keeps_a_saved_line_moment_for_each_line_cut_with_why_and_when(self, tmp_path: Path) -> None:
-        def ann_pauses_then_bob_talks(clip: Clip) -> list[Said]:
-            # Only Phone 1 hears: Ann, then after a 1.3-second pause Ann again, then at once Bob.
-            first = dict.fromkeys(list(clip.phones)[:1], 0.1)
-            return [
-                Said("ann", 0.2, "one two", heard_by=first),
-                Said("ann", 2.5, "three", heard_by=first),
-                Said("bob", 3.0, "four five", heard_by=first),
-            ]
-
-        # Long enough for Bob to be heard well before its end.
-        tiny = replace(TINY, clip_seconds=8.0)
-        shelf, made = set_made([tiny], source_meetings(), tmp_path)
-        hearings_remade(shelf, made, [tiny], tmp_path, rented_gpus(shelf, [tiny], hearing(ann_pauses_then_bob_talks)))
-
-        intestines = screens_of(bench_run(shelf, made, [tiny], tmp_path), "typical-table-1")["intestines"]
-
-        saved = [moment for moment in intestines if moment["label"] == "saved line"]
-        assert {(moment["lane"], moment["phone"]) for moment in saved} == {("Lines", "phone-1")}
-        by_words = {moment["explanation"].split('"')[1]: moment for moment in saved}
-        assert set(by_words) == {"one two", "three", "four five"}
-        # "one two" is cut once "three" is heard, 1.3 s after it, at least the pause of 0.7 s; "three" once Bob's
-        # "four" is; each after the word that cut it was said, within the 3 s or so Hearing and crediting take.
-        assert "pause" in by_words["one two"]["explanation"]
-        assert "1.3 s" in by_words["one two"]["explanation"]
-        assert "change of speaker" in by_words["three"]["explanation"]
-        assert 3.0 < by_words["one two"]["at"] < 6.0
-        assert 3.5 < by_words["three"]["at"] < 6.5
-        assert by_words["one two"]["at"] <= by_words["three"]["at"] <= by_words["four five"]["at"]
-
-    def test_a_bench_run_keeps_a_correction_pass_re_credit_in_the_cleanup_lane_with_its_room_removed_likeness(
-        self, tmp_path: Path
-    ) -> None:
-        def ann_walks_to_the_far_end(clip: Clip) -> list[Said]:
-            # As the session tests' Correction pass has it: Ann's line from the far end, heard only by Phone 2, whose
-            # room colours every voice it hears, is shown in a voice of its own, Voice 3, until both rooms can be taken
-            # out, once Bob's voice reaches Phone 2 too at 19 s.
-            host, guest = list(clip.phones)[:2]
-            return [
-                Said("ann", 1.0, "so the plan for today is simple", heard_by={host: 0.1}),
-                Said("ann", 1.0, "so the plan for today is simple", heard_by={guest: 0.03}, voice_unsure=True),
-                Said("ann", 6.0, "first we book the hall", heard_by={host: 0.1}),
-                Said("bob", 10.0, "and what about lunch then", heard_by={host: 0.1}),
-                Said("ann", 14.0, "then we tell everyone the time", heard_by={guest: 0.1}, voice_unsure=True),
-                Said("bob", 19.0, "we could have sandwiches", heard_by={host: 0.1, guest: 0.05}),
-                Said("ann", 23.0, "and then we bring the food", heard_by={guest: 0.1}, voice_unsure=True),
-            ]
-
-        def hears(clip: Clip, _candidate: Candidate) -> Listener:
-            return FakeListener(ann_walks_to_the_far_end(clip), BUILDS, rooms={list(clip.phones)[1]: 0.2})
-
-        cleanup = cleanup_of(tmp_path, hears, clip_seconds=32.0)
-
-        (re_credit,) = [moment for moment in cleanup if moment["label"] == "re-credited"]
-        assert re_credit["phone"] == "phone-2"
-        explanation = re_credit["explanation"]
-        assert '"then we tell everyone the time"' in explanation
-        assert "from Voice 3 to Voice 1" in explanation
-        assert "with rooms removed" in explanation and "the Room-removed line 0.25" in explanation
-        # Once Bob's voice reaches Phone 2 at 19 s and is heard there.
-        assert 19.0 < re_credit["at"] < 32.0
-
-    def test_a_bench_run_keeps_two_voices_joined_in_the_cleanup_lane_with_their_likeness(self, tmp_path: Path) -> None:
-        def ann_unsure_then_sure(clip: Clip) -> list[Said]:
-            # As the session tests' joining has it: two short lines the voiceprint is unsure of start a voice of their
-            # own, Voice 1, and her full lines another, Voice 2, until her pooled speech sounds alike.
-            heard_by = dict.fromkeys(list(clip.phones)[:2], 0.1)
-            return [
-                Said("ann", at, words, heard_by=heard_by, voice_unsure=at < 5)
-                for at, words in [
-                    (1.0, "yes"),
-                    (3.5, "mm right"),
-                    (8.0, "so the plan for today is simple"),
-                    (13.0, "first we book the hall"),
-                    (17.5, "then we tell everyone the time"),
-                    (22.5, "and then we bring the food"),
-                ]
-            ]
-
-        cleanup = cleanup_of(tmp_path, hearing(ann_unsure_then_sure), clip_seconds=31.0)
-
-        (joined,) = [moment for moment in cleanup if moment["label"] == "voices joined"]
-        assert joined["phone"] is None
-        # The voice of her full lines, pooled from fewer turns when it first sounds alike, is joined into the other.
-        assert "Voice 2 was joined into Voice 1" in joined["explanation"]
-        assert "at least the Joining line 0.42" in joined["explanation"]
-        assert 15.0 < joined["at"] < 31.0
-
-    def test_a_bench_run_keeps_a_correction_pass_split_in_the_cleanup_lane_said_as_a_split(
-        self, tmp_path: Path
-    ) -> None:
-        def bob_answers_ann_at_once_by_a_loud_room(clip: Clip) -> list[Said]:
-            # Phone 1's room colours its voices so much that Bob, answering Ann there with no pause, is credited to her
-            # voice, so one Saved line holds both; Phone 2 hears Bob and Cat apart, so with rooms removed he sounds like
-            # himself, and the Correction pass splits the line where the Diarizer marked him start.
-            host, guest = list(clip.phones)[:2]
-            return [
-                Said("bob", 1.0, "good morning to you all", heard_by={guest: 0.1}),
-                Said("cat", 4.0, "hello there my friends", heard_by={guest: 0.1}),
-                Said("ann", 9.0, "plan for today", heard_by={host: 0.1}),
-                Said("bob", 10.5, "and what about lunch then", heard_by={host: 0.1}),
-                Said("ann", 16.0, "first we book the hall", heard_by={host: 0.1}),
-                Said("bob", 20.0, "we could have sandwiches", heard_by={guest: 0.1}),
-            ]
-
-        def hears(clip: Clip, _candidate: Candidate) -> Listener:
-            return FakeListener(bob_answers_ann_at_once_by_a_loud_room(clip), BUILDS, rooms={list(clip.phones)[0]: 0.7})
-
-        cleanup = cleanup_of(tmp_path, hears, clip_seconds=30.0)
-
-        (split,) = [moment for moment in cleanup if moment["label"] == "split"]
-        assert split["phone"] == "phone-1"
-        explanation = split["explanation"]
-        assert '"plan for today and what about lunch then", was split at a speaker change into 2 lines' in explanation
-        assert '"plan for today" to Voice' in explanation
-        assert '"and what about lunch then" to Voice' in explanation
-        # The split line is never said as re-credited, only its pieces may be, as later passes decide them.
-        re_credited = [moment["explanation"] for moment in cleanup if moment["label"] == "re-credited"]
-        assert not [said for said in re_credited if "lunch then" in said and "plan for today" in said]
-        assert 13.0 < split["at"] < 30.0
-
-    def test_a_bench_run_keeps_what_each_phone_heard_by_live_line_and_each_word_picked(self, tmp_path: Path) -> None:
-        def ann_then_a_word_misheard(clip: Clip) -> list[Said]:
-            # Only Phone 1 hears: Ann, then after a pause Ann again, her "house" heard by the speech model as "hause",
-            # though it is unsure enough for word statistics to pick "house".
-            first = list(clip.phones)[0]
-            return [
-                Said("ann", 0.2, "one two", heard_by={first: 0.1}),
-                Said("ann", 2.5, "the house", heard_by={first: 0.1}, misheard_by={first: "the hause"}, unsure=True),
-            ]
-
-        tiny = replace(TINY, clip_seconds=8.0)
-        shelf, made = set_made([tiny], source_meetings(), tmp_path)
-        hearings_remade(shelf, made, [tiny], tmp_path, rented_gpus(shelf, [tiny], hearing(ann_then_a_word_misheard)))
-
-        intestines = screens_of(bench_run(shelf, made, [tiny], tmp_path), "typical-table-1")["intestines"]
-
-        # "one two" fed one Live line, the one its Saved line replaced; each beat that heard some of it said so.
-        saved = next(m for m in intestines if m["label"] == "saved line" and '"one two"' in m["explanation"])
-        heard = [moment for moment in intestines if moment["lane"] == "Hearing" and moment["live_line"] is not None]
-        assert {moment["phone"] for moment in heard} == {"phone-1"}
-        of_one_two = [moment for moment in heard if f"Live line {moment['live_line']}," in saved["explanation"]]
-        assert of_one_two
-        assert {word for moment in of_one_two for word in moment["label"].split()} == {"one", "two"}
-        assert all(moment["at"] <= saved["at"] for moment in of_one_two)
-        # The speech model's top guess "hause", 1.0 less likely in log score over a word misheard, so e^-1, 37% sure;
-        # word statistics picked "house", a little less likely still.
-        [picked] = [moment for moment in intestines if moment["label"].startswith("word picked")]
-        assert (picked["lane"], picked["phone"], picked["live_line"]) == ("Hearing", "phone-1", None)
-        assert '"house"' in picked["explanation"]
-        assert '"hause" (37% sure)' in picked["explanation"]
-        assert 3.0 < picked["at"] < 7.0
-
-    def test_a_bench_run_keeps_who_said_it_moments_each_turn_found_credited_and_recognised_with_its_score_and_line(
-        self, tmp_path: Path
-    ) -> None:
-        # The table of four plays, then the same four talk over each other, every word heard on both Phones; the
-        # Bench names each voice after its person at the first clip's end, so the second's are recognised.
-        shelf, made = set_made([TABLE_OF_FOUR, TALKING], table_of(), tmp_path)
-        hearings_remade(
-            shelf,
-            made,
-            [TABLE_OF_FOUR, TALKING],
-            tmp_path,
-            rented_gpus(shelf, [TABLE_OF_FOUR, TALKING], hears_every_word),
-        )
-
-        ran = bench_run(shelf, made, [TABLE_OF_FOUR, TALKING], tmp_path)
-
-        def who_said_it(clip: str) -> list[dict[str, Any]]:
-            return [moment for moment in screens_of(ran, clip)["intestines"] if moment["lane"] == "Who said it"]
-
-        first = who_said_it("typical-table-1")
-        found = [moment for moment in first if moment["label"] == "turn found"]
-        # Each person's turn is found on each Phone, each said once, from its start to its end, once that end is known:
-        # when its speaker's next turn starts there, or the Recording ends.
-        assert {moment["phone"] for moment in found} == {"phone-1", "phone-2"}
-        marked = [
-            re.fullmatch(r"The Diarizer marked a turn from (\d+\.\d) s to (\d+\.\d) s\.", m["explanation"])
-            for m in found
-        ]
-        spans = [
-            (moment["phone"], float(match[1]), float(match[2]))
-            for moment, match in zip(found, marked, strict=True)
-            if match
-        ]
-        assert len(spans) == len(found)
-        assert len(set(spans)) == len(spans)
-        assert all(start < end <= moment["at"] + 0.05 for (_, start, end), moment in zip(spans, found, strict=True))
-        credited = [moment for moment in first if moment["label"].startswith("credited")]
-        # Each says which voice: a new one, one a Phone shows, or one no Phone shows yet, by its Temporary voice number.
-        assert all(
-            re.fullmatch(r"credited to (a new voice|Voice \d|Temporary voice \d+)", moment["label"])
-            for moment in credited
-        )
-        # The first turn credited has no voice to sound like; each person's first turn sounds like nobody before; their
-        # turns heard on the other Phone sound like them.
-        assert credited[0]["label"] == "credited to a new voice"
-        assert re.fullmatch(
-            r"The turn from \d+\.\d s to \d+\.\d s was credited to a new voice: there was no voice yet for it to sound "
-            r"like\.",
-            credited[0]["explanation"],
-        )
-        new = [moment for moment in credited[1:] if moment["label"] == "credited to a new voice"]
-        assert len(new) == 3
-        assert all(
-            re.fullmatch(
-                r"The turn from \d+\.\d s to \d+\.\d s was credited to a new voice: it sounded like no voice, the "
-                r"likeliest -?0\.\d\d alike, below the Same-voice line 0\.38\.",
-                moment["explanation"],
-            )
-            for moment in new
-        )
-        known = [moment for moment in credited if moment["label"] in {f"credited to Voice {n}" for n in (1, 2, 3, 4)}]
-        assert known
-        assert all(
-            re.fullmatch(
-                r"The turn from \d+\.\d s to \d+\.\d s was credited to Voice \d: it sounded like it, 0\.\d\d alike, at "
-                r"or above the Same-voice line 0\.38\.",
-                moment["explanation"],
-            )
-            for moment in known
-        )
-        assert all(moment["phone"] in {"phone-1", "phone-2"} for moment in credited)
-
-        recognised = [
-            moment for moment in who_said_it("talking-over-each-other-1") if moment["label"].startswith("recognised")
-        ]
-        assert {moment["label"] for moment in recognised} == {f'recognised as "{name}"' for name in SAID_IN_THE_MEETING}
-        assert all(moment["phone"] is None for moment in recognised)
-        assert all(
-            re.fullmatch(
-                r'Voice \d was recognised as the Remembered voice "[a-z]+": 0\.\d\d alike, at or above the Recognising '
-                r"line 0\.5\.",
-                moment["explanation"],
-            )
-            for moment in recognised
-        )
-
-    def test_a_bench_run_with_no_intestines_keeps_none(self, tmp_path: Path) -> None:
+    def test_watching_passes_over_a_newer_run_kept_before_the_watching_file_changed(self, tmp_path: Path) -> None:
         shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        bench_folder = tmp_path / "one mac"
+        older = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
+        asyncio.run(clock.step(60))
+        newer = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
+        # The newer run was kept before its Test clips had Intestines, so today's Watching file doesn't fit it.
+        kept = json.loads((newer.folder / "watching.json").read_text())
+        for clip in kept["clips"]:
+            del clip["intestines"]
+        (newer.folder / "watching.json").write_text(json.dumps(kept))
 
-        ran = bench_run(shelf, made, [ONE_PERSON], tmp_path, intestines=False)
+        saved = newest_run(bench_folder, "english")
 
-        screens = screens_of(ran, "typical-table-1")
-        assert screens["intestines"] is None
-        # The phone and the Answer key are kept as ever.
-        assert screens["phones"][0]["received"]
-        assert screens["answer_key"]
+        assert saved is not None
+        assert saved.clips == (screens_of(older, "typical-table-1"),)
 
     def test_watching_with_no_saved_run_of_a_language_shows_none(self, tmp_path: Path) -> None:
-        assert newest_saved_run(tmp_path / "runs", translated=True) is None
+        assert newest_run(tmp_path, "korean") is None

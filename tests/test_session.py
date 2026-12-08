@@ -4,7 +4,9 @@ as Phones join. Everything heard enters by playing a table of Simulated Phones."
 
 import asyncio
 import logging
+import re
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 import httpx2
 import pytest
@@ -36,6 +38,7 @@ from voicewell.played_table import (
     ClosedAs,
     ClosedBySession,
     LineSaved,
+    Moment,
     PlayedTable,
     SimulatedPhone,
     StandInPhones,
@@ -112,7 +115,6 @@ def play_translating(
             lambda _: {},
             ENGLISH,
             bubble_dials=bubble_dials,
-            intestines=False,
         )
     )
     return played, made[0]
@@ -184,7 +186,7 @@ class TestJoining:
         async def joining() -> None:
             clock = SteppedClock()
             session = a_session(clock)
-            async with StandInPhones(session, clock) as phones:
+            async with StandInPhones(session, clock, clock.now()) as phones:
                 hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
                 assert isinstance(hosts_phone.told, HostsPhone)
                 assert hosts_phone.told == HostsPhone(hosts_phone.told.invite, hosts_phone.told.audio_path)
@@ -198,7 +200,7 @@ class TestJoining:
         async def joining() -> None:
             clock = SteppedClock()
             session = a_session(clock)
-            async with StandInPhones(session, clock) as phones:
+            async with StandInPhones(session, clock, clock.now()) as phones:
                 assert await closed_with(phones, ArrivalWithInvite("another-invite")) is Close.NOT_LET_IN
 
         asyncio.run(joining())
@@ -207,7 +209,7 @@ class TestJoining:
         async def joining() -> None:
             clock = SteppedClock()
             session = a_session(clock)
-            async with StandInPhones(session, clock) as phones:
+            async with StandInPhones(session, clock, clock.now()) as phones:
                 hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
                 await hosts_phone.open_audio_at("/phone/audio?key=another-key")
                 await hosts_phone.settled()
@@ -350,6 +352,262 @@ class TestReceived:
             assert bubbles_shown(m for m in messages if isinstance(m, Bubble | BubbleEnded)) == last.bubbles
             assert last.lines
         assert played.shown["host"][-1].bubbles
+
+
+class TestIntestines:
+    def test_a_played_table_keeps_its_moments_on_the_session_clock_its_phones_received_on(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said("Bob", 4.0, "and to you.", heard_by={"host": 0.1}),
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=8)
+
+        saved_at = [moment.at for moment in played.intestines if moment.label == "saved line"]
+        sent_at = [one.at for one in played.received["host"] if isinstance(one.message, LineSaved)]
+        # Each line reaches the Phone at most a step after it was saved, both timed from the one session start.
+        assert len(saved_at) == len(sent_at) == 2
+        assert all(0 <= sent - saved <= 0.1 + 1e-9 for saved, sent in zip(saved_at, sent_at, strict=True))
+
+    # Each Moment is checked by its lane, label, Phone and the numbers and words heard its explanation gives, never its
+    # wording, so an explanation can be reworded for the owner without breaking these tests.
+
+    def test_each_line_saved_is_a_lines_moment_on_its_phone_with_the_pause_that_cut_it(self) -> None:
+        # Only the Host's Phone hears: Ann, then after a 1.3-second pause Ann again, then at once Bob.
+        script = [
+            Said("Ann", 0.2, "one two", heard_by={"host": 0.1}),
+            Said("Ann", 2.5, "three", heard_by={"host": 0.1}),
+            Said("Bob", 3.0, "four five", heard_by={"host": 0.1}),
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=8)
+
+        saved = [moment for moment in played.intestines if moment.label == "saved line"]
+        assert {(moment.lane, moment.phone) for moment in saved} == {("Lines", "host")}
+        one_two, three, four_five = saved
+        assert [quoted_in(moment)[0] for moment in saved] == ["one two", "three", "four five"]
+        # "one two" is cut by the 1.3 s pause after it, at least the pause of 0.7 s, once "three" is heard; "three" by
+        # Bob's "four" at once, with no pause, each within the 3 s or so Hearing and crediting take.
+        assert {1.3, 0.7} <= set(numbers_in(one_two))
+        assert not {1.3, 0.7} & set(numbers_in(three))
+        assert "speaker" in three.explanation
+        assert "speaker" not in one_two.explanation
+        assert 3.0 < one_two.at <= three.at <= four_five.at < 6.5
+
+    def test_what_each_phone_heard_is_a_hearing_moment_by_live_line_and_each_word_picked_says_how_sure(self) -> None:
+        # Ann, then after a pause Ann again, her "house" heard by the speech model as "hause", though it is unsure
+        # enough for word statistics to pick "house".
+        script = [
+            Said("Ann", 0.2, "one two", heard_by={"host": 0.1}),
+            Said("Ann", 2.5, "the house", heard_by={"host": 0.1}, misheard_by={"host": "the hause"}, unsure=True),
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=8)
+
+        # "one two" fed one Live line, the one its Saved line replaced; each beat that heard some of it said so.
+        saved = next(moment for moment in played.intestines if moment.label == "saved line")
+        heard = [moment for moment in played.intestines if moment.lane == "Hearing" and moment.live_line is not None]
+        assert {moment.phone for moment in heard} == {"host"}
+        of_one_two = [moment for moment in heard if moment.live_line in numbers_in(saved)]
+        assert {word for moment in of_one_two for word in moment.label.split()} == {"one", "two"}
+        assert all(moment.at <= saved.at for moment in of_one_two)
+        # The speech model's top guess "hause", 1.0 less likely in log score over a word misheard, so e^-1, 37% sure;
+        # word statistics picked "house", a little less likely still.
+        (picked,) = [moment for moment in played.intestines if moment.label.startswith("word picked")]
+        assert (picked.lane, picked.label, picked.phone, picked.live_line) == (
+            "Hearing",
+            "word picked: house",
+            "host",
+            None,
+        )
+        assert {"house", "hause"} <= set(quoted_in(picked))
+        assert 37 in numbers_in(picked)
+        assert 3.0 < picked.at < 7.0
+
+    def test_a_correction_pass_re_credit_is_a_cleanup_moment_with_its_room_removed_likeness(self) -> None:
+        script = TestCorrectionPass.ann_walks_to_the_far_end()
+
+        played = play(script, TestCorrectionPass().phones(script), seconds=32, rooms=TestCorrectionPass.ROOMS)
+
+        (re_credit,) = [moment for moment in played.intestines if moment.label == "re-credited"]
+        assert (re_credit.lane, re_credit.phone) == ("Cleanup", "guest")
+        assert quoted_in(re_credit)[0] == TIME
+        # From Voice 3 to Voice 1, alike with rooms removed at least the Room-removed line 0.25.
+        assert {3, 1} <= set(numbers_in(re_credit))
+        assert 0.25 in scores_in(re_credit)
+        assert all(score >= 0.25 for score in scores_in(re_credit))
+        # Once Bob's voice reaches the Guest's Phone at 19 s and is heard there.
+        assert 19.0 < re_credit.at < 32.0
+
+    def test_two_voices_joined_is_a_cleanup_moment_for_the_whole_session_with_their_likeness(self) -> None:
+        script = ann_unsure_then_sure(heard_by={"host": 0.1, "guest": 0.05})
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=31)
+
+        (joined,) = [moment for moment in played.intestines if moment.label == "voices joined"]
+        assert (joined.lane, joined.phone) == ("Cleanup", None)
+        # The voice of her full lines, Voice 2, is joined into Voice 1, alike at least the Joining line 0.42.
+        assert {2, 1} <= set(numbers_in(joined))
+        assert 0.42 in scores_in(joined)
+        assert all(score >= 0.42 for score in scores_in(joined))
+        assert 15.0 < joined.at < 31.0
+
+    def test_a_correction_pass_split_is_a_cleanup_moment_on_its_phone_never_said_as_re_credited(self) -> None:
+        # The Host's Phone's room colours its voices so much that Bob, answering Ann there with no pause, is credited
+        # to her voice, so one Saved line holds both; the Guest's Phone hears Bob and Cat apart, so with rooms removed
+        # he sounds like himself, and the Correction pass splits the line where the Diarizer marked him start. Each
+        # Phone's microphone picks up the whole table, as a Test clip's Recordings do, for the Clock match.
+        script = [
+            Said("Bob", 1.0, "good morning to you all", heard_by={"guest": 0.1}),
+            Said("Cat", 4.0, "hello there my friends", heard_by={"guest": 0.1}),
+            Said("Ann", 9.0, "plan for today", heard_by={"host": 0.1}),
+            Said("Bob", 10.5, "and what about lunch then", heard_by={"host": 0.1}),
+            Said("Ann", 16.0, HALL, heard_by={"host": 0.1}),
+            Said("Bob", 20.0, "we could have sandwiches", heard_by={"guest": 0.1}),
+        ]
+        table = [replace(said, heard_by={"host": 0.1, "guest": 0.1}) for said in script]
+        phones = {
+            "host": SimulatedPhone(sound_at(table, "host")),
+            "guest": SimulatedPhone(sound_at(table, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=30, rooms={"host": 0.7})
+
+        (split,) = [moment for moment in played.intestines if moment.label == "split"]
+        assert (split.lane, split.phone) == ("Cleanup", "host")
+        assert quoted_in(split) == [
+            "plan for today and what about lunch then",
+            "plan for today",
+            "and what about lunch then",
+        ]
+        assert 2 in numbers_in(split)
+        re_credited = [moment for moment in played.intestines if moment.label == "re-credited"]
+        assert not [moment for moment in re_credited if quoted_in(moment)[0] == quoted_in(split)[0]]
+        assert 13.0 < split.at < 30.0
+
+    def test_each_turn_found_and_credited_is_a_who_said_it_moment_on_its_phone_with_its_likeness(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 5.0, "and to you all", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=10)
+
+        who_said_it = [moment for moment in played.intestines if moment.lane == "Who said it"]
+        # Each person's turn is found on each Phone, once, from its start to its end, once that end is known: when its
+        # speaker's next turn starts there, or the Recording ends.
+        found = [moment for moment in who_said_it if moment.label == "turn found"]
+        spans = [(moment.phone, *numbers_in(moment)) for moment in found]
+        assert sorted(spans) == [("guest", 1.0, 2.5), ("guest", 5.0, 7.0), ("host", 1.0, 2.5), ("host", 5.0, 7.0)]
+        assert all(max(numbers_in(moment)) <= moment.at + 0.05 for moment in found)
+        # Each credited turn says which voice: a new one, one a Phone shows, or one no Phone shows yet.
+        credited = [moment for moment in who_said_it if moment.label.startswith("credited")]
+        assert {moment.phone for moment in credited} == {"host", "guest"}
+        assert all(
+            re.fullmatch(r"credited to (a new voice|Voice \d|Temporary voice \d+)", moment.label) for moment in credited
+        )
+        # The first turn credited has no voice to sound like, so no likeness; Bob's first sounds like nobody before,
+        # below the Same-voice line 0.38; each turn heard on the other Phone sounds like its person, at or above it.
+        first, *rest = credited
+        assert first.label == "credited to a new voice"
+        assert not scores_in(first)
+        (new,) = [moment for moment in rest if moment.label == "credited to a new voice"]
+        assert 0.38 in scores_in(new)
+        assert min(scores_in(new)) < 0.38
+        known = [moment for moment in rest if moment is not new]
+        assert len(known) == 2
+        assert all(0.38 in scores_in(moment) and min(scores_in(moment)) >= 0.38 for moment in known)
+
+    def test_a_voice_recognised_is_a_who_said_it_moment_for_the_whole_session_with_its_likeness(self) -> None:
+        script = ann_unsure_then_sure(heard_by={"host": 0.1})
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, 31, voices=a_group_that_named_ann())
+
+        (recognised,) = [moment for moment in played.intestines if moment.label.startswith("recognised")]
+        assert (recognised.lane, recognised.label, recognised.phone) == ("Who said it", 'recognised as "Ann"', None)
+        # Alike at or above the Recognising line 0.5.
+        assert 0.5 in numbers_in(recognised)
+        assert all(score >= 0.5 for score in scores_in(recognised))
+
+    def test_each_ask_of_the_translator_and_its_answer_are_translation_moments_for_the_whole_session(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1})]
+
+        played, _ = play_translating(
+            script,
+            {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")},
+            seconds=7,
+            translator_delay=0.5,
+        )
+
+        translation = [moment for moment in played.intestines if moment.lane == "Translation"]
+        assert {moment.phone for moment in translation} == {None}
+        asks = translation[::2]
+        answers = translation[1::2]
+        assert {moment.label for moment in asks} == {"asked"}
+        assert {moment.label for moment in answers} == {"answered"}
+        # Each ask names the Reading language and what was asked, the whole line last; each answer comes the fake's
+        # 0.5 s later, saying so.
+        assert all("kor_Hang" in ask.explanation for ask in asks)
+        assert [quoted_in(ask)[0] for ask in asks] == ["good morning", "good morning everyone."]
+        for ask, answer in zip(asks, answers, strict=True):
+            assert answer.at == pytest.approx(ask.at + 0.5)
+            assert 0.5 in numbers_in(answer)
+        # A table read as heard asks nothing.
+        as_heard = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=7)
+        assert not [moment for moment in as_heard.intestines if moment.lane == "Translation"]
+
+    @pytest.mark.parametrize(
+        ("delay", "fails", "after", "numbers"),
+        [(30.0, False, 2.0, {2.0}), (0.0, True, 0.0, {2.0, 0.0})],
+        ids=["timed out", "no translation"],
+    )
+    def test_no_answer_is_a_translation_moment_at_the_time_limit_or_when_the_translator_gave_nothing(
+        self, delay: float, fails: bool, after: float, numbers: set[float]
+    ) -> None:
+        # One answers past the time limit of 2 s, so is given up at it; the other answers at once, with nothing, said
+        # with how long it took, 0.0 s.
+        script = [Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1})]
+
+        played, _ = play_translating(
+            script,
+            {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")},
+            seconds=7,
+            translator_delay=delay,
+            translator_fails=fails,
+        )
+
+        translation = [moment for moment in played.intestines if moment.lane == "Translation"]
+        asks, no_answers = translation[::2], translation[1::2]
+        assert {moment.label for moment in asks} == {"asked"}
+        assert {(moment.label, moment.phone) for moment in no_answers} == {("no answer", None)}
+        for ask, no_answer in zip(asks, no_answers, strict=True):
+            assert quoted_in(no_answer)[0] == quoted_in(ask)[0]
+            assert no_answer.at == pytest.approx(ask.at + after)
+            assert set(numbers_in(no_answer)) == numbers
+
+
+def numbers_in(moment: Moment) -> list[float]:
+    """Every number `moment`'s explanation gives, in order, whatever its wording: the times, voices and scores that
+    decided it."""
+    return [float(number) for number in re.findall(r"-?\d+(?:\.\d+)?", moment.explanation)]
+
+
+def scores_in(moment: Moment) -> list[float]:
+    """The likenesses and the lines they were held to that `moment`'s explanation gives, each written to two places."""
+    return [float(number) for number in re.findall(r"-?\d+\.\d\d\b", moment.explanation)]
+
+
+def quoted_in(moment: Moment) -> list[str]:
+    """Each run of words `moment`'s explanation quotes, in order: the words heard, asked or picked."""
+    return re.findall(r'"([^"]*)"', moment.explanation)
 
 
 class TestBubbles:

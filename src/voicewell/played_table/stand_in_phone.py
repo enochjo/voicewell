@@ -18,6 +18,7 @@ import typing
 from array import array
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TypeAliasType
 
 import numpy as np
@@ -104,6 +105,14 @@ class Received:
 
     at: float
     message: ToPhone
+
+    @staticmethod
+    def read_message(sent: object) -> ToPhone:
+        """`sent`, a message as it was sent, read back as the Phone page reads it, failing on one that is no message."""
+        message = read_exactly(json.dumps(sent), ToPhone)
+        if message is None:
+            raise ValueError(f"{sent} is no message a Phone is sent")
+        return typing.cast(ToPhone, message)
 
 
 class _Connection:
@@ -461,14 +470,14 @@ class StandInPhone:
 
 class StandInPhones:
     """Stand-in Phones joining the session whose web interface is `web`, in this event loop, on the session's clock,
-    `clock`, which only they step, the session having started as they are made. Used with `async with`,
+    `clock`, which only they step, the session having started at `started`. Used with `async with`,
     every connection a Stand-in Phone still holds at its end is closed as a Phone going away closes it, in the order
     opened."""
 
-    def __init__(self, web: ASGIApp, clock: SteppedClock) -> None:
+    def __init__(self, web: ASGIApp, clock: SteppedClock, started: datetime) -> None:
         self._web = web
         self._clock = clock
-        self._started = clock.now()
+        self._started = started
         # Every connection opened, in order, the refused ones among them.
         self._connections: list[_Connection] = []
 

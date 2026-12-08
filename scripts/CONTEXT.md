@@ -28,7 +28,7 @@ Nobody runs these by hand; the commands above, Git, Claude Code or GitHub do.
 | `build-phone-page` | `scripts/check`, `scripts/run-on-the-mac`, the Front desk's image |
 | `what-changed` | the push gate and GitHub, to skip checks when only documents changed |
 | `accounts.sh` | `scripts/check-accounts`, `scripts/set-up-accounts`, `scripts/bench` |
-| `shape.py`, `deployed_image.py`, `gpu_installs_name_cuda_torch.py`, `phone_link_browser_half.py`, `research_index.py`, `project_settings.py` | `scripts/check` |
+| `shape.py`, `deployed_image.py`, `gpu_installs_name_cuda_torch.py`, `phone_link_browser_half.py`, `watching_file_types.py`, `research_index.py`, `project_settings.py` | `scripts/check` |
 | `check_runs.py` | `scripts/test` (the timed run) and `scripts/check` (its limits) |
 | `slow_line_issue.py` | GitHub, after the Tests |
 | `taking_turns.py`, `test-runs-take-turns.mjs` | every test run on the Mac, so two never run at once |

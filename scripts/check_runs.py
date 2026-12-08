@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from project_settings import PHONE_PAGE_SEAM, PYTHON_SEAMS, ROOT
+from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
 from taking_turns import taking_turns
 
 # How long the suite may take on the clock before it warns that it has grown; a run over it passes. The owner decides
@@ -164,8 +164,8 @@ def run_suite(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Time
     """Both test runners, pytest's seams and then Vitest's, one after the other, until the suite's one Hang stop: every
     test, and each one's time. RunFailed when its tests fail, and Stuck from run_until_hang_stop."""
     python, python_times = python_tests(scratch, hang_stop_at)
-    phone_page, phone_page_times = phone_page_tests(scratch, hang_stop_at)
-    return python + phone_page, python_times + phone_page_times
+    pages, page_times = page_tests(scratch, hang_stop_at)
+    return python + pages, python_times + page_times
 
 
 def python_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
@@ -195,8 +195,8 @@ def full_name(test: Test) -> str:
     return " › ".join(part for part in (test.program, test.feature, test.name) if part)
 
 
-def phone_page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """The Phone page's tests, and each one's time."""
+def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
+    """The page seams' tests, the Phone page's and Watching's, and each one's time."""
     report = scratch / "vitest.json"
     # vitest.config.ts points Vitest at the seam file, as the shape check holds it to; a seam file missing, or holding no
     # tests, fails the run. The default reporter says what failed; the JSON one, written to its file, gives the names.
@@ -213,9 +213,10 @@ def phone_page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], li
     tests = []
     times = []
     for file in json.loads(report.read_text())["testResults"]:
+        seam = VITEST_SEAMS[Path(file["name"]).relative_to(ROOT).as_posix()]
         for result in file["assertionResults"]:
             # A describe block is the feature, as a test class is in Python; Vitest's names are already sentences.
-            test = Test(PHONE_PAGE_SEAM.title, " › ".join(result["ancestorTitles"]), result["title"])
+            test = Test(seam.title, " › ".join(result["ancestorTitles"]), result["title"])
             tests.append(test)
             times.append(Timed(full_name(test), (result.get("duration") or 0) / 1000))
     return tests, times

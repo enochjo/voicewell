@@ -2,13 +2,14 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   // The Phone page's tool (ADR 110): its code, the Bench's Watching page (ADR 158), its tests and the configs beside
-  // them. Documents are left as written, and so is the Phone link's browser half, which is generated and checked
-  // against its definitions (ADR 111).
+  // them. Documents are left as written, and so are the Phone link's browser half and Watching's types, which are
+  // generated and checked against their definitions (ADRs 111, 160).
   "files": {
     "includes": [
       "phone_page/**",
       "src/voicewell/bench/watching/page/**",
       "!phone_page/src/phone_link.ts",
+      "!src/voicewell/bench/watching/page/watching_file.ts",
       "tests/**",
       "*.ts",
       "*.mjs",

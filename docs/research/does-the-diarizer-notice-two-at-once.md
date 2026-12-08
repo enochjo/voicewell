@@ -112,6 +112,8 @@ def bench_hearing(clip, hearings, builds):
         if isinstance(replaying.outcome(), Replayed):
             return hearing, tried
     return None, 0
+
+
 from voicewell.hearing.timeline import Beat, SPACING_SECONDS
 
 STEP = 0.01
@@ -260,12 +262,19 @@ def main():
         print("any Phone: overlap flagged", pct("any phone: overlap flagged s", "overlap s covered"))
         print("any Phone: one-talker flagged", pct("any phone: single flagged s", "single s covered"))
         for _, _, b in BINS:
-            print(f"  {b}: overlap flagged {pct(f'overlap flagged s | {b}', f'overlap s | {b}')}"
-                  f" ({c.get(f'overlap s | {b}', 0):.0f} Phone-s), one-talker flagged"
-                  f" {pct(f'single flagged s | {b}', f'single s | {b}')}")
-        print("overlapped words (speaker's nearest Phone heard)", int(c["overlapped words"]),
-              "flagged on some Phone", pct("overlapped words flagged on some Phone", "overlapped words"),
-              "on speaker's nearest Phone", pct("overlapped words flagged on speaker's nearest Phone", "overlapped words"))
+            print(
+                f"  {b}: overlap flagged {pct(f'overlap flagged s | {b}', f'overlap s | {b}')}"
+                f" ({c.get(f'overlap s | {b}', 0):.0f} Phone-s), one-talker flagged"
+                f" {pct(f'single flagged s | {b}', f'single s | {b}')}"
+            )
+        print(
+            "overlapped words (speaker's nearest Phone heard)",
+            int(c["overlapped words"]),
+            "flagged on some Phone",
+            pct("overlapped words flagged on some Phone", "overlapped words"),
+            "on speaker's nearest Phone",
+            pct("overlapped words flagged on speaker's nearest Phone", "overlapped words"),
+        )
 
 
 main()
