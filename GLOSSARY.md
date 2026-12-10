@@ -189,16 +189,16 @@ _Avoid_: Balance, tokens, minutes
 ### Renting GPUs
 
 **Card**:
-One kind of GPU on RunPod's own Secure machines, at one hourly price. A session's GPU is started on one.
+One kind of GPU on RunPod's own Secure machines, at one hourly price. Every GPU, a session's or a Bench remake's, is started on one.
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses the Card for a session's GPU: the first on the Session Card list that has one free, in the list's order, comparing no prices. A Bench remake rents on its own one Card instead.
+What chooses the Card for every GPU rented, a session's and a Bench remake's alike: the cheapest Card that meets the Card rule and has one free, as RunPod offers them at that moment. When none is free, nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a Bench remake stops.
 _Avoid_: Scheduler, allocator
 
-**Session Card list**:
-The Cards a session's GPU may be rented on, approved by the owner and kept in one settings block in Renting, cheapest first. Each holds the GPU listener. Changing it is a reviewed change to the code. When none on it is free, a session doesn't start and the Host is told why.
-_Avoid_: Allow list, whitelist
+**Card rule**:
+The conditions a Card must meet to be rented, set by the owner: on RunPod's Secure machines, no more than a set price an hour, and enough memory for the build of hearing it will run. It names no Cards, so a Card RunPod adds or reprices is judged by it the moment it is offered. Changing it is a reviewed change to the code.
+_Avoid_: Card list, allow list, whitelist
 
 **Away limit**:
 How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back. It is also the furthest a Recording's audio may jump ahead: a longer jump ends that Recording, as if its Phone had left, rather than filling it with Missing audio.
