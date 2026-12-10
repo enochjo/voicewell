@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Any
 
 from voicewell.renting.front_desk_asks import FrontDeskAsk
-from voicewell.renting.runpod import RunPod
+from voicewell.renting.runpod import SESSION, RunPod
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -31,7 +31,8 @@ class FakeSessionGpus:
         self._started.add(gpu)
 
     async def ask[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], gpu: str) -> Answer | None:
-        if gpu not in self._started or gpu not in await self._runpod.rented_for_sessions():
+        sessions = {rented.gpu for rented in await self._runpod.rented() if rented.rented_for == SESSION}
+        if gpu not in self._started or gpu not in sessions:
             return None
         # `answer` holds each scripted answer to the type of its own ask's answer.
         answer: Answer | None = self._script.get(front_desk_ask)

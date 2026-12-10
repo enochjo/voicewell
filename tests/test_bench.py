@@ -700,11 +700,17 @@ class TestRemaking:
     @pytest.mark.parametrize(
         ("ends", "steps", "said"),
         [
-            ("done", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
-            ("work fails", ["fetch", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
+            # The log is kept while the work runs as well as at the end, and an upload failing mid-work stops nothing.
+            ("done", ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
+            (
+                "an upload fails mid-work",
+                ["fetch", "upload fails", "log kept", "delete 200", "sleeps infinity"],
+                "exit code 0",
+            ),
+            ("work fails", ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
             (
                 "stopped",
-                ["fetch", "log kept", "delete 200", "sleeps infinity"],
+                ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"],
                 "told to stop.\nThe start-up command ended with exit code 143",
             ),
             ("a key missing", ["log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
@@ -734,21 +740,35 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
     with tarfile.open(fileobj=code, mode="w:gz") as tar:
         tar.addfile(tarfile.TarInfo("src/code.py"), io.BytesIO(b""))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())
-    working = fakes / "working"
+    started, uploaded, working = fakes / "started", fakes / "uploaded", fakes / "working"
     calls = fakes / "calls"
     calls.touch()
     for name, body in {
         "setsid": f'echo "timer: $*" >> {calls}',
-        "sleep": f'echo "sleeps $*" >> {calls}',
+        # The minute between mid-work uploads: the first passes once the hearing starts, the next outlasts the work, and
+        # any still waiting passes once the GPU is deleted, so none outlives the test.
+        "sleep": f"""
+            if [[ $1 != 60 ]]; then echo "sleeps $*" >> {calls}; exit; fi
+            for _ in $(seq 200); do
+              if grep -q "delete 200" {calls} || [[ -e {started} && ! -e {uploaded} ]]; then exit; fi
+              /bin/sleep 0.05
+            done""",
         "uv": "true",
-        # The hearing, the work's last step: it ends as `ends` says, or waits to be told to stop.
-        "python3": f"touch {working}; " + {"work fails": "exit 3", "stopped": "/bin/sleep 5"}.get(ends, "exit 0"),
+        # The hearing, the work's last step: once the log is uploaded mid-work, it ends as `ends` says, or waits to be
+        # told to stop.
+        "python3": f"touch {started}; for _ in $(seq 200); do [[ -e {uploaded} ]] && break; /bin/sleep 0.05; done; "
+        + f"touch {working}; "
+        + {"work fails": "exit 3", "stopped": "/bin/sleep 5"}.get(ends, "exit 0"),
         "curl": f"""
             case "$*" in
               *"-X DELETE"*"https://runpod.fake/pods/gpu-1") echo "delete 200" >> {calls}; echo -n 200 ;;
               *"-o -"*code.tar.gz) echo fetch >> {calls}; cat {fakes}/code.tar.gz ;;
               *astral.sh*) echo true ;;
-              *"-T "*gpu.log) echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log ;;
+              *"-T "*gpu.log)
+                if [[ -e {started} && ! -e {working} && "{ends}" == "an upload fails mid-work" ]]; then
+                  echo "upload fails" >> {calls}; touch {uploaded}; exit 22
+                fi
+                echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log; touch {uploaded} ;;
               *) exit 2 ;;
             esac""",
     }.items():

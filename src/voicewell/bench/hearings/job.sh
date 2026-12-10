@@ -7,6 +7,8 @@ main() {
   trap finish EXIT                                                # from here, a failure or a stop jumps to step 3
   trap 'echo "The GPU was told to stop."; exit 143' TERM INT HUP
   exec >> "$log" 2>&1                                             # appended to, as the timer writes there too
+  keep_the_log_while_working &
+  keeper=$!
   hear_the_clips &                                                # 2. in the background, so a stop is heard at once
   wait $!
   finish                                                          # 3.
@@ -38,11 +40,24 @@ hear_the_clips() (
   echo "Every Test clip asked for is heard and kept on the Home shelf, in $SECONDS s in all."
 )
 
+# Keeps the log on the Home shelf about once a minute while the work runs, so a GPU that dies hard leaves it up to its
+# last upload. A failed upload is ignored. Told to stop, it first finishes an upload under way, so none lands after
+# step 3's.
+keep_the_log_while_working() {
+  trap exit TERM
+  while true; do
+    sleep 60 &
+    wait $! # rather than sleep in the foreground, so being told to stop is heard at once
+    on_the_shelf "$log" gpu.log || true
+  done
+}
+
 # 3. Saves the log and deletes the GPU. Never ends, as RunPod would start the script again.
 finish() {
   local code=$?
   set +u
   echo "The start-up command ended with exit code $code."
+  kill "$keeper" 2> /dev/null && wait "$keeper"
   on_the_shelf "$log" gpu.log
   delete_this_gpu
   exec sleep infinity # in place of this script, so nothing runs step 3 again once the GPU is deleted
@@ -61,7 +76,7 @@ on_the_shelf() {
 }
 
 # Tries about once a minute, however long RunPod's API is down, until RunPod confirms or answers 404: a delete that is
-# never retried leaves the GPU billing.
+# never retried leaves the GPU billing. Calls RunPod directly: the app's code may not be installed yet.
 delete_this_gpu() {
   local answer
   until answer=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $RUNPOD_API_KEY" \

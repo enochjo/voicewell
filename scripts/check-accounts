@@ -93,6 +93,7 @@ check_tunnel() {
 
 check_runpod() {
   need Runpod runpod-api-key || return 0
+  # Calls RunPod directly, not through the app: the account check runs before the app's code is installed.
   # Only a key with All access may read the account, and only such a key may run commands on a GPU: a restricted key
   # with Pods read and write was refused them (issue #23).
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then

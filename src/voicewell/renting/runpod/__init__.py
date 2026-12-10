@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from voicewell.renting.card import Card
 
-__all__ = ["SESSION", "BenchJob", "Refused", "RunPod"]
+__all__ = ["SESSION", "BenchJob", "GpuState", "NotVoicewells", "Refused", "RentedGpu", "RunPod", "Session"]
 
 
 @dataclass(frozen=True)
@@ -27,10 +27,20 @@ class BenchJob:
 type RentedFor = Session | BenchJob
 SESSION = Session()
 
+
+@dataclass(frozen=True)
+class NotVoicewells:
+    """Whom a GPU rented on the account outside the app is for: nothing of Voicewell's, such as one the owner rented on
+    RunPod's website."""
+
+
+NOT_VOICEWELLS = NotVoicewells()
+
 # Whom a GPU is rented for is marked in the name it is rented with on RunPod, as every version of the app has marked it:
 # the name every session's GPU is rented with, so the account's other GPUs, if any, are never taken for the app's; and
 # the start of the name every Bench job's GPU is rented with, followed by its job's, so none is ever taken for a
-# session's. The adapter and the fake both name and read names by this one rule.
+# session's. Before Bench jobs had names, a Bench run's GPU was rented with that start alone. The adapter and the fake
+# both name and read names by this one rule.
 _SESSION_GPU_NAME = "voicewell"
 _BENCH_JOB_GPU_NAME = "voicewell-bench"
 # The variable of a start-up command's environment holding where its GPU deletes itself, as `queue_to_run` promises.
@@ -60,10 +70,37 @@ def rental_name(rented_for: RentedFor) -> str:
             return f"{_BENCH_JOB_GPU_NAME}-{job}"
 
 
-def is_a_sessions(name: str) -> bool:
-    """Whether the GPU rented on RunPod with the name `name` is a session's, by the mark `rental_name` gives. A Bench
-    job's GPU, named as any version of the app has named one, never is."""
-    return name == _SESSION_GPU_NAME
+def rented_for(name: str) -> RentedFor | NotVoicewells:
+    """Whom the GPU rented on RunPod with the name `name` is for, by the mark `rental_name` gives, as any version of
+    the app has given it. A Bench run's GPU named before Bench jobs had names is the Bench job with the empty name."""
+    if name == _SESSION_GPU_NAME:
+        return SESSION
+    # The plain name is a Bench run's from before Bench jobs had names; #659 found one still billing on the account.
+    if name == _BENCH_JOB_GPU_NAME or name.startswith(f"{_BENCH_JOB_GPU_NAME}-"):
+        return BenchJob(name.removeprefix(_BENCH_JOB_GPU_NAME).removeprefix("-"))
+    return NOT_VOICEWELLS
+
+
+class GpuState(StrEnum):
+    """Where a rented GPU is: waiting for a machine, starting on one, running, or stopped, which no longer runs but
+    still bills for its disk until it is ended."""
+
+    WAITING = "waiting"
+    STARTING = "starting"
+    RUNNING = "running"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True)
+class RentedGpu:
+    """One GPU rented on the account and not yet ended: its name, whom it is for, its state, the Card it is on, with
+    what it costs an hour, and when it was rented."""
+
+    gpu: str
+    rented_for: RentedFor | NotVoicewells
+    state: GpuState
+    card: Card
+    rented_at: datetime
 
 
 class RunPod(Protocol):
@@ -107,9 +144,21 @@ class RunPod(Protocol):
         """
         ...
 
-    async def rented_for_sessions(self) -> set[str]:
-        """The name of every session's GPU rented through this port and not yet ended, whichever run of the program
-        rented it. Bench jobs' GPUs and the account's other GPUs, if any, are never listed."""
+    async def rented(self) -> list[RentedGpu]:
+        """Every GPU rented on the account and not yet ended, stopped ones too, whoever rented it and whichever run of the program, in
+        no particular order. Whom each is for is read from its name on RunPod, by `rented_for`.
+
+        Raises Refused, with RunPod's reason, when RunPod refuses the account's key."""
+        ...
+
+    async def log(self, gpu: str) -> str | None:
+        """The Runpod log of the GPU named `gpu`, rented and not yet ended, as text: its System log and its Container
+        log, as many of their last lines as RunPod gives and any that follow while they are read, one line each, in the
+        order RunPod gives them, each starting with "System: " or "Container: " for its part. Read in about a second,
+        and a few seconds at most.
+
+        Returns None when RunPod gives no line of it in that time or can't give it, as for a GPU that has ended or
+        was never rented. Raises Refused, with RunPod's reason, when RunPod refuses the account's key."""
         ...
 
     async def end(self, gpu: str) -> None:

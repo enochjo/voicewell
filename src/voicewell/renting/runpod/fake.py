@@ -12,11 +12,13 @@ from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
     PODS_ADDRESS,
     BenchJob,
+    GpuState,
     LineStatus,
     Refused,
     RentedFor,
-    is_a_sessions,
+    RentedGpu,
     rental_name,
+    rented_for,
 )
 
 
@@ -44,11 +46,13 @@ class QueuedRequest:
 
 @dataclass
 class _Gpu:
-    """One GPU the fake has rented: on which Card, with what name on RunPod, marking whom it is for, and, once it has
-    ended, how many GPUs had ended before it."""
+    """One GPU the fake has rented: on which Card, with what name on RunPod, marking whom it is for, when, its state,
+    and, once it has ended, how many GPUs had ended before it."""
 
     card: Card
     runpod_name: str
+    rented_at: datetime
+    state: GpuState = GpuState.RUNNING
     ended_after: int | None = None
 
 
@@ -57,12 +61,15 @@ class FakeRunPod:
     otherwise, and rents in no time, on `clock`.
 
     It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented, and rents each with the name on RunPod
-    that marks whom it is for, by the RunPod port's one rule, which `rented_for_sessions` reads back. `running` holds
-    every GPU rented and not yet ended, sessions' and Bench jobs' alike, and any `left_running_by_an_earlier_version`,
+    that marks whom it is for, by the RunPod port's one rule, which `rented` reads back. Every GPU it lists is running
+    unless `has_state` says otherwise.
+    `running` holds every GPU rented and not yet ended, sessions' and Bench jobs' alike, and any `rented_outside` it,
     by its name, with the Card it is on, and `ended` every GPU rented and since ended, in the order they were ended.
     `started_with` holds the start-up command and environment each GPU rented to run one was rented with, by its
     name; such a GPU boots only when `boot` says, running its start-up as `boots_as` says. `queued` holds every
     request that waited in line, by its name, queued-1, queued-2 and so on; it moves only when `checks_its_queue` says.
+    A running GPU's Runpod log reads as `has_runpod_log` set it, or else as a System line and a Container line naming
+    it; an ended or unknown GPU has none.
     """
 
     def __init__(self, cards: list[Card], clock: Clock) -> None:
@@ -78,6 +85,7 @@ class FakeRunPod:
         self._booted: set[str] = set()
         self.queued: dict[str, QueuedRequest] = {}
         self._refuses: str | None = None
+        self._runpod_logs: dict[str, str] = {}
 
     @property
     def running(self) -> dict[str, Card]:
@@ -112,11 +120,12 @@ class FakeRunPod:
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
-    def left_running_by_an_earlier_version(self, card: Card, runpod_name: str) -> str:
-        """Has a GPU on `card` running from now on, rented with the name `runpod_name` on RunPod, as an earlier version
-        of the app named the GPUs it rented, and returns its name."""
+    def rented_outside(self, card: Card, runpod_name: str) -> str:
+        """Has a GPU on `card` running from now on, rented on the account other than through `rent`, with the name
+        `runpod_name` on RunPod: by an earlier version of the app, as it named its GPUs, or by the owner on RunPod's
+        website. Returns its name."""
         gpu = next(self._names)
-        self._gpus[gpu] = _Gpu(card, runpod_name)
+        self._gpus[gpu] = _Gpu(card, runpod_name, self.clock.now())
         return gpu
 
     async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
@@ -126,11 +135,16 @@ class FakeRunPod:
         if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
             return None
         gpu = next(self._names)
-        self._gpus[gpu] = _Gpu(card, rental_name(rented_for))
+        self._gpus[gpu] = _Gpu(card, rental_name(rented_for), self.clock.now())
         return gpu
 
+    def has_state(self, gpu: str, state: GpuState) -> None:
+        """From now on, the GPU named `gpu` is listed in `state`."""
+        self._gpus[gpu].state = state
+
     def refuses(self, reason: str) -> None:
-        """From now on, refuses every request to queue, for `reason`."""
+        """From now on, refuses every request to queue, to list what is rented or to read a Runpod log, for `reason`,
+        as RunPod refuses a wrong key."""
         self._refuses = reason
 
     def checks_its_queue(self) -> None:
@@ -173,9 +187,28 @@ class FakeRunPod:
             return
         self.queued[f"queued-{len(self.queued) + 1}"] = QueuedRequest(card, job, start_up, expires_at, notify_email)
 
-    async def rented_for_sessions(self) -> set[str]:
-        # Read from each GPU's name on RunPod, by the one rule the adapter reads it by.
-        return {name for name, gpu in self._gpus.items() if gpu.ended_after is None and is_a_sessions(gpu.runpod_name)}
+    async def rented(self) -> list[RentedGpu]:
+        if self._refuses is not None:
+            raise Refused(self._refuses)
+        # Whom each is for is read from its name on RunPod, by the one rule the adapter reads it by.
+        return [
+            RentedGpu(name, rented_for(gpu.runpod_name), gpu.state, gpu.card, gpu.rented_at)
+            for name, gpu in self._gpus.items()
+            if gpu.ended_after is None
+        ]
+
+    def has_runpod_log(self, gpu: str, log: str) -> None:
+        """From now on, the Runpod log of the GPU named `gpu` reads `log` while it runs."""
+        self._runpod_logs[gpu] = log
+
+    async def log(self, gpu: str) -> str | None:
+        if self._refuses is not None:
+            raise Refused(self._refuses)
+        if gpu not in self.running:
+            return None
+        return self._runpod_logs.get(
+            gpu, f"System: {gpu} pulled RunPod's template and started its container\nContainer: {gpu} is up\n"
+        )
 
     async def end(self, gpu: str) -> None:
         if gpu in self.running:

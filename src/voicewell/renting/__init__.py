@@ -6,18 +6,22 @@ from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
 from voicewell.renting.card import Card
-from voicewell.renting.runpod import SESSION, BenchJob, Refused, RunPod
+from voicewell.renting.gpus import gpus_command
+from voicewell.renting.runpod import SESSION, BenchJob, GpuState, Refused, RunPod
 from voicewell.renting.session_gpus import SessionGpus
 
 __all__ = [
     "HOST_PASS_ASK",
+    "SESSION",
     "SESSION_CARDS",
     "BenchJob",
     "Card",
+    "GpuState",
     "HostPassAnswer",
     "Refused",
     "Renting",
     "RunPod",
+    "gpus_command",
 ]
 
 # The Cards a session's GPU may be rented on, by RunPod's name, cheapest first, as the owner approved them on
@@ -92,12 +96,12 @@ class Renting:
         return None
 
     async def any_session_live_or_starting(self) -> bool:
-        """Whether any session is live or starting, from the moment its GPU is rented until that GPU is ended.
+        """Whether any session is live or starting, from the moment its GPU is rented until that GPU is ended or stopped.
 
         It is asked of RunPod each time, so it holds across a restart of the Front desk.
         """
         # Each session runs on a GPU of its own (ADR 130).
-        return bool(await self._runpod.rented_for_sessions())
+        return any(gpu.rented_for == SESSION and gpu.state != GpuState.STOPPED for gpu in await self._runpod.rented())
 
     async def _way_in_once_ready(self, session_gpus: SessionGpus, gpu: str) -> WayIn | None:
         deadline = self._clock.now() + START_LIMIT

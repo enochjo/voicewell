@@ -15,6 +15,7 @@ bench = "voicewell.bench.scoring.run:main"
 bench-remake = "voicewell.bench.clip_set.run:main"
 bench-remake-hearings = "voicewell.bench.hearings.run:main"
 bench-watch = "voicewell.bench.watching.run:main"
+gpus = "voicewell.startups.gpus:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -219,6 +220,8 @@ path = "tests/test_front_desk.py"
 title = "The Front desk"
 interface = [
     "voicewell.startups.front_desk",
+    # scripts/gpus' startup: the command that sees and ends what Renting rents (spec #658).
+    "voicewell.startups.gpus",
     "voicewell.renting",
     "voicewell.renting.runpod.fake",
     "voicewell.renting.session_gpus.fake",

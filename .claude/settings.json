@@ -19,8 +19,13 @@
       "Bash(./scripts/bench)",
       "Bash(./scripts/bench:*)",
       "Bash(uv run bench:*)",
-      "Bash(uv run --locked bench:*)",
-      "mcp__plugin_runpod_runpod__create-pod"
+      "Bash(uv run --locked bench:*)"
+    ],
+    "deny": [
+      "Bash(runpodctl)",
+      "Bash(runpodctl *)",
+      "Bash(curl *runpod.io*)",
+      "Bash(curl *runpod.ai*)"
     ]
   }
 }
