@@ -107,7 +107,7 @@ def run_and_time() -> int:
     success it saves its time. 0 when its tests pass, 1 when they fail or it is stuck. On the Mac it first waits its
     turn, and holds it for both test runners; the clock starts once it has its turn, so waiting is never timed."""
     with taking_turns():
-        started = time.monotonic()
+        started = time.monotonic()  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
         try:
             with tempfile.TemporaryDirectory() as scratch:
                 tests, times = run_suite(Path(scratch), started + HANG_STOP_SECONDS)
@@ -122,7 +122,7 @@ def run_and_time() -> int:
             print(failure)
             return 1
         slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)
+        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
         keep_timing(timed_run)
         print(f"{timed_run.time_against_line()}.")
         if timed_run.is_over():
@@ -148,7 +148,7 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
         start_new_session=True,
     ) as process:
         try:
-            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))
+            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGINT)
             try:
@@ -266,7 +266,7 @@ def keep_timing(run: TimedRun) -> None:
     """Saves a passing run's time, its Slow line and its slowest tests, printing nothing. A run over its line is saved
     like any other, so whether it crossed it, and by how much, can be read here after the run."""
     saved = {
-        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
         "slow_line_seconds": run.slow_line,
         "seconds": round(run.seconds, 2),
         "slowest": [{"name": timed.name, "seconds": round(timed.seconds, 2)} for timed in run.slowest],

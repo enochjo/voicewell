@@ -17,16 +17,11 @@ from voicewell.bench.scoring.measures import (
     TRANSLATION_CEILING,
     TRANSLATION_CLOSENESS,
     TRANSLATION_TRUE_WORDS,
+    figured,
     unmarked,
 )
-from voicewell.bench.scoring.played_here import PlayingHere, ToPlay, playing_here
-from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 
 __all__ = [
-    "PlayingHere",
-    "ToPlay",
-    "TranslatingWithReferences",
-    "playing_here",
     "ERASURE",
     "FINAL_SLOWEST",
     "FINAL_TYPICAL",
@@ -42,6 +37,7 @@ __all__ = [
     "NamesFound",
     "NotScored",
     "ScenarioResult",
+    "figured",
     "held_to_a_limit",
     "unmarked",
 ]

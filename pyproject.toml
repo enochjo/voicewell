@@ -169,6 +169,28 @@ select = [
 "unittest.mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
 "mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
 "pytest_mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+# Reading the computer's clock, anywhere but the clock's adapter.
+"datetime.datetime.now".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"datetime.datetime.utcnow".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"datetime.datetime.today".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"datetime.date.today".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.time".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.time_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.monotonic".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.monotonic_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.perf_counter".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+# Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
+"urllib.request".msg = "Only an adapter, a startup or a Bench command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"http.client".msg = "Only an adapter, a startup or a Bench command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+
+[tool.ruff.lint.flake8-bandit]
+# A named exception caught and then skipped is refused too (CODING_STANDARDS.md, Define errors out of existence).
+check-typed-exception = true
+
+[tool.ruff.lint.per-file-ignores]
+# The clock's adapter is where the computer's clock is read.
+"src/voicewell/clock/adapter.py" = ["TID251"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -200,7 +222,7 @@ interface = [
     "voicewell.renting",
     "voicewell.renting.runpod.fake",
     "voicewell.renting.session_gpus.fake",
-    "voicewell.clock.fake",
+    "voicewell.clock.stepped",
     "voicewell.phone_link",
 ]
 
@@ -216,7 +238,7 @@ interface = [
     "voicewell.phone_link",
     "voicewell.renting",
     "voicewell.hearing.listener.fake",
-    "voicewell.clock.fake",
+    "voicewell.clock.stepped",
     "voicewell.group_voices",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles.translator.fake",
@@ -232,10 +254,12 @@ interface = [
     "voicewell.renting",
     "voicewell.renting.runpod.fake",
     "voicewell.clock",
-    "voicewell.clock.fake",
+    "voicewell.clock.stepped",
     "voicewell.hearing",
+    "voicewell.hearing.candidates",
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
+    "voicewell.bubbles",
     "voicewell.bubbles.translator",
     "voicewell.bubbles.translator.fake",
 ]
@@ -274,6 +298,33 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
 
 [tool.importlinter]
 root_package = "voicewell"
+# So the contract below can name the standard library's commands and sockets.
+include_external_packages = true
+
+# Commands and sockets are outside systems, so only what plugs outside systems in uses them, as with adapters above;
+# scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
+# name urllib.request apart from urllib.parse.
+[[tool.importlinter.contracts]]
+name = "Only an adapter, a startup or a Bench command runs a command or opens a socket (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+type = "protected"
+protected_modules = ["subprocess", "socket"]
+allowed_importers = [
+    "voicewell.**.adapter",
+    "voicewell.startups.**",
+    "voicewell.bench.from_settings",
+    "voicewell.bench.clip_set.run",
+    "voicewell.bench.hearings.run",
+    "voicewell.bench.hearings.hear",
+    "voicewell.bench.scoring.run",
+    "voicewell.bench.watching.run",
+]
+
+# A fake is for tests, so no Bench run, which is real, loads one; the startups' contract is below.
+[[tool.importlinter.contracts]]
+name = "No Bench module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+type = "forbidden"
+source_modules = ["voicewell.bench"]
+forbidden_modules = ["voicewell.**.fake"]
 
 # Each adapter lives in a module named `adapter`, in its port's own package beside its fake (ADR 150),
 # and a startup or the Bench imports it by that path; the owning module's `__init__` doesn't re-export it.
@@ -410,12 +461,13 @@ source_modules = ["voicewell.startups"]
 forbidden_modules = ["voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
-# uses offers one, so neither it nor a session's GPU, as deployed, loads test code (ADR 150).
+# uses offers one, so neither it nor a session's GPU, as deployed, loads test code (ADR 150). Nor the stepped clock,
+# which only the Played table, the Bench and tests run on.
 [[tool.importlinter.contracts]]
 name = "Neither deployed program loads a fake"
 type = "forbidden"
 source_modules = ["voicewell.startups.front_desk", "voicewell.startups.session_gpu"]
-forbidden_modules = ["voicewell.**.fake"]
+forbidden_modules = ["voicewell.**.fake", "voicewell.clock.stepped"]
 
 [[tool.importlinter.contracts]]
 name = "The Session app knows neither the Front desk asks nor the Shared secret"

@@ -54,7 +54,7 @@ def main() -> None:
     """scripts/bench watch: serves the Watching page on the Mac alone and opens it in the browser, until stopped."""
     log_to_output(ON_THE_MAC)
     parser().parse_args()
-    page = watching_page(read_settings(os.environ, MacBenchFolder).folder)
+    page = watching_page(Path(read_settings(os.environ, MacBenchFolder).mac_bench_folder))
     listening = socket.create_server(("127.0.0.1", 0))
     address = f"http://127.0.0.1:{listening.getsockname()[1]}/"
     print(f"Watching at {address}. Ctrl-C stops it.", flush=True)

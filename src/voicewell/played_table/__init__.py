@@ -16,7 +16,7 @@ from starlette.applications import Starlette
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials
 from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.clock import Clock
-from voicewell.clock.fake import SteppedClock
+from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.intestines import Moment, Saying
@@ -39,7 +39,6 @@ __all__ = [
     "BubbleDials",
     "ClosedAs",
     "ClosedBySession",
-    "Correction",
     "LineSaved",
     "LiveLine",
     "Moment",

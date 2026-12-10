@@ -15,8 +15,8 @@ MAP = Path(__file__).parent / "CONTEXT.md"
 ROUTING = "You want, run, go to"
 
 
-def parser(*, candidate: bool = False) -> argparse.ArgumentParser:
-    """With `candidate`, it reads `--candidate NAME`, a candidate build's name, today's unless given."""
+def parser() -> argparse.ArgumentParser:
+    """The help, and nothing else to read."""
     sections = dict(section.partition("\n")[::2] for section in MAP.read_text().split("\n## ")[1:])
     if ROUTING not in sections:
         raise LookupError(f"{MAP} has no '## {ROUTING}' section to print as the help")
@@ -27,8 +27,13 @@ def parser(*, candidate: bool = False) -> argparse.ArgumentParser:
         description=f"{routing}\n\nThe candidates: {', '.join(CANDIDATES)}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    if candidate:
-        arguments.add_argument(
-            "--candidate", choices=CANDIDATES, default=TODAY.name, metavar="NAME", help=argparse.SUPPRESS
-        )
+    return arguments
+
+
+def parser_with_candidate() -> argparse.ArgumentParser:
+    """The help, and `--candidate NAME`, a candidate build's name, today's unless given."""
+    arguments = parser()
+    arguments.add_argument(
+        "--candidate", choices=CANDIDATES, default=TODAY.name, metavar="NAME", help=argparse.SUPPRESS
+    )
     return arguments

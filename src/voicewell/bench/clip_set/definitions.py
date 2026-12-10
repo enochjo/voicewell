@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Literal
 
 import numpy as np
 
@@ -7,6 +7,9 @@ from voicewell.played_table import SimulatedPhone
 
 # Samples a second (ADR 120).
 PHONE_RATE = 48_000
+
+# A Short reply is an Answer key turn this long or shorter, whatever its words (ADR 142).
+SHORT_REPLY_SECONDS = 1.0
 
 type Span = tuple[float, float]
 
@@ -28,7 +31,7 @@ class Recipe:
     # What turn-taking is pushed toward, not a guarantee.
     overlap_share: Span
     longest_turn_seconds: float
-    # The chance a turn of 3 seconds or more has someone else's short reply land inside it.
+    # The chance a turn of 3 seconds or more has someone else's backchannel land inside it.
     backchannel_share: float
     # People who say one or two short turns, all inside the clip.
     few_lines_people: tuple[int, int]
@@ -100,5 +103,76 @@ class ComposedClip:
 
     phones: list[ComposedPhone]
     answer_key: list[AnswerLine]
-    # Kept for a person checking the clip: the room, the seats, the Phones and turns.
-    layout: dict[str, Any]
+    # Kept for a person checking the clip.
+    layout: "Layout"
+
+
+# A spot in the room, in metres: along, across and up.
+type Spot = list[float]
+
+
+@dataclass(frozen=True)
+class SeatedPerson:
+    """A person at the table, where they sit and how loud they talk."""
+
+    person: str
+    meeting: str
+    seat: Spot
+    nearest_phone_metres: float
+    level_db: float
+    says_a_line_or_two: bool
+
+
+ClatterKind = Literal["laugh", "cutlery"]
+
+
+@dataclass(frozen=True)
+class Clatter:
+    """A laugh or cutlery at another table, `at_s` seconds into the clip."""
+
+    kind: ClatterKind
+    at_s: float
+
+
+@dataclass(frozen=True)
+class OtherTable:
+    """Another table's chatter: its meeting, played from `from_s` seconds into it."""
+
+    meeting: str
+    from_s: float
+    spot: Spot
+    clatter: list[Clatter]
+
+
+@dataclass(frozen=True)
+class Door:
+    """The door, and each time it is heard, in seconds of the clip."""
+
+    spot: Spot
+    at_s: list[float]
+
+
+@dataclass(frozen=True)
+class PlacedTurn:
+    """A Source meeting's turn, `from_s` to `to_s` of its meeting, placed `at_s` seconds into the clip."""
+
+    person: str
+    from_s: float
+    to_s: float
+    at_s: float
+
+
+@dataclass(frozen=True)
+class Layout:
+    """How a Test clip was composed, for a person checking it: the room, the seats, the Phones, the other sounds, how
+    much talk overlaps, and every turn in the order placed."""
+
+    room_metres: list[float]
+    reverberation_seconds: float
+    people: list[SeatedPerson]
+    phones: list[Spot]
+    hum: Spot
+    other_tables: list[OtherTable]
+    door: Door
+    overlap_share: float
+    turns: list[PlacedTurn]

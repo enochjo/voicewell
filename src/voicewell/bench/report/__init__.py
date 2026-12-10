@@ -4,7 +4,6 @@ from voicewell.bench.report.report import Report, ReportToKeep, newest_run
 from voicewell.bench.report.watching_file import (
     WatchedClip,
     WatchedPhone,
-    WatchingFile,
     recording_file,
     watched_clip,
 )
@@ -14,7 +13,6 @@ __all__ = [
     "ReportToKeep",
     "WatchedClip",
     "WatchedPhone",
-    "WatchingFile",
     "newest_run",
     "recording_file",
     "watched_clip",

@@ -43,9 +43,6 @@ __all__ = [
     "SavedLine",
     "Transcript",
     "TranscriptChange",
-    "VoiceChange",
-    "VoiceName",
-    "Word",
 ]
 
 # The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.

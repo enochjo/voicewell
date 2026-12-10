@@ -1,12 +1,16 @@
-"""The Home shelf and the Mac, as the Bench's commands build them from their settings."""
+"""The Home shelf and the Mac, as the Bench's commands build them from their settings, what their checkout holds, and
+the candidate build a command was given."""
 
+import subprocess
 from collections.abc import Mapping
+from pathlib import Path
 
-from voicewell.bench.checkout import THIS_CHECKOUT, Checkout
+from voicewell.bench.checkout import THIS_CHECKOUT, CheckedOut, Checkout
 from voicewell.bench.mac import Mac
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder, TranslatingSettings
 from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
 from voicewell.clock.adapter import SystemClock
+from voicewell.hearing.candidates import CANDIDATES, Candidate
 from voicewell.hearing.listener.adapter import GpuModels
 from voicewell.home_shelf.adapter import TigrisHomeShelf
 from voicewell.settings import read_settings
@@ -20,16 +24,35 @@ def home_shelf(environment: Mapping[str, str]) -> TigrisHomeShelf:
 def mac_from_settings(environment: Mapping[str, str]) -> tuple[Mac, Checkout]:
     """This Mac, its Home shelf and Bench folder read from `environment`, and the checkout this code runs from."""
     home, bench_folder = read_settings(environment, HomeShelfSettings, MacBenchFolder)
-    mac = Mac.in_folder(_shelf(home), bench_folder.folder, SystemClock())
-    return mac, Checkout(THIS_CHECKOUT, lambda candidate: GpuModels.builds_of(candidate.speech_model))
+    mac = Mac.in_folder(_shelf(home), Path(bench_folder.mac_bench_folder), SystemClock())
+    return mac, Checkout(THIS_CHECKOUT)
+
+
+def checked_out(checkout: Checkout) -> CheckedOut:
+    """What `checkout` holds now, as git says it."""
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", *arguments], cwd=checkout.folder, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    return CheckedOut(
+        git("rev-parse", "--abbrev-ref", "HEAD"), git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
+    )
 
 
 def claude_from_settings(environment: Mapping[str, str]) -> tuple[HaikuTranslator, OpusTranslator]:
-    """Claude Haiku, which a translated run translates live with, and Claude Opus, which makes its reference
-    translations, with the Anthropic key in `environment`; neither asks anything until used."""
+    """The translator a translated run translates live with, and the one that makes its reference translations, both
+    with the Anthropic key in `environment`; neither asks anything until used."""
     key = read_settings(environment, TranslatingSettings).anthropic_api_key
     return HaikuTranslator(key), OpusTranslator(key)
 
 
 def _shelf(home: HomeShelfSettings) -> TigrisHomeShelf:
     return TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
+
+
+def candidate_named(name: str) -> tuple[Candidate, tuple[str, ...]]:
+    """The candidate build `--candidate` named, and its Listener's models' builds."""
+    candidate = CANDIDATES[name]
+    return candidate, GpuModels.builds_of(candidate.speech_model)

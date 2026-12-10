@@ -8,7 +8,7 @@ import hashlib
 import math
 import os
 import tempfile
-import urllib.request
+from urllib.request import urlopen  # noqa: TID251 - Outside systems are ports, handed in: this is an install step, not the app; it fetches one pinned file once and checks it by its hash
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -168,7 +168,7 @@ def _read_word_list(weight: float, word_bonus: float) -> _WordList:
     kept = Path.home() / ".cache" / "voicewell" / f"word-list-{WORD_LIST_SHA256[:16]}.arpa"
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(WORD_LIST_URL, timeout=120) as fetched:
+        with urlopen(WORD_LIST_URL, timeout=120) as fetched:
             packed = fetched.read()
         assert hashlib.sha256(packed).hexdigest() == WORD_LIST_SHA256, f"{WORD_LIST_URL} is not the pinned word list"
         # Written whole under another name first, so programs fetching at once never read a part.

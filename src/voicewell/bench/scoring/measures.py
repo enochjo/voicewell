@@ -5,10 +5,12 @@ Adding a Measure is one entry in `MEASURES` or `TRANSLATED_MEASURES`, which adds
 import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 from voicewell.bench.scoring.scoring import ClipScore, ReaderScore
-from voicewell.bench.hearings import AsHeard
-from voicewell.bench.scoring.translation_closeness import Translated, Unanswered
+from voicewell.bench.hearings import AsHeard, Translating
+from voicewell.bench.scoring.translation_closeness import Scored, Translated, Unanswered, Unscored
+from voicewell.hearing import HeardWith
 
 
 @dataclass(frozen=True)
@@ -26,10 +28,18 @@ class ClipResult:
 
     @property
     def measures(self) -> dict["Measure", float | None]:
-        return {measure: measure.read(self) for measure in measures_of(not isinstance(self.translation, AsHeard))}
+        """Each Measure of the clip, by its translation, and its figure, None when the clip has none."""
+        measures: tuple[Measure, ...]
+        match self.translation:
+            case AsHeard():
+                measures = MEASURES
+            case Translated() | Unanswered():
+                measures = TRANSLATED_MEASURES
+        return {measure: measure.read(self) for measure in measures}
 
     @property
     def counts(self) -> dict[str, int]:
+        """Every word and line count its Measures are figured from, by its field in the results."""
         return {count: read(self) for measure in self.measures for count, read in measure.counts.items()}
 
     def __getitem__(self, measure: "Measure") -> float | None:
@@ -52,13 +62,32 @@ class InASentence:
 
 @dataclass(frozen=True)
 class Limit:
-    """ADR 100's limit on a Measure, passed or broken Scenario by Scenario, with no verdict across them (ADR 140)."""
+    """ADR 100's limit on a Measure, passed or broken Scenario by Scenario, with no verdict across them (ADR 140):
+    passed by a figure at most `most`, or only under it."""
 
     most: float
-    under: bool = False
+    passed: Literal["at most", "under"]
 
     def passed_by(self, value: float) -> bool:
-        return value < self.most if self.under else value <= self.most
+        """Whether `value` keeps within the limit."""
+        match self.passed:
+            case "at most":
+                return value <= self.most
+            case "under":
+                return value < self.most
+
+    def allows(self, figure: str) -> str:
+        """What ADR 100 allows, `figure` being the limit as its Measure writes it."""
+        match self.passed:
+            case "at most":
+                return f"ADR 100 allows {figure}"
+            case "under":
+                return f"ADR 100 allows under {figure}"
+
+
+def figured(figure: str, value: float | None) -> str:
+    """`value` written as `figure` says, or a dash for a figure no clip has."""
+    return "—" if value is None else figure.format(value)
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,31 +99,34 @@ class Measure:
     shown: InASentence | Unmarked
     read: Callable[[ClipResult], float | None]
     counts: Mapping[str, Callable[[ClipResult], int]] = field(default_factory=dict)
-    limit: Limit | None = None
-
-    @property
-    def fields(self) -> tuple[str, ...]:
-        return (self.name, *self.counts)
-
-    def figure_of(self, value: float | None) -> str:
-        return "—" if value is None else self.figure.format(value)
 
     def said(self, value: float | None) -> str:
+        """`value` as the summary says it, a dash for a figure no clip has."""
         match self.shown:
             case InASentence(sentence):
-                return sentence.format(self.figure_of(value))
+                return sentence.format(figured(self.figure, value))
             case Unmarked(phrase):
-                return f"{self.figure_of(value)} {phrase}"
+                return f"{figured(self.figure, value)} {phrase}"
 
-    def held_said(self, value: float | None) -> str:
-        assert self.limit is not None, f"{self.name} carries no limit"
-        allows = f"ADR 100 allows {'under ' if self.limit.under else ''}{self.figure_of(self.limit.most)}"
+    def said_with_its_limit(self, value: float | None) -> str:
+        """`value` said, and, for a Measure held to a limit, what the limit allows and whether `value` passed it."""
+        return self.said(value)
+
+
+@dataclass(frozen=True, eq=False, kw_only=True)
+class HeldMeasure(Measure):
+    """A Measure held to ADR 100's `limit`."""
+
+    limit: Limit
+
+    def said_with_its_limit(self, value: float | None) -> str:
+        allows = self.limit.allows(figured(self.figure, self.limit.most))
         if value is None:
-            return allows
-        return f"{allows}: {self.limit_mark(value)}"
+            return f"{self.said(value)}; {allows}"
+        return f"{self.said(value)}; {allows}: {self.limit_mark(value)}"
 
     def limit_mark(self, value: float) -> str:
-        assert self.limit is not None, f"{self.name} carries no limit"
+        """ "passed" or "broken", as `value` keeps within the limit or not."""
         return "passed" if self.limit.passed_by(value) else "broken"
 
 
@@ -109,43 +141,44 @@ HEADLINE = Measure(
 )
 # ADR 100's limits, in seconds after a word is said, in hearing's own language.
 FIRST_SHOWN_SECONDS_ALLOWED = 1
-FIRST_SHOWN_TYPICAL = Measure(
+FIRST_SHOWN_TYPICAL = HeldMeasure(
     "first_shown_typical_s",
     _SECONDS,
     InASentence("Phones first showed words typically {} after they were said"),
     lambda clip: clip.score.first_shown_typical_s,
-    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED),
+    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
 )
-FIRST_SHOWN_SLOWEST = Measure(
+FIRST_SHOWN_SLOWEST = HeldMeasure(
     "first_shown_slowest_s",
     _SECONDS,
     InASentence("Phones first showed the slowest one word in ten {} after it was said"),
     lambda clip: clip.score.first_shown_slowest_s,
-    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED),
+    limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
 )
 FINAL_SECONDS_ALLOWED = 3
-FINAL_TYPICAL = Measure(
+FINAL_TYPICAL = HeldMeasure(
     "final_typical_s",
     _SECONDS,
     InASentence("Phones showed words final typically {} after they were said"),
     lambda clip: clip.score.final_typical_s,
-    limit=Limit(FINAL_SECONDS_ALLOWED),
+    limit=Limit(FINAL_SECONDS_ALLOWED, "at most"),
 )
-FINAL_SLOWEST = Measure(
+FINAL_SLOWEST = HeldMeasure(
     "final_slowest_s",
     _SECONDS,
     InASentence("Phones showed the slowest one word in ten final {} after it was said"),
     lambda clip: clip.score.final_slowest_s,
-    limit=Limit(FINAL_SECONDS_ALLOWED),
+    limit=Limit(FINAL_SECONDS_ALLOWED, "at most"),
 )
+# ADR 100's limit, in shown words taken back for each final word.
 ERASURE_ALLOWED = 0.2
-ERASURE = Measure(
+ERASURE = HeldMeasure(
     "erasure",
     "{:.2f}",
     InASentence("Phones took back {} shown words for each final word"),
     lambda clip: clip.score.erasure,
-    counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.saved_words},
-    limit=Limit(ERASURE_ALLOWED, under=True),
+    counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.final_words},
+    limit=Limit(ERASURE_ALLOWED, "under"),
 )
 # In the order results hold them and the summary says them.
 MEASURES = (
@@ -249,7 +282,7 @@ MEASURES = (
     FINAL_SLOWEST,
     ERASURE,
 )
-# Spec #470, #532.
+# How close the whole system's live translation came to the reference translation (#532).
 TRANSLATION_CLOSENESS = Measure(
     "translation_closeness",
     "{:.1f}",
@@ -272,9 +305,16 @@ TRANSLATION_TRUE_WORDS = Measure(
 )
 
 
-def _score(clip: ClipResult, read: Callable[[Translated], float | str]) -> float | None:
-    score = read(clip.translation) if isinstance(clip.translation, Translated) else None
-    return score if isinstance(score, float) else None
+def _score(clip: ClipResult, read: Callable[[Translated], Scored | Unscored]) -> float | None:
+    match clip.translation:
+        case Translated():
+            match read(clip.translation):
+                case Scored(points):
+                    return points
+                case Unscored():
+                    return None
+        case AsHeard() | Unanswered():
+            return None
 
 
 # ADR 100's limits for the reader, in seconds after the spoken words are said.
@@ -291,59 +331,66 @@ def _reader_count(read: Callable[[ReaderScore], int]) -> Callable[[ClipResult], 
 
 
 READER_MEASURES = (
-    Measure(
+    HeldMeasure(
         "reader_first_shown_typical_s",
         _SECONDS,
         InASentence("readers first saw translated words typically {} after they were said"),
         _reader(lambda reader: reader.first_shown_typical_s),
-        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED),
+        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
-    Measure(
+    HeldMeasure(
         "reader_first_shown_slowest_s",
         _SECONDS,
         InASentence("readers first saw the slowest one translated word in ten {} after it was said"),
         _reader(lambda reader: reader.first_shown_slowest_s),
-        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED),
+        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
-    Measure(
+    HeldMeasure(
         "reader_final_typical_s",
         _SECONDS,
         InASentence("readers saw translated words final typically {} after they were said"),
         _reader(lambda reader: reader.final_typical_s),
-        limit=Limit(READER_FINAL_SECONDS_ALLOWED),
+        limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
-    Measure(
+    HeldMeasure(
         "reader_final_slowest_s",
         _SECONDS,
         InASentence("readers saw the slowest one translated word in ten final {} after it was said"),
         _reader(lambda reader: reader.final_slowest_s),
-        limit=Limit(READER_FINAL_SECONDS_ALLOWED),
+        limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
-    Measure(
+    HeldMeasure(
         "reader_erasure",
         "{:.2f}",
         InASentence("Phones took back {} shown translated words for each final one"),
         _reader(lambda reader: reader.erasure),
         counts={
             "erased_translated_words": _reader_count(lambda reader: reader.erased_words),
-            "translated_words": _reader_count(lambda reader: reader.translated_words),
+            "translated_words": _reader_count(lambda reader: reader.final_words),
         },
-        limit=Limit(ERASURE_ALLOWED, under=True),
+        limit=Limit(ERASURE_ALLOWED, "under"),
     ),
 )
 TRANSLATED_MEASURES = (*MEASURES, TRANSLATION_CLOSENESS, TRANSLATION_TRUE_WORDS, TRANSLATION_CEILING, *READER_MEASURES)
 
 
-def measures_of(translated: bool) -> tuple[Measure, ...]:
-    return TRANSLATED_MEASURES if translated else MEASURES
+def measures_of(reading: AsHeard | Translating) -> tuple[Measure, ...]:
+    """Every Measure of a run read as `reading` says."""
+    match reading:
+        case AsHeard():
+            return MEASURES
+        case Translating():
+            return TRANSLATED_MEASURES
 
 
 def unmarked(measures: Sequence[Measure]) -> tuple[Measure, ...]:
+    """Those of `measures` shown beside the headline, in their order."""
     return tuple(measure for measure in measures if isinstance(measure.shown, Unmarked))
 
 
-def held_to_a_limit(measures: Sequence[Measure]) -> tuple[Measure, ...]:
-    return tuple(measure for measure in measures if measure.limit is not None)
+def held_to_a_limit(measures: Sequence[Measure]) -> tuple[HeldMeasure, ...]:
+    """Those of `measures` held to a limit, in their order."""
+    return tuple(measure for measure in measures if isinstance(measure, HeldMeasure))
 
 
 @dataclass(frozen=True)
@@ -367,6 +414,8 @@ class NamesFound:
 
     @classmethod
     def of(cls, played: Sequence[ClipResult]) -> "NamesFound":
+        """How the voices of `played`, in the order played, were named; a person counts as returning from the clip
+        after the one they were first in."""
         met: set[str] = set()
         returning = right = words = wrong = 0
         for clip in played:
@@ -422,37 +471,46 @@ class NotScored:
 class Found:
     """What a Bench run found, for the results file and the summary to lay out."""
 
-    played_with: Mapping[str, object]
+    played_with: HeardWith
     scenarios: Sequence[ScenarioResult]
-    translated: bool
+    reading: AsHeard | Translating
     translations_unscored: Sequence[NotScored]
     named: NamesFound
 
     @property
     def measures(self) -> tuple[Measure, ...]:
-        return measures_of(self.translated)
+        return measures_of(self.reading)
 
     @classmethod
     def of(
         cls,
         by_scenario: Mapping[str, Sequence[str]],
-        played_with: Mapping[str, object],
+        played_with: HeardWith,
         played: Mapping[str, ClipResult],
-        translated: bool,
+        reading: AsHeard | Translating,
     ) -> "Found":
+        """What a run read as `reading` found, its clips `played`, by name, and each Scenario's clips named in
+        `by_scenario`, in its order."""
         scenarios = [
-            ScenarioResult.of(scenario, [played[name] for name in names], measures_of(translated))
+            ScenarioResult.of(scenario, [played[name] for name in names], measures_of(reading))
             for scenario, names in by_scenario.items()
         ]
         translations_unscored = [
             NotScored(clip.name, result.scenario, why)
             for result in scenarios
             for clip in result.test_clips
-            if not isinstance(clip.translation, AsHeard)
-            for why in clip.translation.unscored
+            for why in _unscored(clip.translation)
         ]
         named = NamesFound.of([clip for result in scenarios for clip in result.test_clips])
-        return cls(played_with, scenarios, translated, translations_unscored, named)
+        return cls(played_with, scenarios, reading, translations_unscored, named)
+
+
+def _unscored(translation: AsHeard | Translated | Unanswered) -> tuple[str, ...]:
+    match translation:
+        case AsHeard():
+            return ()
+        case Translated() | Unanswered():
+            return translation.unscored
 
 
 __all__ = [
@@ -461,11 +519,12 @@ __all__ = [
     "TRANSLATED_MEASURES",
     "ClipResult",
     "Found",
-    "Limit",
+    "HeldMeasure",
     "Measure",
     "NamesFound",
     "NotScored",
     "ScenarioResult",
+    "figured",
     "held_to_a_limit",
     "unmarked",
 ]

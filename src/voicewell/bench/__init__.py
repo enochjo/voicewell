@@ -4,10 +4,7 @@ test enters exactly where each command does."""
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.clip_set import (
     NOISY_ROOM,
-    SCENARIOS,
-    SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
-    TEST_CLIP_SET,
     TYPICAL_TABLE,
     QuickLook,
     Recipe,
@@ -21,32 +18,21 @@ from voicewell.bench.clip_set import (
 )
 from voicewell.bench.hearings import AS_HEARD, HearingsShelf, KeptHearing, Translating
 from voicewell.bench.hearings.hear import record_hearings
-from voicewell.bench.hearings.run import GpuRenting, HearingsRemade, ToRemake, remake_hearings
+from voicewell.bench.hearings.run import GpuRenting, ToRemake, remake_hearings
 from voicewell.bench.mac import Mac
 from voicewell.bench.report import Report, WatchedClip, WatchedPhone, newest_run
 from voicewell.bench.scoring.played_here import ToPlay
 from voicewell.bench.scoring.run import bench_run
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 from voicewell.bench.stopped import Stopped
-from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
-from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials
 
 __all__ = [
     "AS_HEARD",
-    "CANDIDATES",
-    "TODAY",
-    "Candidate",
     "NOISY_ROOM",
-    "SCENARIOS",
-    "SHORT_REPLIES",
     "TALKING_OVER_EACH_OTHER",
-    "TEST_CLIP_SET",
-    "TODAYS_BUBBLE_DIALS",
     "TYPICAL_TABLE",
-    "BubbleDials",
     "Checkout",
     "GpuRenting",
-    "HearingsRemade",
     "HearingsShelf",
     "KeptHearing",
     "Mac",

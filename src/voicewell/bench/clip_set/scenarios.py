@@ -125,13 +125,15 @@ TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79
 
 class QuickLook:
     """A Quick look (ADR 144) of `test_clip_set`: `test_clips` are the first 3 of each Scenario that isn't Resting, by
-    Scenario. Translated, only the Typical table's: translation is judged on plain talk alone, so its run stays short."""
+    Scenario, and `plain_talk` the Typical table's of them, all a translated run plays: translation is judged on plain
+    talk alone, so its run stays short."""
 
-    def __init__(self, test_clip_set: TestClipSet, translated: bool = False) -> None:
+    def __init__(self, test_clip_set: TestClipSet) -> None:
         resting = {recipe.scenario for recipe in RESTING}
         self.test_clip_set = test_clip_set
         self.test_clips = {
-            scenario: clips
-            for scenario, clips in test_clip_set.first(3).items()
-            if (scenario == TYPICAL_TABLE.scenario if translated else scenario not in resting)
+            scenario: clips for scenario, clips in test_clip_set.first(3).items() if scenario not in resting
+        }
+        self.plain_talk = {
+            scenario: clips for scenario, clips in self.test_clips.items() if scenario == TYPICAL_TABLE.scenario
         }

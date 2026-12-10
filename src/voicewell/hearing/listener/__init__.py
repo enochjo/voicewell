@@ -9,6 +9,8 @@ from typing import NamedTuple, Protocol
 
 import torch
 
+__all__ = ["RATE", "Guesses", "Heard", "Listener", "SpeakerTurn", "Voiceprint", "Window"]
+
 # The models' rate, in samples a second, that every Phone's audio is converted to (ADR 120).
 RATE = 16_000
 # The most guesses the speech model's Guesses hold over one stretch, and so the most a Recorded hearing keeps (ADR 121).

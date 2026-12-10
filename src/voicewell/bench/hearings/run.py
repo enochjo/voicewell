@@ -14,16 +14,16 @@ from pathlib import Path
 from typing import Any
 
 from voicewell.bench.checkout import Checkout
-from voicewell.bench.command_line import ON_THE_MAC, parser
-from voicewell.bench.from_settings import mac_from_settings
+from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate
+from voicewell.bench.from_settings import candidate_named, checked_out, mac_from_settings
 from voicewell.bench.mac import Mac, folder_named, when_said
 from voicewell.bench.hearings.replaying import BENCH, QuickLookHearings
 from voicewell.bench.settings import HomeShelfSettings, RentingSettings
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_test_clip_set
 from voicewell.bench.hearings import job
-from voicewell.bench.hearings.hear import REMAKE_ORDER
-from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
+from voicewell.bench.hearings.hear import RemakeOrder
+from voicewell.hearing.candidates import Candidate
 from voicewell.renting import BenchJob, Card, Refused, RunPod
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
@@ -40,7 +40,7 @@ def main() -> None:
     emails the owner when the GPU starts, fails, or its wait runs out. Running it again before that GPU has put its
     hearings on the Home shelf asks for a second GPU: nothing looks for the earlier request."""
     log_to_output(ON_THE_MAC)
-    named = parser(candidate=True).parse_args().candidate
+    named = parser_with_candidate().parse_args().candidate
     mac, checkout = mac_from_settings(os.environ)
     home, renting = read_settings(os.environ, HomeShelfSettings, RentingSettings)
     # Only the GPU sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
@@ -49,11 +49,12 @@ def main() -> None:
     gpus = GpuRenting(RunPodAdapter(renting.runpod_api_key), gpu_secrets, renting.runpod_notify_email)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
-        to_remake = ToRemake(QuickLook(opened), gpus, CANDIDATES[named])
+        candidate, builds = candidate_named(named)
+        to_remake = ToRemake(QuickLook(opened), gpus, candidate, builds)
         sent = remake_hearings(mac, to_remake, checkout)
     except Stopped as stopped:
         sys.exit(str(stopped))
-    print(sent.said, end="")
+    print(sent, end="")
 
 
 @dataclass(frozen=True)
@@ -67,53 +68,42 @@ class GpuRenting:
 
 @dataclass(frozen=True)
 class ToRemake:
-    """What to remake for: a Quick look, how to rent the GPU, and which candidate build."""
+    """What to remake for: a Quick look, how to rent the GPU, and which candidate build, its Listener's models at
+    `builds`."""
 
     quick_look: QuickLook
     renting: GpuRenting
-    candidate: Candidate = TODAY
+    candidate: Candidate
+    builds: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class HearingsRemade:
-    """What the command prints."""
-
-    said: str
-
-
-def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> HearingsRemade:
+def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
     """Asks RunPod for one GPU to remake the Recorded hearings a Quick look's Test clips are missing, and returns once
-    RunPod accepts; with none missing, it returns having rented nothing. Raises Stopped, renting nothing, when RunPod doesn't offer job.py's Card, or RunPod refuses, and the read's error when the code
+    RunPod accepts, saying what it asked for; with none missing, it returns having rented nothing. Raises Stopped, renting nothing, when RunPod doesn't offer job.py's Card, or RunPod refuses, and the read's error when the code
     can't be read."""
     started = mac.clock.now()
-    branch = checkout.checked_out().branch
+    branch = checked_out(checkout).branch
     remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"
-    test_clip_set = to_remake.quick_look.test_clip_set
-    hearings = QuickLookHearings(
-        to_remake.quick_look, to_remake.candidate, checkout.builds(to_remake.candidate), mac.shelf
-    )
+    hearings = QuickLookHearings(to_remake.quick_look.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
     missing = hearings.missing(mac.turn(branch, when_said(started)))
     if missing is None:
-        return HearingsRemade(
+        return (
             "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
             "rented.\n"
         )
     # Read before asking, so code that can't be read stops here rather than leaving a GPU in line with nothing to run.
     code = _packed(checkout.code())
-    order = {
-        "test_clip_set": test_clip_set.fingerprint,
-        "candidate": to_remake.candidate.name,
-        "test_clips": [*missing.whys],
-    }
     until = started + job.WAIT
     try:
-        card, request = asyncio.run(_ask_runpod(to_remake.renting, mac.shelf.address(remake_folder), order, until))
+        card, request = asyncio.run(
+            _ask_runpod(to_remake, tuple(missing.whys), mac.shelf.address(remake_folder), until)
+        )
     except Stopped as stopped:
         raise Stopped(f"{missing.said}\nRemaking them stopped: {stopped}") from None
     # Kept once RunPod accepts, so a request it refuses keeps nothing; the GPU takes far longer to boot.
     mac.shelf.put(f"{remake_folder}{CODE}", code)
     hours = job.TIME / timedelta(hours=1)
-    return HearingsRemade(
+    return (
         f"{missing.said}\nAsked RunPod for one GPU to remake them, sending:\n{request}\n"
         f"It is waiting in line for an {card.name} until {until:%Y-%m-%d %H:%M} UTC, at "
         f"${card.dollars_per_hour:.2f} an hour, and RunPod emails you when it starts.\n"
@@ -123,10 +113,12 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> Hearin
 
 
 async def _ask_runpod(
-    renting: GpuRenting, remake_folder: str, order: Mapping[str, Any], until: datetime
+    to_remake: ToRemake, test_clips: tuple[str, ...], remake_folder: str, until: datetime
 ) -> tuple[Card, str]:
-    """Asks for one GPU on job.py's Card, waiting in RunPod's line until `until`, and returns the Card and the request
-    as sent, secrets hidden. Stops, asking nothing, when RunPod doesn't offer the Card or refuses."""
+    """Asks for one GPU on job.py's Card to remake `test_clips`, waiting in RunPod's line until `until`, and returns the
+    Card and the request as sent, secrets hidden. Stops, asking nothing, when RunPod doesn't offer the Card or
+    refuses."""
+    renting = to_remake.renting
     offered = {card.name: card for card in await renting.runpod.cards()}
     if job.CARD not in offered:
         raise Stopped(f"RunPod doesn't offer the {job.CARD} that job.py names, so nothing was asked for.")
@@ -136,7 +128,9 @@ async def _ask_runpod(
         REMAKE_FOLDER: remake_folder,
         # RunPod has no time limit of its own, so job.sh starts a timer with this that deletes the GPU.
         DELETE_AFTER_SECONDS: str(int(job.TIME.total_seconds())),
-        REMAKE_ORDER: json.dumps({**order, **card.written()}),
+        **RemakeOrder(
+            to_remake.quick_look.test_clip_set.fingerprint, to_remake.candidate, test_clips, card
+        ).environment(),
     }
     shown: list[str] = []
     secrets = set(renting.gpu_secrets.values())

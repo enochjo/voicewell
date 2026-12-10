@@ -10,7 +10,7 @@ import typing
 from dataclasses import dataclass
 from typing import Any, Literal, TypeAliasType
 
-from voicewell.bench.clip_set import AnswerLine, TestClip
+from voicewell.bench.clip_set import AnswerLine, RecordingClock, TestClip
 from voicewell.bench.scoring import (
     ERASURE,
     FINAL_SLOWEST,
@@ -32,16 +32,13 @@ type Language = Literal["english", "korean"]
 
 
 @dataclass(frozen=True)
-class WatchedPhone:
-    """A Phone of a Test clip: its name; its Recording's file; where the session's moments fall in that Recording,
-    which starts at its tap, on its own clock: the session's moment `t`, in seconds, is its Recording's second
-    `recording_at_session_start + recording_seconds_per_session_second * t`, negative before its tap; and every
-    message it received, as sent, with when it arrived, in seconds on the session's clock."""
+class WatchedPhone(RecordingClock):
+    """A Phone of a Test clip: where the session's moments fall in its Recording, as its Recording clock says; its
+    name; its Recording's file; and every message it received, as sent, with when it arrived, in seconds on the
+    session's clock."""
 
     name: str
     recording_file: str
-    recording_at_session_start: float
-    recording_seconds_per_session_second: float
     received: tuple[Received, ...]
 
 
@@ -79,25 +76,18 @@ def watched_clip(clip: TestClip, played: PlayedTable, result: ClipResult) -> Wat
         clip.name,
         tuple(
             WatchedPhone(
-                name,
-                str(phone.file),
-                phone.recording_clock.at_session_start,
-                phone.recording_clock.seconds_per_session_second,
-                played.received[name],
+                **vars(phone.recording_clock), name=name, recording_file=str(phone.file), received=played.received[name]
             )
             for name, phone in clip.phones.items()
         ),
         clip.answer_key,
-        tuple(
-            measure.said(result[measure]) + ("" if measure.limit is None else f"; {measure.held_said(result[measure])}")
-            for measure in shown
-        ),
+        tuple(measure.said_with_its_limit(result[measure]) for measure in shown),
         played.intestines,
     )
 
 
 def written(watching: WatchingFile) -> str:
-    # Every message is written as it was sent, as `as_sent` writes it.
+    """`watching` as its file holds it, which `read` reads back; every message as it was sent."""
     return json.dumps(dataclasses.asdict(watching))
 
 
@@ -163,10 +153,15 @@ def typescript() -> str:
             name = hint.__name__
             if name not in defined:
                 hints = typing.get_type_hints(hint)
+                bases = [base for base in hint.__bases__ if dataclasses.is_dataclass(base)]
+                extends = "".join(f" extends {named(base)}" for base in bases)
+                inherited = {field.name for base in bases for field in dataclasses.fields(base)}
                 fields = "".join(
-                    f"  readonly {field.name}: {named(hints[field.name])};\n" for field in dataclasses.fields(hint)
+                    f"  readonly {field.name}: {named(hints[field.name])};\n"
+                    for field in dataclasses.fields(hint)
+                    if field.name not in inherited
                 )
-                defined[name] = f"{_doc_comment(hint)}export interface {name} {{\n{fields}}}\n"
+                defined[name] = f"{_doc_comment(hint)}export interface {name}{extends} {{\n{fields}}}\n"
             return name
         origin, args = typing.get_origin(hint), typing.get_args(hint)
         if origin is tuple:

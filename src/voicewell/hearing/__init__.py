@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import Protocol
 
 from voicewell.clock import Clock
-from voicewell.hearing.listener import GUESSES, Guess, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
+from voicewell.hearing.listener import Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
 from voicewell.hearing.listener.replay import (
     FORMAT as RECORDED_HEARING_FORMAT,
     PLACE_LIMIT_SAMPLES,
@@ -29,7 +29,6 @@ from voicewell.hearing.timeline import Beat, JumpedPastAwayLimit, Levels, Missin
 from voicewell.phone_link import Recording
 
 __all__ = [
-    "GUESSES",
     "PLACE_LIMIT_SAMPLES",
     "RECORDED_HEARING_FORMAT",
     "HeardWith",
@@ -41,19 +40,15 @@ __all__ = [
     "heard_with",
     "Heard",
     "Beat",
-    "BeatChoice",
     "BeatToHear",
     "HeardBeat",
     "Levels",
     "Hearing",
     "Listener",
     "MissingAudio",
-    "Guess",
     "Guesses",
     "SpeakerTurn",
-    "Transcribing",
     "Voiceprint",
-    "Window",
 ]
 
 log = logging.getLogger(__name__)

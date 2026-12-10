@@ -1,11 +1,10 @@
 """The Test clip set and the Scenarios: composing, keeping and opening a set."""
 
 from voicewell.bench.clip_set.composing import compose
-from voicewell.bench.clip_set.definitions import AnswerLine, Recipe, Word
+from voicewell.bench.clip_set.definitions import SHORT_REPLY_SECONDS, AnswerLine, Recipe, Word
 from voicewell.bench.clip_set.scenarios import (
     NOISY_ROOM,
     SCENARIOS,
-    SHORT_REPLIES,
     TALKING_OVER_EACH_OTHER,
     TEST_CLIP_SET,
     TYPICAL_TABLE,
@@ -23,7 +22,7 @@ from voicewell.bench.clip_set.storage import (
 __all__ = [
     "NOISY_ROOM",
     "SCENARIOS",
-    "SHORT_REPLIES",
+    "SHORT_REPLY_SECONDS",
     "TALKING_OVER_EACH_OTHER",
     "TEST_CLIP_SET",
     "TYPICAL_TABLE",

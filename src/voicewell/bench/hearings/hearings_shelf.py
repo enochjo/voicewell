@@ -1,20 +1,13 @@
-"""The Hearings shelf (spec #300): the one part of the Bench that knows where Recorded hearings sit on the Home shelf.
-A `WayOfHearing` is opaque outside this module, and may be written down and handed back later."""
+"""The Hearings shelf (spec #300): the one part of the Bench that knows where Recorded hearings sit on the Home shelf."""
 
 import hashlib
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import NewType
 
 from voicewell.home_shelf import HomeShelf
-from voicewell.bench.clip_set import TestClip
-from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing, heard_with
-from voicewell.hearing.candidates import Candidate
+from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing
 from voicewell.renting import Card
-
-# Holds the hearing format, so code keeping another format never reads or writes over these hearings (ADR 141).
-WayOfHearing = NewType("WayOfHearing", str)
 
 # A hearing counts as kept once its _HEARD_ON, written last, is. Hearings kept before spec #433 are read the same.
 _HEARINGS = "recorded-hearings/"
@@ -38,6 +31,8 @@ class KeptHearing:
 
 
 class HearingsShelf:
+    """The Recorded hearings kept on the Home shelf `home`, by the audio they heard and how they heard it."""
+
     def __init__(self, home: HomeShelf) -> None:
         self._home = home
 
@@ -52,11 +47,10 @@ class HearingsShelf:
         self._home.put(f"{name}{_HEARING}", hearing.written())
         self._home.put(f"{name}{_HEARD_ON}", json.dumps(heard_on.written()).encode())
 
-    def way_needed(self, clip: TestClip, builds: tuple[str, ...], candidate: Candidate) -> WayOfHearing:
-        return _way(clip.audio, heard_with(builds, candidate.times_heard))
-
-    def kept_of(self, way: WayOfHearing) -> list[KeptHearing]:
-        """In the order they were first kept; nothing is fetched."""
+    def kept_of(self, audio: str, heard_with: HeardWith) -> list[KeptHearing]:
+        """Every hearing kept of `audio` heard with `heard_with`, in the order they were first kept; nothing is
+        fetched."""
+        way = _way(audio, heard_with)
         kept_at = {
             name.removesuffix(_HEARD_ON): at for name, at in self._home.kept_at(way).items() if name.endswith(_HEARD_ON)
         }
@@ -64,8 +58,9 @@ class HearingsShelf:
         return [KeptHearing(kept_at[name], name, self._home) for name in in_turn]
 
 
-def _way(audio: str, heard_with: HeardWith) -> WayOfHearing:
-    return WayOfHearing(f"{_HEARINGS}{audio}/{_fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])}/")
+def _way(audio: str, heard_with: HeardWith) -> str:
+    # Holds the hearing format, so code keeping another format never reads or writes over these hearings (ADR 141).
+    return f"{_HEARINGS}{audio}/{_fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])}/"
 
 
 def _fingerprint(value: object) -> str:

@@ -6,6 +6,16 @@ import type { ToPhone } from "../../../../../phone_page/src/phone_link";
 export type Language = "english" | "korean";
 
 /**
+ * Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the
+ * session's moment `t`, in seconds, is its Recording's second
+ * `recording_at_session_start + recording_seconds_per_session_second * t`, negative before its tap.
+ */
+export interface RecordingClock {
+  readonly recording_at_session_start: number;
+  readonly recording_seconds_per_session_second: number;
+}
+
+/**
  * A message a Phone was sent on its text connection, `message`, and `at`, in seconds on the session's clock from
  * the session's start, the moment it arrived, as the Phone looked.
  */
@@ -15,16 +25,13 @@ export interface Received {
 }
 
 /**
- * A Phone of a Test clip: its name; its Recording's file; where the session's moments fall in that Recording,
- * which starts at its tap, on its own clock: the session's moment `t`, in seconds, is its Recording's second
- * `recording_at_session_start + recording_seconds_per_session_second * t`, negative before its tap; and every
- * message it received, as sent, with when it arrived, in seconds on the session's clock.
+ * A Phone of a Test clip: where the session's moments fall in its Recording, as its Recording clock says; its
+ * name; its Recording's file; and every message it received, as sent, with when it arrived, in seconds on the
+ * session's clock.
  */
-export interface WatchedPhone {
+export interface WatchedPhone extends RecordingClock {
   readonly name: string;
   readonly recording_file: string;
-  readonly recording_at_session_start: number;
-  readonly recording_seconds_per_session_second: number;
   readonly received: readonly Received[];
 }
 
@@ -50,14 +57,23 @@ export interface AnswerLine {
 export type Lane = "Hearing" | "Who said it" | "Lines" | "Cleanup" | "Translation";
 
 /**
- * A key moment, as it was said, `at` seconds on the session's clock, as a Phone's Received times are.
+ * What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
+ * session; `label` a few words, `explanation` what happened and why, in plain words, with any score that decided it
+ * beside the line it was held to; and, for a Hearing moment of words heard, the Live line they fed, `live_line`, else
+ * None.
  */
-export interface Moment {
+export interface Saying {
   readonly lane: Lane;
   readonly phone: string | null;
   readonly label: string;
   readonly explanation: string;
   readonly live_line: number | null;
+}
+
+/**
+ * A key moment, as it was said, `at` seconds on the session's clock, as a Phone's Received times are.
+ */
+export interface Moment extends Saying {
   readonly at: number;
 }
 

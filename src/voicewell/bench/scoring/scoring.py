@@ -4,7 +4,7 @@
 import itertools
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypedDict
 
 import numpy as np
 import scipy.optimize
@@ -21,7 +21,7 @@ from meeteval.wer.wer.time_constrained import align, time_constrained_siso_leven
 # CHiME-8's own clean-up, from chime-utils pinned at commit 1528824 (pyproject.toml).
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
-from voicewell.bench.clip_set import TestClip
+from voicewell.bench.clip_set import SHORT_REPLY_SECONDS, TestClip
 from voicewell.bubbles import SENTENCE_ENDS
 from voicewell.played_table import LineSaved, LiveLine, PlayedTable, Shown
 
@@ -29,9 +29,6 @@ __all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_re
 
 # A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 142).
 COLLAR_SECONDS = 5.0
-
-# The longest short reply (ADR 142).
-SHORT_REPLY_SECONDS = 1.0
 
 # MeetEval scores sessions; each Test clip is scored alone, as one.
 SESSION = "test clip"
@@ -49,9 +46,40 @@ class NamedWords:
 
 
 @dataclass(frozen=True)
-class ClipScore:
-    """One Test clip's score, its words counted after the clean-up (ADRs 142 and 143). `firsts` and `finals` are in
-    no particular order."""
+class _ShownAfter:
+    """How long after words were said Phones showed them, first and final, each in seconds and in no particular order,
+    and how many shown words a reader lost against the words final at the end (ADR 143)."""
+
+    firsts: tuple[float, ...]
+    finals: tuple[float, ...]
+    erased_words: int
+    final_words: int
+
+    @property
+    def first_shown_typical_s(self) -> float | None:
+        return float(np.median(self.firsts)) if self.firsts else None
+
+    @property
+    def first_shown_slowest_s(self) -> float | None:
+        return float(np.percentile(self.firsts, 90)) if self.firsts else None
+
+    @property
+    def final_typical_s(self) -> float | None:
+        return float(np.median(self.finals)) if self.finals else None
+
+    @property
+    def final_slowest_s(self) -> float | None:
+        return float(np.percentile(self.finals, 90)) if self.finals else None
+
+    @property
+    def erasure(self) -> float | None:
+        return self.erased_words / self.final_words if self.final_words else None
+
+
+@dataclass(frozen=True)
+class ClipScore(_ShownAfter):
+    """One Test clip's score, its words counted after the clean-up (ADRs 142 and 143); its final words are its saved
+    words."""
 
     words_said: int
     wrong_words: int
@@ -60,12 +88,8 @@ class ClipScore:
     extra_words: int
     misheard_words: int
     overheard_copy_words: int
-    firsts: tuple[float, ...]
-    finals: tuple[float, ...]
     short_replies: int
     short_replies_credited: int
-    erased_words: int
-    saved_words: int
     voice_changes: int
     saved_lines: int
     last_voice_change_s: float | None
@@ -104,28 +128,8 @@ class ClipScore:
         return self.overheard_copy_words / self.words_said
 
     @property
-    def first_shown_typical_s(self) -> float | None:
-        return float(np.median(self.firsts)) if self.firsts else None
-
-    @property
-    def first_shown_slowest_s(self) -> float | None:
-        return float(np.percentile(self.firsts, 90)) if self.firsts else None
-
-    @property
-    def final_typical_s(self) -> float | None:
-        return float(np.median(self.finals)) if self.finals else None
-
-    @property
-    def final_slowest_s(self) -> float | None:
-        return float(np.percentile(self.finals, 90)) if self.finals else None
-
-    @property
     def short_reply_credit(self) -> float | None:
         return self.short_replies_credited / self.short_replies if self.short_replies else None
-
-    @property
-    def erasure(self) -> float | None:
-        return self.erased_words / self.saved_words if self.saved_words else None
 
     @property
     def voice_changes_per_100_lines(self) -> float | None:
@@ -137,7 +141,7 @@ class ClipScore:
 
     @property
     def corrected_words_per_100_words(self) -> float | None:
-        return 100 * self.corrected_words / self.saved_words if self.saved_words else None
+        return 100 * self.corrected_words / self.final_words if self.final_words else None
 
     @property
     def correction_typical_s(self) -> float | None:
@@ -149,34 +153,9 @@ class ClipScore:
 
 
 @dataclass(frozen=True)
-class ReaderScore:
-    """What a translated Test clip's reader saw of its translated words, grey spoken words left out (spec #470).
-    `firsts` and `finals` are in no particular order."""
-
-    firsts: tuple[float, ...]
-    finals: tuple[float, ...]
-    erased_words: int
-    translated_words: int
-
-    @property
-    def first_shown_typical_s(self) -> float | None:
-        return float(np.median(self.firsts)) if self.firsts else None
-
-    @property
-    def first_shown_slowest_s(self) -> float | None:
-        return float(np.percentile(self.firsts, 90)) if self.firsts else None
-
-    @property
-    def final_typical_s(self) -> float | None:
-        return float(np.median(self.finals)) if self.finals else None
-
-    @property
-    def final_slowest_s(self) -> float | None:
-        return float(np.percentile(self.finals, 90)) if self.finals else None
-
-    @property
-    def erasure(self) -> float | None:
-        return self.erased_words / self.translated_words if self.translated_words else None
+class ReaderScore(_ShownAfter):
+    """What a translated Test clip's reader saw of its translated words, grey spoken words left out (spec #470); its
+    final words are the translated words shown at the end."""
 
 
 def scored_for_the_reader(played: PlayedTable) -> ReaderScore:
@@ -200,7 +179,7 @@ def scored_for_the_reader(played: PlayedTable) -> ReaderScore:
         firsts=tuple(firsts),
         finals=tuple(finals),
         erased_words=max((_lost_by_a_reader(record, _translated_read) for record in records), default=0),
-        translated_words=sum(len(words) for words in ending.values()),
+        final_words=sum(len(words) for words in ending.values()),
     )
 
 
@@ -319,7 +298,16 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     )
     assert said, "an Answer key always has words"
     # MeetEval takes a session with no segment for a missing one, so a Transcript with no words is one empty segment.
-    nothing_heard = {"session_id": SESSION, "speaker": "nobody", "words": "", "start_time": 0.0, "end_time": 0.0}
+    nothing_heard = _Segment(
+        session_id=SESSION,
+        speaker="nobody",
+        words="",
+        start_time=0.0,
+        end_time=0.0,
+        said=(0.0, 0.0),
+        shown=None,
+        turn=None,
+    )
     scored_heard = heard or [nothing_heard]
     pairs, scored = _tcpwer(said, scored_heard)
     whoever = _greedy_tcorc_wer_errors(said, scored_heard)
@@ -336,12 +324,12 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     ]
     said_words = [word for word, _ in aligned if word is not None]
 
-    def the_same_word_then(one: dict[str, Any], other: dict[str, Any]) -> bool:
+    def the_same_word_then(one: _Segment, other: _Segment) -> bool:
         return bool(
             one["words"] == other["words"] and one["said"][0] < other["said"][1] and other["said"][0] < one["said"][1]
         )
 
-    def an_overheard_copy(extra: dict[str, Any]) -> bool:
+    def an_overheard_copy(extra: _Segment) -> bool:
         """An Overheard copy (ADR 142): said then, and kept more than once then by the Transcript."""
         return any(the_same_word_then(extra, said) for said in said_words) and (
             sum(the_same_word_then(extra, other) for other in heard) > 1
@@ -376,7 +364,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         short_replies=len(in_their_voice),
         short_replies_credited=sum(all(words) for words in in_their_voice.values()),
         erased_words=_erased(played.shown.values()),
-        saved_words=sum(len(line.words) for line in played.saved),
+        final_words=sum(len(line.words) for line in played.saved),
         voice_changes=changes,
         saved_lines=len(played.saved),
         last_voice_change_s=last_change,
@@ -490,9 +478,7 @@ def _most_kept_in_order(one: Sequence[str], other: Sequence[str]) -> int:
     while alike_at_the_start < min(len(one), len(other)) and one[alike_at_the_start] == other[alike_at_the_start]:
         alike_at_the_start += 1
     one, other = one[alike_at_the_start:], other[alike_at_the_start:]
-    alike_at_the_end = 0
-    while alike_at_the_end < min(len(one), len(other)) and one[-1 - alike_at_the_end] == other[-1 - alike_at_the_end]:
-        alike_at_the_end += 1
+    alike_at_the_end = _alike_at_the_end(one, other)
     one, other = one[: len(one) - alike_at_the_end], other[: len(other) - alike_at_the_end]
     row = [0] * (len(other) + 1)
     for this in one:
@@ -506,7 +492,7 @@ def _most_kept_in_order(one: Sequence[str], other: Sequence[str]) -> int:
 # settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 142).
 
 
-def _tcpwer(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> tuple[list[tuple[Any, Any]], ErrorRate]:
+def _tcpwer(said: list["_Segment"], heard: list["_Segment"]) -> tuple[list[tuple[Any, Any]], ErrorRate]:
     """The person paired with each voice, either None when unpaired, and the errors summed over the pairs."""
     people, voices, _, _ = preprocess(
         SegLST(said),
@@ -563,7 +549,7 @@ def _error_rate(said: SegLST, heard: SegLST) -> ErrorRate:
     )
 
 
-def _greedy_tcorc_wer_errors(said: list[dict[str, Any]], heard: list[dict[str, Any]]) -> int:
+def _greedy_tcorc_wer_errors(said: list["_Segment"], heard: list["_Segment"]) -> int:
     words, streams, _, _ = preprocess(
         SegLST(said),
         SegLST(heard),
@@ -604,20 +590,32 @@ class _Spoken(NamedTuple):
     turn: int | None = None
 
 
-def _segments(words: Iterable[_Spoken]) -> list[dict[str, Any]]:
-    segments = []
-    for word in words:
-        if cleaned := _clean_up(word.text):
-            segments.append(
-                {
-                    "session_id": SESSION,
-                    "speaker": word.speaker,
-                    "words": cleaned,
-                    "start_time": word.start,
-                    "end_time": word.end,
-                    "said": (word.start, word.end),
-                    "shown": word.shown,
-                    "turn": word.turn,
-                }
-            )
-    return segments
+class _Segment(TypedDict):
+    """One word as MeetEval takes it, in its own keys, and as it hands it back: `said` and `shown` keep when it was said
+    and first and finally shown, and `turn` its Answer key turn, when it has one."""
+
+    session_id: str
+    speaker: str
+    words: str
+    start_time: float
+    end_time: float
+    said: tuple[float, float]
+    shown: tuple[float, float] | None
+    turn: int | None
+
+
+def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
+    return [
+        _Segment(
+            session_id=SESSION,
+            speaker=word.speaker,
+            words=cleaned,
+            start_time=word.start,
+            end_time=word.end,
+            said=(word.start, word.end),
+            shown=word.shown,
+            turn=word.turn,
+        )
+        for word in words
+        if (cleaned := _clean_up(word.text))
+    ]

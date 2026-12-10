@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
 
+from voicewell.bench.hearings import AsHeard, Translating
 from voicewell.bench.scoring import (
     HEADLINE,
     Found,
@@ -14,6 +15,7 @@ from voicewell.bench.scoring import (
     TRANSLATION_CEILING,
     TRANSLATION_CLOSENESS,
     TRANSLATION_TRUE_WORDS,
+    figured,
     held_to_a_limit,
     unmarked,
 )
@@ -24,11 +26,19 @@ from voicewell.hearing.candidates import TODAY, Candidate
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
 
 
-def said(
+def summary_of(
     branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta, candidate: Candidate
 ) -> str:
+    """The summary of a run on `branch` that started `when`, as a person reads a time, and took `took`: what it found
+    Scenario by Scenario and held to ADR 100's limits, how its voices were named, what the Home shelf holds, any
+    warnings, and the `folder` its Report is kept in."""
     of = "" if candidate == TODAY else f" of the candidate {candidate.name}"
-    translated = ", translated into Korean," if found.translated else ""
+    translated: str
+    match found.reading:
+        case AsHeard():
+            translated = ""
+        case Translating(named=named):
+            translated = f", translated into {named},"
     lines = [
         f"# Quick look{of}{translated} on {branch}, {when}",
         "",
@@ -58,8 +68,7 @@ def said(
 
 
 def _named_said(named: NamesFound) -> str:
-    right = "—" if named.named_right is None else f"{named.named_right:.1%}"
-    wrong = "—" if named.named_wrong is None else f"{named.named_wrong:.1%}"
+    right, wrong = figured("{:.1%}", named.named_right), figured("{:.1%}", named.named_wrong)
     return (
         f"Across the whole run, {right} of returning people's words were shown under their own name at Final (Named "
         f"right), and {wrong} of all words were ever shown under a name not their speaker's (Named wrong)."
@@ -77,7 +86,7 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
             lines.append(f"- {result.scenario}: {gaps}.")
     lines += ["", "Held to ADR 100's limits:", ""]
     lines += [
-        f"- {result.scenario}: {measure.said(result[measure])}; {measure.held_said(result[measure])}."
+        f"- {result.scenario}: {measure.said_with_its_limit(result[measure])}."
         for measure in held
         for result in results
     ]

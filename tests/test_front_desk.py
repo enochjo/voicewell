@@ -8,7 +8,7 @@ import pytest
 from httpx2 import Response
 from starlette.testclient import TestClient
 
-from voicewell.clock.fake import SteppedClock
+from voicewell.clock.stepped import SteppedClock
 from voicewell.phone_link import (
     DEPLOY_GATE,
     OWNER_PASS_HEADER,

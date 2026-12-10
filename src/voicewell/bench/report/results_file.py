@@ -2,12 +2,13 @@
 reading their two files (ADR 144), and Watching reads the Watching file, which names its own run (ADR 160)."""
 
 import json
+from dataclasses import asdict
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from voicewell.bench.checkout import CheckedOut
-from voicewell.bench.hearings import KOREAN
-from voicewell.bench.scoring import ClipResult, Found, NotScored, ScenarioResult
+from voicewell.bench.hearings import AsHeard, Translating
+from voicewell.bench.scoring import ClipResult, Found, NotScored, ScenarioResult, held_to_a_limit
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 from voicewell.hearing.candidates import Candidate
 
@@ -21,8 +22,18 @@ def written(
     home_shelf_bytes: int,
     candidate: Candidate,
 ) -> str:
-    """The results file of a run, as written."""
+    """The results file of a run that started at `ran_at`, took `took` and found `found`, playing `test_clip_set` as
+    `candidate`, with the Home shelf then holding `home_shelf_bytes`."""
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
+    # So a run read as heard writes the file every run wrote before translating (spec #470).
+    translated_into: dict[str, str]
+    unscored: dict[str, list[dict[str, str]]]
+    match found.reading:
+        case AsHeard():
+            translated_into, unscored = {}, {}
+        case Translating(into=into):
+            translated_into = {"translated_into": into}
+            unscored = {"translations_unscored": _as_results(found.translations_unscored)}
     results = {
         "started_at": ran_at.isoformat(),
         "took_seconds": took.total_seconds(),
@@ -31,14 +42,13 @@ def written(
         "uncommitted_changes": checked_out.uncommitted_changes,
         "clips": "Quick look",
         "candidate": candidate.name,
-        # So a run read as heard writes the file every run wrote before translating (spec #470).
-        **({"translated_into": KOREAN} if found.translated else {}),
+        **translated_into,
         "test_clip_set": test_clip_set,
         "measures": [measure.name for measure in found.measures],
-        "played_with": {**found.played_with, "cards": cards},
+        "played_with": {**asdict(found.played_with), "cards": cards},
         "place_limit_samples": PLACE_LIMIT_SAMPLES,
         "scenarios": [_scenario_as_results(scenario) for scenario in found.scenarios],
-        **({"translations_unscored": _as_results(found.translations_unscored)} if found.translated else {}),
+        **unscored,
         "names": {
             "named_right": found.named.named_right,
             "returning_words": found.named.returning_words,
@@ -64,8 +74,7 @@ def _scenario_as_results(scenario: ScenarioResult) -> dict[str, object]:
         "overheard_copy_words": scenario.overheard_copy_words,
         "limits": {
             measure.name: None if (value := scenario[measure]) is None else measure.limit_mark(value)
-            for measure in scenario.figures
-            if measure.limit is not None
+            for measure in held_to_a_limit(list(scenario.figures))
         },
         "test_clips": [_clip_as_results(clip) for clip in scenario.test_clips],
     }

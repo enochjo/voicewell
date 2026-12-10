@@ -1,7 +1,6 @@
 """Every setting and key the Bench's commands read."""
 
 from dataclasses import dataclass
-from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -18,11 +17,6 @@ class MacBenchFolder:
     """The Mac's folder kept out of git, shared by every checkout."""
 
     mac_bench_folder: str
-
-    @property
-    def folder(self) -> Path:
-        """The Mac's Bench folder."""
-        return Path(self.mac_bench_folder)
 
 
 @dataclass(frozen=True)

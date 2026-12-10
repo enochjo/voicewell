@@ -10,7 +10,7 @@ from voicewell.bench.report.watching_file import Language, WatchedClip, Watching
 from voicewell.bench.checkout import CheckedOut
 from voicewell.bench.scoring import Found
 from voicewell.bench.mac import folder_named, when_said
-from voicewell.bench.report.summary import said
+from voicewell.bench.report.summary import summary_of
 from voicewell.hearing.candidates import TODAY, Candidate
 
 # Where in the Bench folder runs keep their Reports, each in a folder of its own; and what each folder holds.
@@ -22,6 +22,8 @@ WATCHING = "watching.json"
 
 @dataclass(frozen=True)
 class Report:
+    """A kept run's Report: the folder it is kept in, and its summary as printed."""
+
     folder: Path
     summary: str
 
@@ -42,17 +44,20 @@ class ReportToKeep:
         return when_said(self.ran_at)
 
     def finished(self, found: Found, ended_at: datetime, home_shelf_bytes: int, clips: Sequence[WatchedClip]) -> Report:
+        """Keeps the run's results file, summary and Watching file, showing `clips`, in a folder of its own, the run
+        having found `found` and ended at `ended_at`, and returns its Report."""
         folder = folder_named(self.bench_folder / RUNS, self.ran_at, self.checked_out.branch)
         took = ended_at - self.ran_at
-        summary = said(self.checked_out.branch, self.when, found, home_shelf_bytes, folder, took, self.candidate)
+        summary = summary_of(self.checked_out.branch, self.when, found, home_shelf_bytes, folder, took, self.candidate)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / RESULTS).write_text(
             results_file.written(
                 self.ran_at, took, self.checked_out, self.fingerprint, found, home_shelf_bytes, self.candidate
             )
         )
-        language: Language = "korean" if found.translated else "english"
-        watching = WatchingFile(self.when, self.checked_out.branch, language, self.candidate.name, tuple(clips))
+        watching = WatchingFile(
+            self.when, self.checked_out.branch, found.reading.language, self.candidate.name, tuple(clips)
+        )
         (folder / WATCHING).write_text(watching_file.written(watching))
         (folder / SUMMARY).write_text(summary)
         return Report(folder, summary)
@@ -65,7 +70,7 @@ def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
     for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), reverse=True):
         try:
             run = watching_file.read(kept.read_text())
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError):  # noqa: S112 - Define errors out of existence: a run kept in an older Watching file layout can't be compared, so it is skipped by choice, not lost
             continue
         if run.language == language and run.candidate == TODAY.name:
             return run

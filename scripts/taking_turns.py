@@ -55,7 +55,7 @@ def taking_turns(say: Callable[[str], None] = print_to_stderr) -> Iterator[None]
     with lock.open("a+") as held:
         wait_for_turn(held, say)
         held.truncate(0)
-        held.write(f"run {os.getpid()} in {Path.cwd()}, started at {datetime.now().astimezone():%H:%M:%S}: {command()}")
+        held.write(f"run {os.getpid()} in {Path.cwd()}, started at {datetime.now().astimezone():%H:%M:%S}: {command()}")  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
         held.flush()
         os.environ[HELD_SETTING] = str(lock)
         try:
@@ -77,15 +77,14 @@ def wait_for_turn(held: IO[str], say: Callable[[str], None]) -> None:
     """Takes the lock, waiting while another run holds it, and saying which run that is."""
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return
     except BlockingIOError:
-        pass
-    held.seek(0)
-    holder = held.read().strip() or "another test run"
-    started = time.monotonic()
-    say(f"Waiting for the test run already going on this Mac to end, so the two don't run at once: {holder}")
-    fcntl.flock(held, fcntl.LOCK_EX)
-    say(f"Its turn came after {time.monotonic() - started:.0f} s of waiting; the tests start now.")
+        held.seek(0)
+        holder = held.read().strip() or "another test run"
+        started = time.monotonic()  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+        say(f"Waiting for the test run already going on this Mac to end, so the two don't run at once: {holder}")
+        fcntl.flock(held, fcntl.LOCK_EX)
+        waited = time.monotonic() - started  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+        say(f"Its turn came after {waited:.0f} s of waiting; the tests start now.")
 
 
 def command() -> str:

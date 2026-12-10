@@ -16,23 +16,24 @@ from typing import Any, Protocol
 import numpy as np
 import soundfile
 
-from voicewell.home_shelf import HomeShelf
-from voicewell.bench.stopped import Stopped
-from voicewell.bubbles import BubbleDials
-from voicewell.bubbles.translator import Translator
-from voicewell.clock.fake import SteppedClock
-from voicewell.group_voices import GroupVoices
-from voicewell.hearing import Listener
-from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
 from voicewell.bench.clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,
     ComposedPhone,
+    Layout,
     Recipe,
     Span,
     Word,
 )
+from voicewell.home_shelf import HomeShelf
+from voicewell.bench.stopped import Stopped
+from voicewell.bubbles import BubbleDials
+from voicewell.bubbles.translator import Translator
+from voicewell.clock.stepped import SteppedClock
+from voicewell.group_voices import GroupVoices
+from voicewell.hearing import Listener
+from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
 
 __all__ = [
     "PHONE_RATE",
@@ -51,9 +52,9 @@ __all__ = [
 SETS = "test-clip-sets/"
 DESCRIPTION = "set.json"
 FORMAT = "test clip set 3"
-# The speech model's word timing is a little off the Answer key's; an unmeasured value (ADR 103).
+# The speech model's word timing is a little off the Answer key's; guessed, not measured.
 NEAR_SECONDS = 0.5
-# An unmeasured starting value (ADR 103).
+# Guessed, not measured.
 FETCHES_AT_ONCE = 16
 
 
@@ -80,11 +81,11 @@ class _Recording:
 @dataclass(frozen=True)
 class RecordingClock:
     """Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the
-    session's moment `t`, in seconds, is its Recording's second `at_session_start + seconds_per_session_second * t`,
-    negative before its tap."""
+    session's moment `t`, in seconds, is its Recording's second
+    `recording_at_session_start + recording_seconds_per_session_second * t`, negative before its tap."""
 
-    at_session_start: float
-    seconds_per_session_second: float
+    recording_at_session_start: float
+    recording_seconds_per_session_second: float
 
 
 @dataclass(frozen=True)
@@ -125,8 +126,10 @@ class TestClip:
     audio: str
 
     async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
-        """At its end each voice is named after the person who said most of its words, as a person at the table would
-        (spec #470), so naming helps only later clips' recognition, never the clip's own scores."""
+        """The table its Phones make, played through `listener` as composed, read as `reading` says, with the Group's
+        Remembered voices in `voices`. At its end each voice is named after the person who said most of its words, as a
+        person at the table would (spec #470), so naming helps only later clips' recognition, never the clip's own
+        scores."""
         phones = {
             name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
         }
@@ -172,6 +175,7 @@ class TestClip:
         return self.phone_seconds()[0]
 
     def phone_seconds(self) -> tuple[float, ...]:
+        """How long each Phone's Recording is, in seconds, in the order of `phones`, without reading them."""
         return tuple(phone.recording.seconds() for phone in self.phones.values())
 
 
@@ -208,16 +212,15 @@ class _KeptClip:
     seed: int
     phones: tuple[_KeptPhone, ...]
     answer_key: tuple[AnswerLine, ...]
-    layout: dict[str, Any]
 
     def audio(self) -> str:
         sent = [[phone.sha256, phone.missing] for phone in self.phones]
         return hashlib.sha256(json.dumps(sent).encode()).hexdigest()
 
 
-def _written(clips: Sequence[_KeptClip]) -> bytes:
-    """Its SHA-256 is the set's fingerprint."""
-    test_clips = [dataclasses.asdict(clip) for clip in clips]
+def _written(clips: Sequence[tuple[_KeptClip, Layout]]) -> bytes:
+    """Its SHA-256 is the set's fingerprint. Each clip's layout is kept for a person checking it; nothing reads it."""
+    test_clips = [{**dataclasses.asdict(clip), "layout": dataclasses.asdict(layout)} for clip, layout in clips]
     return json.dumps({"format": FORMAT, "test_clips": test_clips}, indent=1, sort_keys=True).encode()
 
 
@@ -244,7 +247,6 @@ def _read(description: bytes) -> tuple[_KeptClip, ...]:
                 )
                 for line in clip["answer_key"]
             ),
-            clip["layout"],
         )
         for clip in json.loads(description)["test_clips"]
     )
@@ -283,19 +285,14 @@ def keep_test_clip_set(
                     )
                 )
             clips.append(
-                _KeptClip(
-                    name,
-                    recipe.scenario,
-                    _as_json(recipe),
-                    seed,
-                    tuple(phones),
-                    tuple(clip.answer_key),
+                (
+                    _KeptClip(name, recipe.scenario, _as_json(recipe), seed, tuple(phones), tuple(clip.answer_key)),
                     clip.layout,
                 )
             )
     description = _written(clips)
     fingerprint = hashlib.sha256(description).hexdigest()
-    for kept in clips:
+    for kept, _ in clips:
         for kept_phone in kept.phones:
             shelf.put(f"{SETS}{fingerprint}/{kept_phone.file}", (making / kept_phone.file).read_bytes())
     # The description goes last, so a set whose description is kept is whole.
@@ -309,8 +306,9 @@ def keep_test_clip_set(
 def open_test_clip_set(
     scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
 ) -> "TestClipSet":
-    """Checked against `scenarios` here alone: stops, with nothing fetched but its description, when it was made
-    from other recipes (ADR 140)."""
+    """The Test clip set `fingerprint` kept on `shelf`, copied to `local_copies` as its clips are asked for. Checked
+    against `scenarios` here alone: stops, with nothing fetched but its description, when it was made from other
+    recipes (ADR 140)."""
     _fetch_file(DESCRIPTION, fingerprint, fingerprint, shelf, local_copies / fingerprint)
     kept_bytes = (local_copies / fingerprint / DESCRIPTION).read_bytes()
     wanted = {
@@ -346,7 +344,7 @@ class TestClipSet:
         self._copy = local_copies / fingerprint
 
     def first(self, count: int) -> dict[str, tuple[TestClip, ...]]:
-        """Fetches only their files."""
+        """The first `count` Test clips of each Scenario, by Scenario, fetching only their files."""
         chosen = [(recipe, clips[:count]) for recipe, clips in self._scenarios]
         _fetch([clip for _, clips in chosen for clip in clips], self.fingerprint, self._shelf, self._copy)
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in chosen}
@@ -393,7 +391,12 @@ def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy
     if file.exists():
         return
     content = shelf.get(f"{SETS}{fingerprint}/{name}")
-    assert hashlib.sha256(content).hexdigest() == sha256, f"{name} came back changed"
+    if hashlib.sha256(content).hexdigest() != sha256:
+        raise Stopped(
+            f"{name} came back from the Home shelf changed, so nothing was played: the copy there no longer matches "
+            "the Test clip set. Run the Bench again; if it comes back changed again, remake the set with "
+            "scripts/bench remake and record its fingerprint as TEST_CLIP_SET."
+        )
     file.parent.mkdir(parents=True, exist_ok=True)
     fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")
     fetching.write_bytes(content)

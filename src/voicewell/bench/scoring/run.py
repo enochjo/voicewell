@@ -5,17 +5,16 @@ import os
 import sys
 
 from voicewell.bench.checkout import Checkout
-from voicewell.bench.command_line import ON_THE_MAC, parser
-from voicewell.bench.from_settings import claude_from_settings, mac_from_settings
+from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate
+from voicewell.bench.from_settings import candidate_named, checked_out, claude_from_settings, mac_from_settings
 from voicewell.bench.mac import Mac
 from voicewell.bench.hearings import AS_HEARD, AsHeard, Translating
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_test_clip_set
 from voicewell.bench.scoring.measures import Found
-from voicewell.bench.scoring.played_here import ToPlay, played_here, playing_here
-from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences, TranslationCloseness
+from voicewell.bench.scoring.played_here import ToPlay, played_here
+from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 from voicewell.bench.report import Report, ReportToKeep, watched_clip
-from voicewell.hearing.candidates import CANDIDATES
 from voicewell.played_table import TODAYS_BUBBLE_DIALS
 from voicewell.startups import log_to_output
 
@@ -27,20 +26,18 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
     small translation fails, when a chosen clip has no Recorded hearing, or at the first clip whose every kept hearing
     refuses to replay, naming `remake_hearings`. Runs on the Mac take turns (ADR 144)."""
     ran_at = mac.clock.now()
-    by_scenario = to_play.quick_look.test_clips
+    by_scenario = to_play.test_clips
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
-    playing = playing_here(mac, to_play, checkout, [name for each in names.values() for name in each])
-    checked_out = checkout.checked_out()
+    checked_out_now = checked_out(checkout)
     report = ReportToKeep(
         mac.bench_folder,
         ran_at,
-        checked_out,
+        checked_out_now,
         to_play.quick_look.test_clip_set.fingerprint,
         to_play.candidate,
     )
-    played = played_here(playing, mac.turn(checked_out.branch, report.when))
-    translated = isinstance(playing.reading, TranslationCloseness)
-    found = Found.of(names, played.played_with, played.clips, translated)
+    played = played_here(mac.shelf, to_play, mac.turn(checked_out_now.branch, report.when))
+    found = Found.of(names, played.played_with, played.clips, to_play.read)
     shown = [
         watched_clip(clip, played.tables[clip.name], played.clips[clip.name])
         for clips in by_scenario.values()
@@ -51,9 +48,10 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
 
 def main() -> None:
     """scripts/bench: a Quick look, or with `--translate` the translated run, printing its summary or exiting 1 saying
-    why it stopped. Without `--translate` it asks Haiku nothing and needs no internet."""
+    why it stopped. Without `--translate` it asks no translator anything and needs no
+    internet."""
     log_to_output(ON_THE_MAC)
-    arguments = parser(candidate=True)
+    arguments = parser_with_candidate()
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
     given = arguments.parse_args()
     mac, checkout = mac_from_settings(os.environ)
@@ -63,7 +61,8 @@ def main() -> None:
         reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
-        to_play = ToPlay(QuickLook(opened, given.translate), reading, CANDIDATES[given.candidate])
+        candidate, builds = candidate_named(given.candidate)
+        to_play = ToPlay(QuickLook(opened), reading, candidate, builds)
         report = bench_run(mac, to_play, checkout)
     except Stopped as stopped:
         sys.exit(str(stopped))

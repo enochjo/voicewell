@@ -3,27 +3,29 @@
 import re
 import xml.etree.ElementTree as ElementTree
 import zipfile
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 import soundfile
 
-from voicewell.bench.clip_set.ami_mirror import AmiDownloadSite
 from voicewell.bench.clip_set.definitions import Span, Word
 from voicewell.bench.clip_set.source_definitions import SOURCE_RATE, SourcePerson, Turn
 
 NITE = "{http://nite.sourceforge.net/}"
 ANNOTATIONS = "ami_public_manual_1.6.2.zip"
 AUDIO = "audio"
-# AMI marks about half its laughs at a moment, with no length; the shortest laugh kept, in seconds, an unmeasured value.
+# AMI marks about half its laughs at a moment, with no length; the shortest laugh kept, in seconds, guessed, not
+# measured.
 SHORTEST_LAUGH_SECONDS = 0.3
 
 
-def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiDownloadSite) -> list[SourcePerson]:
+def read_source_meetings(
+    folder: Path, meetings: Collection[str], fetch: Callable[[str, str, Path], None]
+) -> list[SourcePerson]:
     """Every person of each of `meetings`, by AMI's name such as "IS1001b". Headset audio missing from `folder` is
-    first fetched from `mirror`. A segment with no word, or an untimed one, is left out
+    first fetched by `fetch`, given the meeting, the file's name and where to put it. A segment with no word, or an untimed one, is left out
     (docs/research/test-clips-and-ami-transcripts.md)."""
     people = []
     with zipfile.ZipFile(folder / ANNOTATIONS) as annotations:
@@ -36,7 +38,7 @@ def read_source_meetings(folder: Path, meetings: Collection[str], mirror: AmiDow
                 # AMI's meetings.xml maps each speaker's letter to their headset's channel.
                 audio = folder / AUDIO / f"{name}.Headset-{speaker.get('channel')}.wav"
                 if not audio.exists():
-                    mirror.fetch(name, audio.name, audio)
+                    fetch(name, audio.name, audio)
                 turns, laughs = _turns_and_laughs(annotations, f"{name}.{speaker.get('nxt_agent')}")
                 people.append(
                     SourcePerson(speaker.get("global_name", ""), name, turns, laughs, partial(_speech, audio))

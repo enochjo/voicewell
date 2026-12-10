@@ -11,7 +11,6 @@ from voicewell.renting.session_gpus import SessionGpus
 
 __all__ = [
     "HOST_PASS_ASK",
-    "SESSION",
     "SESSION_CARDS",
     "BenchJob",
     "Card",
@@ -19,7 +18,6 @@ __all__ = [
     "Refused",
     "Renting",
     "RunPod",
-    "SessionGpus",
 ]
 
 # The Cards a session's GPU may be rented on, by RunPod's name, cheapest first, as the owner approved them on

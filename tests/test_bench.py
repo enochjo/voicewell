@@ -25,16 +25,11 @@ import pytest
 # enter where its commands do.
 from voicewell.bench import (
     AS_HEARD,
-    CANDIDATES,
     NOISY_ROOM,
     TALKING_OVER_EACH_OTHER,
-    TODAYS_BUBBLE_DIALS,
     TYPICAL_TABLE,
-    TODAY,
-    Candidate,
     Checkout,
     GpuRenting,
-    HearingsRemade,
     HearingsShelf,
     KeptHearing,
     Mac,
@@ -60,10 +55,12 @@ from voicewell.bench import (
     WatchedPhone,
     bench_run as start_a_bench_run,
 )
+from voicewell.bubbles import TODAYS_BUBBLE_DIALS
 from voicewell.bubbles.translator import ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
-from voicewell.clock.fake import SteppedClock
-from voicewell.hearing import Listener
+from voicewell.clock.stepped import SteppedClock
+from voicewell.hearing import Listener, heard_with
+from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import Card
@@ -176,9 +173,9 @@ def git(checkout: Path, *arguments: str) -> str:
     ).stdout.strip()
 
 
-def a_checkout(tmp_path: Path, builds: tuple[str, ...] = BUILDS) -> Checkout:
+def a_checkout(tmp_path: Path) -> Checkout:
     """The checkout on the branch "try-it" in the test's folder, made the first time it is asked for: a small Python
-    project committed there; its Listener's models at `builds`."""
+    project committed there."""
     folder = tmp_path / "checkout"
     if not folder.exists():
         (folder / "src").mkdir(parents=True)
@@ -187,7 +184,7 @@ def a_checkout(tmp_path: Path, builds: tuple[str, ...] = BUILDS) -> Checkout:
         git(folder, "init", "--quiet", "--initial-branch", "try-it")
         git(folder, "add", ".")
         git(folder, "commit", "--quiet", "--message", "The code a Bench run plays")
-    return Checkout(folder, lambda _candidate: builds)
+    return Checkout(folder)
 
 
 def a_bench_folder(tmp_path: Path) -> Path:
@@ -196,9 +193,9 @@ def a_bench_folder(tmp_path: Path) -> Path:
     return every_run / str(len(list(every_run.glob("*"))) if every_run.exists() else 0)
 
 
-def a_quick_look(mac: Mac, made: str, scenarios: Sequence[Recipe], translated: bool = False) -> QuickLook:
-    """A Quick look, translated or not, of the set `made` of `scenarios`, opened on `mac`."""
-    return QuickLook(open_test_clip_set(scenarios, made, mac.shelf, mac.local_copies), translated)
+def a_quick_look(mac: Mac, made: str, scenarios: Sequence[Recipe]) -> QuickLook:
+    """A Quick look of the set `made` of `scenarios`, opened on `mac`."""
+    return QuickLook(open_test_clip_set(scenarios, made, mac.shelf, mac.local_copies))
 
 
 def bench_run(
@@ -222,8 +219,8 @@ def bench_run(
     reference = reference or FakeTranslator(clock, 0, in_hangul=True)
     translating = None if translator is None else Translating(translator, clock, TODAYS_BUBBLE_DIALS)
     reading = AS_HEARD if translating is None else TranslatingWithReferences(translating, reference)
-    to_play = ToPlay(a_quick_look(mac, made, scenarios, translator is not None), reading)
-    return start_a_bench_run(mac, to_play, a_checkout(tmp_path, builds))
+    to_play = ToPlay(a_quick_look(mac, made, scenarios), reading, TODAY, builds)
+    return start_a_bench_run(mac, to_play, a_checkout(tmp_path))
 
 
 def results_of(ran: Report) -> tuple[dict[str, Any], str]:
@@ -237,7 +234,7 @@ def hearings_remade(
     scenarios: Sequence[Recipe],
     tmp_path: Path,
     runpod: FakeRunPod,
-) -> HearingsRemade:
+) -> str:
     """What `scripts/bench remake-hearings` ends in, run in the checkout, for `scenarios` in the set `made` on `shelf`,
     on a Mac of its own: missing Recorded hearings remade on a GPU rented from `runpod`, on its clock, which then boots
     and does its job, the remake having returned."""
@@ -253,14 +250,14 @@ def remake_started(
     tmp_path: Path,
     runpod: FakeRunPod,
     builds: tuple[str, ...] = BUILDS,
-) -> HearingsRemade:
+) -> str:
     """What `scripts/bench remake-hearings` ends in, as `hearings_remade` says, in the checkout whose Listener's models
     are at `builds`, before any GPU it rented has booted."""
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
     return remake_hearings(
         mac,
-        ToRemake(a_quick_look(mac, made, scenarios), GpuRenting(runpod, {}, "owner@example.com")),
-        a_checkout(tmp_path, builds),
+        ToRemake(a_quick_look(mac, made, scenarios), GpuRenting(runpod, {}, "owner@example.com"), TODAY, builds),
+        a_checkout(tmp_path),
     )
 
 
@@ -305,8 +302,7 @@ def played(
     """The results file and the summary of a Quick look of `scenarios`, made from the table of four, each Test clip
     played from a Recorded hearing remade on a rented GPU by the Listener's fake hearing it as `script` has it."""
     shelf, made = set_made(scenarios, table_of(), tmp_path)
-    remade = hearings_remade(shelf, made, scenarios, tmp_path, rented_gpus(shelf, scenarios, hearing(script)))
-    assert isinstance(remade, HearingsRemade), remade
+    hearings_remade(shelf, made, scenarios, tmp_path, rented_gpus(shelf, scenarios, hearing(script)))
     return results_of(bench_run(shelf, made, scenarios, tmp_path))
 
 
@@ -326,7 +322,7 @@ def hearings_of(
         kept
         for clips in opened.first(max(recipe.clips for recipe in scenarios)).values()
         for clip in clips
-        for kept in hearings.kept_of(hearings.way_needed(clip, BUILDS, TODAY))
+        for kept in hearings.kept_of(clip.audio, heard_with(BUILDS, TODAY.times_heard))
     ]
 
 
@@ -341,7 +337,9 @@ class TestABenchRun:
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         remade = remake_hearings(
             mac,
-            ToRemake(a_quick_look(mac, made, [typical, noisy]), GpuRenting(runpod, {}, "owner@example.com")),
+            ToRemake(
+                a_quick_look(mac, made, [typical, noisy]), GpuRenting(runpod, {}, "owner@example.com"), TODAY, BUILDS
+            ),
             a_checkout(tmp_path),
         )
         runpod.boot()
@@ -350,10 +348,11 @@ class TestABenchRun:
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
-        looked = start_a_bench_run(mac, ToPlay(a_quick_look(mac, made, [typical, noisy]), AS_HEARD), checkout)
+        looked = start_a_bench_run(
+            mac, ToPlay(a_quick_look(mac, made, [typical, noisy]), AS_HEARD, TODAY, BUILDS), checkout
+        )
 
-        assert isinstance(remade, HearingsRemade), remade
-        assert remade.said.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
+        assert remade.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
         results, summary = results_of(looked)
         # The Noisy room is Resting: its clips stay in the set, unplayed, and no hearing was remade for them.
         assert [[clip["name"] for clip in scenario["test_clips"]] for scenario in results["scenarios"]] == [
@@ -460,8 +459,7 @@ def answer_key_heard(tmp_path: Path) -> tuple[FakeHomeShelf, str]:
     """A Home shelf holding the set of ONE_PERSON, made from the table of four, and its fingerprint, its Test clip
     with a Recorded hearing in which every Phone hears every word of its Answer key, as `heard_as_said` has it."""
     shelf, made = set_made([ONE_PERSON], table_of(), tmp_path)
-    remade = hearings_remade(shelf, made, [ONE_PERSON], tmp_path, rented_gpus(shelf, [ONE_PERSON], hears_every_word))
-    assert isinstance(remade, HearingsRemade), remade
+    hearings_remade(shelf, made, [ONE_PERSON], tmp_path, rented_gpus(shelf, [ONE_PERSON], hears_every_word))
     return shelf, made
 
 
@@ -583,7 +581,7 @@ class TestRemakingHearings:
             "Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench again."
         )
         assert str(stopped.value) == missing
-        assert remade.said.startswith(f"{missing}\nAsked RunPod for one GPU to remake them")
+        assert remade.startswith(f"{missing}\nAsked RunPod for one GPU to remake them")
         assert fetched_by_the_run == []
         assert list(tmp_path.rglob("results.json")) == []
 
@@ -619,13 +617,10 @@ class TestRemakingHearings:
         ]
         assert heard == [f"typical-table-{number}" for number in range(1, 4)]
         assert kept_by_the_first == 1
-        assert isinstance(first, HearingsRemade), first
-        assert first.said.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
-        assert isinstance(second, HearingsRemade), second
-        assert second.said.startswith("2 of the Test clips a Quick look plays have no usable Recorded hearing")
-        assert isinstance(third, HearingsRemade), third
+        assert first.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
+        assert second.startswith("2 of the Test clips a Quick look plays have no usable Recorded hearing")
         assert (
-            third.said
+            third
             == "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
             "rented.\n"
         )
@@ -646,7 +641,9 @@ class TestRemaking:
 
         started = remake_hearings(
             mac,
-            ToRemake(a_quick_look(mac, made, [two_clips]), GpuRenting(runpod, secrets, "owner@example.com")),
+            ToRemake(
+                a_quick_look(mac, made, [two_clips]), GpuRenting(runpod, secrets, "owner@example.com"), TODAY, BUILDS
+            ),
             a_checkout(tmp_path),
         )
 
@@ -659,13 +656,12 @@ class TestRemaking:
         assert (runpod.running, runpod.started_with) == ({}, {})
         assert "remakes/2026-01-01-000000-try-it/code.tar.gz" in shelf.files
         # It printed the request it sent, its secrets hidden, and said how long it waits.
-        assert isinstance(started, HearingsRemade), started
-        assert '"NVIDIA RTX A5000"' in started.said
-        assert '"expiresAt": "2026-01-01T12:00:00+00:00"' in started.said
-        assert "hf-the-secret-token" not in started.said
-        assert "the-home-shelf-secret" not in started.said
-        assert '"HF_TOKEN": "<hidden>"' in started.said
-        assert "waiting in line for an NVIDIA RTX A5000 until 2026-01-01 12:00 UTC, at $0.27 an hour" in started.said
+        assert '"NVIDIA RTX A5000"' in started
+        assert '"expiresAt": "2026-01-01T12:00:00+00:00"' in started
+        assert "hf-the-secret-token" not in started
+        assert "the-home-shelf-secret" not in started
+        assert '"HF_TOKEN": "<hidden>"' in started
+        assert "waiting in line for an NVIDIA RTX A5000 until 2026-01-01 12:00 UTC, at $0.27 an hour" in started
 
         runpod.has_free(A5000, 1)
         runpod.checks_its_queue()
@@ -684,9 +680,8 @@ class TestRemaking:
         checkout = a_checkout(tmp_path)
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
-        started = remake_started(shelf, made, [TINY], tmp_path, runpod)
+        remake_started(shelf, made, [TINY], tmp_path, runpod)
 
-        assert isinstance(started, HearingsRemade), started
         (start_up,) = runpod.started_with.values()
         environment = start_up.environment
         # The GPU deletes itself an hour after it boots, with the key RunPod gives it; the owner's key stays home.
@@ -775,8 +770,8 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
     gpu = subprocess.Popen(["bash", "-c", start_up.command], env=environment)
     if ends == "stopped":
         # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
-        deadline = time.monotonic() + 60
-        while not working.exists() and time.monotonic() < deadline:
+        deadline = time.monotonic() + 60  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
+        while not working.exists() and time.monotonic() < deadline:  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
             time.sleep(0.05)
         gpu.terminate()
     gpu.wait(timeout=60)
@@ -928,7 +923,7 @@ class TestWatching:
         runpod = rented_gpus(shelf, [ONE_PERSON], hears_every_word)
         remaking = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         renting = GpuRenting(runpod, {}, "owner@example.com")
-        to_remake = ToRemake(a_quick_look(remaking, made, [ONE_PERSON]), renting, candidate)
+        to_remake = ToRemake(a_quick_look(remaking, made, [ONE_PERSON]), renting, candidate, BUILDS)
         remake_hearings(remaking, to_remake, a_checkout(tmp_path))
         runpod.boot()
         clock = SteppedClock()
@@ -938,7 +933,7 @@ class TestWatching:
         # The candidate's run starts a minute after today's.
         asyncio.run(clock.step(60))
         mac = Mac(shelf, bench_folder, tmp_path / "bench machine", clock)
-        to_play = ToPlay(a_quick_look(mac, made, [ONE_PERSON]), AS_HEARD, candidate)
+        to_play = ToPlay(a_quick_look(mac, made, [ONE_PERSON]), AS_HEARD, candidate, BUILDS)
         of_candidate = start_a_bench_run(mac, to_play, a_checkout(tmp_path))
 
         assert of_candidate.folder.name > today.folder.name

@@ -13,7 +13,7 @@ import pytest
 from starlette.applications import Starlette
 
 from voicewell.bubbles.translator.fake import FakeTranslator
-from voicewell.clock.fake import SteppedClock
+from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import FakeListener, Said, sound_at

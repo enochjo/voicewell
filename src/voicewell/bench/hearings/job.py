@@ -6,7 +6,7 @@ from datetime import timedelta
 # fmt: off
 NAME = "remake-hearings"    # the GPU's name on RunPod
 CARD = "NVIDIA RTX A5000"   # the kind of GPU to rent
-TIME = timedelta(hours=1)   # the GPU deletes itself this long after it starts, finished or not
-WAIT = timedelta(hours=12)  # how long RunPod keeps our place in line when the Card isn't free (30 days at most)
+TIME = timedelta(hours=1)   # the GPU deletes itself this long after it starts, finished or not (ADR 144)
+WAIT = timedelta(hours=12)  # how long RunPod keeps our place in line while the Card is busy (30 days at most), guessed
 # fmt: on
 # ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────

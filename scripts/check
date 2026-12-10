@@ -51,6 +51,9 @@ check "the Phone page's lock file matches package.json (run uv run npm install i
 ((failed)) && exit 1
 check "format" uv run --locked ruff format --check
 check "lint" uv run --locked ruff check
+# The lint above fails on these too; this names the rule they hold, which ruff's own words don't.
+check "no error is caught and then skipped, unless marked why (CODING_STANDARDS.md, Define errors out of existence)" \
+  uv run --locked ruff check --select S110,S112
 check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
 check "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
@@ -67,7 +70,7 @@ check "the Front desk installs no machine-learning library" front_desk_has_no_ml
 check "the Front desk's image leaves out what only tests and the Bench load" \
   uv run --locked python scripts/deployed_image.py
 check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
-check "tests live only at their seams and enter only through them" uv run --locked python scripts/shape.py
+check "tests live only at their seams and enter only through them, and each folder offers only what is used" uv run --locked python scripts/shape.py
 check "the GitHub guard and the merge's wait outlast the suite's Hang stop" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck

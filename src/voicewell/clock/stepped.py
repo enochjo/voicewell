@@ -1,4 +1,6 @@
-"""The shared clock's one fake, for tests (ADR 150)."""
+"""The stepped clock: the shared clock moved only at once, by exactly as long as asked. The Played table plays a session
+on it, so the Bench plays its Test clips on it, and tests use it as the clock's fake (ADR 150). No deployed program
+loads it."""
 
 import asyncio
 import math

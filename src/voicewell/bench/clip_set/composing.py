@@ -3,7 +3,6 @@
 from collections import Counter
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Any
 
 import numpy as np
 import pyroomacoustics as pra
@@ -11,10 +10,18 @@ from scipy.signal import lfilter, resample_poly
 
 from voicewell.bench.clip_set.definitions import (
     PHONE_RATE,
+    SHORT_REPLY_SECONDS,
     AnswerLine,
+    Clatter,
+    ClatterKind,
     ComposedClip,
     ComposedPhone,
+    Door,
+    Layout,
+    OtherTable,
+    PlacedTurn,
     Recipe,
+    SeatedPerson,
     Span,
     Word,
 )
@@ -25,10 +32,9 @@ from voicewell.played_table import SimulatedPhone
 # arithmetic ones. Lengths are in seconds or metres, levels with full scale as 1.
 
 # The table's talk.
-# A turn this short with this few words is a short reply (ADR 140).
-BACKCHANNEL_SECONDS = 1.0
+# A backchannel, dealt only inside someone else's turn, is a Short reply of this few words (ADR 140).
 BACKCHANNEL_WORDS = 2
-HOLDS_A_REPLY_SECONDS = 3.0
+HOLDS_A_BACKCHANNEL_SECONDS = 3.0
 # Dealt to fill this many clips, so passing over turns that run past the end leaves enough.
 CLIPS_DEALT = 2
 SOURCE_GAP_SECONDS = (-2.0, 3.0)
@@ -45,8 +51,8 @@ FIRST_TURN_AT_SECONDS = 0.5
 BETWEEN_STARTS_SECONDS = 0.5
 OWN_PAUSE_SECONDS = 0.2
 BEFORE_THE_END_SECONDS = 0.3
-REPLY_AFTER_START_SECONDS = 1.0
-REPLY_BEFORE_END_SECONDS = 1.0
+BACKCHANNEL_AFTER_START_SECONDS = 1.0
+BACKCHANNEL_BEFORE_END_SECONDS = 1.0
 OVERLAP_STEPS_A_SECOND = 100
 # The RMS of speech at each person's mouth.
 TALKING_LEVEL = 0.05
@@ -126,7 +132,7 @@ class _Placed:
 
 
 @dataclass(frozen=True)
-class _Reply:
+class _Backchannel:
     """`where` is how far into the turn's spare time it lands, from 0 to 1."""
 
     seat: int
@@ -139,7 +145,7 @@ class _Dealt:
     seat: int
     turn: Turn
     gap_s: float
-    reply: _Reply | None
+    backchannel: _Backchannel | None
 
 
 def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedClip:
@@ -162,7 +168,7 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
     for seat, person in enumerate(seated):
         track = [(one.turn, one.at_s) for one in placed if one.seat == seat]
         room.add_source(seats[seat], signal=_track(samples, track, person, TALKING_LEVEL * _gain(levels_db[seat])))
-    sounds, sounds_layout = _other_sounds(rng, recipe, pool, seated, room_size, samples)
+    sounds, hum, other_tables, door = _other_sounds(rng, recipe, pool, seated, room_size, samples)
     for spot, sound in sounds:
         room.add_source(spot, signal=sound)
     room.add_microphone_array(np.array(phone_spots).T)
@@ -170,33 +176,35 @@ def compose(recipe: Recipe, seed: int, sources: list[SourcePerson]) -> ComposedC
     phones = _phones(rng, recipe, _heard(rng, recipe, room, samples))
 
     in_order = sorted(placed, key=lambda one: one.at_s)
-    layout = {
-        "room_metres": [round(side, 3) for side in room_size],
-        "reverberation_seconds": round(reverberation, 3),
-        "people": [
-            {
-                "person": person.person,
-                "meeting": person.meeting,
-                "seat": [round(x, 3) for x in seats[seat]],
-                "nearest_phone_metres": round(min(_distance(seats[seat], spot) for spot in phone_spots), 3),
-                "level_db": round(levels_db[seat], 2),
-                "says_a_line_or_two": seat in few_lines,
-            }
+    layout = Layout(
+        room_metres=[round(side, 3) for side in room_size],
+        reverberation_seconds=round(reverberation, 3),
+        people=[
+            SeatedPerson(
+                person=person.person,
+                meeting=person.meeting,
+                seat=[round(x, 3) for x in seats[seat]],
+                nearest_phone_metres=round(min(_distance(seats[seat], spot) for spot in phone_spots), 3),
+                level_db=round(levels_db[seat], 2),
+                says_a_line_or_two=seat in few_lines,
+            )
             for seat, person in enumerate(seated)
         ],
-        "phones": [[round(x, 3) for x in spot] for spot in phone_spots],
-        **sounds_layout,
-        "overlap_share": round(_overlap(placed, recipe.clip_seconds), 3),
-        "turns": [
-            {
-                "person": seated[one.seat].person,
-                "from_s": one.turn.start_s,
-                "to_s": one.turn.end_s,
-                "at_s": round(one.at_s, 3),
-            }
+        phones=[[round(x, 3) for x in spot] for spot in phone_spots],
+        hum=hum,
+        other_tables=other_tables,
+        door=door,
+        overlap_share=round(_overlap(placed, recipe.clip_seconds), 3),
+        turns=[
+            PlacedTurn(
+                person=seated[one.seat].person,
+                from_s=one.turn.start_s,
+                to_s=one.turn.end_s,
+                at_s=round(one.at_s, 3),
+            )
             for one in in_order
         ],
-    }
+    )
     return ComposedClip(phones, _answer_key(seated, in_order), layout)
 
 
@@ -276,21 +284,22 @@ def _meeting_gaps(pool: list[SourcePerson]) -> np.ndarray:
     return clipped
 
 
-def _is_reply(turn: Turn) -> bool:
-    return turn.seconds <= BACKCHANNEL_SECONDS and len(turn.words) <= BACKCHANNEL_WORDS
+def _is_backchannel(turn: Turn) -> bool:
+    return turn.seconds <= SHORT_REPLY_SECONDS and len(turn.words) <= BACKCHANNEL_WORDS
 
 
 def _deal(
     rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], few_lines: set[int], gaps: np.ndarray
 ) -> list[_Placed]:
-    """ADR 140."""
+    """Each seat's turns dealt in turn, backchannels inside the long ones and a line or two for the few-lines people,
+    then placed at the push whose overlap comes nearest a share drawn from the recipe's."""
     shares = rng.dirichlet(np.ones(len(seated)))
     turns_left = [
-        [turn for turn in person.turns if not _is_reply(turn) and turn.seconds <= recipe.longest_turn_seconds]
+        [turn for turn in person.turns if not _is_backchannel(turn) and turn.seconds <= recipe.longest_turn_seconds]
         for person in seated
     ]
-    replies_left = [[turn for turn in person.turns if _is_reply(turn)] for person in seated]
-    for left in turns_left + replies_left:
+    backchannels_left = [[turn for turn in person.turns if _is_backchannel(turn)] for person in seated]
+    for left in turns_left + backchannels_left:
         rng.shuffle(left)
     dealt: list[_Dealt] = []
     dealt_seconds = 0.0
@@ -302,15 +311,15 @@ def _deal(
         weights = shares[free] / shares[free].sum()
         seat = free[int(rng.choice(len(free), p=weights))]
         turn = turns_left[seat].pop()
-        reply = None
-        if turn.seconds >= HOLDS_A_REPLY_SECONDS and rng.random() < recipe.backchannel_share:
-            repliers = [
-                other for other in range(len(seated)) if other not in (seat, *few_lines) and replies_left[other]
+        backchannel = None
+        if turn.seconds >= HOLDS_A_BACKCHANNEL_SECONDS and rng.random() < recipe.backchannel_share:
+            backchannellers = [
+                other for other in range(len(seated)) if other not in (seat, *few_lines) and backchannels_left[other]
             ]
-            if repliers:
-                other = repliers[int(rng.integers(len(repliers)))]
-                reply = _Reply(other, replies_left[other].pop(), float(rng.random()))
-        dealt.append(_Dealt(seat, turn, float(rng.choice(gaps)), reply))
+            if backchannellers:
+                other = backchannellers[int(rng.integers(len(backchannellers)))]
+                backchannel = _Backchannel(other, backchannels_left[other].pop(), float(rng.random()))
+        dealt.append(_Dealt(seat, turn, float(rng.choice(gaps)), backchannel))
         dealt_seconds += turn.seconds
         previous = seat
     for seat in sorted(few_lines):
@@ -342,12 +351,20 @@ def _place(dealt: list[_Dealt], push: float, clip_seconds: float) -> list[_Place
         start, end = at, at + length
         placed.append(_Placed(one.seat, one.turn, start))
         ends[one.seat] = end
-        if one.reply:
-            spare = length - (REPLY_AFTER_START_SECONDS + REPLY_BEFORE_END_SECONDS) - one.reply.turn.seconds
-            reply = _Placed(one.reply.seat, one.reply.turn, start + REPLY_AFTER_START_SECONDS + one.reply.where * spare)
-            if spare > 0 and reply.at_s > ends.get(reply.seat, 0.0) + OWN_PAUSE_SECONDS:
-                placed.append(reply)
-                ends[reply.seat] = reply.end_s
+        if one.backchannel:
+            spare = (
+                length
+                - (BACKCHANNEL_AFTER_START_SECONDS + BACKCHANNEL_BEFORE_END_SECONDS)
+                - one.backchannel.turn.seconds
+            )
+            backchannel = _Placed(
+                one.backchannel.seat,
+                one.backchannel.turn,
+                start + BACKCHANNEL_AFTER_START_SECONDS + one.backchannel.where * spare,
+            )
+            if spare > 0 and backchannel.at_s > ends.get(backchannel.seat, 0.0) + OWN_PAUSE_SECONDS:
+                placed.append(backchannel)
+                ends[backchannel.seat] = backchannel.end_s
     return placed
 
 
@@ -465,18 +482,17 @@ def _other_sounds(
     seated: list[SourcePerson],
     room_size: list[float],
     samples: int,
-) -> tuple[list[tuple[list[float], np.ndarray]], dict[str, Any]]:
-    """ADR 140."""
+) -> tuple[list[tuple[list[float], np.ndarray]], list[float], list[OtherTable], Door]:
     hum_spot, hum = _room_hum(rng, recipe, room_size, samples)
     tables = _other_tables(rng, recipe, pool, seated, room_size, samples)
     door_spot, door, door_at = _the_door(rng, recipe, room_size, samples)
     sounds = [(hum_spot, hum), *((spot, chatter) for spot, chatter, _ in tables), (door_spot, door)]
-    layout = {
-        "hum": [round(v, 3) for v in hum_spot],
-        "other_tables": [table_layout for _, _, table_layout in tables],
-        "door": {"spot": [round(v, 3) for v in door_spot], "at_s": [round(float(at), 3) for at in door_at]},
-    }
-    return sounds, layout
+    return (
+        sounds,
+        [round(v, 3) for v in hum_spot],
+        [table_layout for _, _, table_layout in tables],
+        Door([round(v, 3) for v in door_spot], [round(float(at), 3) for at in door_at]),
+    )
 
 
 def _room_hum(
@@ -501,7 +517,7 @@ def _other_tables(
     seated: list[SourcePerson],
     room_size: list[float],
     samples: int,
-) -> list[tuple[list[float], np.ndarray, dict[str, Any]]]:
+) -> list[tuple[list[float], np.ndarray, OtherTable]]:
     x, y, half_length, half_width = _table(room_size, len(seated))
     at_the_table = {person.person for person in seated}
     unseated_meetings = sorted(
@@ -525,7 +541,7 @@ def _other_tables(
 
 def _another_table(
     rng: np.random.Generator, recipe: Recipe, people: list[SourcePerson], samples: int, spot: list[float]
-) -> tuple[np.ndarray, dict[str, Any]]:
+) -> tuple[np.ndarray, OtherTable]:
     length = max(turn.end_s for person in people for turn in person.turns)
     from_s = float(rng.uniform(0, length - recipe.clip_seconds))
     # Each person's own turns, cut tightly, so the others' voices their headset caught aren't heard twice.
@@ -542,7 +558,8 @@ def _another_table(
         [_track(samples, turns, person, level) for person, turns in zip(people, within, strict=True)], axis=0
     )
     laughs = [(person, laugh) for person in people for laugh in person.laughs]
-    clatter = []
+    clatter: list[Clatter] = []
+    kind: ClatterKind
     for at in _times(rng, recipe.clatter_per_minute, recipe.clip_seconds):
         if laughs and rng.random() < LAUGH_SHARE:
             person, (start, end) = laughs[int(rng.integers(len(laughs)))]
@@ -550,14 +567,8 @@ def _another_table(
         else:
             sound, kind = _cutlery(rng), "cutlery"
         _lay(chatter, sound, at, TALKING_LEVEL * _gain(rng.uniform(*recipe.clatter_db)))
-        clatter.append({"kind": kind, "at_s": round(float(at), 3)})
-    layout = {
-        "meeting": people[0].meeting,
-        "from_s": round(from_s, 3),
-        "spot": [round(v, 3) for v in spot],
-        "clatter": clatter,
-    }
-    return chatter, layout
+        clatter.append(Clatter(kind, round(float(at), 3)))
+    return chatter, OtherTable(people[0].meeting, round(from_s, 3), [round(v, 3) for v in spot], clatter)
 
 
 def _the_door(

@@ -47,7 +47,7 @@ from voicewell.phone_link.asks import (
 )
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import Close
-from voicewell.phone_link.what_shows import LineShown, bubbles_shown, lines_shown
+from voicewell.phone_link.what_shows import bubbles_shown, lines_shown
 from voicewell.phone_link.messages import (
     UNCHOSEN_READING_LANGUAGE,
     Bubble,
@@ -66,7 +66,6 @@ from voicewell.phone_link.messages import (
     VoiceNamed,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite
-from voicewell.phone_link.reading_rule import as_sent
 from voicewell.phone_link.serving import Admission, Phone, Recording, phone_connections
 
 __all__ = [
@@ -86,7 +85,6 @@ __all__ = [
     "GuestsPhone",
     "HostsPhone",
     "LineSaved",
-    "LineShown",
     "LiveLine",
     "LiveLineEnded",
     "NameVoice",
@@ -106,7 +104,6 @@ __all__ = [
     "answering",
     "OWNER_PASS_HEADER",
     "answering_at_the_front_desk",
-    "as_sent",
     "bubbles_shown",
     "lines_shown",
     "phone_connections",

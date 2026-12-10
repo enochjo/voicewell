@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     import httpx2
     from _typeshed import DataclassInstance
 
+__all__ = ["HOST_PASS_ASK", "FrontDeskAsk", "HostPassAnswer"]
+
 log = logging.getLogger(__name__)
 
 # The header every Front desk ask carries its Shared secret in (ADR 131).

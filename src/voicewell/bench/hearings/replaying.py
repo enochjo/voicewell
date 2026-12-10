@@ -4,12 +4,12 @@ always agree."""
 
 import asyncio
 from collections.abc import Generator
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
-from voicewell.bench.clip_set import QuickLook, TestClip
-from voicewell.bench.hearings.hearings_shelf import HearingsShelf, WayOfHearing
-from voicewell.bench.hearings.translating import AS_HEARD, AsHeard, ClipReading, Translating
-from voicewell.bench.mac import TurnToPlay, taking
+from voicewell.bench.clip_set import TestClip
+from voicewell.bench.hearings.hearings_shelf import HearingsShelf
+from voicewell.bench.hearings.translating import AS_HEARD, AsHeard, ReadingOneClip, Translating
 from voicewell.bench.stopped import Stopped
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import HeardWith, Refused, Replay, Replayed, heard_with
@@ -25,6 +25,9 @@ _NONE_KEPT = "none is kept of its audio heard with these builds, window seconds,
 
 @dataclass(frozen=True)
 class PlayedBack:
+    """A Test clip played back from a Recorded hearing: what its table showed, how the replay went, and the Card the
+    hearing was heard on."""
+
     played: PlayedTable
     replayed: Replayed
     card: str
@@ -60,33 +63,42 @@ class Missing:
 
 
 class QuickLookHearings:
-    """The Recorded hearings `quick_look`'s Test clips need, heard as `candidate` hears with models at `builds`."""
+    """The Recorded hearings a Quick look's `test_clips`, by Scenario, need, heard as `candidate` hears with models at
+    `builds`."""
 
-    def __init__(self, quick_look: QuickLook, candidate: Candidate, builds: tuple[str, ...], shelf: HomeShelf) -> None:
-        self._clips = [clip for clips in quick_look.test_clips.values() for clip in clips]
+    def __init__(
+        self,
+        test_clips: dict[str, tuple[TestClip, ...]],
+        candidate: Candidate,
+        builds: tuple[str, ...],
+        shelf: HomeShelf,
+    ) -> None:
+        self._clips = [clip for clips in test_clips.values() for clip in clips]
         self._candidate = candidate
-        self._builds = builds
         self._hearings = HearingsShelf(shelf)
         # Everything besides the audio that changes what the models hear (ADR 141).
         self.heard_with: HeardWith = heard_with(builds, candidate.times_heard)
 
-    def missing(self, turn: TurnToPlay) -> Missing | None:
+    def missing(self, turn: AbstractContextManager[None]) -> Missing | None:
         """Plays back every Test clip, as heard, in `turn`: only replaying shows a stale hearing (ADR 141)."""
-        voices = _the_runs_group()
-        with taking(turn):
+        # A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly (#470).
+        voices = GroupVoices.kept_in_memory()
+        with turn:
             played = {clip.name: self._replay(clip, AS_HEARD, voices) for clip in self._clips}
         whys = {name: unheard.why for name, unheard in played.items() if isinstance(unheard, Unheard)}
         return Missing(whys, self._candidate) if whys else None
 
-    def played_back(self, reading: AsHeard | Translating, turn: TurnToPlay) -> Generator[tuple[TestClip, PlayedBack]]:
+    def played_back(
+        self, reading: AsHeard | Translating, turn: AbstractContextManager[None]
+    ) -> Generator[tuple[TestClip, PlayedBack]]:
         """Each Test clip played back, in `turn`. Raises Stopped, saying what `missing` would, before anything plays or
         a turn is taken when a Test clip has no hearing kept, and at the first whose every kept hearing refuses."""
         if none_kept := {
-            clip.name: _NONE_KEPT for clip in self._clips if not self._hearings.kept_of(self._way_needed(clip))
+            clip.name: _NONE_KEPT for clip in self._clips if not self._hearings.kept_of(clip.audio, self.heard_with)
         }:
             raise Stopped(Missing(none_kept, self._candidate).said)
-        voices = _the_runs_group()
-        with taking(turn):
+        voices = GroupVoices.kept_in_memory()
+        with turn:
             for clip in self._clips:
                 match self._replay(clip, reading, voices):
                     case Unheard(why):
@@ -94,30 +106,22 @@ class QuickLookHearings:
                     case PlayedBack() as played_back:
                         yield clip, played_back
 
-    def _way_needed(self, clip: TestClip) -> WayOfHearing:
-        return self._hearings.way_needed(clip, self._builds, self._candidate)
-
     def _replay(self, clip: TestClip, reading: AsHeard | Translating, voices: GroupVoices) -> PlayedBack | Unheard:
         """Plays the first kept hearing that replays, in the order they were kept, so a run plays the same Card's
         hearing as the runs before it (spec #58); a hearing is fetched only once every one before it has refused
         (#105). Else why none replays."""
         refusals = []
         remembered = voices.remembered()
-        for kept in self._hearings.kept_of(self._way_needed(clip)):
+        for kept in self._hearings.kept_of(clip.audio, self.heard_with):
             replaying = Replay(kept.read())
-            clip_reading = ClipReading(reading)
+            reading_this_clip = ReadingOneClip(reading)
             with hearing_times(self._candidate.times_heard):
-                played = asyncio.run(clip.play(replaying, clip_reading, voices))
+                played = asyncio.run(clip.play(replaying, reading_this_clip, voices))
             match replaying.outcome():
                 case Replayed() as replayed:
-                    return PlayedBack(played, replayed, kept.heard_on().name, clip_reading.answered)
+                    return PlayedBack(played, replayed, kept.heard_on().name, reading_this_clip.answered)
                 case Refused(phone, why):
                     # A play that refused to replay names nobody for the Group's later sessions.
                     voices.keep(remembered)
                     refusals.append(f"{phone} {why}")
         return Unheard("; ".join(refusals) or _NONE_KEPT)
-
-
-def _the_runs_group() -> GroupVoices:
-    """A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly (spec #470)."""
-    return GroupVoices.kept_in_memory()

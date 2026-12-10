@@ -15,8 +15,8 @@ Scores this checkout's code on Test clips.
 | change a Scenario, the Test clip set, or which Test clips a Quick look plays | none | `clip_set/` |
 | change replaying, or how a Test clip is read (as heard or translated) | none | `hearings/` |
 | change Translation closeness or its reference translations | none | `scoring/` |
-| change a setting or key, the Mac's take-turns lock, or the checkout | none | `settings.py`, `mac.py`, `checkout.py` |
-| change how the commands build the Home shelf and the Mac from settings | none | `from_settings.py` |
+| change a setting or key, the Mac's take-turns lock, or the checkout's code a GPU runs | none | `settings.py`, `mac.py`, `checkout.py` |
+| change how the commands build the Home shelf and the Mac from settings, read the checkout's branch and commit from git, or look up the candidate build they were given | none | `from_settings.py` |
 
 `--candidate NAME`, given to `scripts/bench remake-hearings` or `scripts/bench`, remakes or plays one candidate
 build's hearings instead of today's.

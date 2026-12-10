@@ -24,7 +24,7 @@ from typing import TypeAliasType
 import numpy as np
 from starlette.types import ASGIApp, Message
 
-from voicewell.clock.fake import SteppedClock
+from voicewell.clock.stepped import SteppedClock
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, ClosedAs, closed_as
 from voicewell.phone_link.what_shows import LineSent, LineShown, bubbles_shown, lines_shown

@@ -1,6 +1,6 @@
 # Coding standards
 
-The rules a change is held to at review. Each rule names its standard source (ADR 103) and ends with how it is held: *checked* when the checks fail on a breach (ADR 150), *judged* when only review can tell. Rules marked ★ are the top tier; a reviewer never accepts a breach of one.
+The rules a change is held to at review. Each rule names its standard source (ADR 103) and ends with how it is held: *checked* when the checks fail on a breach (ADR 150), each check's failure naming the rule it holds; *judged* when only review can tell. Rules marked ★ are the top tier; a reviewer never accepts a breach of one.
 
 **Words.** A **module** hides a whole job behind its **interface**. A **port** is the interface through which the app uses one outside system; an **adapter** connects a port to the real system; a **fake** stands in for the real system in tests; a **Replay** answers from what the real system once said, for the Bench. A **seam** is the outer edge of one separately deployed program, where tests enter. Product concepts use the glossary's words.
 
@@ -28,9 +28,9 @@ Complexity shows up three ways (Ousterhout ch. 2): **change amplification**, a s
 
 ## Code
 
-★ **An interface comment states its promise.** Each interface, everything it offers, and every setting says what callers may rely on, in the job's terms: inputs, outputs, failures and the order calls come in (Ousterhout ch. 13; ADR 103). It names no library, model or record layout behind the interface. The promise is written before the code behind it and reviewed as the design (Ousterhout ch. 15; ADR 103). What a promise doesn't say isn't to be relied on, and a change that alters behaviour rewrites its promise in the same change. A setting's promise gives what it controls, its unit and the research note behind its value. A promise that can't be short and complete without describing the inside marks a shallow module. *Judged.*
+★ **An interface comment states its promise.** Each interface, everything it offers, and every setting says what callers may rely on, in the job's terms: inputs, outputs, failures and the order calls come in (Ousterhout ch. 13; ADR 103). It names no library, model or record layout behind the interface. The promise is written before the code behind it and reviewed as the design (Ousterhout ch. 15; ADR 103). What a promise doesn't say isn't to be relied on, and a change that alters behaviour rewrites its promise in the same change. A setting's promise gives what it controls, its unit and the research note behind its value. A promise that can't be short and complete without describing the inside marks a shallow module. Obvious fields and properties, whose name and type already say everything, need no promise. *Judged.*
 
-**An inside comment says why, in a line**, pointing to the ADR, issue or research note with the reason, in the glossary's terms. A tuned number names the measurement behind it (Ousterhout ch. 12; ADR 103). Nothing else is explained inside the code. This is a deliberate departure from Ousterhout, who would have the inside explained more fully; a reviewer doesn't ask for more. *Judged.*
+**An inside comment says why, in a line**, pointing to the ADR, issue or research note with the reason, in the glossary's terms. A tuned number names the measurement behind it, and a guessed number says it was guessed (Ousterhout ch. 12; ADR 103); a file whose tuned numbers are all unmeasured may say so once at its top instead. Nothing else is explained inside the code. This is a deliberate departure from Ousterhout, who would have the inside explained more fully; a reviewer doesn't ask for more. *Judged.*
 
 **Names say precisely what a thing holds or does**; the wider a name reaches, the more it must say (Ousterhout ch. 14). *Judged.*
 

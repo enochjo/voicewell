@@ -5,7 +5,7 @@ Watching; a real session's startup hands in KEEPS_NOTHING (spec #625)."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-__all__ = ["KEEPS_NOTHING", "Lane", "Moment", "Recorder", "Saying"]
+__all__ = ["KEEPS_NOTHING", "Moment", "Recorder", "Saying"]
 
 # The lanes Watching draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
 type Lane = Literal["Hearing", "Who said it", "Lines", "Cleanup", "Translation"]

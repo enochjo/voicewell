@@ -34,6 +34,7 @@ from voicewell.hearing.listener.listening import (
 )
 
 log = logging.getLogger(__name__)
+_machine_seconds = time.perf_counter  # noqa: TID251 - Outside systems are ports, handed in: an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
 # The speech model's pinned build of each size, as a candidate build names it, each run at half precision: the 3B is
 # today's (ADR 121), the 7B and 1B candidates the Bench records (spec #531).
@@ -220,19 +221,19 @@ class _GpuSessionModels:
         self._watch = _Stopwatch()
         # Where the last trip ended, on this machine's own counters of time passed and of the CPU time this program
         # used; before the first, where the session started.
-        self._last_ended = time.perf_counter()
+        self._last_ended = _machine_seconds()
         self._cpu_used = time.process_time()
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         """What `hear` heard, with every measure of how this machine spent the trip."""
-        started = time.perf_counter()
+        started = _machine_seconds()
         self._watch = watch = _Stopwatch()
         heard = (
             await asyncio.to_thread(_inferring, self._models, hear)
             if self._off_the_loop
             else _inferring(self._models, hear)
         )
-        ended, cpu_used = time.perf_counter(), time.process_time()
+        ended, cpu_used = _machine_seconds(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
         gpu = watch.gpu()
@@ -542,7 +543,7 @@ class _CpuStretches:
         self._started = 0.0
 
     def __enter__(self) -> None:
-        self._started = time.perf_counter()
+        self._started = _machine_seconds()
 
     def __exit__(self, *_: object) -> None:
-        self.seconds += time.perf_counter() - self._started
+        self.seconds += _machine_seconds() - self._started
