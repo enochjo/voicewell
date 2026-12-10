@@ -3,9 +3,11 @@ test enters exactly where each command does."""
 
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.clip_set import (
+    FITTING_SCENARIOS,
     NOISY_ROOM,
     TALKING_OVER_EACH_OTHER,
     TYPICAL_TABLE,
+    EveryClip,
     QuickLook,
     Recipe,
     SourcePerson,
@@ -15,6 +17,7 @@ from voicewell.bench.clip_set import (
     compose,
     keep_test_clip_set,
     open_test_clip_set,
+    recipes_of,
 )
 from voicewell.bench.hearings import AS_HEARD, HearingsShelf, KeptHearing, Translating
 from voicewell.bench.hearings.hear import record_hearings
@@ -28,10 +31,12 @@ from voicewell.bench.stopped import Stopped
 
 __all__ = [
     "AS_HEARD",
+    "FITTING_SCENARIOS",
     "NOISY_ROOM",
     "TALKING_OVER_EACH_OTHER",
     "TYPICAL_TABLE",
     "Checkout",
+    "EveryClip",
     "GpuRenting",
     "HearingsShelf",
     "KeptHearing",
@@ -57,4 +62,5 @@ __all__ = [
     "record_hearings",
     "open_test_clip_set",
     "remake_hearings",
+    "recipes_of",
 ]

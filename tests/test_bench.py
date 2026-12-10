@@ -24,10 +24,12 @@ import pytest
 # enter where its commands do.
 from voicewell.bench import (
     AS_HEARD,
+    FITTING_SCENARIOS,
     NOISY_ROOM,
     TALKING_OVER_EACH_OTHER,
     TYPICAL_TABLE,
     Checkout,
+    EveryClip,
     GpuRenting,
     HearingsShelf,
     KeptHearing,
@@ -49,6 +51,7 @@ from voicewell.bench import (
     record_hearings,
     open_test_clip_set,
     remake_hearings,
+    recipes_of,
     newest_run,
     WatchedClip,
     WatchedPhone,
@@ -688,6 +691,28 @@ class TestRemakingHearings:
         )
         assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
         assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 3
+
+    def test_a_fitting_remake_asks_for_every_clip_of_the_set_not_only_a_quick_looks(self, tmp_path: Path) -> None:
+        five_clips = replace(TINY, clips=5)
+        shelf, made = set_made([five_clips], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [five_clips], hears_every_word)
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
+        every_clip = EveryClip(open_test_clip_set([five_clips], made, mac.shelf, mac.local_copies))
+
+        remake_hearings(mac, ToRemake(every_clip, a_gpu_renting(runpod), TODAY, BUILDS), a_checkout(tmp_path))
+        runpod.boot()
+
+        orders = [json.loads(start.environment["VOICEWELL_REMAKE_ORDER"]) for start in runpod.started_with.values()]
+        assert [order["test_clips"] for order in orders] == [[f"typical-table-{number}" for number in range(1, 6)]]
+        assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 5
+
+    def test_the_fitting_clips_come_only_from_source_meetings_the_test_clips_never_use(self) -> None:
+        fitting = {meeting for recipe in FITTING_SCENARIOS for meeting in recipe.source_meetings}
+        tested = {meeting for recipe in recipes_of("any other set") for meeting in recipe.source_meetings}
+
+        assert len(fitting) == 10
+        assert fitting.isdisjoint(tested)
+        assert sum(recipe.clips for recipe in FITTING_SCENARIOS) == 60
 
 
 class TestRemaking:

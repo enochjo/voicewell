@@ -122,6 +122,25 @@ RESTING = (NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
 # Remaking the set records the new one here, with the recipes it was made from (ADR 140).
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
 
+# The Fitting clip set (map #674): clips the scorers are fitted on, made by the same recipes from the 10 Source meetings
+# on the Mac the Bench never uses, which share no person with it (#675): 40 people, 2 of them women. 15 clips of each
+# Scenario a Quick look plays, each with a seed of its own. The Bench never plays it.
+FITTING_MEETINGS = (
+    "TS3004b", "TS3005b", "TS3006b", "TS3007b", "TS3008b", "TS3009b", "TS3010b", "TS3011b", "TS3012b", "IB4003",
+)  # fmt: skip
+FITTING_SCENARIOS = tuple(
+    replace(recipe, seed=recipe.seed + 1000, clips=15, source_meetings=FITTING_MEETINGS)
+    for recipe in (TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, SHORT_REPLIES)
+)
+
+# scripts/bench remake --fitting records the new one here.
+FITTING_CLIP_SET = "e04b98db5fbc05672c4b1b1e93f004f2cb5d1b0a227efd5e7634addba7551290"
+
+
+def recipes_of(fingerprint: str) -> tuple[Recipe, ...]:
+    """The recipes the clip set `fingerprint` was made from: the Fitting clip set's, else the Test clip set's."""
+    return FITTING_SCENARIOS if fingerprint == FITTING_CLIP_SET else SCENARIOS
+
 
 class QuickLook:
     """A Quick look (ADR 144) of `test_clip_set`: `test_clips` are the first 3 of each Scenario that isn't Resting, by
@@ -137,3 +156,11 @@ class QuickLook:
         self.plain_talk = {
             scenario: clips for scenario, clips in self.test_clips.items() if scenario == TYPICAL_TABLE.scenario
         }
+
+
+class EveryClip:
+    """All of `test_clip_set`'s clips, by Scenario, as `scripts/bench remake-hearings --fitting` hears them."""
+
+    def __init__(self, test_clip_set: TestClipSet) -> None:
+        self.test_clip_set = test_clip_set
+        self.test_clips = test_clip_set.first(max(recipe.clips for recipe in FITTING_SCENARIOS + SCENARIOS))

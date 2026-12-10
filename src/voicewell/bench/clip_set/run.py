@@ -10,10 +10,10 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
-from voicewell.bench.command_line import ON_THE_MAC
+from voicewell.bench.command_line import ON_THE_MAC, parser, with_fitting
 from voicewell.bench.from_settings import mac_from_settings
 from voicewell.bench.clip_set.definitions import Recipe
-from voicewell.bench.clip_set.scenarios import SCENARIOS
+from voicewell.bench.clip_set.scenarios import FITTING_SCENARIOS, SCENARIOS
 from voicewell.bench.clip_set.storage import keep_test_clip_set
 from voicewell.bench.clip_set.composing import compose
 from voicewell.bench.clip_set.source_meetings import count_people, read_source_meetings
@@ -54,12 +54,15 @@ class AmiDownloadSite:
 
 
 def main() -> None:
-    """scripts/bench remake: remakes the Test clip set and prints its fingerprint, to be recorded as TEST_CLIP_SET."""
+    """scripts/bench remake: remakes the Test clip set and prints its fingerprint, to be recorded as TEST_CLIP_SET; with
+    --fitting, the Fitting clip set, to be recorded as FITTING_CLIP_SET."""
+    fitting = with_fitting(parser()).parse_args().fitting
     log_to_output(ON_THE_MAC)
     mac, _ = mac_from_settings(os.environ)
     ami_site = AmiDownloadSite(mac.clock)
-    fingerprint = remake_test_clips(SCENARIOS, mac.ami_folder, ami_site, mac.shelf, mac.local_copies)
-    print(f'Record it in src/voicewell/bench/clip_set/scenarios.py as TEST_CLIP_SET = "{fingerprint}"')
+    scenarios, name = (FITTING_SCENARIOS, "FITTING_CLIP_SET") if fitting else (SCENARIOS, "TEST_CLIP_SET")
+    fingerprint = remake_test_clips(scenarios, mac.ami_folder, ami_site, mac.shelf, mac.local_copies)
+    print(f'Record it in src/voicewell/bench/clip_set/scenarios.py as {name} = "{fingerprint}"')
 
 
 def remake_test_clips(

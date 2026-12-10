@@ -14,13 +14,21 @@ from pathlib import Path
 from typing import Any
 
 from voicewell.bench.checkout import Checkout
-from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate
+from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate, with_fitting
 from voicewell.bench.from_settings import candidate_named, checked_out, mac_from_settings
 from voicewell.bench.mac import Mac, folder_named, when_said
 from voicewell.bench.hearings.replaying import BENCH, QuickLookHearings
 from voicewell.bench.settings import HomeShelfSettings, RentingSettings
 from voicewell.bench.stopped import Stopped
-from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_test_clip_set
+from voicewell.bench.clip_set import (
+    FITTING_CLIP_SET,
+    FITTING_SCENARIOS,
+    SCENARIOS,
+    TEST_CLIP_SET,
+    EveryClip,
+    QuickLook,
+    open_test_clip_set,
+)
 from voicewell.bench.hearings import job
 from voicewell.bench.hearings.hear import RemakeOrder
 from voicewell.hearing.candidates import Candidate
@@ -40,7 +48,8 @@ def main() -> None:
     Running it again before that GPU has put its hearings on the Home shelf rents a second GPU: nothing looks for the
     earlier one."""
     log_to_output(ON_THE_MAC)
-    named = parser_with_candidate().parse_args().candidate
+    asked = with_fitting(parser_with_candidate()).parse_args()
+    named = asked.candidate
     mac, checkout = mac_from_settings(os.environ)
     home, renting = read_settings(os.environ, HomeShelfSettings, RentingSettings)
     # Only the GPU sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
@@ -48,9 +57,17 @@ def main() -> None:
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
     gpus = GpuRenting(Renting(RunPodAdapter(renting.runpod_api_key), mac.clock), gpu_secrets)
     try:
-        opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
+        if asked.fitting:
+            # Every Fitting clip, which the scorers are fitted on (map #674).
+            if not FITTING_CLIP_SET:
+                raise Stopped("No Fitting clip set is recorded: run scripts/bench remake --fitting first.")
+            clips: QuickLook | EveryClip = EveryClip(
+                open_test_clip_set(FITTING_SCENARIOS, FITTING_CLIP_SET, mac.shelf, mac.local_copies)
+            )
+        else:
+            clips = QuickLook(open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies))
         candidate, builds = candidate_named(named)
-        to_remake = ToRemake(QuickLook(opened), gpus, candidate, builds)
+        to_remake = ToRemake(clips, gpus, candidate, builds)
         sent = remake_hearings(mac, to_remake, checkout)
     except Stopped as stopped:
         sys.exit(str(stopped))
@@ -67,10 +84,10 @@ class GpuRenting:
 
 @dataclass(frozen=True)
 class ToRemake:
-    """What to remake for: a Quick look, how to rent the GPU, and which candidate build, its Listener's models at
-    `builds`."""
+    """What to remake for: a Quick look's clips or every Fitting clip, how to rent the GPU, and which candidate build,
+    its Listener's models at `builds`."""
 
-    quick_look: QuickLook
+    clips: QuickLook | EveryClip
     renting: GpuRenting
     candidate: Candidate
     builds: tuple[str, ...]
@@ -84,7 +101,7 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
     started = mac.clock.now()
     branch = checked_out(checkout).branch
     remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"
-    hearings = QuickLookHearings(to_remake.quick_look.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
+    hearings = QuickLookHearings(to_remake.clips.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
     missing = hearings.missing(mac.turn(branch, when_said(started)))
     if missing is None:
         return (
@@ -120,7 +137,7 @@ async def _rent(to_remake: ToRemake, test_clips: tuple[str, ...], remake_folder:
             # RunPod has no time limit of its own, so job.sh starts a timer with this that deletes the GPU.
             DELETE_AFTER_SECONDS: str(int(job.TIME.total_seconds())),
             **RemakeOrder(
-                to_remake.quick_look.test_clip_set.fingerprint, to_remake.candidate, test_clips, card
+                to_remake.clips.test_clip_set.fingerprint, to_remake.candidate, test_clips, card
             ).environment(),
         }
 

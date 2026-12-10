@@ -12,11 +12,6 @@ command=bench
 if [[ ${1:-} == remake || ${1:-} == remake-hearings || ${1:-} == watch ]]; then
   command=bench-$1
   shift
-  if [[ $command == bench-remake && $# -gt 0 ]]; then
-    # It reads nothing more, so a --help here would start a remake; remake-hearings reads its own --candidate.
-    echo "scripts/bench remake takes nothing more; scripts/bench --help names the Bench's commands." >&2
-    exit 1
-  fi
 fi
 if [[ $command == bench-watch ]]; then
   # The Watching page is built apart from the Phone page, so it never ships with the Front desk (ADR 158).

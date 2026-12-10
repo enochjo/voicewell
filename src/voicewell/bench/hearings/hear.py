@@ -12,9 +12,8 @@ from pathlib import Path
 from voicewell.bench.hearings.hearings_shelf import HearingsShelf
 from voicewell.bench.hearings.translating import AS_HEARD, ReadingOneClip
 from voicewell.bench.from_settings import home_shelf
-from voicewell.bench.clip_set import SCENARIOS
 from voicewell.bench.clip_set import Recipe
-from voicewell.bench.clip_set import TestClip, open_test_clip_set
+from voicewell.bench.clip_set import TestClip, open_test_clip_set, recipes_of
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
 from voicewell.hearing.candidates import CANDIDATES, Candidate
@@ -67,7 +66,7 @@ def main() -> None:
         # Each trip holds the played table's event loop, so the GPU hears each clip step for step as the Mac replays it.
         return GpuListener(models(candidate.speech_model), off_the_loop=False)
 
-    record_hearings(os.environ, Path.cwd(), SCENARIOS, shelf, listener_for)
+    record_hearings(os.environ, Path.cwd(), recipes_of(RemakeOrder.read(os.environ).test_clip_set), shelf, listener_for)
 
 
 def record_hearings(

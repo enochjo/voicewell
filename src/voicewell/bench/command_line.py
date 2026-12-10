@@ -37,3 +37,9 @@ def parser_with_candidate() -> argparse.ArgumentParser:
         "--candidate", choices=CANDIDATES, default=TODAY.name, metavar="NAME", help=argparse.SUPPRESS
     )
     return arguments
+
+
+def with_fitting(arguments: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """`arguments` with `--fitting`: aim at the Fitting clip set (map #674) instead of the Test clip set."""
+    arguments.add_argument("--fitting", action="store_true", help=argparse.SUPPRESS)
+    return arguments
