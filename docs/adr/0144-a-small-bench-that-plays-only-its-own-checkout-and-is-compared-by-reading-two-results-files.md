@@ -32,7 +32,7 @@ A run whose clips lack a usable Recorded hearing stops before playing and names 
 
 The GPU's start-up command does everything else, in this order:
 
-1. It starts a detached timer that **deletes the GPU one hour after it boots**, whatever happens, so it is deleted even if the Mac sleeps, crashes or loses its connection the moment after renting. A container restart runs the start-up command again and so re-arms the timer: "an hour after it boots" means its latest boot.
+1. It starts a detached timer that **deletes the GPU one hour after it boots**, whatever happens, so it is deleted even if the Mac sleeps, crashes or loses its connection the moment after renting. A container restart runs the start-up command again and so re-arms the timer: "an hour after it boots" means its latest boot. *Since changed (ADR 161, map #674):* the time is job.py's `TIME`, now 2 hours.
 2. It checks that it can delete itself, by asking RunPod about itself, and deletes itself at once, doing no work, if it can't. A RunPod change can never silently break the safeguard again.
 3. It fetches the code and remakes the missing hearings, keeping each one on the Home shelf as soon as it is heard, so a second remake carries on with only what is still missing.
 4. It copies its log to the remake's folder on the Home shelf, so a failed remake can be diagnosed after the GPU is gone.

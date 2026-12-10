@@ -26,7 +26,7 @@ We chose this because a free mode would be a second set of rules, with edge case
 
 ## The Bench rents without asking, on its own Card
 
-A remake of Recorded hearings rents its GPU without asking, on the Card the Card picker chooses (ADR 161), one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADRs 144 and 161). The Card rule's price limit is a constant in Renting's code, and the owner changes it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
+A remake of Recorded hearings rents its GPU without asking, on the Card the Card picker chooses (ADR 161), one GPU per remake, which deletes itself when its work ends and two hours after it boots, whatever happens, with no Mac watching it (ADRs 144 and 161). The Card rule's price limit is a constant in Renting's code, and the owner changes it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
 
 An agent rents only when it's needed: a Bench run stops because Recorded hearings are missing or stale, or the issue being worked on asks for a rental. What a remake reports it spent goes in that change's pull request, so the owner sees it when deciding the merge.
 

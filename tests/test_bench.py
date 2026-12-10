@@ -717,8 +717,8 @@ class TestRemaking:
 
         (start_up,) = runpod.started_with.values()
         environment = start_up.environment
-        # The GPU deletes itself an hour after it boots, with the key RunPod gives it; the owner's key stays home.
-        assert environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "3600"
+        # The GPU deletes itself two hours after it boots, with the key RunPod gives it; the owner's key stays home.
+        assert environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "7200"
         assert "RUNPOD_API_KEY" not in environment
         # This checkout's code as it is now waits in the remake's folder on the Home shelf, where the GPU keeps its log.
         assert environment["VOICEWELL_REMAKE_FOLDER"] == shelf.address("remakes/2026-01-01-000000-try-it/")
