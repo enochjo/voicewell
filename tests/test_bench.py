@@ -11,6 +11,7 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -682,6 +683,8 @@ class TestRemakingHearings:
         ]
         assert heard == [f"typical-table-{number}" for number in range(1, 4)]
         assert kept_by_the_first == 1
+        # Each GPU is deleted by RunPod once its work ends, the first's failing as the second's succeeds.
+        assert (list(runpod.running), list(runpod.ended)) == ([], ["gpu-1", "gpu-2"])
         assert first.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
         assert second.startswith("2 of the Test clips a Quick look plays have no usable Recorded hearing")
         assert (
@@ -738,8 +741,9 @@ class TestRemaking:
         )
         runpod.boot()
 
-        # Today's build needs 16 GB, and the RTX 2000 Ada has none free, so the cheapest is the A4000, rented at once.
-        assert list(runpod.running.values()) == [A4000]
+        # Today's build needs 16 GB, and the RTX 2000 Ada has none free, so the cheapest is the A4000, rented at once,
+        # and RunPod deleted it once its work ended.
+        assert (runpod.running, runpod.ended) == ({}, {"gpu-1": A4000})
         assert len(hearings_of(shelf, made, [two_clips], tmp_path)) == 2
         # The order names the Card it is heard on, so each hearing is kept as heard on it.
         (start_up,) = runpod.started_with.values()
@@ -783,7 +787,7 @@ class TestRemaking:
         assert (runpod.running, runpod.ended) == ({}, {})
         assert set(shelf.files) == kept_before
 
-    def test_a_remakes_gpu_is_started_with_its_whole_job_deleting_itself_after_an_hour_or_once_its_log_is_kept(
+    def test_a_remakes_gpu_is_started_with_its_whole_job_deleted_by_runpod_when_done_and_stopped_2_hours_after_it_was_rented(
         self, tmp_path: Path
     ) -> None:
         shelf, made = set_made([TINY], source_meetings(), tmp_path)
@@ -792,13 +796,18 @@ class TestRemaking:
         checkout = a_checkout(tmp_path)
         (checkout.folder / "src" / "code.py").write_text("# a change not yet committed\n")
 
-        remake_started(shelf, made, [TINY], tmp_path, runpod)
+        started = remake_started(shelf, made, [TINY], tmp_path, runpod)
 
+        # Rented at midnight, RunPod deletes it once its work ends, or stops it two hours on, and the remake says so.
+        assert runpod.stops_at == {"gpu-1": datetime(2026, 1, 1, 2, tzinfo=UTC)}
+        assert (
+            "RunPod deletes it once its work ends, and stops it 2 hours after it was rented, if it is still running."
+            in started
+        )
         (start_up,) = runpod.started_with.values()
         environment = start_up.environment
-        # The GPU deletes itself two hours after it boots, with the key RunPod gives it; the owner's key stays home.
-        assert environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "7200"
-        assert "RUNPOD_API_KEY" not in environment
+        # It is given no time of its own to delete itself after, and the owner's RunPod key stays home.
+        assert not {"VOICEWELL_DELETE_AFTER_SECONDS", "RUNPOD_API_KEY"} & set(environment)
         # This checkout's code as it is now waits in the remake's folder on the Home shelf, where the GPU keeps its log.
         assert environment["VOICEWELL_REMAKE_FOLDER"] == shelf.address("remakes/2026-01-01-000000-try-it/")
         with tarfile.open(fileobj=io.BytesIO(shelf.files["remakes/2026-01-01-000000-try-it/code.tar.gz"])) as code:
@@ -807,41 +816,35 @@ class TestRemaking:
             assert sent is not None
             assert sent.read() == b"# a change not yet committed\n"
 
-    # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl`,
-    # `setsid` and `sleep` faked, as the tooling's tests fake `gh` and `sleep` (ADR 150).
+    # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl` and
+    # `sleep` faked, as the tooling's tests fake `gh` and `sleep` (ADR 150). Once it ends, RunPod deletes its GPU.
     @pytest.mark.parametrize(
-        ("ends", "steps", "said"),
+        ("ends", "exit_code", "said"),
         [
-            # The log is kept while the work runs as well as at the end, and an upload failing mid-work stops nothing.
-            ("done", ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"], "exit code 0"),
-            (
-                "an upload fails mid-work",
-                ["fetch", "upload fails", "log kept", "delete 200", "sleeps infinity"],
-                "exit code 0",
-            ),
-            ("work fails", ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"], "exit code 3"),
-            (
-                "stopped",
-                ["fetch", "log kept", "log kept", "delete 200", "sleeps infinity"],
-                "told to stop.\nThe start-up command ended with exit code 143",
-            ),
-            ("a key missing", ["log kept", "delete 200", "sleeps infinity"], "TIGRIS_HOME_SECRET: unbound"),
+            ("done", 0, "Every Test clip asked for is heard"),
+            # An upload failing mid-work stops nothing.
+            ("an upload fails mid-work", 0, "Every Test clip asked for is heard"),
+            ("work fails", 3, "hearing the Test clips"),
+            ("stopped", 143, "The GPU was told to stop."),
+            ("a key missing", 1, "TIGRIS_HOME_SECRET: unbound"),
         ],
     )
-    def test_a_remakes_gpu_arms_its_timer_and_however_its_start_up_ends_keeps_its_log_and_deletes_itself(
-        self, tmp_path: Path, ends: str, steps: list[str], said: str
+    def test_a_remakes_gpus_start_up_keeps_its_log_and_ends_with_its_works_exit_code_leaving_runpod_to_delete_its_gpu(
+        self, tmp_path: Path, ends: str, exit_code: int, said: str
     ) -> None:
-        timer, done, log = start_up_run(tmp_path, ends)
+        ended_with, called, log = start_up_run(tmp_path, ends)
 
-        # The timer, armed before anything that can fail, runs beside the rest, so it is checked apart from the order.
-        assert timer.startswith("timer: nohup bash -c")
-        assert done == steps
+        assert ended_with == exit_code
+        # The log is kept on the Home shelf as the script ends.
         assert said in log
+        assert f"The start-up command ended with exit code {exit_code}." in log
+        # The GPU is never deleted by the script itself.
+        assert not [call for call in called if "DELETE" in call]
 
 
-def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
-    """Runs a remake's GPU's start-up command as RunPod would, its work ending as `ends` says, RunPod confirming its
-    deletes. Returns the timer's arming, every other call made, in order, and the log last kept on the Home shelf."""
+def start_up_run(tmp_path: Path, ends: str) -> tuple[int, list[str], str]:
+    """Runs a remake's GPU's start-up command as RunPod would, its work ending as `ends` says. Returns the command's exit
+    code, every call it made to `curl`, and the log last kept on the Home shelf."""
     shelf, made = set_made([TINY], source_meetings(), tmp_path)
     runpod = rented_gpus(shelf, [TINY], hears_every_word)
     remake_started(shelf, made, [TINY], tmp_path, runpod)
@@ -853,16 +856,15 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
         tar.addfile(tarfile.TarInfo("src/code.py"), io.BytesIO(b""))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())
     started, uploaded, working = fakes / "started", fakes / "uploaded", fakes / "working"
+    kept = fakes / "kept.log"
     calls = fakes / "calls"
     calls.touch()
     for name, body in {
-        "setsid": f'echo "timer: $*" >> {calls}',
         # The minute between mid-work uploads: the first passes once the hearing starts, the next outlasts the work, and
-        # any still waiting passes once the GPU is deleted, so none outlives the test.
+        # any still waiting passes once the last log is kept, so none outlives the test.
         "sleep": f"""
-            if [[ $1 != 60 ]]; then echo "sleeps $*" >> {calls}; exit; fi
             for _ in $(seq 200); do
-              if grep -q "delete 200" {calls} || [[ -e {started} && ! -e {uploaded} ]]; then exit; fi
+              if grep -qs "ended with exit code" {kept} || [[ -e {started} && ! -e {uploaded} ]]; then exit; fi
               /bin/sleep 0.05
             done""",
         "uv": "true",
@@ -873,15 +875,14 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
         + {"work fails": "exit 3", "stopped": "/bin/sleep 5"}.get(ends, "exit 0"),
         "curl": f"""
             case "$*" in
-              *"-X DELETE"*"https://runpod.fake/pods/gpu-1") echo "delete 200" >> {calls}; echo -n 200 ;;
               *"-o -"*code.tar.gz) echo fetch >> {calls}; cat {fakes}/code.tar.gz ;;
               *astral.sh*) echo true ;;
               *"-T "*gpu.log)
                 if [[ -e {started} && ! -e {working} && "{ends}" == "an upload fails mid-work" ]]; then
                   echo "upload fails" >> {calls}; touch {uploaded}; exit 22
                 fi
-                echo "log kept" >> {calls}; cp "${{@: -2:1}}" {fakes}/kept.log; touch {uploaded} ;;
-              *) exit 2 ;;
+                echo "log kept" >> {calls}; cp "${{@: -2:1}}" {kept}; touch {uploaded} ;;
+              *) echo "curl $*" >> {calls}; exit 2 ;;
             esac""",
     }.items():
         (fakes / name).write_text(f"#!/bin/bash\n{body}\n")
@@ -889,7 +890,6 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
     environment = {
         **start_up.environment,
         "RUNPOD_POD_ID": "gpu-1",
-        "RUNPOD_API_KEY": "the GPU's own key",
         "TIGRIS_HOME_KEY_ID": "id",
         "TIGRIS_HOME_SECRET": "secret",
         "PATH": f"{fakes}:/usr/bin:/bin",
@@ -901,16 +901,15 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[str, list[str], str]:
 
     gpu = subprocess.Popen(["bash", "-c", start_up.command], env=environment)
     if ends == "stopped":
-        # The timer's delete, or RunPod ending the GPU, stops the start-up command mid-work.
+        # RunPod stopping the GPU stops the start-up command mid-work.
         deadline = time.monotonic() + 60  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
         while not working.exists() and time.monotonic() < deadline:  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
             time.sleep(0.05)
         gpu.terminate()
-    gpu.wait(timeout=60)
+    # It ends, rather than waiting forever, as RunPod deletes its GPU only once it does.
+    ended_with = gpu.wait(timeout=60)
 
-    done = calls.read_text().splitlines()
-    (timer,) = [call for call in done if call.startswith("timer: ")]
-    return timer, [call for call in done if call != timer], (fakes / "kept.log").read_text()
+    return ended_with, calls.read_text().splitlines(), kept.read_text()
 
 
 def bench_folder_of(ran: Report) -> Path:

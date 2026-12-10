@@ -13,7 +13,6 @@ import httpx2
 
 from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
-    PODS_ADDRESS,
     BenchJob,
     GpuState,
     Refused,
@@ -81,9 +80,9 @@ class RunPodAdapter:
             if gpu["secure"]
         ]
 
-    async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
+    async def rent(self, card: Card, rented_for: RentedFor, stop_at: datetime) -> str | None:
         async with self._client() as client:
-            response = await client.post("/pods", json=_pod(card, rented_for, {}))
+            response = await client.post("/pods", json=_pod(card, rented_for, stop_at, {}))
         if _none_free(response):
             return None
         gpu: str = response.raise_for_status().json()["id"]
@@ -95,16 +94,20 @@ class RunPodAdapter:
         job: BenchJob,
         command: str,
         environment: Mapping[str, str],
+        stop_at: datetime,
         show: Callable[[Mapping[str, Any]], None],
     ) -> str | None:
-        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots.
+        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots; once it ends,
+        # RunPod deletes the GPU rather than run it again (live check of 10 December 2026, spec #684).
         pod = _pod(
             card,
             job,
+            stop_at,
             {
                 "entrypoint": ["bash", "-c"],
                 "cmd": [command],
-                "env": {**environment, PODS_ADDRESS: f"{API}/pods"},
+                "env": dict(environment),
+                "restarts": {"policy": "NEVER", "terminateOnExit": True},
             },
         )
         show(pod)
@@ -204,14 +207,17 @@ def _rented_gpu(pod: Mapping[str, Any], offered: Mapping[str, Any]) -> RentedGpu
     )
 
 
-def _pod(card: Card, rented_for: RentedFor, fields: Mapping[str, Any]) -> dict[str, Any]:
-    """RunPod's create-pod request for one GPU on `card` for `rented_for`, sessions' and the Bench's alike, with the
-    create-pod fields `fields` added."""
+def _pod(card: Card, rented_for: RentedFor, stop_at: datetime, fields: Mapping[str, Any]) -> dict[str, Any]:
+    """RunPod's create-pod request for one GPU on `card` for `rented_for`, sessions' and the Bench's alike, stopped by
+    RunPod at `stop_at`, with the create-pod fields `fields` added."""
     return {
         "name": rental_name(rented_for),
         "image": TEMPLATE_IMAGE,
         "cloud": "SECURE",
         "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
         "disk": DISK_GB,
+        # RunPod's scheduled stop takes only a timestamp with its offset, RFC 3339, refusing a duration or a time past
+        # (docs.runpod.io/api-reference-v2/pods/create-a-pod).
+        "stopAt": stop_at.isoformat(timespec="seconds"),
         **fields,
     }

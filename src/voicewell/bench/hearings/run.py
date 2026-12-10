@@ -1,5 +1,5 @@
 """scripts/bench remake-hearings, on the Mac: finds the missing Recorded hearings and rents one GPU through Renting to
-remake them (ADR 141, ADR 155, ADR 161). job.py holds the settings; job.sh is what the GPU runs."""
+remake them (ADR 141, ADR 155, ADR 161). job.sh is what the GPU runs; Renting holds every setting of the rental."""
 
 import asyncio
 import io
@@ -29,16 +29,16 @@ from voicewell.bench.clip_set import (
     QuickLook,
     open_test_clip_set,
 )
-from voicewell.bench.hearings import job
 from voicewell.bench.hearings.hear import RemakeOrder
 from voicewell.hearing.candidates import Candidate
-from voicewell.renting import BenchJob, Card, Refused, Renting
+from voicewell.renting import LONGEST_RUN, BenchJob, Card, Refused, Renting
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
 from voicewell.startups import log_to_output
 
 START_UP = (Path(__file__).parent / "job.sh").read_text()
-DELETE_AFTER_SECONDS = "VOICEWELL_DELETE_AFTER_SECONDS"
+# The remake's GPU's name on RunPod, after Voicewell's mark for a Bench job: a label, not a setting.
+JOB = BenchJob("remake-hearings")
 REMAKE_FOLDER = "VOICEWELL_REMAKE_FOLDER"
 CODE = "code.tar.gz"
 
@@ -116,11 +116,12 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
         raise Stopped(f"{missing.said}\nRemaking them stopped: {stopped}") from None
     # Kept once rented, so a remake that stops keeps nothing; the GPU takes far longer to boot.
     mac.shelf.put(f"{remake_folder}{CODE}", code)
-    hours = job.TIME / timedelta(hours=1)
+    hours = LONGEST_RUN / timedelta(hours=1)
     return (
         f"{missing.said}\nRented one GPU to remake them, an {card.name}, at ${card.dollars_per_hour:.2f} an hour, "
         f"sending:\n{request}\n"
-        f"It deletes itself when done, or {hours:g} hour{'s' * (hours != 1)} after it starts. "
+        f"RunPod deletes it once its work ends, and stops it {hours:g} hour{'s' * (hours != 1)} after it was rented, "
+        "if it is still running. "
         f"Its log is kept on the Home shelf in {remake_folder}. Run {BENCH} once it is done.\n"
     )
 
@@ -134,8 +135,6 @@ async def _rent(to_remake: ToRemake, test_clips: tuple[str, ...], remake_folder:
         return {
             **renting.gpu_secrets,
             REMAKE_FOLDER: remake_folder,
-            # RunPod has no time limit of its own, so job.sh starts a timer with this that deletes the GPU.
-            DELETE_AFTER_SECONDS: str(int(job.TIME.total_seconds())),
             **RemakeOrder(
                 to_remake.clips.test_clip_set.fingerprint, to_remake.candidate, test_clips, card
             ).environment(),
@@ -145,7 +144,7 @@ async def _rent(to_remake: ToRemake, test_clips: tuple[str, ...], remake_folder:
     secrets = set(renting.gpu_secrets.values())
     try:
         card = await renting.renting.rent_bench_job(
-            BenchJob(job.NAME),
+            JOB,
             # The GPU holds the candidate build it hears.
             to_remake.candidate.memory_gb,
             START_UP,

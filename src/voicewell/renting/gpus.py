@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import BenchJob, NotVoicewells, RentedGpu, Refused, RunPod, Session
+from voicewell.renting.runpod import BenchJob, GpuState, NotVoicewells, RentedGpu, Refused, RunPod, Session
 
 SET_UP = "Run scripts/set-up-accounts to save a working one."
 
@@ -19,7 +19,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     subcommands.add_parser("list", help="every GPU rented on the account, and whom it is for")
     log = subcommands.add_parser("log", help="one GPU's live Runpod log, its System log and its Container log")
     log.add_argument("gpu", help="the GPU's id, as list shows it")
-    end = subcommands.add_parser("end", help="end one GPU, so it is billed no more; never a session's")
+    end = subcommands.add_parser("end", help="end one GPU, so it is billed no more; never a live session's")
     end.add_argument("gpu", help="the GPU's id, as list shows it")
     words = parser.parse_args(arguments)
     try:
@@ -58,8 +58,9 @@ async def _ended(gpu: str, runpod: RunPod) -> str:
     rented = next((rented for rented in await runpod.rented() if rented.gpu == gpu), None)
     if rented is None:
         return f"{gpu} was already gone.\n"
-    # Deliberately no override: ending a session also means its Ending and the Host's Credits (ADR 132).
-    if isinstance(rented.rented_for, Session):
+    # Deliberately no override: ending a live session also means its Ending and the Host's Credits (ADR 132). A
+    # stopped one, such as one RunPod's scheduled stop stopped, is no longer live (spec #684).
+    if isinstance(rented.rented_for, Session) and rented.state is not GpuState.STOPPED:
         sys.exit(
             f"{gpu} is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "
             "ending a session also means its Ending and the Host's Credits (ADR 132)."

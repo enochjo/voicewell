@@ -4,8 +4,9 @@
 #   scripts/gpus list    every GPU rented on the account: whom it is for (a session, a Bench job, or nothing of
 #                        Voicewell's), its state, its Card, its hourly price and how long it has run.
 #   scripts/gpus log ID  one GPU's live Runpod log: its System log and its Container log, read until it goes quiet.
-#   scripts/gpus end ID  ends one GPU, so it is billed no more. A session's GPU is refused and left running: only the
-#                        Front desk ends it (ADR 132). An already-ended or unknown GPU was already gone.
+#   scripts/gpus end ID  ends one GPU, so it is billed no more. A session's GPU is refused and left running unless it
+#                        is stopped: only the Front desk ends a live one (ADR 132). An already-ended or unknown GPU
+#                        was already gone.
 # scripts/gpus --help says the same. The RunPod key comes from the Mac's Keychain here alone; a missing one is handed
 # over empty, and the command names it.
 set -euo pipefail

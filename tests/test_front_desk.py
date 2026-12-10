@@ -2,6 +2,7 @@
 RunPod, a session's GPU and the clock faked."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -42,6 +43,8 @@ A4500 = Card("NVIDIA RTX A4500", Decimal("0.26"), 20, "NVIDIA")
 L4 = Card("NVIDIA L4", Decimal("0.43"), 24, "NVIDIA")
 RTX_5090 = Card("NVIDIA GeForce RTX 5090", Decimal("1.40"), 32, "NVIDIA")
 OWNER_PASS = "owner-pass-1"
+# When RunPod is to stop a GPU rented straight on the fake, far past any test's clock, so it keeps running.
+A_YEAR_ON = datetime(2027, 1, 1, tzinfo=UTC)
 
 
 def a_front_desk(runpod: FakeRunPod, phone_page_files: Path, *, host_pass: str | None = None) -> TestClient:
@@ -162,15 +165,43 @@ class TestWaitingToDeploy:
         assert during == SessionLiveOrStarting()
         assert after == NoSessionLiveOrStarting()
 
+    def test_runpod_stops_a_sessions_gpu_once_the_longest_run_has_passed_since_it_was_rented_and_it_is_no_longer_live(
+        self, tmp_path: Path
+    ) -> None:
+        clock = SteppedClock()
+        runpod = FakeRunPod([A4000], clock)
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+        asyncio.run(clock.step(5 * 60))
+
+        start_a_session(desk)
+        # The setting, 2 hours.
+        asyncio.run(clock.step((timedelta(hours=2) - timedelta(seconds=1)).total_seconds()))
+        just_before = ask_the_deploy_gate(desk)
+        asyncio.run(clock.step(1))
+        at_it = ask_the_deploy_gate(desk)
+
+        assert just_before == SessionLiveOrStarting()
+        assert at_it == NoSessionLiveOrStarting()
+        assert [gpu.state for gpu in asyncio.run(runpod.rented())] == [GpuState.STOPPED]
+
+    def test_a_sessions_gpu_is_not_deleted_when_its_program_ends(self, tmp_path: Path) -> None:
+        runpod = FakeRunPod([A4000], SteppedClock())
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+        start_a_session(desk)
+
+        runpod.exits("gpu-1")
+
+        assert (runpod.running, runpod.ended) == ({"gpu-1": A4000}, {})
+
     def test_the_accounts_other_gpus_bench_jobs_gpus_and_a_stopped_sessions_gpu_are_never_taken_for_a_live_session(
         self, tmp_path: Path
     ) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
         desk = a_front_desk(runpod, tmp_path)
-        stopped = asyncio.run(runpod.rent(A4000, SESSION))
+        stopped = asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
         assert stopped is not None
         runpod.has_state(stopped, GpuState.STOPPED)
-        asyncio.run(runpod.rent(A4000, BenchJob("remake1")))
+        asyncio.run(runpod.rent(A4000, BenchJob("remake1"), A_YEAR_ON))
         # Named as a Bench run named its GPU before Bench jobs had names.
         runpod.rented_outside(A4000, "voicewell-bench")
         # Rented on the account outside the app.
@@ -213,9 +244,9 @@ class TestListingGpus:
     def test_it_lists_every_rented_gpu_with_whom_it_is_for_its_state_card_price_and_running_time(self) -> None:
         clock = SteppedClock()
         runpod = FakeRunPod([A4000, L4], clock)
-        asyncio.run(runpod.rent(A4000, SESSION))
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
         asyncio.run(clock.step(65 * 60))
-        asyncio.run(runpod.rent(L4, BenchJob("remake-hearings")))
+        asyncio.run(runpod.rent(L4, BenchJob("remake-hearings"), A_YEAR_ON))
         asyncio.run(clock.step(5 * 60))
         runpod.rented_outside(A4000, "my-experiment")
         runpod.rented_outside(L4, "my-notebook")
@@ -265,14 +296,14 @@ class TestListingGpus:
 class TestAGpusRunpodLog:
     def test_it_prints_a_gpus_system_and_container_log(self) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
-        asyncio.run(runpod.rent(A4000, SESSION))
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
         runpod.has_runpod_log("gpu-1", "System: pulling the template\nContainer: listening on 8000\n")
 
         assert run_gpus(runpod, "log", "gpu-1") == "System: pulling the template\nContainer: listening on 8000\n"
 
     def test_an_ended_or_unknown_gpu_is_said_plainly(self) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
-        asyncio.run(runpod.rent(A4000, SESSION))
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
         asyncio.run(runpod.end("gpu-1"))
 
         assert run_gpus(runpod, "log", "gpu-1") + run_gpus(runpod, "log", "nope") == (
@@ -282,7 +313,7 @@ class TestAGpusRunpodLog:
 
     def test_a_refused_key_is_named_with_where_to_set_it_up(self) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
-        asyncio.run(runpod.rent(A4000, SESSION))
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
         runpod.refuses("Unauthorized")
 
         with pytest.raises(SystemExit) as stopped:
@@ -295,24 +326,28 @@ class TestAGpusRunpodLog:
 
 
 class TestEndingAGpu:
-    def test_it_ends_a_bench_jobs_gpu_one_that_is_not_voicewells_and_a_stopped_one(self) -> None:
+    def test_it_ends_a_bench_jobs_gpu_one_that_is_not_voicewells_a_stopped_one_and_a_stopped_sessions(self) -> None:
         runpod = FakeRunPod([A4000, L4], SteppedClock())
-        asyncio.run(runpod.rent(L4, BenchJob("remake-hearings")))
+        asyncio.run(runpod.rent(L4, BenchJob("remake-hearings"), A_YEAR_ON))
         runpod.rented_outside(A4000, "my-experiment")
         runpod.rented_outside(A4000, "my-notebook")
         runpod.has_state("gpu-3", GpuState.STOPPED)
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
+        runpod.has_state("gpu-4", GpuState.STOPPED)
 
-        ended = run_gpus(runpod, "end", "gpu-1") + run_gpus(runpod, "end", "gpu-2") + run_gpus(runpod, "end", "gpu-3")
+        ended = "".join(run_gpus(runpod, "end", gpu) for gpu in ["gpu-1", "gpu-2", "gpu-3", "gpu-4"])
 
         assert ended == (
             "gpu-1 is ended, and billed no more.\ngpu-2 is ended, and billed no more.\n"
-            "gpu-3 is ended, and billed no more.\n"
+            "gpu-3 is ended, and billed no more.\ngpu-4 is ended, and billed no more.\n"
         )
         assert runpod.running == {}
 
-    def test_it_refuses_a_sessions_gpu_and_leaves_it_running(self) -> None:
+    @pytest.mark.parametrize("state", [GpuState.RUNNING, GpuState.STARTING])
+    def test_it_refuses_a_sessions_gpu_and_leaves_it_running(self, state: GpuState) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
-        asyncio.run(runpod.rent(A4000, SESSION))
+        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
+        runpod.has_state("gpu-1", state)
 
         with pytest.raises(SystemExit) as stopped:
             run_gpus(runpod, "end", "gpu-1")
@@ -325,7 +360,7 @@ class TestEndingAGpu:
 
     def test_an_ended_or_unknown_gpu_was_already_gone(self) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
-        asyncio.run(runpod.rent(A4000, BenchJob("remake-hearings")))
+        asyncio.run(runpod.rent(A4000, BenchJob("remake-hearings"), A_YEAR_ON))
         run_gpus(runpod, "end", "gpu-1")
 
         assert run_gpus(runpod, "end", "gpu-1") == "gpu-1 was already gone.\n"

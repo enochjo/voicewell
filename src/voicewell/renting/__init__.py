@@ -3,7 +3,7 @@ Bench remake's GPU, each GPU on a Card the Card rule allows (ADR 161)."""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -22,6 +22,7 @@ __all__ = [
     "Card",
     "GpuState",
     "HostPassAnswer",
+    "LONGEST_RUN",
     "Refused",
     "Renting",
     "Sessions",
@@ -32,6 +33,10 @@ __all__ = [
 # and the only maker whose Cards are rented, by RunPod's name for it. A change to either is a reviewed code change.
 PRICE_LIMIT = Decimal("1.00")
 MAKER = "NVIDIA"
+# The longest a GPU may run, a session's or a Bench job's alike, from when Renting rents it: RunPod itself then stops it,
+# with the Mac asleep or the app down (ADR 161). 2 hours, as no meeting runs near it and a runaway GPU then costs at
+# most about $2 (spec #684). A change to it is a reviewed code change.
+LONGEST_RUN = timedelta(hours=2)
 
 # Over twice the slowest whole start measured, about 4 minutes (docs/research/gpu-start-times.md).
 START_LIMIT = timedelta(minutes=10)
@@ -50,7 +55,8 @@ class Sessions:
 
 
 class Renting:
-    """Rents GPUs on RunPod: sessions' as `sessions` says, and Bench jobs'. Without `sessions`, as for the Bench, which
+    """Rents GPUs on RunPod: sessions' as `sessions` says, and Bench jobs', each stopped by RunPod itself once
+    LONGEST_RUN has passed since it was rented. Without `sessions`, as for the Bench, which
     never starts one, sessions can't start, and no GPU is ever rented for one."""
 
     def __init__(self, runpod: RunPod, clock: Clock, sessions: Sessions | None = None) -> None:
@@ -64,7 +70,8 @@ class Renting:
 
         The GPU is on the cheapest Card RunPod offers with one free that meets the Card rule (ADR 161): on RunPod's
         Secure machines, costing at most PRICE_LIMIT an hour, its disk included, holding at least the session's
-        memory, and made by MAKER. Answers StartFailed, saying why, at once and renting nothing while sessions can't
+        memory, and made by MAKER. RunPod stops it once LONGEST_RUN has passed since it was rented, live or not, and
+        a stopped session's GPU is never taken for a live session. Answers StartFailed, saying why, at once and renting nothing while sessions can't
         start, and when no such Card is free or the session doesn't answer within 10 minutes. On any failure,
         cancelling included, no GPU is left running.
         """
@@ -73,7 +80,7 @@ class Renting:
             return StartFailed("Sessions can't start yet. Please try again later.")
         session_gpus = sessions.gpus
         gpu = await self._rent_on_the_cheapest_free_card(
-            sessions.memory_gb, lambda card: self._runpod.rent(card, rented_for=SESSION)
+            sessions.memory_gb, lambda card: self._runpod.rent(card, SESSION, self._stop_at())
         )
         if gpu is None:
             return StartFailed("No GPU is free right now.")
@@ -99,11 +106,11 @@ class Renting:
         the Card rule (ADR 161) for a build of hearing needing `memory_gb`, in GB, as a session's GPU is. It runs
         `command` with bash as it boots, reading `settings(card)` as its environment variables, so it starts its job
         with no further call, and answers with its Card, having called `show` with the request that rented it, exactly
-        as sent.
+        as sent. RunPod deletes it as soon as the command ends, however it ends, and stops it once LONGEST_RUN has
+        passed since it was rented, if the command is still running.
 
-        Beside its settings, the command finds RUNPOD_POD_ID, the GPU's name; RUNPOD_API_KEY, a key for that GPU
-        alone; and, as PODS_ADDRESS, the address beneath which, at its name, the GPU is asked about or deleted with
-        that key. The command and its settings must fit in 100 KB, the most RunPod takes in a rental request.
+        Beside its settings, the command finds RUNPOD_POD_ID, the GPU's name. The command and its settings must fit in
+        100 KB, the most RunPod takes in a rental request.
 
         Answers None, renting nothing and showing nothing, when no such Card is free. Raises Refused, with RunPod's
         reason, when RunPod refuses a request outright; nothing is then rented."""
@@ -113,7 +120,7 @@ class Renting:
             def keep(request: Mapping[str, Any]) -> None:
                 sent[card] = request
 
-            gpu = await self._runpod.rent_to_run(card, job, command, settings(card), keep)
+            gpu = await self._runpod.rent_to_run(card, job, command, settings(card), self._stop_at(), keep)
             return None if gpu is None else card
 
         card = await self._rent_on_the_cheapest_free_card(memory_gb, rent)
@@ -139,6 +146,10 @@ class Renting:
             if (rented := await rent(card)) is not None:
                 return rented
         return None
+
+    def _stop_at(self) -> datetime:
+        """When RunPod is to stop a GPU rented now: once the longest run has passed."""
+        return self._clock.now() + LONGEST_RUN
 
     async def any_session_live_or_starting(self) -> bool:
         """Whether any session is live or starting, from the moment its GPU is rented until that GPU is ended or stopped.

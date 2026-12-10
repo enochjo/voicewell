@@ -1,27 +1,20 @@
 #!/usr/bin/env bash
-# What the rented GPU runs (ADR 155); the job's settings are in job.py.
+# What the rented GPU runs (ADR 155). RunPod deletes the GPU as soon as it ends, and stops the GPU at Renting's longest
+# run if it is still running then (ADR 161).
 set -uo pipefail
 
 main() {
-  start_the_delete_timer                                          # 1.
-  trap finish EXIT                                                # from here, a failure or a stop jumps to step 3
+  trap finish EXIT                                                # however the script ends, it reaches step 2
   trap 'echo "The GPU was told to stop."; exit 143' TERM INT HUP
-  exec >> "$log" 2>&1                                             # appended to, as the timer writes there too
+  exec > "$log" 2>&1
   keep_the_log_while_working &
   keeper=$!
-  hear_the_clips &                                                # 2. in the background, so a stop is heard at once
+  hear_the_clips &                                                # 1. in the background, so a stop is heard at once
   wait $!
-  finish                                                          # 3.
-}
+}                                                                 # 2. finish, as the script ends
 
-# 1. Deletes the GPU once job.py's TIME is up, whatever happens to the rest: RunPod has no time limit of its own.
-start_the_delete_timer() {
-  # shellcheck disable=SC2016 # the timer's own bash reads its time from the environment
-  setsid nohup bash -c 'sleep "$VOICEWELL_DELETE_AFTER_SECONDS"; delete_this_gpu' > /dev/null 2>&1 < /dev/null &
-}
-
-# 2. Fetches the code, installs it, and hears the clips. Runs in its own process and stops at its first error, so an
-# error never skips step 3.
+# 1. Fetches the code, installs it, and hears the clips. Runs in its own process and stops at its first error, so an
+# error never skips step 2.
 hear_the_clips() (
   set -e
   cd "$(mktemp -d)"
@@ -42,7 +35,7 @@ hear_the_clips() (
 
 # Keeps the log on the Home shelf about once a minute while the work runs, so a GPU that dies hard leaves it up to its
 # last upload. A failed upload is ignored. Told to stop, it first finishes an upload under way, so none lands after
-# step 3's.
+# step 2's.
 keep_the_log_while_working() {
   trap exit TERM
   while true; do
@@ -52,15 +45,14 @@ keep_the_log_while_working() {
   done
 }
 
-# 3. Saves the log and deletes the GPU. Never ends, as RunPod would start the script again.
+# 2. Saves the log, and ends the script with the work's exit code, so RunPod deletes the GPU.
 finish() {
   local code=$?
   set +u
   echo "The start-up command ended with exit code $code."
   kill "$keeper" 2> /dev/null && wait "$keeper"
   on_the_shelf "$log" gpu.log
-  delete_this_gpu
-  exec sleep infinity # in place of this script, so nothing runs step 3 again once the GPU is deleted
+  exit "$code"
 }
 
 # ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -75,20 +67,5 @@ on_the_shelf() {
     "$VOICEWELL_REMAKE_FOLDER$name"
 }
 
-# Tries about once a minute, however long RunPod's API is down, until RunPod confirms or answers 404: a delete that is
-# never retried leaves the GPU billing. Calls RunPod directly: the app's code may not be installed yet.
-delete_this_gpu() {
-  local answer
-  until answer=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $RUNPOD_API_KEY" \
-    "$VOICEWELL_RUNPOD_PODS/$RUNPOD_POD_ID") && [[ $answer == 2?? || $answer == 404 ]]; do
-    echo "Deleting this GPU failed: RunPod answered ${answer:-nothing}. Trying again in a minute." >> "$log"
-    on_the_shelf "$log" gpu.log
-    sleep 60
-  done
-}
-
 log=$(mktemp) # the GPU's log, kept on the Home shelf as gpu.log
-# The timer runs in a bash of its own, so it needs these handed down.
-export -f on_the_shelf delete_this_gpu
-export log
 main

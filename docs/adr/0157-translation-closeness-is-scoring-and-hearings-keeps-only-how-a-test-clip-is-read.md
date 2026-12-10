@@ -29,8 +29,8 @@ The loose files beside the folders are six: `from_settings.py` builds the Home s
 the one constructor every command shares. So adapters are built by a command, `hearings/hear.py` and
 `from_settings.py`, the three `pyproject.toml` allows, and nothing else.
 
-The Bench caps what it spends with the Card rule's price limit and its job settings, in `hearings/job.py`: one GPU
-per remake, which deletes itself after their time limit, an hour, finished or not (ADR 161). A Bench run
+The Bench caps what it spends with the Card rule's price limit and Renting's longest run: one GPU per remake,
+which RunPod deletes when its work ends and stops at the longest run, 2 hours, finished or not (ADR 161). A Bench run
 rents nothing. The Bench has no dollar limit.
 
 We chose this because scoring had to reach back into hearings for a translated clip's scores, so changing a translation
