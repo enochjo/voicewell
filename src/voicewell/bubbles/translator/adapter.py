@@ -23,22 +23,17 @@ MOST_TOKENS = 16384
 # How long Anthropic is given to answer, in seconds, long enough to write MOST_TOKENS; Bubbles gives up on a slow live
 # answer well before this (#475).
 WAIT_SECONDS = 300
-# The one way Haiku answers: a form it must fill in, so its answer is always the translation and the natural end.
+# The one way Haiku answers: a form it must fill in, so its answer is always the translation.
 ANSWER = {
     "name": "show_translation",
-    "description": "Shows the reader the translation of the speech, and whether the speech has reached a natural end.",
+    "description": "Shows the reader the translation of the speech.",
     "strict": True,
     "input_schema": {
         "type": "object",
         "properties": {
             "translation": {"type": "string", "description": "The speech, translated."},
-            "ended": {
-                "type": "boolean",
-                "description": "Whether the speech has reached a natural end, such as a finished thought, where the "
-                "speaker could pause and let someone else talk.",
-            },
         },
-        "required": ["translation", "ended"],
+        "required": ["translation"],
         "additionalProperties": False,
     },
 }
@@ -71,20 +66,20 @@ class HaikuTranslator:
             if answered is None:
                 return None
             (answer,) = (block["input"] for block in answered["content"] if block["type"] == "tool_use")
-            translation, ended = answer["translation"], answer["ended"]
+            translation = answer["translation"]
         except (ValueError, KeyError, TypeError):
             return None
-        if not isinstance(translation, str) or not isinstance(ended, bool):
+        if not isinstance(translation, str):
             return None
-        return Translation(translation, ended)
+        return Translation(translation)
 
 
 class OpusTranslator:
     """Keeps the translator's promises with Claude Opus, using the account's Anthropic key, which goes to Anthropic and
     nowhere else: a plain, faithful translation of everything asked, all of it, for the Bench's reference translations
-    (#532); the meeting and what is on screen are never asked of it, and its answer always ends. A second adapter of the
-    translator port, the owner's exception to "each port has one adapter" (CODING_STANDARDS.md), as spec #531 asked for
-    Opus's references beside Haiku's live translation."""
+    (#532); the meeting and what is on screen are never asked of it. A second adapter of the translator port, the
+    owner's exception to "each port has one adapter" (CODING_STANDARDS.md), as spec #531 asked for Opus's references
+    beside Haiku's live translation."""
 
     def __init__(self, api_key: str) -> None:
         self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
@@ -104,7 +99,7 @@ class OpusTranslator:
             text = "".join(block["text"] for block in answered["content"] if block["type"] == "text").strip()
         except (ValueError, KeyError, TypeError):
             return None
-        return Translation(text, True) if text else None
+        return Translation(text) if text else None
 
 
 async def _answer(headers: dict[str, str], request: dict[str, object]) -> dict[str, Any] | None:

@@ -636,33 +636,142 @@ class TestBubbles:
         # Beneath it, in small text, the words heard behind its translation, those asked for included; none before.
         heard = [tuple(bubble.heard for bubble in shown.bubbles) for shown in played.shown["host"]]
         assert list(dict.fromkeys(heard)) == [(), ("",), ("good morning",), ("good morning everyone.",)]
-        # A Phone with no Reading language reads English as heard, with no Bubble.
-        assert bubble_showings(played, "guest") == [[]]
-        assert shown_by(played, "guest") == [(1, "good morning everyone.")]
 
-    def test_a_persons_bubble_runs_on_past_their_pauses_until_the_translator_marks_a_natural_end(self) -> None:
-        # Ann pauses after each line; her second ends in a full stop, where the translator's fake marks a natural end.
+    def test_a_reader_in_the_spoken_language_sees_bubbles_as_heard_final_words_then_grey_with_nothing_beneath(
+        self,
+    ) -> None:
+        # The Host's Phone reads English, the Spoken language, by choosing it; the Guest's by never choosing.
         script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
-            Said("Ann", 4.5, "shall we start.", heard_by={"host": 0.1}),
-            Said("Ann", 8.0, "first the budget", heard_by={"host": 0.1}),
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 3.5, "shall we start", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn"),
+            "guest": SimulatedPhone(sound_at(script, "guest")),
+        }
+
+        played, translator = play_translating(script, phones, seconds=10, translator_delay=1.0)
+
+        # Her Bubble shows what her Live lines show, nothing held back: the words final so far, then in grey those
+        # that may still change. A word heard and taken back leaves it. A Live line whose voice isn't known yet begins
+        # a Bubble of its own.
+        assert showings(played)[1:] == [
+            [("live", "", "good morning")],
+            [("live", "good morning everyone.", ""), ("live", "", "shall")],
+            [("live", "good morning everyone.", "")],
+            [(1, "good morning everyone."), ("live", "shall we start", "")],
+            [(1, "good morning everyone."), (1, "shall we start")],
+        ]
+        expected = [
+            [],
+            [("", "good morning")],
+            [("good morning everyone.", "shall")],
+            [("good morning everyone.", "")],
+            [("good morning everyone.", ""), ("shall we start", "")],
+        ]
+        assert bubble_showings(played, "host") == expected
+        assert bubble_showings(played, "guest") == expected
+        # Nothing shows beneath, and the translator is never asked.
+        for phone in phones:
+            assert {bubble.heard for shown in played.shown[phone] for bubble in shown.bubbles} == {""}
+        assert translator.asked == []
+
+    def test_a_persons_bubble_runs_on_past_a_short_pause_and_ends_whole_once_they_pause_past_the_bubble_pause(
+        self,
+    ) -> None:
+        # Each word lasts half a second. Ann pauses 1 s after her first line, past the pause a Saved line is cut at but
+        # short of the Bubble pause, though her first line ends a sentence; then 3.5 s, past it. The translator's fake
+        # translates each finished sentence on its own.
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said("Ann", 3.5, "shall we start", heard_by={"host": 0.1}),
+            Said("Ann", 8.5, "first the budget", heard_by={"host": 0.1}),
+        ]
+
+        played, _ = play_translating(
+            script, {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}, seconds=14
+        )
+
+        assert shown_by(played, "host") == [
+            (1, "good morning everyone."),
+            (1, "shall we start"),
+            (1, "first the budget"),
+        ]
+        showings = bubble_showings(played, "host")
+        # Once Ann has paused past the Bubble pause, her Bubble ends, and its unfinished sentence's last translated
+        # words, held back until then, show, before she speaks again.
+        assert [("[kor_Hang] GOOD MORNING EVERYONE. [kor_Hang] SHALL WE START", "")] in showings
+        assert showings[-1] == [
+            ("[kor_Hang] GOOD MORNING EVERYONE. [kor_Hang] SHALL WE START", ""),
+            ("[kor_Hang] FIRST THE BUDGET", ""),
+        ]
+
+    def test_a_speaker_heard_on_a_phone_lagging_the_others_keeps_one_bubble_across_a_short_pause(self) -> None:
+        # Both Phones hear Bob; only the Host's hears Ann. The Host's Phone goes quiet for 5 s, from just after Ann's
+        # first line, while the Guest's keeps sending, so Ann's words after her 1 s pause, short of the Bubble pause,
+        # reach the session well after the Guest's Phone's.
+        script = [
+            Said("Bob", 1.0, "hello everyone", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 2.5, "good morning and welcome", heard_by={"host": 0.1}),
+            Said("Ann", 5.5, "shall we start", heard_by={"host": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), stalls=((5.0, 10.0),)),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=14)
+
+        assert bubble_showings(played, "guest")[-1] == [
+            ("hello everyone", ""),
+            ("good morning and welcome shall we start", ""),
+        ]
+
+    def test_a_speaker_talked_over_at_length_keeps_one_bubble_and_whoever_cut_in_gets_their_own(self) -> None:
+        # Ann sits by the Host's Phone and Bob by the Guest's, which hears Ann faintly. Bob cuts in with a whole
+        # sentence while Ann is talking, and Ann goes on 1 s after her first line, short of the Bubble pause.
+        script = [
+            Said("Ann", 1.0, "hey my name is michael", heard_by={"host": 0.1, "guest": 0.03}),
+            Said("Bob", 2.5, "sorry is this seat taken", heard_by={"guest": 0.1}),
+            Said("Ann", 4.5, "what is your name", heard_by={"host": 0.1, "guest": 0.03}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=12)
+
+        assert bubble_showings(played, "host")[-1] == [
+            ("[kor_Hang] HEY MY NAME IS MICHAEL WHAT IS YOUR NAME", ""),
+            ("[kor_Hang] SORRY IS THIS SEAT TAKEN", ""),
+        ]
+        # The Guest's Phone, reading English as heard, gets the same Bubble breaks.
+        assert bubble_showings(played, "guest")[-1] == [
+            ("hey my name is michael what is your name", ""),
+            ("sorry is this seat taken", ""),
+        ]
+
+    def test_speech_running_past_the_longest_bubble_length_starts_a_new_bubble_at_the_speakers_next_live_line(
+        self,
+    ) -> None:
+        # Ann pauses 1 s between lines, short of the Bubble pause. Her third line begins 6 s after her first word.
+        script = [
+            Said("Ann", 1.0, "one two three four", heard_by={"host": 0.1}),
+            Said("Ann", 4.0, "five six seven eight", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "nine ten eleven", heard_by={"host": 0.1}),
         ]
 
         played, _ = play_translating(
             script,
             {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")},
             seconds=13,
-            bubble_dials=EVERY_WORD_SHOWN,
+            bubble_dials=replace(TODAYS_BUBBLE_DIALS, longest=5.0),
         )
 
-        assert shown_by(played, "host") == [
-            (1, "good morning everyone"),
-            (1, "shall we start."),
-            (1, "first the budget"),
-        ]
         assert bubble_showings(played, "host")[-1] == [
-            ("[kor_Hang] GOOD MORNING EVERYONE SHALL WE START.", ""),
-            ("[kor_Hang] FIRST THE BUDGET", ""),
+            ("[kor_Hang] ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT", ""),
+            ("[kor_Hang] NINE TEN ELEVEN", ""),
         ]
 
 
@@ -763,6 +872,10 @@ class TestJoiningVoices:
             shown = shown_by(played, phone)
             assert [words for _, words in shown] == ["yes", "mm right", PLAN, HALL, TIME, FOOD]
             assert len({voice for voice, _ in shown}) == 1
+            # Her Bubbles, read as heard, keep their words and show her one voice too.
+            bubbles = played.shown[phone][-1].bubbles
+            assert [bubble.translated for bubble in bubbles] == ["yes", "mm right", PLAN, HALL, TIME, FOOD]
+            assert len({bubble.voice for bubble in bubbles}) == 1
 
 
 class TestCorrectionPass:
@@ -812,6 +925,19 @@ class TestCorrectionPass:
         assert [(correction.line.voice, correction.line.words) for correction in played.corrected] == [
             (1, played.saved[3].words)
         ]
+        # Read as heard, the Bubble the line was in moves to her voice too, and is highlighted as it changes.
+        for phone in ("host", "guest"):
+            [highlighted] = [shown for shown in played.shown[phone] if shown.bubbles_corrected]
+            [moved] = [bubble for bubble in highlighted.bubbles if bubble.id in highlighted.bubbles_corrected]
+            assert (moved.voice, moved.translated) == (1, TIME)
+            assert [(bubble.voice, bubble.translated) for bubble in played.shown[phone][-1].bubbles] == [
+                (1, PLAN),
+                (1, HALL),
+                (2, bob),
+                (1, TIME),
+                (2, "we could have sandwiches"),
+                (1, FOOD),
+            ]
 
 
 PLAN, HALL, TIME, FOOD = (

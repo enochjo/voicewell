@@ -14,8 +14,6 @@ import {
   connectionAddress,
   type FromPhone,
   heard,
-  type LineShown,
-  linesShown,
   notLetInStatus,
   ownerPassHeader,
   type PhoneRecorder,
@@ -32,8 +30,8 @@ import {
 export type Connection = "text" | "audio";
 
 /**
- * What the page shows, with what it keeps to do next. In a session, the session's part, with the lines shown, is kept
- * apart from the recorder's part, so the lines stay shown whatever the recorder does.
+ * What the page shows, with what it keeps to do next. In a session, the session's part, with the Bubbles shown, is
+ * kept apart from the recorder's part, so the Bubbles stay shown whatever the recorder does.
  */
 export type Screen =
   // A way to start a session.
@@ -48,20 +46,16 @@ export type Screen =
   // One of the page's Phone connections closed: `why`, in words for the person, and a way to start a session. It shows
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string }
-  // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows `lines`, the
-  // Saved lines and Live lines it was sent, as the Phone link shows them, and the `bubbles` it was sent, as the Phone
-  // link shows them, beside its recorder's part, each voice by the Voice name last told it, in `names`. Each Saved line a
-  // correction changed in the last 2 seconds is `highlighted`, and each Bubble it changed `highlightedBubbles`, by its
-  // id, with the number of the last correction that changed it, of the `corrections` it was told of so far. It
-  // `readsBubbles`, showing them instead of the lines, from its first Bubble on, even once every Bubble has ended.
+  // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows the `bubbles` it
+  // was sent, as the Phone link shows them, beside its recorder's part, each voice by the Voice name last told it, in
+  // `names`, and nothing of the lines it is sent (ADR 162). Each Bubble a correction changed in the last 2 seconds is
+  // `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the `corrections` it
+  // was told of so far.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
-      readonly lines: readonly LineShown[];
       readonly bubbles: readonly Bubble[];
-      readonly readsBubbles: boolean;
       readonly names: ReadonlyMap<number, string>;
-      readonly highlighted: ReadonlyMap<number, number>;
       readonly highlightedBubbles: ReadonlyMap<number, number>;
       readonly corrections: number;
       readonly recorder: RecorderPart;
@@ -99,7 +93,7 @@ export type Happening =
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
   // The open Phone connection `connection` closed, as the Phone link names it, after an error too.
   | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs }
-  // The highlight of the lines and Bubbles the correction numbered `correction` changed has shown for its time.
+  // The highlight of the Bubbles the correction numbered `correction` changed has shown for its time.
   | { readonly kind: "highlight_over"; readonly correction: number };
 
 /** Something the page does. */
@@ -245,35 +239,17 @@ export function next(screen: Screen, happening: Happening): Step {
       if (screen.kind !== "in_session") {
         return unchanged(screen);
       }
-      const still = (highlighted: ReadonlyMap<number, number>) =>
-        new Map([...highlighted].filter(([, correction]) => correction !== happening.correction));
-      return {
-        screen: {
-          ...screen,
-          highlighted: still(screen.highlighted),
-          highlightedBubbles: still(screen.highlightedBubbles),
-        },
-        effects: [],
-      };
+      const highlightedBubbles = new Map(
+        [...screen.highlightedBubbles].filter(([, correction]) => correction !== happening.correction),
+      );
+      return { screen: { ...screen, highlightedBubbles }, effects: [] };
     }
   }
 }
 
 /**
- * How `line`, one of the lines `screen` shows, looks: a Saved line a correction just changed is tinted, so a reader
+ * How `bubble`, one of the Bubbles `screen` shows, looks: a Bubble a correction just changed is tinted, so a reader
  * sees it changed, fading in and out, or at once for a reader who prefers reduced motion.
- */
-export function lineLook(
-  screen: Extract<Screen, { readonly kind: "in_session" }>,
-  line: LineShown,
-  reducedMotion: boolean,
-): { readonly backgroundColor?: string; readonly transition?: string } {
-  return look(line.kind === "line_saved" && screen.highlighted.has(line.id), reducedMotion);
-}
-
-/**
- * How `bubble`, one of the Bubbles `screen` shows, looks: tinted as a corrected Saved line is when a correction just
- * changed it.
  */
 export function bubbleLook(
   screen: Extract<Screen, { readonly kind: "in_session" }>,
@@ -281,6 +257,14 @@ export function bubbleLook(
   reducedMotion: boolean,
 ): { readonly backgroundColor?: string; readonly transition?: string } {
   return look(screen.highlightedBubbles.has(bubble.id), reducedMotion);
+}
+
+/**
+ * The words heard behind `bubble`'s translation, which it shows in small text beneath it, or null for none, as for a
+ * Bubble read as heard (ADR 162).
+ */
+export function wordsBeneath(bubble: Bubble): string | null {
+  return bubble.heard === "" ? null : bubble.heard;
 }
 
 function look(
@@ -292,8 +276,8 @@ function look(
 }
 
 /**
- * Who `screen` shows said a line or Bubble of the Temporary voice numbered `voice`: its Voice name, else "Voice"
- * and its number, or nothing for 0, a Bubble with no voice yet.
+ * Who `screen` shows said a Bubble of the Temporary voice numbered `voice`: its Voice name, else "Voice" and its
+ * number, or nothing for 0, a Bubble with no voice yet.
  */
 export function voiceShown(screen: Extract<Screen, { readonly kind: "in_session" }>, voice: number): string {
   return voice === 0 ? "" : (screen.names.get(voice) ?? `Voice ${voice}`);
@@ -366,8 +350,9 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
   }
 }
 
-// The page is told its state once, while joining, and then each Saved line, each Live line as it changes and ends, and
-// each change of its Saved lines' voice, each correction, and each voice's Voice name.
+// The page is told its state once, while joining, and then each Saved line, each Live line as it changes and ends,
+// each change of its Saved lines' voice, each correction, each voice's Voice name, and each Bubble as it changes and
+// ends.
 function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
@@ -379,53 +364,43 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         screen: {
           kind: "in_session",
           audioAddress: connectionAddress(screen.sessionAddress, message.audio_path),
-          lines: [],
           bubbles: [],
-          readsBubbles: false,
           names: new Map(),
-          highlighted: new Map(),
           highlightedBubbles: new Map(),
           corrections: 0,
           recorder: { kind: "ready" },
         },
         effects: [],
       };
+    // The page shows Bubbles alone, which the session sends again as their lines change (ADR 162).
     case "line_saved":
     case "live_line":
     case "live_line_ended":
     case "voice_changed":
       assertShowing(screen, "in_session");
-      return { screen: { ...screen, lines: linesShown([...screen.lines, message]) }, effects: [] };
-    // Each line and Bubble it changed was sent again just before; each is highlighted for about 2 seconds.
+      return unchanged(screen);
+    // Each Bubble it changed was sent again just before; each is highlighted for about 2 seconds.
     case "corrected": {
       assertShowing(screen, "in_session");
       const correction = screen.corrections + 1;
-      const highlighted = new Map(screen.highlighted);
-      for (const line of message.lines) {
-        highlighted.set(line, correction);
-      }
       const highlightedBubbles = new Map(screen.highlightedBubbles);
       for (const bubble of message.bubbles) {
         highlightedBubbles.set(bubble, correction);
       }
       return {
-        screen: { ...screen, highlighted, highlightedBubbles, corrections: correction },
+        screen: { ...screen, highlightedBubbles, corrections: correction },
         effects: [{ kind: "highlight_for", seconds: 2, correction }],
       };
     }
-    // A voice's lines and Bubbles show its Voice name, as the Stand-in Phone shows them (spec #615, story 23).
+    // A voice's Bubbles show its Voice name, as the Stand-in Phone shows them (spec #615, story 23).
     case "voice_named":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, names: new Map(screen.names).set(message.voice, message.name) }, effects: [] };
-    // Sent only to a Phone reading a language other than the spoken one; the page offers no choice yet (spec #470).
-    // shortcut: lines show until its first Bubble arrives; read the Phone's Reading language once the page offers a choice.
+    // In the Phone's Reading language, as heard or translated; the page offers no choice of it yet (spec #470).
     case "bubble":
     case "bubble_ended":
       assertShowing(screen, "in_session");
-      return {
-        screen: { ...screen, bubbles: bubblesShown([...screen.bubbles, message]), readsBubbles: true },
-        effects: [],
-      };
+      return { screen: { ...screen, bubbles: bubblesShown([...screen.bubbles, message]) }, effects: [] };
   }
 }
 

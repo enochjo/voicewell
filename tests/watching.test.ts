@@ -37,39 +37,38 @@ describe("The clocks", () => {
   });
 });
 
-// Each line the Phone page's screen shows at the session's moment `at`, as watchedClip shows it of the Phone numbered
-// `phone`: a Saved line's Temporary voice and words, or a Live line's final words and those that may still change.
-function linesAt(phone: number, at: number) {
+// Each Bubble the Phone page's screen shows at the session's moment `at`, as watchedClip shows it of the Phone
+// numbered `phone`: its Temporary voice, its words in the Reading language, and the spoken words not yet translated.
+function bubblesAt(phone: number, at: number) {
   const screen = watchedClip(clip).screenAt(phone, at);
   if (screen.kind !== "in_session") {
     return [];
   }
-  return screen.lines.map((line) =>
-    line.kind === "line_saved" ? [line.voice, line.words] : ["live", line.final, line.provisional],
-  );
+  return screen.bubbles.map((bubble) => [bubble.voice, bubble.translated, bubble.spoken]);
 }
 
 describe("The Phone's screen", () => {
   test("shows each message its Phone received by the moment, and nothing received after", () => {
-    expect(linesAt(0, 0.5)).toEqual([]);
-    expect(linesAt(0, 2)).toEqual([["live", "hello", "there"]]);
-    expect(linesAt(0, 3.2)).toEqual([
-      [2, "hello there"],
-      ["live", "", "um"],
+    expect(bubblesAt(0, 1.55)).toEqual([]);
+    expect(bubblesAt(0, 2)).toEqual([[0, "안녕", "there"]]);
+    expect(bubblesAt(0, 8.5)).toEqual([
+      [1, "안녕하세요", ""],
+      [1, "음", ""],
     ]);
+    expect(bubblesAt(0, 9.5)).toEqual([[1, "음", ""]]);
   });
 
   test("is each Phone's own", () => {
-    expect(linesAt(1, 5.5)).toEqual([["live", "hi", ""]]);
-    expect(linesAt(0, 5.5)).toEqual([[1, "hello there"]]);
+    expect(bubblesAt(1, 5.6)).toEqual([[0, "안녕", ""]]);
+    expect(bubblesAt(0, 5.6)).toEqual([[1, "안녕하세요", ""]]);
   });
 
-  test("highlights a corrected line for about 2 seconds, as the Phone page's timer would, then not", () => {
+  test("highlights a corrected Bubble for about 2 seconds, as the Phone page's timer would, then not", () => {
     const highlighted = (at: number) => {
       const screen = watchedClip(clip).screenAt(0, at);
-      return screen.kind === "in_session" ? [...screen.highlighted.keys()] : [];
+      return screen.kind === "in_session" ? [...screen.highlightedBubbles.keys()] : [];
     };
-    expect(highlighted(5.5)).toEqual([1]);
+    expect(highlighted(5.5)).toEqual([0]);
     expect(highlighted(7.5)).toEqual([]);
   });
 });
@@ -224,7 +223,7 @@ describe("Stepping through moments", () => {
       forward.push(landed.at);
       landed = shown.step("Phone 1", landed, landed.at, 1);
     }
-    expect(forward).toEqual([0.1, 1, 1.2, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 3, 4, 4.5, 4.9, 4.9, 5, 8, 9, 20]);
+    expect(forward).toEqual([0.1, 1, 1.2, 1.6, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 3, 4, 4.5, 4.9, 4.9, 4.95, 5, 8, 9, 20]);
     expect(shown.step("Phone 1", null, 2.05, -1)?.at).toBe(2);
   });
 });

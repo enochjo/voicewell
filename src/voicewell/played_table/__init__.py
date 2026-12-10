@@ -13,14 +13,14 @@ from datetime import datetime
 
 from starlette.applications import Starlette
 
-from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials
+from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, reads_as_heard
 from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.intestines import Moment, Saying
-from voicewell.phone_link import LineSaved, LiveLine, phone_connections
+from voicewell.phone_link import Bubble, LineSaved, LiveLine, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
     ClosedBySession,
@@ -35,6 +35,7 @@ from voicewell.transcript import TODAYS_DIALS, Correction, Dials, SavedLine
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
 __all__ = [
+    "Bubble",
     "TODAYS_BUBBLE_DIALS",
     "BubbleDials",
     "ClosedAs",
@@ -61,8 +62,9 @@ class PlayedTable:
     let in until the end, or until it left; every Saved line the Correction pass re-credited, with when, in order;
     and, for each Phone by name, every message it was sent on its text connection, with when it arrived, in arrival
     order, over the same stretch as what it showed and then the Voice names given at the end, from which the Phone
-    link's rules give again what it showed; and its Intestines, every key moment in the order said, on the same
-    session's clock as what each Phone received."""
+    link's rules give again what it showed; its Intestines, every key moment in the order said, on the same
+    session's clock as what each Phone received; and each Phone, by name, that read a Spoken language, so showed its
+    Bubbles as heard."""
 
     saved: tuple[SavedLine, ...]
     closed: Mapping[str, tuple[ClosedAs, ...]]
@@ -70,6 +72,7 @@ class PlayedTable:
     received: Mapping[str, tuple[Received, ...]]
     corrected: tuple[Correction, ...]
     intestines: tuple[Moment, ...]
+    as_heard: frozenset[str]
 
 
 async def play_table(
@@ -115,7 +118,12 @@ async def play_table(
         closed = dict(zip(phones, table.closed, strict=True))
         shown = dict(zip(phones, table.shown, strict=True))
         received = dict(zip(phones, table.received, strict=True))
-        played = PlayedTable(session.saved(), closed, shown, received, session.corrections(), tuple(kept.moments))
+        as_heard = frozenset(
+            name for name, phone in phones.items() if reads_as_heard(phone.reading_language, spoken_languages)
+        )
+        played = PlayedTable(
+            session.saved(), closed, shown, received, session.corrections(), tuple(kept.moments), as_heard
+        )
         await table.name_voices(names_at_the_end(played))
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
 

@@ -45,6 +45,7 @@ from voicewell.phone_link.messages import (
     TimingCheck,
     ToPhone,
     ToRecorder,
+    UNCHOSEN_READING_LANGUAGE,
     VoiceChanged,
     VoiceNamed,
 )
@@ -598,6 +599,12 @@ class SimulatedPhone:
     seed: int = 0
     names_voices: tuple[tuple[float, int, str], ...] = ()
     reads_in: str | None = None
+
+    @property
+    def reading_language(self) -> str:
+        """The Reading language its reader reads in: `reads_in`, or, with none, English, as a Phone reads until it
+        chooses."""
+        return self.reads_in or UNCHOSEN_READING_LANGUAGE
 
     def clock[T: (float, np.ndarray)](self, t: T) -> T:
         """What its own clock reads at moment `t`, or at each of several."""

@@ -2,7 +2,7 @@
 (spec #470)."""
 
 import itertools
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple, TypedDict
 
@@ -23,7 +23,7 @@ from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell.bench.clip_set import SHORT_REPLY_SECONDS, TestClip
 from voicewell.bubbles import SENTENCE_ENDS
-from voicewell.played_table import LineSaved, LiveLine, PlayedTable, Shown
+from voicewell.played_table import Bubble, LineSaved, LiveLine, PlayedTable, Shown
 
 __all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_reader"]
 
@@ -273,7 +273,9 @@ def _translated_read(showing: Shown) -> tuple[str, ...]:
 
 def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     """`clip`, as `played`, scored against its Answer key (ADRs 142 and 143), however many people said it and
-    however many Temporary voices it is credited to. An Answer key with no words left after the clean-up is a bug."""
+    however many Temporary voices it is credited to. What a Phone reading a Spoken language showed is read from its
+    Bubbles, its words in Bubble order, and what any other Phone showed from its lines (ADR 162). An Answer key with
+    no words left after the clean-up is a bug."""
     answer_key = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
     # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
@@ -363,7 +365,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         finals=tuple(word["shown"][1] - person["said"][1] for person, word in right),
         short_replies=len(in_their_voice),
         short_replies_credited=sum(all(words) for words in in_their_voice.values()),
-        erased_words=_erased(played.shown.values()),
+        erased_words=_erased(played),
         final_words=sum(len(line.words) for line in played.saved),
         voice_changes=changes,
         saved_lines=len(played.saved),
@@ -400,38 +402,140 @@ def _first_showings(played: PlayedTable) -> tuple[dict[tuple[int, int], float], 
     saved_of = {line.live_line: number for number, line in enumerate(played.saved)}
     shown_at: dict[tuple[int, int], float] = {}
     final_at: dict[tuple[int, int], float] = {}
-    for shown in sorted((shown for record in played.shown.values() for shown in record), key=lambda shown: shown.at):
-        for line in shown.lines:
-            final: list[tuple[int, int]] = []
-            may_change: list[tuple[int, int]] = []
-            if isinstance(line, LineSaved):
-                final = [(line.id, place) for place in range(len(played.saved[line.id].words))]
+    showings = sorted(
+        (showing for name in played.shown for showing in _read_by(played, name).lines_shown(played, name)),
+        key=lambda showing: showing[0],
+    )
+    for at, lines in showings:
+        for line, finals in lines:
+            number = line.id if isinstance(line, LineSaved) else saved_of.get(line.id)
             # A Live line that ended with no word final is no Saved line's, so none of its words are kept.
-            elif line.id in saved_of:
-                number = saved_of[line.id]
-                words = [word.text for word in played.saved[number].words]
-                finals = len(line.final.split())
-                # shortcut: words a Live line showed past the first piece of a line the Correction pass later split
-                # count as first shown when their own piece is; track pieces if delays on split lines start to matter.
-                final = [(number, place) for place in range(min(finals, len(words)))]
-                may_change = [
-                    (number, place)
-                    for place, word in enumerate(line.provisional.split(), start=finals)
-                    if place < len(words) and words[place] == word
-                ]
+            if number is None:
+                continue
+            words = [word.text for word in played.saved[number].words]
+            # shortcut: words a Live line showed past the first piece of a line the Correction pass later split
+            # count as first shown when their own piece is; track pieces if delays on split lines start to matter.
+            final = [(number, place) for place in range(min(finals, len(words)))]
+            may_change = [
+                (number, place)
+                for place, word in enumerate(_words_of(line)[finals:], start=finals)
+                if place < len(words) and words[place] == word
+            ]
             for word in final:
-                final_at.setdefault(word, shown.at)
+                final_at.setdefault(word, at)
             for word in (*final, *may_change):
-                shown_at.setdefault(word, shown.at)
+                shown_at.setdefault(word, at)
     assert len(final_at) == sum(len(line.words) for line in played.saved), (
         "playing a table shows every Saved line (ADR 143)"
     )
     return shown_at, final_at
 
 
-def _erased(shown: Iterable[Sequence[Shown]]) -> int:
+# A line a Phone was sent, by the id of its Live line, as Bubbles hold each line: a Saved line is its Live line's, and a
+# piece the Correction pass split off one has a Live line id of its own.
+type _LineKey = int
+
+
+# Each line whose words a Phone showed at one moment, with how many of them, from the first, it showed final.
+type _LinesShown = tuple[float, list[tuple[LineSaved | LiveLine, int]]]
+
+
+@dataclass(frozen=True)
+class _Reader:
+    """How one Phone's reader read what it showed: `lines_shown`, each line whose words it showed, and when; and
+    `words_read`, the words it read in one showing, in order."""
+
+    lines_shown: Callable[[PlayedTable, str], Iterator[_LinesShown]]
+    words_read: Callable[[Shown], tuple[str, ...]]
+
+
+def _read_by(played: PlayedTable, phone: str) -> _Reader:
+    """How the reader of the Phone named `phone` read it: in its Bubbles, as heard, for a Phone reading a Spoken
+    language, and otherwise in its lines (ADR 162)."""
+    return _IN_BUBBLES if phone in played.as_heard else _IN_LINES
+
+
+def _in_lines(played: PlayedTable, phone: str) -> Iterator[_LinesShown]:
+    for showing in played.shown[phone]:
+        yield (
+            showing.at,
+            [
+                (line, len(_words_of(line) if isinstance(line, LineSaved) else line.final.split()))
+                for line in showing.lines
+            ],
+        )
+
+
+def _in_bubbles(played: PlayedTable, phone: str) -> Iterator[_LinesShown]:
+    """Each Bubble as heard the Phone named `phone` was sent, as it arrived, by the lines it showed. Such a Bubble
+    shows its lines' words one line after another, its final words first, each line as the Phone was sent it at some
+    moment up to then: a line's message goes before its Bubble's, though a Bubble sent while its speech changed may
+    show a line as it was before. A Bubble that can't be split into lines so is a bug."""
+    # Every set of words each line was sent with, by its first word, with the line's key, and the line as last sent
+    # with them and when, by the messages sent before; and, by its key, the Bubble that last showed each line.
+    sent: dict[str, dict[tuple[_LineKey, tuple[str, ...]], tuple[int, LineSaved | LiveLine]]] = {}
+    shown_in: dict[_LineKey, int] = {}
+    for number, received in enumerate(played.received[phone]):
+        message = received.message
+        if isinstance(message, LineSaved | LiveLine) and (words := tuple(_words_of(message))):
+            sent.setdefault(words[0], {})[_line_key(message), words] = number, message
+        if not isinstance(message, Bubble):
+            continue
+        final = len(message.translated.split())
+        words = (*message.translated.split(), *message.spoken.split())
+        lines = _split_into_lines(words, sent, shown_in, message.id)
+        assert lines is not None, f"a Bubble as heard shows its lines' words one after another (ADR 162): {message}"
+        showed: list[tuple[LineSaved | LiveLine, int]] = []
+        for line, count in lines:
+            shown_in[_line_key(line)] = message.id
+            showed.append((line, max(0, min(final - sum(each for _, each in showed), count))))
+        yield received.at, showed
+
+
+def _split_into_lines(
+    words: Sequence[str],
+    sent: Mapping[str, Mapping[tuple[_LineKey, tuple[str, ...]], tuple[int, LineSaved | LiveLine]]],
+    shown_in: Mapping[_LineKey, int],
+    bubble: int,
+) -> list[tuple[LineSaved | LiveLine, int]] | None:
+    """`words`, the Bubble `bubble`'s, as lines `sent`, by their first word, one after another, each line once, with
+    how many words each gives, or None when they can't be. Lines alike are told apart by the Bubble each was last
+    shown in: its own first, then none, then another's; and, of those alike there, the one sent last first."""
+
+    def rank(key: _LineKey, when: int) -> tuple[int, int]:
+        shown = shown_in.get(key)
+        return (0 if shown == bubble else 1 if shown is None else 2), -when
+
+    def split(at: int, used: frozenset[_LineKey]) -> list[tuple[LineSaved | LiveLine, int]] | None:
+        if at == len(words):
+            return []
+        fitting = sorted(
+            (
+                (rank(key, when), key, line, len(said))
+                for (key, said), (when, line) in sent.get(words[at], {}).items()
+                if key not in used and tuple(words[at : at + len(said)]) == said
+            ),
+            key=lambda fits: fits[0],
+        )
+        for _, key, line, count in fitting:
+            rest = split(at + count, used | {key})
+            if rest is not None:
+                return [(line, count), *rest]
+        return None
+
+    return split(0, frozenset())
+
+
+def _line_key(line: LineSaved | LiveLine) -> _LineKey:
+    return line.live_line if isinstance(line, LineSaved) else line.id
+
+
+def _erased(played: PlayedTable) -> int:
     """The most any one Phone's reader lost, as every Phone is sent each line at once (ADR 143)."""
-    return max((_lost_by_a_reader(record, _words_read) for record in shown), default=0)
+    return max(
+        (_lost_by_a_reader(record, _read_by(played, name).words_read) for name, record in played.shown.items()),
+        default=0,
+    )
 
 
 def _voice_changes(shown: Iterable[Sequence[Shown]]) -> tuple[int, float | None]:
@@ -465,6 +569,14 @@ def _lost_by_a_reader(record: Sequence[Shown], read: Callable[[Shown], tuple[str
 
 def _words_read(showing: Shown) -> tuple[str, ...]:
     return tuple(word for line in showing.lines for word in _words_of(line))
+
+
+def _bubble_words_read(showing: Shown) -> tuple[str, ...]:
+    return tuple(word for bubble in showing.bubbles for word in f"{bubble.translated} {bubble.spoken}".split())
+
+
+_IN_LINES = _Reader(_in_lines, _words_read)
+_IN_BUBBLES = _Reader(_in_bubbles, _bubble_words_read)
 
 
 def _words_of(line: LineSaved | LiveLine) -> list[str]:

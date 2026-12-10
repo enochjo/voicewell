@@ -352,50 +352,6 @@ export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAn
   return { kind: "timing_check_answered", number: check.number, at };
 }
 
-/** A line a Phone shows: a Saved line, or a Live line still being heard. */
-export type LineShown = LineSaved | LiveLine;
-
-/**
- * The lines a Phone shows, from every line message it was sent so far, `received`, in the order they arrived:
- * each Saved line replacing any Saved line that arrived before it with its id, and the Live line it names; each Live
- * line replacing any Live line that arrived before it with its id, until its Saved line replaces it or it ends; and
- * each voice change crediting every Saved line that arrived before it in one voice to another. All are in the order
- * said, and lines said at the same moment Saved lines first, each kind in the order of its ids. The Phone page's
- * pure piece and the Stand-in Phone both show by it; the browser half is generated from it.
- */
-export function linesShown(
-  received: readonly (LineShown | LiveLineEnded | VoiceChanged)[],
-): readonly LineShown[] {
-  const saved = new Map<number, LineSaved>();
-  const live = new Map<number, LiveLine>();
-  for (const line of received) {
-    switch (line.kind) {
-      case "line_saved":
-        saved.set(line.id, line);
-        live.delete(line.live_line);
-        break;
-      case "live_line":
-        live.set(line.id, line);
-        break;
-      case "live_line_ended":
-        live.delete(line.id);
-        break;
-      case "voice_changed":
-        for (const [id, shown] of saved) {
-          if (shown.voice === line.was) {
-            saved.set(id, { ...shown, voice: line.voice });
-          }
-        }
-        break;
-    }
-  }
-  // Of lines said at the same moment, Saved lines first, each kind in the order of its ids.
-  const isLive = (line: LineShown) => Number(line.kind === "live_line");
-  return [...saved.values(), ...live.values()].sort(
-    (one, other) => one.said_at - other.said_at || isLive(one) - isLive(other) || one.id - other.id,
-  );
-}
-
 /**
  * The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
  * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived

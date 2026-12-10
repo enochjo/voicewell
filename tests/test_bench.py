@@ -565,6 +565,60 @@ class TestATranslatedRun:
             )
 
 
+class TestReadingAsHeard:
+    def test_a_spoken_language_readers_first_shown_final_and_erasure_are_read_from_the_bubbles_it_showed(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        ran = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock)
+
+        # Each Phone reads English, the Spoken language, so is sent the one person's speech in one Bubble as heard,
+        # which ends showing every word said final, nothing beneath it.
+        screens = screens_of(ran, "typical-table-1")
+        said = " ".join(word.text for line in screens.answer_key for word in line.words)
+        for phone in screens.phones:
+            bubbles = [each.message for each in phone.received if each.message.kind == "bubble"]
+            assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
+            assert (bubbles[-1].translated, bubbles[-1].spoken, bubbles[-1].heard) == (said, "", "")
+        # The Listener's fake hears each word a beat after it ends and makes it final a beat or two later, and no
+        # word is taken back.
+        results, _ = results_of(ran)
+        (clip,) = results["scenarios"][0]["test_clips"]
+        assert {
+            measure: round(clip[measure], 2)
+            for measure in ("first_shown_typical_s", "first_shown_slowest_s", "final_typical_s", "final_slowest_s")
+        } == {
+            "first_shown_typical_s": 1.2,
+            "first_shown_slowest_s": 2.0,
+            "final_typical_s": 1.7,
+            "final_slowest_s": 2.5,
+        }
+        assert clip["erasure"] == 0.0
+
+    def test_a_line_said_again_in_the_same_words_is_scored_as_shown_in_its_own_bubble(self, tmp_path: Path) -> None:
+        # The one person says "yes" and, after a pause long enough to end a Saved line but not a Bubble, "no", twice,
+        # 20 s apart: each Phone shows each "yes" first on a Live line running on into "no", and then as a Saved line
+        # of its own, so the second Bubble shows a Saved line in the words of one the first Bubble showed.
+        def yes_no_twice(clip: Clip) -> list[Said]:
+            return [
+                Said("ann", at, word, heard_by=dict.fromkeys(clip.phones, 0.1))
+                for start in (1.0, 21.0)
+                for at, word in ((start, "yes"), (start + 1.3, "no"))
+            ]
+
+        shelf, made = set_made([ONE_PERSON], table_of(), tmp_path)
+        hearings_remade(shelf, made, [ONE_PERSON], tmp_path, rented_gpus(shelf, [ONE_PERSON], hearing(yes_no_twice)))
+
+        ran = bench_run(shelf, made, [ONE_PERSON], tmp_path)
+
+        results, _ = results_of(ran)
+        (clip,) = results["scenarios"][0]["test_clips"]
+        # Every word saved is scored as shown final, none of the second Bubble's taken for the first's.
+        assert (clip["saved_lines"], clip["saved_words"]) == (4, 4)
+
+
 class TestRemakingHearings:
     def test_a_run_with_a_clip_lacking_a_recorded_hearing_stops_before_playing_saying_what_a_remake_says_it_rents_for(
         self, tmp_path: Path

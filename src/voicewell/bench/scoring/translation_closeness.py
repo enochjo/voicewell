@@ -204,6 +204,8 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
         reading.bubble_dials,
         lambda _language, _bubble: None,
         KEEPS_NOTHING,
+        # Only Korean is read, so none of what is read is as heard.
+        frozenset(),
     )
     bubbles.read_in(frozenset({KOREAN}))
     voices = {speaker: number for number, speaker in enumerate(dict.fromkeys(turn.speaker for turn in turns))}
@@ -221,9 +223,19 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
             saved = said == len(turn.words) and shown[line] == said
             if said > shown[line] or saved:
                 words = tuple(word.text for word in turn.words[:said])
-                changed.append(Speech(line, voices[turn.speaker], turn.start_s, words, said, saved))
+                changed.append(
+                    Speech(
+                        line=line,
+                        voice=voices[turn.speaker],
+                        said_at=turn.start_s,
+                        words=words,
+                        final=said,
+                        saved=saved,
+                        ends_at=turn.words[said - 1].end_s if said else turn.start_s,
+                    )
+                )
                 shown[line] = said + saved
-        bubbles.heard(changed)
+        bubbles.heard(changed, now)
     bubbles.heard_everything()
     waiting = asyncio.ensure_future(bubbles.translated_everything())
     while not waiting.done():

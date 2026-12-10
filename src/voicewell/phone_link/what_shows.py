@@ -17,8 +17,8 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
     each Saved line replacing any Saved line that arrived before it with its id, and the Live line it names; each Live
     line replacing any Live line that arrived before it with its id, until its Saved line replaces it or it ends; and
     each voice change crediting every Saved line that arrived before it in one voice to another. All are in the order
-    said, and lines said at the same moment Saved lines first, each kind in the order of its ids. The Phone page's
-    pure piece and the Stand-in Phone both show by it; the browser half is generated from it."""
+    said, and lines said at the same moment Saved lines first, each kind in the order of its ids. The Stand-in Phone
+    keeps them by it for the Bench, though the Phone page shows Bubbles alone (ADR 162)."""
     saved: dict[int, LineSaved] = {}
     live: dict[int, LiveLine] = {}
     for line in received:

@@ -339,8 +339,16 @@ One stretch of one person's speech, its audio and words, cut from one Recording 
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one Temporary voice's speech, from its first word to where what they say naturally ends, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's short words in between are a Bubble of their own.
+What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it.
 _Avoid_: Reader view, reading, message, card
+
+**Drowned word**:
+Speech of one person the app could tell was there but couldn't make out, because someone else talked over it. It is shown in its place in that person's words as a grey "…", in every reading language, until a **Guessed word** replaces it, and stays a gap if none does. It differs from **Missing audio**, where a Phone's sound never arrived.
+_Avoid_: Gap (alone), unknown word, garbled word
+
+**Guessed word**:
+A word put in place of a **Drowned word** from what the conversation around it clearly points to, and only then; a word the conversation doesn't give away, such as a name not said before, is left drowned. It is shown over the Drowned word and always looks guessed, never heard, to every reader; the Saved line keeps the Drowned word.
+_Avoid_: Filled-in word, inferred word, correction
 
 **Word statistics**:
 How often words follow one another, read from a pinned word list, by which a Grid run's words are decoded from the speech model's kept guesses, so a guess that spells a likelier word wins over one the model was only a little surer of. It works after the models, on the session's CPU, so it replays from Recorded hearings (ADR 122).
@@ -391,7 +399,7 @@ The key moments inside the app during one Test clip of a Bench run, each at its 
 _Avoid_: Trace, debug log, internals, developer view
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, reported but not limited. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:

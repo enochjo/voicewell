@@ -39,6 +39,7 @@ __all__ = [
     "ChosenAtBeat",
     "Correction",
     "Dials",
+    "LiveLineHeard",
     "RememberedVoice",
     "SavedLine",
     "Transcript",
@@ -132,18 +133,20 @@ class SavedLine:
 @dataclass(frozen=True)
 class LiveLineHeard:
     """One Live line as it is now: its `id`, numbered from 0 in the order Live lines open; its `final` words so far,
-    which its Saved line will have; the words heard after them that may still change, `provisional`; and when it was
+    which its Saved line will have; the words heard after them that may still change, `provisional`; when it was
     said, `said_at`, on the session's clock: its first word's start, or, before its first word, when its person was
-    first heard talking. With no words, it is someone heard talking whose words aren't heard yet. It belongs to one
-    Temporary voice, `voice`, its number, or None while that voice has no number or the line sounds like no voice yet:
-    an early guess, never shown, as a Phone's Live line shows no voice, but by which Bubbles follow one person's speech
-    (ADR 121)."""
+    first heard talking; and when its last word heard, final or not, ended, `ends_at`, on the session's clock, or its
+    `said_at` before its first word. With no words, it is someone heard talking whose words aren't heard yet. It
+    belongs to one Temporary voice, `voice`, its number, or None while that voice has no number or the line sounds
+    like no voice yet: an early guess, never shown, as a Phone's Live line shows no voice, but by which Bubbles follow
+    one person's speech (ADR 121)."""
 
     id: int
     final: tuple[Word, ...]
     provisional: tuple[str, ...]
     said_at: float
     voice: int | None
+    ends_at: float
 
 
 @dataclass(frozen=True)
@@ -882,9 +885,8 @@ class Transcript:
         for one in sorted({*words, *talking}, key=lambda one: words[one][0].start if one in words else talking[one][0]):
             heard_words = words.get(one, [])
             open_line = self._lines.get(one) if isinstance(one, int) else None
-            texts = tuple(word.text for word in heard_words)
             if open_line is not None and not (heard_words and open_line.cut_before(heard_words[0])):
-                open_line.provisional = texts
+                open_line.provisional = tuple(heard_words)
                 if self._recorder.keeps:
                     for word in heard_words:
                         fed.setdefault((word.phone, open_line.live), []).append((word.text, False))
@@ -894,7 +896,7 @@ class Transcript:
             if self._recorder.keeps:
                 for word in heard_words:
                     fed.setdefault((word.phone, live), []).append((word.text, False))
-            self._pending[one] = _Pending(live, said_at, phone, texts)
+            self._pending[one] = _Pending(live, said_at, phone, tuple(heard_words))
             still_heard.add(one)
         return [
             self._pending.pop(one).id
@@ -918,16 +920,22 @@ class Transcript:
             self._live_given.pop(live_line, None)
         now = [
             LiveLineHeard(
-                line.live, tuple(line.words), line.provisional, line.words[0].start, self._numbers[line.voice]
+                line.live,
+                tuple(line.words),
+                tuple(word.text for word in line.provisional),
+                line.words[0].start,
+                self._numbers[line.voice],
+                (line.provisional or line.words)[-1].end,
             )
             for line in self._lines.values()
         ] + [
             LiveLineHeard(
                 pending.id,
                 (),
-                pending.provisional,
+                tuple(word.text for word in pending.provisional),
                 pending.said_at,
                 self._numbers.get(one) if isinstance(one, int) else None,
+                pending.provisional[-1].end if pending.provisional else pending.said_at,
             )
             for one, pending in self._pending.items()
         ]
@@ -1039,8 +1047,8 @@ class Transcript:
     ) -> None:
         """Says, for each Phone and Live line in `fed`, the words it heard of the line at `beat`, labelled with the
         whole line as it is now, so a bar of a line's beats shows it growing."""
-        lines = {line.live: [*(word.text for word in line.words), *line.provisional] for line in self._lines.values()}
-        lines |= {pending.id: list(pending.provisional) for pending in self._pending.values()}
+        lines = {line.live: [word.text for word in (*line.words, *line.provisional)] for line in self._lines.values()}
+        lines |= {pending.id: [word.text for word in pending.provisional] for pending in self._pending.values()}
         lines |= {line.live_line: [word.text for word in line.words] for line in saved}
         for (phone, live), words in fed.items():
             finals = " ".join(text for text, final in words if final)
@@ -1113,7 +1121,7 @@ class _Line:
     voice: int
     live: int
     words: list[Word] = field(default_factory=list)
-    provisional: tuple[str, ...] = ()
+    provisional: tuple[Word, ...] = ()
 
     @property
     def phone(self) -> str:
@@ -1147,7 +1155,7 @@ class _Pending:
     id: int
     said_at: float
     phone: str
-    provisional: tuple[str, ...]
+    provisional: tuple[Word, ...]
 
 
 @dataclass

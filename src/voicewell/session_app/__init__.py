@@ -9,6 +9,7 @@ Phone link (ADR 111). It knows neither the Front desk asks nor the Shared secret
 """
 
 import dataclasses
+import math
 import secrets
 from collections.abc import Iterable
 
@@ -41,7 +42,7 @@ from voicewell.phone_link import (
     UNCHOSEN_READING_LANGUAGE,
     VoiceNamed,
 )
-from voicewell.transcript import ChosenAtBeat, Correction, Dials, SavedLine, Transcript, TranscriptChange
+from voicewell.transcript import ChosenAtBeat, Correction, Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
 
 __all__ = ["ENGLISH", "SessionApp"]
 
@@ -69,9 +70,9 @@ class SessionApp:
     early, however it ends, loses none of it (spec #470).
 
     Each Phone reads in the Reading language it chose, English until it chooses. It hands Bubbles each Live line's
-    words as they change, its Saved lines and voice changes, translated through `translator` into every Reading
-    language read other than the Spoken languages, its Bubbles made by `bubble_dials`, and sends each Phone every
-    Bubble in its Reading language as it changes; a Phone reading a Spoken language is sent no Bubble.
+    words as they change, its Saved lines and voice changes, shown as heard in every Spoken language read and
+    translated through `translator` into every other Reading language read, its Bubbles made by `bubble_dials`, and
+    sends each Phone every Bubble in its Reading language as it changes (ADR 162).
 
     Its Transcript and Bubbles tell `recorder` each key moment as it happens, for the Intestines (spec #625)."""
 
@@ -104,8 +105,11 @@ class SessionApp:
         self._live: dict[int, LiveLine] = {}
         # Every Phone let in that hasn't left, each reached through the Phone link, with its Reading language.
         self._phones: dict[Phone, str] = {}
-        self._spoken_languages = spoken_languages
-        self._bubbles = Bubbles(translator, clock, bubble_dials, self._bubble_changed, recorder)
+        # How far the session has heard each Phone still being heard, by its name: the latest beat it was heard at, in
+        # seconds on its clock. Bubbles end by the least of these, so a Phone whose audio lags the others can't end its
+        # speaker's Bubble before their words arrive.
+        self._heard_to: dict[str, float] = {}
+        self._bubbles = Bubbles(translator, clock, bubble_dials, self._bubble_changed, recorder, spoken_languages)
         self._hearing = Hearing(listener, clock, self)
 
     async def give_host_pass(self) -> str:
@@ -118,7 +122,8 @@ class SessionApp:
         """Keeps the PhoneJobs promise: a Phone arriving with an unused Host pass is the Host's Phone, and is told so
         with the session's invite; one arriving with the session's invite is a Guest's Phone, and is told so; any other
         is refused. Each Phone let in is told where it opens its audio connection with its state, then every Saved
-        line so far, in the order saved, every Live line shown now, and every voice's Voice name.
+        line so far, in the order saved, every Live line shown now, every voice's Voice name, and every Bubble so far
+        in English, the Reading language it reads until it chooses.
         """
         match arrival:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
@@ -133,6 +138,9 @@ class SessionApp:
         for message in told:
             phone.tell(message)
         self._phones[phone] = UNCHOSEN_READING_LANGUAGE
+        self._reading_changed()
+        for bubble in self._bubbles.shown_in(UNCHOSEN_READING_LANGUAGE):
+            phone.tell(_sent(bubble))
         return Admission.LET_IN
 
     def left(self, phone: Phone) -> None:
@@ -195,10 +203,13 @@ class SessionApp:
 
     def take(self, chosen: ChosenAtBeat, heard: HeardBeat) -> None:
         """Keeps the Transcribing promise: the Transcript takes what was heard at the beat."""
+        for phone in heard.heard:
+            self._heard_to[phone.phone] = heard.beat.at
         self._changed(self._transcript.take(chosen, heard))
 
     def heard_to_the_end(self, phone: str) -> None:
         """Keeps the Transcribing promise: the Transcript saves what is left of the Phone named `phone`."""
+        self._heard_to.pop(phone, None)
         self._changed(self._transcript.heard_to_the_end(phone))
 
     def _changed(self, change: TranscriptChange) -> None:
@@ -266,23 +277,15 @@ class SessionApp:
         self._bubbles.heard(
             [
                 *(_saved_speech(line) for line in change.saved),
-                *(
-                    Speech(
-                        live.id,
-                        live.voice,
-                        live.said_at,
-                        (*(word.text for word in live.final), *live.provisional),
-                        len(live.final),
-                        False,
-                    )
-                    for live in change.live
-                ),
+                *(_live_speech(live) for live in change.live),
                 *(Speech.ended(ended) for ended in change.ended),
-            ]
+            ],
+            # With no Phone left to hear, nothing more of anyone's speech can arrive.
+            min(self._heard_to.values(), default=math.inf),
         )
 
     def _reading_changed(self) -> None:
-        self._bubbles.read_in(frozenset(self._phones.values()) - self._spoken_languages)
+        self._bubbles.read_in(frozenset(self._phones.values()))
 
     def _bubble_changed(self, language: str, bubble: BubbleNow | BubbleGone) -> None:
         for phone, reads_in in self._phones.items():
@@ -293,7 +296,26 @@ class SessionApp:
 def _saved_speech(line: SavedLine) -> Speech:
     """The Saved line `line` as Bubbles are handed it."""
     return Speech(
-        line.live_line, line.voice, line.words[0].start, tuple(word.text for word in line.words), len(line.words), True
+        line=line.live_line,
+        voice=line.voice,
+        said_at=line.words[0].start,
+        words=tuple(word.text for word in line.words),
+        final=len(line.words),
+        saved=True,
+        ends_at=line.words[-1].end,
+    )
+
+
+def _live_speech(live: LiveLineHeard) -> Speech:
+    """The Live line `live`, as it is now, as Bubbles are handed it."""
+    return Speech(
+        line=live.id,
+        voice=live.voice,
+        said_at=live.said_at,
+        words=(*(word.text for word in live.final), *live.provisional),
+        final=len(live.final),
+        saved=False,
+        ends_at=live.ends_at,
     )
 
 

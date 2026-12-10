@@ -1,6 +1,14 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { bubbleLook, lineLook, next, opened, type Screen, type Step, voiceShown } from "../phone_page/src/pure_piece";
+import {
+  bubbleLook,
+  next,
+  opened,
+  type Screen,
+  type Step,
+  voiceShown,
+  wordsBeneath,
+} from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -30,17 +38,6 @@ function readyToRecord() {
     kind: "message_arrived",
     text: '{"kind": "guests_phone", "audio_path": "/phone/audio?key=audio-key-2"}',
   });
-}
-
-// Each line `screen` shows, in the order shown: a Saved line's Temporary voice and words, or a Live line's final words
-// and those that may still change, shown with no voice.
-function linesOn(screen: Screen) {
-  if (screen.kind !== "in_session") {
-    return [];
-  }
-  return screen.lines.map((line) =>
-    line.kind === "line_saved" ? [line.voice, line.words] : ["live", line.final, line.provisional],
-  );
 }
 
 // Each Bubble `screen` shows, in the order shown: its Temporary voice, its words in the Reading language, and the
@@ -78,11 +75,8 @@ describe("Joining a session", () => {
       screen: {
         kind: "in_session",
         audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-1",
-        lines: [],
         bubbles: [],
-        readsBubbles: false,
         names: new Map(),
-        highlighted: new Map(),
         highlightedBubbles: new Map(),
         corrections: 0,
         recorder: { kind: "ready" },
@@ -103,11 +97,8 @@ describe("Joining a session", () => {
     expect(told.screen).toEqual({
       kind: "in_session",
       audioAddress: "wss://session.voicewell.test/phone/audio?key=audio-key-2",
-      lines: [],
       bubbles: [],
-      readsBubbles: false,
       names: new Map(),
-      highlighted: new Map(),
       highlightedBubbles: new Map(),
       corrections: 0,
       recorder: { kind: "ready" },
@@ -199,70 +190,11 @@ describe("Recording", () => {
   });
 });
 
-describe("Showing Saved lines", () => {
-  test("the page shows Saved lines in order as they arrive", () => {
-    const first = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
-    });
-    const second = next(first.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 2, "voice": 2, "words": "sounds good", "said_at": 12, "live_line": 2}',
-    });
-    // Saved after Bob's line, though Ann said it before.
-    const earlier = next(second.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
-    });
-
-    expect(linesOn(first.screen)).toEqual([[1, "good morning everyone"]]);
-    expect(linesOn(second.screen)).toEqual([
-      [1, "good morning everyone"],
-      [2, "sounds good"],
-    ]);
-    expect(linesOn(earlier.screen)).toEqual([
-      [1, "good morning everyone"],
-      [1, "shall we start"],
-      [2, "sounds good"],
-    ]);
-    expect([first, second, earlier].map((step) => step.effects)).toEqual([[], [], []]);
-  });
-});
-
-describe("Changing a Saved line's voice", () => {
-  test("a shown Saved line's voice changes on the message, its words and place unchanged", () => {
-    const first = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "yes", "said_at": 1, "live_line": 0}',
-    });
-    const second = next(first.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 2, "words": "so the plan is simple", "said_at": 8, "live_line": 1}',
-    });
-    const third = next(second.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 2, "voice": 3, "words": "sounds good", "said_at": 12, "live_line": 2}',
-    });
-
-    const changed = next(third.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "voice_changed", "was": 1, "voice": 2}',
-    });
-
-    expect(linesOn(changed.screen)).toEqual([
-      [2, "yes"],
-      [2, "so the plan is simple"],
-      [3, "sounds good"],
-    ]);
-    expect(changed.effects).toEqual([]);
-  });
-});
-
 describe("Naming a voice", () => {
-  test("a voice's Voice name shows in place of its number on its Saved lines and Bubbles, the last name told", () => {
+  test("a voice's Voice name shows in place of its number on its Bubbles, the last name told", () => {
     const saved = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1, "live_line": 0}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "good morning", "spoken": "", "heard": ""}',
     });
     const named = next(saved.screen, {
       kind: "message_arrived",
@@ -284,52 +216,7 @@ describe("Naming a voice", () => {
 });
 
 describe("Highlighting a correction", () => {
-  // A Guest's page showing two of Ann's lines, the second credited to a voice of its own.
-  function twoLines() {
-    const first = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "so the plan is simple", "said_at": 1, "live_line": 0}',
-    });
-    return next(first.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 3, "words": "then we tell everyone", "said_at": 14, "live_line": 1}',
-    });
-  }
-
-  // The second line re-credited to Ann's voice, and the page told it was a correction.
-  function corrected(screen: Screen) {
-    const resent = next(screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "then we tell everyone", "said_at": 14, "live_line": 1}',
-    });
-    return next(resent.screen, { kind: "message_arrived", text: '{"kind": "corrected", "lines": [1], "bubbles": []}' });
-  }
-
-  // The look of each line `screen` shows, for a reader who doesn't prefer reduced motion.
-  function looks(screen: Screen) {
-    return screen.kind === "in_session" ? screen.lines.map((line) => lineLook(screen, line, false)) : [];
-  }
-
-  test("a corrected line is highlighted for about 2 seconds, then not", () => {
-    const told = corrected(twoLines().screen);
-
-    expect(linesOn(told.screen)).toEqual([
-      [1, "so the plan is simple"],
-      [1, "then we tell everyone"],
-    ]);
-    const [plain, highlighted] = looks(told.screen);
-    expect(plain?.backgroundColor).toBeUndefined();
-    expect(highlighted?.backgroundColor).toBeDefined();
-    expect(highlighted?.transition).toBeDefined();
-    expect(told.effects).toEqual([{ kind: "highlight_for", seconds: 2, correction: 1 }]);
-
-    const over = next(told.screen, { kind: "highlight_over", correction: 1 });
-
-    expect(looks(over.screen)).toEqual([plain, plain]);
-    expect(over.effects).toEqual([]);
-  });
-
-  test("a Bubble a correction changed is highlighted as a corrected line is, then not", () => {
+  test("a Bubble a correction changed is highlighted for about 2 seconds, then not", () => {
     const shown = next(readyToRecord().screen, {
       kind: "message_arrived",
       text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
@@ -352,50 +239,27 @@ describe("Highlighting a correction", () => {
   });
 });
 
-describe("Showing Live lines", () => {
-  test("a Live line shows listening dots, then its final words apart from those that may change, until its Saved line replaces it", () => {
-    const saved = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning everyone", "said_at": 1.25, "live_line": 0}',
-    });
-    const listening = next(saved.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "live_line", "id": 1, "final": "", "provisional": "", "said_at": 6.5}',
-    });
-    const heard = next(listening.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "live_line", "id": 1, "final": "", "provisional": "shall we", "said_at": 6.5}',
-    });
-    const final = next(heard.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "live_line", "id": 1, "final": "shall we start", "provisional": "now", "said_at": 6.5}',
-    });
-    const replaced = next(final.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 1, "voice": 1, "words": "shall we start", "said_at": 6.5, "live_line": 1}',
-    });
-
-    expect(linesOn(listening.screen)).toEqual([
-      [1, "good morning everyone"],
-      ["live", "", ""],
-    ]);
-    expect(linesOn(heard.screen)).toEqual([
-      [1, "good morning everyone"],
-      ["live", "", "shall we"],
-    ]);
-    expect(linesOn(final.screen)).toEqual([
-      [1, "good morning everyone"],
-      ["live", "shall we start", "now"],
-    ]);
-    expect(linesOn(replaced.screen)).toEqual([
-      [1, "good morning everyone"],
-      [1, "shall we start"],
-    ]);
-    expect([listening, heard, final, replaced].map((step) => step.effects)).toEqual([[], [], [], []]);
-  });
-});
-
 describe("Showing Bubbles", () => {
+  test("the page shows Bubbles from the first, and nothing of the lines it is sent", () => {
+    const ready = readyToRecord();
+    const lines = [
+      '{"kind": "live_line", "id": 0, "final": "good", "provisional": "morning", "said_at": 1}',
+      '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1, "live_line": 0}',
+      '{"kind": "voice_changed", "was": 1, "voice": 2}',
+      '{"kind": "live_line", "id": 1, "final": "", "provisional": "", "said_at": 3}',
+      '{"kind": "live_line_ended", "id": 1}',
+    ];
+
+    const sentLines = lines.reduce((step, text) => next(step.screen, { kind: "message_arrived", text }), ready);
+    const bubble = next(sentLines.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 2, "translated": "good morning", "spoken": "", "heard": ""}',
+    });
+
+    expect(sentLines).toEqual(ready);
+    expect(bubblesOn(bubble.screen)).toEqual([[2, "good morning", ""]]);
+  });
+
   test("a Bubble shows its words, a later one with its id replaces it in place, and it goes when it ends", () => {
     const ann = next(readyToRecord().screen, {
       kind: "message_arrived",
@@ -432,19 +296,19 @@ describe("Showing Bubbles", () => {
     ]);
   });
 
-  test("a page sent a Bubble keeps showing Bubbles, not lines, once every Bubble has ended", () => {
-    const lined = next(readyToRecord().screen, {
+  test("a Bubble read as heard shows nothing beneath it, and a translated one the words heard behind it", () => {
+    const heard = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1.25, "live_line": 0}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "good morning", "spoken": "everyone", "heard": ""}',
     });
-    const bubbled = next(lined.screen, {
+    const translated = next(heard.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
     });
-    const ended = next(bubbled.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
 
-    const readsBubbles = (step: Step) => step.screen.kind === "in_session" && step.screen.readsBubbles;
-    expect([lined, bubbled, ended].map(readsBubbles)).toEqual([false, true, true]);
-    expect(bubblesOn(ended.screen)).toEqual([]);
+    expect(translated.screen.kind === "in_session" && translated.screen.bubbles.map(wordsBeneath)).toEqual([
+      null,
+      "good morning",
+    ]);
   });
 });

@@ -24,6 +24,17 @@
               "message": { "kind": "live_line", "id": 1, "final": "hello", "provisional": "there", "said_at": 1.0 }
             },
             {
+              "at": 1.6,
+              "message": {
+                "kind": "bubble",
+                "id": 0,
+                "voice": 0,
+                "translated": "안녕",
+                "spoken": "there",
+                "heard": "hello"
+              }
+            },
+            {
               "at": 2.5,
               "message": {
                 "kind": "line_saved",
@@ -53,19 +64,30 @@
                 "live_line": 1
               }
             },
-            { "at": 5.0, "message": { "kind": "corrected", "lines": [1], "bubbles": [] } },
+            {
+              "at": 4.95,
+              "message": {
+                "kind": "bubble",
+                "id": 0,
+                "voice": 1,
+                "translated": "안녕하세요",
+                "spoken": "",
+                "heard": "hello there"
+              }
+            },
+            { "at": 5.0, "message": { "kind": "corrected", "lines": [1], "bubbles": [0] } },
             {
               "at": 8.0,
               "message": {
                 "kind": "bubble",
                 "id": 1,
                 "voice": 1,
-                "translated": "안녕",
-                "spoken": "there",
-                "heard": "hello"
+                "translated": "음",
+                "spoken": "",
+                "heard": "um"
               }
             },
-            { "at": 9.0, "message": { "kind": "bubble_ended", "id": 1 } }
+            { "at": 9.0, "message": { "kind": "bubble_ended", "id": 0 } }
           ]
         },
         {
@@ -78,6 +100,10 @@
             {
               "at": 5.0,
               "message": { "kind": "live_line", "id": 3, "final": "hi", "provisional": "", "said_at": 5.0 }
+            },
+            {
+              "at": 5.5,
+              "message": { "kind": "bubble", "id": 2, "voice": 0, "translated": "안녕", "spoken": "", "heard": "hi" }
             },
             { "at": 6.0, "message": { "kind": "live_line_ended", "id": 3 } }
           ]

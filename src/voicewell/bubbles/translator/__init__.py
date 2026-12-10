@@ -33,11 +33,9 @@ class ToTranslate:
 
 @dataclass(frozen=True)
 class Translation:
-    """A translation of some speech: its translated `text`, and whether the speech `ended` where what was said
-    naturally ends."""
+    """A translation of some speech: its translated `text`."""
 
     text: str
-    ended: bool
 
 
 class Translator(Protocol):

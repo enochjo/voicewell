@@ -14,20 +14,16 @@ from typing import Any, TypeAliasType
 from voicewell.phone_link.asks import NOT_LET_IN_STATUS, OWNER_PASS_HEADER, PHONE_PAGE_ASKS, PhonePageAsk
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
-from voicewell.phone_link.what_shows import bubbles_shown, lines_shown
+from voicewell.phone_link.what_shows import bubbles_shown
 from voicewell.phone_link.messages import (
     READING_LANGUAGES,
     Bubble,
     BubbleEnded,
     FromPhone,
     FromPhoneOnText,
-    LineSaved,
-    LiveLine,
-    LiveLineEnded,
     TimingCheckAnswered,
     ToPhone,
     ToRecorder,
-    VoiceChanged,
 )
 from voicewell.phone_link.paths_and_arrivals import TEXT_CONNECTION_PATH, Arrival
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -43,7 +39,7 @@ def browser_half() -> str:
     every close, and how a Phone connection names a close by its code; every message a Phone sends the session on its
     text connection, and every Reading language it may choose; every message a Phone sends as text on its audio
     connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
-    connection; what a Phone shows from the lines it is sent; and, for every Phone page ask, a type for each of its
+    connection; what a Phone shows from the Bubbles it is sent; and, for every Phone page ask, a type for each of its
     answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader of an arriving
     answer, and the header a Phone page ask carries the Owner pass in (ADR 111). The same definitions always give the same text.
     """
@@ -71,7 +67,6 @@ def browser_half() -> str:
     )
     parts.append(_audio_frame())
     parts.append(_phone_recorder())
-    parts.append(_lines_shown())
     parts.append(_bubbles_shown())
     parts.append(_arrival())
     codes = "".join(f"  {close.name}: {close.value},\n" for close in Close)
@@ -269,63 +264,6 @@ def _phone_recorder() -> str:
         f"{_doc_comment(answer)}export function {_camel(answer.__name__)}(check: TimingCheck, at: number): "
         "TimingCheckAnswered {\n"
         f"  return {{ kind: {json.dumps(kind_of(TimingCheckAnswered))}, number: check.number, at }};\n}}\n"
-    )
-
-
-def _lines_shown() -> str:
-    """What a Phone shows from the lines it is sent, a function of the same name, input and words as the Phone link's,
-    written out here as the Phone link's does it, which a worked example checks."""
-    listening, heard = LiveLine(0, "", "", 2.0), LiveLine(0, "good", "morning", 2.0)
-    first, again = LineSaved(0, 1, "good morning", 2.0, 0), LineSaved(0, 1, "good morning everyone", 2.0, 0)
-    earlier, alongside = LineSaved(1, 2, "hello", 1.0, 1), LineSaved(2, 1, "yes", 2.0, 2)
-    still_heard, ended = LiveLine(3, "and", "", 2.0), LiveLine(4, "", "", 3.0)
-    assert lines_shown([listening, heard, ended]) == (heard, ended), "the browser half shows Live lines another way"
-    assert lines_shown([listening, still_heard, heard, first, alongside, ended, earlier, again, LiveLineEnded(4)]) == (
-        earlier,
-        again,
-        alongside,
-        still_heard,
-    ), "the browser half shows lines another way"
-    rejoined = (earlier, LineSaved(0, 2, "good morning everyone", 2.0, 0), LineSaved(2, 2, "yes", 2.0, 2), still_heard)
-    assert lines_shown([still_heard, first, alongside, earlier, again, VoiceChanged(1, 2)]) == rejoined, (
-        "the browser half changes voices another way"
-    )
-    saved, live, ended_kind = LineSaved.__name__, LiveLine.__name__, LiveLineEnded.__name__
-    voice_changed = VoiceChanged.__name__
-    return (
-        "/** A line a Phone shows: a Saved line, or a Live line still being heard. */\n"
-        f"export type LineShown = {saved} | {live};\n\n"
-        f"{_doc_comment(lines_shown)}export function {_camel(lines_shown.__name__)}(\n"
-        f"  received: readonly (LineShown | {ended_kind} | {voice_changed})[],\n): readonly LineShown[] {{\n"
-        f"  const saved = new Map<number, {saved}>();\n"
-        f"  const live = new Map<number, {live}>();\n"
-        "  for (const line of received) {\n"
-        "    switch (line.kind) {\n"
-        f"      case {json.dumps(kind_of(LineSaved))}:\n"
-        "        saved.set(line.id, line);\n"
-        "        live.delete(line.live_line);\n"
-        "        break;\n"
-        f"      case {json.dumps(kind_of(LiveLine))}:\n"
-        "        live.set(line.id, line);\n"
-        "        break;\n"
-        f"      case {json.dumps(kind_of(LiveLineEnded))}:\n"
-        "        live.delete(line.id);\n"
-        "        break;\n"
-        f"      case {json.dumps(kind_of(VoiceChanged))}:\n"
-        "        for (const [id, shown] of saved) {\n"
-        "          if (shown.voice === line.was) {\n"
-        "            saved.set(id, { ...shown, voice: line.voice });\n"
-        "          }\n"
-        "        }\n"
-        "        break;\n"
-        "    }\n"
-        "  }\n"
-        "  // Of lines said at the same moment, Saved lines first, each kind in the order of its ids.\n"
-        f"  const isLive = (line: LineShown) => Number(line.kind === {json.dumps(kind_of(LiveLine))});\n"
-        "  return [...saved.values(), ...live.values()].sort(\n"
-        "    (one, other) => one.said_at - other.said_at || isLive(one) - isLive(other) || one.id - other.id,\n"
-        "  );\n"
-        "}\n"
     )
 
 
