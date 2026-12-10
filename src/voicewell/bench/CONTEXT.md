@@ -1,6 +1,6 @@
 # The Bench
 
-Scores this checkout's code on Test clips. Run by hand on the Mac, never part of the checks.
+Scores this checkout's code on Test clips.
 
 ## You want, run, go to
 
