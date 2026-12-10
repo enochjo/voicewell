@@ -4,6 +4,8 @@
 
 **Status:** Fixed by the owner: the models run on a RunPod GPU (old 24); a RunPod GPU is started for each session (old 26); Python 3.12 everywhere with PyTorch 2.8.0, held by RunPod's template (old 62). The rest is today's approach, open to change by a new ADR (ADR 103).
 
+**Replaced in part by ADR 161:** the named Card list a session rents from, kept cheapest first and comparing no prices, and the rejection of "the cheapest free Card, by price alone". Which Card a GPU is rented on is now ADR 161's Card rule and Card picker.
+
 ## The app's home is a GPU on RunPod
 
 The app is designed for, and tuned against, a GPU on RunPod running the GPU listener, whose speech model and Diarizer (the full-size NVIDIA Nemotron 3 Diarization) are chosen in ADR 121. A Listener is always a whole set of models that belong together, never mixed: one speech model and one Diarizer, with the voiceprint model that credits each turn. The speech model and the Diarizer run only on the GPU: a GPU listener that finds no working GPU refuses to start and says why, and never falls back to the CPU.
@@ -16,7 +18,7 @@ We chose this because designing for the Mac was distorting the app. Only picked 
 
 A live session runs on a RunPod GPU running the GPU listener, started for that session and always ended when the session ends. A session can't be started anywhere else, because the GPU listener is the only Listener. Booking a GPU ahead of time is not offered; a session is started when someone asks for it.
 
-The Card comes from one list the owner approved, kept in one settings block in Renting, cheapest first. Each Card on it is one of RunPod's Secure Cards (ADR 132) that RunPod's template can run, with the memory the GPU listener's models need, enough for a Shared trip carrying the most Phone beats a trip may: at least 16 GB (ADR 121). The Card picker rents the first Card on the list that has one free, in any data center, in the list's order, comparing no prices. Sold-out Cards stay on the list, since stock comes back, and changing it is a reviewed change to the code. The Bench rents on its own one Card (ADR 155). If no Card on the list is free, the session is refused with a plain message; it never falls back to another machine or another pair of models. What a Group keeps lives on Tigris, off RunPod, so no session is tied to a data center (ADR 110).
+The Card is the one the Card picker chooses by the Card rule (ADR 161), in any data center, as it is for a Bench remake. If no Card the rule allows is free, the session is refused with a plain message; it never falls back to another machine or another pair of models. What a Group keeps lives on Tigris, off RunPod, so no session is tied to a data center (ADR 110).
 
 We chose this because the GPU listener is what the app is tuned for, one Listener is one to tune, the Mac is for tuning from Recorded hearings, and a GPU billed only while a session runs costs a few cents an hour of meeting rather than about $200 a month.
 
@@ -47,7 +49,6 @@ We chose one version for every program because the Session app and the Front des
 - **A GPU that is always on, or kept warm between meetings.** Rejected: about $200 a month at the cheapest Card, almost all of it idle between meetings.
 - **Falling back to a smaller pair of models when no Card is free.** Rejected: a different pair of models would be behind the app without anyone noticing.
 - **Keeping sessions in one data center beside their storage.** Rejected: it narrowed the Cards to one data center's, and distance to the Phones turned out not to matter.
-- **The cheapest free Card, by price alone.** Rejected: it never checked memory, so a session could land on a Card too small for the GPU listener, and when the cheap Cards sold out it could rent an unexpected expensive one. A fixed list settles both, at the cost of editing it when the models need more memory.
 - **Owner-set minimums on GPU memory, CPU or system memory.** Rejected: GPU memory belongs to the models, and what limits how many Phones a GPU keeps up with is the GPU's own work, not the CPU around it (ADR 120), so a minimum on the machine would only rule out cheap Cards that do fine.
 - **Keeping a compressed pair of models on the Mac for local sessions with a few Phones.** Removed once its speech model's built-in 10 s window blocked hearing each moment fewer times.
 - **Choosing from a list of every Card at each start.** Rejected: the Card picker would choose the same way anyway, and a Card picked by hand often isn't there by the time it is rented, so the choice either fails in front of the Host or is overridden without the Host seeing.

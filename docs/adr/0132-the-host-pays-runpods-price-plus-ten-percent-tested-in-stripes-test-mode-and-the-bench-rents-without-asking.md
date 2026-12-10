@@ -4,11 +4,13 @@
 
 **Status:** Fixed by the owner (ADR 103), all of it; the owner changed the Bench's limits section in spec #381, and ADR 144 (spec #433) replaced its Rental limit, Day limit, Rental record and rentals of several GPUs with one GPU that ends itself after an hour; spec #443 made that GPU delete itself, when done and an hour after it boots, with no Mac watching it.
 
+**Replaced in part by ADR 161:** sessions renting from the owner's Card list, and a remake renting on "the one Card its job settings name". Every GPU, a session's or a remake's, is now on the Card the Card picker chooses by the Card rule.
+
 ## Anyone may host, and the Host pays RunPod's price plus 10% in Credits
 
 Anyone with a Google account may sign in at the Front desk, and whoever starts a session is its Host and pays for it from their Credits; guests join by the session's invite link without signing in, as in a video meeting. Nobody, the owner included, has rules of their own: the owner tops up and pays like anyone.
 
-A session costs exactly what RunPod charges for its Card, for every minute it holds the GPU, start-up and failed starts included, plus 10%. Each minute is charged as it begins, and a session ends when the Credits left can't cover its next minute, so Credits never go below zero and every minute on a receipt is one that was paid for. Sessions run only on Secure Cards, from the owner's Card list (ADR 130).
+A session costs exactly what RunPod charges for its Card, for every minute it holds the GPU, start-up and failed starts included, plus 10%. Each minute is charged as it begins, and a session ends when the Credits left can't cover its next minute, so Credits never go below zero and every minute on a receipt is one that was paid for. Sessions run only on Secure Cards the Card rule allows (ADR 161).
 
 Credits are counted in dollars and bought in fixed amounts through Stripe's own checkout page. A top-up adds what was paid less Stripe's fee, and Credits are spent oldest purchase first, so any Account can refund its unspent Credits from the last 90 days itself, except while it hosts a live session. Stripe's fee is never refunded.
 
@@ -24,11 +26,11 @@ We chose this because a free mode would be a second set of rules, with edge case
 
 ## The Bench rents without asking, on its own Card
 
-A remake of Recorded hearings rents its GPU without asking, on the one Card its job settings name, one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADRs 144 and 155). The Card is a constant in the code, and the owner changes it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
+A remake of Recorded hearings rents its GPU without asking, on the Card the Card picker chooses (ADR 161), one GPU per remake, which deletes itself when its work ends and an hour after it boots, whatever happens, with no Mac watching it (ADRs 144 and 161). The Card rule's price limit is a constant in Renting's code, and the owner changes it by merging a pull request that changes it, not in a settings file; there is no typed yes. Live sessions are untouched; whoever starts one starts its GPU (ADR 130).
 
 An agent rents only when it's needed: a Bench run stops because Recorded hearings are missing or stale, or the issue being worked on asks for a rental. What a remake reports it spent goes in that change's pull request, so the owner sees it when deciding the merge.
 
-We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. A GPU on one named Card that deletes itself within an hour already caps any rental (ADR 144).
+We chose this because the typed yes kept agents from ever renting. An agent has no keyboard, so it always declined, a Bench that couldn't play waited on the owner, and agents wrote throwaway scripts to force stale hearings to match instead. A rental costs a few cents, far less than the waiting did. A GPU within the Card rule's price limit that deletes itself within an hour already caps any rental (ADRs 144 and 161).
 
 ## Considered options
 

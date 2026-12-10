@@ -71,7 +71,12 @@ class RunPodAdapter:
             response = (await client.get("/catalog/gpus")).raise_for_status()
         # A GPU is rented with its disk, so its Card's price is the GPU's and the disk's.
         return [
-            Card(gpu["id"], Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR, gpu["memory"])
+            Card(
+                gpu["id"],
+                Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR,
+                gpu["memory"],
+                gpu["manufacturer"],
+            )
             for gpu in response.json()["gpus"]
             if gpu["secure"]
         ]
@@ -79,23 +84,20 @@ class RunPodAdapter:
     async def rent(self, card: Card, rented_for: RentedFor) -> str | None:
         async with self._client() as client:
             response = await client.post("/pods", json=_pod(card, rented_for, {}))
-        if response.status_code == httpx2.codes.BAD_REQUEST and NONE_FREE in response.text:
+        if _none_free(response):
             return None
         gpu: str = response.raise_for_status().json()["id"]
         return gpu
 
-    async def queue_to_run(
+    async def rent_to_run(
         self,
         card: Card,
         job: BenchJob,
         command: str,
         environment: Mapping[str, str],
-        expires_at: datetime,
-        notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> None:
-        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots. With `queue`,
-        # RunPod still rents at once when it can (201), and only otherwise keeps the request waiting (202).
+    ) -> str | None:
+        # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots.
         pod = _pod(
             card,
             job,
@@ -103,38 +105,25 @@ class RunPodAdapter:
                 "entrypoint": ["bash", "-c"],
                 "cmd": [command],
                 "env": {**environment, PODS_ADDRESS: f"{API}/pods"},
-                "queue": {"expiresAt": expires_at.isoformat(timespec="seconds"), "notifyEmail": notify_email},
             },
         )
         show(pod)
         async with self._client() as client:
             response = await client.post("/pods", json=pod)
-        await _accepted(response)
+        if _none_free(response):
+            return None
+        gpu: str = (await _accepted(response)).json()["id"]
+        return gpu
 
     async def rented(self) -> list[RentedGpu]:
         # One page holds up to 1000 GPUs, far more than the account ever has at once.
         async with self._client() as client:
             pods = (await _accepted(await client.get("/pods"))).json()["pods"]
-            # A pod names its Card but not its GPU's memory, which the catalog gives.
+            # A pod names its Card but not its GPU's memory or maker, which the catalog gives.
             catalog = (await client.get("/catalog/gpus")).raise_for_status().json()["gpus"]
-        memory = {gpu["id"]: gpu["memory"] for gpu in catalog}
+        offered = {gpu["id"]: gpu for gpu in catalog}
         # shortcut: a pod without a GPU (a CPU pod) is left out, as the app rents none; list it if the account ever does.
-        return [
-            RentedGpu(
-                pod["id"],
-                rented_for(pod["name"]),
-                STATES[pod["status"]],
-                # The pod's own hourly price for its GPU, and its disk's, as `cards` prices a Card.
-                Card(
-                    pod["gpu"]["id"],
-                    Decimal(str(pod["cost"])) + DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
-                    memory[pod["gpu"]["id"]],
-                ),
-                datetime.fromisoformat(pod["createdAt"]),
-            )
-            for pod in pods
-            if pod["status"] in STATES and "gpu" in pod
-        ]
+        return [_rented_gpu(pod, offered[pod["gpu"]["id"]]) for pod in pods if pod["status"] in STATES and "gpu" in pod]
 
     async def log(self, gpu: str) -> str | None:
         lines: list[str] = []
@@ -183,6 +172,11 @@ class RunPodAdapter:
             response.raise_for_status()
 
 
+def _none_free(response: httpx2.Response) -> bool:
+    """Whether `response` is RunPod saying the Card asked for has no GPU free."""
+    return response.status_code == httpx2.codes.BAD_REQUEST and NONE_FREE in response.text
+
+
 async def _accepted(response: httpx2.Response) -> httpx2.Response:
     """`response`, unless RunPod refused the request outright, as it refuses a wrong key, which raises Refused with
     RunPod's reason, or failed it, which raises httpx2.HTTPStatusError."""
@@ -191,6 +185,23 @@ async def _accepted(response: httpx2.Response) -> httpx2.Response:
         await response.aread()
         raise Refused(response.text)
     return response.raise_for_status()
+
+
+def _rented_gpu(pod: Mapping[str, Any], offered: Mapping[str, Any]) -> RentedGpu:
+    """The rented GPU RunPod's `pod` is, its Card's memory and maker read from `offered`, its Card's catalog entry."""
+    return RentedGpu(
+        pod["id"],
+        rented_for(pod["name"]),
+        STATES[pod["status"]],
+        # The pod's own hourly price for its GPU, and its disk's, as `cards` prices a Card.
+        Card(
+            pod["gpu"]["id"],
+            Decimal(str(pod["cost"])) + DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
+            offered["memory"],
+            offered["manufacturer"],
+        ),
+        datetime.fromisoformat(pod["createdAt"]),
+    )
 
 
 def _pod(card: Card, rented_for: RentedFor, fields: Mapping[str, Any]) -> dict[str, Any]:

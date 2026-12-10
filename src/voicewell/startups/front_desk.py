@@ -22,7 +22,8 @@ from voicewell.phone_link import (
     SessionLiveOrStarting,
     answering_at_the_front_desk,
 )
-from voicewell.renting import SESSION_CARDS, Renting
+from voicewell.hearing.candidates import TODAY
+from voicewell.renting import Renting, Sessions
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
@@ -70,11 +71,14 @@ def main() -> None:
     clock = SystemClock()
     renting = Renting(
         RunPodAdapter(settings.runpod_api_key),
-        # No Session GPUs: Session GPUs has no production adapter yet, and GPU startup is built as that adapter and
-        # nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
-        None,
         clock,
-        SESSION_CARDS,
+        Sessions(
+            # No Session GPUs: Session GPUs has no production adapter yet, and GPU startup is built as that adapter
+            # and nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
+            None,
+            # A session hears as today's build (ADR 161).
+            TODAY.memory_gb,
+        ),
     )
     app = front_desk(renting, PHONE_PAGE_FILES, settings.owner_pass)
     uvicorn.run(app, host="0.0.0.0", port=8080)  # the Front desk answers on every interface of its host

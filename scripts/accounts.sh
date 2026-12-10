@@ -19,14 +19,7 @@ cloudflare_zone() {
 # Keychain key it is saved as. scripts/bench hands over every one; scripts/set-up-accounts stages RunPod's on Fly.
 KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id
   TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token
-  ANTHROPIC_API_KEY:anthropic-api-key RUNPOD_NOTIFY_EMAIL:runpod-notify-email)
-
-# The email address of the RunPod account the saved key belongs to; empty if RunPod refuses the key.
-# Calls RunPod directly, not through the app: the account check runs before the app's code is installed.
-runpod_account_email() {
-  curl -s --max-time 15 -H @- https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin).get("email",""))' 2>/dev/null
-}
+  ANTHROPIC_API_KEY:anthropic-api-key)
 
 # setting NAME prints the setting named NAME as the Keychain holds it, and fails if KEYCHAIN_SETTINGS lacks it or the
 # Keychain has no key for it.

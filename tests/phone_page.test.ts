@@ -138,7 +138,7 @@ describe("Starting a session", () => {
     const failed = next(started.screen, {
       kind: "front_desk_answered",
       status: 200,
-      text: '{"kind": "start_failed", "why": "No GPU is free right now. Please try again later."}',
+      text: '{"kind": "start_failed", "why": "No GPU is free right now."}',
     });
     const unreached = next(started.screen, { kind: "front_desk_unreached" });
     const unreadable = next(started.screen, {
@@ -147,7 +147,7 @@ describe("Starting a session", () => {
       text: "<html>Bad Gateway</html>",
     });
 
-    expect(failed.screen).toEqual({ kind: "start_failed", why: "No GPU is free right now. Please try again later." });
+    expect(failed.screen).toEqual({ kind: "start_failed", why: "No GPU is free right now." });
     expect(failed.effects).toEqual([]);
     expect(unreached.screen).toEqual({ kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." });
     expect(unreadable).toEqual({

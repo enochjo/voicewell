@@ -208,7 +208,7 @@ point_domain() {
 
 run_wizard() {
 
-TOTAL_STAGES=13
+TOTAL_STAGES=11
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -228,20 +228,6 @@ else
   done
   printf '  %s✓ RunPod accepts the key, with All access%s\n' "$GREEN" "$RESET"
   note "An older restricted key, if you have one, is no longer used; you can delete it on the same page."
-fi
-pause
-
-stage "RunPod: where it emails you about a remake's GPU"
-if works runpod-email; then
-  say "RunPod's address is already saved. Nothing to do here."
-else
-  say "RunPod emails you when a remake's GPU starts, fails, or stops waiting in line, so you hear back with the Mac off."
-  say "It only emails the RunPod account's own address, so this saves that one, read from RunPod."
-  until [[ -n "$(runpod_account_email)" ]]; do
-    warn "RunPod doesn't answer with the account's address. Check the RunPod key above works, then press Enter."
-    pause
-  done
-  to_keychain runpod-notify-email "$(runpod_account_email)"
 fi
 pause
 

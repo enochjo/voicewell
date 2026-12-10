@@ -1,7 +1,12 @@
-"""Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session (ADR 130)."""
+"""Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session (ADR 130), and renting a
+Bench remake's GPU, each GPU on a Card the Card rule allows (ADR 161)."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+
 from voicewell.clock import Clock
 from voicewell.phone_link import SessionStart, StartFailed, WayIn
 from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
@@ -13,37 +18,20 @@ from voicewell.renting.session_gpus import SessionGpus
 __all__ = [
     "HOST_PASS_ASK",
     "SESSION",
-    "SESSION_CARDS",
     "BenchJob",
     "Card",
     "GpuState",
     "HostPassAnswer",
     "Refused",
     "Renting",
-    "RunPod",
+    "Sessions",
     "gpus_command",
 ]
 
-# The Cards a session's GPU may be rented on, by RunPod's name, cheapest first, as the owner approved them on
-# 7 December 2026: every Secure Cloud Card holding the GPU listener, at least 16 GB (ADR 121), that cost $1 an hour or
-# less that day. Sold-out Cards stay on, since stock comes back. A change to this list is a reviewed code change.
-SESSION_CARDS = (
-    "NVIDIA RTX 2000 Ada Generation",  # 16 GB
-    "NVIDIA RTX A4000",  # 16 GB
-    "NVIDIA RTX A4500",  # 20 GB
-    "NVIDIA RTX A5000",  # 24 GB
-    "NVIDIA RTX 4000 Ada Generation",  # 20 GB
-    "NVIDIA GeForce RTX 3090",  # 24 GB
-    "NVIDIA RTX PRO 4000 Blackwell",  # 24 GB
-    "NVIDIA A40",  # 48 GB
-    "NVIDIA L4",  # 24 GB
-    "NVIDIA RTX A6000",  # 48 GB
-    "NVIDIA RTX PRO 4500 Blackwell",  # 32 GB
-    "NVIDIA RTX PRO 4500 Blackwell Server Edition",  # 32 GB
-    "NVIDIA L40",  # 48 GB
-    "NVIDIA GeForce RTX 4090",  # 24 GB
-    "NVIDIA RTX PRO 5000 Blackwell",  # 48 GB
-)
+# The Card rule's two owner-set settings (ADR 161): the most a GPU may cost an hour, in dollars, its disk included,
+# and the only maker whose Cards are rented, by RunPod's name for it. A change to either is a reviewed code change.
+PRICE_LIMIT = Decimal("1.00")
+MAKER = "NVIDIA"
 
 # Over twice the slowest whole start measured, about 4 minutes (docs/research/gpu-start-times.md).
 START_LIMIT = timedelta(minutes=10)
@@ -51,33 +39,44 @@ START_LIMIT = timedelta(minutes=10)
 ASK_EVERY = timedelta(seconds=2)
 
 
-class Renting:
-    """Starts sessions' GPUs on RunPod, each on one of `session_cards`, the Cards a session may rent by RunPod's name
-    in the order they are tried, and each started and then asked through `session_gpus`. While there are no
-    `session_gpus`, sessions can't start, and no GPU is ever rented for one (ADR 131)."""
+@dataclass(frozen=True)
+class Sessions:
+    """How Renting starts sessions' GPUs: each started and then asked through `gpus`, for a build of hearing that
+    needs `memory_gb`, in GB, of its GPU. While there are no `gpus`, sessions can't start, and no GPU is ever rented
+    for one (ADR 131)."""
 
-    def __init__(
-        self, runpod: RunPod, session_gpus: SessionGpus | None, clock: Clock, session_cards: Sequence[str]
-    ) -> None:
+    gpus: SessionGpus | None
+    memory_gb: int
+
+
+class Renting:
+    """Rents GPUs on RunPod: sessions' as `sessions` says, and Bench jobs'. Without `sessions`, as for the Bench, which
+    never starts one, sessions can't start, and no GPU is ever rented for one."""
+
+    def __init__(self, runpod: RunPod, clock: Clock, sessions: Sessions | None = None) -> None:
         self._runpod = runpod
-        self._session_gpus = session_gpus
         self._clock = clock
-        self._session_cards = session_cards
+        self._sessions = sessions
 
     async def start_session(self) -> SessionStart:
         """Starts a GPU for a new session and answers, once its session answers, with the way the Host's Phone goes
         into it, as the Phone link defines it.
 
-        The GPU is on the first of the session Cards, in their order, that RunPod offers with one free. Answers
-        StartFailed, saying why, at once and renting nothing while sessions can't start, and when none of them is free
-        or the session doesn't answer within 10 minutes. On any failure, cancelling included, no GPU is left running.
+        The GPU is on the cheapest Card RunPod offers with one free that meets the Card rule (ADR 161): on RunPod's
+        Secure machines, costing at most PRICE_LIMIT an hour, its disk included, holding at least the session's
+        memory, and made by MAKER. Answers StartFailed, saying why, at once and renting nothing while sessions can't
+        start, and when no such Card is free or the session doesn't answer within 10 minutes. On any failure,
+        cancelling included, no GPU is left running.
         """
-        session_gpus = self._session_gpus
-        if session_gpus is None:
+        sessions = self._sessions
+        if sessions is None or sessions.gpus is None:
             return StartFailed("Sessions can't start yet. Please try again later.")
-        gpu = await self._rent_the_first_free_card()
+        session_gpus = sessions.gpus
+        gpu = await self._rent_on_the_cheapest_free_card(
+            sessions.memory_gb, lambda card: self._runpod.rent(card, rented_for=SESSION)
+        )
         if gpu is None:
-            return StartFailed("No GPU is free right now. Please try again later.")
+            return StartFailed("No GPU is free right now.")
         way_in = None
         try:
             await session_gpus.start(gpu)
@@ -88,11 +87,57 @@ class Renting:
                 await self._runpod.end(gpu)
         return way_in or StartFailed("The session's GPU didn't get ready in time. Please try again.")
 
-    async def _rent_the_first_free_card(self) -> str | None:
-        offered = {card.name: card for card in await self._runpod.cards()}
-        for name in self._session_cards:
-            if name in offered and (gpu := await self._runpod.rent(offered[name], rented_for=SESSION)):
-                return gpu
+    async def rent_bench_job(
+        self,
+        job: BenchJob,
+        memory_gb: int,
+        command: str,
+        settings: Callable[[Card], Mapping[str, str]],
+        show: Callable[[Mapping[str, Any]], None],
+    ) -> Card | None:
+        """Rents one GPU at once for the Bench job `job`, on the cheapest Card RunPod offers with one free that meets
+        the Card rule (ADR 161) for a build of hearing needing `memory_gb`, in GB, as a session's GPU is. It runs
+        `command` with bash as it boots, reading `settings(card)` as its environment variables, so it starts its job
+        with no further call, and answers with its Card, having called `show` with the request that rented it, exactly
+        as sent.
+
+        Beside its settings, the command finds RUNPOD_POD_ID, the GPU's name; RUNPOD_API_KEY, a key for that GPU
+        alone; and, as PODS_ADDRESS, the address beneath which, at its name, the GPU is asked about or deleted with
+        that key. The command and its settings must fit in 100 KB, the most RunPod takes in a rental request.
+
+        Answers None, renting nothing and showing nothing, when no such Card is free. Raises Refused, with RunPod's
+        reason, when RunPod refuses a request outright; nothing is then rented."""
+        sent: dict[Card, Mapping[str, Any]] = {}
+
+        async def rent(card: Card) -> Card | None:
+            def keep(request: Mapping[str, Any]) -> None:
+                sent[card] = request
+
+            gpu = await self._runpod.rent_to_run(card, job, command, settings(card), keep)
+            return None if gpu is None else card
+
+        card = await self._rent_on_the_cheapest_free_card(memory_gb, rent)
+        if card is None:
+            return None
+        # Only the request that rented is shown, not those RunPod answered had none free.
+        show(sent[card])
+        return card
+
+    async def _rent_on_the_cheapest_free_card[Rented](
+        self, memory_gb: int, rent: Callable[[Card], Awaitable[Rented | None]]
+    ) -> Rented | None:
+        """The Card picker: rents with `rent` on the cheapest Card that meets the Card rule for a build needing
+        `memory_gb` and has one free, reading RunPod's catalog afresh, answering what `rent` answers; None, renting
+        nothing, when none does."""
+        # RunPod offers only Secure Cards, and says one has none free only once it is tried.
+        allowed = [
+            card
+            for card in await self._runpod.cards()
+            if card.dollars_per_hour <= PRICE_LIMIT and card.memory_gb >= memory_gb and card.maker == MAKER
+        ]
+        for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
+            if (rented := await rent(card)) is not None:
+                return rented
         return None
 
     async def any_session_live_or_starting(self) -> bool:

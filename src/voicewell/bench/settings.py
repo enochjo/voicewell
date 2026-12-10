@@ -27,8 +27,6 @@ class RentingSettings:
     runpod_api_key: str
     # Given only to the GPU's model downloads (ADR 130).
     huggingface_token: str
-    # Where RunPod emails the owner as a remake's GPU starts, fails or stops waiting; an address on the RunPod account.
-    runpod_notify_email: str
 
 
 @dataclass(frozen=True)

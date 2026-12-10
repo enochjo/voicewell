@@ -13,7 +13,6 @@ from voicewell.renting.runpod import (
     PODS_ADDRESS,
     BenchJob,
     GpuState,
-    LineStatus,
     Refused,
     RentedFor,
     RentedGpu,
@@ -28,20 +27,6 @@ class StartUp:
 
     command: str
     environment: Mapping[str, str]
-
-
-@dataclass
-class QueuedRequest:
-    """A request waiting in RunPod's line for a GPU on `card` for `job` until `expires_at`, where it is in its life, with
-    its GPU's name once DEPLOYED, and whom RunPod emails as it moves. The fake never fails one."""
-
-    card: Card
-    job: BenchJob
-    start_up: StartUp
-    expires_at: datetime
-    notify_email: str
-    status: LineStatus = LineStatus.QUEUED
-    gpu: str | None = None
 
 
 @dataclass
@@ -66,8 +51,7 @@ class FakeRunPod:
     `running` holds every GPU rented and not yet ended, sessions' and Bench jobs' alike, and any `rented_outside` it,
     by its name, with the Card it is on, and `ended` every GPU rented and since ended, in the order they were ended.
     `started_with` holds the start-up command and environment each GPU rented to run one was rented with, by its
-    name; such a GPU boots only when `boot` says, running its start-up as `boots_as` says. `queued` holds every
-    request that waited in line, by its name, queued-1, queued-2 and so on; it moves only when `checks_its_queue` says.
+    name; such a GPU boots only when `boot` says, running its start-up as `boots_as` says.
     A running GPU's Runpod log reads as `has_runpod_log` set it, or else as a System line and a Container line naming
     it; an ended or unknown GPU has none.
     """
@@ -83,7 +67,6 @@ class FakeRunPod:
         self.started_with: dict[str, StartUp] = {}
         self._start_up: Callable[[Mapping[str, str]], None] = lambda _environment: None
         self._booted: set[str] = set()
-        self.queued: dict[str, QueuedRequest] = {}
         self._refuses: str | None = None
         self._runpod_logs: dict[str, str] = {}
 
@@ -143,49 +126,25 @@ class FakeRunPod:
         self._gpus[gpu].state = state
 
     def refuses(self, reason: str) -> None:
-        """From now on, refuses every request to queue, to list what is rented or to read a Runpod log, for `reason`,
-        as RunPod refuses a wrong key."""
+        """From now on, refuses every request to rent a GPU to run a start-up command, to list what is rented or to
+        read a Runpod log, for `reason`, as RunPod refuses a wrong key."""
         self._refuses = reason
 
-    def checks_its_queue(self) -> None:
-        """Goes through every waiting request once, as RunPod does about every five minutes: one whose time has come
-        expires, and one whose Card has a GPU free is rented, its GPU then waiting to boot."""
-        for request in self.queued.values():
-            if request.status != LineStatus.QUEUED:
-                continue
-            if self.clock.now() >= request.expires_at:
-                request.status = LineStatus.EXPIRED
-            elif (gpu := self._rent(request.card, request.job)) is not None:
-                request.status, request.gpu = LineStatus.DEPLOYED, gpu
-                self.started_with[gpu] = request.start_up
-
-    async def queue_to_run(
+    async def rent_to_run(
         self,
         card: Card,
         job: BenchJob,
         command: str,
         environment: Mapping[str, str],
-        expires_at: datetime,
-        notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> None:
+    ) -> str | None:
         start_up = StartUp(command, {**environment, PODS_ADDRESS: "https://runpod.fake/pods"})
-        show(
-            {
-                "name": rental_name(job),
-                "gpu": {"id": card.name},
-                "cmd": [command],
-                "env": dict(start_up.environment),
-                "queue": {"expiresAt": expires_at.isoformat(timespec="seconds"), "notifyEmail": notify_email},
-            }
-        )
+        show({"name": rental_name(job), "gpu": {"id": card.name}, "cmd": [command], "env": dict(start_up.environment)})
         if self._refuses is not None:
             raise Refused(self._refuses)
-        # As RunPod, it rents at once when it can, and only otherwise keeps the request waiting.
         if (gpu := self._rent(card, job)) is not None:
             self.started_with[gpu] = start_up
-            return
-        self.queued[f"queued-{len(self.queued) + 1}"] = QueuedRequest(card, job, start_up, expires_at, notify_email)
+        return gpu
 
     async def rented(self) -> list[RentedGpu]:
         if self._refuses is not None:

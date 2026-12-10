@@ -11,7 +11,6 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -63,11 +62,16 @@ from voicewell.hearing import Listener, heard_with
 from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
-from voicewell.renting import Card
+from voicewell.renting import Card, Renting
 from voicewell.renting.runpod.fake import FakeRunPod
 
-# The Card job.py names, which RunPod offers unless a test says otherwise.
-A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24)
+# The Card RunPod offers unless a test says otherwise, and others, as RunPod priced them on 10 December 2026.
+A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA")
+RTX_2000_ADA = Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA")
+A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
+L4 = Card("NVIDIA L4", Decimal("0.43"), 24, "NVIDIA")
+# Over the Card rule's price limit.
+RTX_5090 = Card("NVIDIA GeForce RTX 5090", Decimal("1.40"), 32, "NVIDIA")
 
 # The models' builds the Listener's fake is at unless a test stands in for others, and a new speech model build, as a
 # branch might try.
@@ -256,9 +260,14 @@ def remake_started(
     mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
     return remake_hearings(
         mac,
-        ToRemake(a_quick_look(mac, made, scenarios), GpuRenting(runpod, {}, "owner@example.com"), TODAY, builds),
+        ToRemake(a_quick_look(mac, made, scenarios), a_gpu_renting(runpod), TODAY, builds),
         a_checkout(tmp_path),
     )
+
+
+def a_gpu_renting(runpod: FakeRunPod, gpu_secrets: Mapping[str, str] | None = None) -> GpuRenting:
+    """How a remake rents, as scripts/bench builds it: through Renting, from `runpod`, sending the GPU `gpu_secrets`."""
+    return GpuRenting(Renting(runpod, runpod.clock), gpu_secrets or {})
 
 
 def heard_as_said(clip: Clip) -> list[Said]:
@@ -283,10 +292,11 @@ def rented_gpus(
     shelf: FakeHomeShelf,
     scenarios: Sequence[Recipe],
     hears: Callable[[Clip, Candidate], Listener],
+    cards: Sequence[Card] = (A5000,),
 ) -> FakeRunPod:
-    """RunPod offering job.py's Card, on a clock of its own, whose GPUs, once booted, remake the Recorded hearings
-    asked for, keeping them on `shelf`, each Test clip of `scenarios` heard by `hears`."""
-    runpod = FakeRunPod([A5000], SteppedClock())
+    """RunPod offering `cards`, on a clock of its own, whose GPUs, once booted, remake the Recorded hearings asked
+    for, keeping them on `shelf`, each Test clip of `scenarios` heard by `hears`."""
+    runpod = FakeRunPod(list(cards), SteppedClock())
 
     def boot(environment: Mapping[str, str]) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -337,9 +347,7 @@ class TestABenchRun:
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         remade = remake_hearings(
             mac,
-            ToRemake(
-                a_quick_look(mac, made, [typical, noisy]), GpuRenting(runpod, {}, "owner@example.com"), TODAY, BUILDS
-            ),
+            ToRemake(a_quick_look(mac, made, [typical, noisy]), a_gpu_renting(runpod), TODAY, BUILDS),
             a_checkout(tmp_path),
         )
         runpod.boot()
@@ -581,7 +589,7 @@ class TestRemakingHearings:
             "Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench again."
         )
         assert str(stopped.value) == missing
-        assert remade.startswith(f"{missing}\nAsked RunPod for one GPU to remake them")
+        assert remade.startswith(f"{missing}\nRented one GPU to remake them")
         assert fetched_by_the_run == []
         assert list(tmp_path.rglob("results.json")) == []
 
@@ -629,47 +637,72 @@ class TestRemakingHearings:
 
 
 class TestRemaking:
-    def test_a_remake_waits_in_runpods_line_for_the_named_card_returning_at_once_and_hears_once_one_is_free(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        "catalog",
+        [[RTX_5090, L4, A5000, A4000, RTX_2000_ADA], [RTX_2000_ADA, A4000, A5000, L4, RTX_5090]],
+        ids=["dearest first", "cheapest first"],
+    )
+    def test_a_remake_of_todays_build_rents_the_cheapest_free_card_the_card_rule_allows_at_once_and_hears(
+        self, tmp_path: Path, catalog: list[Card]
     ) -> None:
         two_clips = replace(TINY, clips=2)
         shelf, made = set_made([two_clips], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [two_clips], hears_every_word)
-        runpod.has_free(A5000, 0)
+        runpod = rented_gpus(shelf, [two_clips], hears_every_word, catalog)
+        runpod.has_free(RTX_2000_ADA, 0)
         mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
         secrets = {"HF_TOKEN": "hf-the-secret-token", "TIGRIS_HOME_SECRET": "the-home-shelf-secret"}
 
         started = remake_hearings(
             mac,
-            ToRemake(
-                a_quick_look(mac, made, [two_clips]), GpuRenting(runpod, secrets, "owner@example.com"), TODAY, BUILDS
-            ),
+            ToRemake(a_quick_look(mac, made, [two_clips]), a_gpu_renting(runpod, secrets), TODAY, BUILDS),
             a_checkout(tmp_path),
         )
+        runpod.boot()
 
-        # One request for job.py's Card, waiting 12 hours, its GPU deleting itself an hour after it boots; nothing
-        # runs yet, and the remake's code is kept once RunPod accepted.
-        (request,) = runpod.queued.values()
-        assert (request.card, request.status) == (A5000, "QUEUED")
-        assert request.expires_at == datetime(2026, 1, 1, 12, tzinfo=UTC)
-        assert request.start_up.environment["VOICEWELL_DELETE_AFTER_SECONDS"] == "3600"
-        assert (runpod.running, runpod.started_with) == ({}, {})
-        assert "remakes/2026-01-01-000000-try-it/code.tar.gz" in shelf.files
-        # It printed the request it sent, its secrets hidden, and said how long it waits.
-        assert '"NVIDIA RTX A5000"' in started
-        assert '"expiresAt": "2026-01-01T12:00:00+00:00"' in started
+        # Today's build needs 16 GB, and the RTX 2000 Ada has none free, so the cheapest is the A4000, rented at once.
+        assert list(runpod.running.values()) == [A4000]
+        assert len(hearings_of(shelf, made, [two_clips], tmp_path)) == 2
+        # The order names the Card it is heard on, so each hearing is kept as heard on it.
+        (start_up,) = runpod.started_with.values()
+        assert json.loads(start_up.environment["VOICEWELL_REMAKE_ORDER"])["card"] == "NVIDIA RTX A4000"
+        # It printed the request it sent, its secrets hidden, and named the Card and its price.
+        assert '"NVIDIA RTX A4000"' in started
         assert "hf-the-secret-token" not in started
         assert "the-home-shelf-secret" not in started
         assert '"HF_TOKEN": "<hidden>"' in started
-        assert "waiting in line for an NVIDIA RTX A5000 until 2026-01-01 12:00 UTC, at $0.27 an hour" in started
+        assert "an NVIDIA RTX A4000, at $0.25 an hour" in started
 
-        runpod.has_free(A5000, 1)
-        runpod.checks_its_queue()
-        runpod.boot()
+    def test_a_remake_of_the_7b_candidate_skips_16_gb_cards(self, tmp_path: Path) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [TINY], hears_every_word, [RTX_2000_ADA, A4000, L4, A5000])
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
 
-        assert request.status == "DEPLOYED"
+        remake_hearings(
+            mac,
+            ToRemake(a_quick_look(mac, made, [TINY]), a_gpu_renting(runpod), CANDIDATES["7b-half"], BUILDS),
+            a_checkout(tmp_path),
+        )
+
+        # The 7B needs 24 GB: the cheapest Card holding it is the A5000.
         assert list(runpod.running.values()) == [A5000]
-        assert len(hearings_of(shelf, made, [two_clips], tmp_path)) == 2
+
+    def test_when_no_card_the_card_rule_allows_is_free_a_remake_stops_renting_and_keeping_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [TINY], hears_every_word, [A4000, A5000, RTX_5090])
+        runpod.has_free(A4000, 0)
+        runpod.has_free(A5000, 0)
+        kept_before = set(shelf.files)
+
+        with pytest.raises(Stopped) as stopped:
+            remake_started(shelf, made, [TINY], tmp_path, runpod)
+
+        assert str(stopped.value).endswith(
+            "Remaking them stopped: no GPU meeting the Card rule was free, so nothing was rented."
+        )
+        assert (runpod.running, runpod.ended) == ({}, {})
+        assert set(shelf.files) == kept_before
 
     def test_a_remakes_gpu_is_started_with_its_whole_job_deleting_itself_after_an_hour_or_once_its_log_is_kept(
         self, tmp_path: Path
@@ -942,7 +975,7 @@ class TestWatching:
         candidate = CANDIDATES["1b-half"]
         runpod = rented_gpus(shelf, [ONE_PERSON], hears_every_word)
         remaking = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-        renting = GpuRenting(runpod, {}, "owner@example.com")
+        renting = a_gpu_renting(runpod)
         to_remake = ToRemake(a_quick_look(remaking, made, [ONE_PERSON]), renting, candidate, BUILDS)
         remake_hearings(remaking, to_remake, a_checkout(tmp_path))
         runpod.boot()

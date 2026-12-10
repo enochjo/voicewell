@@ -17,17 +17,18 @@ from voicewell.phone_link import (
     START_SESSION,
     NoSessionLiveOrStarting,
     SessionLiveOrStarting,
+    StartFailed,
     WayIn,
 )
 from voicewell.renting import (
     HOST_PASS_ASK,
     SESSION,
-    SESSION_CARDS,
     BenchJob,
     Card,
     GpuState,
     HostPassAnswer,
     Renting,
+    Sessions,
     gpus_command,
 )
 from voicewell.renting.runpod.fake import FakeRunPod
@@ -35,11 +36,11 @@ from voicewell.renting.session_gpus.fake import FakeSessionGpus
 from voicewell.startups import gpus
 from voicewell.startups.front_desk import front_desk, main
 
-A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16)
-RTX_2000_ADA = Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.30"), 16)
-A4500 = Card("NVIDIA RTX A4500", Decimal("0.20"), 20)
-H100 = Card("NVIDIA H100 80GB HBM3", Decimal("0.10"), 80)
-L4 = Card("NVIDIA L4", Decimal("0.43"), 24)
+RTX_2000_ADA = Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA")
+A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
+A4500 = Card("NVIDIA RTX A4500", Decimal("0.26"), 20, "NVIDIA")
+L4 = Card("NVIDIA L4", Decimal("0.43"), 24, "NVIDIA")
+RTX_5090 = Card("NVIDIA GeForce RTX 5090", Decimal("1.40"), 32, "NVIDIA")
 OWNER_PASS = "owner-pass-1"
 
 
@@ -49,7 +50,8 @@ def a_front_desk(runpod: FakeRunPod, phone_page_files: Path, *, host_pass: str |
     gpus = FakeSessionGpus(runpod, "https://session.voicewell.test")
     if host_pass is not None:
         gpus.answer(HOST_PASS_ASK, HostPassAnswer(host_pass))
-    renting = Renting(runpod, gpus, runpod.clock, SESSION_CARDS)
+    # As the Front desk's startup builds it: today's build of hearing needs 16 GB.
+    renting = Renting(runpod, runpod.clock, Sessions(gpus, 16))
     return TestClient(front_desk(renting, phone_page_files, OWNER_PASS))
 
 
@@ -60,11 +62,15 @@ def start_a_session(desk: TestClient, owner_pass: str | None = OWNER_PASS) -> Re
 
 
 class TestStartingASession:
-    def test_starting_a_session_rents_the_first_free_card_on_the_list_and_sends_the_hosts_phone_into_it(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        "catalog",
+        [[L4, A4500, A4000, RTX_2000_ADA], [RTX_2000_ADA, A4000, A4500, L4]],
+        ids=["dearest first", "cheapest first"],
+    )
+    def test_a_session_starts_on_the_cheapest_free_card_that_meets_the_card_rule_whatever_order_the_catalog_lists_them(
+        self, tmp_path: Path, catalog: list[Card]
     ) -> None:
-        # Priced so that picking by price would choose another: the H100, which isn't on the list, or the A4500.
-        runpod = FakeRunPod([H100, A4500, A4000, RTX_2000_ADA], SteppedClock())
+        runpod = FakeRunPod(catalog, SteppedClock())
         runpod.has_free(RTX_2000_ADA, 0)
         desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
 
@@ -72,6 +78,55 @@ class TestStartingASession:
 
         assert START_SESSION.read(response.text) == WayIn("https://session.voicewell.test", "host-pass-1")
         assert list(runpod.running.values()) == [A4000]
+
+    @pytest.mark.parametrize(
+        ("price", "rented"), [(Decimal("1.00"), True), (Decimal("1.0001"), False)], ids=["at it", "just over it"]
+    )
+    def test_the_price_limit_is_inclusive_a_card_at_exactly_1_dollar_an_hour_is_rented_and_one_just_over_is_not(
+        self, tmp_path: Path, price: Decimal, rented: bool
+    ) -> None:
+        # A Card's price includes its disk.
+        card = Card("NVIDIA RTX PRO 5000 Blackwell", price, 48, "NVIDIA")
+        runpod = FakeRunPod([card], SteppedClock())
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        start_a_session(desk)
+
+        assert list(runpod.running.values()) == ([card] if rented else [])
+
+    def test_a_card_with_less_memory_than_todays_build_needs_is_never_rented(self, tmp_path: Path) -> None:
+        # Today's build of hearing needs 16 GB.
+        too_small = Card("NVIDIA RTX A2000", Decimal("0.10"), 15, "NVIDIA")
+        runpod = FakeRunPod([too_small, A4000], SteppedClock())
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        start_a_session(desk)
+
+        assert list(runpod.running.values()) == [A4000]
+
+    def test_a_card_not_made_by_nvidia_is_never_rented(self, tmp_path: Path) -> None:
+        amd = Card("AMD Instinct MI300X OAM", Decimal("0.10"), 192, "AMD")
+        runpod = FakeRunPod([amd, A4000], SteppedClock())
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        start_a_session(desk)
+
+        assert list(runpod.running.values()) == [A4000]
+
+    def test_when_no_card_that_meets_the_card_rule_is_free_the_session_does_not_start_and_no_gpu_is_left_running(
+        self, tmp_path: Path
+    ) -> None:
+        # The RTX 5090, over the price limit, is free, and still never rented.
+        runpod = FakeRunPod([RTX_2000_ADA, A4000, RTX_5090], SteppedClock())
+        runpod.has_free(RTX_2000_ADA, 0)
+        runpod.has_free(A4000, 0)
+        desk = a_front_desk(runpod, tmp_path, host_pass="host-pass-1")
+
+        response = start_a_session(desk)
+
+        assert START_SESSION.read(response.text) == StartFailed("No GPU is free right now.")
+        assert runpod.running == {}
+        assert runpod.ended == {}
 
     @pytest.mark.parametrize("owner_pass", [None, "", "owner-pass-2", OWNER_PASS + "x"])
     def test_a_start_without_the_owner_pass_is_refused_and_rents_no_gpu(

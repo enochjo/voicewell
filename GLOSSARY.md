@@ -197,7 +197,7 @@ What chooses the Card for every GPU rented, a session's and a Bench remake's ali
 _Avoid_: Scheduler, allocator
 
 **Card rule**:
-The conditions a Card must meet to be rented, set by the owner: on RunPod's Secure machines, no more than a set price an hour, and enough memory for the build of hearing it will run. It names no Cards, so a Card RunPod adds or reprices is judged by it the moment it is offered. Changing it is a reviewed change to the code.
+The conditions a Card must meet to be rented, set by the owner: on RunPod's Secure machines, no more than a set price an hour, enough memory for the build of hearing it will run, and made by NVIDIA. It names no Cards, so a Card RunPod adds or reprices is judged by it the moment it is offered. Changing it is a reviewed change to the code.
 _Avoid_: Card list, allow list, whitelist
 
 **Away limit**:

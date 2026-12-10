@@ -18,8 +18,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
+from voicewell.hearing.candidates import TODAY
 from voicewell.hearing.listener.fake import FakeListener
-from voicewell.renting import SESSION_CARDS, Card, Renting
+from voicewell.renting import Card, Renting, Sessions
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.front_desk_asks import FrontDeskAsk
 from voicewell.session_app import ENGLISH
@@ -45,9 +46,9 @@ def main() -> None:
     """
     log_to_output(logging.WARNING)
     clock = SystemClock()
-    runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16)], clock)
+    runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")], clock)
     sessions = SessionsOnTheMac(f"http://localhost:{SESSION_PORT}")
-    desk = front_desk(Renting(runpod, sessions, clock, SESSION_CARDS), PHONE_PAGE_FILES, OWNER_PASS)
+    desk = front_desk(Renting(runpod, clock, Sessions(sessions, TODAY.memory_gb)), PHONE_PAGE_FILES, OWNER_PASS)
 
     async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
         app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions

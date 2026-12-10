@@ -43,18 +43,8 @@ NOT_VOICEWELLS = NotVoicewells()
 # both name and read names by this one rule.
 _SESSION_GPU_NAME = "voicewell"
 _BENCH_JOB_GPU_NAME = "voicewell-bench"
-# The variable of a start-up command's environment holding where its GPU deletes itself, as `queue_to_run` promises.
+# The variable of a start-up command's environment holding where its GPU deletes itself, as `rent_to_run` promises.
 PODS_ADDRESS = "VOICEWELL_RUNPOD_PODS"
-
-
-class LineStatus(StrEnum):
-    """Where a request that waited in RunPod's line is in its life, by RunPod's names: still waiting, rented, failed
-    (RunPod says why in its email), or its wait run out."""
-
-    QUEUED = "QUEUED"
-    DEPLOYED = "DEPLOYED"
-    FAILED = "FAILED"
-    EXPIRED = "EXPIRED"
 
 
 class Refused(Exception):
@@ -118,29 +108,25 @@ class RunPod(Protocol):
         """
         ...
 
-    async def queue_to_run(
+    async def rent_to_run(
         self,
         card: Card,
         job: BenchJob,
         command: str,
         environment: Mapping[str, str],
-        expires_at: datetime,
-        notify_email: str,
         show: Callable[[Mapping[str, Any]], None],
-    ) -> None:
-        """Asks for one GPU on `card` for the Bench job `job`, as `rent` does, that runs `command` with bash as it
-        boots, with `environment` as its environment variables, so it starts its job with no further call. RunPod
-        rents it at once when that Card has one free, and otherwise keeps the request in its own line, renting it as
-        soon as one is, until `expires_at`, with the Mac off, and emails `notify_email`, an address on the RunPod
-        account, when the GPU starts or the request fails or runs out of time. Calls `show` with the request exactly as
-        sent, just before sending it.
+    ) -> str | None:
+        """Starts one GPU on `card` for the Bench job `job`, as `rent` does, that runs `command` with bash as it boots,
+        with `environment` as its environment variables, so it starts its job with no further call, and returns the
+        GPU's name. Calls `show` with the request exactly as sent, just before sending it.
 
         Beside `environment`, the command finds RUNPOD_POD_ID, the GPU's name; RUNPOD_API_KEY, a key for that GPU
         alone; and, as PODS_ADDRESS, the address beneath which, at its name, the GPU is asked about or deleted with
         that key. The command and its environment must fit in 100 KB, the most RunPod takes in a rental request
         (docs.runpod.io/api-reference-v2/pods/create-a-pod).
 
-        Raises Refused, with RunPod's reason, when RunPod refuses the request outright; nothing is then asked for.
+        Returns None when RunPod has no GPU of that Card free; nothing is then rented. Raises Refused, with RunPod's
+        reason, when RunPod refuses the request outright; nothing is then rented.
         """
         ...
 

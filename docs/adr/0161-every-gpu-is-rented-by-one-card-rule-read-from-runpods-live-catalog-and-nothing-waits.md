@@ -2,7 +2,9 @@
 
 **Status:** Fixed by the owner (ADR 103): the Card rule's four conditions, its one price limit, one Card picker for sessions and Bench remakes, and no waiting line. Today's approach: how Renting's interface is shaped to offer it.
 
-**Replaces:** ADR 130's named Card list, kept cheapest first and compared by no price, and its rejection of "the cheapest free Card, by price alone"; ADR 132's and ADR 144's Bench remake on "the one Card its job settings name"; ADR 153's waiting in RunPod's line (`WAIT`) and its email notice; ADR 155's `CARD`. ADR 153's one-hour self-delete as a remake's time limit (`TIME`) stays.
+**Replaces:** ADR 130's named Card list, kept cheapest first and compared by no price, and its rejection of "the cheapest free Card, by price alone"; ADR 132's and ADR 144's Bench remake on "the one Card its job settings name"; ADR 155's `CARD`.
+
+**Absorbs:** ADR 153, except its waiting in RunPod's line (`WAIT`), its email notice and its named Cards, which this ADR replaces; what is kept is its one-hour self-delete as a remake's time limit (`TIME`), and its rejection of dstack and SkyPilot.
 
 Every GPU, a session's or a Bench remake's, is rented by one **Card picker** in Renting: the cheapest Card that meets the **Card rule** and has one free, as RunPod's live catalog offers them at that moment. The Card rule has four conditions and no others:
 
@@ -13,12 +15,15 @@ Every GPU, a session's or a Bench remake's, is rented by one **Card picker** in 
 
 When no Card meets the rule with one free, nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a Bench remake stops, saying so, keeping nothing. Nobody is told to try again.
 
-A Bench remake asks Renting, never RunPod: it gives the memory its build needs, the start-up command the GPU runs, and the settings that command reads, and gets back the Card rented, or that none was free.
+A Bench remake asks Renting, never RunPod: it gives the memory its build needs, the start-up command the GPU runs, and the settings that command reads, and gets back the Card rented, or that none was free. `scripts/bench remake-hearings` prints the request as sent, secrets hidden, and says which Card it rented and at what hourly price.
+
+A remake's time limit is its job settings' `TIME`, 1 hour: the GPU deletes itself this long after it boots, finished or not, and as soon as its work ends. RunPod has no run-time limit of its own, so the GPU's own self-delete (ADR 144) is the limit. It needs neither the Mac nor any server awake.
 
 We chose this because the named list went stale both ways: a Card RunPod added was never used, and a listed Card whose price rose was still rented, since nothing compared prices. A rule read from the live catalog is never stale and actually enforces the price. The Bench had its own one Card only because RunPod's line takes one Card per request (ADR 155); with every Card the rule allows to choose from, all of them sold out at once is rare, and that is the only case the line helped, by waiting on one Card. One picker and no line leaves one way to rent in the app.
 
 ## Considered options
 
+- **dstack, or SkyPilot,** to rent and end the Bench's GPUs (#571). Rejected: each deletes the GPU from its own server, so a sleeping Mac leaves the GPU billing, and a hosted server or an always-on machine costs extra.
 - **One named list for sessions and the Bench.** Rejected: one list instead of two, but still stale the day RunPod adds or reprices a Card.
 - **Keep RunPod's line as the Bench's fallback when nothing is free.** Rejected: it waits on one Card only, keeps a second way to rent for a rare case, and needs the email notice and its account check. If "nothing free" turns out common, it comes back as a contained change.
 - **A fixed 24 GB minimum for everything.** Rejected: it would put every session on dearer Cards for a build still being tested.
