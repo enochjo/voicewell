@@ -1,5 +1,5 @@
-"""The GPU listener (ADRs 121 and 130): the Listener's adapter, Listening over the app's pinned models on this
-machine's GPU, in Shared trips (ADR 120); and those models, the Models' seam's adapter, which only loads and calls
+"""The GPU listener (ADRs 167 and 130): the Listener's adapter, Listening over the app's pinned models on this
+machine's GPU, in Shared trips (ADR 163); and those models, the Models' seam's adapter, which only loads and calls
 them."""
 
 import asyncio
@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 _machine_seconds = time.perf_counter  # noqa: TID251 - Outside systems are ports, handed in: an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
 # The speech model's pinned build of each size, as a candidate build names it, each run at half precision: the 3B is
-# today's (ADR 121), the 7B and 1B candidates the Bench records (spec #531).
+# today's (ADR 167), the 7B and 1B candidates the Bench records (spec #531).
 SPEECH_MODELS = {
     "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
     "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
@@ -46,7 +46,7 @@ SPEECH_MODELS = {
 SPEECH_MODEL_PRECISION = torch.float16
 # Each window is brought to zero mean and unit variance at this precision, before the speech model hears it at its own.
 SPEECH_NORM_PRECISION = torch.float32
-# The Diarizer's pinned build, at full precision in its low_latency streaming mode (ADR 121).
+# The Diarizer's pinned build, at full precision in its low_latency streaming mode (ADR 167).
 DIARIZER = "nvidia/Nemotron-3-Diarization"
 DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 DIARIZER_PRECISION = torch.float32
@@ -156,7 +156,7 @@ class GpuModels:
             DIARIZER, revision=DIARIZER_REVISION, dtype=DIARIZER_PRECISION
         )
         self.diarizer.to(self.device).eval()
-        # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU (ADR 120).
+        # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU (ADR 163).
         processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)  # type: ignore[no-untyped-call]
         processor.set_streaming_mode(DIARIZER_MODE)
         # A step's own frames, without the look-ahead after them that its next step opens with.
@@ -208,8 +208,8 @@ def _inferring(models: GpuModels, hear: Callable[[], list[Heard]]) -> list[Heard
 class _GpuSessionModels:
     """The Models' seam's adapter: `models`, shared by every session on this machine, as one session hears through
     them, with each of its Phones' Diarizer memory of its speakers and the end of its last trip its own. A trip's GPU
-    work is timed by marks the GPU passes, so nothing waits for the GPU to time it (ADR 120). A trip runs off the event
-    loop when `off_the_loop`, so a live session's arrivals and timing checks go on while the models work (ADR 120);
+    work is timed by marks the GPU passes, so nothing waits for the GPU to time it (ADR 163). A trip runs off the event
+    loop when `off_the_loop`, so a live session's arrivals and timing checks go on while the models work (ADR 163);
     otherwise it holds the loop, answering at once on a played table's stepped clock, as a replay does (ADR 141)."""
 
     def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
@@ -297,7 +297,7 @@ class _GpuSessionModels:
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         """Every step in one run of the Diarizer, each hearing what it would alone: its own memory of its speakers,
         then its chunk, lined up from the start, with the shorter ones' ends masked from them and silenced before the
-        one layer that looks at a frame's neighbours (ADR 120)."""
+        one layer that looks at a frame's neighbours (ADR 163)."""
         watch = self._watch
         diarizer = self._models.diarizer
         chunk_frames = self._models.chunk_frames
@@ -393,7 +393,7 @@ def _cores_offered(affinity: int, cgroups: Path) -> int:
 class _DiarizerView:
     """The Diarizer's view of the sound: each streaming step's chunk of audio as the log-mel frames the Diarizer hears,
     made for every Phone's step together on `device`, as the pinned library's processor makes them one chunk at a time
-    on the CPU, give or take rounding (ADR 120). A stream's first chunk is shorter, its frames centred on its samples;
+    on the CPU, give or take rounding (ADR 163). A stream's first chunk is shorter, its frames centred on its samples;
     every later chunk starts half a transform before its first frame. Either gives the step its frames and their
     look-ahead, nothing more."""
 
@@ -503,7 +503,7 @@ class _Stopwatch:
     """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, each a stretch of
     the CPU's work to time; and the GPU's work, timed by marks the GPU passes as it reaches each stretch's start and
     end, read once the trip has read out what the GPU gave, by when every mark has been passed, so nothing waits for
-    the GPU to time it (ADR 120)."""
+    the GPU to time it (ADR 163)."""
 
     def __init__(self) -> None:
         self.preparing = _CpuStretches()
@@ -513,7 +513,7 @@ class _Stopwatch:
 
     @contextlib.contextmanager
     def on_gpu(self, transcribing: bool = False) -> Iterator[None]:
-        """A stretch of the GPU's work to time, `transcribing` when it is the speech model's (ADR 120)."""
+        """A stretch of the GPU's work to time, `transcribing` when it is the speech model's (ADR 163)."""
         # torch leaves its GPU marks unannotated.
         start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)  # type: ignore[no-untyped-call]
         start.record()  # type: ignore[no-untyped-call]

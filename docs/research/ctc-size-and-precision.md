@@ -52,7 +52,7 @@ The only published test of Omnilingual CTC at lower precision is a community con
 
 Across its 24 languages the author finds "int8 matches bf16 within noise at half the memory" and 4-bit "costs a little accuracy, most on 300M" [2]. No 7B was converted, and no speed was measured. Voicewell's own check agrees in spirit: half against full precision changed the 3B's Bench scores by at most 0.002 **[W]**.
 
-What 8-bit would buy Voicewell **[inferred]**: memory only. The 3B at half precision already fits today's 16 GB Card with a full Shared trip **[L, section 13]**, so 8-bit gains nothing there. For the 7B, 8-bit would shrink its stored numbers from about 13 GB to about 6.5 GB, likely putting it back on a 16 GB Card. Weight-only 8-bit is usually no faster, and can be slower, when many windows are heard in one batch, as a Shared trip does; and Voicewell would have to make and pin its own 8-bit copy, a packaging step ADR 121 rejected for now. So it is worth recording only after the 7B at half precision shows a win.
+What 8-bit would buy Voicewell **[inferred]**: memory only. The 3B at half precision already fits today's 16 GB Card with a full Shared trip **[L, section 13]**, so 8-bit gains nothing there. For the 7B, 8-bit would shrink its stored numbers from about 13 GB to about 6.5 GB, likely putting it back on a 16 GB Card. Weight-only 8-bit is usually no faster, and can be slower, when many windows are heard in one batch, as a Shared trip does; and Voicewell would have to make and pin its own 8-bit copy, a packaging step ADR 167 rejected for now. So it is worth recording only after the 7B at half precision shows a win.
 
 ## 4. Which RunPod Cards hold the 7B at half precision
 
@@ -117,7 +117,7 @@ Multiples of today's GPU work for the speech model. At today's 63% busy for 10 P
 | 7B, 8-bit | Only if the 7B half wins | Would move the 7B back to a 16 GB Card; needs our own 8-bit copy, and its speed is unknown. |
 | 3B or 1B, 8-bit | No | They already fit today's Card; 8-bit saves memory nobody needs. |
 
-**[inferred]** Recording two more builds on the Quick look's clips adds only cents: one 120 s, 8-Phone clip cost about $0.01 to remake with the 3B **[F]**, and the 7B does about twice the work on a Card about twice the price. Recording another build is a code change, not a setting (ADR 121), so the remake ticket must let the Bench record builds besides today's.
+**[inferred]** Recording two more builds on the Quick look's clips adds only cents: one 120 s, 8-Phone clip cost about $0.01 to remake with the 3B **[F]**, and the 7B does about twice the work on a Card about twice the price. Recording another build is a code change, not a setting (ADR 167), so the remake ticket must let the Bench record builds besides today's.
 
 ## Gaps
 

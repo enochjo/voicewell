@@ -1,5 +1,6 @@
 """Word statistics (ADR 122): the words one Grid run heard, decoded from the speech model's kept guesses with how often
-words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer."""
+words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer; and
+the decoder's runner-up words beside them, for the word scorer (spec #709)."""
 
 import copy
 import functools
@@ -35,6 +36,9 @@ WEIGHT = 0.5
 WORD_BONUS = 1.5
 KEPT_GUESSES = 3
 BEAM = 50
+# How many of the decoder's next likeliest texts, after its top one, give runner-up words: as the word scorer's training
+# examples were made (research/training_examples/make.py, #699).
+RUNNER_UP_TEXTS = 4
 
 
 class TopGuess(NamedTuple):
@@ -47,13 +51,15 @@ class TopGuess(NamedTuple):
 
 
 class DecodedWord(NamedTuple):
-    """One word decoded, and when it was said, from `start` to `end`, on the session's clock; with its `top_guess` when
-    asked for, else None."""
+    """One word decoded, and when it was said, from `start` to `end`, on the session's clock; whether it is in the
+    decoder's `top` text, or only a runner-up's; and how sure the speech model was of it, `sureness`, a chance a
+    stretch (spec #709)."""
 
     text: str
     start: float
     end: float
-    top_guess: TopGuess | None
+    top: bool
+    sureness: float
 
 
 class WordStatistics:
@@ -76,11 +82,11 @@ class WordStatistics:
         self._kept_guesses = kept_guesses
         self._beam = beam
 
-    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool], top_guesses: bool) -> list[DecodedWord]:
-        """The words heard over `window`'s stretches, in order, from its kept guesses, the likeliest guesses at each stretch
-        for which `allowed` holds; a stretch with none is heard as nothing. Each word is said from the start of the
-        first stretch it was spelt in to the end of its last, with its top guess only when `top_guesses` asks, as only
-        the Intestines read it."""
+    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
+        """The words heard over `window`'s stretches, from its kept guesses, the likeliest guesses at each stretch for
+        which `allowed` holds; a stretch with none is heard as nothing: the decoder's top text's words in order, then
+        each word of its RUNNER_UP_TEXTS next likeliest texts not already given over the same stretches, likelier
+        texts first. Each word is said from the start of the first stretch it was spelt in to the end of its last."""
         labels = ["", " "]
         rows: list[dict[int, float]] = []
         for stretch in window:
@@ -101,19 +107,28 @@ class WordStatistics:
                 scores[number, label] = score
         decoder = BeamSearchDecoderCTC(Alphabet(labels, False), self._word_list)
         try:
-            (_, _, spelt_in, _, _), *_ = decoder.decode_beams(scores, beam_width=self._beam)
+            texts = decoder.decode_beams(scores, beam_width=self._beam)
         finally:
             # The decoder keeps the word list in a table shared by every decoder, until it is cleaned up.
             decoder.cleanup()
-        return [
-            DecodedWord(
-                word,
-                window[first].start,
-                window[max(after - 1, first)].end,
-                _top_guess(word, window[first : max(after, first + 1)], allowed) if top_guesses else None,
-            )
-            for word, (first, after) in spelt_in
-        ]
+        words = []
+        # Each word given, with the stretches it was spelt over.
+        given: list[tuple[str, int, int]] = []
+        for rank, (_, _, spelt_in, _, _) in enumerate(texts[: 1 + RUNNER_UP_TEXTS]):
+            for word, (first, after) in spelt_in:
+                after = max(after, first + 1)
+                # A runner-up text may spell a word of nothing but a break.
+                if not word.strip():
+                    continue
+                if any(
+                    text == word and other_first < after and first < other_after
+                    for text, other_first, other_after in given
+                ):
+                    continue
+                given.append((word, first, after))
+                sureness = _top_guess(word, window[first:after], allowed).word_sureness
+                words.append(DecodedWord(word, window[first].start, window[after - 1].end, rank == 0, sureness))
+        return words
 
 
 def _top_guess(word: str, stretches: Sequence[Guesses], allowed: Callable[[str], bool]) -> TopGuess:

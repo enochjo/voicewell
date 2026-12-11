@@ -1,5 +1,5 @@
 """Serving Phone connections at the Session app's end: asking the Session app whether each Phone is let in, and
-handing it each Recording as it arrives (ADRs 111, 120)."""
+handing it each Recording as it arrives (ADRs 111, 163)."""
 
 import asyncio
 import enum
@@ -180,7 +180,7 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
     arrives, named as a Phone that names itself names it, or by a name made for it. An audio connection at any other key, or naming its
     Recording as an earlier audio connection did, is closed as NOT_LET_IN, and so is one whose TappedToRecord states a
     rate not in RATES, with one App log entry naming its Recording and the rate. Once the session is lost, as `jobs` says,
-    every connection is dropped, those opened later too (ADR 120).
+    every connection is dropped, those opened later too (ADR 163).
     """
     audio_keys: set[str] = set()
     # Every name a Recording has been given, so none is given twice.

@@ -5,11 +5,13 @@ RunPod and the clock faked, and the Listener's fake hearing a script the test wr
 import asyncio
 import io
 import json
+import signal
 import tarfile
 import tempfile
 import subprocess
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -25,6 +27,7 @@ import pytest
 # enter where its commands do.
 from voicewell.bench import (
     AS_HEARD,
+    AsHeard,
     FITTING_SCENARIOS,
     NOISY_ROOM,
     TALKING_OVER_EACH_OTHER,
@@ -32,6 +35,7 @@ from voicewell.bench import (
     Checkout,
     EveryClip,
     GpuRenting,
+    Guessing,
     HearingsShelf,
     KeptHearing,
     Mac,
@@ -216,17 +220,20 @@ def bench_run(
     mac_clock: SteppedClock | None = None,
     reference: FakeTranslator | None = None,
     bench_folder: Path | None = None,
+    guesser: FakeTranslator | None = None,
 ) -> Report:
     """What a Bench run ends in, a Quick look of every Scenario of the set, in the checkout whose Listener's models are
     at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
     translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its reference
-    translations made by `reference`, the translator's fake writing Hangul unless given, or else read as heard. It is
-    handed no RunPod. The Mac's Bench folder is `bench_folder` if given."""
+    translations made by `reference`, the translator's fake writing Hangul unless given, or else read as heard, each
+    "…" guessed by `guesser`, timed on that clock, if given, as `scripts/bench` guesses. It is handed no RunPod. The
+    Mac's Bench folder is `bench_folder` if given."""
     clock = mac_clock or SteppedClock()
     mac = Mac(shelf, bench_folder or a_bench_folder(tmp_path), tmp_path / "bench machine", clock)
     reference = reference or FakeTranslator(clock, 0, in_hangul=True)
     translating = None if translator is None else Translating(translator, clock, TODAYS_BUBBLE_DIALS)
-    reading = AS_HEARD if translating is None else TranslatingWithReferences(translating, reference)
+    as_heard = AS_HEARD if guesser is None else AsHeard(Guessing(guesser, clock))
+    reading = as_heard if translating is None else TranslatingWithReferences(translating, reference)
     to_play = ToPlay(a_quick_look(mac, made, scenarios), reading, TODAY, builds)
     return start_a_bench_run(mac, to_play, a_checkout(tmp_path))
 
@@ -338,6 +345,11 @@ def hearings_of(
         for clip in clips
         for kept in hearings.kept_of(clip.audio, heard_with(BUILDS, TODAY.times_heard))
     ]
+
+
+def text(words: Sequence[Any]) -> str:
+    """`words` as one line of text, each followed by one space but the last."""
+    return " ".join(word.text for word in words)
 
 
 class TestABenchRun:
@@ -467,6 +479,23 @@ class TestNamingVoices:
 ONE_PERSON = replace(TABLE_OF_FOUR, people=(1, 1))
 
 
+@contextmanager
+def stopped_after(seconds: int) -> Iterator[None]:
+    """Stops what runs inside, failing as stuck, once it has run `seconds`, rather than leaving it running until the
+    suite's Hang stop."""
+
+    def stuck(_signal: int, _frame: object) -> None:
+        raise AssertionError(f"still running after {seconds} s, so stopped as stuck")
+
+    before = signal.signal(signal.SIGALRM, stuck)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def answer_key_heard(tmp_path: Path) -> tuple[FakeHomeShelf, str]:
     """A Home shelf holding the set of ONE_PERSON, made from the table of four, and its fingerprint, its Test clip
     with a Recorded hearing in which every Phone hears every word of its Answer key, as `heard_as_said` has it."""
@@ -541,6 +570,41 @@ class TestATranslatedRun:
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
 
+    def test_a_drowned_word_in_a_translated_bubble_counts_as_no_word_as_it_does_in_the_spoken_language(
+        self, tmp_path: Path
+    ) -> None:
+        # Two live translators of the one person's words, each writing Hangul: one shows a "…" in the place of the
+        # word "quince", as for a Drowned word kept in place; the other leaves the word out.
+        class Drowning(FakeTranslator):
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                speech = tuple("…" if word == "quince" else word for word in asked.speech)
+                return await super().translate(replace(asked, speech=speech))
+
+        class LeavingOut(FakeTranslator):
+            async def translate(self, asked: ToTranslate) -> Translation | None:
+                speech = tuple(word for word in asked.speech if word != "quince")
+                return await super().translate(replace(asked, speech=speech))
+
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        drowned, _ = results_of(
+            bench_run(
+                shelf, made, [ONE_PERSON], tmp_path, translator=Drowning(clock, 0.5, in_hangul=True), mac_clock=clock
+            )
+        )
+        left_out, _ = results_of(
+            bench_run(
+                shelf, made, [ONE_PERSON], tmp_path, translator=LeavingOut(clock, 0.5, in_hangul=True), mac_clock=clock
+            )
+        )
+
+        # The "…" is no word to score, so the reader's Korean is as close to the reference as with the word left out.
+        assert drowned["scenarios"][0]["translation_closeness"] < 100
+        assert drowned["scenarios"][0]["translation_closeness"] == pytest.approx(
+            left_out["scenarios"][0]["translation_closeness"]
+        )
+
     def test_a_translated_run_whose_reference_translation_breaks_fails_even_when_no_clip_is_answered(
         self, tmp_path: Path
     ) -> None:
@@ -570,6 +634,28 @@ class TestATranslatedRun:
 
 
 class TestReadingAsHeard:
+    def test_a_run_read_as_heard_guesses_through_the_translator_it_is_handed_after_checking_it_answers(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        unreachable = FakeTranslator(clock, 0.5)
+        unreachable.fails = True
+        guesser = FakeTranslator(clock, 0.5)
+
+        with pytest.raises(Stopped) as stopped:
+            bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, guesser=unreachable)
+        results, _ = results_of(bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, guesser=guesser))
+
+        # A guesser that can't be reached stops the run before anything plays, as a translated run's translator does.
+        assert "first, small translation failed" in str(stopped.value)
+        # Asked one small translation first, and nothing else: every word is heard, so no "…" is left to guess.
+        assert (len(guesser.asked), guesser.guessed) == (1, [])
+        # A wrong word is told apart as guessed, or shown as heard, looking sure.
+        assert {"misheard_as_heard", "guessed_right", "guessed_wrong"} <= set(results["measures"])
+        (clip,) = results["scenarios"][0]["test_clips"]
+        assert (clip["misheard_as_heard_words"], clip["guessed_words"], clip["guessed_wrong_words"]) == (0, 0, 0)
+
     def test_a_spoken_language_readers_first_shown_final_and_erasure_are_read_from_the_bubbles_it_showed(
         self, tmp_path: Path
     ) -> None:
@@ -585,7 +671,7 @@ class TestReadingAsHeard:
         for phone in screens.phones:
             bubbles = [each.message for each in phone.received if each.message.kind == "bubble"]
             assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
-            assert (bubbles[-1].translated, bubbles[-1].spoken, bubbles[-1].heard) == (said, "", "")
+            assert (text(bubbles[-1].translated), text(bubbles[-1].spoken), text(bubbles[-1].heard)) == (said, "", "")
         # The Listener's fake hears each word a beat after it ends and makes it final a beat or two later, and no
         # word is taken back.
         results, _ = results_of(ran)
@@ -621,6 +707,43 @@ class TestReadingAsHeard:
         (clip,) = results["scenarios"][0]["test_clips"]
         # Every word saved is scored as shown final, none of the second Bubble's taken for the first's.
         assert (clip["saved_lines"], clip["saved_words"]) == (4, 4)
+
+    def test_a_bubble_starting_with_words_many_other_lines_start_with_is_scored_without_stalling_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        # Ann, by the first Phone, and Bob, by the second, take turns saying "yes" twenty times, each a Bubble of its
+        # own. Then Ann says "yes" seven times and "now", and half a second in, Bob says "yes" again: a line sent after
+        # hers that fits the start of her Bubble, as a run of "…" fits the start of most lines once many words are
+        # Drowned (#717).
+        def yes_and_yes_again(clip: Clip) -> list[Said]:
+            ann, bob = list(clip.phones)[:2]
+            return [
+                *(
+                    Said(who, 1.0 + 1.5 * turn, "yes", heard_by={phone: 0.1})
+                    for turn in range(20)
+                    for who, phone in [(("ann", ann), ("bob", bob))[turn % 2]]
+                ),
+                Said("ann", 32.0, "yes yes yes yes yes yes yes now", heard_by={ann: 0.1}),
+                Said("bob", 32.5, "yes", heard_by={bob: 0.1}),
+            ]
+
+        shelf, made = set_made([TABLE_OF_FOUR], table_of(), tmp_path)
+        hearings_remade(
+            shelf, made, [TABLE_OF_FOUR], tmp_path, rented_gpus(shelf, [TABLE_OF_FOUR], hearing(yes_and_yes_again))
+        )
+
+        # The run ends, rather than trying every order of the lines before her Bubble for many minutes.
+        with stopped_after(seconds=60):
+            ran = bench_run(shelf, made, [TABLE_OF_FOUR], tmp_path)
+
+        # Each Phone reads English, so Ann's last Bubble as heard shows her words, and the clip is scored.
+        screens = screens_of(ran, "typical-table-1")
+        for phone in screens.phones:
+            bubbles = [each.message for each in phone.received if each.message.kind == "bubble"]
+            assert "yes yes yes yes yes yes yes now" in [text(bubble.translated) for bubble in bubbles]
+        results, _ = results_of(ran)
+        (clip,) = results["scenarios"][0]["test_clips"]
+        assert clip["saved_words"] > 0
 
 
 class TestRemakingHearings:
@@ -959,7 +1082,7 @@ class TestWatching:
             assert received[0][1].kind == told
             lines = {message.id: (at, message) for at, message in received if message.kind == "line_saved"}
             # Every word said is shown in a Saved line, each Saved line arriving after it was said.
-            assert sorted(word for _, line in lines.values() for word in line.words.split()) == said
+            assert sorted(word.text for _, line in lines.values() for word in line.words) == said
             assert all(at >= line.said_at for at, line in lines.values())
             # By its end, the Bench has named each voice after its Answer-key person, and the Phone was told so.
             named = {message.name for _, message in received if message.kind == "voice_named"}
@@ -1038,9 +1161,9 @@ class TestWatching:
         received = [each.message for each in screens.phones[0].received]
         bubbles = [message for message in received if message.kind == "bubble"]
         assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
-        assert bubbles[-1].heard == said
+        assert text(bubbles[-1].heard) == said
         assert bubbles[-1].translated
-        assert not [letter for letter in bubbles[-1].translated if letter.isascii() and letter.isalpha()]
+        assert not [letter for letter in text(bubbles[-1].translated) if letter.isascii() and letter.isalpha()]
         # Its Translation lane's Moments reach the saved run, each ask of the translator answered; a run read as heard
         # asks nothing. The played table's tests check each Moment itself.
         translation = [(moment.label, moment.phone) for moment in screens.intestines if moment.lane == "Translation"]

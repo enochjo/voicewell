@@ -1,7 +1,7 @@
 """The Phone link's Phone end in Python, the Stand-in Phone: a Phone played by code instead of a person, joined to a
 session's web interface in memory exactly as a Phone page joins it, through the Phone link's own messages; and the
 Simulated Phone, a short description of how one Phone behaves, which Stand-in Phones play through a session together,
-each sending what it hears at its own rate on its own clock, raw, as a Phone does (ADRs 111, 120), so whoever plays
+each sending what it hears at its own rate on its own clock, raw, as a Phone does (ADRs 111, 163), so whoever plays
 Phones only describes them. No program Voicewell deploys loads it.
 
 It is built in three layers, each kept apart from the others: the in-memory connection, which carries what each end

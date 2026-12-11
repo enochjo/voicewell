@@ -1,4 +1,4 @@
-"""The Test clip set (ADRs 120 and 140)."""
+"""The Test clip set (ADRs 140 and 163)."""
 
 import dataclasses
 import hashlib
@@ -116,7 +116,7 @@ class ClipReading(Protocol):
 @dataclass(frozen=True)
 class TestClip:
     """Its Answer key is in seconds of the first Phone's audio. Each Phone plays as composed, so it is alike in every
-    run (ADR 120)."""
+    run (ADR 163)."""
 
     name: str
     scenario: str
@@ -329,7 +329,7 @@ def open_test_clip_set(
 
 
 class TestClipSet:
-    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 120), and keeps
+    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 163), and keeps
     its Test clips' reference translations beside it on the Home shelf."""
 
     def __init__(

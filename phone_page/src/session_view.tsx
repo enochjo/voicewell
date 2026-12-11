@@ -1,5 +1,6 @@
 // What the Phone page shows of a session, its Bubbles, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Bench's Watching page draws it as the Phone page did (ADR 158).
+import type { ShownWord } from "./phone_link";
 import { bubbleLook, type Screen, voiceShown, wordsBeneath } from "./pure_piece";
 
 export function SessionView({
@@ -19,13 +20,36 @@ export function SessionView({
           // beneath; it shows no voice until its first Saved line.
           <li key={bubble.id} style={bubbleLook(screen, bubble, reducedMotion)}>
             {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
-            {bubble.translated}
-            {bubble.translated !== "" && bubble.spoken !== "" ? " " : ""}
-            <span style={{ opacity: 0.5 }}>{bubble.spoken}</span>
-            {beneath === null ? null : <div style={{ fontSize: "0.8em", opacity: 0.6 }}>{beneath}</div>}
+            <Words words={bubble.translated} />
+            {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
+            <span style={{ opacity: 0.5 }}>
+              <Words words={bubble.spoken} />
+            </span>
+            {beneath === null ? null : (
+              <div style={{ fontSize: "0.8em", opacity: 0.6 }}>
+                <Words words={beneath} />
+              </div>
+            )}
           </li>
         );
       })}
     </ol>
   );
+}
+
+// `words`, each followed by one space but the last: each Drowned word in grey, and each Guessed word in italics in
+// square brackets, never passing as heard (spec #709).
+function Words({ words }: { readonly words: readonly ShownWord[] }) {
+  return words.map((word, place) => (
+    <span key={place}>
+      {place === 0 ? "" : " "}
+      {word.kind === "heard" ? (
+        word.text
+      ) : (
+        <span style={word.kind === "drowned" ? { opacity: 0.5 } : { fontStyle: "italic", opacity: 0.75 }}>
+          {word.kind === "guessed" ? `[${word.text}]` : word.text}
+        </span>
+      )}
+    </span>
+  ));
 }

@@ -1,6 +1,6 @@
 """The Listener's port (ADR 150): the one way Hearing asks the models what they heard, every placed Phone's Grid runs
-at a beat together, each listened to and only the chosen ones transcribed (ADR 120), and how each of every Phone's turns
-sounds (ADR 121). Its adapter, the GPU listener, its fake, which hears a script, and its Replay, which answers from a
+at a beat together, each listened to and transcribed (ADR 163), and how each of every Phone's turns
+sounds (ADR 167). Its adapter, the GPU listener, its fake, which hears a script, and its Replay, which answers from a
 Recorded hearing, sit beside it."""
 
 from collections.abc import Sequence
@@ -9,11 +9,11 @@ from typing import NamedTuple, Protocol
 
 import torch
 
-__all__ = ["RATE", "Guesses", "Heard", "Listener", "SpeakerTurn", "Voiceprint", "Window"]
+__all__ = ["RATE", "DiarizerChances", "Guesses", "Heard", "Listener", "SpeakerTurn", "Voiceprint", "Window"]
 
-# The models' rate, in samples a second, that every Phone's audio is converted to (ADR 120).
+# The models' rate, in samples a second, that every Phone's audio is converted to (ADR 163).
 RATE = 16_000
-# The most guesses the speech model's Guesses hold over one stretch, and so the most a Recorded hearing keeps (ADR 121).
+# The most guesses the speech model's Guesses hold over one stretch, and so the most a Recorded hearing keeps (ADR 167).
 GUESSES = 16
 
 
@@ -33,8 +33,6 @@ class Window:
     # the Phone's audio: the number of the sample after the window's last, counting its audio at RATE from its first.
     beat: int
     place: int
-    # Whether the speech model hears the window too; the Diarizer and the voiceprint model always do (ADR 120).
-    transcribed: bool
 
 
 class Guess(NamedTuple):
@@ -52,7 +50,7 @@ class Guess(NamedTuple):
 class Guesses:
     """The speech model's guesses at what was said over one short stretch of a Grid run's window, from `start` to `end`
     on the session's clock, in seconds from the session's start: up to GUESSES, likeliest first, each spelling once. They
-    come from its GUESSES likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score (ADR 121).
+    come from its GUESSES likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score (ADR 167).
 
     Once one guess is picked from each stretch, a word is the letters picked between word breaks, and the same letters
     picked in stretches one after another are written once, unless "" is picked between them. A Grid run's stretches
@@ -77,7 +75,7 @@ class Voiceprint:
 class SpeakerTurn:
     """A stretch of the session's clock, in seconds from the session's start, in which the Diarizer heard one of a
     Phone's speakers talking, and the voiceprint of their voice over it. Its speakers belong to that Phone's audio
-    only, and tell only where one turn ends and the next starts (ADR 121); its voiceprint compares with any Phone's."""
+    only, and tell only where one turn ends and the next starts (ADR 167); its voiceprint compares with any Phone's."""
 
     speaker: int
     start: float
@@ -99,7 +97,7 @@ class DiarizerChances:
 @dataclass(frozen=True)
 class Heard:
     """What the Listener heard of one Phone at a beat: the speech model's guesses over each stretch of its Grid run's
-    window, in order, none when the window wasn't transcribed, every turn the Diarizer heard in the audio it was
+    window, in order, every turn the Diarizer heard in the audio it was
     owed, each with its voiceprint, the Diarizer's raw chances that turns came from, a step at a time, in order."""
 
     phone: str
@@ -110,11 +108,11 @@ class Heard:
 
 @dataclass(frozen=True)
 class Spent:
-    """How the machine that heard one Shared trip spent it, for the trip's App log entry (ADR 120), each in seconds
+    """How the machine that heard one Shared trip spent it, for the trip's App log entry (ADR 163), each in seconds
     unless said otherwise: `trip`, how long the trip took there; `preparing` and `reading_out`, how long its CPU spent
     readying the windows for its GPU and turning what the GPU gave into what was heard, the latter including any wait
     for the GPU to finish; `gpu`, how long the GPU worked on the trip, and `transcribing`, how much of that was the
-    speech model's, the rest being listening's (ADR 120); `cores_offered`, how many CPU cores the machine
+    speech model's, the rest being listening's (ADR 163); `cores_offered`, how many CPU cores the machine
     offers the program; and `cpu_busy` and `gpu_busy`, each a share, how busy the CPU's cores offered and the GPU
     were from the end of the trip before, or the session's start, to the end of this one."""
 
@@ -131,7 +129,7 @@ class Spent:
 @dataclass(frozen=True)
 class Trip:
     """One Shared trip: what was heard in each of its windows, in the order asked, and how the machine that heard it
-    spent the trip (ADR 120). A Replay, heard on no machine of its own, spent nothing worth recording, and `spent` is
+    spent the trip (ADR 163). A Replay, heard on no machine of its own, spent nothing worth recording, and `spent` is
     None."""
 
     heard: list[Heard]
@@ -148,11 +146,11 @@ class Listener(Protocol):
     async def hear(self, windows: Sequence[Window]) -> Trip:
         """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid
         run at each beat ready to be heard, usually one beat, more when a Phone or the Listener catches up. Every
-        window is listened to by the Diarizer and the voiceprint model, and only those `transcribed` by the speech
-        model (ADR 120). Trips are asked one after another, the next only once the last is answered, so a Listener
-        may wait, or hear off the event loop, during one (ADR 120). Each Phone's windows arrive beat after beat,
+        window is listened to by the Diarizer and the voiceprint model, and transcribed by the speech model
+        (ADR 163). Trips are asked one after another, the next only once the last is answered, so a Listener
+        may wait, or hear off the event loop, during one (ADR 163). Each Phone's windows arrive beat after beat,
         within a trip and from one trip to the next, so its Diarizer's memory of its speakers carries on from its last
         window. A Phone's first windows may be shorter than the rest and
         share a trip with full ones; each window is heard as it is, never padded, so what is heard in it doesn't
-        depend on which trip carried it (ADR 120)."""
+        depend on which trip carried it (ADR 163)."""
         ...

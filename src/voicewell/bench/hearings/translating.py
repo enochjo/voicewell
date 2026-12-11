@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from voicewell.bench.stopped import Stopped
-from voicewell.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials, timed_on
@@ -17,17 +17,29 @@ KOREAN = "kor_Hang"
 
 def in_korean(words: str) -> ToTranslate:
     """`words`, said with nothing before them, to translate into Korean."""
-    return ToTranslate(words, KOREAN, (), "")
+    return ToTranslate(tuple(words.split()), KOREAN, (), "")
 
 
 _CHECK = in_korean("Good morning, everyone.")
 
 
 @dataclass(frozen=True)
+class Guessing:
+    """Each "…" guessed by `guesser`, as the app guesses on the Mac, each guess taking as long on a clip's session clock
+    as it took on `clock`, the Mac's (spec #709)."""
+
+    guesser: Translator
+    clock: Clock
+
+
+@dataclass(frozen=True)
 class AsHeard:
-    """Needs no internet. `language` names it in the Watching file."""
+    """Every Phone reads as heard: with `guessing`, each "…" is guessed as `guessing` says, and nothing is translated;
+    without, it needs no internet and each "…" stays. `language` names it in the Watching file."""
 
     language: ClassVar[Literal["english"]] = "english"
+
+    guessing: Guessing | None = None
 
 
 AS_HEARD = AsHeard()
@@ -49,18 +61,21 @@ class Translating:
 
 
 def stop_unless_the_translator_answers(reading: AsHeard | Translating) -> None:
-    """Asks a translated reading's translator for one small translation, raising Stopped when it gives no whole answer;
-    read as heard, asks nothing."""
+    """Asks a translated reading's translator, or the guesser of a reading as heard that guesses, for one small
+    translation, raising Stopped when it gives no whole answer; read as heard with no guessing, asks nothing."""
+    translator: Translator
     match reading:
-        case AsHeard():
-            pass
+        case AsHeard(guessing):
+            if guessing is None:
+                return
+            translator = guessing.guesser
         case Translating(translator):
-            if asyncio.run(translator.translate(_CHECK)) is None:
-                raise Stopped(
-                    "Nothing was played: a translated run's first, small translation failed, so this Mac has no "
-                    "internet, Anthropic is down, or it refused the Anthropic key. Run scripts/check-accounts, then "
-                    "run the Bench again."
-                )
+            pass
+    if asyncio.run(translator.translate(_CHECK)) is None:
+        raise Stopped(
+            "Nothing was played: a run's first, small translation failed, so this Mac has no internet, Anthropic is "
+            "down, or it refused the Anthropic key. Run scripts/check-accounts, then run the Bench again."
+        )
 
 
 class ReadingOneClip:
@@ -90,11 +105,13 @@ class ReadingOneClip:
                 return bubble_dials
 
     def translator(self, session_clock: SteppedClock) -> Translator:
-        """The translator the play asks, each translation taking as long on `session_clock` as on the Mac's clock; read
-        as heard, one that is never asked."""
+        """The translator the play asks, each translation and guess taking as long on `session_clock` as on the Mac's
+        clock; read as heard, one never asked to translate, guessing as the reading says."""
         match self._reading:
-            case AsHeard():
-                return _NEVER_ASKED
+            case AsHeard(guessing):
+                if guessing is None:
+                    return _NEVER_ASKED
+                return timed_on(guessing.clock, _OnlyGuessing(guessing.guesser))(session_clock)
             case Translating(translator, clock):
                 return timed_on(clock, _NotingFailures(translator, self._answered))(session_clock)
 
@@ -108,17 +125,36 @@ class ReadingOneClip:
 
 
 class _NeverAsked:
-    """Read as heard, no Phone reads another language, so Bubbles never asks for a translation."""
+    """Read as heard, no Phone reads another language, so Bubbles never asks for a translation; and, needing no
+    internet, it guesses nothing, so each "…" stays."""
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         raise AssertionError(f'Read as heard, a translation of "{asked.speech}" was asked for.')
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
+        return None
 
 
 _NEVER_ASKED = _NeverAsked()
 
 
+class _OnlyGuessing:
+    """Read as heard, no Phone reads another language, so Bubbles never asks for a translation; each "…" is guessed by
+    `guesser`."""
+
+    def __init__(self, guesser: Translator) -> None:
+        self._guesser = guesser
+
+    async def translate(self, asked: ToTranslate) -> Translation | None:
+        raise AssertionError(f'Read as heard, a translation of "{asked.speech}" was asked for.')
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
+        return await self._guesser.guess(asked)
+
+
 class _NotingFailures:
-    """`translator`, telling `answered` of each answer, None when it gave no whole one."""
+    """`translator`, telling `answered` of each translation, None when it gave no whole one; a guess that gave none is
+    no failure, as its "…" stays."""
 
     def __init__(self, translator: Translator, answered: Callable[[Translation | None], None]) -> None:
         self._translator = translator
@@ -128,3 +164,6 @@ class _NotingFailures:
         answer = await self._translator.translate(asked)
         self._answered(answer)
         return answer
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
+        return await self._translator.guess(asked)

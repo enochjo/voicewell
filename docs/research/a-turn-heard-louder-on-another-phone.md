@@ -6,7 +6,7 @@ Ticket: [A better signal that two Temporary voices are one person on two Phones]
 
 ## The problem, in short
 
-Each Phone's Diarizer finds **turns**: stretches where one of that Phone's speakers talks. When a word is first heard in a turn, the turn is credited to the Temporary voice whose voiceprint it sounds like (at least 0.38 alike), or else starts a new voice (ADR 121). A far Phone hears a person faintly and with the room's echo, so its voiceprint of them often sounds like nobody, and the far Phone's turn starts a **duplicate voice**. Since #512 and #513, a word two Phones keep at once is kept once, under the voice pooled from more turns. But words only the far Phone kept stay under the duplicate: 4–8.5 words in 100 said (PR #513). Joining two voices after they shared 2, 5 or 10 words merged different people too and moved Scenarios by up to 18 points (PR #513).
+Each Phone's Diarizer finds **turns**: stretches where one of that Phone's speakers talks. When a word is first heard in a turn, the turn is credited to the Temporary voice whose voiceprint it sounds like (at least 0.38 alike), or else starts a new voice (ADR 167). A far Phone hears a person faintly and with the room's echo, so its voiceprint of them often sounds like nobody, and the far Phone's turn starts a **duplicate voice**. Since #512 and #513, a word two Phones keep at once is kept once, under the voice pooled from more turns. But words only the far Phone kept stay under the duplicate: 4–8.5 words in 100 said (PR #513). Joining two voices after they shared 2, 5 or 10 words merged different people too and moved Scenarios by up to 18 points (PR #513).
 
 ## How it was measured
 

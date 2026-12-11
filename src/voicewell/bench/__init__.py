@@ -19,7 +19,7 @@ from voicewell.bench.clip_set import (
     open_test_clip_set,
     recipes_of,
 )
-from voicewell.bench.hearings import AS_HEARD, HearingsShelf, KeptHearing, Translating
+from voicewell.bench.hearings import AS_HEARD, AsHeard, Guessing, HearingsShelf, KeptHearing, Translating
 from voicewell.bench.hearings.hear import record_hearings
 from voicewell.bench.hearings.run import GpuRenting, ToRemake, remake_hearings
 from voicewell.bench.mac import Mac
@@ -31,6 +31,7 @@ from voicewell.bench.stopped import Stopped
 
 __all__ = [
     "AS_HEARD",
+    "AsHeard",
     "FITTING_SCENARIOS",
     "NOISY_ROOM",
     "TALKING_OVER_EACH_OTHER",
@@ -38,6 +39,7 @@ __all__ = [
     "Checkout",
     "EveryClip",
     "GpuRenting",
+    "Guessing",
     "HearingsShelf",
     "KeptHearing",
     "Mac",

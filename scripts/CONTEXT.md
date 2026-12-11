@@ -13,6 +13,7 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | run every test, in minutes | `scripts/test` |
 | run one part's tests | `uv run pytest tests/<file>` |
 | score a change on the Bench | `scripts/bench` (`--help` lists its commands) |
+| remake the scorers' learned numbers from the training examples (spec #709) | `scripts/fit-scorers` |
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |
 | merge a pull request to main | `scripts/merge <pull request>` |
 

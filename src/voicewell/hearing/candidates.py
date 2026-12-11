@@ -17,7 +17,7 @@ class Candidate:
     memory_gb: int
 
 
-# Today's build: the 3B at half precision on a 16 GB Card, heard every 2 s (ADR 121).
+# Today's build: the 3B at half precision on a 16 GB Card, heard every 2 s (ADR 167).
 TODAY = Candidate("today", "3B", 2, 16)
 # The candidates of spec #531; the 7B needs a 24 GB Card
 # (docs/research/ctc-size-and-precision.md on branch research/ctc-size-and-precision).

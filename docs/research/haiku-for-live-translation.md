@@ -104,12 +104,12 @@ One room re-translating into three languages on every change sends about 90 requ
 | Thinking | off | Section 2 |
 | Phones | 10, but they don't change the cost | Below |
 
-**One translation serves every Phone reading the same language.** The room shares one transcript; the Session app decides what each line shows and sends it to every Phone (ADR 111, `src/voicewell/session_app/__init__.py`). So the translator is called once per language, not per Phone. Readers read in the session's Spoken languages, one to three (ADR 121), so three is the most this would ever be.
+**One translation serves every Phone reading the same language.** The room shares one transcript; the Session app decides what each line shows and sends it to every Phone (ADR 111, `src/voicewell/session_app/__init__.py`). So the translator is called once per language, not per Phone. Readers read in the session's Spoken languages, one to three (ADR 167), so three is the most this would ever be.
 
 **The two policies:**
 
 - **(a) Re-translate on every change.** Each time a Live line gets new words, its translation so far is redone, Google's re-translation approach (`docs/research/changing-text-already-shown.md`). One call per beat per language: 1,800 an hour.
-- **(b) Translate only at pauses.** One call per Saved line per language: 450 an hour. This is what ADR 121 does today with Bubbles.
+- **(b) Translate only at pauses.** One call per Saved line per language: 450 an hour. This is what ADR 167 does today with Bubbles.
 
 **With caching:** the 600 instructions are read from the cache on every call. In (a) the 1,000 tokens of context change only when a line is saved, so they are saved once per line and read on the next few beats. In (b) the context changes with every call, so caching it gains nothing and only the instructions are cached.
 
@@ -142,11 +142,11 @@ ADR 100 gives translation "what is left between the two columns: 2 s for its fir
 
 **What could break a limit:**
 
-- **Slow tails.** 20 calls is too few to see the rare slow answer. A call taking over 2 s, or failing and being retried, breaks the 2 s share for that line. ADR 121 already has the session time a slow call out and move on.
+- **Slow tails.** 20 calls is too few to see the rare slow answer. A call taking over 2 s, or failing and being retried, breaks the 2 s share for that line. ADR 167 already has the session time a slow call out and move on.
 - **Rate limits on a new account.** If the account is still in the Evaluation tier, its unpublished limits could refuse calls, and a session starting from nothing could trip a ramp limit in its first seconds.
 - **The monthly spend cap.** At the Start tier, $500 a month stops all calls when reached.
 - **Answers instead of translations**, unless every line is marked as quoted speech (section 3).
-- **ADR 121 already tried and removed translating Live lines**, because Korean puts the verb last and the early words often miss the point, and because a Live line's speaker can change. Policy (a) reopens that; the speed and cost here don't settle it.
+- **ADR 167 already tried and removed translating Live lines**, because Korean puts the verb last and the early words often miss the point, and because a Live line's speaker can change. Policy (a) reopens that; the speed and cost here don't settle it.
 
 ## Sources
 

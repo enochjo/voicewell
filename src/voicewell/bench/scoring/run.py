@@ -8,7 +8,7 @@ from voicewell.bench.checkout import Checkout
 from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate
 from voicewell.bench.from_settings import candidate_named, checked_out, claude_from_settings, mac_from_settings
 from voicewell.bench.mac import Mac
-from voicewell.bench.hearings import AS_HEARD, AsHeard, Translating
+from voicewell.bench.hearings import AsHeard, Guessing, Translating
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.clip_set import SCENARIOS, TEST_CLIP_SET, QuickLook, open_test_clip_set
 from voicewell.bench.scoring.measures import Found
@@ -48,16 +48,15 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
 
 def main() -> None:
     """scripts/bench: a Quick look, or with `--translate` the translated run, printing its summary or exiting 1 saying
-    why it stopped. Without `--translate` it asks no translator anything and needs no
-    internet."""
+    why it stopped. Without `--translate` it translates nothing, but guesses each "…" with Haiku, as the app does."""
     log_to_output(ON_THE_MAC)
     arguments = parser_with_candidate()
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
     given = arguments.parse_args()
     mac, checkout = mac_from_settings(os.environ)
-    reading: AsHeard | TranslatingWithReferences = AS_HEARD
+    haiku, opus = claude_from_settings(os.environ)
+    reading: AsHeard | TranslatingWithReferences = AsHeard(Guessing(haiku, mac.clock))
     if given.translate:
-        haiku, opus = claude_from_settings(os.environ)
         reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)

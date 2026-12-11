@@ -5,7 +5,7 @@ import numpy as np
 
 from voicewell.played_table import SimulatedPhone
 
-# Samples a second (ADR 120).
+# Samples a second (ADR 163).
 PHONE_RATE = 48_000
 
 # A Short reply is an Answer key turn this long or shorter, whatever its words.

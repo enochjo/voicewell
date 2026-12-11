@@ -14,13 +14,13 @@ from datetime import datetime
 from starlette.applications import Starlette
 
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, reads_as_heard
-from voicewell.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.intestines import Moment, Saying
-from voicewell.phone_link import Bubble, LineSaved, LiveLine, phone_connections
+from voicewell.phone_link import Bubble, LineSaved, LiveLine, LiveLineEnded, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
     ClosedBySession,
@@ -29,8 +29,8 @@ from voicewell.played_table.stand_in_phone import (
     SimulatedPhone,
     StandInPhones,
 )
-from voicewell.session_app import ENGLISH, SessionApp
-from voicewell.transcript import TODAYS_DIALS, Correction, Dials, SavedLine
+from voicewell.session_app import ENGLISH, LineRenamed, SessionApp
+from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
@@ -38,10 +38,13 @@ __all__ = [
     "Bubble",
     "TODAYS_BUBBLE_DIALS",
     "BubbleDials",
+    "TODAYS_DIALS",
+    "Dials",
     "ClosedAs",
     "ClosedBySession",
     "LineSaved",
     "LiveLine",
+    "LiveLineEnded",
     "Moment",
     "PlayedTable",
     "Received",
@@ -59,7 +62,7 @@ class PlayedTable:
     """A played table: every Saved line, as the Session app saved them, in the order saved, each line's place its id
     in the lines Phones are sent; and, for each Phone by name, how the session closed each of its connections it
     closed, its text connection's first, and what it showed, and from when, on the session's clock, from when it was
-    let in until the end, or until it left; every Saved line the Correction pass re-credited, with when, in order;
+    let in until the end, or until it left; every Saved line a join of two voices renamed, with when, in order;
     and, for each Phone by name, every message it was sent on its text connection, with when it arrived, in arrival
     order, over the same stretch as what it showed and then the Voice names given at the end, from which the Phone
     link's rules give again what it showed; its Intestines, every key moment in the order said, on the same
@@ -70,7 +73,7 @@ class PlayedTable:
     closed: Mapping[str, tuple[ClosedAs, ...]]
     shown: Mapping[str, tuple[Shown, ...]]
     received: Mapping[str, tuple[Received, ...]]
-    corrected: tuple[Correction, ...]
+    renamed: tuple[LineRenamed, ...]
     intestines: tuple[Moment, ...]
     as_heard: frozenset[str]
 
@@ -120,9 +123,7 @@ async def play_table(
         as_heard = frozenset(
             name for name, phone in phones.items() if reads_as_heard(phone.reading_language, spoken_languages)
         )
-        played = PlayedTable(
-            session.saved(), closed, shown, received, session.corrections(), tuple(kept.moments), as_heard
-        )
+        played = PlayedTable(session.saved(), closed, shown, received, session.renamed(), tuple(kept.moments), as_heard)
         await table.name_voices(names_at_the_end(played))
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
 
@@ -163,5 +164,11 @@ class _TimedOn:
         started = self._clock.now()
         answer = await self._session_clock.paused_while(self._translator.translate(asked))
         # The session's clock still reads when the translation was asked for, so it answers as long after that.
+        await self._session_clock.sleep((self._clock.now() - started).total_seconds())
+        return answer
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
+        started = self._clock.now()
+        answer = await self._session_clock.paused_while(self._translator.guess(asked))
         await self._session_clock.sleep((self._clock.now() - started).total_seconds())
         return answer

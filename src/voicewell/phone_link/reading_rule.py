@@ -8,6 +8,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeAliasType
 
+from voicewell.phone_link.messages import ShownWord
+
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
@@ -45,14 +47,36 @@ class FieldType:
     read: Callable[[Any], object]
 
 
+def _shown_word(value: object) -> bool:
+    """Whether `value`, JSON as read, is a ShownWord: exactly its text and one of its kinds."""
+    return (
+        isinstance(value, dict)
+        and sorted(value) == ["kind", "text"]
+        and isinstance(value["text"], str)
+        and value["kind"] in SHOWN_WORD_KINDS
+    )
+
+
+# Every kind a ShownWord may be.
+SHOWN_WORD_KINDS: tuple[str, ...] = typing.get_args(typing.get_type_hints(ShownWord)["kind"])
+
+
 def _whole(value: object) -> bool:
     return isinstance(value, float) and value.is_integer()
 
 
 # The one reading rule's types, by the Python type a field is defined with. Both halves read every message and answer
 # by it: an object with exactly its kind's fields, each of its type here. A whole number is a number with no fraction,
-# however it was written; whole numbers are a list of them, in order.
+# however it was written; whole numbers are a list of them, in order; shown words are a list of ShownWords, each an
+# object with exactly its text and its kind.
 FIELD_TYPES: Mapping[object, FieldType] = {
+    tuple[ShownWord, ...]: FieldType(
+        "shown words",
+        "readonly ShownWord[]",
+        lambda value: isinstance(value, list) and all(_shown_word(one) for one in value),
+        "Array.isArray(field) && field.every(isShownWord)",
+        lambda value: tuple(ShownWord(**one) for one in value),
+    ),
     str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
     float: FieldType("number", "number", lambda value: isinstance(value, float), 'typeof field === "number"', float),
     int: FieldType("whole number", "number", _whole, "Number.isInteger(field)", int),

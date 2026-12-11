@@ -158,7 +158,7 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
   const mic = await navigator.mediaDevices.getUserMedia({ audio: micAsk });
   try {
     const micRate = mic.getAudioTracks()[0]?.getSettings().sampleRate;
-    // Run the page's audio at the mic's own rate, so the browser converts nothing (ADR 120). Firefox doesn't say its
+    // Run the page's audio at the mic's own rate, so the browser converts nothing (ADR 163). Firefox doesn't say its
     // mic's rate, so it records at its audio's own.
     const audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
     await audio.audioWorklet.addModule(recorderWorkletAddress);

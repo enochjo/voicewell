@@ -1,11 +1,35 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
 // scripts/check fails when this differs from what the Phone link generates (ADR 111).
 
+/**
+ * One word of a line or a Bubble as a Phone shows it: its `text`, and what it is, its `kind`: a word "heard"; a
+ * "drowned" word, a word said there that none heard is, shown as its text in grey; or a "guessed" word, a guess of a
+ * Drowned word, shown marked guessed, never as heard (spec #709).
+ */
+export interface ShownWord {
+  readonly text: string;
+  readonly kind: "heard" | "drowned" | "guessed";
+}
+
+// Whether `word`, JSON as read, is a ShownWord: an object with exactly its text and one of its kinds.
+function isShownWord(word: unknown): boolean {
+  return (
+    typeof word === "object" &&
+    word !== null &&
+    Object.keys(word).length === 2 &&
+    "text" in word &&
+    typeof word.text === "string" &&
+    "kind" in word &&
+    (word.kind === "heard" || word.kind === "drowned" || word.kind === "guessed")
+  );
+}
+
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "string" | "number" | "whole number" | "whole numbers";
+export type FieldType = "shown words" | "string" | "number" | "whole number" | "whole numbers";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
+  "shown words": (field) => Array.isArray(field) && field.every(isShownWord),
   "string": (field) => typeof field === "string",
   "number": (field) => typeof field === "number",
   "whole number": (field) => Number.isInteger(field),
@@ -66,7 +90,7 @@ export interface GuestsPhone {
 
 /**
  * Sends a Phone one Saved line to show: its `id`, which no other Saved line of the session has; the Temporary
- * voice credited with it, numbered from 1; its `words`, each followed by one space but the last; when it was said,
+ * voice credited with it, numbered from 1; its `words`, in the order said; when it was said,
  * `said_at`, its first word's start on the session's clock, in seconds from the session's start; and the id of the
  * Live line it replaces, `live_line`, whose final words are its words. A line sent again with the same id replaces
  * the one shown.
@@ -75,23 +99,23 @@ export interface LineSaved {
   readonly kind: "line_saved";
   readonly id: number;
   readonly voice: number;
-  readonly words: string;
+  readonly words: readonly ShownWord[];
   readonly said_at: number;
   readonly live_line: number;
 }
 
 /**
  * Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
- * words heard so far, those that are `final` and then those that may still change, `provisional`, each followed by
- * one space but the last; and when it was said, `said_at`, on the session's clock in seconds from the session's
- * start. It shows no voice (ADR 121). With no words yet, it shows listening dots. A Live line sent again with the
+ * words heard so far, in the order said, those that are `final` and then those that may still change,
+ * `provisional`; and when it was said, `said_at`, on the session's clock in seconds from the session's
+ * start. It shows no voice (ADR 167). With no words yet, it shows listening dots. A Live line sent again with the
  * same id replaces the one shown, until its Saved line replaces it or it ends.
  */
 export interface LiveLine {
   readonly kind: "live_line";
   readonly id: number;
-  readonly final: string;
-  readonly provisional: string;
+  readonly final: readonly ShownWord[];
+  readonly provisional: readonly ShownWord[];
   readonly said_at: number;
 }
 
@@ -107,7 +131,7 @@ export interface LiveLineEnded {
 /**
  * Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
  * one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
- * (ADR 121).
+ * (ADR 167).
  */
 export interface VoiceChanged {
   readonly kind: "voice_changed";
@@ -127,9 +151,9 @@ export interface VoiceNamed {
 }
 
 /**
- * Tells a Phone that the Correction pass just changed who said the Saved lines `lines`, by id, each sent again
- * before this, and the Bubbles `bubbles`, by id: it highlights each for a moment, so a reader sees what changed
- * (spec #531).
+ * Tells a Phone that a join of two voices just renamed the Saved lines `lines`, by id, by the voice change sent
+ * before this, and made the Bubbles `bubbles`, by id, each sent again before this, one with another, to be translated
+ * again whole: it highlights each Bubble for a moment, so a reader sees what changed (spec #709).
  */
 export interface Corrected {
   readonly kind: "corrected";
@@ -142,16 +166,16 @@ export interface Corrected {
  * Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
  * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
  * heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
- * shown in small text beneath, so a reader can check a translation against what was said; each followed by one space but the last. A
- * Bubble sent again with the same id replaces the one shown (ADR 121).
+ * shown in small text beneath, so a reader can check a translation against what was said; each in order. A
+ * Bubble sent again with the same id replaces the one shown (ADR 167).
  */
 export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
   readonly voice: number;
-  readonly translated: string;
-  readonly spoken: string;
-  readonly heard: string;
+  readonly translated: readonly ShownWord[];
+  readonly spoken: readonly ShownWord[];
+  readonly heard: readonly ShownWord[];
 }
 
 /** Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back. */
@@ -170,13 +194,13 @@ export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLine
 const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
   guests_phone: { audio_path: "string" },
-  line_saved: { id: "whole number", voice: "whole number", words: "string", said_at: "number", live_line: "whole number" },
-  live_line: { id: "whole number", final: "string", provisional: "string", said_at: "number" },
+  line_saved: { id: "whole number", voice: "whole number", words: "shown words", said_at: "number", live_line: "whole number" },
+  live_line: { id: "whole number", final: "shown words", provisional: "shown words", said_at: "number" },
   live_line_ended: { id: "whole number" },
   voice_changed: { was: "whole number", voice: "whole number" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
-  bubble: { id: "whole number", voice: "whole number", translated: "string", spoken: "string", heard: "string" },
+  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words" },
   bubble_ended: { id: "whole number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
@@ -222,7 +246,7 @@ export function readToRecorder(text: string): ToRecorder | undefined {
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
- * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120), from 8,000 to 96,000; a Phone that
+ * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 163), from 8,000 to 96,000; a Phone that
  * states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
  * is the first it heard after the tap, which it heard when its own clock read `at`.
  *
@@ -355,7 +379,7 @@ export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAn
 /**
  * The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
  * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
- * (ADR 121). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
+ * (ADR 167). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
  * it.
  */
 export function bubblesShown(
@@ -403,7 +427,7 @@ export function connectionAddress(sessionAddress: string, path: string): string 
 
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
- * the Session app closes with no other, but drops every connection when its session is lost (ADR 120). Its value is
+ * the Session app closes with no other, but drops every connection when its session is lost (ADR 163). Its value is
  * the close's code, as a Phone receives it.
  */
 const closeCodes = {

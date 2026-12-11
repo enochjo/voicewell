@@ -1,4 +1,4 @@
-"""Composing one Test clip from its recipe and seed (ADRs 120 and 140)."""
+"""Composing one Test clip from its recipe and seed (ADRs 140 and 163)."""
 
 from collections import Counter
 from dataclasses import dataclass, replace

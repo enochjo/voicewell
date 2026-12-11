@@ -14,7 +14,7 @@ from functools import partial
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
 from voicewell.bubbles import Bubbles, Speech
-from voicewell.bubbles.translator import Translator
+from voicewell.bubbles.translator import Translator, as_translated
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import timeline
 from voicewell.intestines import KEEPS_NOTHING
@@ -206,6 +206,8 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
         KEEPS_NOTHING,
         # Only Korean is read, so none of what is read is as heard.
         frozenset(),
+        # The true words have no "…", so nothing is guessed.
+        lambda _words: None,
     )
     bubbles.read_in(frozenset({KOREAN}))
     voices = {speaker: number for number, speaker in enumerate(dict.fromkeys(turn.speaker for turn in turns))}
@@ -244,7 +246,7 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
     await waiting
     if not reading_the_true_words.answered:
         return None
-    return "\n".join(bubble.translated for bubble in bubbles.shown_in(KOREAN))
+    return "\n".join(as_translated(bubble.translated) for bubble in bubbles.shown_in(KOREAN))
 
 
 def _korean(text: str) -> bool:
@@ -256,7 +258,11 @@ def _korean(text: str) -> bool:
 def _read_at_the_end(played: PlayedTable) -> str:
     # Every Stand-in Phone reads Korean and none leaves early, so the Host's reads the same as each.
     last = next(iter(played.shown.values()))[-1]
-    return "\n".join(bubble.translated for bubble in last.bubbles)
+    # A Drowned word says a word was said there, not which: no word, as in the Spoken language (spec #709). A Guessed
+    # word is a word, as in the Spoken language, written as guessed, in its place in the translation.
+    return "\n".join(
+        " ".join(word.text for word in bubble.translated if word.kind != "drowned") for bubble in last.bubbles
+    )
 
 
 def chrf(hypothesis: str, reference: str) -> float:

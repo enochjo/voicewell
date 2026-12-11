@@ -44,7 +44,12 @@ function bubblesAt(phone: number, at: number) {
   if (screen.kind !== "in_session") {
     return [];
   }
-  return screen.bubbles.map((bubble) => [bubble.voice, bubble.translated, bubble.spoken]);
+  return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
+}
+
+// `words` as one line of text, each followed by one space but the last.
+function text(words: readonly { readonly text: string }[]): string {
+  return words.map((word) => word.text).join(" ");
 }
 
 describe("The Phone's screen", () => {

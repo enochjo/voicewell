@@ -7,7 +7,7 @@ import json
 import sys
 from array import array
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 from voicewell.hearing.listener import (
@@ -191,9 +191,7 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
 
 
 class RecordingListener:
-    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Its
-    speech model transcribes every window, whether asked to or not, so that any choice of which to transcribe replays
-    from what it kept (ADR 120); it answers with guesses only for the windows asked.
+    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it.
 
     Each beat keeps its share of the GPU's work on its trip, listening and transcribing apart, each shared among the
     trip's windows by the audio each owed the Diarizer: a trip's windows are heard together, so no window's own time is
@@ -205,7 +203,7 @@ class RecordingListener:
         self._kept: list[KeptBeat] = []
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
-        trip = await self._listener.hear([replace(window, transcribed=True) for window in windows])
+        trip = await self._listener.hear(windows)
         # Hearings are recorded only through the GPU listener or the Listener's fake, both of which spend on a GPU.
         assert trip.spent is not None, "a Recorded hearing made through a Listener that spends nothing"
         owed = sum(window.diarizer_owed for window in windows)
@@ -215,16 +213,11 @@ class RecordingListener:
             self._kept.append(
                 KeptBeat(window.phone, window.beat, window.place, what, listening * share, transcribing * share)
             )
-        return Trip([_as_asked(window, what) for window, what in zip(windows, trip.heard, strict=True)], trip.spent)
+        return trip
 
     def kept(self) -> tuple[KeptBeat, ...]:
         """Every beat heard so far, in the order heard."""
         return tuple(self._kept)
-
-
-def _as_asked(window: Window, heard: Heard) -> Heard:
-    """`heard`, with the speech model's guesses only if `window` was asked to be transcribed."""
-    return heard if window.transcribed else replace(heard, guesses=())
 
 
 @dataclass(frozen=True)
@@ -248,7 +241,7 @@ class Refused:
 class Replay:
     """A Listener that answers from `hearing` alone, whatever the audio holds, as its Listener heard it.
 
-    Each window is answered with what was kept for its Phone, by name, at its beat, its guesses only if it is transcribed. Once the session asks a beat the hearing
+    Each window is answered with what was kept for its Phone, by name, at its beat. Once the session asks a beat the hearing
     never kept, or one whose place lies more than PLACE_LIMIT_SAMPLES from where it was kept, the replay is refused
     and every window from then on is heard as nothing. Its builds are those the hearing was heard with.
     """
@@ -280,7 +273,7 @@ class Replay:
         self._asked.add((window.phone, window.beat))
         if self._refused is not None or kept is None:
             return Heard(window.phone, (), ())
-        return _as_asked(window, kept.heard)
+        return kept.heard
 
     def outcome(self) -> Replayed | Refused:
         """How the replay went, once the session is over: refused too when a beat kept was never asked."""

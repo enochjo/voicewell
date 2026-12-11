@@ -32,16 +32,26 @@ type PhoneState = HostsPhone | GuestsPhone
 
 
 @dataclass(frozen=True)
+class ShownWord:
+    """One word of a line or a Bubble as a Phone shows it: its `text`, and what it is, its `kind`: a word "heard"; a
+    "drowned" word, a word said there that none heard is, shown as its text in grey; or a "guessed" word, a guess of a
+    Drowned word, shown marked guessed, never as heard (spec #709)."""
+
+    text: str
+    kind: Literal["heard", "drowned", "guessed"]
+
+
+@dataclass(frozen=True)
 class LineSaved:
     """Sends a Phone one Saved line to show: its `id`, which no other Saved line of the session has; the Temporary
-    voice credited with it, numbered from 1; its `words`, each followed by one space but the last; when it was said,
+    voice credited with it, numbered from 1; its `words`, in the order said; when it was said,
     `said_at`, its first word's start on the session's clock, in seconds from the session's start; and the id of the
     Live line it replaces, `live_line`, whose final words are its words. A line sent again with the same id replaces
     the one shown."""
 
     id: int
     voice: int
-    words: str
+    words: tuple[ShownWord, ...]
     said_at: float
     live_line: int
     kind: Literal["line_saved"] = "line_saved"
@@ -50,14 +60,14 @@ class LineSaved:
 @dataclass(frozen=True)
 class LiveLine:
     """Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
-    words heard so far, those that are `final` and then those that may still change, `provisional`, each followed by
-    one space but the last; and when it was said, `said_at`, on the session's clock in seconds from the session's
-    start. It shows no voice (ADR 121). With no words yet, it shows listening dots. A Live line sent again with the
+    words heard so far, in the order said, those that are `final` and then those that may still change,
+    `provisional`; and when it was said, `said_at`, on the session's clock in seconds from the session's
+    start. It shows no voice (ADR 167). With no words yet, it shows listening dots. A Live line sent again with the
     same id replaces the one shown, until its Saved line replaces it or it ends."""
 
     id: int
-    final: str
-    provisional: str
+    final: tuple[ShownWord, ...]
+    provisional: tuple[ShownWord, ...]
     said_at: float
     kind: Literal["live_line"] = "live_line"
 
@@ -75,7 +85,7 @@ class LiveLineEnded:
 class VoiceChanged:
     """Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
     one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
-    (ADR 121)."""
+    (ADR 167)."""
 
     was: int
     voice: int
@@ -95,9 +105,9 @@ class VoiceNamed:
 
 @dataclass(frozen=True)
 class Corrected:
-    """Tells a Phone that the Correction pass just changed who said the Saved lines `lines`, by id, each sent again
-    before this, and the Bubbles `bubbles`, by id: it highlights each for a moment, so a reader sees what changed
-    (spec #531)."""
+    """Tells a Phone that a join of two voices just renamed the Saved lines `lines`, by id, by the voice change sent
+    before this, and made the Bubbles `bubbles`, by id, each sent again before this, one with another, to be translated
+    again whole: it highlights each Bubble for a moment, so a reader sees what changed (spec #709)."""
 
     lines: tuple[int, ...]
     bubbles: tuple[int, ...]
@@ -110,14 +120,14 @@ class Bubble:
     Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
     none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
     heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
-    shown in small text beneath, so a reader can check a translation against what was said; each followed by one space but the last. A
-    Bubble sent again with the same id replaces the one shown (ADR 121)."""
+    shown in small text beneath, so a reader can check a translation against what was said; each in order. A
+    Bubble sent again with the same id replaces the one shown (ADR 167)."""
 
     id: int
     voice: int
-    translated: str
-    spoken: str
-    heard: str
+    translated: tuple[ShownWord, ...]
+    spoken: tuple[ShownWord, ...]
+    heard: tuple[ShownWord, ...]
     kind: Literal["bubble"] = "bubble"
 
 
@@ -154,7 +164,7 @@ type ToRecorder = TimingCheck
 @dataclass(frozen=True)
 class TappedToRecord:
     """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
-    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 120), from 8,000 to 96,000; a Phone that
+    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 163), from 8,000 to 96,000; a Phone that
     states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
     is the first it heard after the tap, which it heard when its own clock read `at`.
 

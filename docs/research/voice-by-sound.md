@@ -44,7 +44,7 @@ All the leading candidates allow paid use. WeSpeaker's VoxCeleb models are CC BY
 
 ## How much speech it needs
 
-- NeMo's own diarizer makes voiceprints from 1.5 s windows ([NeMo configs](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/speaker_diarization/configs.html)), the "about 1.5 s" ADR 121 noted.
+- NeMo's own diarizer makes voiceprints from 1.5 s windows ([NeMo configs](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/speaker_diarization/configs.html)), the "about 1.5 s" ADR 167 noted.
 - Errors rise quickly below about 3 s. A strong recent model, ERes2NetV2, goes from 0.61% wrong on whole recordings to 0.98% on 3 s and 1.48% on 2 s ([arXiv 2406.02167](https://arxiv.org/abs/2406.02167)). A standard ECAPA model is wrong about 18% of the time on 1 s, against 2.4% on 3 s (baseline in [arXiv 2609.25007](https://arxiv.org/abs/2609.25007)).
 - **[inferred]** So a voiceprint is worth trusting once a Diarizer speaker has said about 2–3 s alone, not overlapping anyone. A 1–2 s reply can't be linked by sound. It has to be linked by timing, as today, or wait.
 

@@ -6,10 +6,10 @@ Issue #516, for map #514. Nothing was rented: the figures are from three Quick l
 
 ## How a word reaches a Phone today
 
-In plain terms (ADR 120, ADR 121, `src/voicewell/hearing/timeline/__init__.py`):
+In plain terms (ADR 120, ADR 167, `src/voicewell/hearing/timeline/__init__.py`):
 
 - **The beat.** Every 2 s the session sends every Phone's latest sound to the GPU in one Shared trip. The speech model hears a **window** of the last 4 s, so each moment is heard twice (Times heard 2).
-- **Final words come from the middle of the window.** A word becomes final at the beat whose window holds its start in its middle 2 s, from 3 s to 1 s before the beat. A word whose window had at least a second of sound after it is heard best (ADR 121: "A word near a window's edge is heard worst").
+- **Final words come from the middle of the window.** A word becomes final at the beat whose window holds its start in its middle 2 s, from 3 s to 1 s before the beat. A word whose window had at least a second of sound after it is heard best (ADR 167: "A word near a window's edge is heard worst").
 - **Words in the window's last second are shown early, not final.** Words starting in the last 1 s before the beat are shown on the Live line as words that may still change, then made final at the next beat (`Transcript._hear_live_lines`).
 - **Who said it.** Each word is credited through the Diarizer's turns on its Phone. The Diarizer works in steps of 0.72 s and hears each step about a third of a second after it ends (`REAL_STREAMING` in `hearing/listener/fake.py`), so at a beat its turns stop some way short of the beat. A word past the last turn borrows the nearest turn.
 - **What the Bench measures.** First shown is timed from the end of the word in the Answer key to the first moment any Phone shows the right word (ADR 143). The Bench replays Recorded hearings on a stepped clock where the GPU takes no time, so **the GPU's work is left out** (ADR 143: "It leaves out the GPU's own working time").
@@ -96,6 +96,6 @@ Unmeasured, to be scored with a remake of the Recorded hearings at each beat (ma
 ## Sources
 
 - Code: `src/voicewell/hearing/timeline/__init__.py` (`WINDOW_SECONDS`, `TIMES_HEARD`, `Beat.middle_from`, `Beat.middle_to`), `src/voicewell/transcript/__init__.py` (`_hear_live_lines`, `turns_nearest`), `src/voicewell/hearing/listener/fake.py` (`REAL_STREAMING`), `src/voicewell/bench/replaying/replay.py` (`_dollars_an_hour_for_a_room`), `src/voicewell/bench/replaying/scoring/__init__.py` (`_first_showings`).
-- ADR 100 (First shown 1 s, Final 3 s, Erasure under 0.2, $1 an hour for 10 Phones), ADR 120 (one Shared trip a beat, 4 s heard twice), ADR 121 (middle stretch, Live lines, Diarizer lag), ADR 143 (the Bench leaves out the GPU's working time).
+- ADR 100 (First shown 1 s, Final 3 s, Erasure under 0.2, $1 an hour for 10 Phones), ADR 120 (one Shared trip a beat, 4 s heard twice), ADR 167 (middle stretch, Live lines, Diarizer lag), ADR 143 (the Bench leaves out the GPU's working time).
 - `docs/research/phone-ladder.md`, `a-full-table-on-the-smallest-card.md`, `windows-and-speech-models.md`, `shared-trips.md`.
 - Three Quick looks on the Mac, 5 December 2026, from Recorded hearings made on an RTX 2000 Ada (3 clips), an RTX PRO 4000 Blackwell (1) and an A40 (8).

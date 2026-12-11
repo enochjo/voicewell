@@ -198,7 +198,7 @@ The GPU busy shares on this machine, here and in #813's run, are the trips' own 
 - One GPU of the session's kind already keeps up with 17 Phones, and every count played on the 5080, more than a session should take.
 - Where the small machine fell behind, the trips kept the GPU working 93–97% of the time by their own stopwatch, so there is no idle GPU time left for overlap to fill.
 
-What limits a trip now is the GPU's own work, which grows with each Phone. A further gain would come from making that work cheaper, for example how much the Diarizer re-reads at each step, judged on the Bench, not from overlap. With the GPU now the limit, its idle time is no longer spare capacity a bigger speech model could take for free, so the 7B stays parked (ADR 121).
+What limits a trip now is the GPU's own work, which grows with each Phone. A further gain would come from making that work cheaper, for example how much the Diarizer re-reads at each step, judged on the Bench, not from overlap. With the GPU now the limit, its idle time is no longer spare capacity a bigger speech model could take for free, so the 7B stays parked (ADR 167).
 
 ### Checked with the Card's own count (#811's review)
 

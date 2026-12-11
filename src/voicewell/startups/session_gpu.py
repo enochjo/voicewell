@@ -7,7 +7,7 @@ import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
-from voicewell.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
 from voicewell.clock import Clock
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
@@ -76,7 +76,10 @@ def main() -> None:
 
 class _NoTranslator:
     """The translator of a session whose GPU has no Anthropic key yet: every translation is no answer, so a reader of
-    another Reading language sees the words as heard (ADR 121)."""
+    another Reading language sees the words as heard (ADR 167), and every guess is no answer, so each "…" stays."""
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
+        return None
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
         return None

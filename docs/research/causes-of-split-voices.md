@@ -1,6 +1,6 @@
 # What each cause of split voices costs
 
-**Conclusion: if every Diarizer speaker were linked to the right person, the Transcript would lose about 71 of today's 92 extra words in 100 said, Overheard words would fall from 63 to 12 in 100, and tcpWER from 139% to 69%. No one cause holds most of that. Fixed alone, ADR 121's "two speakers of one Phone are never one voice" saves about 31, deciding a voice at the first word saves about 27, and timing that links two different people saves about 19. The causes overlap, so these do not add up. A Phone stalling while another first hears someone saves about 1, and words with no Diarizer turn save about 4, though they make about 4.5 of each clip's 8 extra voices. About 21 extra words in 100 would remain even with perfect linking, mostly words the Diarizer puts in the wrong person's turn, and in the Noisy room, other tables' chatter.**
+**Conclusion: if every Diarizer speaker were linked to the right person, the Transcript would lose about 71 of today's 92 extra words in 100 said, Overheard words would fall from 63 to 12 in 100, and tcpWER from 139% to 69%. No one cause holds most of that. Fixed alone, ADR 167's "two speakers of one Phone are never one voice" saves about 31, deciding a voice at the first word saves about 27, and timing that links two different people saves about 19. The causes overlap, so these do not add up. A Phone stalling while another first hears someone saves about 1, and words with no Diarizer turn save about 4, though they make about 4.5 of each clip's 8 extra voices. About 21 extra words in 100 would remain even with perfect linking, mostly words the Diarizer puts in the wrong person's turn, and in the Noisy room, other tables' chatter.**
 
 Ticket: [How many of the extra words does each known cause of split voices make?](https://github.com/enochjo/voicewell/issues/107), on the map [the way to a spec for one person heard by several Phones being one voice](https://github.com/enochjo/voicewell/issues/106). 30 November 2026, main at `ccb0f40`.
 
@@ -16,7 +16,7 @@ All 180 Test clips were replayed free on the Mac from main's Recorded hearings, 
 |---|---|---|
 | Right | linked to the right voice, or given a new voice when no right one existed | 5,959 |
 | **Too early** (cause 1) | given a new voice, though timing over the whole clip would reach `LINKED_SHARE` | 487 |
-| **Same Phone** (cause 2, ADR 121) | the right voice was already held by another speaker on this Phone, so it could not be used | 625 |
+| **Same Phone** (cause 2, ADR 167) | the right voice was already held by another speaker on this Phone, so it could not be used | 625 |
 | **Stalled** (cause 3) | given a new voice only because the Phone that knew the person had not been heard as far yet | 30 |
 | **Wrong link** (new) | linked by timing to another person's voice, though the right voice existed | 455 |
 | **False link** (new) | linked by timing to another person's voice when this person had no voice yet | 361 |
@@ -30,7 +30,7 @@ All 180 Test clips were replayed free on the Mac from main's Recorded hearings, 
 
 Extra words saved by fixing each cause alone, in words per 100 said. Overheard words saved are in brackets. The Overheard figures count as the Bench counts them.
 
-| Scenario | Today: extra (Overheard) | Too early | Same Phone (ADR 121) | Stalled | No turn | Wrong or false link | Timing never tells | Every link right | Perfect linking | Left after perfect |
+| Scenario | Today: extra (Overheard) | Too early | Same Phone (ADR 167) | Stalled | No turn | Wrong or false link | Timing never tells | Every link right | Perfect linking | Left after perfect |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Typical table | 76 (57) | 25 (20) | 25 (20) | 2 (1) | 3 (2) | 18 (15) | −3 (−2) | 57 (45) | 61 (47) | 15 (10) |
 | Talking over each other | 76 (50) | 23 (16) | 22 (15) | 0 (0) | 4 (3) | 19 (13) | 0 (0) | 55 (37) | 59 (40) | 17 (10) |
@@ -54,9 +54,9 @@ tcpWER, today and with perfect linking:
 | Echoey room | 133% | 55% |
 | All | 139% | 69% |
 
-- **The causes overlap.** One person heard by three Phones can be split by an early decision on one Phone and by ADR 121 on another, and fixing either alone leaves the other's copy as extra words. Fixed alone, the causes save 27, 31, 19, 1, 4 and 2, but all of them together save 71, not their sum. Linking every Phone's copy of a person to one voice is what lets "hears best" keep only one copy.
+- **The causes overlap.** One person heard by three Phones can be split by an early decision on one Phone and by ADR 167 on another, and fixing either alone leaves the other's copy as extra words. Fixed alone, the causes save 27, 31, 19, 1, 4 and 2, but all of them together save 71, not their sum. Linking every Phone's copy of a person to one voice is what lets "hears best" keep only one copy.
 - **Fixing one cause alone saves at most about a third.** Only fixing every link removes most extra words.
-- **ADR 121 matters most where the Diarizer splits people most.** In the Noisy room, the Diarizer gave one person two or more speakers on one Phone 776 times across the 30 clips, against 101–134 times in the other Scenarios. That is why ADR 121 costs 50 words there.
+- **ADR 167 matters most where the Diarizer splits people most.** In the Noisy room, the Diarizer gave one person two or more speakers on one Phone 776 times across the 30 clips, against 101–134 times in the other Scenarios. That is why ADR 167 costs 50 words there.
 - **Two causes the ticket did not name are large.** Timing links two different people 816 times, and fixing those alone saves 19. Fixing them gives more voices, not fewer (16.8 a clip against 16.1), but far fewer extra words. Timing never links 292 speakers at all, mostly in the Noisy room (170); these are the cases where comparing voices by sound could help.
 - **A stalled Phone hardly matters on these clips:** 30 decisions, about 1 word in 100, and 5 in No Phone nearby. The Test clips' Phones rarely fall behind.
 
@@ -86,7 +86,7 @@ About 21 extra words in 100 said, of which 12 are Overheard and 8 are not said b
 
 ## Limits
 
-- **Upper bounds, not forecasts.** A real fix knows less than the oracle, which knows who spoke and the whole clip. The "too early" figure assumes the link is made at the first word, as if the evidence had already arrived. Waiting for it would also delay words (ADR 121).
+- **Upper bounds, not forecasts.** A real fix knows less than the oracle, which knows who spoke and the whole clip. The "too early" figure assumes the link is made at the first word, as if the evidence had already arrived. Waiting for it would also delay words (ADR 167).
 - **The oracle's judgment of who a speaker is** comes from talk time overlapping the Answer key. It is rough for speakers who mostly talk over others: by that measure, more than half of all speakers had under 70% of their talk time from one person. So "perfect linking" is not quite perfect, and some of what remains may be the oracle's mistakes.
 - **One kind of Card.** Every clip replayed its RTX 2000 Ada hearing. `the-full-remake-on-two-cards.md` found the two Cards' scores agree to a tenth of a word in 100.
 - The scripts were throwaway and have been deleted (owner, 30 Nov 2026); they lived under `scratch/split-voice-causes/` on a research branch: `capture.py.txt` keeps each clip's beats, `causes.py.txt` reruns and scores the variants, and `summary.py.txt` prints the figures above (`summary-output.txt`). They are kept as text so the repo's checks skip them. Capturing took about 35 minutes on the shared Mac, and the variants about 11.

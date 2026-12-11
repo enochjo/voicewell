@@ -57,10 +57,6 @@ class Loudness:
         quiet_first = sorted(level.power for level in self._levels)
         self._background = 10 * math.log10(quiet_first[int(BACKGROUND_SHARE * len(quiet_first))])
 
-    def rise_over(self, start: float, end: float) -> float:
-        """How far the mean level from `start` to `end` rises."""
-        return self._rise(_Mean.of(level.power for level in self._levels_over(start, end)))
-
     def hear_turn(self, turn: TurnLoudness, start: float, end: float, others: Sequence[tuple[float, float]]) -> None:
         """Adds to `turn` the levels added so far from `start` to `end`, a piece of it, each counted as alone where
         none of the other speakers' turns, `others`, each from its start to its end, overlaps it."""

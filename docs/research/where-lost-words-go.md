@@ -2,7 +2,7 @@
 
 **Conclusion: in the Typical table, about 59 in 100 words said are shown right. Of the 41 lost, about 26 never come out right on any Phone (the speech model: 8 with nothing heard there at all, 18 heard as something else), 9 are kept under the wrong person, 5 are heard on a transcribed Phone and then dropped, and only 2 are lost to the choice of Phone. The Transcript also adds about 41 extra words in 100 said: 17 Overheard copies, 18 garbled words during speech, 6 said words under the wrong person, and none in silence. Overheard copies and crediting are pipeline problems with Omnilingual unchanged. Fixing both would bring the Typical table under the owner's 40% milestone (ADR 100). Phone choice is not worth working on.**
 
-Asked by the owner on 4 December 2026, after PR #487, with the speech model fixed as Omnilingual (ADR 121). Measured on main at `b5859bc` plus the Bench change that rests three Scenarios; nothing in hearing or the Transcript was changed.
+Asked by the owner on 4 December 2026, after PR #487, with the speech model fixed as Omnilingual (ADR 167). Measured on main at `b5859bc` plus the Bench change that rests three Scenarios; nothing in hearing or the Transcript was changed.
 
 ## How it was measured
 

@@ -1,4 +1,4 @@
-"""Listening (ADR 121): the Listener's own rules, from what its three models put out to what the Listener answers, and
+"""Listening (ADR 167): the Listener's own rules, from what its three models put out to what the Listener answers, and
 the Models' seam, the port inside the Listener through which they are asked. The GPU listener is Listening over the
 real models, its adapter beside it; the Listener's fake is Listening over scripted ones."""
 
@@ -138,11 +138,8 @@ class Listening:
         ]
 
     def _guesses(self, windows: Sequence[Window]) -> list[tuple[Guesses, ...]]:
-        transcribed = [window for window in windows if window.transcribed]
-        moments = iter(self._models.transcribe(transcribed))
         guesses: list[tuple[Guesses, ...]] = []
-        for window in windows:
-            ranked = next(moments) if window.transcribed else ()
+        for window, ranked in zip(windows, self._models.transcribe(windows), strict=True):
             moment = len(window.samples) / RATE / max(len(ranked), 1)
             guesses.append(
                 tuple(

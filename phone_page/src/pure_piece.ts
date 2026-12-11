@@ -21,6 +21,7 @@ import {
   readToPhone,
   readToRecorder,
   type SessionStart,
+  type ShownWord,
   type ToPhone,
   type ToRecorder,
   tapToRecord,
@@ -48,7 +49,7 @@ export type Screen =
   | { readonly kind: "session_lost"; readonly why: string }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows the `bubbles` it
   // was sent, as the Phone link shows them, beside its recorder's part, each voice by the Voice name last told it, in
-  // `names`, and nothing of the lines it is sent (ADR 162). Each Bubble a correction changed in the last 2 seconds is
+  // `names`, and nothing of the lines it is sent (ADR 165). Each Bubble a correction changed in the last 2 seconds is
   // `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the `corrections` it
   // was told of so far.
   | {
@@ -261,10 +262,10 @@ export function bubbleLook(
 
 /**
  * The words heard behind `bubble`'s translation, which it shows in small text beneath it, or null for none, as for a
- * Bubble read as heard (ADR 162).
+ * Bubble read as heard (ADR 165).
  */
-export function wordsBeneath(bubble: Bubble): string | null {
-  return bubble.heard === "" ? null : bubble.heard;
+export function wordsBeneath(bubble: Bubble): readonly ShownWord[] | null {
+  return bubble.heard.length === 0 ? null : bubble.heard;
 }
 
 function look(
@@ -312,8 +313,8 @@ const notLetIn: Step = {
   effects: [],
 };
 
-// The mic with the browser's own clean-up switched off (ADR 120), and no rate asked, so it records at the phone's own
-// (ADR 120).
+// The mic with the browser's own clean-up switched off (ADR 163), and no rate asked, so it records at the phone's own
+// (ADR 163).
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 // What the person is told when a Phone connection closes as `closed` and the page can't go on in the session. Every
@@ -372,7 +373,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         },
         effects: [],
       };
-    // The page shows Bubbles alone, which the session sends again as their lines change (ADR 162).
+    // The page shows Bubbles alone, which the session sends again as their lines change (ADR 165).
     case "line_saved":
     case "live_line":
     case "live_line_ended":
@@ -414,7 +415,7 @@ function closedWithoutRecording(shown: string, lost: Screen, connection: Connect
 
 function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
   switch (message.kind) {
-    // Answered at once, so the round trip measures the network rather than the page (ADR 120).
+    // Answered at once, so the round trip measures the network rather than the page (ADR 163).
     case "timing_check":
       return {
         screen,

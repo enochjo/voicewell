@@ -1,5 +1,7 @@
 // Watching's data half: what Watching shows of a saved Test clip at a moment, with no drawing in it. The page,
 // watching.tsx, draws it and keeps the Recording's playback in step; tests/watching.test.ts tests it without a browser.
+
+import type { ShownWord } from "../../../../../phone_page/src/phone_link";
 import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
 import type {
   Moment as KeptMoment,
@@ -242,7 +244,7 @@ function sentToPhone(phone: WatchedPhone): SentToPhone {
       case "live_line": {
         const sends = lines.get(sent.id) ?? [];
         lines.set(sent.id, sends);
-        const words = `${sent.final} ${sent.provisional}`.trim();
+        const words = textOf([...sent.final, ...sent.provisional]);
         // A Live line is sent before its first word, and a later send can take all its words back.
         const tookBack = sends.some((each) => worded.has(each));
         if (words === "") {
@@ -259,8 +261,10 @@ function sentToPhone(phone: WatchedPhone): SentToPhone {
           const send = said(
             at,
             `"${words}"`,
-            `Live line ${sent.id} was sent its words so far: "${sent.final}" settled` +
-              (sent.provisional === "" ? "." : `, and "${sent.provisional}" still a guess that may change.`),
+            `Live line ${sent.id} was sent its words so far: "${textOf(sent.final)}" settled` +
+              (sent.provisional.length === 0
+                ? "."
+                : `, and "${textOf(sent.provisional)}" still a guess that may change.`),
           );
           worded.add(send);
           sends.push(send);
@@ -282,7 +286,7 @@ function sentToPhone(phone: WatchedPhone): SentToPhone {
           said(
             at,
             `Saved line ${sent.id}`,
-            `Saved line ${sent.id} was sent, from Live line ${sent.live_line}: Voice ${sent.voice} said "${sent.words}".`,
+            `Saved line ${sent.id} was sent, from Live line ${sent.live_line}: Voice ${sent.voice} said "${textOf(sent.words)}".`,
           ),
         );
         break;
@@ -309,13 +313,15 @@ function sentToPhone(phone: WatchedPhone): SentToPhone {
           said(
             at,
             "corrected",
-            `The ${sent.lines.length} lines and ${sent.bubbles.length} Bubbles just sent again were changed by the ` +
-              "Correction pass; the Phone highlights them for about 2 seconds.",
+            `A join of two voices renamed ${sent.lines.length} lines and made ${sent.bubbles.length} Bubbles, just ` +
+              "sent again, one with another; the Phone highlights those Bubbles for about 2 seconds.",
           ),
         );
         break;
       case "bubble":
-        moments.push(said(at, `Bubble ${sent.id}`, `Bubble ${sent.id} was sent, translated: "${sent.translated}".`));
+        moments.push(
+          said(at, `Bubble ${sent.id}`, `Bubble ${sent.id} was sent, translated: "${textOf(sent.translated)}".`),
+        );
         break;
       case "bubble_ended":
         moments.push(
@@ -470,4 +476,9 @@ export function explanation(picked: Moment | null, at: number): string {
   return picked === null
     ? "Click a moment to see what happened and why."
     : `${picked.at > at ? "Coming, not yet: " : ""}${picked.at.toFixed(1)} s · ${picked.lane} · ${picked.phone ?? "the whole session"}: ${picked.explanation}`;
+}
+
+// `words` as one line of text, a Guessed word in square brackets, as a Phone shows it marked guessed.
+function textOf(words: readonly ShownWord[]): string {
+  return words.map((word) => (word.kind === "guessed" ? `[${word.text}]` : word.text)).join(" ");
 }

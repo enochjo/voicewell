@@ -217,6 +217,14 @@ MEASURES = (
         lambda clip: clip.score.misheard,
         counts={"misheard_words": lambda clip: clip.score.misheard_words},
     ),
+    # Of the misheard words, those shown as heard, not guessed: a wrong word that looks sure (spec #709).
+    Measure(
+        "misheard_as_heard",
+        _SHARE,
+        Unmarked("misheard and shown as heard, not guessed"),
+        lambda clip: clip.score.misheard_as_heard,
+        counts={"misheard_as_heard_words": lambda clip: clip.score.misheard_as_heard_words},
+    ),
     Measure(
         "overheard_copies",
         _SHARE,
@@ -253,28 +261,46 @@ MEASURES = (
     Measure(
         "corrected_lines_per_100_lines",
         "{:.1f}",
-        Unmarked("Saved lines re-credited by the Correction pass per 100 Saved lines"),
+        Unmarked("Saved lines renamed by a join of two voices per 100 Saved lines"),
         lambda clip: clip.score.corrected_lines_per_100_lines,
         counts={"corrected_lines": lambda clip: clip.score.corrected_lines},
     ),
     Measure(
         "corrected_words_per_100_words",
         "{:.1f}",
-        Unmarked("words moved by the Correction pass per 100 saved words"),
+        Unmarked("words renamed by a join of two voices per 100 saved words"),
         lambda clip: clip.score.corrected_words_per_100_words,
         counts={"corrected_words": lambda clip: clip.score.corrected_words},
     ),
     Measure(
         "correction_typical_s",
         _SECONDS,
-        Unmarked("from a line said to its correction, typically"),
+        Unmarked("from a line said to its renaming by a join, typically"),
         lambda clip: clip.score.correction_typical_s,
     ),
     Measure(
         "correction_slowest_s",
         _SECONDS,
-        Unmarked("from a line said to its correction, at the slowest"),
+        Unmarked("from a line said to its renaming by a join, at the slowest"),
         lambda clip: clip.score.correction_slowest_s,
+    ),
+    Measure(
+        "guessed_right",
+        _SHARE,
+        Unmarked("of Guessed words right"),
+        lambda clip: clip.score.guessed_right,
+        counts={
+            "guessed_words": lambda clip: clip.score.guessed_words,
+            "guessed_right_words": lambda clip: clip.score.guessed_right_words,
+        },
+    ),
+    # A wrong guess is a misheard or an extra word, shown marked as a guess.
+    Measure(
+        "guessed_wrong",
+        _SHARE,
+        Unmarked("Guessed words wrong, of words said"),
+        lambda clip: clip.score.guessed_wrong,
+        counts={"guessed_wrong_words": lambda clip: clip.score.guessed_wrong_words},
     ),
     FIRST_SHOWN_TYPICAL,
     FIRST_SHOWN_SLOWEST,

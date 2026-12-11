@@ -204,32 +204,22 @@ _Avoid_: Card list, allow list, whitelist
 How long the Host's Phone may be gone from a session before the session ends, 10 minutes. It covers everyone leaving too. The Host signing in again within it takes the Host's place back. It is also the furthest a Recording's audio may jump ahead: a longer jump ends that Recording, as if its Phone had left, rather than filling it with Missing audio.
 _Avoid_: Idle limit, timeout
 
-### Choosing a Phone
+### Who said it
 
 **Background noise level**:
-How loud a Phone is when nobody near it talks. Each person is transcribed from the Phone where their speech rises furthest above its own Background noise level.
+How loud a Phone is when nobody near it talks. Where two people talk at once on a Phone, its words go to whoever it hears furthest above its Background noise level compared with the other Phones hearing them then.
 _Avoid_: Quiet floor
 
 **Loudness**:
 How loud a Phone's audio is: measured from its audio at each beat of the Hearing grid, and judged by how far it rises above the Phone's own Background noise level, whether over a stretch of the session's clock or over one of its turns.
 _Avoid_: Volume, energy
 
-**Overheard**:
-Speech a Phone hears from someone another Phone hears better. Every Phone is listened to, but each person is transcribed once, from the Phone chosen for them, so overheard speech is not kept.
-_Avoid_: leak, echo, duplicate
-
-**Overheard copy**:
-A word the Transcript keeps more than once at the moment it was said, as when a second Phone overheard it and both kept it. The Bench counts them per Scenario, a check reported but not limited: transcribing each person once, and keeping once a word two Phones heard at the same time (ADR 120), should leave few.
-_Avoid_: duplicate
-
-### Who said it
-
 **Diarizer**:
 The model that finds the turns in one Phone's audio: where one speaker starts talking and stops. It says where turns are, never who is talking; that comes from each turn's Voiceprint.
 _Avoid_:
 
 **Turn**:
-One stretch of one speaker's talking without a break, as the Diarizer hears it on one Phone. Each turn is credited to a Temporary voice by how it sounds.
+One stretch of one speaker's talking without a break, as the Diarizer hears it on one Phone. The speaker scorer credits each turn to a Temporary voice by how it sounds, asking it again at every beat while it goes on; once it has ended, its voice is fixed, changing only if its voice is joined into another.
 _Avoid_: Segment
 
 **Voiceprint**:
@@ -237,28 +227,24 @@ How one person's voice sounded over a stretch of their speech, given for each of
 _Avoid_: Embedding, speaker vector
 
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. A turn is credited to the Temporary voice it sounds like, by the Same-voice line, or else to its Louder twin's, or else to a new one, and each voice grows steadier the more its person talks. Two voices are joined into one once their pooled speech clearly sounds alike, by the Joining line, and the Saved lines already shown in the one then change to the other. Within 2 minutes, the Correction pass may also move a Saved line from one voice to another, without joining them.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. Each turn joins the Temporary voice, or another Phone's turn at the same moment, the speaker scorer finds it likeliest the same person as, if that clears the join dial; else it starts a new voice. Two people the Diarizer hears at the same moment on one Phone are never one voice. A voice is shown to readers only once one of its words is: a cough or a door makes a voice nobody sees. Each voice grows steadier the more its person talks. Two voices are joined into one by a Whole-voice join, and the Saved lines already shown in the smaller then change to the other.
 _Avoid_: Voice (alone)
 
-**Same-voice line**:
-How alike two Voiceprints must be for the app to take them for one person's. A turn sounds like a Temporary voice only if its Voiceprint is at least this like the voice's.
+**Speaker scorer**:
+The app's one question about who is talking: were these two stretches of speech said by the same person? It answers with a chance, learned from the Answer key of the Fitting clip set, weighing how alike the two sound with each Phone's room taken out (Room-removed likeness), how long since the voice last spoke, how likely the Diarizer finds someone else talking too, how much two Phones' turns overlap and how long the shorter stretch is. It asks it of a turn against each Temporary voice so far, and of a turn against another Phone's turn at the same moment, every beat, on the session's CPU.
+_Avoid_: Speaker classifier, clustering
+
+**Join dial**:
+How likely, by the speaker scorer, a turn must be the same person as a Temporary voice, or as another Phone's turn at the same moment, to join it: 0.8. Below it, the turn starts a voice of its own, so the app splits one person in two rather than merge two people. Two whole voices are held to it too, in a Whole-voice join.
 _Avoid_: Threshold, cutoff
 
-**Joining line**:
-How alike two Temporary voices' pooled Voiceprints must be for the app to join them into one, stricter than the Same-voice line. Joining changes the voice of Saved lines already shown, never their words. Two voices with different Voice names are not joined by sound. The Correction pass has a line of its own, by Room-removed likeness, and moves only recent lines.
-_Avoid_: Merge threshold
-
-**Louder twin**:
-A turn's Louder twin is a turn on another Phone, heard louder above that Phone's Background noise level, over nearly the same stretch: each covers at least half of the other in time. When a far Phone's turn sounds like no Temporary voice, it is credited to its Louder twin's voice, as one person heard by a near Phone and a far one. Its Voiceprint is not pooled into that voice, so the voice keeps sounding like its person and not like the room. Two people who merely talk over each other overlap by less than half and stay two voices.
-_Avoid_: Duplicate turn, echo turn
+**Whole-voice join**:
+Two Temporary voices made one, later, once each holds at least 10 s of speech, counted across Phones, and a second question, asked of the two whole voices by their Room-removed likeness alone and learned from the Answer key like the speaker scorer, finds them the same person by the join dial; only while the smaller has spoken in the last 15 s, so lines read long ago don't change name. Two voices heard at the same moment on one Phone, or with different Voice names, are never joined. The smaller is joined into the other: its Saved lines on every Phone change voice, never their words.
+_Avoid_: Merge, Joining line
 
 **Room-removed likeness**:
-How alike two Temporary voices sound once each Phone's average Voiceprint so far, its room, is taken out of each: what a Phone's microphone and spot in the room add to every voice it hears. One person heard by a near Phone and a far one sounds more alike this way than by plain likeness. A voice heard only on Phones where nobody else was heard has nothing left to compare.
+How alike two stretches of speech sound once each Phone's room is taken out of each: what a Phone's microphone and spot in the room add to every voice it hears, as the average Voiceprint of every finished turn it heard so far, once it heard at least three. One person heard by a near Phone and a far one sounds more alike this way than by plain likeness. Until a Phone's room is known, plain likeness stands in. It is the speaker scorer's main input.
 _Avoid_: Sub-mean, centred likeness
-
-**Correction pass**:
-Every beat, the app re-decides who said each Saved line whose first word was said in the last 2 minutes, from the voice it was first credited to, with hindsight: a line goes to its Louder twin's voice if that voice is bigger, and the voices at least 0.25 alike by Room-removed likeness have their recent lines credited to the first made of them. A re-credited line changes voice on every Phone, its words never; a Phone let in later sees it as corrected. It may split a line at a speaker change the Diarizer marked, if the pieces, each credited on its own, belong to different voices. It never moves a line between two voices with different Voice names, and it joins no voices. It runs on the session's CPU.
-_Avoid_: Re-diarization, relabelling
 
 **Remembered voice**:
 The voice of someone given a Voice name in one of a Group's sessions, kept with its name and recognised in that Group's later sessions. It is kept as soon as the voice is named and again as its person goes on talking, without waiting for the session to end. A session compares its Temporary voices with its own Group's Remembered voices only: a Temporary voice takes the name of the one it sounds likeliest, by the Recognising line, and keeps it for the session unless someone gives it another. Each Remembered voice names one Temporary voice at a time. It grows with the person's voice over sessions, from speech that passes the Updating line or that someone names. It is all a Group keeps. Joining a session is agreeing to be remembered; nobody is asked.
@@ -278,18 +264,18 @@ _Avoid_: Label
 
 ### How the models hear
 
-These words name parts of the app's current way of hearing (ADRs 121 and 120). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
+These words name parts of the app's current way of hearing (ADRs 167 and 163). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
 
 **Listener**:
 The models that hear every Phone and belong together: one speech model, one Diarizer and one voiceprint model. The GPU listener, the full-size set the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
 _Avoid_: Engine, model (alone)
 
 **Listening**:
-The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 121). Listening has a version, raised by hand whenever its rules change what it answers, which makes every Recorded hearing stale (ADR 141).
+The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 167). Listening has a version, raised by hand whenever its rules change what it answers, which makes every Recorded hearing stale (ADR 141).
 _Avoid_: Listener core, decoder
 
 **Models' seam**:
-The port inside the Listener through which Listening asks its three models for their raw outputs: each Diarizer frame's chance of each speaker talking, the speech model's ranked tokens, and a Voiceprint for a stretch of audio. It has one adapter, the real models on a GPU, and one fake, scripted models; no test enters there (ADR 121).
+The port inside the Listener through which Listening asks its three models for their raw outputs: each Diarizer frame's chance of each speaker talking, the speech model's ranked tokens, and a Voiceprint for a stretch of audio. It has one adapter, the real models on a GPU, and one fake, scripted models; no test enters there (ADR 167).
 _Avoid_: Model interface, backend
 
 **Timeline**:
@@ -309,11 +295,11 @@ One run of the speech model on its window at one beat of the Hearing grid. Its w
 _Avoid_: Run (alone), pass
 
 **Shared trip**:
-One trip to the GPU at a beat of the Hearing grid, carrying the audio the Diarizer and voiceprint model are owed for every Phone, and the Grid runs of only the Phones chosen to be transcribed there.
+One trip to the GPU at a beat of the Hearing grid, carrying the audio the Diarizer and voiceprint model are owed for every Phone, and every Phone's Grid run, each transcribed.
 _Avoid_: Batch, request, call
 
 **Hearing task**:
-The one task in each session that makes every Shared trip, one after another, from what the Phones' connections hand in. If it fails, such as when the Listener does, the session is lost and every Phone's connections are dropped (ADR 120).
+The one task in each session that makes every Shared trip, one after another, from what the Phones' connections hand in. If it fails, such as when the Listener does, the session is lost and every Phone's connections are dropped (ADR 163).
 _Avoid_: Worker, hearing loop
 
 **Times heard**:
@@ -323,7 +309,7 @@ _Avoid_: Re-runs, overlap
 ### What was said
 
 **Live line**:
-A line still being heard, shown without a name. It shows listening dots, then text, whose words become final as they are heard. The Live line lasts until its Saved line replaces it with the same words.
+A line still being heard, shown without a name. It shows listening dots, then text: its final words, then, faint, the words picked at spots not yet final, which may still change. A spot's word becomes final once the Grid run that hears it in the middle of its window arrives, from any Phone, and never changes after. The Live line lasts until its Saved line replaces it with the same words.
 _Avoid_: Draft, partial, preview
 
 **First shown**:
@@ -335,20 +321,32 @@ Words a reader saw and then lost, as a share of the words that ended up final. 0
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
-One stretch of one person's speech, its audio and words, cut from one Recording at a pause, a change of speaker, the longest line length or Missing audio. Its words never move. Its Temporary voice changes when two voices are joined, or, within 2 minutes of its first word, when the Correction pass re-credits it; after that, only by joining. Within those 2 minutes the Correction pass may also split it in two at a speaker change the Diarizer marked, each piece then a Saved line of its own; that is the only way its edges move.
+One stretch of one person's speech, its words picked by the word scorer from what every Phone heard, cut at a pause, a change of speaker on the Phone its last word was taken from, the longest line length or Missing audio. Its words never change once final, but for a Drowned word replaced by its Guessed word. Its Temporary voice changes only when two voices are joined.
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it.
+What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Each **Drowned word** shows as a grey "…" in its place, in every Reading language. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it. When two voices are joined, their Bubbles are rebuilt as if the voice had always been one: two that lie within a pause and the longest length of each other become one, translated again whole and highlighted for a moment.
 _Avoid_: Reader view, reading, message, card
 
 **Drowned word**:
-Speech of one person the app could tell was there but couldn't make out, because someone else talked over it. It is shown in its place in that person's words as a grey "…", in every reading language, until a **Guessed word** replaces it, and stays a gap if none does. It differs from **Missing audio**, where a Phone's sound never arrived.
+A **spot** of one person's speech where the word scorer finds a word was said but none heard there likely, as when someone else talked over it or every Phone was unsure. It is shown in its place in that person's words as a grey "…" to every reader, in their Bubble, until a **Guessed word** replaces it, and stays a "…" if none does; the translation keeps each "…" where its word goes in the Reading language, never translating it away or filling it in. It keeps each **candidate** heard there with the word scorer's chance of it, and the chance nothing was said, for a guess to be made from. The Bench counts it as no word, in a translated Bubble as in the Spoken language. It differs from **Missing audio**, where a Phone's sound never arrived.
 _Avoid_: Gap (alone), unknown word, garbled word
 
 **Guessed word**:
-A word put in place of a **Drowned word** from what the conversation around it clearly points to, and only then; a word the conversation doesn't give away, such as a name not said before, is left drowned. It is shown over the Drowned word and always looks guessed, never heard, to every reader; the Saved line keeps the Drowned word.
+A word Haiku puts in place of a **Drowned word**, once its Bubble has ended and the 10 s after it have been heard, from that Bubble's words, each **candidate** heard there with the word scorer's chance, and what was said in the 2 minutes before and the 10 s after. It replaces the "…" in the Bubble, in its translation as heard, every translated word around it as it was, and in the Saved line, and is always marked guessed, shown in square brackets such as "[hall]", never passing as heard. A guess that nothing was said there, or no guess at all, leaves the "…". The Bench counts it as a word, and reports how often guesses were right.
 _Avoid_: Filled-in word, inferred word, correction
+
+**Word scorer**:
+The app's one question about which words were said: within one person's words, as the speaker scorer splits them, is this **candidate** what was really said at this **spot**? It answers each with a chance, learned from the Answer key of the Fitting clip set, weighing how many Grid runs and Phones heard the word, how sure the speech model was, how much more this person's Phones heard it than another person's at the same moment, and for "…" how sure the surest word heard was and how likely the Diarizer found two people talking at once. It shows the likeliest at each spot, on the session's CPU, and never decides who said it (ADR 166).
+_Avoid_: Word classifier, word picker
+
+**Spot**:
+A place in one person's speech where a word may have been said: the words every Phone's Grid runs heard there, of that person's turns, lined up by when they were said. Two people talking at once have spots of their own and never share one. At each spot the word scorer shows one thing: a word, nothing, or a **Drowned word**.
+_Avoid_: Slot, position, alignment column
+
+**Candidate**:
+One answer to what was said at a **spot**: each word heard there, by any Phone's Grid run, its top text or a runner-up, once per spelling; "nothing said here"; and "…", a word was said but none of these. The word scorer gives each a chance and shows the likeliest, "…" nudged up, so an honest gap beats a confident wrong word. Its chances are learned from the Answer key of the Fitting clip set, on the voices the speaker scorer makes of it: a word is right where that voice's person said it, but a word said once is right in only one of their voices, the one whose Grid runs heard it best, and "nothing said here" in the rest, so a person split in two never has a word shown twice (#717; spec #709's "said by the row's person" made both copies right and taught the scorer to show "…" for the spare one).
+_Avoid_: Hypothesis, option
 
 **Word statistics**:
 How often words follow one another, read from a pinned word list, by which a Grid run's words are decoded from the speech model's kept guesses, so a guess that spells a likelier word wins over one the model was only a little surer of. It works after the models, on the session's CPU, so it replays from Recorded hearings (ADR 122).
@@ -395,11 +393,11 @@ Showing, in step with a Phone's Recording, what the Phone page showed during one
 _Avoid_: Replay, playback, viewer, demo
 
 **Intestines**:
-The key moments inside the app during one Test clip of a Bench run, each at its moment on the session's clock: what was heard, a word picked by Word statistics, a turn found and the Temporary voice it was credited to, voices joined or recognised, a Saved line cut and why, the Correction pass's re-credits, translation asked and answered, and what each Phone was sent. Watching shows them between the Phone page's screen and the Answer key. They leave out the plumbing beneath, such as the Clock match and Shared trips.
+The key moments inside the app during one Test clip of a Bench run, each at its moment on the session's clock: what was heard, each word the word scorer picked with its chance, a turn found and the Temporary voice it was credited to, voices joined or recognised, a Saved line cut and why, translation asked and answered, and what each Phone was sent. Watching shows them between the Phone page's screen and the Answer key. They leave out the plumbing beneath, such as the Clock match and Shared trips.
 _Avoid_: Trace, debug log, internals, developer view
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies, or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are corrections, kept apart from Erasure: how many Saved lines and words the Correction pass re-credited, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, reported but not limited. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:

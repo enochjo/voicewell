@@ -46,7 +46,12 @@ function bubblesOn(screen: Screen) {
   if (screen.kind !== "in_session") {
     return [];
   }
-  return screen.bubbles.map((bubble) => [bubble.voice, bubble.translated, bubble.spoken]);
+  return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
+}
+
+// `words` as one line of text, each followed by one space but the last.
+function text(words: readonly { readonly text: string }[]): string {
+  return words.map((word) => word.text).join(" ");
 }
 
 // What `step` does, each audio frame it sends written out as its bytes, so the frame is compared byte for byte.
@@ -194,7 +199,7 @@ describe("Naming a voice", () => {
   test("a voice's Voice name shows in place of its number on its Bubbles, the last name told", () => {
     const saved = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "good morning", "spoken": "", "heard": ""}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "spoken": [], "heard": []}',
     });
     const named = next(saved.screen, {
       kind: "message_arrived",
@@ -219,7 +224,7 @@ describe("Highlighting a correction", () => {
   test("a Bubble a correction changed is highlighted for about 2 seconds, then not", () => {
     const shown = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}]}',
     });
     const told = next(shown.screen, {
       kind: "message_arrived",
@@ -243,17 +248,17 @@ describe("Showing Bubbles", () => {
   test("the page shows Bubbles from the first, and nothing of the lines it is sent", () => {
     const ready = readyToRecord();
     const lines = [
-      '{"kind": "live_line", "id": 0, "final": "good", "provisional": "morning", "said_at": 1}',
-      '{"kind": "line_saved", "id": 0, "voice": 1, "words": "good morning", "said_at": 1, "live_line": 0}',
+      '{"kind": "live_line", "id": 0, "final": [{"text": "good", "kind": "heard"}], "provisional": [{"text": "morning", "kind": "heard"}], "said_at": 1}',
+      '{"kind": "line_saved", "id": 0, "voice": 1, "words": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "said_at": 1, "live_line": 0}',
       '{"kind": "voice_changed", "was": 1, "voice": 2}',
-      '{"kind": "live_line", "id": 1, "final": "", "provisional": "", "said_at": 3}',
+      '{"kind": "live_line", "id": 1, "final": [], "provisional": [], "said_at": 3}',
       '{"kind": "live_line_ended", "id": 1}',
     ];
 
     const sentLines = lines.reduce((step, text) => next(step.screen, { kind: "message_arrived", text }), ready);
     const bubble = next(sentLines.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 2, "translated": "good morning", "spoken": "", "heard": ""}',
+      text: '{"kind": "bubble", "id": 0, "voice": 2, "translated": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "spoken": [], "heard": []}',
     });
 
     expect(sentLines).toEqual(ready);
@@ -263,15 +268,15 @@ describe("Showing Bubbles", () => {
   test("a Bubble shows its words, a later one with its id replaces it in place, and it goes when it ends", () => {
     const ann = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": "좋은", "spoken": "", "heard": "good"}',
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}]}',
     });
     const bob = next(ann.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": "네", "spoken": "", "heard": "yes"}',
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": [{"text": "네", "kind": "heard"}], "spoken": [], "heard": [{"text": "yes", "kind": "heard"}]}',
     });
     const grown = next(bob.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}]}',
     });
     const ended = next(grown.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
 
@@ -287,11 +292,11 @@ describe("Showing Bubbles", () => {
   test("a translated Bubble keeps its newest spoken words not yet translated, and the English behind its translation, to show beneath it", () => {
     const told = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "좋은 아침입니다", "spoken": "shall we start", "heard": "good morning"}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [{"text": "shall", "kind": "heard"}, {"text": "we", "kind": "heard"}, {"text": "start", "kind": "heard"}], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}]}',
     });
 
     expect(bubblesOn(told.screen)).toEqual([[1, "좋은 아침입니다", "shall we start"]]);
-    expect(told.screen.kind === "in_session" && told.screen.bubbles.map((bubble) => bubble.heard)).toEqual([
+    expect(told.screen.kind === "in_session" && told.screen.bubbles.map((bubble) => text(bubble.heard))).toEqual([
       "good morning",
     ]);
   });
@@ -299,16 +304,19 @@ describe("Showing Bubbles", () => {
   test("a Bubble read as heard shows nothing beneath it, and a translated one the words heard behind it", () => {
     const heard = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": "good morning", "spoken": "everyone", "heard": ""}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "spoken": [{"text": "everyone", "kind": "heard"}], "heard": []}',
     });
     const translated = next(heard.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": "좋은 아침입니다", "spoken": "", "heard": "good morning"}',
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}]}',
     });
 
-    expect(translated.screen.kind === "in_session" && translated.screen.bubbles.map(wordsBeneath)).toEqual([
-      null,
-      "good morning",
-    ]);
+    expect(
+      translated.screen.kind === "in_session" &&
+        translated.screen.bubbles.map((bubble) => {
+          const beneath = wordsBeneath(bubble);
+          return beneath === null ? null : text(beneath);
+        }),
+    ).toEqual([null, "good morning"]);
   });
 });
