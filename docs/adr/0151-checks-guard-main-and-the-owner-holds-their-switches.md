@@ -40,7 +40,7 @@ Three switches, all the owner's; nothing in the code switches any of them:
 
 - **The Checks and Tests on every push, as before.** Replaced: they loaded the shared Mac, and a merge on GitHub skipped them anyway.
 - **GitHub refusing a red merge (branch protection).** Rejected: it needs a paid plan or a public repository, and the owner wants to keep merging by hand possible.
-- **GitHub's Mac machines.** Rejected: about 10 times the cost of the Linux machine.
+- **GitHub's Mac machines.** Rejected: GitHub charges far more for them than for the Linux machine.
 - **A hard time limit that fails the run, kept or raised.** Rejected: a busy machine, not a bigger suite, then pushes an agent to delete or rewrite a good test.
 - **A limit per test, or by processor time.** Rejected: the whole run on the clock is what the owner waits for.
 - **`merge` waiting for the Checks and Tests while they are switched off.** Rejected (#360): it waited 3 minutes for a run that never came, then refused.

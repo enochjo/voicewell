@@ -20,7 +20,7 @@ A live session runs on a RunPod GPU running the GPU listener, started for that s
 
 The Card is the one the Card picker chooses by the Card rule (ADR 161), in any data center, as it is for a Bench remake. If no Card the rule allows is free, the session is refused with a plain message; it never falls back to another machine or another pair of models. What a Group keeps lives on Tigris, off RunPod, so no session is tied to a data center (ADR 110).
 
-We chose this because the GPU listener is what the app is tuned for, one Listener is one to tune, the Mac is for tuning from Recorded hearings, and a GPU billed only while a session runs costs a few cents an hour of meeting rather than about $200 a month.
+We chose this because the GPU listener is what the app is tuned for, one Listener is one to tune, the Mac is for tuning from Recorded hearings, and a GPU rented only while a session runs is never kept idle between meetings.
 
 ## A GPU installs its software and downloads its models as it starts
 
@@ -43,10 +43,10 @@ We chose one version for every program because the Session app and the Front des
 - **Keeping the Mac as the app's home.** Rejected: its limits decided which Phones were heard and which models were used, and every Bench run waited minutes for the models.
 - **Falling back to the CPU when the GPU can't be used.** Rejected: a session would hear many times slower with nothing saying why. Failing at start names the fault, and tests use the models' fakes, so nothing needs a CPU path.
 - **Listening for the Bench on the Mac.** Rejected: it costs minutes on every try for hearing that hasn't changed, and the Mac can't run the models the app uses.
-- **Tuning on RunPod as well as listening there.** Rejected: every try of a setting would be billed, while trying settings after listening needs no GPU.
+- **Tuning on RunPod as well as listening there.** Rejected: every try of a setting would need a rented GPU, while trying settings after listening needs no GPU.
 - **A second full-size listener beside the GPU listener, such as one with the 300M speech model.** Rejected by the owner, together with the comparison it was for. Recording with another build of the speech model returns to the Bench when a question needs it, and nothing is tuned against it (ADR 121).
 - **A mixed Listener, such as the full-size speech model with a compressed Diarizer.** Rejected: scores must always describe one known pair of models.
-- **A GPU that is always on, or kept warm between meetings.** Rejected: about $200 a month at the cheapest Card, almost all of it idle between meetings.
+- **A GPU that is always on, or kept warm between meetings.** Rejected: it would sit rented and idle almost all the time between meetings.
 - **Falling back to a smaller pair of models when no Card is free.** Rejected: a different pair of models would be behind the app without anyone noticing.
 - **Keeping sessions in one data center beside their storage.** Rejected: it narrowed the Cards to one data center's, and distance to the Phones turned out not to matter.
 - **Owner-set minimums on GPU memory, CPU or system memory.** Rejected: GPU memory belongs to the models, and what limits how many Phones a GPU keeps up with is the GPU's own work, not the CPU around it (ADR 120), so a minimum on the machine would only rule out cheap Cards that do fine.
@@ -68,7 +68,7 @@ We chose one version for every program because the Session app and the Front des
 
 ## Consequences
 
-- Every way the Bench starts a paid GPU quotes the price and an estimate and always ends the GPU, even on failure. When it starts without a yes is ADR 132's.
+- Every GPU the Bench starts is deleted when its work ends, even on failure, or stopped at Renting's longest run (ADR 161).
 - Every Phone comes in through the Front desk (ADR 110).
 - A session waits while its GPU installs its software and downloads its models, the speech model the largest of them (ADR 121). There is no target for how long a start takes: every start reports its timed Startup steps to the Front desk, which shows the Host's Phone every step still under way and a wait estimated from how long recent whole starts took.
 - Every start depends on RunPod's template, the package index and the models' publishers being reachable while someone waits.

@@ -84,7 +84,7 @@ A Quick look follows a full run's rules for main: it reuses main's newest result
 
 ## When the Bench is run
 
-Agents run the Bench when they judge their change could move a score or what it spends. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. When to take a Quick look and when a full run is in CLAUDE.md; `scripts/bench --help` lists the commands. *Superseded by ADR 144 (spec #433):* the pull request shows the change's before and after for each Scenario, from two Quick looks or two full runs.
+Agents run the Bench when they judge their change could move a score. When one is run, the pull request shows its Summary on the change's final code, with its author's judgment of the trade beneath it (ADR 140), and never a Quick look's numbers. Nothing passes or fails: the owner judges at merge. When to take a Quick look and when a full run is in CLAUDE.md; `scripts/bench --help` lists the commands. *Superseded by ADR 144 (spec #433):* the pull request shows the change's before and after for each Scenario, from two Quick looks or two full runs.
 
 We chose this whole arrangement because a branch run spent about 12 minutes on the Mac, half of it replaying main's unchanged code, and nothing gave an answer while working. Comparing with main's newest result, a run takes about 7 minutes, and a Quick look about one (`docs/research/the-bench-on-the-macs-cores.md`, #113). Replays from Recorded hearings are identical to the last digit, so old ADR 22's reason for never keeping main's scores, that several-Phone scores wobbled from run to run, is gone.
 
@@ -99,7 +99,7 @@ We chose this whole arrangement because a branch run spent about 12 minutes on t
 - **A layout version stamp alone.** Rejected: a new Measure would then crash the reader, or need tolerant reading again. The list of Measures is checked too.
 - **Reading main's live answer strictly.** Rejected: a Measure added on a branch could not be judged until it reached main. Playing main again, or renting, when its answer lacks a Measure was rejected too: main's code still can't measure what it doesn't have.
 - **The results file's owner inside Sides,** as spec #359 first said. Rejected: the imports would go in a circle (above).
-- **A run on every pull request.** Retired: it contradicted the Bench being paused, and agents can judge when a change could move a score or spend.
+- **A run on every pull request.** Retired: it contradicted the Bench being paused, and agents can judge when a change could move a score.
 - **Only full Bench runs, with no few-clip mode** (owner, #105). Replaced: even at about 7 minutes a run is too slow, and takes too much of the shared Mac's memory, for trying ideas; a Quick look is labelled a hint and never judges a merge.
 - **Two full runs side by side, or a fifth clip player.** Rejected: swap on the 8 GB Mac; a fifth player saves about 35 seconds.
 - **Renting a machine to replay faster.** Rejected for now: reusing main's newest result makes it unnecessary. *Superseded by ADR 144 (spec #433):* with no main to replay, a run replays only its own checkout.

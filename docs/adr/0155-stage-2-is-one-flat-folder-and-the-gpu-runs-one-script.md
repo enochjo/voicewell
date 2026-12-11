@@ -14,7 +14,7 @@ Step 1 stops at its first error while the rest of the script must never stop ear
 
 One request rents one GPU, so nothing cancels another, in the GPU or in the RunPod port.
 
-The check before working is gone. A GPU that can't reach its own delete can't delete itself afterwards either, so the check saved no money; it also only asked about the GPU rather than trying a delete, and the retried delete already wrote every failure to the GPU's log. Since spec #684 the GPU no longer deletes itself at all, so there is nothing to check.
+The check before working is gone. A GPU that can't reach its own delete can't delete itself afterwards either, so the check caught nothing; it also only asked about the GPU rather than trying a delete, and the retried delete already wrote every failure to the GPU's log. Since spec #684 the GPU no longer deletes itself at all, so there is nothing to check.
 
 We chose this because the owner couldn't follow stage 2: what the GPU runs sat in two scripts a folder down, the most important one was the hardest to find, and keeping a second Card's request from starting a second GPU took code in three places.
 

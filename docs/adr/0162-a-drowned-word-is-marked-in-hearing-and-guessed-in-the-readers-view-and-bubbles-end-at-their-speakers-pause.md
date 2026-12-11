@@ -26,7 +26,7 @@ The Bench counts a "…" giving way to its Guessed word as no Erasure, and a Gue
 - **Keeping the four-word rule for someone else's words.** Rejected: an ordinary interruption ("sorry, is this seat taken?") split the first speaker's sentence.
 - **Marking a word drowned where two people are heard and the speech model was unsure of it.** Replaced by the word scorer's chance of the word being right, one figure the cut-off is tuned on.
 - **A separate cleanup or guessing call for every Bubble.** Rejected: a call per Bubble for spoken-language readers, for the few that have a gap.
-- **Sonnet as the guesser.** Not now: slower and several times the cost; tried only if the guessing Measure shows Haiku makes things up.
+- **Sonnet as the guesser.** Not now: slower and dearer; tried only if the guessing Measure shows Haiku makes things up.
 - **Giving the guesser what other Phones heard as clues.** Later, only if the guessing Measure calls for it.
 
 ## Consequences

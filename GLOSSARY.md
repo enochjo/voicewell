@@ -379,7 +379,7 @@ _Avoid_: Timeout, budget
 On the Mac, runs of the tests take turns: a run waits, saying for which run, until no other is going, however each was started. Neither the **Slow line** nor the **Hang stop** counts the wait. Off the Mac there is no waiting.
 
 **Bench**:
-A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour, such as its money rules, is held by tests that run its command on a tiny Test clip set made for the test (ADR 150); its scores are judged, never tested.
+A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour is held by tests that run its command on a tiny Test clip set made for the test (ADR 150); its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
 **Bench stage**:
@@ -391,7 +391,7 @@ The only kind of Bench run: the first 3 Test clips of each Scenario not Resting,
 _Avoid_: Smoke test, quick check, sanity run, full run
 
 **Watching**:
-Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing and costs nothing (ADR 159).
+Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing (ADR 159).
 _Avoid_: Replay, playback, viewer, demo
 
 **Intestines**:

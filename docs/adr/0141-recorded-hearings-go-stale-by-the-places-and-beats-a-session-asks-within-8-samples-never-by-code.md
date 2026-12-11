@@ -10,7 +10,7 @@ A Recorded hearing keeps, for each Phone, the beats the session asked of the mod
 
 **The limit is checked against what replays see.** Every replay records, for each Test clip, the largest gap between a kept place and the Mac's. The results file reports it, and warns when any clip passes half the limit. The first full remake, made on two kinds of Card ([How are Recorded hearings made for a full-table Test clip set?](https://github.com/enochjo/voicewell/issues/49)), gives the first measure: the Mac against each Card, and the Cards against each other. If the gaps come near the limit, an agent proposes a new number in a pull request with the measurements. It goes to the owner only if the number would pass 1 ms, beyond which real changes start to replay unnoticed.
 
-**The converter is pinned by its version.** The step that turns each Phone's audio into the models' 16 kHz (ADR 120) changes what the models hear without moving a place or the Test clip's audio. Each Recorded hearing records the converter's version, as it records the model build. A deliberate change to the converter changes its version. Converters change rarely, so this seldom costs a remake.
+**The converter is pinned by its version.** The step that turns each Phone's audio into the models' 16 kHz (ADR 120) changes what the models hear without moving a place or the Test clip's audio. Each Recorded hearing records the converter's version, as it records the model build. A deliberate change to the converter changes its version. Converters change rarely, so this seldom means a remake.
 
 **What a hearing keeps is pinned by its format, as the converter is by its version.** A change to what a Recorded hearing keeps, such as keeping listening's and transcribing's GPU time apart, or format 8's keeping the Diarizer's raw chances, raises its format by hand in the same change. A hearing kept in another format is never read: it sits under a way of hearing of its own, so the Bench finds none for today's code and a remake makes it again (ADR 144); the old one is never read again.
 
@@ -20,9 +20,9 @@ A Recorded hearing keeps, for each Phone, the beats the session asked of the mod
 
 ## Finding and remaking stale hearings
 
-The Mac is the Bench's free replayer: replaying takes seconds and costs nothing, which is what lets agents tune from Recorded hearings. The replay alone decides which Test clips have no Recorded hearing that replays: none is kept as today's code hears, or every one kept is refused. A Bench run stops before playing when a Test clip has none kept, and at the first Test clip whose every kept hearing refuses, keeping nothing; either way it names `scripts/bench remake-hearings`, renting nothing (spec #561). That command finds them the same way among the clips a full run plays, remakes them on one rented GPU (ADR 144), and replays the remade ones on the Mac; when one still won't replay, it names the Test clip and Phone rather than ending as if the rental had worked.
+The Mac is the Bench's replayer: replaying takes seconds, which is what lets agents tune from Recorded hearings. The replay alone decides which Test clips have no Recorded hearing that replays: none is kept as today's code hears, or every one kept is refused. A Bench run stops before playing when a Test clip has none kept, and at the first Test clip whose every kept hearing refuses, keeping nothing; either way it names `scripts/bench remake-hearings`, renting nothing (spec #561). That command finds them the same way among the clips a full run plays, remakes them on one rented GPU (ADR 144), and replays the remade ones on the Mac; when one still won't replay, it names the Test clip and Phone rather than ending as if the rental had worked.
 
-We chose this because a fingerprint of the code made every edit stale, even a refactor or a Python upgrade that moves no place. Each one meant a paid rental to remake hearings that would have come out the same. Checking the places and beats themselves catches every change the models would hear and none they wouldn't. And the Bench needs to be good enough to show a 2-in-100 change, not to be exact: tolerating the rounding is cheaper and steadier than removing it.
+We chose this because a fingerprint of the code made every edit stale, even a refactor or a Python upgrade that moves no place. Each one meant a rental to remake hearings that would have come out the same. Checking the places and beats themselves catches every change the models would hear and none they wouldn't. And the Bench needs to be good enough to show a 2-in-100 change, not to be exact: tolerating the rounding is simpler and steadier than removing it.
 
 ## Considered options
 
@@ -31,8 +31,8 @@ We chose this because a fingerprint of the code made every edit stale, even a re
 - **16 samples, 1 ms, or more.** Rejected for now: safer against false refusals, but a small real change, such as one moving every beat by 0.7 ms, would replay old hearings unnoticed.
 - **Running the Clock match again before each replay to see if anything moved.** Rejected: the replay already runs the whole session, and the session asks the places as it goes, so a second pass adds time and finds nothing more.
 - **Checking the converted sound itself.** Rejected: the Mac and a GPU machine can round the conversion slightly differently too, so it would need a limit of its own on the sound.
-- **Dropping the Mac and replaying on RunPod.** Rejected: two RunPod machines also round a sample or two apart, since hearings are made on whichever cheap Card is free, so the limit would still be needed, and each replay would add a rental and its start-up wait.
-- **Never replaying, running the models fresh on every Bench run.** Rejected: about $1–1.50 and 1 to 1½ hours a run instead of seconds and nothing, when agents run the Bench many times a change.
+- **Dropping the Mac and replaying on RunPod.** Rejected: two RunPod machines also round a sample or two apart, since hearings are made on whichever Card the Card picker chooses, so the limit would still be needed, and each replay would add a rental and its start-up wait.
+- **Never replaying, running the models fresh on every Bench run.** Rejected: a GPU rental and 1 to 1½ hours a run instead of seconds on the Mac, when agents run the Bench many times a change.
 
 ## Consequences
 

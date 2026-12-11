@@ -11,7 +11,7 @@ Each Grid run's words are decoded with **word statistics**: how often words foll
 - **The decoder is pyctcdecode 0.5.0, with KenLM reading the word list,** run on the session's own CPU, in the Transcript. No extra GPU is needed: the throwaway test measured about 30 ms of one rented core per 4 s window, about 1.1 cores for 10 people at a 0.32 s beat, 1.7 in a noisy room, of the 3.5 or so a 5-core machine has free ([#97](https://github.com/enochjo/voicewell/issues/97)).
 - **It works from the kept guesses only**: at each moment, the likeliest 3 of the speech model's guesses written in the Spoken languages' scripts. Holding transcription to the Spoken languages comes first, so word statistics never brings back a word in another script. A moment with no such guess is heard as nothing, as before. The guesses' scores are log scores, which pyctcdecode reads as they are ([#94](https://github.com/enochjo/voicewell/issues/94)).
 - **Each Grid run's window is decoded alone**, with no sentence starting or ending at its edges, and each word is still taken from the run that heard it mid-window (ADR 121).
-- **It sits after the models.** It reads only what a Recorded hearing already keeps, every Phone's guesses at every beat, so it replays on the Mac from Recorded hearings. Changing the word list or a dial doesn't make a Recorded hearing stale (ADR 141), and costs no rental.
+- **It sits after the models.** It reads only what a Recorded hearing already keeps, every Phone's guesses at every beat, so it replays on the Mac from Recorded hearings. Changing the word list or a dial doesn't make a Recorded hearing stale (ADR 141), and needs no rental.
 
 ## The word list, pinned
 
