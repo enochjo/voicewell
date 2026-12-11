@@ -155,7 +155,8 @@ class TemporaryVoices:
     def sounds_like_with_rooms_removed(self, turns: Sequence[tuple[Voiceprint, str]]) -> tuple[int, float] | None:
         """The voice whose Room-removed Voiceprint is likeliest that of `turns`, each a turn's Voiceprint and the
         Phone it was heard on, its room taken out, with how alike, if at least ROOM_REMOVED_LINE; else None, as for
-        turns with nothing left once their rooms are taken out."""
+        turns with nothing left once their rooms are taken out, or with none on a Phone whose room is known, as
+        `_minus_rooms` leaves the rest out."""
         removed = self._minus_rooms((phone, np.array(_scaled(voiceprint.values)), 1) for voiceprint, phone in turns)
         length = float(np.linalg.norm(removed))
         voices, theirs = self._room_removed_voiceprints()
@@ -197,11 +198,14 @@ class TemporaryVoices:
 
     def _minus_rooms(self, heard: Iterable[tuple[str, np.ndarray, int]]) -> np.ndarray:
         """The sum of `heard`, each the name of a Phone and the sum of `count` Voiceprints heard on it, each scaled,
-        with that Phone's room taken out `count` times."""
-        removed = np.zeros(len(next(iter(self._rooms.values())).values))
+        with that Phone's room taken out `count` times, leaving out each of a Phone whose room isn't known."""
+        width = next((len(room.values) for room in self._rooms.values()), 0)
+        removed = np.zeros(width)
         for phone, values, count in heard:
-            room = self._rooms[phone]
-            removed += values - count * room.values / room.count
+            # A Phone whose every turn was credited by Louder twin has no room, and its sum whole would bring the
+            # room's sound back in (#521, #690).
+            if (room := self._rooms.get(phone)) is not None:
+                removed += values - count * room.values / room.count
         return removed
 
     def turns(self, voice: int) -> int:

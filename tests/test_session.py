@@ -939,6 +939,34 @@ class TestCorrectionPass:
                 (1, FOOD),
             ]
 
+    def test_a_line_kept_partly_from_a_phone_whose_turns_were_all_credited_by_louder_twin_is_shown_and_never_lost(
+        self,
+    ) -> None:
+        # A close call keeps Ann's misheard last word from the far Phone, whose turn is credited only by Louder twin.
+        script = [
+            Said(
+                "Ann",
+                1.0,
+                PLAN,
+                heard_by={"host": 0.1, "far": 0.09},
+                misheard_by={"host": "so the plan for today is sample"},
+            ),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "far": SimulatedPhone(sound_at(script, "far"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=12, rooms={"far": 0.9})
+
+        on_far = [
+            moment for moment in played.intestines if moment.label.startswith("credited") and moment.phone == "far"
+        ]
+        assert on_far and all("Louder twin" in moment.explanation for moment in on_far)
+        assert played.closed == {"host": (), "far": ()}
+        for phone in ("host", "far"):
+            assert shown_by(played, phone) == [(1, PLAN)]
+
 
 PLAN, HALL, TIME, FOOD = (
     "so the plan for today is simple",
