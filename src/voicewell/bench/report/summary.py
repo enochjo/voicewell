@@ -22,7 +22,7 @@ from voicewell.bench.scoring import (
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 from voicewell.hearing.candidates import TODAY, Candidate
 
-# Past this many bytes on the Home shelf, the summary warns of its cost (ADR 120).
+# Past this many bytes on the Home shelf, the summary warns of its cost.
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
 
 
@@ -51,10 +51,10 @@ def summary_of(
     lines += ["", f"{held}."]
     warned = _warned(found.scenarios, found.translations_unscored)
     if full:
-        # Tigris's price, as ADR 120 gives it.
+        # Tigris's price.
         warned.append(
             f"- {held}, past {HOME_SHELF_WARNING_BYTES / 1e9:.0f} GB: at about 2 cents a GB a month, it costs about "
-            f"${home_shelf_bytes / 1e9 * 0.02:.2f} a month (ADR 120)."
+            f"${home_shelf_bytes / 1e9 * 0.02:.2f} a month."
         )
     if warned:
         lines += ["", "Warnings:", "", *warned]

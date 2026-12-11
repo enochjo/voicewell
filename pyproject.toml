@@ -336,7 +336,7 @@ name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
 # Of the Bench, only a command (`run.py`), the GPU's entry point, and what they build from settings plug in outside
-# services, never the rest of a folder (ADR 156).
+# services, never the rest of a folder.
 allowed_importers = [
     "voicewell.startups.**",
     "voicewell.bench.from_settings",
@@ -390,7 +390,7 @@ protected_modules = [
 ]
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
-# The Bench's folders, each named for the thing it handles, use only the folders below them (ADR 156); every layer is
+# The Bench's folders, each named for the thing it handles, use only the folders below them; every layer is
 # required, so a renamed folder fails.
 [[tool.importlinter.contracts]]
 name = "The Bench's folders are layered one way"
@@ -413,7 +413,7 @@ layers = [
 ignore_imports = ["voicewell.bench.scoring.run -> voicewell.bench.report"]
 
 # Each Bench folder's `__init__` lists what the other folders may use; only it and the Bench's interface, which starts
-# the commands, reach inside (ADR 156).
+# the commands, reach inside.
 [[tool.importlinter.contracts]]
 name = "Only clip_set imports its insides"
 type = "protected"

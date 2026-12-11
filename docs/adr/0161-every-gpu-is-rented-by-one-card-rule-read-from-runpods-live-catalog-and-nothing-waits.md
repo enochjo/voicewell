@@ -1,35 +1,5 @@
 # 161. Every GPU is rented by one Card rule, read from RunPod's live catalog, and nothing waits
 
-**Status:** Fixed by the owner (ADR 103): the Card rule's four conditions, its one price limit, one Card picker for sessions and Bench remakes, and no waiting line. Today's approach: how Renting's interface is shaped to offer it.
+**Status:** Fixed by the owner: the Card rule's four conditions, its one price limit, one Card picker for sessions and Bench remakes, no waiting line, and one longest run for every GPU. Today's approach: how Renting's interface offers it.
 
-**Replaces:** ADR 130's named Card list, kept cheapest first and compared by no price, and its rejection of "the cheapest free Card, by price alone"; ADR 132's and ADR 144's Bench remake on "the one Card its job settings name"; ADR 155's `CARD`.
-
-**Absorbs:** ADR 153, except its waiting in RunPod's line (`WAIT`), its email notice and its named Cards, which this ADR replaces; what is kept is a time limit on a remake's GPU, now RunPod's scheduled stop set by Renting for every GPU (below), and its rejection of dstack and SkyPilot.
-
-Every GPU, a session's or a Bench remake's, is rented by one **Card picker** in Renting: the cheapest Card that meets the **Card rule** and has one free, as RunPod's live catalog offers them at that moment. The Card rule has four conditions and no others:
-
-1. On RunPod's Secure machines.
-2. Within Renting's price limit an hour, the disk included: one owner-set constant in Renting's code.
-3. At least the memory the build of hearing it will run needs. The build says how much (16 GB for today's, 24 GB for the 7B candidate); the Front desk gives Renting today's build's need once, when it starts, and a Bench remake gives the need of the build it hears.
-4. Made by NVIDIA. The GPUs' PyTorch runs on NVIDIA from Turing on and on no AMD Card; RunPod's catalog names each Card's maker but not its generation, and offered nothing older than Ampere on Secure machines on 10 December 2026, so the maker is the whole test.
-
-When no Card meets the rule with one free, nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a Bench remake stops, saying so, keeping nothing. Nobody is told to try again.
-
-A Bench remake asks Renting, never RunPod: it gives the memory its build needs, the start-up command the GPU runs, and the settings that command reads, and gets back the Card rented, or that none was free. `scripts/bench remake-hearings` prints the request as sent, secrets hidden, and says which Card it rented.
-
-Every GPU, a session's or a Bench remake's, has one time limit: Renting's **longest run**, an owner-set constant in Renting's code beside the price limit and the maker (spec #684). Renting rents every GPU with RunPod's scheduled stop at its clock's now plus the longest run, so callers give no time and can't forget it. RunPod stops the GPU from its own servers, usually within about 90 seconds of that time, with the Mac asleep, the Front desk down or the GPU's own program hung. A stopped GPU stays on the account as stopped until it is ended; a stopped session's GPU is never taken for a live session. A remake's GPU is rented to be deleted by RunPod as soon as its start-up command ends (spec #684).
-
-We chose this because the named list went stale both ways: a Card RunPod added was never used, and a listed Card whose price rose was still rented, since nothing compared prices. A rule read from the live catalog is never stale and actually enforces the price limit. The Bench had its own one Card only because RunPod's line takes one Card per request (ADR 155); with every Card the rule allows to choose from, all of them sold out at once is rare, and that is the only case the line helped, by waiting on one Card. One picker and no line leaves one way to rent in the app.
-
-## Considered options
-
-- **dstack, or SkyPilot,** to rent and end the Bench's GPUs (#571). Rejected: each deletes the GPU from its own server, so a sleeping Mac leaves the GPU running, and needs a hosted server or an always-on machine of its own.
-- **One named list for sessions and the Bench.** Rejected: one list instead of two, but still stale the day RunPod adds or reprices a Card.
-- **Keep RunPod's line as the Bench's fallback when nothing is free.** Rejected: it waits on one Card only, keeps a second way to rent for a rare case, and needs the email notice and its account check. If "nothing free" turns out common, it comes back as a contained change.
-- **A fixed 24 GB minimum for everything.** Rejected: it would put every session on dearer Cards for a build still being tested.
-- **A named list of Cards never to rent, or a check of each Card's generation.** Rejected: the catalog gives no generation, no old Card is offered, and old Cards are not added, so "made by NVIDIA" is enough.
-
-## Consequences
-
-- A Card RunPod adds that meets the rule is rented with no change to the code. A session whose GPU fails to start is ended as any failed start is (ADR 130).
-- Recorded hearings may be made on any Card the rule allows; ADR 141 already holds Cards to within its 8-sample limit.
+Every GPU, a session's or a Bench remake's, is rented by one Card picker in Renting: the cheapest Card with one free in RunPod's live catalog that is on Secure machines, within Renting's hourly price limit (disk included), has at least the memory the build of hearing needs (16 GB today, 24 GB for the 7B candidate), and is made by NVIDIA. When none is free nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a remake stops. Every GPU is rented with RunPod's scheduled stop at Renting's longest run, so RunPod stops it from its own servers even if the Mac sleeps or the program hangs; a remake's GPU is also deleted by RunPod as soon as its start-up command ends. The price limit and longest run are owner-set constants in Renting's code. We chose this because the old named Card list went stale both ways and never compared prices, while a rule read from the live catalog is never stale and actually enforces the price limit; dstack and SkyPilot were rejected because a sleeping Mac would leave the GPU running.

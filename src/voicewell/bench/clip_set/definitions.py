@@ -8,7 +8,7 @@ from voicewell.played_table import SimulatedPhone
 # Samples a second (ADR 120).
 PHONE_RATE = 48_000
 
-# A Short reply is an Answer key turn this long or shorter, whatever its words (ADR 142).
+# A Short reply is an Answer key turn this long or shorter, whatever its words.
 SHORT_REPLY_SECONDS = 1.0
 
 type Span = tuple[float, float]

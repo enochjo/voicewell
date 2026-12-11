@@ -393,7 +393,7 @@ class TestABenchRun:
         )
         assert "- Typical table: heard on the NVIDIA RTX A5000." in summary
         assert all("tcpwer" in clip for scenario in results["scenarios"] for clip in scenario["test_clips"])
-        # The wrong-Phone Measure was removed once ADR 120's tuning was finished.
+        # The wrong-Phone Measure was removed once its tuning was finished.
         assert "wrong_phone" not in json.dumps(results)
         assert "a Phone other than the one that heard" not in summary
         assert "Noisy room" not in summary

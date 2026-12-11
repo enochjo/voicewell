@@ -67,7 +67,7 @@ What it says:
 
 ### 3. Pull one voice out before Omnilingual hears it (separation, steered by the Diarizer)
 
-**What it is.** A small network splits one Phone's sound into two voices (separation), or pulls out the voice of a person it is shown a sample of (target-speaker extraction), and each result goes to Omnilingual as if it were a Phone. TIGER-speech-tiny and MossFormer2 were tried this way and removed: TIGER "lost more on one person talking than it gained on overlaps", MossFormer2 was too slow live (ADR 121, Considered options).
+**What it is.** A small network splits one Phone's sound into two voices (separation), or pulls out the voice of a person it is shown a sample of (target-speaker extraction), and each result goes to Omnilingual as if it were a Phone. TIGER-speech-tiny and MossFormer2 were tried this way and removed: TIGER "lost more on one person talking than it gained on overlaps", MossFormer2 was too slow live (ADR 121).
 
 **Published gains, and why TIGER lost.**
 - **Separating everywhere hurts single-talker speech; separating only overlaps doesn't.** Microsoft's separation for real ad-hoc devices (phones and laptops) made no-overlap speech *worse* (2 speakers, test: 12.23% → 16.49%) until it added a step that counts talkers and passes one-talker stretches through untouched: then 11.67% with no overlap, and 25.08% → 15.17% at 20–30% overlap ([Wang et al. 2021](https://arxiv.org/abs/2103.02378), Table II). It works in 4 s windows moved every 2 s, the same rhythm as our beats, and its devices were lined up only by cross-correlation, with ±20 ms of shift added in training.

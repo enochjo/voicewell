@@ -425,9 +425,7 @@ def _first_showings(played: PlayedTable) -> tuple[dict[tuple[int, int], float], 
                 final_at.setdefault(word, at)
             for word in (*final, *may_change):
                 shown_at.setdefault(word, at)
-    assert len(final_at) == sum(len(line.words) for line in played.saved), (
-        "playing a table shows every Saved line (ADR 143)"
-    )
+    assert len(final_at) == sum(len(line.words) for line in played.saved), "playing a table shows every Saved line"
     return shown_at, final_at
 
 

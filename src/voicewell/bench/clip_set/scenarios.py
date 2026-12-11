@@ -5,7 +5,7 @@ from dataclasses import replace
 from voicewell.bench.clip_set.definitions import Recipe
 from voicewell.bench.clip_set.storage import TestClipSet
 
-# 131 people, 57 of them women (ADR 140). A second meeting of a set adds speech but no voice.
+# 131 people, 57 of them women. A second meeting of a set adds speech but no voice.
 SOURCE_MEETINGS = (
     "EN2001a", "EN2002a", "EN2002b", "EN2003a", "EN2004a", "EN2005a", "EN2006a", "EN2009d",
     "ES2002b", "ES2003b", "ES2004b", "ES2005b", "ES2006b", "ES2007c", "ES2008a", "ES2009c",

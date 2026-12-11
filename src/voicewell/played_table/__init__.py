@@ -110,8 +110,7 @@ async def play_table(
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
         await table.play_until(seconds)
-        # Every Phone stays until hearing has finished, so each Saved line is shown, and every word given its Final
-        # (ADR 143).
+        # Every Phone stays until hearing has finished, so each Saved line is shown, and every word given its Final.
         await table.stop_recording()
         await session.heard_everything()
         await table.look_until(session.translated_everything())

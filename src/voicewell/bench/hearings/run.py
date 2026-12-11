@@ -1,5 +1,5 @@
 """scripts/bench remake-hearings, on the Mac: finds the missing Recorded hearings and rents one GPU through Renting to
-remake them (ADR 141, ADR 155, ADR 161). job.sh is what the GPU runs; Renting holds every setting of the rental."""
+remake them (ADR 141, ADR 161). job.sh is what the GPU runs; Renting holds every setting of the rental."""
 
 import asyncio
 import io
