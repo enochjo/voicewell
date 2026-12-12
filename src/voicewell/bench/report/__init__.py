@@ -5,6 +5,7 @@ from voicewell.bench.report.watching_file import (
     WatchedClip,
     recording_file,
     watched_clip,
+    watching_file_json,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "newest_run",
     "recording_file",
     "watched_clip",
+    "watching_file_json",
 ]

@@ -51,7 +51,7 @@ if __name__ == "__main__":
                 sys.exit(1)
             try:
                 sample = read(SAMPLE.read_text())
-            except (KeyError, TypeError, ValueError) as wrong:
+            except ValueError as wrong:
                 sys.exit(f"{SAMPLE.relative_to(ROOT)} is no Watching file the Bench could write: {wrong!r}")
             # Watching's tests show a Sent to Phone row for each message in the sample, so it holds every kind.
             sent = {got.message.kind for clip in sample.clips for phone in clip.phones for got in phone.received}

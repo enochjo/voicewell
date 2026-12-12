@@ -7,7 +7,7 @@ from voicewell.bench.hearings import (
     AS_HEARD,
     AsHeard,
     PlayedBack,
-    QuickLookHearings,
+    TestClipHearings,
     Translating,
     stop_unless_the_translator_answers,
 )
@@ -83,7 +83,7 @@ def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[
             with hearing_times(candidate.times_heard):
                 closeness = translation_closeness(to_play.reading, answer_keys, to_play.quick_look.test_clip_set)
             scores_made = closeness.made_while_playing()
-    hearings = QuickLookHearings(to_play.test_clips, candidate, to_play.builds, shelf)
+    hearings = TestClipHearings(to_play.test_clips, candidate, to_play.builds, shelf)
     played, tables = {}, {}
     with scores_made as reading:
         for clip, played_back in hearings.played_back(to_play.read, turn):

@@ -20,7 +20,6 @@ from voicewell.bench.clip_set.definitions import (
     PHONE_RATE,
     AnswerLine,
     ComposedClip,
-    ComposedPhone,
     Layout,
     Recipe,
     Span,
@@ -36,12 +35,7 @@ from voicewell.hearing import Listener
 from voicewell.played_table import PlayedTable, SavedLine, SimulatedPhone, play_table
 
 __all__ = [
-    "PHONE_RATE",
-    "AnswerLine",
-    "ComposedClip",
-    "ComposedPhone",
-    "Recipe",
-    "Span",
+    "RecordingClock",
     "TestClip",
     "TestClipSet",
     "Word",
@@ -172,11 +166,7 @@ class TestClip:
 
     def seconds(self) -> float:
         """Its first Phone records all of it."""
-        return self.phone_seconds()[0]
-
-    def phone_seconds(self) -> tuple[float, ...]:
-        """How long each Phone's Recording is, in seconds, in the order of `phones`, without reading them."""
-        return tuple(phone.recording.seconds() for phone in self.phones.values())
+        return next(iter(self.phones.values())).recording.seconds()
 
 
 @dataclass(frozen=True)
@@ -322,8 +312,7 @@ def open_test_clip_set(
     if differing := sorted({clip[1] for clip in wanted ^ kept}):
         raise Stopped(
             f"The Test clip set {fingerprint[:8]} was made from other recipes than the code's for "
-            f"{', '.join(differing)}, so nothing was played. Either remake the set with scripts/bench remake "
-            "and record its fingerprint as TEST_CLIP_SET, or put the recipes back."
+            f"{', '.join(differing)}, so nothing was played. Either {_REMAKE}, or put the recipes back."
         )
     return TestClipSet(tuple(scenarios), fingerprint, kept_bytes, shelf, local_copies)
 
@@ -386,6 +375,14 @@ def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy:
         )
 
 
+# What a person does when a kept set no longer matches the code, said for either set.
+_REMAKE = (
+    "remake the set with scripts/bench remake (scripts/bench remake --fitting for the Fitting clip set) and record the "
+    "fingerprint it prints as TEST_CLIP_SET (FITTING_CLIP_SET for the Fitting clip set) in "
+    "src/voicewell/bench/clip_set/scenarios.py"
+)
+
+
 def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
     file = copy / name
     if file.exists():
@@ -394,8 +391,7 @@ def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy
     if hashlib.sha256(content).hexdigest() != sha256:
         raise Stopped(
             f"{name} came back from the Home shelf changed, so nothing was played: the copy there no longer matches "
-            "the Test clip set. Run the Bench again; if it comes back changed again, remake the set with "
-            "scripts/bench remake and record its fingerprint as TEST_CLIP_SET."
+            f"the Test clip set. Run the Bench again; if it comes back changed again, {_REMAKE}."
         )
     file.parent.mkdir(parents=True, exist_ok=True)
     fetching = file.with_name(f"{file.name}.fetching-{os.getpid()}")

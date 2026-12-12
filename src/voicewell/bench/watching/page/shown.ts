@@ -400,7 +400,7 @@ export interface ClipShown {
   readonly step: (phone: string, picked: Moment | null, now: number, by: 1 | -1) => Moment | undefined;
 }
 
-export function watchedClip(clip: WatchedClip): ClipShown {
+export function clipShown(clip: WatchedClip): ClipShown {
   const shown = clip.phones.map((phone) => screens(phone.received));
   const sent = sentToPhones(clip.phones);
   const kept = clip.intestines;

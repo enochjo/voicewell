@@ -116,7 +116,6 @@ KNOCK_DECAY_SECONDS = 0.05
 LOUDEST = 0.5
 # Unless it taps in late.
 TAPS_IN_WITHIN_SECONDS = 1.0
-NEAR_SILENCE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -221,7 +220,7 @@ def _heard(rng: np.random.Generator, recipe: Recipe, room: pra.ShoeBox, samples:
     heard: np.ndarray = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
     sensitivity = np.array([_gain(db) for db in rng.uniform(*recipe.phone_sensitivity_db, size=len(heard))])
     heard = heard * sensitivity[:, None]
-    heard *= LOUDEST / max(float(np.abs(heard).max()), NEAR_SILENCE)
+    heard *= LOUDEST / float(np.abs(heard).max())
     return heard
 
 
@@ -506,7 +505,7 @@ def _room_hum(
         np.sin(2 * np.pi * mains * harmonic * time + rng.uniform(0, 2 * np.pi)) / harmonic for harmonic in HUM_HARMONICS
     )
     rumble = lfilter([RUMBLE_KEEPS], [1, -RUMBLE_HOLDS], rng.normal(size=samples))
-    sound = np.asarray(hum) * MAINS_SHARE + rumble / max(float(np.std(rumble)), NEAR_SILENCE)
+    sound = np.asarray(hum) * MAINS_SHARE + rumble / float(np.std(rumble))
     return spot, sound * (level / float(np.sqrt(np.mean(sound**2))))
 
 
@@ -620,9 +619,7 @@ def _door_shutting(rng: np.random.Generator) -> np.ndarray:
     knock = lfilter([KNOCK_KEEPS], [1, -KNOCK_HOLDS], rng.normal(size=round(THUD_SECONDS * SOURCE_RATE))) * np.exp(
         -np.arange(round(THUD_SECONDS * SOURCE_RATE)) / (KNOCK_DECAY_SECONDS * SOURCE_RATE)
     )
-    thud = _ring(rng, THUD_SECONDS, THUD_HERTZ, THUD_DECAY_SECONDS, THUD_TONES) + knock / max(
-        float(np.abs(knock).max()), NEAR_SILENCE
-    )
+    thud = _ring(rng, THUD_SECONDS, THUD_HERTZ, THUD_DECAY_SECONDS, THUD_TONES) + knock / float(np.abs(knock).max())
     return np.concatenate([click * LATCH_LEVEL, np.zeros(round(LATCH_TO_THUD_SECONDS * SOURCE_RATE)), thud])
 
 

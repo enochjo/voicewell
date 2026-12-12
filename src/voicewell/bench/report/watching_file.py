@@ -85,14 +85,23 @@ def watched_clip(clip: TestClip, played: PlayedTable, result: ClipResult) -> Wat
     )
 
 
+def watching_file_json(watching: WatchingFile) -> dict[str, Any]:
+    """`watching` as JSON, as its file holds it and Watching is sent it; every message as it was sent."""
+    return dataclasses.asdict(watching)
+
+
 def written(watching: WatchingFile) -> str:
-    """`watching` as its file holds it, which `read` reads back; every message as it was sent."""
-    return json.dumps(dataclasses.asdict(watching))
+    """`watching` as its file holds it, which `read` reads back."""
+    return json.dumps(watching_file_json(watching))
 
 
 def read(kept: str) -> WatchingFile:
-    """A Watching file, as `written` wrote it."""
-    run: WatchingFile = _read(WatchingFile, json.loads(kept))
+    """A Watching file, as `written` wrote it; fails with ValueError for any text `written` didn't write in today's
+    layout."""
+    try:
+        run: WatchingFile = _read(WatchingFile, json.loads(kept))
+    except (KeyError, TypeError) as wrong:
+        raise ValueError(f"not a Watching file in today's layout: {wrong!r}") from wrong
     return run
 
 

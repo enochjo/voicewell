@@ -1,7 +1,6 @@
 """The command scripts/bench watch: the Watching page, showing the newest Bench run's Watching file of each language."""
 
 import asyncio
-import dataclasses
 import os
 import socket
 import webbrowser
@@ -15,7 +14,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from voicewell.bench.command_line import ON_THE_MAC, parser
-from voicewell.bench.report import newest_run, recording_file
+from voicewell.bench.report import newest_run, recording_file, watching_file_json
 from voicewell.bench.settings import MacBenchFolder
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
@@ -32,7 +31,7 @@ def watching_page(bench_folder: Path) -> Starlette:
 
     async def shown(_request: Request) -> Response:
         return JSONResponse(
-            {language: None if run is None else dataclasses.asdict(run) for language, run in saved.items()}
+            {language: None if run is None else watching_file_json(run) for language, run in saved.items()}
         )
 
     async def recording(request: Request) -> Response:

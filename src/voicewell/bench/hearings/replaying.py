@@ -1,6 +1,6 @@
-"""The Recorded hearings a Quick look needs (spec #58, #605): which of its Test clips have none usable, and why, and
-playing back the rest, on the Mac, free. `scripts/bench` and `scripts/bench remake-hearings` both ask here, so they
-always agree."""
+"""The Recorded hearings some Test clips need, a Quick look's or every Fitting clip (spec #58, #605): which of them
+have none usable, and why, and playing back the rest, on the Mac, free. `scripts/bench` and
+`scripts/bench remake-hearings` both ask here, so they always agree."""
 
 import asyncio
 from collections.abc import Generator
@@ -20,7 +20,7 @@ from voicewell.played_table import PlayedTable
 
 # The command that plays the Bench, as remaking's and scoring's messages name it.
 BENCH = "scripts/bench"
-_NONE_KEPT = "none is kept of its audio heard with these builds, window seconds, times heard, converter and listening"
+_NONE_KEPT = "none is kept of its audio heard as this code hears"
 
 
 @dataclass(frozen=True)
@@ -56,14 +56,14 @@ class Missing:
         listed = "".join(f"- {name}: {why}\n" for name, why in self.whys.items())
         named = "" if self.candidate == TODAY else f" --candidate {self.candidate.name}"
         return (
-            f"{len(self.whys)} of the Test clips a Quick look plays {'have' if many else 'has'} no usable Recorded "
+            f"{len(self.whys)} of the Test clips {'have' if many else 'has'} no usable Recorded "
             f"hearing heard as this code hears:\n{listed}"
             f"Run {BENCH} remake-hearings{named} to remake them on a rented GPU, then run the Bench again."
         )
 
 
-class QuickLookHearings:
-    """The Recorded hearings a Quick look's `test_clips`, by Scenario, need, heard as `candidate` hears with models at
+class TestClipHearings:
+    """The Recorded hearings the Test clips `test_clips`, by Scenario, need, heard as `candidate` hears with models at
     `builds`."""
 
     def __init__(

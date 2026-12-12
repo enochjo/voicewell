@@ -1,6 +1,7 @@
 """Every Measure the Bench scores a Test clip on, and a clip's, a Scenario's and a run's results.
 
-Adding a Measure is one entry in `MEASURES` or `TRANSLATED_MEASURES`, which adds it to every result and the summary."""
+Adding a Measure is its count or timing in `ClipScore`, then one entry in `MEASURES` or `TRANSLATED_MEASURES`,
+which adds it to every result and the summary."""
 
 import statistics
 from collections.abc import Callable, Mapping, Sequence
@@ -473,8 +474,8 @@ class ScenarioResult:
         other measure is the mean of the clips that have it."""
         figures = {measure: _mean(measure, clips) for measure in measures}
         said = sum(clip.score.words_said for clip in clips)
-        figures[HEADLINE] = sum(clip.counts["wrong_words"] for clip in clips) / said
-        overheard = sum(clip.counts["overheard_copy_words"] for clip in clips)
+        figures[HEADLINE] = sum(clip.score.wrong_words for clip in clips) / said
+        overheard = sum(clip.score.overheard_copy_words for clip in clips)
         return cls(scenario, figures, overheard, clips)
 
 
@@ -541,11 +542,8 @@ def _unscored(translation: AsHeard | Translated | Unanswered) -> tuple[str, ...]
 
 __all__ = [
     "HEADLINE",
-    "MEASURES",
-    "TRANSLATED_MEASURES",
     "ClipResult",
     "Found",
-    "HeldMeasure",
     "Measure",
     "NamesFound",
     "NotScored",

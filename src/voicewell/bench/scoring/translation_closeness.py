@@ -173,13 +173,13 @@ async def _clip_scoring(
         f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling isn't scored"
     )
     if (at_once := await reading.translator.translate(in_korean(words))) is not None:
-        ceiling = Scored(chrf(at_once.text, reference))
+        ceiling = Scored(_chrf(at_once.text, reference))
     true_words: Scored | Unscored = Unscored(
         f"{name}'s Answer key translated live got no whole answer at least once, so its live translation of the "
         "true words isn't scored"
     )
     if (live := await _true_words_read(turns, reading, beat)) is not None:
-        true_words = Scored(chrf(live, reference))
+        true_words = Scored(_chrf(live, reference))
     return partial(_scored, reference, ceiling, true_words)
 
 
@@ -190,7 +190,7 @@ def _unscored(translated: Translated, _played: PlayedTable) -> Translated:
 def _scored(
     reference: str, ceiling: Scored | Unscored, true_words: Scored | Unscored, played: PlayedTable
 ) -> Translated:
-    return Translated(Scored(chrf(_read_at_the_end(played), reference)), ceiling, true_words)
+    return Translated(Scored(_chrf(_read_at_the_end(played), reference)), ceiling, true_words)
 
 
 async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, beat: float) -> str | None:
@@ -265,7 +265,7 @@ def _read_at_the_end(played: PlayedTable) -> str:
     )
 
 
-def chrf(hypothesis: str, reference: str) -> float:
+def _chrf(hypothesis: str, reference: str) -> float:
     """chrF (Popović 2015), out of 100, spaces left out."""
     hypothesis, reference = "".join(hypothesis.split()), "".join(reference.split())
     precisions, recalls = [], []

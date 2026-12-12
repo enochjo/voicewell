@@ -17,13 +17,13 @@ def written(
     ran_at: datetime,
     took: timedelta,
     checked_out: CheckedOut,
-    test_clip_set: str,
+    test_clip_set_fingerprint: str,
     found: Found,
     home_shelf_bytes: int,
     candidate: Candidate,
 ) -> str:
-    """The results file of a run that started at `ran_at`, took `took` and found `found`, playing `test_clip_set` as
-    `candidate`, with the Home shelf then holding `home_shelf_bytes`."""
+    """The results file of a run that started at `ran_at`, took `took` and found `found`, playing the Test clip set
+    `test_clip_set_fingerprint` as `candidate`, with the Home shelf then holding `home_shelf_bytes`."""
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
     # So a run read as heard writes the file every run wrote before translating (spec #470).
     translated_into: dict[str, str]
@@ -43,7 +43,7 @@ def written(
         "clips": "Quick look",
         "candidate": candidate.name,
         **translated_into,
-        "test_clip_set": test_clip_set,
+        "test_clip_set": test_clip_set_fingerprint,
         "measures": [measure.name for measure in found.measures],
         "played_with": {**asdict(found.played_with), "cards": cards},
         "place_limit_samples": PLACE_LIMIT_SAMPLES,

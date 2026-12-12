@@ -12,6 +12,7 @@ import {
   type Choice,
   type ClipShown,
   chipText,
+  clipShown,
   explanation,
   type LiveBar,
   type Moment,
@@ -20,7 +21,6 @@ import {
   recordingAt,
   sessionAt,
   untilTap,
-  watchedClip,
 } from "./shown";
 import type { Language, WatchedClip, WatchedPhone } from "./watching_file";
 
@@ -97,7 +97,7 @@ function Watching({
   // Phone 1 first. One audio player for every Phone, so its own volume, the one volume, carries across switches.
   const [chosen, setChosen] = useState(0);
   const phone = watched.phones[chosen] as WatchedPhone;
-  const shown = useMemo(() => watchedClip(watched), [watched]);
+  const shown = useMemo(() => clipShown(watched), [watched]);
   const audio = useRef<HTMLAudioElement>(null);
   // The Phone whose Recording the player holds, so its time is read on that Phone's clock, which changes only once the
   // new Recording is loaded; and the session's moment held while switching, or while it falls before that Recording.

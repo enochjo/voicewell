@@ -29,11 +29,12 @@ from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, P
 
 __all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_reader"]
 
-# A word counts as right only if the Transcript places it within this many seconds of when it was said.
-COLLAR_SECONDS = 5.0
+# A word counts as right only if the Transcript places it within this many seconds of when it was said: CHiME-8's
+# tolerance, set by the decision "Words are scored by tcpWER".
+_COLLAR_SECONDS = 5.0
 
 # MeetEval scores sessions; each Test clip is scored alone, as one.
-SESSION = "test clip"
+_SESSION = "test clip"
 
 _clean_up = EnglishTextNormalizer()
 
@@ -328,7 +329,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     assert said, "an Answer key always has words"
     # MeetEval takes a session with no segment for a missing one, so a Transcript with no words is one empty segment.
     nothing_heard = _Segment(
-        session_id=SESSION,
+        session_id=_SESSION,
         speaker="nobody",
         words="",
         start_time=0.0,
@@ -348,7 +349,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         for pair in align(
             [word for word in said if word["speaker"] == person],
             [word for word in heard if word["speaker"] == voice],
-            collar=COLLAR_SECONDS,
+            collar=_COLLAR_SECONDS,
             style="seglst",
         )
     ]
@@ -690,7 +691,7 @@ def _tcpwer(said: list["_Segment"], heard: list["_Segment"]) -> tuple[list[tuple
         remove_empty_segments=False,
         reference_sort="segment",
         hypothesis_sort="segment",
-        collar=COLLAR_SECONDS,
+        collar=_COLLAR_SECONDS,
         reference_pseudo_word_level_timing="character_based",
         hypothesis_pseudo_word_level_timing="character_based_points",
         segment_representation="word",
@@ -751,7 +752,7 @@ def _greedy_tcorc_wer_errors(said: list["_Segment"], heard: list["_Segment"]) ->
         convert_to_int=True,
         reference_pseudo_word_level_timing="character_based",
         hypothesis_pseudo_word_level_timing="character_based_points",
-        collar=COLLAR_SECONDS,
+        collar=_COLLAR_SECONDS,
     )
     streams = streams.groupby("speaker")
     # Zipped as MeetEval zips them, not strictly: an empty segment's words and times can differ in length.
@@ -799,7 +800,7 @@ class _Segment(TypedDict):
 def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
     return [
         _Segment(
-            session_id=SESSION,
+            session_id=_SESSION,
             speaker=word.speaker,
             words=cleaned,
             start_time=word.start,

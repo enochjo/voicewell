@@ -17,7 +17,7 @@ from voicewell.bench.checkout import Checkout
 from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate, with_fitting
 from voicewell.bench.from_settings import candidate_named, checked_out, mac_from_settings
 from voicewell.bench.mac import Mac, folder_named, when_said
-from voicewell.bench.hearings.replaying import BENCH, QuickLookHearings
+from voicewell.bench.hearings.replaying import BENCH, TestClipHearings
 from voicewell.bench.settings import HomeShelfSettings, RentingSettings
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.clip_set import (
@@ -59,8 +59,6 @@ def main() -> None:
     try:
         if asked.fitting:
             # Every Fitting clip, which the scorers are fitted on (map #674).
-            if not FITTING_CLIP_SET:
-                raise Stopped("No Fitting clip set is recorded: run scripts/bench remake --fitting first.")
             clips: QuickLook | EveryClip = EveryClip(
                 open_test_clip_set(FITTING_SCENARIOS, FITTING_CLIP_SET, mac.shelf, mac.local_copies)
             )
@@ -94,20 +92,17 @@ class ToRemake:
 
 
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
-    """Rents one GPU to remake the Recorded hearings a Quick look's Test clips are missing, and returns once it is
+    """Rents one GPU to remake the Recorded hearings `to_remake`'s Test clips are missing, and returns once it is
     rented, saying what was sent; with none missing, it returns having rented nothing. Raises Stopped, renting and
     keeping nothing, when no Card the Card rule allows for the candidate build is free, or RunPod refuses,
     and the read's error when the code can't be read."""
     started = mac.clock.now()
     branch = checked_out(checkout).branch
     remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"
-    hearings = QuickLookHearings(to_remake.clips.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
+    hearings = TestClipHearings(to_remake.clips.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
     missing = hearings.missing(mac.turn(branch, when_said(started)))
     if missing is None:
-        return (
-            "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
-            "rented.\n"
-        )
+        return "Every one of these Test clips already has a Recorded hearing heard as this code hears, so nothing was rented.\n"
     # Read before renting, so code that can't be read stops here rather than leaving a GPU with nothing to run.
     code = _packed(checkout.code())
     try:

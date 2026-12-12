@@ -2,7 +2,7 @@
 // scripts/check reads through the Watching file's one definition, so it is one the Bench could have written.
 import { describe, expect, test } from "vitest";
 import sample from "../src/voicewell/bench/watching/page/sample.watching.json";
-import { menu, recordingAt, watchedClip } from "../src/voicewell/bench/watching/page/shown";
+import { clipShown, menu, recordingAt } from "../src/voicewell/bench/watching/page/shown";
 import type { WatchedClip, WatchedPhone, WatchingFile } from "../src/voicewell/bench/watching/page/watching_file";
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Watching file's definition.
@@ -19,10 +19,10 @@ describe("The clocks", () => {
   });
 });
 
-// Each Bubble the Phone page's screen shows at the session's moment `at`, as watchedClip shows it of the Phone
+// Each Bubble the Phone page's screen shows at the session's moment `at`, as clipShown shows it of the Phone
 // numbered `phone`: its Temporary voice, its words in the Reading language, and the spoken words not yet translated.
 function bubblesAt(phone: number, at: number) {
-  const screen = watchedClip(clip).screenAt(phone, at);
+  const screen = clipShown(clip).screenAt(phone, at);
   if (screen.kind !== "in_session") {
     return [];
   }
@@ -48,7 +48,7 @@ describe("The Phone's screen", () => {
 
 // The lane named `lane`, as the Phone named `phone` is watched.
 function laneOf(lane: string, phone = "Phone 1") {
-  const shown = watchedClip(clip)
+  const shown = clipShown(clip)
     .lanes(phone)
     .find((each) => each.lane === lane);
   if (shown === undefined) {

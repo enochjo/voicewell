@@ -4,7 +4,7 @@ remaking hearings on a rented GPU."""
 from voicewell.bench.hearings.hearings_shelf import HearingsShelf, KeptHearing
 from voicewell.bench.hearings.replaying import (
     PlayedBack,
-    QuickLookHearings,
+    TestClipHearings,
 )
 from voicewell.bench.hearings.translating import (
     AS_HEARD,
@@ -26,7 +26,7 @@ __all__ = [
     "HearingsShelf",
     "KeptHearing",
     "PlayedBack",
-    "QuickLookHearings",
+    "TestClipHearings",
     "Translating",
     "stop_unless_the_translator_answers",
     "in_korean",

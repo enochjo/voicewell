@@ -362,7 +362,7 @@ class TestABenchRun:
             mac, ToPlay(a_quick_look(mac, made, [typical, noisy]), AS_HEARD, TODAY, BUILDS), checkout
         )
 
-        assert remade.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
+        assert remade.startswith("3 of the Test clips have no usable Recorded hearing")
         results, summary = results_of(looked)
         # The Noisy room is Resting: its clips stay in the set, unplayed, and no hearing was remade for them.
         assert [[clip["name"] for clip in scenario["test_clips"]] for scenario in results["scenarios"]] == [
@@ -532,12 +532,11 @@ class TestRemakingHearings:
         assert kept_by_the_first == 1
         # Each GPU is deleted by RunPod once its work ends, the first's failing as the second's succeeds.
         assert (list(runpod.running), list(runpod.ended)) == ([], ["gpu-1", "gpu-2"])
-        assert first.startswith("3 of the Test clips a Quick look plays have no usable Recorded hearing")
-        assert second.startswith("2 of the Test clips a Quick look plays have no usable Recorded hearing")
+        assert first.startswith("3 of the Test clips have no usable Recorded hearing")
+        assert second.startswith("2 of the Test clips have no usable Recorded hearing")
         assert (
             third
-            == "Every Test clip a Quick look plays has a Recorded hearing heard as this code hears, so nothing was "
-            "rented.\n"
+            == "Every one of these Test clips already has a Recorded hearing heard as this code hears, so nothing was rented.\n"
         )
         assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
         assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 3

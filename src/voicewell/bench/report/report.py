@@ -35,7 +35,7 @@ class ReportToKeep:
     bench_folder: Path
     ran_at: datetime
     checked_out: CheckedOut
-    fingerprint: str
+    test_clip_set_fingerprint: str
     candidate: Candidate
 
     @property
@@ -52,7 +52,13 @@ class ReportToKeep:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / RESULTS).write_text(
             results_file.written(
-                self.ran_at, took, self.checked_out, self.fingerprint, found, home_shelf_bytes, self.candidate
+                self.ran_at,
+                took,
+                self.checked_out,
+                self.test_clip_set_fingerprint,
+                found,
+                home_shelf_bytes,
+                self.candidate,
             )
         )
         watching = WatchingFile(
@@ -70,7 +76,7 @@ def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
     for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), reverse=True):
         try:
             run = watching_file.read(kept.read_text())
-        except (KeyError, TypeError, ValueError):  # noqa: S112 - Define errors out of existence: a run kept in an older Watching file layout can't be compared, so it is skipped by choice, not lost
+        except ValueError:  # noqa: S112 - Define errors out of existence: a run kept in an older Watching file layout can't be compared, so it is skipped by choice, not lost
             continue
         if run.language == language and run.candidate == TODAY.name:
             return run

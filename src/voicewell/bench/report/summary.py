@@ -22,7 +22,7 @@ from voicewell.bench.scoring import (
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
 from voicewell.candidates import TODAY, Candidate
 
-# Past this many bytes on the Home shelf, the summary warns of its cost.
+# Past this many bytes on the Home shelf, the summary warns of its cost; a chosen line, not measured.
 HOME_SHELF_WARNING_BYTES = 15_000_000_000
 
 

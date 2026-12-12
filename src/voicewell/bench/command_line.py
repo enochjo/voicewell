@@ -18,16 +18,12 @@ ROUTING = "You want, run, go to"
 def parser() -> argparse.ArgumentParser:
     """The help, and nothing else to read."""
     sections = dict(section.partition("\n")[::2] for section in MAP.read_text().split("\n## ")[1:])
-    if ROUTING not in sections:
-        raise LookupError(f"{MAP} has no '## {ROUTING}' section to print as the help")
-    routing = sections[ROUTING].strip()
-    arguments = argparse.ArgumentParser(
+    return argparse.ArgumentParser(
         prog="scripts/bench",
         allow_abbrev=False,
-        description=f"{routing}\n\nThe candidates: {', '.join(CANDIDATES)}",
+        description=f"{sections[ROUTING].strip()}\n\nThe candidates: {', '.join(CANDIDATES)}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    return arguments
 
 
 def parser_with_candidate() -> argparse.ArgumentParser:
