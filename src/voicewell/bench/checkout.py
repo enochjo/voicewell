@@ -1,4 +1,4 @@
-"""The checkout a Bench command runs in, whose code alone it plays (spec #433)."""
+"""The checkout a Bench command runs in, whose code alone it plays."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass

@@ -120,10 +120,8 @@ class TestClip:
     audio: str
 
     async def play(self, listener: Listener, reading: ClipReading, voices: GroupVoices) -> PlayedTable:
-        """The table its Phones make, played through `listener` as composed, read as `reading` says, with the Group's
-        Remembered voices in `voices`. At its end each voice is named after the person who said most of its words, as a
-        person at the table would (spec #470), so naming helps only later clips' recognition, never the clip's own
-        scores."""
+        """The table its Phones make as composed, read as `reading` says, with the Group's Remembered voices. At its end
+        each voice is named after whoever said most of its words, which helps later clips only, never its own scores."""
         phones = {
             name: dataclasses.replace(phone.simulated, reads_in=reading.reads_in) for name, phone in self.phones.items()
         }
@@ -151,7 +149,7 @@ class TestClip:
         }
 
     def who_said(self, line: SavedLine) -> tuple[str | None, ...]:
-        """By the Answer key: the nearest word said within NEAR_SECONDS, the same word first; None for an extra word."""
+        """By the Answer key: who said the nearest word close by, the same word first; None for an extra word."""
         return tuple(self._who_said(word.text, word.start, word.end) for word in line.words)
 
     def _who_said(self, text: str, start: float, end: float) -> str | None:
@@ -296,9 +294,8 @@ def keep_test_clip_set(
 def open_test_clip_set(
     scenarios: Sequence[Recipe], fingerprint: str, shelf: HomeShelf, local_copies: Path
 ) -> "TestClipSet":
-    """The Test clip set `fingerprint` kept on `shelf`, copied to `local_copies` as its clips are asked for. Checked
-    against `scenarios` here alone: stops, with nothing fetched but its description, when it was made from other
-    recipes."""
+    """The Test clip set `fingerprint` kept on `shelf`, copied to `local_copies` as its clips are asked for. Stops,
+    having fetched only its description, when it was made from recipes other than `scenarios`."""
     _fetch_file(DESCRIPTION, fingerprint, fingerprint, shelf, local_copies / fingerprint)
     kept_bytes = (local_copies / fingerprint / DESCRIPTION).read_bytes()
     wanted = {
@@ -339,7 +336,7 @@ class TestClipSet:
         return {recipe.scenario: tuple(self._test_clip(clip) for clip in clips) for recipe, clips in chosen}
 
     def test_clips_named(self, names: Collection[str]) -> tuple[TestClip, ...]:
-        """In the set's order, fetching only their files, as a rented GPU fetches its share (spec #58)."""
+        """In the set's order, fetching only their files."""
         named = [clip for _, clips in self._scenarios for clip in clips if clip.name in names]
         _fetch(named, self.fingerprint, self._shelf, self._copy)
         return tuple(self._test_clip(clip) for clip in named)
@@ -365,7 +362,7 @@ class TestClipSet:
 
 def _fetch(clips: Sequence[_KeptClip], fingerprint: str, shelf: HomeShelf, copy: Path) -> None:
     """A file counts only once whole, so runs fetching at once, or a crash, leave no half file. Several at once, since
-    one at a time left a rented GPU idle for most of its first 20 minutes (spec #58, #81)."""
+    one at a time left a rented GPU idle for most of its first 20 minutes."""
     with ThreadPoolExecutor(FETCHES_AT_ONCE) as fetching_at_once:
         list(
             fetching_at_once.map(

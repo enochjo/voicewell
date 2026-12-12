@@ -1,6 +1,5 @@
 """Voicewell on the Mac: the Front desk and its sessions in one program, with RunPod faked, so nothing is rented or
-paid for (issue #21). Run it with scripts/run-on-the-mac, which builds the Phone page first.
-"""
+paid for. Run it with scripts/run-on-the-mac, which builds the Phone page first."""
 
 import asyncio
 import errno
@@ -39,11 +38,8 @@ OWNER_PASS = "on-the-mac"
 
 def main() -> None:
     """Serves the Front desk at http://localhost:8080 and the Session address at http://localhost:8081 until stopped.
-
-    Each session started rents a GPU from a fake RunPod and hears nothing; the Session address reaches the newest one's session, as the
-    real one does. Nothing is reachable from other machines. Only the App log's warnings are shown, so a
-    session's entry for every Shared trip doesn't bury them.
-    """
+    Each session rents from a fake RunPod and hears nothing. Nothing is reachable from other machines."""
+    # Warnings alone, so a session's entry for every Shared trip doesn't bury them.
     log_to_output(logging.WARNING)
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")], clock)
@@ -66,10 +62,9 @@ def main() -> None:
 
 
 class SessionsOnTheMac:
-    """Renting's Session GPUs on the Mac: each session's GPU gets its session's program in this one, a session
-    that hears nothing, holding a fresh Shared secret, and is asked over the web at `session_address`. Called as a web
-    app, it is the Session address, which reaches the newest session, as the real one does, and refuses all
-    that arrives before the first."""
+    """Renting's Session GPUs on the Mac: each session runs inside this program and hears nothing. Called as a web app,
+    it is the Session address, which reaches the newest session, as the real one does, and refuses all that arrives
+    before the first."""
 
     def __init__(self, session_address: str) -> None:
         self.session_address = session_address

@@ -1,6 +1,6 @@
-"""Translation closeness (#532, #533, #534): each Test clip's reference translation, made once and kept, and a
-translated clip's closeness, all-at-once ceiling and live translation of the true words, each by chrF against it. A
-translation that fails makes its clip's score unscored, never a broken limit (spec #470)."""
+"""Translation closeness: each Test clip's reference translation, made once and kept, and a translated clip's
+closeness, all-at-once ceiling and live translation of the true words, each by chrF against it. A translation that
+fails leaves its clip's score unscored, never a broken limit."""
 
 import asyncio
 import unicodedata
@@ -35,15 +35,15 @@ class Scored:
 
 @dataclass(frozen=True)
 class Unscored:
-    """Why a score wasn't made, so a failure never reads as a broken limit (spec #470)."""
+    """Why a score wasn't made, so a failure never reads as a broken limit."""
 
     why: str
 
 
 @dataclass(frozen=True)
 class Translated:
-    """A translated clip whose every live translation answered: its three scores (#532, #533, #534), each scored or the
-    reason it isn't, and what its reader saw, scored for such a clip alone (spec #470)."""
+    """A translated clip whose every live translation answered: its three scores, each scored or the reason it isn't,
+    and what its reader saw, scored for such a clip alone."""
 
     closeness: Scored | Unscored
     ceiling: Scored | Unscored
@@ -59,8 +59,7 @@ class Translated:
 
 @dataclass(frozen=True)
 class Unanswered:
-    """A live translation gave no whole answer, so neither the clip's translation nor its reader is scored (spec
-    #470)."""
+    """A live translation gave no whole answer, so neither the clip's translation nor its reader is scored."""
 
     why: str
 
@@ -72,7 +71,7 @@ class Unanswered:
 @dataclass(frozen=True)
 class TranslatingWithReferences:
     """A translated run: each Test clip read as `translating` reads it, and its reference translation, when none is
-    kept, made by `reference` (#532)."""
+    kept, made by `reference`."""
 
     translating: Translating
     reference: Translator
@@ -82,18 +81,15 @@ type _ClipScorings = dict[str, Callable[[PlayedTable], Translated]]
 
 
 class TranslationCloseness:
-    """A translated run's Translation closeness, scored inside `made_while_playing` as the clips play, while the rest of
-    each clip's scores are made meanwhile."""
+    """A translated run's Translation closeness, scored as the clips play."""
 
     def __init__(self, every_clip: Callable[[], Coroutine[None, None, _ClipScorings]]) -> None:
         self._every_clip = every_clip
 
     @contextmanager
     def made_while_playing(self) -> Iterator["TranslationScores"]:
-        """Makes every clip's scores, besides those from what it played, while the block runs, on a side thread held
-        here, so nothing is left running after it, and gives the block what scores each played clip: once the block
-        ends, waits for them, raising their failure; a block that raises stops them, and waits for any translation still
-        out."""
+        """Gives the block what scores each played clip, making each clip's other scores meanwhile; nothing is left
+        running after it. Its end waits for them, raising their failure; a block that raises stops them."""
         making = asyncio.new_event_loop()
         with ThreadPoolExecutor(1) as working:
             scoring_made = working.submit(asyncio.run, self._every_clip(), loop_factory=lambda: making)
@@ -114,9 +110,8 @@ class TranslationScores:
         self._scoring_made = scoring_made
 
     def of(self, name: str, played_back: PlayedBack) -> Translated | Unanswered:
-        """`name`'s three scores from what it played, or Unanswered when any live translation gave no whole answer;
-        may wait for the scores made while the clips play, raising their failure. `name` must be one of the Test clips
-        this was made for."""
+        """`name`'s three scores, or Unanswered when a live translation gave no whole answer; may wait for the scores
+        still being made, raising their failure. `name` must be a Test clip this was made for."""
         if not played_back.answered:
             return Unanswered(f"{name}'s translator gave no whole answer at least once")
         return self._scoring_made.result()[name](played_back.played)
@@ -130,9 +125,8 @@ def _stop_every_task(loop: asyncio.AbstractEventLoop) -> None:
 def translation_closeness(
     run: TranslatingWithReferences, answer_keys: "Mapping[str, Sequence[AnswerLine]]", test_clip_set: TestClipSet
 ) -> TranslationCloseness:
-    """A reference translation is made once and kept beside `test_clip_set` for every later run (#532); one not in
-    Korean is kept nowhere, as chrF can't catch a wrong reference. Every clip's scores, besides those from what it
-    played, are made while the clips play, inside `made_while_playing`."""
+    """Each reference translation is made once and kept beside `test_clip_set` for every later run, but one not in
+    Korean is kept nowhere, as chrF can't catch a wrong reference. The other scores are made as the clips play."""
     # Read now, as each played clip changes the beat and restores it. shortcut: the beat is a process-wide setting
     # (see hearing_times in voicewell.hearing.timeline); upgrade along with it.
     beat = timeline.SPACING_SECONDS
@@ -201,7 +195,7 @@ def _closeness(reference: str, played: PlayedTable) -> Scored:
 
 async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, beat: float) -> str | None:
     """The Answer key's words, `turns` in the order they start, played into Bubbles as said and translated live, as in
-    a session (#534)."""
+    a session."""
     clock = SteppedClock.moved_only_by_steps()
     reading_the_true_words = ReadingOneClip(reading)
     bubbles = Bubbles(
@@ -256,7 +250,7 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
 
 
 def _korean(text: str) -> bool:
-    # So an English answer never becomes the yardstick (#515).
+    # So an English answer never becomes the yardstick.
     letters = [letter for letter in text if letter.isalpha()]
     return sum("HANGUL" in unicodedata.name(letter, "") for letter in letters) * 2 > len(letters)
 

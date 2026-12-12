@@ -8,19 +8,15 @@ from typing import ClassVar
 
 @dataclass(frozen=True)
 class AudioFrame:
-    """One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.
-
-    Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
-    is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
-    -32768 to 32767, the mic's full scale being 32768; a sample the mic hears past its full scale is sent as the nearer
-    of those two, never wrapped round. It is sent as one binary message: its first sample's number in 4 bytes, then
-    each sample in 2, every number little-endian, whatever the machine.
-    """
+    """One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard. Its
+    first sample's number counts from 0 at the tap, so the next stretch's is this one's plus its length. Its `samples`
+    are at the Recording's rate, one channel; a sample the mic hears past its full scale is sent as the loudest a sample
+    can be, never wrapped round."""
 
     first_sample: int
     samples: array[int]
 
-    # How it is laid out as sent, and from that, the mic's full scale and the least and most a sample is sent as.
+    # The same on every machine, so a Phone and the Session app always agree.
     NUMBER: ClassVar[struct.Struct] = struct.Struct("<I")
     SAMPLE: ClassVar[struct.Struct] = struct.Struct("<h")
     FULL_SCALE: ClassVar[int] = 1 << (8 * SAMPLE.size - 1)

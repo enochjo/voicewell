@@ -1,19 +1,14 @@
-"""The scorers' learned numbers (spec #709), made by scripts/fit-scorers from the training examples on the
-Fitting clip set, labelled from the Answer key; rerun it rather than edit them. The script prints each scorer's
-honesty on the settings meetings for the pull request that changes them."""
+"""The scorers' learned numbers, learned from the Fitting clip set labelled from the Answer key. They are made by
+scripts/fit-scorers: rerun it rather than edit them."""
 
 from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, VoiceVsVoiceNumbers
 from voicewell.transcript.word_scorer import WordScorerNumbers
 
-# A turn joins the voice, or another Phone's turn at the same moment, it is likeliest the same person as, if that chance
-# is at least this; else it starts a voice of its own; and two whole voices join at it too: the join dial. The owner's
-# pick from the prototype's replay of the Fitting clips (#701), which scripts/fit-scorers keeps as it is: at 0.8 the
-# least speech under the wrong person and the fewest people merged that still keeps most people in about two voices.
+# The join dial: a turn or voice joins the one it is likeliest the same person as if that chance is at least this.
+# The owner's pick on the Fitting clips (prototype #701): least speech under the wrong person, most in two voices.
 JOIN_DIAL = 0.8
 
-# The word scorer (#711), taught on the speaker scorer's rows (#717): a starting point per kind of candidate, a
-# weight per input in the input's own units, and the nudge to "…" when picking, the owner's +1 (#702), which
-# scripts/fit-scorers keeps as it is.
+# The word scorer's numbers, each weight in its input's own units. The nudge to "…" is the owner's pick, not learned.
 WORD_SCORER = WordScorerNumbers(
     word_start=-5.6772,
     nothing_start=1.0653,
@@ -28,8 +23,7 @@ WORD_SCORER = WordScorerNumbers(
     drowned_nudge=1.0,
 )
 
-# The speaker scorer (#714): a starting point and a weight per input, in the input's own units, for "same person?"
-# (#701).
+# The speaker scorer's numbers for "same person?", each weight in its input's own units.
 SPEAKER_SCORER = SpeakerScorerNumbers(
     start=-0.101,
     room_removed_likeness=7.041,
@@ -42,8 +36,7 @@ SPEAKER_SCORER = SpeakerScorerNumbers(
     likeness_by_someone_else=-7.3573,
 )
 
-# The voice-vs-voice question (#715): a starting point and a weight on two whole voices' room-removed likeness, for
-# "same person?" (#704).
+# The numbers for whether two whole voices are the same person.
 VOICE_VS_VOICE = VoiceVsVoiceNumbers(
     start=-2.136,
     room_removed_likeness=7.5731,

@@ -1,9 +1,6 @@
-"""Keeps the Phone page's copy of the Phone link's browser half, phone_page/src/phone_link.ts, generated from the Phone
-link's definitions and never edited by hand.
-
-`write` regenerates the file. `check`, run by scripts/check, changes no file: it prints what differs and exits 1
-when the file isn't exactly what `write` would make, whether a definition changed or the file was edited by hand.
-"""
+"""Keeps the Phone page's copy of the Phone link's browser half generated from the Phone link, never edited by hand.
+`write` regenerates it. `check` changes no file: it prints what differs and exits 1 when the copy isn't exactly what
+`write` would make."""
 
 import difflib
 import sys

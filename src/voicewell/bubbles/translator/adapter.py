@@ -1,6 +1,6 @@
-"""The translator's adapters, through Anthropic's Messages API: Claude Haiku, translating live speech (spec
-#470); and Claude Opus, translating a whole Test clip's Answer key once, for the Bench's reference translations (#532),
-with no Replay, as its answers don't depend on the code."""
+"""The translator's adapters, through Anthropic: Claude Haiku, translating live speech; and Claude Opus, translating a
+whole Test clip's Answer key once, for the Bench's reference translations, with no Replay, as its answers don't depend
+on the code."""
 
 import json
 import re
@@ -23,16 +23,15 @@ from voicewell.hearing import DROWNED_WORD, DrownedWord
 API = "https://api.anthropic.com/v1/messages"
 # The Messages API version this adapter speaks, sent with every request.
 API_VERSION = "2023-06-01"
-# The model that translates, the one scripts/check-accounts checks the key reaches (spec #470).
+# The model that translates, the one scripts/check-accounts checks the key reaches.
 MODEL = "claude-haiku-5-5"
-# The model that makes the Bench's reference translations, the latest Opus, which scripts/check-accounts checks too
-# (#532).
+# The model that makes the Bench's reference translations, the latest Opus, which scripts/check-accounts checks too.
 OPUS = "claude-opus-5-5"
-# The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once, which the Bench
-# asks Opus for (#479, #532), as well as one Bubble's speech; 1,024 cut a Quick look clip's off mid-answer (#480).
+# The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once; 1,024 cut a
+# Quick look clip's off mid-answer.
 MOST_TOKENS = 16384
-# How long Anthropic is given to answer, in seconds, long enough to write MOST_TOKENS; Bubbles gives up on a slow live
-# answer well before this (#475). An unmeasured starting value.
+# How long Anthropic is given to answer, in seconds: long enough to write the longest answer; Bubbles gives up on a
+# slow live answer well before this. Guessed.
 WAIT_SECONDS = 300
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation.
 ANSWER = {
@@ -50,9 +49,8 @@ ANSWER = {
 }
 
 
-# The one way Haiku guesses: a form it must fill in, first the whole speech as it thinks it was said, then the best answer
-# for every gap. The `sentence` version of the prototype's (research/haiku_guessing/round2.py on branch
-# prototype/707-haiku-candidates), whose chance is asked for, as there, though no guess is held to it (spec #709).
+# The one way Haiku guesses: a form it fills in, the whole speech first, then each gap's answer and chance, though no
+# guess is held to it; the `sentence` form of research/haiku_guessing/round2.py, branch prototype/707-haiku-candidates.
 GUESSES = {
     "name": "fill_gaps",
     "description": "Gives the best answer for every gap, with its chance of being right.",
@@ -92,11 +90,11 @@ GUESSES = {
 }
 # The answer meaning nothing was said at a gap.
 NOTHING_SAID = "-"
-# How many times Haiku is asked for one translation that keeps each "…" of the speech, the first ask included: once
-# more after an answer that drops, adds or joins one, which Haiku does now and then (#713); the last answer is then
-# shown with each "…" it dropped put back at its end, or each it added taken out from its end.
+# How many times Haiku is asked for one translation that keeps each "…": once more after one that drops, adds or joins
+# one, which it does now and then; the last is then shown with its "…" count mended at its end.
 TRANSLATION_ASKS = 2
-# How many words heard at a gap Haiku is shown, likeliest first, and the least chance one may have to be shown (#707).
+# How many words heard at a gap Haiku is shown, likeliest first, and the least chance one may have to be shown, as in
+# the prototype.
 SHOWN_HEARD = 5
 LEAST_CHANCE = 0.01
 
@@ -112,9 +110,8 @@ class HaikuTranslator:
         request = {
             "model": MODEL,
             "max_tokens": MOST_TOKENS,
-            # Thinking off (spec #470). Haiku 5.5 refuses a temperature, so its most repeatable answers come from the
-            # fixed form it fills in and the instructions to keep what is shown (platform.claude.com, Haiku 5.5
-            # migration guide).
+            # Haiku refuses a temperature, so its most repeatable answers come from the fixed form and the instructions
+            # to keep what is shown (platform.claude.com, Haiku 5.5 migration guide).
             "thinking": {"type": "disabled"},
             "system": _live_instructions(asked.reading_language),
             "messages": [{"role": "user", "content": _asked_in_words(asked)}],
@@ -125,7 +122,7 @@ class HaikuTranslator:
         words: list[str] = []
         for _ in range(TRANSLATION_ASKS):
             # Any answer but one whole form filled in, such as one cut off at MOST_TOKENS, a refusal or one unreadable,
-            # is no answer too, so the reader keeps the spoken words and the Bench's clip goes on (#476).
+            # is no answer too, so the reader keeps the spoken words and the Bench's clip goes on.
             try:
                 answered = await _answer(self._headers, request)
                 if answered is None:
@@ -146,7 +143,7 @@ class HaikuTranslator:
         request = {
             "model": MODEL,
             "max_tokens": MOST_TOKENS,
-            # Thinking off: as good, at half the cost and twice the speed of thinking (#707).
+            # Thinking off: as good in the prototype, at half the cost and twice the speed of thinking.
             "thinking": {"type": "disabled"},
             "system": _GUESSING_INSTRUCTIONS,
             "messages": [{"role": "user", "content": _to_guess_in_words(asked)}],
@@ -168,10 +165,9 @@ class HaikuTranslator:
 
 class OpusTranslator:
     """Keeps the translator's promises with Claude Opus, using the account's Anthropic key, which goes to Anthropic and
-    nowhere else: a plain, faithful translation of everything asked, all of it, for the Bench's reference translations
-    (#532); the meeting and what is on screen are never asked of it. A second adapter of the translator port, the
-    owner's exception to "each port has one adapter" (CODING_STANDARDS.md), as spec #531 asked for Opus's references
-    beside Haiku's live translation."""
+    nowhere else: a plain, faithful translation of everything asked, for the Bench's reference translations. It never
+    sees the meeting or what is on screen, and guesses nothing. A second adapter of the port, by the owner's exception
+    to "each port has one adapter"."""
 
     def __init__(self, api_key: str) -> None:
         self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
@@ -199,8 +195,7 @@ class OpusTranslator:
 
 
 async def _answer(headers: dict[str, str], request: dict[str, object]) -> dict[str, Any] | None:
-    """Anthropic's whole answer to `request`, sent with `headers`; None when it errs, times out or is cut off at
-    MOST_TOKENS."""
+    """Anthropic's whole answer to `request`, sent with `headers`; None when it errs, times out or is cut off."""
     try:
         async with httpx2.AsyncClient(headers=headers, timeout=WAIT_SECONDS) as client:
             response = (await client.post(API, json=request)).raise_for_status()
@@ -245,7 +240,7 @@ _GUESSING_INSTRUCTIONS = (
 
 
 def _to_guess_in_words(asked: ToGuess) -> str:
-    # As the prototype asked (#707): each line a JSON string, quoted speech, each speaker by their voice's number.
+    # As the prototype asked: each line a JSON string, quoted speech, each speaker by their voice's number.
     speech: list[str] = []
     clues: list[str] = []
     for word in asked.speech:
@@ -312,7 +307,7 @@ def _live_instructions(reading_language: str) -> str:
     )
 
 
-# What a "…" in heard speech means, and how the translation keeps it (spec #709).
+# What a "…" in heard speech means, and how the translation keeps it.
 _MARKED_WORDS = (
     'A "…" in the speech is a word that was said but could not be heard. Keep each "…" as it is, the one character "…", '
     "never three dots, in the place in your translation where that word would go, one for each, with spaces around "
@@ -321,8 +316,8 @@ _MARKED_WORDS = (
 
 
 def _asked_in_words(asked: ToTranslate) -> str:
-    # Each line goes as a JSON string, quoted speech whose own quotation marks can't end it (spec #470).
-    # Each speaker is given by their voice's number, a code, never a name (spec #470).
+    # Each line goes as a JSON string, quoted speech whose own quotation marks can't end it.
+    # Each speaker is given by their voice's number, a code, never a name.
     meeting = "\n".join(
         f"{_speaker(line.voice)} said: {json.dumps(as_translated(line.spoken), ensure_ascii=False)}\n"
         f"Translated: {json.dumps(line.translated, ensure_ascii=False)}"

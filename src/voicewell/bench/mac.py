@@ -1,5 +1,4 @@
-"""The Mac as the Bench sees it. Bench runs on one machine take turns (#117): two at once push the owner's
-8 GB Mac into swap."""
+"""The Mac as the Bench sees it. Bench runs on one Mac take turns: two at once push the owner's 8 GB Mac into swap."""
 
 import contextlib
 import fcntl
@@ -36,9 +35,8 @@ class Mac:
 
     @contextlib.contextmanager
     def turn(self, whose: str, started: str) -> Iterator[None]:
-        """Holds a run's turn for the block, in the lock every checkout on this Mac shares, after printing whose run it
-        waits for, if any; `whose` is the run's branch and `started` a time as a person reads it. A turn ends however
-        its run does, even when its process is killed; among several waiting runs, which plays next is not promised."""
+        """Holds the Mac's one turn, shared by every checkout, for the block, first printing whose run it waits for. A
+        turn ends however its run does, even if killed; which waiting run goes next is not promised."""
         lock = self.bench_folder / "turn.lock"
         lock.parent.mkdir(parents=True, exist_ok=True)
         with lock.open("a+") as held:

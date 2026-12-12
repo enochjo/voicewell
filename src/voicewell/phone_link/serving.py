@@ -104,15 +104,12 @@ class Recording:
 
 
 class PhoneJobs(Protocol):
-    """The jobs the Session app offers the Phone link, handed to it when it is built: the one question about
-    each Phone that connects, that a Phone let in has left, hearing each Recording, and what a Phone let in sends on its
-    text connection."""
+    """What the Session app does for the Phone link: deciding whether each Phone is let in, hearing each Recording, and
+    taking what a Phone let in sends."""
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
-        """Whether the Phone arriving with `arrival` is let in or refused. The Session app tells a Phone it lets in
-        its state first, then may tell it other things, through `phone` from this call on, until `left` is called with
-        it, and tells a refused one nothing.
-        """
+        """Whether the Phone arriving with `arrival` is let in. A Phone let in is told its state first, through `phone`,
+        until `left` is called with it; a refused one is told nothing."""
         ...
 
     def left(self, phone: Phone) -> None:
@@ -170,18 +167,8 @@ class _TextConnection:
 
 
 def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
-    """The routes of the session's web interface where Phones connect: each text connection at the path an Arrival
-    gives, and each audio connection at the path its Phone's audio_path gives.
-
-    Each Phone that connects on its text connection is asked about through `jobs`, once. One refused is closed as
-    NOT_LET_IN. One let in stays connected until it goes, each message it sends there handed to `jobs`
-    as it arrives, and `jobs` is then told it left. On its audio connection,
-    everything before its TappedToRecord is dropped, and from then on its Recording is handed to `jobs` to hear, as it
-    arrives, named as a Phone that names itself names it, or by a name made for it. An audio connection at any other key, or naming its
-    Recording as an earlier audio connection did, is closed as NOT_LET_IN, and so is one whose TappedToRecord states a
-    rate not in RATES, with one App log entry naming its Recording and the rate. Once the session is lost, as `jobs` says,
-    every connection is dropped, those opened later too.
-    """
+    """The routes where Phones connect. A refused Phone, an unknown audio key, a Recording name used before, or a rate
+    not in RATES is closed as NOT_LET_IN. Once the session is lost, every connection is dropped, later ones too."""
     audio_keys: set[str] = set()
     # Every name a Recording has been given, so none is given twice.
     names: set[str] = set()
@@ -225,7 +212,7 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
             await websocket.close(Close.NOT_LET_IN.value)
             return
         names.add(name)
-        # Audio before the tap is never heard (story 5 of #58), so it is dropped unread.
+        # Audio before the tap is never heard, so it is dropped unread.
         tapped = None
         while tapped is None:
             message = await websocket.receive()
@@ -247,9 +234,8 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
 
 
 async def _unless_lost(jobs: PhoneJobs, websocket: WebSocket, serving: Coroutine[Any, Any, None]) -> None:
-    """Serves the accepted `websocket` with `serving` until it is done, unless the session is lost first, when serving
-    stops and the connection is dropped. Serving runs in the connection's own task, so connections are dealt with in
-    the order their messages arrive."""
+    """Serves the accepted `websocket` with `serving` until it is done, unless the session is lost first, when the
+    connection is dropped."""
     connection = asyncio.current_task()
     assert connection is not None
     lost = False

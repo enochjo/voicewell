@@ -1,15 +1,7 @@
-"""The Phone link's Phone end in Python, the Stand-in Phone: a Phone played by code instead of a person, joined to a
-session's web interface in memory exactly as a Phone page joins it, through the Phone link's own messages; and the
+"""The Stand-in Phone, a Phone played by code instead of a person through the Phone link's own messages; and the
 Simulated Phone, a short description of how one Phone behaves, which Stand-in Phones play through a session together,
-each sending what it hears at its own rate on its own clock, raw, as a Phone does, so whoever plays
-Phones only describes them. No program Voicewell deploys loads it.
-
-It is built in three layers, each kept apart from the others: the in-memory connection, which carries what each end
-sends and reads nothing; the Stand-in Phone, which reads and writes on it as the Phone page does and holds its Phone
-recorder to the duties the Phone link states; and the Simulated Phone as it is played, a Stand-in Phone that also
-has its own clock, its stalls, its Missing audio and its faults, and records only through the Stand-in Phone's
-duties.
-"""
+each sending what it hears at its own rate on its own clock, raw, as a Phone does, so whoever plays Phones only
+describes them. No program Voicewell deploys loads it."""
 
 import asyncio
 import json
@@ -85,11 +77,9 @@ class ClosedBySession(Exception):
 
 @dataclass(frozen=True)
 class Shown:
-    """What a Phone showed from `at`, in seconds on the session's clock from the session's start, until it next
-    showed something else: the `lines` shown, Saved lines and Live lines, in order; each voice's Voice name, by the
-    voice's number, of those it was told; the `bubbles` shown, in its Reading language, in order; and the Saved lines,
-    by id, and the Bubbles, by id, a correction it was told of as it showed them changed, which it highlights for a
-    moment."""
+    """What a Phone showed from `at`, in seconds on the session's clock from its start, until it next showed something
+    else: its Saved and Live lines, in order; the Voice names it was told, by voice number; its Bubbles, in its Reading
+    language; and the Saved lines and Bubbles, by id, it highlights for a moment as a correction changed them."""
 
     at: float
     lines: tuple[LineShown, ...]
@@ -117,9 +107,8 @@ class Received:
 
 
 class _Connection:
-    # One connection opened to a session's web interface at `path`, in memory, in this event loop, as a Phone's
-    # browser opens it. It only carries what each end sends, as sent, and reads none of it. Once the session's end is
-    # done with it without closing it, it closes as a web server closes it then.
+    # One connection to a session's web interface at `path`, in memory, as a Phone's browser opens it, carrying what
+    # each end sends unread. Once the session is done with it without closing it, it closes as a web server would.
 
     def __init__(self, web: ASGIApp, path: str) -> None:
         address, _, query = path.partition("?")
@@ -294,17 +283,10 @@ class _PhonesEnd:
 
 
 class StandInPhone:
-    """A Phone played by code instead of a person, joined to a session's web interface in memory exactly as a Phone
-    page joins it, through the Phone link's own messages, and reacting as the page does to whatever arrives: what it
-    can't read it drops, a close the Session app doesn't make it takes as DROPPED, and once either of its connections
-    is closed it lets go of both and sends nothing more. What it sends on its audio connection is only ever what the
-    Simulated Phone it plays says, its Phone recorder held to the duties the Phone link states; whoever holds it
-    otherwise only opens that connection, reads its timing checks and leaves.
-
-    `told` is the state the session told it when it was let in. It is told its state once; every line it is sent
-    after, it shows as the Phone link says a Phone shows its lines, from whenever it looks, and records what it showed
-    and from when, on the session's clock, as `now` reads it.
-    """
+    """A Phone played by code, joined to a session's web interface in memory as a Phone page joins it, and reacting as
+    the page does: what it can't read it drops, a close the Session app doesn't make it takes as DROPPED, and once
+    either connection is closed it lets go of both. It sends only what its Phone recorder's duties allow, and records
+    what it showed, and from when, on the session's clock, starting from `told`, the state it was let in with."""
 
     def __init__(
         self,
@@ -337,9 +319,8 @@ class StandInPhone:
         return self._audio
 
     def _session_lost(self) -> ClosedAs | None:
-        """How the session closed either of its connections, as the page names it, or None while it has closed
-        neither: the text connection first, as the page hears of it first. Until then, it shows each line that has
-        arrived."""
+        """How the session closed either of its connections, the text one first as the page hears of it first, or None
+        while it has closed neither, having shown each line that has arrived."""
         lost = self._text.closed_as()
         if lost is None:
             self._show(self._text.waiting())
@@ -513,12 +494,8 @@ class StandInPhones:
         return text, told
 
     async def seat_simulated(self, host_pass: str, phones: Mapping[str, "SimulatedPhone"]) -> "Table":
-        """A table of Stand-in Phones, one for each of `phones` in order, each let in, telling the session its Reading
-        language if its reader chooses one, with its audio connection open where its state says, naming its Recording
-        by its name in `phones`, to play it on the session's clock from now: the first as the Host's Phone, arriving
-        with `host_pass` now, then each as a Guest's Phone, arriving with the invite the Host's Phone is told, now or,
-        as its Simulated Phone says, once the table plays to its arrival. Nothing else is sent until the table
-        plays."""
+        """A table of Stand-in Phones to play `phones` from now, each Recording named by its Phone's name: the first as
+        the Host's Phone, with `host_pass`, then Guests' Phones with its invite, each as it arrives."""
         (hosts_name, hosts), *guests = phones.items()
         assert hosts.arrives_at == 0, "the Host's Phone arrives as its table is seated"
         text, told = await self._let_in(ArrivalWithHostPass(host_pass))
@@ -542,62 +519,53 @@ class StandInPhones:
         return table
 
 
-# What a Simulated Phone's mic picks up, given the number of a sample, counting from its first after its tap, negative
-# before it, and the moments on the session's clock, in seconds, at which it hears that sample and each after it, one
-# a sample apart on its own clock: those samples, each a whole number from -32768 to 32767, the mic's full scale being
-# 32768; fewer, or none, once it has heard all it will.
+# What a Simulated Phone's mic hears, given the number of a sample, 0 at its tap, and the moment it hears that one and
+# each after: those samples, whole numbers at a full scale of 32768; fewer, or none, once it has heard all it will.
 type Mic = Callable[[int, np.ndarray], np.ndarray]
 
 
 @dataclass(frozen=True)
 class SimulatedPhone:
     """How one Phone behaves through a session, for a Stand-in Phone to play. Every moment is in seconds on the
-    session's clock from when its table was seated, unless it says otherwise.
-
-    It hears as `hears` says, `rate` samples a second on its own clock, which reads
-    `clock_offset + t * (1 + drift_ppm / 1e6)` at moment `t`. Its person taps to record when its own clock reads
-    `taps_at_own_clock`, which is when it hears its first sample, and it tells the session so at its first send from
-    then on, stamping its tap `stamps_late_by` seconds of its own clock later than that, as a page that learns of its
-    audio late does.
-
-    Every tenth of a second from its tap, it sends everything it has heard since it last sent, but its Missing audio,
-    `missing`, in seconds of its own audio from its first sample. One that `sends_before_its_tap`, as a faulty Phone
-    page does, also sends everything it hears from when it arrives until its tap, each tenth of a second's
-    stretch numbered from 0. One that `sends_unreadable`, as a faulty Phone page might, also sends, with each send
-    from its tap on and before anything else in it, text that is no message the Phone link defines. One that `states_rate`, as a faulty or hostile Phone page might,
-    states that rate in its tap rather than `rate`, which it still hears at. One that sends malformed audio from
-    `sends_malformed_at`, as a faulty Phone page might, sends at its first send from then, before any audio in it, a
-    binary message too short to be a stretch of audio. One that `jumps_ahead`, a moment and a number of seconds, as a
-    faulty or hostile Phone page might, numbers on its Recording by that many seconds of audio never heard at its first
-    send from then, before any audio in it. It answers each
-    timing check after a round trip drawn evenly from `round_trips`, in seconds, and at a moment drawn evenly within
-    that trip, the draws seeded by `seed`, so a Phone described alike answers alike. Through each of its `stalls` it goes
-    quiet, sending and answering nothing, then sends everything it held back. It arrives, and is let in, at its first
-    send from `arrives_at` on, a Host's Phone as its table is seated; it leaves at its first send from `leaves_at` on,
-    or otherwise when its table's Stand-in Phones are done. For each of `names_voices`, a moment, a voice's number and
-    a Voice name, it asks the session to give that voice that name at its first send from that moment on, before
-    anything else it sends then, once let in and until it leaves. Its reader chooses to read in `reads_in`, a Reading
-    language's code, as soon as it is let in, or, with none, never chooses, so reads English.
-    """
+    session's clock from when its table was seated, unless it says otherwise. Every tenth of a second from its tap, it
+    sends everything it has heard since it last sent, but its Missing audio. Each "at its first send from then" happens
+    before anything else in that send. Phones described alike behave alike."""
 
     hears: Mic
+    # Samples a second it hears, on its own clock.
     rate: int = 48_000
+    # When its person taps to record, on its own clock: it hears its first sample then, and says so at its next send.
     taps_at_own_clock: float = 0.0
+    # Its own clock reads `clock_offset + t * (1 + drift_ppm / 1e6)` at moment `t`.
     clock_offset: float = 0.0
     drift_ppm: float = 0.0
+    # How much later, in seconds of its own clock, it stamps its tap, as a page that learns of its audio late does.
     stamps_late_by: float = 0.0
+    # As a faulty page does, it also sends what it hears from its arrival until its tap, each send numbered from 0.
     sends_before_its_tap: bool = False
+    # As a faulty page might, each send from its tap on carries text that is no message the Phone link defines.
     sends_unreadable: bool = False
+    # As a faulty or hostile page might, it states this rate in its tap, while still hearing at `rate`.
     states_rate: float | None = None
+    # As a faulty page might, at its first send from then it sends a binary message too short to be audio.
     sends_malformed_at: float | None = None
+    # A moment and some seconds: as a faulty or hostile page might, at its first send from then it numbers on its
+    # Recording by that much audio never heard.
     jumps_ahead: tuple[float, float] | None = None
+    # Its Missing audio, in seconds of its own audio from its first sample.
     missing: tuple[tuple[float, float], ...] = ()
+    # Through each, it goes quiet, sending and answering nothing, then sends everything it held back.
     stalls: tuple[tuple[float, float], ...] = ()
+    # It arrives, and is let in, at its first send from then; a Host's Phone arrives as its table is seated.
     arrives_at: float = 0.0
+    # It leaves at its first send from then, or else when its table's Stand-in Phones are done.
     leaves_at: float | None = None
+    # It answers each timing check after a round trip drawn evenly from these seconds, at a moment drawn evenly within.
     round_trips: tuple[float, float] = (0.0, 0.0)
     seed: int = 0
+    # Each a moment, a voice's number and a Voice name it asks the session to give, at its first send from then.
     names_voices: tuple[tuple[float, int, str], ...] = ()
+    # The Reading language its reader chooses as soon as it is let in; with none, it never chooses, so reads English.
     reads_in: str | None = None
 
     @property
@@ -611,14 +579,12 @@ class SimulatedPhone:
         return self.clock_offset + t * (1 + self.drift_ppm / 1e6)
 
     def heard_at(self, moments: np.ndarray) -> np.ndarray:
-        """The number of the sample it hears at each of `moments`, counting from 0 at its tap, negative before it,
-        which is also how many samples it has heard whole by then. What it sends, how its Stand-in Phone plays it and
-        how a Test clip's audio is composed for it all go by this numbering."""
+        """The number of the sample it hears at each of `moments`, 0 at its tap and negative before it: also how many
+        samples it has heard whole by then. What it sends and a Test clip's audio composed for it go by this number."""
         return np.floor((self.clock(moments) - self.taps_at_own_clock) * self.rate).astype(int)
 
     def moments_of(self, samples: np.ndarray) -> np.ndarray:
-        """The moment it hears each of `samples`, numbered as `heard_at` numbers them: one a sample apart on its own
-        clock from its tap."""
+        """The moment it hears each of `samples`, numbered from 0 at its tap: one a sample apart on its own clock."""
         return (self.taps_at_own_clock + samples / self.rate - self.clock_offset) / (1 + self.drift_ppm / 1e6)
 
 
@@ -682,10 +648,8 @@ class _Playing(StandInPhone):
         return math.inf if self._quiet(sent_at) else min((at for at, _, _ in self._answers), default=math.inf)
 
     async def catch_up(self, sent_at: float, now: float) -> None:
-        """Asks to name each voice it is to name by the latest send, at `sent_at`; taps once its tap is reached by that
-        send, then sends everything heard since, up to then, but its Missing audio; and every answer to a timing check
-        that has arrived by `now`. Leaves after the send that reaches its leaving, or as soon as it finds the session
-        closed either of its connections."""
+        """Does what its send at `sent_at` holds, and gives every timing-check answer due by `now`. Leaves after the
+        send that reaches its leaving, or as soon as it finds the session closed either of its connections."""
         phone = self._simulated
         heard = int(phone.heard_at(np.array([sent_at]))[0])
         if self._quiet(sent_at) or await self._let_go_if_lost():
@@ -790,9 +754,8 @@ class Table:
 
     @property
     def closed(self) -> list[tuple[ClosedAs, ...]]:
-        """For each Phone at the table, in the order seated, how the session has closed each of its connections it
-        has closed, its text connection's first; none while it is still to arrive. A Phone the session closed a
-        connection of sends nothing more."""
+        """For each Phone at the table, in the order seated, how the session closed each of its connections it closed,
+        the text one first; none while it is still to arrive."""
         return [place.closed if isinstance(place, _Playing) else () for place in self._places]
 
     async def stop_recording(self) -> None:
@@ -810,12 +773,8 @@ class Table:
             await host.name_voice(voice, name)
 
     async def play_until(self, seconds: float) -> None:
-        """Plays every Phone at the table, together, through every moment up to `seconds` after the table was seated,
-        each moment at once on the clock, and then moves the clock on to the next moment, where the next call starts.
-        A moment is each send, every tenth of a second, each arrival of an answer to a timing check, and each end of
-        a sleep on the clock, such as a translator's. At each moment every Phone that arrives by its send is let in
-        first, then every Phone sends what it has to send, the session deals with all of it, and then every Phone
-        takes up the timing checks it has been sent. While the clock is paused, the table waits for it."""
+        """Plays every Phone at the table together through each moment up to `seconds` after it was seated: each send,
+        each timing-check answer's arrival and each end of a sleep on the clock. A next call carries on from there."""
         while self._now <= seconds:
             sent_at = self._sends * SENDS_EVERY_SECONDS
             for index, place in enumerate(self._places):

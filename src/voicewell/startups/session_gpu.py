@@ -38,13 +38,8 @@ def session_gpu(
     spoken_languages: frozenset[str],
     translator: Translator,
 ) -> Starlette:
-    """The web interface, at its Session address, of a new session that hears through `listener`, on the session's
-    clock started from `clock` now, its Group's Remembered voices kept by `voices`, its transcription held to
-    `spoken_languages`, translating through `translator`.
-
-    It answers the Front desk asks that carry `shared_secret` at the addresses their definitions give, and serves
-    Phone connections at the paths the Phone link defines.
-    """
+    """The web interface, at its Session address, of a new session, its clock started from `clock` now. It answers
+    only the Front desk asks that carry `shared_secret`, and serves Phone connections."""
     session = SessionApp(
         listener, clock, voices, spoken_languages, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator, KEEPS_NOTHING
     )
@@ -52,16 +47,13 @@ def session_gpu(
 
 
 def main() -> None:
-    """Sends the App log to the program's output, reads every setting, stopping with each missing or wrong one named,
-    then loads the GPU listener's models and serves the session on port 8080, on the machine's own clock, held to
-    English. Hearing is offered the cores the machine offers, and their number is written to the App log.
-    Stops before serving, saying why, when the machine has no working GPU."""
+    """Serves the session on port 8080, held to English, first stopping with each missing or wrong setting named. Stops
+    before serving, saying why, when the machine has no working GPU."""
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
     clock = SystemClock()
-    # A GPU gets its Group's file on the Home shelf, and the Anthropic key, only in the milestone after spec #470. Until
-    # then a session keeps its Remembered voices in memory, gone with it, and translates nothing: real behaviour, not
-    # the fakes, which are for tests alone.
+    # Until a GPU gets its Group's file and the Anthropic key, a session keeps its Remembered voices in memory, gone with
+    # it, and translates nothing: real behaviour, not the fakes, which are for tests alone.
     web_interface = session_gpu(
         settings.shared_secret,
         GpuListener(GpuModels()),

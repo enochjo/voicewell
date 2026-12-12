@@ -1,7 +1,5 @@
-"""What the checks read from pyproject.toml, the project settings file, which is parsed here and nowhere else: the test
-seams and the modules kept out of the Front desk's image. Read once, on import; a table missing or
-misshapen stops the check that imported it.
-"""
+"""What the checks read from the project settings file: the test seams and the modules kept out of the Front desk's
+image. Read on import; a missing or misshapen table stops the check that imported it."""
 
 import tomllib
 from dataclasses import dataclass
@@ -40,7 +38,7 @@ PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
 # The seams Vitest runs, the Phone page's and Watching's, by their test file.
 VITEST_SEAMS = {seam.path: seam for seam in SEAMS if not seam.is_python}
 
-# The import-linter contract naming the modules only the session tests and the Bench play Phones with.
+# The contract naming the modules only the session tests and the Bench play Phones with.
 KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Played table"
 # Those modules, as the contract names them, such as "voicewell.played_table".
 MODULES_KEPT_OUT_OF_THE_IMAGE: list[str] = next(

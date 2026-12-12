@@ -16,9 +16,8 @@ PHONES_NAME = "phone"
 
 
 def named_audio_path(audio_path: str, name: str) -> str:
-    """Where a Phone told `audio_path`, as its state gives it, opens its audio connection to have its Recording named
-    `name`, as a Stand-in Phone names its Simulated Phone; one named as an earlier Recording was is refused. A Phone
-    page names none."""
+    """Where a Phone told `audio_path` opens its audio connection to have its Recording named `name`. One named as an
+    earlier Recording was is refused."""
     return f"{audio_path}&{urlencode({PHONES_NAME: name})}"
 
 

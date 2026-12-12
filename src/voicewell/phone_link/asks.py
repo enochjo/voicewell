@@ -1,5 +1,5 @@
-"""The Ask mechanism, which every ask over the web is built by, a Phone page ask and a Front desk ask alike, and both
-ends of every ask the Front desk answers: each Phone page ask and the deploy gate, with every answer each may get."""
+"""Both ends of every ask the Front desk answers, each Phone page ask and the deploy gate, with every answer each may
+get."""
 
 import hmac
 import typing
@@ -16,18 +16,12 @@ from voicewell.phone_link.reading_rule import as_sent, read_exactly
 
 @dataclass(frozen=True)
 class Ask[Jobs, Answer]:
-    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike:
-    where it is asked, and the job that answers it, whose answers are every answer the ask may get, each named by its
-    kind. It reads an answer exactly, as every message is read, writes one, and is answered at its place by `answering`.
-
-    Building an ask registers it nowhere: each kind of ask lists its asks itself, after their definitions.
-    """
+    """One ask over the web, a Phone page ask or a Front desk ask: where it is asked and the job that answers it. Its
+    answers are every answer that job may give, each named by its kind. Building an ask registers it nowhere."""
 
     # Where the ask is made, under the asked program's address.
     path: str
-    # Answers the ask from the jobs handed to its end, the job named for the ask among them. It answers with one
-    # dataclass, or a type alias of a union of them, each of fields and a `kind` naming it, sent as one JSON object with
-    # the same field names.
+    # Answers the ask from the jobs handed to its end, with one of the ask's answers.
     answered_by: Callable[[Jobs], Awaitable[Answer]]
 
     @property
@@ -37,7 +31,7 @@ class Ask[Jobs, Answer]:
 
     @property
     def name(self) -> str:
-        """The ask's name, the name of what answers it without the underscore it is kept private by."""
+        """The ask's name, taken from the job that answers it."""
         return self.answered_by.__name__.removeprefix("_")
 
     @property
@@ -60,10 +54,8 @@ NOT_LET_IN_STATUS = 401
 
 
 def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable[[Request], bool]) -> list[BaseRoute]:
-    """The routes that answer each of `asks` at the place its definition gives, through its definition from `jobs`,
-    with its answer sent as every message is. An ask `let_in` refuses is answered with a refusal and no answer, and
-    reaches no job.
-    """
+    """The routes that answer each of `asks` at its own place, from `jobs`. An ask `let_in` refuses gets a refusal and
+    no answer, and reaches no job."""
 
     def route(ask: Ask[Jobs, Any]) -> BaseRoute:
         async def answer(request: Request) -> Response:
@@ -117,8 +109,7 @@ type DeployGateAnswer = SessionLiveOrStarting | NoSessionLiveOrStarting
 
 
 class FrontDeskJobs(Protocol):
-    """The jobs that answer the asks the Front desk answers, handed to the Phone link by the Front desk's startup.
-    Each is named by its ask's definition."""
+    """The jobs that answer the Front desk's asks, one per ask."""
 
     async def start_session(self) -> SessionStart:
         """Starts a session and answers with the Host's way in, or that it couldn't start."""
@@ -129,8 +120,7 @@ class FrontDeskJobs(Protocol):
         ...
 
 
-# One Phone page ask: where on the Front desk it is asked and the job of the Front desk's that answers it, as
-# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind.
+# One ask the Phone page makes of the Front desk.
 type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
 
 
@@ -164,13 +154,8 @@ def _anyone(request: Request) -> bool:
 
 
 def answering_at_the_front_desk(jobs: FrontDeskJobs, owner_pass: str) -> list[BaseRoute]:
-    """The routes of the Front desk's web interface where it is asked, one per Phone page ask and one for the deploy
-    gate, each at the place its definition gives, answered through the job of `jobs` its definition names, with its
-    answer named by its kind.
-
-    Until sign-in exists, a Phone page ask is let in only when it carries `owner_pass`, the Owner pass, in
-    OWNER_PASS_HEADER; the deploy gate lets everyone in.
-    """
+    """The routes of every Phone page ask and the deploy gate. Until sign-in exists, a Phone page ask is let in only
+    when it carries `owner_pass`, the Owner pass; the deploy gate lets everyone in."""
 
     def carries_the_owner_pass(request: Request) -> bool:
         # Compared in constant time, as the Shared secret is, so it can't be guessed a character at a time.

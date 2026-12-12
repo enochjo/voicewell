@@ -1,5 +1,5 @@
-"""How a Test clip is read on the Bench: as heard, or translated by the live translator into its reading language (spec
-#470), `scripts/bench --translate`."""
+"""How a Test clip is read on the Bench: as heard, or translated by the live translator into its reading language,
+`scripts/bench --translate`."""
 
 import asyncio
 from collections.abc import Callable
@@ -25,8 +25,8 @@ _CHECK = in_korean("Good morning, everyone.")
 
 @dataclass(frozen=True)
 class Guessing:
-    """Each "…" guessed by `guesser`, as the app guesses on the Mac, each guess taking as long on a clip's session clock
-    as it took on `clock`, the Mac's (spec #709)."""
+    """Each "…" guessed by `guesser`, as the app guesses on the Mac, each guess taking as long on a clip's session
+    clock as it took on `clock`, the Mac's."""
 
     guesser: Translator
     clock: Clock
@@ -47,7 +47,7 @@ AS_HEARD = AsHeard()
 
 @dataclass(frozen=True)
 class Translating:
-    """Each translation takes as long on a clip's session clock as it took on `clock`, the Mac's (spec #470). Translated
+    """Each translation takes as long on a clip's session clock as it took on `clock`, the Mac's. Translated
     means Korean: `into` is the translator's code for it, `named` its name as a person reads it, and `language` names
     it in the Watching file."""
 

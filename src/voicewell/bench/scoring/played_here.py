@@ -1,4 +1,4 @@
-"""Playing here (spec #433): a Bench run on the Mac, never renting a GPU."""
+"""Playing here: a Bench run on the Mac, never renting a GPU."""
 
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
@@ -30,7 +30,7 @@ from voicewell.played_table import PlayedTable
 
 @dataclass(frozen=True)
 class ToPlay:
-    """A Quick look, from the Recorded hearings `candidate` needs, its Listener's models at `builds` (spec #531)."""
+    """A Quick look, from the Recorded hearings `candidate` needs, its Listener's models at `builds`."""
 
     quick_look: QuickLook
     reading: AsHeard | TranslatingWithReferences
@@ -68,9 +68,8 @@ class Played:
 
 
 def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[None]) -> Played:
-    """Every Test clip of `to_play` played back in `turn`, from the Recorded hearings on `shelf` heard as `to_play`'s
-    candidate hears, never renting a GPU, and scored. Stops, playing nothing, when a translated reading's first, small
-    translation fails, and as the hearings do when a Recorded hearing is missing or refuses to replay."""
+    """Every Test clip of `to_play` played back in `turn` from its Recorded hearings on `shelf`, and scored. Stops,
+    playing nothing, when a translated reading's first translation fails; and when a hearing is missing or refuses."""
     stop_unless_the_translator_answers(to_play.read)
     candidate = to_play.candidate
     scores_made: AbstractContextManager[AsHeard | TranslationScores]
@@ -79,7 +78,7 @@ def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[
             scores_made = nullcontext(AS_HEARD)
         case TranslatingWithReferences():
             answer_keys = {clip.name: clip.answer_key for clips in to_play.test_clips.values() for clip in clips}
-            # The true words are translated live at the candidate's Beat, as its system plays (#554).
+            # The true words are translated live at the candidate's Beat, as its system plays.
             with hearing_times(candidate.times_heard):
                 closeness = translation_closeness(to_play.reading, answer_keys, to_play.quick_look.test_clip_set)
             scores_made = closeness.made_while_playing()

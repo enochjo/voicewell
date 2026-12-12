@@ -24,9 +24,8 @@ PAGE = Path(__file__).parent / "page" / "dist"
 
 
 def watching_page(bench_folder: Path) -> Starlette:
-    """The Watching page and what it asks for: the newest run kept in the Mac's `bench_folder` read as heard, and
-    the newest translated into Korean, each its Watching file, as the Report gives it; and a Phone's Recording, which
-    the browser streams."""
+    """The Watching page, with the Watching file of the newest run in `bench_folder` read as heard and of the newest
+    translated into Korean, and each Phone's Recording to stream."""
     saved = {"english": newest_run(bench_folder, "english"), "korean": newest_run(bench_folder, "korean")}
 
     async def shown(_request: Request) -> Response:

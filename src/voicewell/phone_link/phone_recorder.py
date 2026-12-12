@@ -7,15 +7,9 @@ from voicewell.phone_link.messages import TappedToRecord, TimingCheck, TimingChe
 
 @dataclass(frozen=True)
 class PhoneRecorder:
-    """A Phone recorder held to its duties on its Phone's audio connection, stated once here for both halves of the
-    Phone link, so the Phone page's pure piece and the Stand-in Phone both follow them: the tap goes first, as
-    TappedToRecord, so a Phone recorder exists only once it is sent; then its samples are numbered from 0 at the tap and
-    run on without a gap, each stretch sent starting where the last one ended; and a timing check is answered at once
-    with its own number.
-
-    Each duty gives what the Phone sends and, where its numbering moves on, the Phone recorder after it. The browser
-    half is generated from this definition.
-    """
+    """A Phone recorder held to its duties on its Phone's audio connection, the same at both ends: the tap is sent
+    first; its samples are numbered from 0 at the tap and run on without a gap; and a timing check is answered at once
+    with its own number."""
 
     # The number its next stretch's first sample is sent with.
     next_sample: int

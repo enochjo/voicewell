@@ -1,6 +1,5 @@
-"""Word statistics: the words one Grid run heard, decoded from the speech model's kept guesses with how often
-words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer; and
-the decoder's runner-up words beside them, for the word scorer (spec #709)."""
+"""Word statistics: the words one Grid run heard, where a guess that spells a likelier word wins over one only a little
+surer, with runner-up words beside them."""
 
 import copy
 import functools
@@ -9,7 +8,7 @@ import hashlib
 import math
 import os
 import tempfile
-from urllib.request import urlopen  # noqa: TID251 - Outside systems are ports, handed in: this is an install step, not the app; it fetches one pinned file once and checks it by its hash
+from urllib.request import urlopen  # noqa: TID251 - an install step, not the app: fetches one pinned file once, checked by its hash
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -23,17 +22,14 @@ from pyctcdecode.language_model import LanguageModel, load_unigram_set_from_arpa
 
 from voicewell.hearing import Guesses
 
-# The word list, pinned: LibriSpeech's 3-gram KenLM word list pruned at 1e-7, the larger of its two pruned lists (#518),
-# from openslr.org/11, in the public domain, so paid use is allowed (docs/research/word-statistics-decoder-facts.md).
-# Changing it is a change to the code, not a setting.
+# The word list, pinned: LibriSpeech's 3-gram list pruned at 1e-7 (#518), public domain, so paid use is allowed
+# (docs/research/word-statistics-decoder-facts.md). Changing it is a change to the code, not a setting.
 WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.1e-7.arpa.gz"
 WORD_LIST_SHA256 = "71dd880667cb6ea3942bb1982988c91fb1208839a21911eeec7e31c857c4bdfb"
 # How long fetching the word list may wait for the next part of it, in seconds. An unmeasured starting value.
 WORD_LIST_WAIT_SECONDS = 120
-# The dials, tuned on the Tuning clip set for the right words from the right person (#428): how much the word
-# list weighs against the speech model; the bonus each word earns, above #97's 0, which turned misheard words into
-# missed ones; how many of the speech model's guesses at each moment are kept; and how many candidate texts the search
-# keeps.
+# Today's dials, tuned on the Tuning clip set for the right words from the right person (#428). A word bonus of 0
+# (#97) turned misheard words into missed ones.
 WEIGHT = 0.5
 WORD_BONUS = 1.5
 KEPT_GUESSES = 3
@@ -44,9 +40,8 @@ RUNNER_UP_TEXTS = 4
 
 
 class DecodedWord(NamedTuple):
-    """One word decoded, and when it was said, from `start` to `end`, on the session's clock; whether it is in the
-    decoder's `top` text, or only a runner-up's; and how sure the speech model was of it, `sureness`, a chance a
-    stretch (spec #709)."""
+    """One word heard, said from `start` to `end` on the session's clock; whether it is in the `top` text or only a
+    runner-up's; and how sure the speech model was of it, `sureness`, a chance a stretch."""
 
     text: str
     start: float
@@ -56,13 +51,9 @@ class DecodedWord(NamedTuple):
 
 
 class WordStatistics:
-    """Decodes what a Grid run heard into words, weighing the speech model's guesses by the pinned word list `weight`
-    against the speech model, each word earning `word_bonus`, from the `kept_guesses` likeliest guesses at each
-    stretch, the search keeping `beam` candidate texts; in a session today's, WEIGHT, WORD_BONUS, KEPT_GUESSES and
-    BEAM.
-
-    The word list is read once a program, as the Transcript is first loaded, which takes a second or two, after fetching
-    it from its publisher unless an earlier program on this machine already did."""
+    """Turns what a Grid run heard into words: the word list weighs `weight` against the speech model, each word earns
+    `word_bonus`, the `kept_guesses` likeliest guesses at each stretch are kept, and `beam` candidate texts. The word
+    list is read once a program, taking a second or two, after fetching it unless this machine already has it."""
 
     def __init__(
         self,
@@ -76,10 +67,8 @@ class WordStatistics:
         self._beam = beam
 
     def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
-        """The words heard over `window`'s stretches, from its kept guesses, the likeliest guesses at each stretch for
-        which `allowed` holds; a stretch with none is heard as nothing: the decoder's top text's words in order, then
-        each word of its RUNNER_UP_TEXTS next likeliest texts not already given over the same stretches, likelier
-        texts first. Each word is said from the start of the first stretch it was spelt in to the end of its last."""
+        """The words heard over `window`, from its likeliest guesses for which `allowed` holds; a stretch with none is
+        heard as nothing. The top text's words come first, in order, then runner-up words not already given there."""
         labels = ["", " "]
         rows: list[dict[int, float]] = []
         for stretch in window:
@@ -162,9 +151,8 @@ def _word_list(weight: float, word_bonus: float) -> _WordList:
 
 
 def _read_word_list(weight: float, word_bonus: float) -> _WordList:
-    """The pinned word list weighed by `weight`, each word earning `word_bonus`, lowercased as the speech model spells
-    (issue #94); fetched into this machine's cache first unless it is already there. Each window is cut from the middle
-    of speech, so no sentence starts or ends at its edges."""
+    """The pinned word list weighed by `weight`, each word earning `word_bonus`, lowercased as the speech model spells;
+    fetched into this machine's cache first unless it is already there."""
     kept = Path.home() / ".cache" / "voicewell" / f"word-list-{WORD_LIST_SHA256[:16]}.arpa"
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
@@ -176,6 +164,7 @@ def _read_word_list(weight: float, word_bonus: float) -> _WordList:
         with tempfile.NamedTemporaryFile("wb", dir=kept.parent, delete=False) as written:
             written.write(gzip.decompress(packed).lower())
         os.replace(written.name, kept)
+    # Each window is cut from the middle of speech, so no sentence starts or ends at its edges.
     return _WordList(
         kenlm.Model(str(kept)),
         load_unigram_set_from_arpa(str(kept)),

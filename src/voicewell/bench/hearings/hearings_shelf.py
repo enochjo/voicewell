@@ -1,4 +1,4 @@
-"""The Hearings shelf (spec #300): the one part of the Bench that knows where Recorded hearings sit on the Home shelf."""
+"""The Hearings shelf: the one part of the Bench that knows where Recorded hearings sit on the Home shelf."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ from voicewell.home_shelf import HomeShelf
 from voicewell.hearing import RECORDED_HEARING_FORMAT, HeardWith, RecordedHearing
 from voicewell.renting import Card
 
-# A hearing counts as kept once its _HEARD_ON, written last, is. Hearings kept before spec #433 are read the same.
+# A hearing counts as kept once its _HEARD_ON, written last, is.
 _HEARINGS = "recorded-hearings/"
 _HEARING = ".json.gz"
 _HEARD_ON = ".heard-on.json"
@@ -37,8 +37,7 @@ class HearingsShelf:
         self._home = home
 
     def keep(self, hearing: RecordedHearing, heard_on: Card) -> None:
-        """Never replaces a hearing already kept of the same audio, way and beats and places, on any Card (spec
-        #433)."""
+        """Never replaces a hearing already kept of the same audio, way, beats and places, on any Card."""
         places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]
         way = _way(hearing.audio, hearing.heard_with)
         name = f"{way}{_fingerprint(places)}"

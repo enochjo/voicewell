@@ -1,4 +1,4 @@
-"""The GPU half of a remake: what job.sh runs on a GPU the Bench rented."""
+"""The GPU half of a remake, run on a GPU the Bench rented."""
 
 import asyncio
 import functools
@@ -29,7 +29,7 @@ _REMAKE_ORDER = "VOICEWELL_REMAKE_ORDER"
 @dataclass(frozen=True)
 class RemakeOrder:
     """What one rented GPU is to remake: the Test clips named, of one Test clip set, heard as one candidate build, on
-    the Card it was rented on. Sent in the GPU's environment, as `environment` gives it, and read there by `read`."""
+    the Card it was rented on. It travels in the GPU's environment."""
 
     test_clip_set: str
     candidate: Candidate
@@ -55,7 +55,7 @@ class RemakeOrder:
 
 
 def main() -> None:
-    """Hears the clips named by run.py's order, passed in this GPU's environment. Exits 1, saying why, when the GPU's
+    """Hears the clips the remake's order in this GPU's environment names. Exits 1, saying why, when the GPU's
     hardware doesn't work, and with the traceback if anything else fails."""
     log_to_output(logging.INFO)
     shelf = home_shelf(os.environ)
@@ -76,9 +76,8 @@ def record_hearings(
     shelf: HomeShelf,
     listener_for: Callable[[TestClip, Candidate], Listener],
 ) -> None:
-    """Hears each clip the order in `environment`, the one the GPU was rented with, names, keeping its Recorded hearing
-    as soon as it is heard, copying its Test clips into `local_copies`. Tests stand in for a rented GPU by calling it
-    with a fake RunPod's environment."""
+    """Hears each clip the order in `environment` names, keeping its Recorded hearing as soon as it is heard, with its
+    Test clips copied into `local_copies`."""
     order = RemakeOrder.read(environment)
     candidate = order.candidate
     opened = open_test_clip_set(scenarios, order.test_clip_set, shelf, local_copies)

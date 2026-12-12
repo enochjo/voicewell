@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# Git runs this before every push, once scripts/set-up has switched it on.
-# It refuses any push to main, which must pass the Checks and the Tests on GitHub first; git push --no-verify skips this.
-# Otherwise it refuses the push if one of the Checks fails, so a push takes seconds.
-# When the pushed commits change only documents, or nothing, as when a new branch is made from one the remote has, it
-# skips the checks (scripts/what-changed). A merge counts the files it brings in, so a branch of documents that merges
-# main in is checked (PR #142).
+# The push gate: refuses any push to main, and any push whose changes fail the Checks; a push of only documents is not
+# checked, but one that merges in main counts main's files. git push --no-verify skips it.
 set -euo pipefail
 # The checkout being pushed from, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)"
 
-# Git names the remote being pushed to, and sends one line per ref being pushed; a deleted ref's local commit, and a
-# new branch's remote commit, are all zeros.
+# A deleted ref's local commit, and a new branch's remote commit, are all zeros.
 remote="$1"
 to_check=()
 while read -r _local_ref local_sha remote_ref remote_sha; do

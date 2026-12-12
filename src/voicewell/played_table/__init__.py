@@ -1,11 +1,7 @@
 """The Played table: named Simulated Phones played by Stand-in Phones through a whole session, put together as every
-session is, on the stepped clock, so the session tests and the Bench play Phones one way. What each Phone showed, and
-when, comes back named by Phone, beside the Saved lines as the Session app saved them. A translator that runs on a
-clock of its own, such as the Bench's real one, takes as long on the session's clock as it took on its own.
-
-Like the startups, it sits outside the eleven modules and puts the app together. No program Voicewell deploys
-loads it, and the Front desk's image leaves it out. It holds the Stand-in Phone and the Simulated Phone, in
-stand_in_phone, and playing a table, here; this interface offers all of them."""
+session is, so the session tests and the Bench play Phones one way. What each Phone showed, and when, comes back by
+Phone, beside the Saved lines. Like the startups, it sits outside the eleven modules and puts the app together; no
+program Voicewell deploys loads it."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -59,22 +55,23 @@ __all__ = [
 
 @dataclass(frozen=True)
 class PlayedTable:
-    """A played table: every Saved line, as the Session app saved them, in the order saved, each line's place its id
-    in the lines Phones are sent; and, for each Phone by name, how the session closed each of its connections it
-    closed, its text connection's first, and what it showed, and from when, on the session's clock, from when it was
-    let in until the end, or until it left; every Saved line a join of two voices renamed, with when, in order;
-    and, for each Phone by name, every message it was sent on its text connection, with when it arrived, in arrival
-    order, over the same stretch as what it showed and then the Voice names given at the end, from which the Phone
-    link's rules give again what it showed; its Intestines, every key moment in the order said, on the same
-    session's clock as what each Phone received; and each Phone, by name, that read a Spoken language, so showed its
-    Bubbles as heard."""
+    """A played table, every Phone by name, timed on the session's clock. What a Phone showed and received runs from
+    when it was let in until the end, or until it left."""
 
+    # Every Saved line, in the order saved, each line's place its id in the lines Phones are sent.
     saved: tuple[SavedLine, ...]
+    # How the session closed each connection of a Phone it closed, its text connection's first.
     closed: Mapping[str, tuple[ClosedAs, ...]]
+    # What a Phone showed, and from when, before the Voice names asked at the end.
     shown: Mapping[str, tuple[Shown, ...]]
+    # Every message a Phone was sent on its text connection, in arrival order, then the Voice names given at the end;
+    # the Phone link's rules give again from them what it showed.
     received: Mapping[str, tuple[Received, ...]]
+    # Every Saved line a join of two voices renamed, with when, in order.
     renamed: tuple[LineRenamed, ...]
+    # Every key moment of its Intestines, in the order said.
     intestines: tuple[Moment, ...]
+    # Each Phone that read a Spoken language, so showed its Bubbles as heard.
     as_heard: frozenset[str]
 
 
@@ -90,21 +87,8 @@ async def play_table(
     *,
     bubble_dials: BubbleDials,
 ) -> PlayedTable:
-    """Plays `phones`, each by its name, through a session held to `spoken_languages` that hears through `listener`,
-    its Transcript made by `dials`, today's unless given, and its Bubbles by `bubble_dials`, its Group's Remembered
-    voices kept by `voices`, from the session's start until `seconds` after it, and translates through the translator
-    `translator` makes on the session's clock, so each translation takes as long on that clock as the translator
-    waits on it.
-
-    Each Phone's Recording is heard by its name, so `listener` knows the Phone a window is of by it. The session's clock
-    starts as the Phones are seated, so a Simulated Phone's moments are the session's. The first of `phones` is the
-    Host's Phone, the rest Guests' Phones that arrive with its invite. At the end, every Phone that hasn't left stops
-    recording, stays until the session has heard everything and sent it every Saved line, and every translation
-    asked for has answered, the clock moving on until it has; then the Host's Phone asks the session to give each voice
-    the Voice name `names_at_the_end` gives it, by its number, from the table played so far, as a person at the table
-    would, and every Phone leaves. What each Phone showed is what it showed before those asks, so the names asked at
-    the end change only what the session's Group keeps; what each Phone received ends with them, as a Phone page
-    shows them. Its Intestines are always kept, timed from the same session start as what each Phone received."""
+    """Plays `phones`, the first the Host's, each Recording heard by its Phone's name, for `seconds` of a session and
+    until all is heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays.
     clock = SteppedClock.moved_only_by_steps()
     started = clock.now()
@@ -145,15 +129,14 @@ class _Keeping:
 
 
 def timed_on(clock: Clock, translator: Translator) -> Callable[[SteppedClock], Translator]:
-    """`translator`, which runs on `clock`, such as the Mac's, made for a played table's session clock: that clock
-    pauses while each translation is out, and its answer arrives exactly as long after it was asked for, on that
-    clock, as it took on `clock` (spec #470), so a real translator's time counts as it would in a real session."""
+    """`translator`, which runs on `clock`, such as the Mac's, made for a played table's session clock: each answer
+    arrives as long after it was asked for, on that clock, as it took on `clock`, as in a real session."""
     return lambda session_clock: _TimedOn(clock, translator, session_clock)
 
 
 class _TimedOn:
     """A Translator answering as `translator` answers, each answer as long after it was asked for on `session_clock`
-    as it took on `clock`, as `timed_on` says."""
+    as it took on `clock`."""
 
     def __init__(self, clock: Clock, translator: Translator, session_clock: SteppedClock) -> None:
         self._clock = clock

@@ -1,7 +1,5 @@
-"""Every Measure the Bench scores a Test clip on, and a clip's, a Scenario's and a run's results.
-
-Adding a Measure is its raw count or timing in `ClipScore`, then one entry in `MEASURES` or `TRANSLATED_MEASURES`
-that figures it from them, which adds it to every result and the summary."""
+"""Every Measure the Bench scores a Test clip on, and a clip's, a Scenario's and a run's results. A Measure's one entry
+here, figured from a clip's raw counts and timings, adds it to every result and the summary."""
 
 import statistics
 from collections.abc import Callable, Mapping, Sequence
@@ -19,7 +17,7 @@ from voicewell.hearing import HeardWith
 @dataclass(frozen=True)
 class ClipResult:
     """One Test clip played and scored: the record every Measure is read from. Its reader is scored within its
-    translation, when that is Translated (spec #470)."""
+    translation, when that is Translated."""
 
     name: str
     score: ClipScore
@@ -256,7 +254,7 @@ MEASURES = (
         _of_words_said(lambda score: score.misheard_words),
         counts={"misheard_words": lambda clip: clip.score.misheard_words},
     ),
-    # Of the misheard words, those shown as heard, not guessed: a wrong word that looks sure (spec #709).
+    # Of the misheard words, those shown as heard, not guessed: a wrong word that looks sure.
     Measure(
         "misheard_as_heard",
         _SHARE,
@@ -323,7 +321,7 @@ MEASURES = (
         Unmarked("from a line said to its renaming by a join, at the slowest"),
         lambda clip: max(clip.score.correction_waits, default=None),
     ),
-    # Right: the word said there, by the person whose voice it shows in (spec #709).
+    # Right: the word said there, by the person whose voice it shows in.
     Measure(
         "guessed_right",
         _SHARE,
@@ -348,21 +346,21 @@ MEASURES = (
     FINAL_SLOWEST,
     ERASURE,
 )
-# How close the whole system's live translation came to the reference translation (#532).
+# How close the whole system's live translation came to the reference translation.
 TRANSLATION_CLOSENESS = Measure(
     "translation_closeness",
     "{:.1f}",
     Unmarked("Translation closeness (chrF, out of 100) to Opus's Korean of the Answer key"),
     lambda clip: _score(clip, lambda translated: translated.closeness),
 )
-# #533: the best live translation can expect.
+# The best live translation can expect.
 TRANSLATION_CEILING = Measure(
     "translation_ceiling",
     "{:.1f}",
     Unmarked("all-at-once ceiling (chrF, out of 100): Haiku's Korean of the Answer key translated all at once"),
     lambda clip: _score(clip, lambda translated: translated.ceiling),
 )
-# #534: the whole system's closeness below it is what hearing loses; it below the ceiling, what translating live loses.
+# The whole system's closeness below it is what hearing loses; it below the ceiling, what translating live loses.
 TRANSLATION_TRUE_WORDS = Measure(
     "translation_true_words",
     "{:.1f}",
@@ -389,7 +387,7 @@ READER_FINAL_SECONDS_ALLOWED = 5
 
 
 def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[ClipResult], T | None]:
-    """A clip's reader figure, None unless its translation is Translated, its reader then scored (spec #470)."""
+    """A clip's reader figure, None unless its translation is Translated, its reader then scored."""
 
     def reader(clip: ClipResult) -> T | None:
         match clip.translation:
@@ -466,9 +464,9 @@ def held_to_a_limit(measures: Sequence[Measure]) -> tuple[HeldMeasure, ...]:
 
 @dataclass(frozen=True)
 class NamesFound:
-    """How a run's voices were named, its Test clips being one Group's sessions in the order played (spec
-    #470): Named right over the words of people from an earlier clip, shown under their own name at Final; Named
-    wrong over every word, ever shown under a name not their speaker's."""
+    """How a run's voices were named, its Test clips being one Group's sessions in the order played: Named right over
+    the words of people from an earlier clip, shown under their own name at Final; Named wrong over every word, ever
+    shown under a name not their speaker's."""
 
     returning_words: int
     named_right_words: int
@@ -514,8 +512,8 @@ class ScenarioResult:
 
     @classmethod
     def of(cls, scenario: str, clips: Sequence[ClipResult], measures: Sequence[Measure]) -> "ScenarioResult":
-        """The headline is pooled over all the clips' words, so a longer clip weighs more (spec #433); every
-        other measure is the mean of the clips that have it."""
+        """The headline is pooled over all the clips' words, so a longer clip weighs more; every other measure is the
+        mean of the clips that have it."""
         figures = {measure: _mean(measure, clips) for measure in measures}
         said = sum(clip.score.words_said for clip in clips)
         figures[HEADLINE] = sum(clip.score.wrong_words for clip in clips) / said
@@ -531,7 +529,7 @@ def _mean(measure: Measure, clips: Sequence[ClipResult]) -> float | None:
 @dataclass(frozen=True)
 class NotScored:
     """A scored clip's translation, or part of it, unscored because its translator gave no answer, never a broken
-    limit (spec #470)."""
+    limit."""
 
     name: str
     scenario: str

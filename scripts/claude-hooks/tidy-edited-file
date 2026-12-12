@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Claude Code runs this right after an agent edits a file (.claude/settings.json).
-# It formats and lints that one file, fixing what it safely can; whatever is left is shown
-# to the agent at once, so mistakes are caught one at a time. The slower type check stays in scripts/check.
+# Run by Claude Code right after an agent edits a file: formats and lints that one file, fixing what it safely can, and
+# shows the agent whatever is left, so mistakes are caught one at a time.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -11,20 +10,17 @@ file=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tool_input",
 case "$file" in
   *.py)
     # --frozen: a half-edited pyproject.toml mustn't stop each edit being tidied; scripts/check holds the lock.
-    # Fixes first, so the formatter tidies what they leave behind.
     said=$(uv run --project "$root" --frozen --quiet ruff check --fix --quiet "$file" 2>&1); linted=$?
     uv run --project "$root" --frozen --quiet ruff format --quiet "$file"
-    # Exit code 2 hands what the linter said back to the agent.
     ((linted == 0)) || { echo "$said" >&2; exit 2; }
     ;;
   *.ts | *.tsx | *.json | *.jsonc)
-    # Biome formats, lints and sorts imports in one pass; biome.jsonc says which files are the Phone page's.
-    # Biome reads biome.jsonc from where it runs, so it runs from the repository's root.
+    # Biome reads biome.jsonc, which says which files are the Phone page's, from where it runs.
     said=$(cd "$root" && uv run --frozen --quiet node_modules/.bin/biome check --write --colors=off \
       --no-errors-on-unmatched "$file" 2>&1) || { echo "$said" >&2; exit 2; }
     ;;
   "$root"/docs/research/*.md)
-    # A research note's title is listed in docs/research/_index.md, which only this script writes.
+    # The research notes' list is written, never edited by hand.
     [[ "$file" == */_index.md ]] || uv run --project "$root" --frozen --quiet python "$root/scripts/research_index.py" write
     ;;
 esac

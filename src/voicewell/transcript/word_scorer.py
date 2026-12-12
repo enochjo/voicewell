@@ -1,7 +1,6 @@
-"""The word scorer's spots and candidates (spec #709): one person's row of heard words lined up into spots, each with
-the candidates for what was said there and the inputs the word scorer weighs them by. Fitting, replays and the live
-app build them with this same code, so the scorer is taught exactly what it is asked; its learned numbers are handed
-in."""
+"""The word scorer's spots and candidates: one person's row of heard words lined up into spots, each with the
+candidates for what was said there and the inputs the word scorer weighs them by. Fitting, replays and the live app all
+build them the same way, so the scorer is taught exactly what it is asked."""
 
 import bisect
 import enum
@@ -52,9 +51,8 @@ class Kind(enum.Enum):
     DROWNED = "drowned"
 
 
-# Every input the word scorer weighs a candidate by, by name, in order, each with the kind of candidate it is weighed
-# for: first a starting point for each kind, 1 for its own kind and 0 for the others, then each kind's own inputs, 0 for
-# the other kinds (spec #709, prototype #702). WordScorerNumbers holds one number for each, of the same name.
+# Every input the word scorer weighs a candidate by, in order, each with the kind of candidate it is weighed for
+# (prototype #702). WordScorerNumbers holds a number of the same name for each.
 INPUTS: dict[str, Kind] = {
     "word_start": Kind.WORD,
     "nothing_start": Kind.NOTHING,
@@ -153,9 +151,8 @@ class Spot:
 
 @dataclass(frozen=True)
 class WordScorerNumbers:
-    """The word scorer's learned numbers (spec #709, #702): one weight for each of INPUTS, by the same name, made by
-    scripts/fit-scorers; and how much is added to "…"'s score when picking what to show, so an honest gap beats a
-    confident wrong word, its chance staying honest."""
+    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name; and `drowned_nudge`, added to
+    "…"'s score when picking what to show, so an honest gap beats a confident wrong word, its chance staying honest."""
 
     word_start: float
     nothing_start: float
@@ -172,8 +169,7 @@ class WordScorerNumbers:
     @classmethod
     def trusting_the_speech_model(cls, sureness: float) -> "WordScorerNumbers":
         """Numbers that show a word wherever the speech model is at least `sureness` sure of it, a chance, and "…"
-        wherever it is not, never "nothing said here", whatever was learned: to try the scorer with, as a played table
-        may."""
+        wherever it is not, never "nothing said here": to try the scorer with."""
         weights = dict.fromkeys(INPUTS, 0.0)
         steep = 10.0
         weights |= {"word_sureness": steep, "word_start": -steep * math.log(sureness / (1 - sureness))}
@@ -206,16 +202,8 @@ class WordScorerNumbers:
 
 
 def rows_of[Who: Hashable](words: Iterable[HeardWord], turns: Iterable[tuple[Who, RowTurn]]) -> dict[Who, Row]:
-    """Each person's row, by who they are, from `words` and `turns`, each turn with whose it is. A word is in the row of
-    the turn on its Phone it falls in, of those covering at least half of it, or else the one covering most; of two or
-    more, two people heard at once there, the one of whoever that Phone
-    hears best of the Phones hearing them then, as a Phone's speech model writes the voice it hears loudest: the turn
-    that rises furthest above the loudest of its person's turns over it on any other Phone, any turn of theirs heard
-    on no other Phone first; of those, the turn rising furthest above its Phone's Background noise level, then the one
-    started last; or, overlapping none, of the turn nearest it there, if that lies within NEAREST_TURN_SECONDS, or
-    is the last heard there and the word was said after it, as the Diarizer hears a second or so behind the speech
-    model. A row's turns are every turn of its person's, on any Phone, partly within the stretch its words were said
-    over."""
+    """Each person's row, by who they are, from `words` and `turns`, each turn with whose it is. A word goes to whose
+    turn it falls in on its Phone, to whom that Phone hears best if two talk at once, or else to the nearest turn."""
     on_phone: dict[str, list[tuple[Who, RowTurn]]] = defaultdict(list)
     of: dict[Who, list[RowTurn]] = defaultdict(list)
     for who, turn in turns:
@@ -265,10 +253,8 @@ def rows_of[Who: Hashable](words: Iterable[HeardWord], turns: Iterable[tuple[Who
 
 
 def spots_of(rows: Sequence[Row]) -> list[list[Spot]]:
-    """Each row's spots in the order said, for rows heard over the same time. Each row is lined up on its own, so two
-    people talking at once never compete for a spot; the other rows only count against a word heard in them too. Each
-    Grid run's top-text words keep their order across spots and never share one, and a runner-up word joins the
-    nearest spot, or none if no spot is near it."""
+    """Each row's spots in the order said, for rows heard over the same time. Two people talking at once never compete
+    for a spot; another row only counts against a word heard in it too."""
     lined_up = [_line_up(row.words) for row in rows]
     shares = [_SharesBySpelling(spots) for spots in lined_up]
     return [
@@ -319,7 +305,7 @@ def _line_up(words: Iterable[HeardWord]) -> list[_Lining]:
 
 def _join(spots: list[_Lining], run: list[HeardWord]) -> None:
     """Joins one Grid run's top-text words, in the order said, to `spots`: each to a spot near it or to a new one,
-    matching as many as closely as order allows (an alignment, as ROVER lines up speech recognisers' outputs)."""
+    matching as many as closely as order allows."""
     middles = [spot.middle for spot in spots]
     low = bisect.bisect_left(middles, run[0].middle - 2 * SPOT_SECONDS)
     high = bisect.bisect_right(middles, run[-1].middle + 2 * SPOT_SECONDS)

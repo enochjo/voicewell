@@ -1,6 +1,6 @@
 """The Intestines' port: the key moments inside a session, each said where it happens by the module that decides it,
 to the one Recorder the session is handed, as it is handed its clock. A Bench run hands in one that keeps them, for
-Watching; a real session's startup hands in KEEPS_NOTHING (spec #625)."""
+Watching; a real session's startup hands in KEEPS_NOTHING."""
 
 from dataclasses import dataclass, field
 from typing import Literal, Protocol

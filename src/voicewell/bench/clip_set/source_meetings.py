@@ -24,9 +24,8 @@ SHORTEST_LAUGH_SECONDS = 0.3
 def read_source_meetings(
     folder: Path, meetings: Collection[str], fetch: Callable[[str, str, Path], None]
 ) -> list[SourcePerson]:
-    """Every person of each of `meetings`, by AMI's name such as "IS1001b". Headset audio missing from `folder` is
-    first fetched by `fetch`, given the meeting, the file's name and where to put it. A segment with no word, or an untimed one, is left out
-    (docs/research/test-clips-and-ami-transcripts.md)."""
+    """Every person of each of `meetings`, by AMI's name such as "IS1001b"; `fetch(meeting, file name, to)` brings any
+    headset audio `folder` lacks. A turn with no word, or an untimed word, is left out."""
     people = []
     with zipfile.ZipFile(folder / ANNOTATIONS) as annotations:
         listed = ElementTree.fromstring(annotations.read("corpusResources/meetings.xml"))

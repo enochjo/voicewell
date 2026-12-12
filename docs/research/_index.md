@@ -27,6 +27,7 @@
 - [The Phone ladder: how many Phones one GPU keeps up with](phone-ladder.md)
 - [Picking's settings: where each value came from](picking-settings.md)
 - [Quick-check subsets: picking a few clips that point the same way as the full set](quick-check-subsets.md)
+- [Where to set the Recognising line](recognising-line.md)
 - [Recognising a returning person by voice, in published systems](returning-speaker-by-voice.md)
 - [Scoring translation against Opus translating the correct words](scoring-translation-against-opus.md)
 - [Shared trips: do they change the words, and do they save the GPU time?](shared-trips.md)

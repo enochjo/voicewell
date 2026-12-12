@@ -10,8 +10,8 @@ import torch
 
 from voicewell.hearing.listener import RATE
 
-# Starting values, each to be tuned on the Bench; unmeasured unless said
-# (docs/research/clock-match-in-detail.md).
+# Starting values, each to be tuned on the Bench; unmeasured unless said (docs/research/clock-match-in-detail.md).
+
 # A Phone getting ready is sent a timing check this often, in session seconds, while it sends audio.
 CHECK_SECONDS = 1.0
 # Only timing checks answered within this many seconds count, and of those the fastest fifth, but at least this many.
@@ -98,20 +98,10 @@ class _Phone:
 
 
 class ClockMatch:
-    """Places every Phone of a session on the session's clock.
-
-    The first Phone to tap while no Phone is the reference becomes it, placed by its tap's arrival: it defines the
-    session's clock. Every other Phone gets ready until its sound is matched against the reference's, using its
-    answers to the timing checks it is sent to narrow the search, and is placed from then on, its place following
-    its drift as its sound is matched again. A reference that leaves, or sends nothing for HANDOVER_SECONDS, is
-    handed over to the placed Phone still sending that was heard most recently, keeping the place and drift it had,
-    so the session's clock never jumps.
-
-    Times are session seconds, read by the caller from the session's clock and passed in, never going back. A Phone
-    is first `tapped`; then `heard` follows every growth of its audio and `answered` every answer to a timing check,
-    `timing_check` is asked after the tap and after each of those, and `left` comes once, after which only `placed`,
-    `place` and `time` are asked.
-    """
+    """Places every Phone of a session on the session's clock, which the first Phone to tap defines. Every other Phone
+    is placed once its sound matches the reference Phone's, then follows its drift; a reference that leaves or goes
+    silent is handed over without the clock jumping. Times never go back. A Phone is first `tapped`; after `left`, only
+    `placed`, `place` and `time` are asked."""
 
     def __init__(self) -> None:
         self._phones: dict[str, _Phone] = {}
@@ -170,9 +160,8 @@ class ClockMatch:
         return self._phones[phone].line is not None
 
     def place(self, phone: str, at: float) -> int:
-        """Where session time `at` falls in placed Phone `phone`'s audio, as the number of an exact sample. Asked again
-        after more of the Phones' audio has arrived, it may differ by a few samples as the Phone's drift is followed,
-        so a caller keeps a place it has used."""
+        """Where session time `at` falls in placed Phone `phone`'s audio, as an exact sample. It may move by a few
+        samples as more audio follows the Phone's drift, so a caller keeps a place it has used."""
         line = self._phones[phone].line
         assert line is not None, "only a placed Phone's audio has places on the session's clock"
         return round(line.place(at))
@@ -263,7 +252,7 @@ def _fitted(matches: list[tuple[float, float]], last: _Line | None) -> _Line:
     line = _line_through(matches)
     for _ in range(2):
         on_the_line = [(place, at) for place, at in matches if abs(line.time(place) - at) <= OFF_THE_LINE_SECONDS]
-        # A line needs two matches: with fewer left on it, every match is kept (#414).
+        # A line needs two matches: with fewer left on it, every match is kept.
         line = _line_through(on_the_line if len(on_the_line) >= 2 else matches)
     return line
 

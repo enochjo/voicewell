@@ -1,8 +1,7 @@
-// The Watching page: offers the Test clips of the newest Bench run of each language, then plays a
-// Phone's Recording beside the real Phone page's screen in an iPhone 14 Pro's shape, fed each message that Phone received
-// at its moment in that run, then the Intestines and the Answer key. Built apart from the Phone page, so it never ships
-// with the Front desk. What it shows at each moment is worked out by its data half, shown.ts; this only draws it and
-// keeps the Recording's playback in step.
+// The Watching page: offers the Test clips of the newest Bench run of each language, then plays a Phone's Recording
+// beside the real Phone page's screen in an iPhone 14 Pro's shape, fed each message that Phone received at its moment
+// in that run, then the Intestines and the Answer key. Built apart from the Phone page, so it never ships with the
+// Front desk.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SessionView } from "../../../../../phone_page/src/session_view";
@@ -109,7 +108,7 @@ function Watching({
     let frame = requestAnimationFrame(function follow() {
       const player = audio.current;
       // At the Recording's end, the session's last screen, with what arrived after it, such as the Voice names the
-      // Bench gives at the clip's end (spec #615, story 23).
+      // Bench gives at the clip's end.
       const atEnd = player !== null && player.duration > 0 && player.currentTime >= player.duration;
       setMoment(
         held.current ?? (atEnd ? Number.POSITIVE_INFINITY : sessionAt(loaded.current, player?.currentTime ?? 0)),
@@ -429,12 +428,8 @@ const NAME_ROOM = 1.3;
 const GREY_LINE = 6;
 const GREY_GAP = 2;
 
-// The middle panel: the clip's key moments in their lanes about a red now-line at `now`, past ones solid and future
-// ones faded, other Phones' than `phone` thin grey ticks and bars at the lane's foot, a line for each other Phone, in
-// their order, so each sits at one height all clip. Clicking a moment picks it, drawn in its own colour and explained at
-// the panel's foot, and pauses playback. Zoom, by buttons or the wheel, stretches the lanes sideways about the red line,
-// never repacking rows; dragging the lanes pauses and `seek`s the session's moment, and a still click still picks.
-// It is `translated` unless its run was read as heard.
+// The middle panel: the clip's key moments in their lanes about a red now-line at `now`, other Phones' as grey ticks.
+// A click picks a moment, explains it and pauses; zoom stretches time, dragging moves through it.
 function Intestines({
   shown,
   now,

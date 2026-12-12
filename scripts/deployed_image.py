@@ -1,9 +1,5 @@
-"""Checks that the Front desk's image leaves out what only the session tests and the Bench play Phones with (scripts/check).
-
-pyproject.toml's contract keeps every deployed program from loading those modules; this holds .dockerignore to the same
-list, so their files aren't in the image either. Prints each module's file .dockerignore lets in, and exits 1 if there
-is any.
-"""
+"""Checks that the Front desk's image leaves out the files of what only the session tests and the Bench play Phones
+with. Prints each such file the image would hold, and exits 1 if there is any."""
 
 import sys
 
@@ -11,8 +7,7 @@ from project_settings import MODULES_KEPT_OUT_OF_THE_IMAGE, ROOT
 
 
 def image_breaches() -> list[str]:
-    """Each module the contract names whose file, or folder for a package, .dockerignore doesn't leave out of the
-    image."""
+    """Each file or folder, kept out of every deployed program, that the image would still hold."""
     ignored = set((ROOT / ".dockerignore").read_text().splitlines())
     places = (_place(module) for module in MODULES_KEPT_OUT_OF_THE_IMAGE)
     return [
@@ -23,7 +18,6 @@ def image_breaches() -> list[str]:
 
 
 def _place(module: str) -> str:
-    # Where `module` lives, as .dockerignore names it: a package's folder, with its closing slash, or a module's file.
     path = f"src/{module.replace('.', '/')}"
     return f"{path}/" if (ROOT / path).is_dir() else f"{path}.py"
 

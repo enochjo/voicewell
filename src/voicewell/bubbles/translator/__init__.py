@@ -19,14 +19,13 @@ __all__ = [
     "as_translated",
 ]
 
-# One word as said: its spelling, as heard, or a Drowned word, with its Guessed word once guessed (spec #709).
+# One word as said: its spelling, as heard, or a Drowned word, with its Guessed word once guessed.
 type SaidWord = str | DrownedWord
 
 
 def as_translated(words: Iterable[SaidWord]) -> str:
-    """`words` as speech to translate, and as its translation keeps them: each followed by one space but the last, each
-    Drowned word, guessed or not, written DROWNED_WORD, a word of its own, as a guess is put in its place only once it
-    is translated, so a guess never changes a translation already shown."""
+    """`words` as speech to translate, and as its translation keeps them: one space between words, each Drowned word a
+    "…", guessed or not, so a guess never changes a translation already shown."""
     return " ".join(DROWNED_WORD if isinstance(word, DrownedWord) else word for word in words)
 
 
@@ -43,11 +42,9 @@ class MeetingLine:
 
 @dataclass(frozen=True)
 class ToTranslate:
-    """One voice's unfinished speech, `speech`, its words as heard, those that may still change among them, each
-    Drowned word in its place, for the translation to keep in its place (spec #709), to translate into
-    `reading_language`, written as its ISO 639-3 code and its script's ISO 15924 code, such as "kor_Hang"; with the
-    meeting before it, `meeting`, oldest first, and the translation of this speech already shown, `on_screen`, to keep
-    unless it is clearly wrong."""
+    """One voice's unfinished speech, to translate into `reading_language`, an ISO 639-3 and ISO 15924 code such as
+    "kor_Hang", keeping each Drowned word in its place. `meeting` is the meeting before it, oldest first, and
+    `on_screen` the translation of this speech already shown, to keep unless it is clearly wrong."""
 
     speech: tuple[SaidWord, ...]
     reading_language: str
@@ -68,7 +65,7 @@ class Said:
 class ToGuess:
     """One voice's finished speech, `speech`, of the Temporary voice `voice`, its words as shown, in the order said,
     each Drowned word not yet guessed one to guess; with the latest stretch of the meeting before it, `meeting`,
-    and what was said in the stretch after it, `after`, each oldest first (spec #709)."""
+    and what was said in the stretch after it, `after`, each oldest first."""
 
     voice: int | None
     speech: tuple[SaidWord, ...]
@@ -94,7 +91,7 @@ class Translation:
 
 class Translator(Protocol):
     """Translates speech into any Reading language, the same way for every one, and guesses the Drowned words of
-    finished speech, through the one connection (spec #709), knowing nothing of when its answers are shown, or how."""
+    finished speech, through the one connection, knowing nothing of when its answers are shown, or how."""
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         """The translation of `asked`, keeping each of its Drowned words as Translation says, or None, no answer, when

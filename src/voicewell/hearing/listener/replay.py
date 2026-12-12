@@ -24,9 +24,8 @@ from voicewell.hearing.listener import (
 from voicewell.hearing.listener.listening import LISTENING_VERSION
 from voicewell.hearing.timeline import CONVERTING_VERSION, WINDOW_SECONDS
 
-# How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
-# replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130
-# (docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
+# How far, in 16 kHz samples, a beat may fall from where a Recorded hearing kept it and still replay: rounding moves it
+# 1-2, a real Clock match change 8-130 (docs/research/clock-match-on-real-phones.md). Up to 16 with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
 FORMAT = "recorded hearing 8"
@@ -114,7 +113,7 @@ class RecordedHearing:
         assert kept["format"] == FORMAT, f"a Recorded hearing kept as {kept['format']}"
         heard_with = kept["heard_with"]
         # A hearing holds over a million guesses with a few dozen spellings, each spelling kept once rather than once a
-        # guess, and each beat let go of as it is read: replaying a Test clip on the Mac is held back by memory (#105).
+        # guess, and each beat let go of as it is read: replaying a Test clip on the Mac is held back by memory.
         beats = kept.pop("beats")
         return RecordedHearing(
             HeardWith(
@@ -191,11 +190,9 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
 
 
 class RecordingListener:
-    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it.
-
-    Each beat keeps its share of the GPU's work on its trip, listening and transcribing apart, each shared among the
-    trip's windows by the audio each owed the Diarizer: a trip's windows are heard together, so no window's own time is
-    known."""
+    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Each
+    beat keeps a share of its trip's GPU work, listening and transcribing apart, by the audio its window owed the
+    Diarizer: a trip's windows are heard together, so no window's own time is known."""
 
     def __init__(self, listener: Listener) -> None:
         self._listener = listener
@@ -239,12 +236,9 @@ class Refused:
 
 
 class Replay:
-    """A Listener that answers from `hearing` alone, whatever the audio holds, as its Listener heard it.
-
-    Each window is answered with what was kept for its Phone, by name, at its beat. Once the session asks a beat the hearing
-    never kept, or one whose place lies more than PLACE_LIMIT_SAMPLES from where it was kept, the replay is refused
-    and every window from then on is heard as nothing. Its builds are those the hearing was heard with.
-    """
+    """A Listener that answers from `hearing` alone, whatever the audio holds, each window with what was kept for its
+    Phone at its beat. Once a beat is asked that was never kept, or falls more than PLACE_LIMIT_SAMPLES from where it
+    was kept, the replay is refused and every window after is heard as nothing."""
 
     def __init__(self, hearing: RecordedHearing) -> None:
         self.builds = hearing.heard_with.builds

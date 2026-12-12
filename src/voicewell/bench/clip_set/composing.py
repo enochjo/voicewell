@@ -28,7 +28,7 @@ from voicewell.bench.clip_set.definitions import (
 from voicewell.bench.clip_set.source_definitions import SOURCE_RATE, SourcePerson, Turn
 from voicewell.played_table import SimulatedPhone
 
-# Every number here is an unmeasured starting value, judged by listening (spec #58), but the bare
+# Every number here is an unmeasured starting value, judged by listening, but the bare
 # arithmetic ones. Lengths are in seconds or metres, levels with full scale as 1.
 
 # The table's talk.
@@ -290,8 +290,8 @@ def _is_backchannel(turn: Turn) -> bool:
 def _deal(
     rng: np.random.Generator, recipe: Recipe, seated: list[SourcePerson], few_lines: set[int], gaps: np.ndarray
 ) -> list[_Placed]:
-    """Each seat's turns dealt in turn, backchannels inside the long ones and a line or two for the few-lines people,
-    then placed at the push whose overlap comes nearest a share drawn from the recipe's."""
+    """Every seat's turns, backchannels and lines, placed so the clip's overlap comes nearest a share drawn from the
+    recipe's."""
     shares = rng.dirichlet(np.ones(len(seated)))
     turns_left = [
         [turn for turn in person.turns if not _is_backchannel(turn) and turn.seconds <= recipe.longest_turn_seconds]

@@ -1,12 +1,7 @@
-"""Keeps the Watching page's types of the Watching file, src/voicewell/bench/watching/page/watching_file.ts, generated
-from the Watching file's one definition in the Bench's Report and never edited by hand, as the Phone page's
-browser half is.
-
-`write` regenerates the file. `check`, run by scripts/check, changes no file: it prints what differs and exits 1
-when the file isn't exactly what `write` would make, whether the definition changed or the file was edited by hand;
-and when the sample Watching file Watching's tests read isn't one the Bench could have written, or lacks a message of a
-kind a Phone is sent.
-"""
+"""Keeps the Watching page's types of the Watching file generated from its one definition, never edited by hand.
+`write` regenerates them. `check` changes no file: it exits 1, printing what differs, when the types aren't exactly what
+`write` would make, or when the sample Watching file couldn't have been written by the Bench or lacks a kind of Phone
+message."""
 
 import difflib
 import sys

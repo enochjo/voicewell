@@ -35,10 +35,10 @@ from voicewell.hearing.listener.listening import (
 )
 
 log = logging.getLogger(__name__)
-_machine_seconds = time.perf_counter  # noqa: TID251 - Outside systems are ports, handed in: an adapter may reach the machine, and this times the machine's own work, not the session's moments
+_machine_seconds = time.perf_counter  # noqa: TID251 - an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
 # The speech model's pinned build of each size, as a candidate build names it, each run at half precision: the 3B is
-# today's, the 7B and 1B candidates the Bench records (spec #531).
+# today's, the 7B and 1B candidates the Bench records.
 SPEECH_MODELS = {
     "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
     "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
@@ -53,7 +53,7 @@ DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 DIARIZER_PRECISION = torch.float32
 DIARIZER_MODE = "low_latency"
 # The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
-# every moment of them all at once ran a 24 GB Card out of memory (#414). An unmeasured starting value.
+# every moment of them all at once ran a 24 GB Card out of memory. An unmeasured starting value.
 WINDOWS_AT_ONCE = 16
 # The shortest window, in samples, the speech model can hear at all: 25 ms, its first layers' reach, from the kernels
 # and strides in its pinned build's config.
@@ -65,9 +65,8 @@ DIARIZER_FRAME_SAMPLES = 160
 VOICEPRINT_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 VOICEPRINT_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 VOICEPRINT_MODEL_PRECISION = torch.float32
-# How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi's filter banks, this many, over
-# frames this many milliseconds long and this many apart, through this window, with no dither and no energy, of sound
-# scaled as 16-bit samples.
+# How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi filter banks over frames this long
+# and this far apart, through this window, with no dither or energy, of sound scaled as 16-bit samples.
 VOICEPRINT_BANDS = 80
 VOICEPRINT_FRAME_MS = 25
 VOICEPRINT_SHIFT_MS = 10
@@ -105,23 +104,15 @@ def _builds(size: str, model: str, revision: str) -> tuple[str, ...]:
 
 
 class GpuModels:
-    """The GPU listener's three models, each at its pinned build, the speech model of the size `speech_model` names,
-    today's 3B unless a candidate build names another (spec #531), loaded once on this machine's GPU and shared by every
-    session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
-    program: once it finds a GPU to hear on, it counts the CPU cores this machine offers, the fewest of the cores the
-    process may run on and every container CPU limit kept under CGROUPS; writes that number as an App log entry and
-    keeps it as `cores_offered`; and, before loading any of its models, holds the whole program's CPU threads for the
-    models' work to it.
-
-    Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
-    the models never run on a CPU.
-    """
+    """The GPU listener's three models at their pinned builds, the speech model of the size `speech_model` names, loaded
+    once on this machine's GPU and shared by every session it hears, downloaded first with HF_TOKEN's key if missing.
+    Made once per program; holds the program's CPU threads to the `cores_offered` by this machine. Stops the program,
+    saying why, before downloading anything when this machine has no GPU: the models never run on a CPU."""
 
     @staticmethod
     def builds_of(speech_model: str) -> tuple[str, ...]:
-        """The models' builds with the speech model of the size `speech_model`, made from the numbers that change what
-        the models put out, so changing any of them makes every Recorded hearing stale. Listening's own rules
-        are not here: its version stands for them (LISTENING_VERSION)."""
+        """The models' builds with the speech model of the size `speech_model`: everything that changes what the models
+        put out, so a change to any makes every Recorded hearing stale."""
         model, revision = SPEECH_MODELS[speech_model]
         return _builds(speech_model, model, revision)
 
@@ -138,7 +129,7 @@ class GpuModels:
         # ran on the event loop, and each trip's measures are its own.
         self.in_use = threading.Lock()
         # Left alone, the library starts a CPU thread per core of the whole host, which fight over the few cores a
-        # container offers; held to those, the CPU's busy share halved (docs/research/phone-ladder.md, #813).
+        # container offers; held to those, the CPU's busy share halved (docs/research/phone-ladder.md).
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
         self.builds = self.builds_of(speech_model)
@@ -208,10 +199,9 @@ def _inferring(models: GpuModels, hear: Callable[[], list[Heard]]) -> list[Heard
 
 class _GpuSessionModels:
     """The Models' seam's adapter: `models`, shared by every session on this machine, as one session hears through
-    them, with each of its Phones' Diarizer memory of its speakers and the end of its last trip its own. A trip's GPU
-    work is timed by marks the GPU passes, so nothing waits for the GPU to time it. A trip runs off the event
-    loop when `off_the_loop`, so a live session's arrivals and timing checks go on while the models work;
-    otherwise it holds the loop, answering at once on a played table's stepped clock, as a replay does."""
+    them, each Phone's Diarizer memory of its speakers its own. A trip runs off the event loop when `off_the_loop`, so
+    a live session's arrivals and timing checks go on while the models work; otherwise it holds the loop, as a replay
+    does."""
 
     def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
         self._models = models
@@ -220,8 +210,6 @@ class _GpuSessionModels:
         self.streaming = models.streaming
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
         self._watch = _Stopwatch()
-        # Where the last trip ended, on this machine's own counters of time passed and of the CPU time this program
-        # used; before the first, where the session started.
         self._last_ended = _machine_seconds()
         self._cpu_used = time.process_time()
 
@@ -252,8 +240,8 @@ class _GpuSessionModels:
         return Trip(heard, spent)
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        """The speech model hears windows of one length together, never padded, at most WINDOWS_AT_ONCE in a run, and
-        passes on its GUESSES likeliest tokens at each of its moments, each scored by its log-softmax."""
+        """Each window's guesses at each of the speech model's moments, the likeliest first with their log scores; a
+        window too short to hear has none."""
         watch = self._watch
         ranked_of: list[tuple[tuple[Guess, ...], ...]] = [() for _ in windows]
         by_length: dict[int, list[int]] = {}
@@ -276,14 +264,13 @@ class _GpuSessionModels:
                 logits = self._models.speech_model(
                     input_values=heard[:, None].to(self._models.speech_model.dtype)
                 ).logits
-                # Log scores, never plain chances, which a word-statistics decoder misreads (issue #94).
+                # Log scores, never plain chances, which a word-statistics decoder misreads.
                 scores = logits.float().log_softmax(dim=-1)
                 # Likeliest first, equal scores by the lowest token, so a GPU picks the same guesses every time.
                 ranked = (-scores).sort(dim=-1, stable=True)
                 # Every token number is exact as a float32, so scores and tokens go back together.
                 together = torch.stack((-ranked.values[..., :GUESSES], ranked.indices[..., :GUESSES].float()))
             with watch.reading_out:
-                # Scores and tokens copied back in one go.
                 picked = together.cpu()
                 for number, scored, tokens in zip(numbers, picked[0].tolist(), picked[1].tolist(), strict=True):
                     ranked_of[number] = tuple(
@@ -296,9 +283,8 @@ class _GpuSessionModels:
         return ranked_of
 
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        """Every step in one run of the Diarizer, each hearing what it would alone: its own memory of its speakers,
-        then its chunk, lined up from the start, with the shorter ones' ends masked from them and silenced before the
-        one layer that looks at a frame's neighbours."""
+        """Each step's chances from one run of the Diarizer, each step hearing just what it would alone, after its
+        Phone's memory of its speakers."""
         watch = self._watch
         diarizer = self._models.diarizer
         chunk_frames = self._models.chunk_frames
@@ -347,20 +333,14 @@ class _GpuSessionModels:
         with watch.on_gpu():
             vectors = [self._models.voiceprint(stretch) for stretch in on_gpu]
         with watch.reading_out:
-            # Every voiceprint copied back in one go.
             return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
 
 
 class GpuListener(Listening):
-    """The Listener the app is tuned for: one session's hearing, Listening over `models`, which every session on this
-    machine shares. Its Diarizer says who talked in each 10 ms frame once it has heard the look-ahead after it, about
-    a second later; so a Phone's last second is never diarized.
-
-    A live session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times. A Bench remake's
-    hold it, so a played table's Phones send nothing while the GPU works, just as when the Mac replays the hearing,
-    where every trip is answered at once: otherwise the Phones' arrivals and timing checks fall between trips
-    differently on the GPU than on the Mac, the Clock match places beats elsewhere, and the hearing won't replay
-    (#414)."""
+    """The Listener the app is tuned for: one session's hearing over `models`, which every session on this machine
+    shares. A Phone's last second is never diarized: the Diarizer needs about a second after a frame to hear it. A live
+    session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times; a Bench remake's hold
+    it, so its hearing replays on the Mac as it was heard."""
 
     def __init__(self, models: GpuModels, off_the_loop: bool = True) -> None:
         super().__init__(_GpuSessionModels(models, off_the_loop))
@@ -374,9 +354,8 @@ def _affinity() -> int:
 
 
 def _cores_offered(affinity: int, cgroups: Path) -> int:
-    """The whole cores the process may use: the fewest of `affinity`, the cores it may run on, and every container
-    CPU limit kept under `cgroups`, the folder the machine mounts its cgroups at, in cgroup v2's layout or v1's.
-    A limit of part of a core counts as the whole cores below it."""
+    """The whole cores the process may use: the fewest of `affinity` and every container CPU limit under `cgroups`, in
+    cgroup v2's layout or v1's, rounded down."""
     limits = [affinity]
     # cgroup v2: "<quota> <period>", or "max <period>" for no limit.
     for v2 in cgroups.glob("cpu.max"):
@@ -392,11 +371,9 @@ def _cores_offered(affinity: int, cgroups: Path) -> int:
 
 
 class _DiarizerView:
-    """The Diarizer's view of the sound: each streaming step's chunk of audio as the log-mel frames the Diarizer hears,
-    made for every Phone's step together on `device`, as the pinned library's processor makes them one chunk at a time
-    on the CPU, give or take rounding. A stream's first chunk is shorter, its frames centred on its samples;
-    every later chunk starts half a transform before its first frame. Either gives the step its frames and their
-    look-ahead, nothing more."""
+    """The Diarizer's view of the sound: each streaming step's chunk as the log-mel frames the Diarizer hears, made for
+    every Phone's step together on `device`, as the pinned library's processor makes them one chunk at a time on the
+    CPU, give or take rounding. Each step gets its frames and their look-ahead, nothing more."""
 
     def __init__(self, processor: Any, device: torch.device) -> None:
         # The library's processor's settings and its filter bank, copied from its pinned build.
@@ -438,7 +415,6 @@ class _DiarizerView:
             center=False,
             return_complex=True,
         )
-        # The power at each frequency, gathered into the mel bands, and its log, guarded from zero as the processor is.
         return torch.log(self._mel_filters @ spectrum.abs().pow(2) + DIARIZER_LOG_GUARD).transpose(1, 2)
 
 
@@ -452,8 +428,8 @@ class _Rows:
 
 class _ResNet34(torch.nn.Module):
     """WeSpeaker's ResNet34 laid out as its pinned build is, its weights' names matching, up to the voiceprint: one
-    stretch's filter banks in, frames by VOICEPRINT_BANDS bands, and its 256-number voiceprint out, pooled over every frame by their
-    mean and spread (wenet-e2e/wespeaker, wespeaker/models/resnet.py, Apache 2.0)."""
+    stretch's filter banks in and its 256-number voiceprint out (wenet-e2e/wespeaker, wespeaker/models/resnet.py,
+    Apache 2.0)."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -501,10 +477,8 @@ class _Block(torch.nn.Module):
 
 
 class _Stopwatch:
-    """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, each a stretch of
-    the CPU's work to time; and the GPU's work, timed by marks the GPU passes as it reaches each stretch's start and
-    end, read once the trip has read out what the GPU gave, by when every mark has been passed, so nothing waits for
-    the GPU to time it."""
+    """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, and the GPU's work,
+    read only once the trip has read out what the GPU gave, so timing never waits for the GPU."""
 
     def __init__(self) -> None:
         self.preparing = _CpuStretches()
@@ -523,8 +497,8 @@ class _Stopwatch:
         self._marks.append((start, end, transcribing))
 
     def gpu(self, transcribing: bool | None = None) -> float:
-        """How long, in seconds, the GPU worked on the trip's stretches, or only on those `transcribing` or not when it
-        says, once everything they gave has been read out."""
+        """How long, in seconds, the GPU worked on the trip's stretches, or only those `transcribing` or not when it
+        says. Asked only once everything they gave has been read out."""
         return (
             sum(
                 start.elapsed_time(end)  # type: ignore[no-untyped-call]
@@ -536,8 +510,8 @@ class _Stopwatch:
 
 
 class _CpuStretches:
-    """Stretches of the CPU's work of one kind, each timed while inside it, adding up to `seconds`, on the machine's
-    own counter rather than the session's clock, as they time the machine."""
+    """Stretches of the CPU's work of one kind, each timed while inside it, adding up to `seconds` on the machine's own
+    counter rather than the session's clock."""
 
     def __init__(self) -> None:
         self.seconds = 0.0

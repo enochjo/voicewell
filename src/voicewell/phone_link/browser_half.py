@@ -1,8 +1,5 @@
-"""The Phone link's browser half: the Phone page's message types, the address each Phone connection opens at, the
-readers that check each arriving message, how a stretch of the mic's audio is sent, and the name of each close; and, for every Phone page ask, where it is asked, the type of each answer and the reader that checks an arriving
-answer. All are written from their one definition in the Phone link, so the Phone page's pure piece holds
-none of the Phone link's rules and only calls them.
-"""
+"""The Phone link's browser half: everything the Phone page needs from the Phone link, written from its one definition
+there, so the Phone page holds none of the Phone link's rules and only calls them."""
 
 import dataclasses
 import inspect
@@ -33,16 +30,8 @@ __all__ = ["browser_half"]
 
 
 def browser_half() -> str:
-    """The browser half as TypeScript. It holds, for every message the Session app sends a Phone on its text
-    connection and on its audio connection, a type and a reader that refuses any arrival that isn't one, field for
-    field; each thing a Phone may arrive with, the path it gives, and the address of a Phone connection; the name of
-    every close, and how a Phone connection names a close by its code; every message a Phone sends the session on its
-    text connection, and every Reading language it may choose; every message a Phone sends as text on its audio
-    connection, and how it writes each stretch of the mic's audio there; a Phone recorder's duties on that
-    connection; what a Phone shows from the Bubbles it is sent; and, for every Phone page ask, a type for each of its
-    answers, where it is asked, the JSON type of each answer's fields besides its kind, and the reader of an arriving
-    answer, and the header a Phone page ask carries the Owner pass in. The same definitions always give the same text.
-    """
+    """The browser half as TypeScript: a type and a reader for every message and every answer to a Phone page ask, and
+    every rule a Phone page follows. The same definitions always give the same text."""
     parts = [_reading_rule()]
     parts.extend(_sent_to_a_phone(ToPhone, "text connection"))
     parts.extend(_sent_to_a_phone(ToRecorder, "audio connection"))
@@ -108,8 +97,7 @@ def browser_half() -> str:
 
 
 def _reading_rule() -> str:
-    """The Phone link's one reading rule, which every reader in the browser half reads by: the type of each field, how
-    each type is checked, and the check of every arriving message and answer, from FIELD_TYPES."""
+    """The Phone link's one reading rule, which every reader in the browser half reads by."""
     field_types = " | ".join(json.dumps(field_type.name) for field_type in FIELD_TYPES.values())
     holds = "".join(
         f"  {json.dumps(field_type.name)}: (field) => {field_type.holds_in_typescript},\n"
@@ -256,8 +244,7 @@ def _audio_frame() -> str:
 
 
 def _phone_recorder() -> str:
-    """A Phone recorder's duties, each a function of the same name and inputs as its duty in the Phone link, with the
-    same words, giving what it gives as named fields."""
+    """A Phone recorder's duties, the same as in the Phone link, giving what each gives as named fields."""
     (field,) = dataclasses.fields(PhoneRecorder)
     next_sample = _camel(field.name)
     first, tapped = PhoneRecorder.tap_to_record(0, 0.0)
@@ -283,8 +270,7 @@ def _phone_recorder() -> str:
 
 
 def _bubbles_shown() -> str:
-    """What a Phone shows from the Bubbles it is sent, a function of the same name, input and words as the Phone
-    link's, written out here as the Phone link's does it, which a worked example checks."""
+    """What a Phone shows from the Bubbles it is sent, the same as in the Phone link."""
 
     def words(text: str) -> tuple[ShownWord, ...]:
         return tuple(ShownWord(word, "heard") for word in text.split())

@@ -1,13 +1,6 @@
-"""Checks that every install naming the session's group also names torch-cuda, PyTorch's GPU build (scripts/check).
-
-PyTorch isn't in the session's group but in torch-cpu or torch-cuda (pyproject.toml). An install that names the
-session's group without torch-cuda gets no PyTorch from the lock file, and on RunPod's template that goes unnoticed,
-since the template carries one. So every such command must also name torch-cuda.
-
-Reads whole commands in the repository's tracked shell scripts and Python files: a shell command continued over
-several lines, and a Python argument list or command string. Prints each command that names the session's group
-without torch-cuda, with its file and first line, and exits 1 if there is any.
-"""
+"""Checks that every command in a tracked shell script or Python file that installs the session's group also asks for
+torch-cuda, PyTorch's GPU build: without it, a GPU silently runs the template's own PyTorch. Prints each command that
+doesn't, with its file and first line, and exits 1 if there is any."""
 
 import ast
 import re

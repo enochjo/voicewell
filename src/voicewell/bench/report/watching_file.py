@@ -1,5 +1,5 @@
-"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language. Its shape is defined here once, as the typed records the Bench writes and reads it through; Watching's
-types are generated from them by `typescript`, which scripts/watching_file_types.py keeps in the Watching page."""
+"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language.
+Its shape is defined here once; the Watching page's types are generated from it."""
 
 import dataclasses
 import inspect
@@ -23,7 +23,7 @@ from voicewell.bench.scoring import (
 )
 from voicewell.played_table import Moment, PlayedTable, Received
 
-# The Measures the Watching page shows at its top (spec #615), Translation closeness too when a run translated.
+# The Measures the Watching page shows at its top, Translation closeness too when a run translated.
 SHOWN: tuple[Measure, ...] = (HEADLINE, FIRST_SHOWN_TYPICAL, FIRST_SHOWN_SLOWEST, FINAL_TYPICAL, FINAL_SLOWEST, ERASURE)
 
 # How a run read what was said: as heard, in English, or translated into Korean.
@@ -145,9 +145,8 @@ _PHONE_LINK = "../../../../../phone_page/src/phone_link"
 
 
 def typescript() -> str:
-    """The Watching file's shape as TypeScript: a type for each record and named type, each before what uses it,
-    `WatchingFile` last, a Phone's messages the Phone link's own ToPhone. The same definitions always give the same
-    text."""
+    """The Watching file's shape as TypeScript, `WatchingFile` last, a Phone's messages the Phone link's own ToPhone.
+    The same definitions always give the same text."""
     defined: dict[str, str] = {}
 
     def named(hint: Any) -> str:

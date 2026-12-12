@@ -32,31 +32,22 @@ UNSURE = 0.5
 # How much less likely, as a log score, the speech model finds every guess over a word its Phone mishears, so that a
 # Phone that hears the word right is the more confident on it.
 MISHEARD = 1.0
-# The chance the scripted Diarizer gives each of a Phone's speakers talking at once, at a frame where two or more do:
-# above the even chance a speaker is said to talk by, but short of sure, as the real Diarizer is less sure of either of
-# two people at once. A value chosen, not measured.
+# The chance the scripted Diarizer gives each speaker at a frame where two or more talk at once: above even, short of
+# sure, as the real Diarizer is less sure of two people at once. Chosen, not measured.
 TALKING_AT_ONCE = 0.6
-# How the real Diarizer steps through a Phone's audio in the low-latency mode the GPU listener pins, as its processor gives it
-# at the GPU listener's pinned revision: 10 ms frames, 72 to a step, each step heard once about a third of a second
-# past its last frame has arrived, so talking is known about a second behind the sound.
+# How the real Diarizer steps through a Phone's audio in the GPU listener's pinned low-latency mode, as its processor
+# gives it: 10 ms frames, 72 to a step, so talking is known about a second behind the sound.
 REAL_STREAMING = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
 # The rate the sound of a script is made at, the rate Phones send at most often.
 SOUND_RATE = 48_000
-# How many numbers the scripted voiceprint model gives. Each voiceprint is made of three parts, each this share of it:
-# one every voice shares, one of its person's own, and one of its stretch's own, so one person's voiceprints are about
-# 0.15 + 0.45 = 0.6 alike, moderately, and two people's about 0.15 alike, faintly. Values chosen, not measured, so the
-# speaker scorer finds one person's turns likely the same person and two people's not; a voice pooled from many turns
-# is about 0.77 like its person's next turn and 0.19 like anyone else's.
+# How many numbers the scripted voiceprint model gives, and each voiceprint's shares of every voice's, its person's and
+# its stretch's own: one person's about 0.6 alike, two people's 0.15, so the speaker scorer tells them. Chosen.
 VOICEPRINT_NUMBERS = 264
 EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
 STRETCH_SHARE = 0.4
-# A voice_unsure line's voiceprints, as on short turns or in a noisy room, are made of four parts instead: the one every
-# voice shares, less of its person's own, some of how its person sounds when unsure, and its stretch's own. So one
-# person's unsure turns are about 0.7 alike, and each about 0.57 like one of their other turns: with each Phone's room
-# taken out, at a table of four, one of their later turns heard murmured over, after a while, is too little like their
-# unsure voice for the speaker scorer; while their two voices, whole, are enough alike for the voice-vs-voice question.
-# Values chosen, not measured, either side of the join dial for the two questions.
+# A voice_unsure line's shares, as a short turn or noisy room's: one person's unsure turns about 0.7 alike and 0.57
+# like their others, either side of the join dial for turn and for whole voice. Chosen, not measured.
 VOICE_UNSURE_PERSON_SHARE = 0.4
 VOICE_UNSURE_SHARE = 0.15
 VOICE_UNSURE_STRETCH_SHARE = 0.3
@@ -64,24 +55,18 @@ VOICE_UNSURE_STRETCH_SHARE = 0.3
 # chosen by their name, so two names may share one and sound alike; a script that has two such people fails at once.
 PERSONS_NUMBERS = 80
 STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
-# The last numbers are rooms': each Phone given a room share has one of them, chosen by its name, as its room's own way,
-# which every voiceprint it hears points partly along, as a Phone's microphone and spot in the room colour every voice
-# it hears. A script whose two Phones with rooms would share one fails at once.
+# The last numbers are rooms': a Phone's mic and spot colour every voice it hears. A script whose two Phones with rooms
+# would share one fails at once.
 ROOMS_NUMBERS = 8
 ROOMS = VOICEPRINT_NUMBERS - ROOMS_NUMBERS
 
 
 @dataclass(frozen=True)
 class Said:
-    """One line of the fake's script: `speaker` says `words`, starting `at` seconds after the session's start, each word
-    lasting half a second, one after the other. Each Phone in `heard_by`, by its name, hears it, at the loudness given,
-    as a share of full scale; no other Phone hears it. A Phone's speech model's likeliest guesses spell the words as
-    `words` does, unless `misheard_by` spells them otherwise for that Phone, letter for letter; then `words` spells its
-    next guesses, far less likely, or, when the speech model is `unsure`, only a little less likely; and it is less sure
-    of every guess over the words it mishears. A line whose `voice_unsure` is one the voiceprint model is unsure of, as a
-    short turn or one in a noisy room: its voiceprints sound partly like how its speaker sounds when unsure. A line
-    `murmured_over` is one the Diarizer hears someone murmuring over: at each of its frames it gives each other speaker
-    of its Phone that chance of talking too, below the even chance a speaker is said to talk by."""
+    """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard only
+    by the Phones in `heard_by` at the loudness given. `misheard_by` is a Phone's likelier spelling, far likelier unless
+    `unsure`; a `voice_unsure` line's voiceprints sound unsure; `murmured_over` is the chance the Diarizer gives each
+    other speaker of its Phone of talking too."""
 
     speaker: str
     at: float
@@ -99,37 +84,10 @@ class Said:
 
 
 class FakeListener(Listening):
-    """A Listener that hears only its script, whatever the audio holds, knowing the Phone a window is of by its name:
-    Listening over scripted models, so every rule of the Listener's own holds as in the GPU listener.
-
-    The scripted speech model's moments are 1/64 s long, spread evenly over the window. It hears every scripted word
-    its Phone hears that lies wholly inside the window, where every hundredth of a second of the window's audio over
-    the word holds sound, at least 1% of full scale; where two such words overlap, it hears the one its Phone hears
-    louder, or of two equally loud the one the script gives later. A heard word's letters are guessed evenly over its
-    moments but the last, which is guessed as a word break, and nothing is guessed elsewhere. At each moment its
-    likeliest guess scores 0 and each next one 10 less, a speech model as sure of its words as the real one; but where
-    it mishears a line it is unsure of, the letter the line's words spell scores only UNSURE less than the one misheard.
-    Over a word its Phone mishears, every guess scores MISHEARD less again.
-
-    The scripted Diarizer steps through each Phone's audio as the real Diarizer does, REAL_STREAMING, so it says who
-    talked about a second behind the sound and never in a Phone's last second or so. It says a speaker talks in each
-    frame that starts within a line its Phone hears, of every such line, sure of it unless two or more talk at once
-    there: then it gives each TALKING_AT_ONCE; over a line murmured over, it gives each other speaker the murmur's
-    chance, unless more. A Phone's speakers are numbered from 0 in the order the script first
-    gives them for that Phone. The scripted voiceprint model gives a voiceprint of the speaker a
-    stretch is of, whichever Phone heard them, and of that stretch: one speaker's voiceprints are about 0.6 alike,
-    moderately, and two speakers' about 0.15, faintly, so whether turns are one person's depends on where the line
-    between them is drawn. A stretch mostly within a voice_unsure line has a voiceprint of how its speaker sounds when
-    unsure: about 0.7 like their other unsure turns', and about 0.57 like their other turns'. A Phone given a share
-    in `rooms`, by its name, colours every voiceprint it hears with its room: that share of it points its room's own
-    way, the rest as above, so one person sounds less alike on two Phones, and two people more alike on one. It gives `builds`
-    as its models' builds, so a test can stand in for any.
-
-    Each trip says its GPU worked LISTENING_GPU_SECONDS_PER_PHONE_SECOND, 0.04 s, listening to each second of audio
-    the trip's windows owed the Diarizer, and TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND, 0.05 s, transcribing each such
-    second of the windows, and spent nothing else. Given `fails_at_beat`, the models fail, raising ModelsFailed, in the trip
-    that carries a window at that beat of the Hearing grid, counted from 1, as a GPU that fails mid-session does.
-    """
+    """A Listener that hears only its script, in any audio loud enough over a word, with the Listener's own rules as in
+    the GPU listener. A Phone's speakers are numbered in the order the script first gives them; a Phone in `rooms`
+    colours every voiceprint it hears by that share; it reports `builds`. Given `fails_at_beat`, counted from 1, its
+    models raise ModelsFailed in the trip carrying that beat, as a GPU failing mid-session does."""
 
     def __init__(
         self,
@@ -146,10 +104,8 @@ class ModelsFailed(Exception):
 
 
 def sound_at(script: Sequence[Said], phone: str, background: float = 0.0) -> Callable[[int, np.ndarray], np.ndarray]:
-    """What the Phone named `phone` hears at each moment of the session, as a Simulated Phone's mic: the voice of
-    whoever `script` has it hear talking, at the loudness the script gives, over a hiss of its own at `background`, as
-    a share of full scale. Each person's voice is a hiss of their own, the same at every Phone that hears them, so the
-    Clock match can find it in two Phones' audio."""
+    """What the Phone named `phone` hears at each moment, as a Simulated Phone's mic: each voice `script` has it hear,
+    over its own hiss at `background`. A voice sounds the same at every Phone, so the Clock match can find it."""
 
     def hears(first: int, at: np.ndarray) -> np.ndarray:
         times = torch.from_numpy(at)
@@ -184,7 +140,7 @@ def _voice(speaker: str, times: torch.Tensor) -> torch.Tensor:
 
 
 class _ScriptedModels:
-    """The Models' seam's fake: the scripted models FakeListener describes."""
+    """The Models' seam's fake: models that hear only a script."""
 
     def __init__(
         self,
@@ -254,9 +210,7 @@ class _ScriptedModels:
         return [self._voiceprint(stretch) for stretch in stretches]
 
     def _voiceprint(self, stretch: Stretch) -> Voiceprint:
-        # Every voiceprint points partly the way every voice shares, the first number's, partly its speaker's own way,
-        # one number chosen by their name alone, so they sound alike in every script and session (#482), and partly its
-        # stretch's own way, the rest of the numbers.
+        # A speaker's own number is chosen by their name alone, so they sound alike in every script and session.
         speaker = self._speakers(stretch.phone)[stretch.speaker]
         seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         heard = torch.randn(ROOMS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode())))
@@ -290,8 +244,7 @@ class _ScriptedModels:
 
     def _transcribe(self, window: Window) -> tuple[tuple[Guess, ...], ...]:
         ends_at = window.starts_at + len(window.samples) / RATE
-        # Each heard word's loudness, start, spellings in the order the
-        # speech model guesses them, whether it is unsure of them, and how much less likely it finds every guess over it.
+        # Each heard word's loudness, start, spellings in guess order, whether unsure, and how much less likely.
         words: list[tuple[float, float, tuple[str, ...], bool, float]] = []
         for said in self._lines(window.phone):
             misheard = said.misheard_by.get(window.phone)

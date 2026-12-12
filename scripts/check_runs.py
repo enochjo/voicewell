@@ -1,22 +1,7 @@
-"""The Tests' one timed run (scripts/test), on the clock.
-
-`python scripts/check_runs.py suite` runs it, as scripts/test does: pytest's seams and then Vitest's. It fails when a
-test fails, or when a seam file is missing or holds no tests. On success it prints its time against its Slow line, its
-slowest tests, and every test's name grouped by the program it enters and its feature, and saves its time in
-.check-timings.json, which git ignores. A run over the Slow line still passes, with a warning; only a run still going
-at the Hang stop is stopped, and fails as stuck. Either way it prints what is wrong and exits 1, and changes no kept
-file.
-
-On the Mac, test runs take turns (scripts/taking_turns.py): the suite waits for any other run before its clock starts,
-so the Slow line and the Hang stop time the tests, not the wait.
-
-`python scripts/check_runs.py limits`, one of the Checks, fails when the Tests' guard on GitHub
-(.github/workflows/tests.yml) could stop them before the suite reached its Hang stop, or when scripts/merge's
-wait for a running check ends before that guard.
-
-`saved_crossing` reads back the saved run when it was over the Slow line, for scripts/slow_line_issue.py, after a run
-on GitHub, to tell the owner. Going over the line never fails a run; OVER_THE_LINE_ADVICE says who acts on it, and how.
-"""
+"""`suite` runs the Tests on the clock: it fails when a test fails, a seam holds no tests, or the run hits its Hang
+stop; a run over the Slow line passes with a warning. On the Mac it first waits its turn, untimed. `limits`, one of the
+Checks, fails when GitHub's guard or scripts/merge's wait could end before the Hang stop. `saved_crossing` reads back
+the last saved run if it crossed the Slow line."""
 
 import json
 import os
@@ -34,23 +19,18 @@ from pathlib import Path
 from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
 from taking_turns import taking_turns
 
-# How long the suite may take on the clock before it warns that it has grown; a run over it passes. The owner decides
-# whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three runs of the Tests on GitHub,
-# whose run a merge waits for: the slowest of the three plus 25%, rounded up to a whole minute (#159). The Mac
-# uses the same line. The suite took 141.4 s, 177.8 s and 175.8 s: 177.8 s × 1.25 = 222.3 s, so 4 minutes.
+# The Slow line, in seconds: the slowest of three runs on GitHub (141.4 s, 177.8 s, 175.8 s) plus 25%, rounded up to a
+# minute (#159). Raised only by the owner, with a new ADR.
 SLOW_LINE_SECONDS = 4 * 60
-# A run still going this long is stuck rather than slow, and is stopped and fails. An unmeasured starting value, well above any run seen so far.
+# A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
-# A run stopped at its Hang stop is stopped as Ctrl-C would stop it, and forced this much later: stopping the programs
-# takes seconds, so half a minute more means the test runner itself is stuck.
+# Stopping a test runner takes seconds, so one still going half a minute after Ctrl-C is stuck in stopping too.
 STOP_GRACE_SECONDS = 30
 # What the Tests spend on GitHub besides running the tests: installing (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
-# How many of the slowest tests a run prints and saves.
 SLOWEST_SHOWN = 5
-# The suite's time in its last passing run, kept for the Slow-line issue; the repository ignores it.
+# The suite's time in its last passing run, kept for the Slow-line issue.
 TIMINGS = ROOT / ".check-timings.json"
-# Who acts on a run over the Slow line, and how, wherever such a run is told of.
 OVER_THE_LINE_ADVICE = (
     "The owner decides, from the Slow-line issue, whether to trim the tests or deliberately raise the line, with the "
     "reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."
@@ -102,11 +82,10 @@ class TimedRun:
 
 
 def run_and_time() -> int:
-    """Runs the suite on the clock, with one Slow line and one Hang stop for the whole run, and prints what it says; on
-    success it saves its time. 0 when its tests pass, 1 when they fail or it is stuck. On the Mac it first waits its
-    turn, and holds it for both test runners; the clock starts once it has its turn, so waiting is never timed."""
+    """Runs and prints the suite, saving its time when it passes: 0 when its tests pass, 1 when they fail or it is
+    stuck. On the Mac it waits its turn first, untimed."""
     with taking_turns():
-        started = time.monotonic()  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+        started = time.monotonic()  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         try:
             with tempfile.TemporaryDirectory() as scratch:
                 tests, times = run_suite(Path(scratch), started + HANG_STOP_SECONDS)
@@ -121,7 +100,7 @@ def run_and_time() -> int:
             print(failure)
             return 1
         slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         keep_timing(timed_run)
         print(f"{timed_run.time_against_line()}.")
         if timed_run.is_over():
@@ -135,9 +114,8 @@ def run_and_time() -> int:
 
 
 def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.CompletedProcess[str]:
-    """Runs one test runner until it ends or the clock reaches the Hang stop. There it is stopped as Ctrl-C would stop
-    it, so it stops what it started and says which tests were still running, and forced if it is stuck in stopping
-    too; Stuck carries what it said."""
+    """Runs one test runner until it ends or the Hang stop. Stopped there as by Ctrl-C, it says which tests were
+    still running; Stuck carries what it said."""
     with subprocess.Popen(
         command,
         cwd=ROOT,
@@ -147,7 +125,7 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
         start_new_session=True,
     ) as process:
         try:
-            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGINT)
             try:
@@ -160,8 +138,8 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
 
 
 def run_suite(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """Both test runners, pytest's seams and then Vitest's, one after the other, until the suite's one Hang stop: every
-    test, and each one's time. RunFailed when its tests fail, and Stuck from run_until_hang_stop."""
+    """Every test of both test runners, and each one's time, within one Hang stop. RunFailed when a test fails, Stuck at
+    the Hang stop."""
     python, python_times = python_tests(scratch, hang_stop_at)
     pages, page_times = page_tests(scratch, hang_stop_at)
     return python + pages, python_times + page_times
@@ -175,7 +153,6 @@ def python_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[T
     tests = []
     times = []
     for case in ElementTree.parse(report).getroot().iter("testcase"):
-        # pytest names a test's place "tests.test_front_desk.TestRefunds": its folder, file and class.
         folder, file, *test_class = case.attrib["classname"].split(".")
         seam = f"{folder}/{file}.py"
         took = float(case.attrib["time"])
@@ -197,8 +174,7 @@ def full_name(test: Test) -> str:
 def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
     """The page seams' tests, the Phone page's and Watching's, and each one's time."""
     report = scratch / "vitest.json"
-    # vitest.config.ts points Vitest at the seam file, as the shape check holds it to; a seam file missing, or holding no
-    # tests, fails the run. The default reporter says what failed; the JSON one, written to its file, gives the names.
+    # The default reporter says what failed; the JSON one gives the names.
     run_seam_tests(
         [
             str(ROOT / "node_modules/.bin/vitest"),
@@ -214,7 +190,7 @@ def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Tim
     for file in json.loads(report.read_text())["testResults"]:
         seam = VITEST_SEAMS[Path(file["name"]).relative_to(ROOT).as_posix()]
         for result in file["assertionResults"]:
-            # A describe block is the feature, as a test class is in Python; Vitest's names are already sentences.
+            # A describe block is the feature, as a test class is in Python.
             test = Test(seam.title, " › ".join(result["ancestorTitles"]), result["title"])
             tests.append(test)
             times.append(Timed(full_name(test), (result.get("duration") or 0) / 1000))
@@ -262,10 +238,9 @@ def as_duration(seconds: float) -> str:
 
 
 def keep_timing(run: TimedRun) -> None:
-    """Saves a passing run's time, its Slow line and its slowest tests, printing nothing. A run over its line is saved
-    like any other, so whether it crossed it, and by how much, can be read here after the run."""
+    """Saves a passing run's time, its Slow line and its slowest tests, printing nothing."""
     saved = {
-        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),  # noqa: TID251 - Outside systems are ports, handed in: the tooling isn't Voicewell and no startup hands it the clock, so it times real runs by the machine's
+        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         "slow_line_seconds": run.slow_line,
         "seconds": round(run.seconds, 2),
         "slowest": [{"name": timed.name, "seconds": round(timed.seconds, 2)} for timed in run.slowest],
@@ -274,8 +249,7 @@ def keep_timing(run: TimedRun) -> None:
 
 
 def saved_crossing() -> TimedRun | None:
-    """The saved run when it was over its Slow line; None when it wasn't, or no run has saved one. On GitHub, each run
-    starts with no time saved, so this is that run's (scripts/slow_line_issue.py)."""
+    """The saved run when it was over its Slow line; None when it wasn't, or no readable run is saved."""
     try:
         saved = json.loads(TIMINGS.read_text())
         timed_run = TimedRun(
@@ -283,20 +257,18 @@ def saved_crossing() -> TimedRun | None:
             saved["slow_line_seconds"],
             [Timed(timed["name"], timed["seconds"]) for timed in saved["slowest"]],
         )
-    # A file cut short, edited by hand or saved in an older shape counts as none saved: the time is only for the
-    # Slow-line issue, and it never changes whether the checks pass (spec #135).
+    # The time is only for the Slow-line issue and never decides whether the checks pass, so a bad file counts as none.
     except (FileNotFoundError, ValueError, KeyError, TypeError):
         return None
     return timed_run if timed_run.is_over() else None
 
 
 def limit_breaches() -> list[str]:
-    """Where the Tests' guard on GitHub, or scripts/merge's wait for a running check, is written shorter than
-    the suite's Hang stop allows for. Both are read from their own files, where their own reasons are given."""
+    """Each place where GitHub's guard on the Tests, or scripts/merge's wait for a running check, could end before a
+    stuck suite reaches its Hang stop."""
     workflow = (ROOT / ".github/workflows/tests.yml").read_text()
     guard_minutes = int(must_find(r"^\s*timeout-minutes:\s*(\d+)\s*$", workflow, "tests.yml's timeout-minutes"))
     merge_wait = int(must_find(r"\brun_wait=(\d+)\b", (ROOT / "scripts/merge").read_text(), "scripts/merge's run_wait"))
-    # The suite stopped at its Hang stop, and forced at the end of its grace, after the setup.
     longest = SETUP_SECONDS_ON_GITHUB + HANG_STOP_SECONDS + STOP_GRACE_SECONDS
     breaches = []
     if guard_minutes * 60 < longest:

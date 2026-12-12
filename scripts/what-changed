@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# What a change touches, and so which checks it needs. The one place that works out what changed and says what
-# a document is, for the push gate (scripts/git-hooks/pre-push), the Checks and Tests and the Front desk's deploy on GitHub
-# (.github/workflows).
-# Usage: scripts/what-changed <commit> [<later commit>]. Compares the files of the two commits, the later one HEAD
-# unless named, and prints one word:
-#   documents  only documents changed (Markdown files, or anything under docs/), or nothing: no check is needed
-#   other      anything else, a new folder included: everything runs
+# scripts/what-changed <commit> [<later commit, HEAD if left out>] prints `documents` when only Markdown files or docs/
+# changed, or nothing did, so no check is needed; otherwise `other`. The one place that says what a document is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

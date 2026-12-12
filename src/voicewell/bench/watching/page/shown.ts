@@ -1,5 +1,5 @@
-// Watching's data half: what Watching shows of a saved Test clip at a moment, with no drawing in it. The page,
-// watching.tsx, draws it and keeps the Recording's playback in step; tests/watching.test.ts tests it without a browser.
+// Watching's data half: what Watching shows of a saved Test clip at a moment, with no drawing in it, so it can be
+// tested without a browser.
 
 import type { ShownWord } from "../../../../../phone_page/src/phone_link";
 import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
@@ -62,7 +62,7 @@ export function menu(runs: Runs | null): {
 }
 
 // The second of `phone`'s Recording heard at the session's moment `session`, negative before its tap, and back. The
-// Answer key is on Phone 1's Recording, so the session's moment reaches it through recordingAt(phones[0], ...).
+// Answer key is on Phone 1's Recording.
 export function recordingAt(phone: WatchedPhone, session: number): number {
   return phone.recording_at_session_start + phone.recording_seconds_per_session_second * session;
 }
@@ -75,9 +75,8 @@ export function untilTap(phone: WatchedPhone, session: number): number | null {
   return recordingAt(phone, session) < 0 ? sessionAt(phone, 0) - session : null;
 }
 
-// The Answer key at the session's moment `session`: each line with when it starts, its True speaker and words, whether
-// it had begun by then, and whether it is still being said; and `current`, the line last begun, or -1. Its times are
-// on Phone 1's Recording.
+// The Answer key at the session's moment `session`, timed on Phone 1's Recording: each line, its True speaker and
+// words, whether it had begun and is still being said; and `current`, the line last begun, or -1.
 export function answerKeyAt(
   clip: WatchedClip,
   session: number,
@@ -108,9 +107,8 @@ export function answerKeyAt(
 // A Phone page opened from an Invite link, so the first message it received, its state, lets it into the session.
 const JOINING = "http://watching/?session_address=http%3A%2F%2Fsession&invite=watching";
 
-// Every screen the Phone page showed, from when, in order: each message fed to the pure piece at its moment, and each
-// highlight ended when the page's timer would have ended it, on the same clock. Made once, so dragging to any moment
-// shows the screen exactly as it was then, no message fed twice or skipped.
+// Every screen the Phone page showed, from when, in order, each message and each highlight's end at its own moment, so
+// dragging to any moment shows the screen exactly as it was then, no message fed twice or skipped.
 function screens(received: readonly Received[]): { readonly at: number; readonly screen: Screen }[] {
   let screen = opened(JOINING).screen;
   const shown = [{ at: Number.NEGATIVE_INFINITY, screen }];

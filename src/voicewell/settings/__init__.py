@@ -23,13 +23,8 @@ def read_settings[A: DataclassInstance, B: DataclassInstance, C: DataclassInstan
     environment: Mapping[str, str], a: type[A], b: type[B], c: type[C], /
 ) -> tuple[A, B, C]: ...
 def read_settings(environment: Mapping[str, str], *kinds: type[typing.Any]) -> typing.Any:
-    """Reads every field of each dataclass in `kinds` from `environment`, where each is named by its field's name in
-    capitals: one kind's settings alone, or a tuple of every kind's, in the order given.
-
-    A field typed `str` takes the text as it is, and a field typed `Decimal` takes a number, such as dollars.
-    When any setting of any kind is missing, empty or not a number where one is due, it stops the program before any
-    work, saying "The program can't start:" and naming every one of them, and never a value.
-    """
+    """Each of `kinds`, its fields read from `environment` by their names in capitals, as `str` or `Decimal`; a tuple
+    for more than one. Any missing, empty or not a number stops the program at once, naming each but never a value."""
     problems: list[str] = []
     read = [_read(kind, environment, problems) for kind in kinds]
     if problems:
@@ -38,8 +33,8 @@ def read_settings(environment: Mapping[str, str], *kinds: type[typing.Any]) -> t
 
 
 def as_environment(settings: "DataclassInstance") -> dict[str, str]:
-    """`settings` as the variables `read_settings` reads them from, each by its field's name in capitals, such as
-    for a program another one starts."""
+    """`settings` as environment variables, each by its field's name in capitals, such as for a program another one
+    starts."""
     return {field.name.upper(): str(getattr(settings, field.name)) for field in dataclasses.fields(settings)}
 
 

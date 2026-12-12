@@ -1,7 +1,6 @@
-"""The speaker scorer (spec #709): one question asked of two stretches of speech, "were these said by the same
-person?", answered with a chance, and the grouping of each beat's turns into Temporary voices by it. Fitting, replays
-and the live app build its inputs with this same code, so the scorer is taught exactly what it is asked; its learned
-numbers are handed in."""
+"""The speaker scorer: asks of two stretches of speech "were these said by the same person?", answered with a chance,
+and groups each beat's turns into Temporary voices by it. Fitting, replays and the live app all ask it the same way, so
+it is taught exactly what it is asked."""
 
 import math
 from collections.abc import Mapping, Sequence
@@ -24,9 +23,8 @@ __all__ = [
     "voice_vs_voice",
 ]
 
-# Two whole voices are asked the voice-vs-voice question, and joined if its chance is at least the join dial, only once
-# each holds at least this many seconds of speech, counted across Phones (prototype #704: below it, a small voice's
-# pooled voiceprint fools the question).
+# Two whole voices are asked whether they are one person only once each holds this many seconds of speech, across
+# Phones (prototype #704: below it, a small voice fools the question).
 WHOLE_VOICE_SECONDS = 10.0
 # ...and only while the smaller of the two has spoken in this many seconds, so lines read long ago don't change name
 # (#704: 9 in 10 renamed lines move within 7 s of ending).
@@ -67,20 +65,17 @@ class VoiceHeard:
     last_end: float
 
 
-# Each Phone's room, by its name: the mean of the voiceprints, each scaled to a length of 1, of every finished turn it
-# heard so far, whoever's: what its microphone and spot in the room colour every voice with, as `rooms_of` gives them.
+# Each Phone's room, by its name: what its microphone and spot in the room colour every voice with.
 type Rooms = Mapping[str, Vector]
 
-# A Phone's room is known once it heard at least this many finished turns. A room of one or two turns is mostly the
-# voices in it, so taking it out takes out the very person a turn is asked about (#714); refitting with 3 and with 6
-# left the scorer's AUC and honesty on the settings meetings unchanged from 1, the prototype's.
+# A Phone's room is known once it heard this many finished turns: a room of fewer is mostly the person asked about.
+# Refitting with 3 and with 6 left the scorer's AUC and honesty on the settings meetings unchanged from 1.
 ROOM_TURNS = 3
 
 
 @dataclass(frozen=True)
 class SpeakerScorerNumbers:
-    """The speaker scorer's learned numbers (spec #709, #701): a starting point and one weight per input, in the
-    input's own units, made by scripts/fit-scorers."""
+    """The speaker scorer's learned numbers: a starting point and one weight per input, in the input's own units."""
 
     start: float
     room_removed_likeness: float
@@ -93,7 +88,7 @@ class SpeakerScorerNumbers:
     likeness_by_someone_else: float
 
     def chance(self, inputs: Vector) -> float:
-        """The chance two stretches with `inputs`, as `turn_vs_voice` or `turn_vs_turn` give them, are one person's."""
+        """The chance two stretches, with the scorer's `inputs` for them, are one person's."""
         weights = np.array(
             [
                 self.room_removed_likeness,
@@ -111,28 +106,26 @@ class SpeakerScorerNumbers:
 
 @dataclass(frozen=True)
 class VoiceVsVoiceNumbers:
-    """The voice-vs-voice question's learned numbers (spec #709, #704): a starting point and one weight on how alike
-    two whole voices sound with their rooms taken out, as `voice_vs_voice` gives it, made by scripts/fit-scorers."""
+    """The learned numbers for whether two whole voices are one person: a starting point and one weight on how alike
+    they sound."""
 
     start: float
     room_removed_likeness: float
 
     def chance(self, likeness: float) -> float:
-        """The chance two whole voices `likeness` alike, as `voice_vs_voice` gives it, are one person's."""
+        """The chance two whole voices, `likeness` alike, are one person's."""
         return 1 / (1 + math.exp(-(self.start + self.room_removed_likeness * likeness)))
 
 
 def rooms_of(heard: Mapping[str, tuple[Vector, int]]) -> dict[str, Vector]:
-    """Each Phone's room, by its name, from `heard`: by each Phone's name, its finished turns' voiceprints, each scaled
-    to a length of 1, summed, and how many; a Phone's room known once it heard ROOM_TURNS."""
+    """Each Phone's room, by its name, from `heard`: its finished turns' voiceprints, each scaled to a length of 1,
+    summed, and how many. A Phone that heard too few turns has no room yet."""
     return {phone: summed / count for phone, (summed, count) in heard.items() if count >= ROOM_TURNS}
 
 
 def turn_vs_voice(turn: TurnHeard, voice: VoiceHeard, rooms: Rooms) -> Vector:
-    """The scorer's eight inputs for `turn` against `voice`, its first job, each Phone's room in `rooms`: how alike
-    the two sound with each one's rooms taken out, or as they are unless every Phone either was heard on has a room; how long since the
-    voice last spoke, as log(1 + seconds); the Diarizer's chance someone else talks over the turn; 0 for this job; no
-    overlap; the shorter one's seconds, as a log; and the likeness by each of the second and third."""
+    """The scorer's inputs for whether `turn` was said by `voice`, each Phone's room in `rooms` taken out once every
+    Phone either was heard on has one."""
     likeness = _likeness(turn.voiceprint, voice.summed)
     if turn.phone in rooms and all(phone in rooms for phone in voice.phones):
         likeness = _likeness(turn.voiceprint - rooms[turn.phone], _room_removed(voice, rooms), likeness)
@@ -142,11 +135,8 @@ def turn_vs_voice(turn: TurnHeard, voice: VoiceHeard, rooms: Rooms) -> Vector:
 
 
 def turn_vs_turn(one: TurnHeard, other: TurnHeard, rooms: Rooms) -> Vector:
-    """The scorer's eight inputs for two turns heard on two Phones at the same moment, its second job, each Phone's
-    room in `rooms`: how alike they sound with their rooms taken out, or as they are unless both Phones have one; no
-    time since; the likelier of the Diarizer's chances someone else talks over either; 1 for this job; how much they
-    overlap, as a share of the shorter; the shorter one's seconds, as a log; and the likeness by each of the second and
-    third."""
+    """The scorer's inputs for whether two turns heard on two Phones at the same moment are one person's, each Phone's
+    room in `rooms` taken out once both Phones have one."""
     likeness = _likeness(one.voiceprint, other.voiceprint)
     if one.phone in rooms and other.phone in rooms:
         likeness = _likeness(one.voiceprint - rooms[one.phone], other.voiceprint - rooms[other.phone], likeness)
@@ -157,9 +147,8 @@ def turn_vs_turn(one: TurnHeard, other: TurnHeard, rooms: Rooms) -> Vector:
 
 
 def voice_vs_voice(one: VoiceHeard, other: VoiceHeard, rooms: Rooms) -> float:
-    """How alike two whole voices sound, the voice-vs-voice question's one input, each Phone's room in `rooms`: their
-    pooled voiceprints with each turn's Phone's room taken out, or as they are unless every Phone either was heard on
-    has a room."""
+    """How alike two whole voices sound, each Phone's room in `rooms` taken out once every Phone either was heard on
+    has one."""
     likeness = _likeness(one.summed, other.summed)
     if all(phone in rooms for phone in [*one.phones, *other.phones]):
         likeness = _likeness(_room_removed(one, rooms), _room_removed(other, rooms), likeness)
@@ -173,14 +162,8 @@ def group(
     numbers: SpeakerScorerNumbers,
     dial: float,
 ) -> list[tuple[int | None, int, float | None, float | None]]:
-    """Groups a beat's `turns`, those still going, with `voices` so far, each with its finished turns, each as its
-    Phone's name, start and end, each Phone's room in `rooms`: every turn is asked against every voice and every other
-    Phone's turn at the same moment, and the likeliest pair first, two groups join if that pair's chance is at least
-    `dial`, unless the two would hold two voices, or two turns one Phone heard at the same moment. Gives, for each turn,
-    its group's voice, None for a group of turns with no voice; its group, as the place of one of its turns, shared by
-    every turn in it; and the likeliest chance it was given against a voice, and against another Phone's turn, each None
-    if it was asked against none."""
-    # Each side is numbered: a turn by its place, a voice by its place after the turns.
+    """Groups a beat's `turns` with `voices` so far, at a chance of at least `dial`, never into two voices or two turns
+    one Phone heard at once. Gives each turn its voice or None, its group, and its likeliest chances or None."""
     numbered = list(voices)
     links: list[tuple[float, int, int]] = []
     for at, turn in enumerate(turns):
@@ -190,7 +173,6 @@ def group(
             later = turns[later_at]
             if later.phone != turn.phone and min(turn.end, later.end) > max(turn.start, later.start):
                 links.append((numbers.chance(turn_vs_turn(turn, later, rooms)), at, later_at))
-    # Each turn's likeliest chance against a voice, and against another turn.
     likeliest: tuple[dict[int, float], dict[int, float]] = ({}, {})
     for chance, one, other in links:
         against = likeliest[0] if other >= len(turns) else likeliest[1]

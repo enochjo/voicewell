@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Proves every outside account Voicewell needs is ready, by one cheap real call to each. It is the one probe of each
-# account: scripts/set-up-accounts asks it too.
-# Prints one line per account, ✅ or ❌ with what failed, and exits 1 if any failed. Given one account's name, such as
-# `scripts/check-accounts runpod`, it checks only that one.
-# Read-only: it changes nothing, spends nothing and never prints a key.
-# Keys are read from the Mac's Keychain; scripts/set-up-accounts puts missing ones there.
+# Proves every outside account Voicewell needs is ready, by one cheap real call to each; exits 1 if any isn't. It
+# changes nothing, spends nothing and never prints a key. `scripts/check-accounts runpod` checks only that one.
 # shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
 # shellcheck source=scripts/accounts.sh
@@ -12,7 +8,7 @@ source "$(dirname "$0")/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
-# The Bench's reference translations are made by Opus (#532).
+# The Bench's reference translations are made by Opus.
 OPUS=claude-opus-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
@@ -93,9 +89,8 @@ check_tunnel() {
 
 check_runpod() {
   need Runpod runpod-api-key || return 0
-  # Calls RunPod directly, not through the app: the account check runs before the app's code is installed.
-  # Only a key with All access may read the account, and only such a key may run commands on a GPU: a restricted key
-  # with Pods read and write was refused them (issue #23).
+  # Called directly, as this runs before the app's code is installed. Only an All-access key may run commands on a
+  # GPU: a restricted key with Pods read and write was refused them.
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
     ok Runpod "the key has All access, so it can run commands on a GPU"
   else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/set-up-accounts"; fi

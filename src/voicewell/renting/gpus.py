@@ -23,7 +23,6 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     end.add_argument("gpu", help="the GPU's id, as list shows it")
     words = parser.parse_args(arguments)
     try:
-        # Each subcommand is one branch here.
         match words.subcommand:
             case "list":
                 return _listed(await runpod.rented(), clock.now())
@@ -58,8 +57,8 @@ async def _ended(gpu: str, runpod: RunPod) -> str:
     rented = next((rented for rented in await runpod.rented() if rented.gpu == gpu), None)
     if rented is None:
         return f"{gpu} was already gone.\n"
-    # Deliberately no override: ending a live session also means its Ending and the Host's Credits. A
-    # stopped one, such as one RunPod's scheduled stop stopped, is no longer live (spec #684).
+    # Deliberately no override: ending a live session also means its Ending and the Host's Credits. A stopped one,
+    # such as one RunPod's scheduled stop stopped, is no longer live.
     if isinstance(rented.rented_for, Session) and rented.state is not GpuState.STOPPED:
         sys.exit(
             f"{gpu} is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "

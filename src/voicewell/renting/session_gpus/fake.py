@@ -10,12 +10,9 @@ if TYPE_CHECKING:
 
 
 class FakeSessionGpus:
-    """Sessions' GPUs reached at `session_address`, starting every GPU at once and answering from a short script
-    written with `answer`: every GPU started and still rented on `runpod` answers each ask scripted, at once and every
-    time. An ask never scripted is never answered, as by a GPU whose start failed.
-
-    A GPU never started, never rented or already ended, never answers.
-    """
+    """Sessions' GPUs reached at `session_address`, each starting at once. Every GPU started and still rented on
+    `runpod` answers each scripted ask at once, every time. An ask never scripted is never answered, as by a GPU whose
+    start failed, and a GPU never started, never rented or already ended never answers."""
 
     def __init__(self, runpod: RunPod, session_address: str) -> None:
         self._runpod = runpod
@@ -24,7 +21,8 @@ class FakeSessionGpus:
         self._script: dict[FrontDeskAsk[Any], Any] = {}
 
     def answer[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], answer: Answer) -> None:
-        """From now on, every GPU started and still rented answers `front_desk_ask` with `answer`, which must be an answer to it."""
+        """From now on, every GPU started and still rented answers `front_desk_ask` with `answer`, which must be an
+        answer to it."""
         self._script[front_desk_ask] = answer
 
     async def start(self, gpu: str) -> None:

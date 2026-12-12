@@ -1,6 +1,6 @@
-"""The Recorded hearings some Test clips need, a Quick look's or every Fitting clip (spec #58, #605): which of them
-have none usable, and why, and playing back the rest, on the Mac, free. `scripts/bench` and
-`scripts/bench remake-hearings` both ask here, so they always agree."""
+"""The Recorded hearings some Test clips need, a Quick look's or every Fitting clip: which have none usable and why,
+and playing back the rest on the Mac, free. `scripts/bench` and `scripts/bench remake-hearings` both ask here, so they
+always agree."""
 
 import asyncio
 from collections.abc import Generator
@@ -81,7 +81,7 @@ class TestClipHearings:
 
     def missing(self, turn: AbstractContextManager[None]) -> Missing | None:
         """Plays back every Test clip, as heard, in `turn`: only replaying shows a stale hearing."""
-        # A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly (#470).
+        # A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly.
         voices = GroupVoices.kept_in_memory()
         with turn:
             played = {clip.name: self._replay(clip, AS_HEARD, voices) for clip in self._clips}
@@ -107,9 +107,8 @@ class TestClipHearings:
                         yield clip, played_back
 
     def _replay(self, clip: TestClip, reading: AsHeard | Translating, voices: GroupVoices) -> PlayedBack | Unheard:
-        """Plays the first kept hearing that replays, in the order they were kept, so a run plays the same Card's
-        hearing as the runs before it (spec #58); a hearing is fetched only once every one before it has refused
-        (#105). Else why none replays."""
+        """Plays the first kept hearing that replays, oldest first, so a run plays the same Card's hearing as the runs
+        before it; else says why none replays."""
         refusals = []
         remembered = voices.remembered()
         for kept in self._hearings.kept_of(clip.audio, self.heard_with):

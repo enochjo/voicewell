@@ -1,7 +1,6 @@
-"""The Transcript: all of a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing
-heard at each beat. Every Phone is transcribed; the word scorer picks what each person said at each spot from
-every Phone's words (spec #709), each final once the Grid run that heard it in the middle of its window has,
-written only in the scripts of the Spoken languages."""
+"""The Transcript: a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing hears
+at each beat. What each person said is picked from every Phone's words, written only in the Spoken languages'
+scripts."""
 
 import dataclasses
 from collections.abc import Callable, Mapping, Sequence
@@ -63,12 +62,10 @@ FORGOTTEN_SECONDS = 10.0
 
 @dataclass(frozen=True)
 class Dials:
-    """The guessed values the Transcript is made by (spec #423), each today's unless given: a session runs on today's,
-    TODAYS_DIALS, and only a played table may be given others, to try them. `word_weight`, `word_bonus`,
-    `kept_guesses` and `beam` are word statistics' dials: how much the word list weighs against the speech
-    model, the bonus each word earns, how many of the speech model's guesses at each stretch are kept, at most as many
-    as Guesses hold, and how many candidate texts the search keeps, each of those two a whole number of at least 1.
-    `word_scorer` is the word scorer's numbers, today's the learned ones (spec #709)."""
+    """The guessed values the Transcript is made by. A session runs on today's, TODAYS_DIALS; only a played table may be
+    given others, to try them. `word_weight` is how much the word list weighs against the speech model, and `word_bonus`
+    what each word earns. `kept_guesses`, the guesses kept at each stretch, is at most as many as Guesses hold; it and
+    `beam`, the candidate texts kept, are whole numbers of at least 1."""
 
     word_weight: float = WEIGHT
     word_bonus: float = WORD_BONUS
@@ -78,26 +75,20 @@ class Dials:
 
     @classmethod
     def trusting_the_speech_model(cls, sureness: float) -> "Dials":
-        """Today's dials but the word scorer's, which shows a word wherever the speech model is at least `sureness`
-        sure of it, a chance, and "…" wherever it is not, never "nothing said here", whatever was learned."""
+        """Today's dials, but showing a word wherever the speech model is at least `sureness` sure of it, a chance, and
+        "…" wherever it is not, never "nothing said here"."""
         return cls(word_scorer=WordScorerNumbers.trusting_the_speech_model(sureness))
 
 
-# Today's values of every dial, the ones every session runs on.
 TODAYS_DIALS = Dials()
 
 
 @dataclass(frozen=True)
 class LiveLineHeard:
-    """One Live line as it is now: its `id`, numbered from 0 in the order Live lines open; its `final` words so far,
-    which its Saved line will have; what was said in the words heard after them that may still change, `provisional`,
-    each its spelling or a Drowned word; when it was
-    said, `said_at`, on the session's clock: its first word's start, or, before its first word, when its person was
-    first heard talking; and when its last word heard, final or not, ended, `ends_at`, on the session's clock, or its
-    `said_at` before its first word. With no words, it is someone heard talking whose words aren't heard yet. It
-    belongs to one Temporary voice, `voice`, its number, or None while that voice has no number or the line sounds
-    like no voice yet: an early guess, never shown, as a Phone's Live line shows no voice, but by which Bubbles follow
-    one person's speech."""
+    """One Live line as it is now. `id` counts from 0 in the order Live lines open; its `final` words are its Saved
+    line's, and its `provisional` ones may still change. It runs from `said_at`, its first word or first talking heard,
+    to `ends_at`, on the session's clock. With no words, someone is heard talking whose words aren't heard yet. `voice`
+    is its Temporary voice's number, or None while it has none: never shown, but Bubbles follow one person by it."""
 
     id: int
     final: tuple[Word, ...]
@@ -126,13 +117,10 @@ class VoiceName:
 
 @dataclass(frozen=True)
 class TranscriptChange:
-    """What the Transcript changed at one beat, when a Phone was heard to the end, or when a voice was named: the
-    Saved lines saved then, in the order said, each saved once and never changed after but for its voice, each
-    replacing its Live line; each Live line that opened or changed then, as it is now, in the order of its ids; each
-    Live line that ended then with no word final, so no Saved line replaces it, by its id; the voice of each Saved line
-    saved before then that changed then, in the order it changed; the Voice name of each voice whose name changed
-    then, those changed by a voice change after it; and, if they changed then, the session's Group's Remembered voices,
-    the whole set, as they are to be kept now, else None."""
+    """What the Transcript changed at one beat, when a Phone was heard to the end, or when a voice was named. Each Saved
+    line is saved once, replacing its Live line, and never changes after but for its voice. `live` holds each Live line
+    that opened or changed, by id; `ended`, each that ended with no Saved line. `remembered` is the Group's whole set of
+    Remembered voices to keep, or None if unchanged."""
 
     saved: tuple[SavedLine, ...]
     live: tuple[LiveLineHeard, ...]
@@ -143,48 +131,10 @@ class TranscriptChange:
 
 
 class Transcript:
-    """The Saved lines made from the beats it is handed, each answered with what it changed, held to
-    `spoken_languages` and made by `dials`. It is handed beats as Hearing's Transcribing promise says, by whoever hands
-    them on from Hearing.
-
-    The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
-    or "kor_Hang". Of the speech model's guesses over each stretch of a Grid run's window, only those are kept whose
-    every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a stretch
-    with no such guess is heard as nothing. Every Phone's Grid run is decoded into words from the guesses
-    kept with word statistics, so a guess that spells a likelier word wins over one the speech model was only a little
-    surer of, with the decoder's runner-up words beside them.
-
-    Who said each turn, and so each word and line, is decided by Who said it, the only part asked about voices
-    (#710): at each beat, before the beat's words are picked, its step credits each Diarizer turn heard there, as the
-    speaker scorer groups it (spec #709); and after the beat's lines are saved, it joins whole voices and recognises
-    Remembered voices, each change of voice carried to the lines.
-
-    Each person's row is every word heard, on any Phone, in a turn of their voice, as the word scorer builds rows, the
-    same way it was taught (spec #709); a turn with no voice yet is a row of its own. The word scorer lines each row up
-    into spots and shows at each the likeliest of the words heard there, nothing said here, or "…", a Drowned word,
-    with its learned numbers. A spot is final once a Grid run at whose beat its middle lies in the middle stretch has
-    been heard on a Phone with a word there, whether or not that run heard a word there, and is never picked again; it
-    is picked from the words heard there by then, from both Grid runs, so a Phone heard late adds its words only to
-    spots not yet final. A spot final in a row of no voice yet is shown nowhere.
-
-    A Saved line is one Temporary voice's final words, in the order said, cut at a pause, before its longest line
-    length, at Missing audio in the Phone its last word came from, or where another voice's word is taken from that
-    Phone. It is saved once it is cut, once a pause after it is certain on that Phone, or once that Phone has been
-    heard to the end. Only final words are saved.
-
-    When Who said it joins two voices, each Saved line already saved in the joined voice changes to the other's, its
-    words and edges unchanged; those saved at that beat are given in it. The joined voice's open line goes on as the
-    other's, or is saved there in the other's if that has an open line too. A voice may be given a Voice name by its
-    number, as Who said it names it. It answers each change with the Voice names that changed, by voice number, and
-    with the session's Group's Remembered voices, as Who said it keeps them, whenever they change (spec #470).
-
-    Each Saved line is first a Live line, shown without its voice: its voice's final words so far, then the
-    words picked at the spots of its row not yet final, which may still change. Words its open line would be cut
-    before start the voice's next Live line, as do words of a turn with no voice yet. A voice heard talking
-    past a Phone's own stretch with no Live line opens one with no words. Each beat a Phone is heard, every Live line
-    of it shows what was heard there; one with no word final that is heard with no words and no talking there ends.
-    Its Saved line replaces it once saved, with the words it showed as final.
-    """
+    """A session's Live lines and Saved lines, made from the beats Hearing hands on, each answered with what it changed.
+    `spoken_languages` are written like "eng_Latn": language, then script. A word is final once a Grid run has heard its
+    moment in the middle of its window. A Saved line is one voice's final words, cut at a pause, at the longest line
+    length, at Missing audio, or where another voice speaks on its Phone; joining voices moves their lines."""
 
     def __init__(
         self,
@@ -193,8 +143,7 @@ class Transcript:
         remembered: tuple[RememberedVoice, ...],
         recorder: Recorder,
     ) -> None:
-        # Unicode's Common and Inherited scripts hold what every script shares: the word break, digits, punctuation
-        # and accents.
+        # Unicode's Common and Inherited scripts hold what every script shares: word breaks, digits, punctuation.
         scripts = ["Zyyy", "Zinh"]
         for language in spoken_languages:
             script = language.rpartition("_")[2]
@@ -202,14 +151,13 @@ class Transcript:
         self._written_in_spoken_scripts = regex.compile(
             "[" + "".join(rf"\p{{sc={script}}}" for script in scripts) + "]*"
         )
-        # Told each key moment as it happens, for the Intestines.
         self._recorder = recorder
         self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
         self._word_scorer = dials.word_scorer
         self._phones: dict[str, Phone] = {}
-        # Who said each turn and line: the only part of the Transcript asked about voices.
+        # The only part of the Transcript asked about voices.
         self._who = WhoSaidIt(remembered, recorder, self._phones)
-        # Each voice's Voice name as last given, by its number; and the Group's Remembered voices as last given.
+        # What was last given, so each change gives only what changed.
         self._names_given: dict[int, str] = {}
         self._remembered_given = remembered
         # Each open line, by its Temporary voice.
@@ -226,8 +174,8 @@ class Transcript:
         self._final_spots: dict[int, list[float]] = {}
 
     def heard_to_the_end(self, phone: str) -> TranscriptChange:
-        """As the Transcribing promise's heard_to_the_end, answering with what it changed: saves the lines whose last
-        word came from `phone`, and ends its Live lines with no word final."""
+        """Saves the lines whose last word came from `phone`, ends its Live lines with no word final, and answers with
+        what it changed."""
         if self._recorder.keeps and phone in self._phones:
             # Each speaker's last turn ends with the Recording.
             self._said_turns_found(phone, [joined[-1] for joined in self._phones[phone].turns.values() if joined])
@@ -238,10 +186,9 @@ class Transcript:
         return self._change(saved, ended)
 
     def take(self, heard_beat: HeardBeat) -> TranscriptChange:
-        """As the Transcribing promise's take, answering with what it changed at the beat."""
+        """Takes a beat as Hearing hands it on, and answers with what it changed there."""
         saved: list[SavedLine] = []
         beat = heard_beat.beat
-        # Whether the Recorder keeps moments: only then is any work done to say one.
         keeps = self._recorder.keeps
         for levels in heard_beat.levels:
             self._phone(levels.phone).loudness.add(levels)
@@ -259,7 +206,7 @@ class Transcript:
             middles[:] = [middle for middle in middles if middle >= forgotten]
         # The Live lines with no word final that end at the beat.
         ended: list[int] = []
-        # Who said it credits the turns heard at the beat, as its step says, before the words are picked.
+        # Turns are credited before the words are picked, so each word goes to its voice's row.
         for turn, credited in self._who.credit_beat(heard_beat.heard):
             self._credited(turn, credited, ended)
         # The words each Phone heard at the beat that fed a Live line, by Phone and Live line, each whether final.
@@ -297,8 +244,8 @@ class Transcript:
         return self._change(saved, ended, voices_changed)
 
     def name(self, voice: int, name: str) -> TranscriptChange:
-        """Gives the Temporary voice numbered `voice` the Voice name `name`, as Temporary voices name a voice, and
-        answers with what it changed. A number no voice has now, such as one just joined into another, names nobody."""
+        """Gives the Temporary voice numbered `voice` the Voice name `name`, and answers with what it changed. A number
+        no voice has now, such as one just joined into another, names nobody."""
         saved: list[SavedLine] = []
         ended: list[int] = []
         voices_changed: list[VoiceChange] = []
@@ -306,14 +253,8 @@ class Transcript:
         return self._change(saved, ended, voices_changed)
 
     def _picked(self, beat: Beat) -> tuple[list["_Final"], dict["int | Turn", list[Word]]]:
-        """What the word scorer shows, at `beat`, at each spot of every row heard: each word picked at a spot final
-        now, with its voice, in the order said, and, at the spots not yet final, each row's words picked, which may
-        still change. Each word picked at a spot final now is said to the Recorder.
-
-        A spot is final once a Phone with a word there has been heard at the beat whose middle stretch holds its
-        middle. A spot is never final, and its words are forgotten, if a final spot of its row lies within
-        SPOT_SECONDS of it, as its words were heard there too late; or if it would be final in a row of no voice
-        yet."""
+        """What is shown at `beat`: each word final now, with its voice, in the order said, and each row's words that
+        may still change. Words heard too late near a final spot, or final in a row with no voice yet, are dropped."""
         rows = self._rows()
         final: list[_Final] = []
         provisional: dict[int | Turn, list[Word]] = {}
@@ -345,9 +286,7 @@ class Transcript:
         return sorted(final, key=lambda one: one.start), provisional
 
     def _rows(self) -> dict["int | Turn", Row]:
-        """Each row heard, by its voice, or by its turn while that has no voice: as the word scorer builds rows from the
-        words heard on each Phone not yet picked from, and every turn, each with the Diarizer's chance of two people
-        talking at once over it and how far it rises above its Phone's Background noise level."""
+        """Each row of words not yet picked from, by its voice, or by its turn while that has no voice."""
         return rows_of(
             self._heard,
             (
@@ -368,11 +307,8 @@ class Transcript:
         )
 
     def _on_join(self, saved: list[SavedLine], ended: list[int], changed: list[VoiceChange]) -> OnJoin:
-        """What Who said it tells of each join it makes, carried to the lines: the joined voice's open line goes on as
-        the other's, the final spots of its row are the other's, and `changed` gains the voice
-        change of each Saved line saved before; `saved`, the Saved lines saved now, are given in the voice they are
-        now, and `ended` gains each Live line of the joined voice with no word final that ends, as the other voice has a
-        Live line of its own."""
+        """Carries each join of two voices to the lines: the joined voice's lines go on as the other's, `saved` and
+        `changed` give the voice each is now, and `ended` gains a Live line that ends as the other voice has its own."""
 
         def joined_into(joined: int, into: int, was: int | None, now: int | None) -> None:
             self._final_spots.setdefault(into, []).extend(self._final_spots.pop(joined, []))
@@ -451,10 +387,8 @@ class Transcript:
         provisional: Mapping["int | Turn", Sequence[Word]],
         fed: dict[tuple[str, int], list[tuple[str, bool]]],
     ) -> list[int]:
-        """Shows on each Live line the words picked at `beat` that may still change, `provisional`, by whose row they
-        are in, adding each word to `fed` by its Phone and Live line; opens a Live line with no words for anyone heard
-        talking past the Phones `heard`'s own stretch; and gives the ids of the Live lines with no word final that end,
-        heard here with nothing."""
+        """Shows on each Live line its words at `beat` that may still change, opens one with no words for anyone heard
+        talking without words, and gives the ids of Live lines with no word final that end, heard here with nothing."""
         # When each one heard talking past a Phone's own stretch, with no words, is heard from, and where.
         talking: dict[int | Turn, tuple[float, str]] = {}
         for heard_phone in heard:
@@ -498,9 +432,8 @@ class Transcript:
         ended: Sequence[int],
         voices_changed: Sequence[VoiceChange] = (),
     ) -> TranscriptChange:
-        """What changed: `saved`, each replacing its Live line; every Live line that changed since last given; the
-        Live lines that `ended`; `voices_changed`; every voice's Voice name that changed since last given; and the
-        Group's Remembered voices, if they changed since last given."""
+        """What changed since last given: `saved`, `ended` and `voices_changed`, with every Live line, Voice name and
+        the Group's Remembered voices that changed."""
         for line in saved:
             self._live_given.pop(line.live_line, None)
         for live_line in ended:
@@ -554,8 +487,8 @@ class Transcript:
         return self._phones.setdefault(name, Phone())
 
     def _words(self, heard: Heard, beat: Beat) -> list[HeardWord]:
-        """The words the Phone `heard` is of heard in its Grid run at `beat`, decoded with word statistics from the
-        guesses written in the Spoken languages' scripts, its top text's and the decoder's runner-ups'."""
+        """The words `heard`'s Phone heard in its Grid run at `beat`, in the Spoken languages' scripts: its top text's
+        and the runner-ups'."""
         return [
             HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.top, word.sureness)
             for word in self._word_statistics.words(heard.guesses, self._in_spoken_scripts)
@@ -608,9 +541,8 @@ class Transcript:
 
 
 def _word(spot: Spot, shown: Candidate, final: float, scorer: WordScorerNumbers) -> Word | None:
-    """The word shown at `spot`, `shown`, final at `final` on the session's clock: a word heard there, said as the Phone
-    surest of it heard it; a Drowned word, said over the top texts' words there, from the Phone surest of one, with the
-    chances `scorer` gives there; or None for nothing said here."""
+    """The word `shown` at `spot`, final at `final` on the session's clock and taken from the Phone surest of it, or
+    None for nothing said here."""
     match shown.kind:
         case Kind.NOTHING:
             return None

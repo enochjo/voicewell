@@ -1,6 +1,5 @@
-"""Temporary voices, a part of the Transcript with an interface of its own: each voice's finished turns pooled, each
-Phone's room, when two whole voices are joined, and every rule about Voice names and the Group's Remembered voices, in
-one place (spec #470). Which voice each turn is, the speaker scorer decides (spec #709)."""
+"""Temporary voices: each voice's speech pooled, when two whole voices are joined, and every rule about Voice names and
+the Group's Remembered voices, in one place."""
 
 import collections
 from collections.abc import Sequence
@@ -22,19 +21,11 @@ from voicewell.transcript.speaker_scorer import (
     voice_vs_voice,
 )
 
-# A voice takes the Voice name of the Group's Remembered voice its pooled Voiceprint is likeliest, once at least this
-# like it. Chosen by the owner from full Bench runs (#485), Named right / Named wrong:
-# 0.42 gave 50.2% / 29.9%, 0.50 gave 54.8% / 14.4%, 0.80 gave 11.5% / 8.1% (in bench/runs/,
-# 2026-12-04-060937-tune485-line042, -061017-tune485-line050 and -073458-tune485-line080). The 0.5% Named wrong target isn't met: Named wrong also counts
-# words hearing credited to a voice that isn't their speaker's, once that voice is named, so it can't fall far while
-# anyone is named. The Bench's two known biases pull opposite ways: a run's Group is bigger than a real one, so more
-# people to mistake someone for; and its returning speech is from the same day, so a voice changes less than between
-# real sessions.
+# The Recognising line, a likeness: the owner's pick from full Bench runs, 54.8% Named right and 14.4% Named wrong
+# (docs/research/recognising-line.md).
 RECOGNISING_LINE = 0.50
-# A voice recognised by sound refreshes its Remembered voice only while its pooled Voiceprint is at least this like it,
-# so one wrong match doesn't change who it sounds like: where about 1 in 1,000 comparisons of two strangers' pooled
-# voices pass, never below the Recognising line (docs/research/updating-line.md, #486). Redone only if the voiceprint
-# model changes.
+# The Updating line, a likeness, so one wrong match doesn't change who a Remembered voice sounds like: where about
+# 1 in 1,000 pairs of strangers' pooled voices pass (docs/research/updating-line.md).
 UPDATING_LINE = 0.63
 
 type _Vector = npt.NDArray[np.float64]
@@ -49,20 +40,10 @@ class RememberedVoice:
 
 
 class TemporaryVoices:
-    """The Temporary voices made so far, each numbered from 1 in the order made, with its finished turns' Voiceprints
-    pooled, each scaled to a length of 1 and summed, so a voice's grows steadier the more its person talks; until it is
-    joined into another, as `join` says. Each Phone's room is the mean of every finished turn's Voiceprint it heard, so
-    scaled, whoever's, once it heard a few.
-
-    A voice may be given a Voice name. Two names are one name when they differ only in capitals and spaces at the ends:
-    one name is one person, so a name given to a voice while another has it joins the two, however unalike they sound.
-    A joined voice's name goes with it. The session's Group's Remembered voices, `remembered`, are kept as they were,
-    each voice a person named added, or refreshing the Remembered voice of its name, and a name once kept stays kept.
-
-    A voice with no name is recognised as one of `remembered` by its sound, as `recognise` says, and keeps that name
-    unless a person gives it another; a voice recognised refreshes its Remembered voice only while at least
-    UPDATING_LINE like it, and a voice recognised and then given another name leaves it as it was.
-    """
+    """The Temporary voices made so far, numbered from 1 in the order made. One Voice name is one person: names that
+    differ only in capitals and end spaces are one, and a name given to two voices joins them, however unalike. A voice
+    with no name may be recognised by sound as one of `remembered`. A name once kept stays kept; a voice recognised and
+    then given another name leaves its Remembered voice as it was."""
 
     def __init__(self, remembered: Sequence[RememberedVoice]) -> None:
         # Each named voice's Voice name, as last given, in the order first named.
@@ -98,12 +79,8 @@ class TemporaryVoices:
     def group(
         self, turns: Sequence[TurnHeard], had: Sequence[int | None], numbers: SpeakerScorerNumbers, dial: float
     ) -> tuple[list[tuple[int, float | None, float | None]], set[int]]:
-        """A beat's `turns`, those still going, each with the voice it `had` so far, None for none, grouped with the
-        voices so far as the speaker scorer, with its learned `numbers`, groups them at the join dial, `dial`. Gives,
-        for each turn, its voice, and the likeliest chance it was given against a voice and against another Phone's
-        turn, each None if it was asked against none; and the voices made here. A group with no voice keeps the voice
-        its longest turn had, if that has no turn pooled yet and no other group took it, so a turn going on isn't given
-        a new voice at every beat; else it starts one. Fitting, replays and the live app group turns by this alone."""
+        """Groups a beat's `turns`, each with the voice it `had` so far, into voices at the join dial `dial`. Gives each
+        turn's voice and likeliest chances, and the voices made here; a turn going on keeps its voice beat to beat."""
         voices = self._heard(min((turn.start for turn in turns), default=0.0))
         grouped = group(turns, voices, self._rooms_so_far(), numbers, dial)
         new: dict[int, int] = {}
@@ -141,13 +118,8 @@ class TemporaryVoices:
         return voice in self._voices
 
     def join(self, now: float, numbers: VoiceVsVoiceNumbers, dial: float) -> list[tuple[int, int, float | None]]:
-        """Joins every two whole voices the voice-vs-voice question, with its learned `numbers`, finds at least `dial`
-        likely the same person, the likeliest two first, and gives each join as the voice joined, the voice it was
-        joined into and that chance, in the order joined. Two voices are asked only once each holds at least
-        WHOLE_VOICE_SECONDS of speech, counted across Phones, and only while the smaller has spoken within
-        RECENT_SECONDS before `now`, on the session's clock; and never two heard at the same moment on one Phone, nor
-        two with Voice names of their own. Of two voices, the one holding less speech is joined into the other, so the
-        fewest lines change voice. A joined voice's turns are pooled into the other's, and it is given no more turns."""
+        """Joins, likeliest first, every two whole, recently heard voices at least `dial` likely one person, never two
+        heard at once on one Phone nor two named; gives each join as the voice joined, the one it joined, the chance."""
         joins: list[tuple[int, int, float | None]] = []
         rooms = self._rooms_so_far()
         while True:
@@ -171,9 +143,8 @@ class TemporaryVoices:
             joins.append((*self._joined(one, other), chance))
 
     def name(self, voice: int, name: str) -> list[tuple[int, int, float | None]]:
-        """Gives `voice`, one not joined, the Voice name `name`, but for spaces at its ends; another voice with that
-        name is joined with it, given as `join` gives it, with no likeness, as it is joined by its name. A name of
-        nothing but spaces names nobody."""
+        """Gives `voice`, one not joined, the Voice name `name`, joining any other voice of that name with it and giving
+        each join with no chance. A name of nothing but spaces names nobody."""
         if not name.strip():
             return []
         joins: list[tuple[int, int, float | None]] = []
@@ -190,11 +161,8 @@ class TemporaryVoices:
         return joins
 
     def recognise(self) -> list[tuple[int, str, float]]:
-        """Compares each voice with no name whose pooled Voiceprint changed since last compared with the Group's
-        Remembered voices as given at the start of the session, those whose name no voice has, and names it as the
-        likeliest if at least RECOGNISING_LINE like it. The likeliest voice and Remembered voice of all are matched
-        first, then the likeliest of the rest, so each Remembered voice names one voice at a time; and gives each voice
-        so named, with the name and how alike they were."""
+        """Names each voice with no name as the Remembered voice it is likeliest, at the Recognising line, each name on
+        one voice at a time, and gives each voice so named with the name and how alike they were."""
         taken = {_compared(name) for name in self._names.values()}
         pairs = sorted(
             (
@@ -223,12 +191,8 @@ class TemporaryVoices:
         return dict(self._names)
 
     def remembered(self) -> tuple[RememberedVoice, ...]:
-        """The session's Group's Remembered voices as they are to be kept now: as given at the start of the session, in
-        order, each refreshed by the voice of its name, once it has a turn pooled, if a person named it or it is
-        recognised and at least UPDATING_LINE like it, as half the Remembered voice as given at the start and half the
-        voice's pooled Voiceprint, each scaled to a length of 1; then each new name a person gave, with the voice's
-        pooled Voiceprint, scaled to a length of 1. A name named in the session and then given up stays as it was last
-        kept."""
+        """The Group's Remembered voices to keep now: those given at the start, in order, each refreshed by its voice,
+        then each new name a person gave. A name given up in the session stays as last kept."""
         for voice, name in self._names.items():
             summed = self._voices[voice].summed
             if summed is None:
@@ -236,21 +200,20 @@ class TemporaryVoices:
             pooled = summed / np.linalg.norm(summed)
             given = self._remembered.get(_compared(name))
             if voice in self._recognised:
-                # A voice is only ever recognised as a Remembered voice given at the start (`recognise`).
+                # Only a Remembered voice given at the start is ever recognised.
                 assert given is not None
                 if _likeness(pooled, np.array(given.voiceprint.values)) < UPDATING_LINE:
                     continue
             if given is not None:
-                # Half from the start-of-session copy at every keep, so refreshes don't compound in a session (#483).
+                # Half from the start-of-session copy at every keep, so refreshes don't compound in a session.
                 start = np.array(given.voiceprint.values)
                 pooled = (start / np.linalg.norm(start) + pooled) / 2
             self._kept[_compared(name)] = RememberedVoice(name, Voiceprint(tuple(pooled.tolist())))
         return tuple(self._kept.values())
 
     def _joined(self, one: int, other: int) -> tuple[int, int]:
-        """Joins `one` and `other`, the one holding less speech into the other, or of two holding as much, the later
-        made into the earlier, and gives the voice joined and the one it was joined into. The joined voice's name goes
-        with it, unless the other has one."""
+        """Joins the one of `one` and `other` holding less speech, or else the later made, into the other, and gives the
+        voice joined and the one it joined. Its name goes with it, unless the other has one."""
         mine, theirs = self._voices[one].seconds, self._voices[other].seconds
         joined, into = (one, other) if mine < theirs or (mine == theirs and one > other) else (other, one)
         self._voices[into].take(self._voices.pop(joined))
@@ -321,7 +284,7 @@ class _Sum:
 
 
 def _compared(name: str) -> str:
-    """`name` as Voice names are compared: one name, whatever its capitals and its spaces at the ends (spec #470)."""
+    """`name` as Voice names are compared: one name, whatever its capitals and its spaces at the ends."""
     return name.strip().casefold()
 
 

@@ -24,11 +24,9 @@ class Turn:
 
 @dataclass(frozen=True)
 class SourcePerson:
-    """One person as heard by their own headset in one Source meeting.
-
-    `person` names them across meetings, so one person is never seated twice at a table. `speech(from_s, to_s)` is
-    their headset's audio between two moments of the meeting, at SOURCE_RATE, as floats between -1 and 1.
-    """
+    """One person as heard by their own headset in one Source meeting. `person` names them across meetings, so one
+    person is never seated twice at a table. `speech(from_s, to_s)` is their headset's audio between two moments of the
+    meeting, at SOURCE_RATE, as floats between -1 and 1."""
 
     person: str
     meeting: str

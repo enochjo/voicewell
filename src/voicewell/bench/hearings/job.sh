@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# What the rented GPU runs. RunPod deletes the GPU as soon as it ends, and stops the GPU at Renting's longest
-# run if it is still running then.
-# Its timings and retry counts are guessed, not measured.
+# What the rented GPU runs; the GPU is deleted when it ends. Its timings and retry counts are guessed, not measured.
 set -uo pipefail
 
 main() {
@@ -34,9 +32,8 @@ hear_the_clips() (
   echo "Every Test clip asked for is heard and kept on the Home shelf, in $SECONDS s in all."
 )
 
-# Keeps the log on the Home shelf about once a minute while the work runs, so a GPU that dies hard leaves it up to its
-# last upload. A failed upload is ignored. Told to stop, it first finishes an upload under way, so none lands after
-# step 2's.
+# Uploads the log about once a minute, so a GPU that dies hard still leaves its log up to then. A stop waits for an
+# upload under way, so none lands after the final one.
 keep_the_log_while_working() {
   trap exit TERM
   while true; do

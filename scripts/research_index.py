@@ -1,10 +1,6 @@
-"""Keeps docs/research/_index.md, the list of research notes by title, generated from the notes and never edited by
-hand, so an agent can see what was already measured without opening every note.
-
-`write` regenerates the list; the Claude edit hook runs it after a research note is edited. `check`, run by
-scripts/check, changes no file: it exits 1 when the list isn't exactly what `write` would make, as when a note was
-added, renamed or deleted without it.
-"""
+"""Keeps the list of research notes by title generated from the notes, so an agent sees what was already measured
+without opening every note. `write` regenerates it. `check` changes no file: it exits 1 when the list isn't exactly
+what `write` would make."""
 
 import sys
 from pathlib import Path

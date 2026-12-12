@@ -5,10 +5,8 @@ from typing import Literal
 
 
 class Close(enum.Enum):
-    """Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
-    the Session app closes with no other, but drops every connection when its session is lost. Its value is
-    the close's code, as a Phone receives it.
-    """
+    """Every way the Session app closes a Phone connection, each named for what the Phone should make of it. It
+    closes with no other, but drops every connection when its session is lost. Its value is the code a Phone gets."""
 
     # Its link doesn't let it into this session.
     NOT_LET_IN = 4003
@@ -27,7 +25,6 @@ def closed_as(code: int) -> ClosedAs:
     return next((close for close in Close if close.value == code), DROPPED)
 
 
-# The code of a server's failure, 1011, which is no Close, so a Phone takes it as it takes a network drop: the Session
-# app drops every Phone connection with it when its session is lost, and a web server closes a connection with
-# it when the app serving that connection fails.
+# A server's failure is no Close, so a Phone takes it as a network drop. The Session app drops every Phone connection
+# with it when its session is lost, as a web server does when the app serving a connection fails.
 SERVER_FAILED = 1011

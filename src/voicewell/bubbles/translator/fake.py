@@ -9,19 +9,10 @@ from voicewell.clock import Clock
 
 
 class FakeTranslator:
-    """A Translator whose answer is the speech in capitals tagged with the Reading language, such as
-    "[kor_Hang] GOOD MORNING"; that answer written in Hangul, each Latin letter swapped for its own Hangul syllable, A
-    for 가, B for 각 and so on, when made `in_hangul`, as a translator writing Korean letters; or no answer while it
-    `fails`, which it doesn't at first and a test may change at any time, as when the internet goes down, or once it
-    has translated `answers_left` times, when a test sets it, as when the internet goes down mid-run. Each answer
-    arrives `delay` seconds after it was asked for, on `clock`, the session's clock. `asked` is every translation asked
-    of it, in the order asked.
-
-    It keeps each Drowned word in its place, as every translator does. It guesses each Drowned word not yet guessed as
-    the likeliest word heard there, or that nothing was said there where none was heard, or everywhere while it
-    `guesses_nothing`, which a test may change at any time; or gives no answer while it `fails`,
-    each guess arriving `delay` seconds after it was asked for too. `guessed` is every guess asked of it, in the order
-    asked."""
+    """A Translator answering the speech in capitals tagged with the Reading language, such as "[kor_Hang] GOOD
+    MORNING", in Hangul letters when `in_hangul`, and guessing each Drowned word the likeliest word heard; each `delay`
+    seconds later on `clock`. A test may make it `fails`, stop after `answers_left` answers, or `guesses_nothing`.
+    `asked` and `guessed` hold every translation and guess asked of it, in order."""
 
     def __init__(self, clock: Clock, delay: float, *, in_hangul: bool = False) -> None:
         self._clock = clock

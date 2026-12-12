@@ -26,20 +26,16 @@ from voicewell.hearing.listener import (
 LISTENING_VERSION = 1
 # A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
 TALKING = 0.5
-# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value, above
-# the 0.11 s the voiceprint model needs to pool over at all; no measurement yet says how a shorter or longer one tells
-# voices apart.
+# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. Unmeasured, above the 0.11 s the voiceprint
+# model needs to pool over at all.
 SHORTEST_VOICEPRINT = 4000
 
 
 @dataclass(frozen=True)
 class Streaming:
-    """How the Diarizer hears one Phone's audio, in streaming steps, counting the Phone's audio at RATE from the first
-    sample it owed the Diarizer. The Diarizer says who talked in frames of `frame_samples` samples each, numbered from
-    0, and each step says it for the next `frames_per_step` of them. The first step hears the first `first_chunk`
-    samples; every later step hears `chunk` samples, starting `reach_back` samples before its first frame. A step is
-    heard once all its samples have arrived, and may hear past its last frame: what it hears ahead is the Diarizer's
-    lag."""
+    """How the Diarizer steps through one Phone's audio at RATE: frames of `frame_samples`, `frames_per_step` to a step.
+    The first step hears the first `first_chunk` samples; each later one hears `chunk` from `reach_back` before its
+    first frame. A step is heard once all its samples have arrived, so what it hears ahead is the Diarizer's lag."""
 
     frame_samples: int
     frames_per_step: int
@@ -72,8 +68,7 @@ class Stretch:
 
 class Models(Protocol):
     """The Models' seam: the Listener's three models, asked for what they put out, before any of the Listener's
-    rules. Its one adapter loads the real models on a GPU and its one fake reads a script; no test enters
-    here."""
+    rules."""
 
     # Each model's build in words, the speech model's, the Diarizer's, then the voiceprint model's; the same models
     # always give the same builds.
@@ -82,21 +77,18 @@ class Models(Protocol):
     streaming: Streaming
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
-        """One Shared trip of `windows`: what `hear`, which asks the models of them, heard, and how the machine
-        that heard it spent the trip. The models are asked only from within `hear`, during a trip, which may run off
-        the event loop; trips are asked one after another, never two at once."""
+        """One Shared trip of `windows`: what `hear` heard, and how the machine spent the trip. The models are asked
+        only within `hear`, which may run off the event loop; trips never overlap."""
         ...
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        """For each of `windows`, in order, the speech model's guesses at each of its moments, which spread evenly
-        over the whole window: its likeliest tokens' spellings, likeliest first, each with its log score, spellings
-        repeating where tokens are spelt the same. A window too short for the speech model to hear has no moments."""
+        """For each of `windows`, the speech model's guesses at each of its moments, spread evenly over the window,
+        likeliest first with log scores, a spelling maybe repeated; a window too short to hear has none."""
         ...
 
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        """For each of `steps`, in order, the chance of each of its Phone's speakers talking in each of its frames, one
-        row per frame and one column per speaker. `steps` holds at most one step of each Phone, each the step after
-        that Phone's last heard, so the Diarizer's memory of each Phone's speakers carries on from its last step."""
+        """For each of `steps`, each of its Phone's speakers' chance of talking in each frame, a row per frame. `steps`
+        holds at most one step per Phone, the one after that Phone's last."""
         ...
 
     def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
@@ -106,19 +98,10 @@ class Models(Protocol):
 
 
 class Listening:
-    """A Listener that hears through `models`, each Phone with a Diarizer stream of its own.
-
-    The speech model hears each window transcribed whole, never padded, and its guesses at each moment are spread
-    evenly over the window, each spelling once at its likeliest token's score. The Diarizer hears each Phone's audio
-    once, in its streaming steps, every Phone's next step in one go, and says who talked in each of its frames once it
-    has heard the step; so a Phone's last stretch shorter than a step, and what a step hears ahead, is never diarized,
-    as the Listener isn't told when a Phone's Recording ends. Each of a Phone's frames is placed on the session's clock
-    by the window whose owed audio held it. A step gives a turn for each stretch of its frames in which a speaker
-    talks, so talking that runs on is one turn per step. The voiceprint model hears each turn alone, over its speaker's
-    talking without a break up to the turn's end, as far back as the turn's window holds, and at least
-    SHORTEST_VOICEPRINT samples, reaching back before the turn where that is shorter, or past its end when it ends
-    nearer than that to the Phone's first sample.
-    """
+    """A Listener that hears through `models`, each Phone with a Diarizer stream of its own. A Phone's audio after its
+    last full streaming step is never diarized, as the Listener isn't told when a Recording ends. Talking that runs on
+    is one turn per step; a turn's voiceprint is over its speaker's unbroken talking up to its end, as far back as its
+    window holds, and at least SHORTEST_VOICEPRINT long."""
 
     def __init__(self, models: Models) -> None:
         self._models = models
@@ -154,8 +137,7 @@ class Listening:
         return guesses
 
     def _talks(self, windows: Sequence[Window]) -> tuple[list[list["_Talk"]], list[tuple[DiarizerChances, ...]]]:
-        """Each window's Diarizer turns before their voiceprints, and the chances they came from, every Phone's steps
-        taken in order and each Phone's next step heard together with the other Phones' next steps."""
+        """Each window's Diarizer turns before their voiceprints, and the chances they came from."""
         steps_of_window: list[list[_Step]] = []
         steps_of_phone: dict[str, list[_Step]] = {}
         for window in windows:
@@ -257,9 +239,8 @@ class _DiarizerStream:
         return at + (sample - received) / RATE
 
     def talk(self, speaker: int, first: int, last: int) -> "_Talk":
-        """`speaker`'s turn from the stream's frame `first` to just before `last`, on the session's clock, with where
-        they began talking without a break up to its end, carried on from a turn of theirs that ended at `first`;
-        asked for each turn in the order the stream heard them."""
+        """`speaker`'s turn from the stream's frame `first` to just before `last`, with when they began talking unbroken
+        up to its end; asked for each turn in the order the stream heard them."""
         began = self.time(first)
         ended_at, since = self._talking.get(speaker, (-1, began))
         since = since if ended_at == first else began
@@ -292,9 +273,8 @@ class _Step:
         )
 
     def talks(self) -> list["_Talk"]:
-        """Every stretch of the step's frames in which a speaker talked, on the session's clock, with where they began
-        talking without a break up to its end, within this step or carried on from the stream's steps before; asked
-        once per step, each stream's steps in order."""
+        """Every stretch of the step's frames in which a speaker talked, with when they began talking unbroken up to its
+        end; asked once per step, each stream's steps in order."""
         talking = self.chances > TALKING
         first_frame = self.heard.first_frame
         talks = []

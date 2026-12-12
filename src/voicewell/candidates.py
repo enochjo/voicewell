@@ -1,15 +1,14 @@
-"""Candidate builds (spec #531, part 4): ways of hearing the Bench can record and replay beside today's, each a switch
-in the hearing settings, so a candidate is measured before it is adopted. A session hears as today's
-build, TODAY; the Bench alone hears as another."""
+"""Candidate builds: ways of hearing the Bench can record and replay beside today's, each a switch in the hearing
+settings, so a candidate is measured before it is adopted. A session hears as today's build, TODAY; the Bench alone
+hears as another."""
 
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Candidate:
-    """A build of hearing, known by its `name`: the Omnilingual CTC `speech_model` by its size, as "3B"; how many
-    `times_heard` each moment is heard, which sets the beat from the 4 s window; and the GPU memory, in GB, a
-    Card needs to hold it with a full Shared trip, `memory_gb`."""
+    """A build of hearing, known by its `name`: its `speech_model` by size, as "3B"; how many `times_heard` each moment
+    is heard, which sets the beat; and the GPU memory, in GB, a Card needs to hold it with a full Shared trip."""
 
     name: str
     speech_model: str
@@ -19,8 +18,8 @@ class Candidate:
 
 # Today's build: the 3B at half precision on a 16 GB Card, heard every 2 s.
 TODAY = Candidate("today", "3B", 2, 16)
-# The candidates of spec #531; the 7B needs a 24 GB Card
-# (docs/research/ctc-size-and-precision.md on branch research/ctc-size-and-precision).
+# The candidates to measure; the 7B needs a 24 GB Card (docs/research/ctc-size-and-precision.md on branch
+# research/ctc-size-and-precision).
 CANDIDATES = {
     candidate.name: candidate
     for candidate in (

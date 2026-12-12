@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Sets up a machine to work on Voicewell: Python 3.12 and every library, exactly as pinned in uv.lock,
-# the Phone page's Node and its libraries, as pinned in uv.lock and package-lock.json, and the push gate, which runs
-# the Checks (scripts/check) before every push and refuses the push if one fails, or if the push is to main.
-# Safe to run again at any time; it brings everything to the lock files.
+# Sets up a machine to work on Voicewell: every library as the lock files pin it, and the push gate, which refuses a
+# push to main or one that fails the Checks. Safe to run again at any time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

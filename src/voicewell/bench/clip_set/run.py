@@ -22,8 +22,7 @@ from voicewell.home_shelf import HomeShelf
 from voicewell.startups import log_to_output
 
 AMI_MIRROR = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus"
-# AMI's site answered 503 while busy, twice while fetching the Source meetings for #71; how long to wait and how often
-# to try are guessed, not measured.
+# AMI's site has answered 503 while busy; how long to wait and how often to try are guessed, not measured.
 BUSY_WAIT_SECONDS = 30.0
 TRIES = 5
 BUSY = 503

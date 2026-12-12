@@ -2,9 +2,8 @@
 // scripts/check fails when this differs from what the Phone link generates.
 
 /**
- * One word of a line or a Bubble as a Phone shows it: its `text`, and what it is, its `kind`: a word "heard"; a
- * "drowned" word, a word said there that none heard is, shown as its text in grey; or a "guessed" word, a guess of a
- * Drowned word, shown marked guessed, never as heard (spec #709).
+ * One word of a line or a Bubble as a Phone shows it. Its `kind` is "heard"; "drowned", a word said there that
+ * no Phone heard clearly, shown in grey; or "guessed", a guess at a Drowned word, shown marked as a guess.
  */
 export interface ShownWord {
   readonly text: string;
@@ -89,11 +88,9 @@ export interface GuestsPhone {
 }
 
 /**
- * Sends a Phone one Saved line to show: its `id`, which no other Saved line of the session has; the Temporary
- * voice credited with it, numbered from 1; its `words`, in the order said; when it was said,
- * `said_at`, its first word's start on the session's clock, in seconds from the session's start; and the id of the
- * Live line it replaces, `live_line`, whose final words are its words. A line sent again with the same id replaces
- * the one shown.
+ * Sends a Phone one Saved line to show: its `id`, unique in the session; the Temporary voice credited with it,
+ * numbered from 1; its `words`, in the order said; `said_at`, its first word's start in seconds from the session's
+ * start; and the Live line it replaces. A line sent again with the same id replaces the one shown.
  */
 export interface LineSaved {
   readonly kind: "line_saved";
@@ -105,11 +102,9 @@ export interface LineSaved {
 }
 
 /**
- * Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
- * words heard so far, in the order said, those that are `final` and then those that may still change,
- * `provisional`; and when it was said, `said_at`, on the session's clock in seconds from the session's
- * start. It shows no voice. With no words yet, it shows listening dots. A Live line sent again with the
- * same id replaces the one shown, until its Saved line replaces it or it ends.
+ * Sends a Phone one Live line to show, as it is now: its `id`, unique in the session; its words heard so far, the
+ * `final` ones then the `provisional` ones that may still change; and `said_at`, in seconds from the session's start.
+ * It shows no voice, and listening dots until it has words. Sent again with the same id, it replaces the one shown.
  */
 export interface LiveLine {
   readonly kind: "live_line";
@@ -140,8 +135,7 @@ export interface VoiceChanged {
 
 /**
  * Tells a Phone that the Temporary voice numbered `voice` has the Voice name `name` from now on: every line it
- * shows credited to that voice shows the name, those shown already too, until it is told another name for it
- * (spec #470).
+ * shows credited to that voice shows the name, those shown already too, until it is told another name for it.
  */
 export interface VoiceNamed {
   readonly kind: "voice_named";
@@ -150,9 +144,9 @@ export interface VoiceNamed {
 }
 
 /**
- * Tells a Phone that a join of two voices just renamed the Saved lines `lines`, by id, by the voice change sent
- * before this, and made the Bubbles `bubbles`, by id, each sent again before this, one with another, to be translated
- * again whole: it highlights each Bubble for a moment, so a reader sees what changed (spec #709).
+ * Tells a Phone that joining two voices just renamed the Saved lines `lines` and made the Bubbles `bubbles` be
+ * translated again whole, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what
+ * changed.
  */
 export interface Corrected {
   readonly kind: "corrected";
@@ -161,12 +155,10 @@ export interface Corrected {
 }
 
 /**
- * Sends a Phone one Bubble to show, in the Reading language it reads, as it is now: its `id`, which no other
- * Bubble of the session has; the Temporary voice it is credited with, numbered from 1, or 0 for none, as it shows
- * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
- * heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
- * shown in small text beneath, so a reader can check a translation against what was said; each in order. A
- * Bubble sent again with the same id replaces the one shown.
+ * Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
+ * voice, or 0 until its first Saved line; its `translated` words, then the `spoken` words not yet translated, in grey;
+ * and in small text beneath, the words `heard` its translation is of, so a reader can check it. A Bubble sent again
+ * with the same id replaces the one shown.
  */
 export interface Bubble {
   readonly kind: "bubble";
@@ -245,11 +237,9 @@ export function readToRecorder(text: string): ToRecorder | undefined {
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
- * the rate the Phone records at, in samples a second, such as 48000 or 44100, from 8,000 to 96,000; a Phone that
- * states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
- * is the first it heard after the tap, which it heard when its own clock read `at`.
- *
- * A Phone's own clock reads in seconds from any starting point it likes, the same one for every message it sends.
+ * the rate the Phone records at, in samples a second; a rate outside RATES closes the connection as NOT_LET_IN. The
+ * Recording starts with the first sample heard after the tap, when the Phone's own clock read `at`, in seconds from
+ * any starting point, the same for every message it sends.
  */
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
@@ -272,7 +262,7 @@ export type FromPhone = TappedToRecord | TimingCheckAnswered;
 
 /**
  * Asks the session, on a Phone's text connection, to give the Temporary voice numbered `voice` the Voice name
- * `name`, as someone at the Phone named it (spec #470).
+ * `name`, as someone at the Phone named it.
  */
 export interface NameVoice {
   readonly kind: "name_voice";
@@ -313,13 +303,10 @@ export const readingLanguages = {
 } as const;
 
 /**
- * One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard.
- *
- * Its first sample's number counts its place within the Recording, counting from 0 at the tap, so the next stretch's
- * is this one's plus its length. Its `samples` are at the Recording's rate, one channel, each a whole number from
- * -32768 to 32767, the mic's full scale being 32768; a sample the mic hears past its full scale is sent as the nearer
- * of those two, never wrapped round. It is sent as one binary message: its first sample's number in 4 bytes, then
- * each sample in 2, every number little-endian, whatever the machine.
+ * One stretch of a Phone's Recording, sent on its audio connection after TappedToRecord, in the order heard. Its
+ * first sample's number counts from 0 at the tap, so the next stretch's is this one's plus its length. Its `samples`
+ * are at the Recording's rate, one channel; a sample the mic hears past its full scale is sent as the loudest a sample
+ * can be, never wrapped round.
  *
  * Made from `samples` as the mic heard them, each from -1 to 1 of its full scale, and returned as the one
  * binary message a Phone sends it as.
@@ -335,14 +322,9 @@ export function audioFrame(firstSample: number, samples: Float32Array): ArrayBuf
 }
 
 /**
- * A Phone recorder held to its duties on its Phone's audio connection, stated once here for both halves of the
- * Phone link, so the Phone page's pure piece and the Stand-in Phone both follow them: the tap goes first, as
- * TappedToRecord, so a Phone recorder exists only once it is sent; then its samples are numbered from 0 at the tap and
- * run on without a gap, each stretch sent starting where the last one ended; and a timing check is answered at once
+ * A Phone recorder held to its duties on its Phone's audio connection, the same at both ends: the tap is sent
+ * first; its samples are numbered from 0 at the tap and run on without a gap; and a timing check is answered at once
  * with its own number.
- *
- * Each duty gives what the Phone sends and, where its numbering moves on, the Phone recorder after it. The browser
- * half is generated from this definition.
  */
 export interface PhoneRecorder {
   readonly nextSample: number;
@@ -376,9 +358,8 @@ export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAn
 }
 
 /**
- * The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
- * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived.
- * The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from it.
+ * The Bubbles a Phone shows from every Bubble message it was sent so far, in the order they arrived: each until it
+ * ends, in the order their ids first arrived.
  */
 export function bubblesShown(
   received: readonly (Bubble | BubbleEnded)[],
@@ -424,9 +405,8 @@ export function connectionAddress(sessionAddress: string, path: string): string 
 }
 
 /**
- * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
- * the Session app closes with no other, but drops every connection when its session is lost. Its value is
- * the close's code, as a Phone receives it.
+ * Every way the Session app closes a Phone connection, each named for what the Phone should make of it. It
+ * closes with no other, but drops every connection when its session is lost. Its value is the code a Phone gets.
  */
 const closeCodes = {
   NOT_LET_IN: 4003,

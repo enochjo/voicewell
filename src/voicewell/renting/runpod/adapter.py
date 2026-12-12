@@ -48,9 +48,8 @@ STATES = {
 NONE_FREE = "no longer any instances available"
 # How long RunPod is given to answer a request, in seconds.
 WAIT_SECONDS = 40
-# RunPod's logs request streams a GPU's Runpod log without end, after backfilling at most 5000 of its last lines
-# (docs.runpod.io/api-reference-v2/pods/stream-pod-logs), so it is read until no line has come for a moment, the
-# backfill done, or for a few seconds at most: unmeasured starting values, proven in #191 and #196.
+# RunPod streams a Runpod log without end after backfilling at most 5000 lines (docs.runpod.io/api-reference-v2/pods/
+# stream-pod-logs), so it is read until quiet for a moment, or a few seconds at most. Unmeasured starting values.
 RUNPOD_LOG_LINES = 5000
 RUNPOD_LOG_QUIET_SECONDS = 0.5
 RUNPOD_LOG_SECONDS = 5
@@ -98,7 +97,7 @@ class RunPodAdapter:
         show: Callable[[Mapping[str, Any]], None],
     ) -> str | None:
         # The command replaces the template's own start-up, so the GPU runs it, and only it, as it boots; once it ends,
-        # RunPod deletes the GPU rather than run it again (live check of 10 December 2026, spec #684).
+        # RunPod deletes the GPU rather than run it again (live check of 10 December 2026).
         pod = _pod(
             card,
             job,
@@ -125,7 +124,7 @@ class RunPodAdapter:
             # A pod names its Card but not its GPU's memory or maker, which the catalog gives.
             catalog = (await client.get("/catalog/gpus")).raise_for_status().json()["gpus"]
         offered = {gpu["id"]: gpu for gpu in catalog}
-        # shortcut: a pod without a GPU (a CPU pod) is left out, as the app rents none; list it if the account ever does.
+        # shortcut: a CPU pod is left out, as the app rents none; list it if the account ever does.
         return [_rented_gpu(pod, offered[pod["gpu"]["id"]]) for pod in pods if pod["status"] in STATES and "gpu" in pod]
 
     async def log(self, gpu: str) -> str | None:
@@ -155,7 +154,6 @@ class RunPodAdapter:
                         if text.startswith("data:"):
                             try:
                                 event = json.loads(text.removeprefix("data:"))
-                                # "system" or "container", marked "System" or "Container".
                                 lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
                             except (ValueError, KeyError, TypeError):
                                 # An event not as RunPod's docs say loses only its own line; the failure is recorded.

@@ -25,7 +25,7 @@ def written(
     """The results file of a run that started at `ran_at`, took `took` and found `found`, playing the Test clip set
     `test_clip_set_fingerprint` as `candidate`, with the Home shelf then holding `home_shelf_bytes`."""
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
-    # So a run read as heard writes the file every run wrote before translating (spec #470).
+    # So a run read as heard writes the file every run wrote before translating.
     translated_into: dict[str, str]
     unscored: dict[str, list[dict[str, str]]]
     match found.reading:

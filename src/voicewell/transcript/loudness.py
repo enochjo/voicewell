@@ -53,7 +53,7 @@ class Loudness:
             for stretch, power in enumerate(levels.powers)
         )
         self._levels = [level for level in self._levels if level.end > levels.end - BACKGROUND_SECONDS]
-        # Sorting 120 s of levels at every beat measured 1.3 ms a beat on the Mac (#327): left plain.
+        # Sorting at every beat measured 1.3 ms a beat on the Mac (#327), so it is left plain.
         quiet_first = sorted(level.power for level in self._levels)
         self._background = 10 * math.log10(quiet_first[int(BACKGROUND_SHARE * len(quiet_first))])
 

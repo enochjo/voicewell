@@ -20,11 +20,8 @@ from voicewell.startups import log_to_output
 
 
 def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
-    """A Bench run in `checkout`, playing only its code, in this process, its Report kept in the Bench folder.
-
-    Never rents a GPU (spec #433). Stops, keeping nothing, when a translated run's first
-    small translation fails, when a chosen clip has no Recorded hearing, or at the first clip whose every kept hearing
-    refuses to replay, naming `remake_hearings`. Runs on the Mac take turns."""
+    """A Bench run of `checkout`'s code alone, on the Mac, never renting a GPU; runs take turns and keep a Report.
+    Stops, keeping nothing, when a translated run's first translation fails or a clip has no hearing that replays."""
     ran_at = mac.clock.now()
     by_scenario = to_play.test_clips
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
@@ -48,7 +45,7 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
 
 def main() -> None:
     """scripts/bench: a Quick look, or with `--translate` the translated run, printing its summary or exiting 1 saying
-    why it stopped. Without `--translate` it translates nothing, but guesses each "…" with Haiku, as the app does."""
+    why it stopped. Without `--translate` it translates nothing, but guesses each "…", as the app does."""
     log_to_output(ON_THE_MAC)
     arguments = parser_with_candidate()
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)

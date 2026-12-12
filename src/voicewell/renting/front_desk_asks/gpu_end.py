@@ -7,9 +7,6 @@ from voicewell.renting.front_desk_asks import FRONT_DESK_ASKS, SessionJobs, carr
 
 
 def gpu_end(shared_secret: str, jobs: SessionJobs) -> list[BaseRoute]:
-    """The GPU end of every Front desk ask, as routes of the session's web interface.
-
-    An ask carrying `shared_secret` is answered through its definition, with what the job in `jobs` its definition
-    names gives. An ask carrying any other secret, or none, is refused with no answer and reaches no job.
-    """
+    """The GPU end of every Front desk ask, as routes of the session's web interface. An ask carrying `shared_secret`
+    gets its job's answer from `jobs`; one carrying any other secret, or none, is refused and reaches no job."""
     return answering(FRONT_DESK_ASKS, jobs, lambda request: carries(shared_secret, request.headers))

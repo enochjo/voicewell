@@ -1,16 +1,6 @@
-"""Tells the owner, in one issue, when a GitHub run of the Tests went over the suite's Slow line.
-
-Run by the Tests' workflow (.github/workflows/tests.yml) after scripts/test, never by scripts/test
-itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.
-It reads the time this run saved (scripts/check_runs.py keeps a run over its line like any other). When the suite
-went over its Slow line, it writes the warning to the run's summary on the pull request's check page, and opens
-the issue titled ISSUE_TITLE, labelled needs-triage, or comments on it if it is already open. Either says which run,
-which pull request, the time against the line, and the 5 slowest tests.
-A run under the line opens and comments on nothing.
-Going over the line never fails the run; the issue says who acts on it, and how (check_runs.OVER_THE_LINE_ADVICE).
-It exits 1 only when it couldn't tell the owner, and 2 when run off GitHub.
-Two runs crossing at the same moment can each open an issue; the owner closes one.
-"""
+"""On GitHub, tells the owner when this run of the Tests went over its Slow line: warns on the pull request's check
+page, and opens the one Slow-line issue, labelled needs-triage, or comments on it while it is open. Exits 1 only when it
+couldn't tell the owner, and 2 off GitHub. Two runs crossing at the same moment can each open an issue."""
 
 import json
 import os
@@ -71,7 +61,6 @@ def main() -> int:
         print("Under the Slow line, or no passing run of the tests: nothing to tell the owner.")
         return 0
     report = f"Run: {run_link}\nPull request: #{pull_request}, at {commit}\n\n{as_markdown(crossing)}\n"
-    # On the pull request's check page: the run's summary, and a warning beside the check.
     with open(summary_file, "a") as summary:
         summary.write(
             f"## ⚠️ {ISSUE_TITLE}\n\n{report}\nThis warns; it doesn't fail the run. The owner is told in an issue.\n"

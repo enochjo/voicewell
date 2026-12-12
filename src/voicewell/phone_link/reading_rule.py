@@ -32,14 +32,14 @@ def kind_of(named: type) -> str:
 
 @dataclass(frozen=True)
 class FieldType:
-    """One type a field of a message or an answer may have besides its kind, as both halves of the Phone link read it
-    from JSON, which has one kind of number; no field is true or false."""
+    """One type a field of a message or an answer may have besides its kind, read alike at both ends of the Phone link.
+    No field is true or false."""
 
     # Its name in the browser half.
     name: str
     # The browser half's type of a value of it.
     typescript_type: str
-    # Whether `value`, JSON as read, every number read as JSON's one kind of number, is of this type.
+    # Whether `value`, as read, is of this type.
     holds: Callable[[object], bool]
     # The same check, as the browser half makes it of a value named `field`.
     holds_in_typescript: str
@@ -65,10 +65,8 @@ def _whole(value: object) -> bool:
     return isinstance(value, float) and value.is_integer()
 
 
-# The one reading rule's types, by the Python type a field is defined with. Both halves read every message and answer
-# by it: an object with exactly its kind's fields, each of its type here. A whole number is a number with no fraction,
-# however it was written; whole numbers are a list of them, in order; shown words are a list of ShownWords, each an
-# object with exactly its text and its kind.
+# The one reading rule's types, by the Python type a field is defined with. A whole number is any number with no
+# fraction, however it was written, as a browser can't tell them apart.
 FIELD_TYPES: Mapping[object, FieldType] = {
     tuple[ShownWord, ...]: FieldType(
         "shown words",
@@ -95,9 +93,8 @@ def _no_json_constant(constant: str) -> object:
 
 
 def read_exactly(text: str, messages: TypeAliasType | type) -> object | None:
-    """The one of `messages` that `text`, as received, is exactly, by the one reading rule both halves read by: JSON of
-    an object with its kind and every other field it defines, each of the type FIELD_TYPES gives, and no other field.
-    None when `text` isn't JSON or is none of them."""
+    """The one of `messages` that `text`, as received, is exactly: its kind and every other field it defines, each of
+    its type, and no other field. None when `text` is none of them."""
     try:
         # A browser reads every JSON number as one kind of number, so this end does too.
         body = json.loads(text, parse_int=float, parse_constant=_no_json_constant)
@@ -119,6 +116,5 @@ def read_exactly(text: str, messages: TypeAliasType | type) -> object | None:
 
 
 def as_sent(message: "DataclassInstance") -> dict[str, object]:
-    """`message`, any message or answer to an ask, as it is sent: one JSON object, its fields by name, `kind` among
-    them, which `read_exactly` reads back as the same message."""
+    """`message`, any message or answer to an ask, as it is sent. Reading it back gives the same message."""
     return dataclasses.asdict(message)

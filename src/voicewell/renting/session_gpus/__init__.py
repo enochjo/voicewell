@@ -1,8 +1,5 @@
-"""Session GPUs: Renting's one port to its sessions' GPUs, with its fake beside it.
-
-Session GPUs has no production adapter yet, and GPU startup is built as that adapter and nothing else.
-The Mac's adapter sits in the Mac's startup, since it builds the session's program, which Renting may not load.
-"""
+"""Session GPUs: Renting's one port to its sessions' GPUs, with its fake beside it. It has no production adapter yet.
+The Mac's adapter sits in the Mac's startup, since it builds the session's program, which Renting may not load."""
 
 from typing import TYPE_CHECKING, Protocol
 
@@ -14,11 +11,8 @@ if TYPE_CHECKING:
 
 class SessionGpus(Protocol):
     """Renting's port to its sessions' GPUs: a GPU just rented for a session gets its Session app running, and is then
-    made any Front desk ask, with its own Shared secret.
-
-    Every session's GPU is reached at the one Session address, and only the GPU named in an ask holds the
-    Shared secret it carries, so no other GPU answers it. A new ask needs no change here.
-    """
+    made any Front desk ask. Every session's GPU is reached at the one Session address, but only the GPU an ask names
+    holds the Shared secret it carries, so no other GPU answers it."""
 
     # The Session address: where every session's GPU is reached, by Phones as by the Front desk asks.
     @property
@@ -30,10 +24,6 @@ class SessionGpus(Protocol):
         ...
 
     async def ask[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], gpu: str) -> Answer | None:
-        """Makes `front_desk_ask` of the session on the GPU named `gpu`, started by `start`, once, and returns its
-        answer.
-
-        Returns None when that GPU gives no answer that reads as the ask's, such as while it is still starting,
-        or when another GPU answers at the Session address.
-        """
+        """Makes `front_desk_ask` once of the session on the GPU named `gpu`, once started, and returns its answer, or
+        None when that GPU gives none that reads as the ask's, such as while it is still starting."""
         ...

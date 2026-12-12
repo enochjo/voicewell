@@ -1,7 +1,6 @@
-"""The Listener's port: the one way Hearing asks the models what they heard, every placed Phone's Grid runs
-at a beat together, each listened to and transcribed, and how each of every Phone's turns
-sounds. Its adapter, the GPU listener, its fake, which hears a script, and its Replay, which answers from a
-Recorded hearing, sit beside it."""
+"""The Listener's port: the one way Hearing asks the models what they heard, every placed Phone's Grid run at a beat
+together, each listened to and transcribed, and how each turn sounds. The GPU listener, a fake that hears a script,
+and a Replay of a Recorded hearing answer it."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -38,24 +37,20 @@ class Window:
 class Guess(NamedTuple):
     """One of the speech model's guesses at what was said over a stretch: some letters, a word break " ", or "" for
     nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, so a decoder
-    that weighs guesses by word statistics can take it as it is (issue #94)."""
+    that weighs guesses by word statistics can take it as it is."""
 
     # A named pair rather than a class of its own: a Recorded hearing holds millions, and reading one back as pairs
-    # is about a third quicker and smaller (#105).
+    # is about a third quicker and smaller.
     spelling: str
     score: float
 
 
 @dataclass(frozen=True)
 class Guesses:
-    """The speech model's guesses at what was said over one short stretch of a Grid run's window, from `start` to `end`
-    on the session's clock, in seconds from the session's start: up to GUESSES, likeliest first, each spelling once. They
-    come from its GUESSES likeliest tokens, and tokens spelt the same are written once, with the likeliest one's score.
-
-    Once one guess is picked from each stretch, a word is the letters picked between word breaks, and the same letters
-    picked in stretches one after another are written once, unless "" is picked between them. A Grid run's stretches
-    follow on without gaps or overlaps.
-    """
+    """The speech model's guesses at what was said over one short stretch of a Grid run's window, `start` to `end` in
+    session seconds: up to GUESSES, likeliest first, each spelling once. With one guess picked per stretch, a word is
+    the letters between word breaks, and the same letters picked in a row count once unless "" comes between them. A
+    Grid run's stretches follow on without gaps or overlaps."""
 
     start: float
     end: float
@@ -65,7 +60,7 @@ class Guesses:
 @dataclass(frozen=True)
 class Voiceprint:
     """How one person's voice sounded over a stretch of speech, as numbers that compare with any other voiceprint from
-    the same Listener, whichever Phone heard either (#225): the more alike two voices, the more nearly their numbers
+    the same Listener, whichever Phone heard either: the more alike two voices, the more nearly their numbers
     point the same way."""
 
     values: tuple[float, ...]
@@ -87,7 +82,7 @@ class SpeakerTurn:
 class DiarizerChances:
     """The Diarizer's raw chances over one of its streaming steps of a Phone's audio, from `start` to `end` on the
     session's clock, in seconds from the session's start: for each of its frames in turn, which spread evenly over the
-    stretch, the chance of each of the Phone's speakers talking, two or more at once included (spec #531)."""
+    stretch, the chance of each of the Phone's speakers talking, two or more at once included."""
 
     start: float
     end: float
@@ -97,8 +92,8 @@ class DiarizerChances:
 @dataclass(frozen=True)
 class Heard:
     """What the Listener heard of one Phone at a beat: the speech model's guesses over each stretch of its Grid run's
-    window, in order, every turn the Diarizer heard in the audio it was
-    owed, each with its voiceprint, the Diarizer's raw chances that turns came from, a step at a time, in order."""
+    window, in order; every turn the Diarizer heard in the audio it was owed, each with its voiceprint; and the
+    Diarizer's raw chances those turns came from, a step at a time, in order."""
 
     phone: str
     guesses: tuple[Guesses, ...]
@@ -108,13 +103,10 @@ class Heard:
 
 @dataclass(frozen=True)
 class Spent:
-    """How the machine that heard one Shared trip spent it, for the trip's App log entry, each in seconds
-    unless said otherwise: `trip`, how long the trip took there; `preparing` and `reading_out`, how long its CPU spent
-    readying the windows for its GPU and turning what the GPU gave into what was heard, the latter including any wait
-    for the GPU to finish; `gpu`, how long the GPU worked on the trip, and `transcribing`, how much of that was the
-    speech model's, the rest being listening's; `cores_offered`, how many CPU cores the machine
-    offers the program; and `cpu_busy` and `gpu_busy`, each a share, how busy the CPU's cores offered and the GPU
-    were from the end of the trip before, or the session's start, to the end of this one."""
+    """How the machine that heard one Shared trip spent it, in seconds unless said otherwise: the whole `trip`; CPU time
+    `preparing` the windows and `reading_out` what was heard, GPU waits included; `gpu` time, `transcribing` being the
+    speech model's share; the CPU `cores_offered` the program; and `cpu_busy` and `gpu_busy`, the share of time each
+    was busy since the trip before or the session's start."""
 
     trip: float
     preparing: float
@@ -144,12 +136,6 @@ class Listener(Protocol):
     builds: tuple[str, ...]
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
-        """What was heard in each of `windows`, in the same order: one Shared trip, carrying every placed Phone's Grid
-        run at each beat ready to be heard, usually one beat, more when a Phone or the Listener catches up. Every
-        window is listened to by the Diarizer and the voiceprint model, and transcribed by the speech model. Trips are asked one after another, the next only once the last is answered, so a Listener
-        may wait, or hear off the event loop, during one. Each Phone's windows arrive beat after beat,
-        within a trip and from one trip to the next, so its Diarizer's memory of its speakers carries on from its last
-        window. A Phone's first windows may be shorter than the rest and
-        share a trip with full ones; each window is heard as it is, never padded, so what is heard in it doesn't
-        depend on which trip carried it."""
+        """What was heard in each of `windows`, in order: one Shared trip. Trips come one at a time and each Phone's
+        windows beat after beat; a window is heard as it is, whichever trip carries it."""
         ...

@@ -1,6 +1,6 @@
-"""The stepped clock: the shared clock moved only at once, by exactly as long as asked. The Played table plays a session
-on it, so the Bench plays its Test clips on it, and tests use it as the clock's fake. No deployed program
-loads it."""
+"""The stepped clock: the shared clock moved only at once, by exactly as long as asked. The Played table plays a
+session on it, so the Bench plays its Test clips on it, and tests use it as the clock's fake. No deployed program loads
+it."""
 
 import asyncio
 import math
@@ -9,14 +9,9 @@ from datetime import UTC, datetime, timedelta
 
 
 class SteppedClock:
-    """A Clock whose time moves only at once, by exactly as long as asked: whenever it is stepped, and whenever
-    something sleeps on it, by that long, unless it was made `moved_only_by_steps`. On a clock moved only by steps, a
-    sleep returns once steps have moved the clock to its end, so whatever sleeps on it, such as the translator's fake, waits
-    on the clock of whoever steps it, as the Played table's Stand-in Phones step a session's clock. It can be paused
-    while some work is out, such as a real translator's, so that work takes no time on it.
-
-    It starts at midnight UTC on 1 January 2026, so a wait of minutes costs a test nothing.
-    """
+    """A Clock whose time moves only at once, by exactly as long as asked: by each step, and by each sleep unless made
+    `moved_only_by_steps`, when a sleep instead waits for steps to reach its end. It can be paused while some work is
+    out, so that work takes no time on it. It starts at midnight UTC on 1 January 2026."""
 
     def __init__(self) -> None:
         self._now = datetime(2026, 1, 1, tzinfo=UTC)

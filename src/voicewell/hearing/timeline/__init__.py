@@ -37,10 +37,9 @@ SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
 @contextmanager
 def hearing_times(times_heard: int) -> Iterator[None]:
     """Every session in this process hears each moment `times_heard` times, its Hearing grid spaced to match, until
-    the block ends: a candidate build's beat on the Bench (spec #531), never a live session's."""
-    # shortcut: the beat is a module setting changed for the whole process, as passing it in would thread it through
-    # the Played table, a session's startup, Hearing, the Timeline and every Beat; upgrade if a faster beat is adopted
-    # or two beats must play in one process at once.
+    the block ends: a candidate build's beat on the Bench, never a live session's."""
+    # shortcut: a process-wide setting, as passing the beat in would thread it through every layer down to Beat;
+    # upgrade if a faster beat is adopted or two beats must play in one process at once.
     global TIMES_HEARD, SPACING_SECONDS
     before = TIMES_HEARD
     TIMES_HEARD, SPACING_SECONDS = times_heard, WINDOW_SECONDS / times_heard
@@ -58,7 +57,7 @@ CONVERTING_VERSION = 1
 # How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
 LEVEL_SAMPLES = round(0.02 * RATE)
 # The Away limit, in seconds: audio that jumps further ahead than this ends its Recording rather than being made
-# silence, so a session never holds hours of made-up audio (#493).
+# silence, so a session never holds hours of made-up audio.
 AWAY_LIMIT_SECONDS = 10 * 60
 # The power given to silence, -100 dB below full scale, so that every level has a decibel value.
 SILENCE_POWER = 1e-10
@@ -93,7 +92,7 @@ class Levels:
 @dataclass(frozen=True, order=True)
 class Beat:
     """One beat of the Hearing grid, known by its place on it, `number`, beats falling one grid spacing apart from the
-    session's start, beat 0, so the first heard is beat 1 (#327). Times are on the session's clock, in seconds from
+    session's start, beat 0, so the first heard is beat 1. Times are on the session's clock, in seconds from
     the session's start."""
 
     number: int
@@ -115,9 +114,8 @@ class Beat:
 
     @property
     def middle_from(self) -> float:
-        """Where the beat's middle stretch starts: the stretch, one grid spacing long, that every Grid run at the beat
-        hears in the middle of its window. One beat's middle stretch ends where the next one's starts, so
-        together they cover the session's clock without gaps or overlaps."""
+        """Where the beat's middle stretch starts: the grid spacing every Grid run at the beat hears mid-window. The
+        beats' middle stretches cover the session's clock without gaps or overlaps."""
         return self.middle_to - SPACING_SECONDS
 
     @property
@@ -131,18 +129,10 @@ class Beat:
 
 
 class Timeline:
-    """Every Phone of a session on the session's clock, from its tap to record until it leaves.
-
-    It takes each Phone's arrivals as they come and sends the Phone the timing checks the Clock match needs. A Phone
-    gets ready until the Clock match places it, its latest KEPT_SECONDS of audio kept meanwhile, and once placed it is
-    heard from the start of what was kept, at each beat of the Hearing grid in turn from its first. Asked about a
-    placed Phone at a beat, it answers whether the Phone's audio has reached it and, once it has, the Phone's Grid run
-    there, with the Missing audio and levels that go with it. Where a beat falls in a Phone's audio, once the Phone
-    has reached it, never moves; audio a Phone's Grid run at its next beat may still need is kept.
-
-    Phones are known by the names of their Recordings, each a name of its own. Times are session seconds, read by the caller from the session's clock and
-    passed in, never going back.
-    """
+    """Every Phone of a session on the session's clock, from its tap to record until it leaves, known by its Recording's
+    name. It sends each Phone the timing checks it needs, keeps its latest KEPT_SECONDS while it gets ready, and once
+    placed hears it from the start of what was kept, beat by beat. Where a beat falls in a Phone's audio, once reached,
+    never moves. Times are session seconds, passed in by the caller, never going back."""
 
     def __init__(self) -> None:
         self._clock_match = ClockMatch()
@@ -158,9 +148,8 @@ class Timeline:
         await self._after_arrival(phone, at)
 
     async def arrived(self, phone: str, arrival: AudioFrame | TimingCheckAnswered, at: float) -> None:
-        """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`. Raises JumpedPastAwayLimit, taking
-        none of it, for a stretch whose first sample lies more than the Away limit past where the Recording had
-        reached; a shorter jump is Missing audio."""
+        """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`. A jump ahead past the Away limit raises
+        JumpedPastAwayLimit, taking none of it; a shorter one is Missing audio."""
         match arrival:
             case AudioFrame():
                 self._phones[phone].add(arrival)
@@ -200,10 +189,8 @@ class Timeline:
         return self._clock_match.time(phone, self._phones[phone].audio.end)
 
     def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...], Levels]:
-        """Placed Phone `phone`'s Grid run at its next beat, which it has reached, not yet heard; the Missing
-        audio in its audio that starts within the beat's middle stretch or after it in the window, a stretch after it
-        given again at the next beat; and its levels since its last beat, or since it was first heard. Its next beat is
-        then the one after."""
+        """Placed Phone `phone`'s Grid run at its next beat, which it has reached; the Missing audio starting in the
+        beat's middle stretch or later in the window; and its levels since its last beat. Its next beat moves on."""
         timed = self._phones[phone]
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
@@ -263,17 +250,13 @@ class Timeline:
 
 class _PhoneAudio:
     """One Phone's Recording at RATE as it arrives, Missing audio held as silence, numbered from 0 at its first sample.
-
-    The latest KEPT_SECONDS are kept, and anything before that only from `needed_from` on, which is set once the
-    Phone is heard; until then nothing older is kept.
-    """
+    The latest KEPT_SECONDS are kept, and once the Phone is heard, everything from `needed_from` on too."""
 
     def __init__(self) -> None:
         self.first = 0
         self.needed_from: int | None = None
-        # What is kept sits in `_room` from `_kept_from` on, with room after it for more to arrive: copying everything
-        # kept for each arrival was about a tenth of replaying a Test clip on the Mac (#105). Arrivals fill the room
-        # and never write over what is kept, so audio already handed out never changes.
+        # Arrivals fill spare room after what is kept, never writing over it, so audio handed out never changes;
+        # copying it all for each arrival was about a tenth of replaying a Test clip on the Mac.
         self._room = torch.zeros(0)
         self._kept_from = 0
         self._kept = 0
@@ -369,7 +352,7 @@ class _Converter:
         self._context = self._block_in * math.ceil(self.CONTEXT / self._block_in)
         # Silence before the first sample, as converting the whole Recording would assume.
         self._pending = torch.zeros(self._context)
-        # Its filter made once rather than for every stretch: about 4% of replaying a Test clip on the Mac (#105).
+        # Its filter made once rather than for every stretch: about 4% of replaying a Test clip on the Mac.
         self._resample = torchaudio.transforms.Resample(rate, RATE, dtype=torch.float32)
 
     def convert(self, samples: torch.Tensor) -> torch.Tensor:

@@ -1,5 +1,4 @@
-"""scripts/bench remake-hearings, on the Mac: finds the missing Recorded hearings and rents one GPU through Renting to
-remake them. job.sh is what the GPU runs; Renting holds every setting of the rental."""
+"""scripts/bench remake-hearings, on the Mac: finds the missing Recorded hearings and rents one GPU to remake them."""
 
 import asyncio
 import io
@@ -44,9 +43,8 @@ CODE = "code.tar.gz"
 
 
 def main() -> None:
-    """scripts/bench remake-hearings: rents the GPU, sends it the order and finishes. The GPU does the work later.
-    Running it again before that GPU has put its hearings on the Home shelf rents a second GPU: nothing looks for the
-    earlier one."""
+    """scripts/bench remake-hearings: rents the GPU, sends it the order and finishes; the GPU does the work later.
+    Running it again before that GPU has kept its hearings on the Home shelf rents a second GPU."""
     log_to_output(ON_THE_MAC)
     asked = with_fitting(parser_with_candidate()).parse_args()
     named = asked.candidate
@@ -58,7 +56,7 @@ def main() -> None:
     gpus = GpuRenting(Renting(RunPodAdapter(renting.runpod_api_key), mac.clock), gpu_secrets)
     try:
         if asked.fitting:
-            # Every Fitting clip, which the scorers are fitted on (map #674).
+            # Every Fitting clip, which the scorers are fitted on.
             clips: QuickLook | EveryClip = EveryClip(
                 open_test_clip_set(FITTING_SCENARIOS, FITTING_CLIP_SET, mac.shelf, mac.local_copies)
             )
@@ -92,10 +90,8 @@ class ToRemake:
 
 
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
-    """Rents one GPU to remake the Recorded hearings `to_remake`'s Test clips are missing, and returns once it is
-    rented, saying what was sent; with none missing, it returns having rented nothing. Raises Stopped, renting and
-    keeping nothing, when no Card the Card rule allows for the candidate build is free, or RunPod refuses,
-    and the read's error when the code can't be read."""
+    """Rents a GPU to remake the Recorded hearings `to_remake`'s Test clips lack, saying what was sent; rents nothing
+    when none is missing. Raises Stopped, renting and keeping nothing, when no allowed Card is free or RunPod says no."""
     started = mac.clock.now()
     branch = checked_out(checkout).branch
     remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"

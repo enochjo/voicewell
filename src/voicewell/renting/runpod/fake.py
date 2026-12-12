@@ -44,21 +44,10 @@ class _Gpu:
 
 
 class FakeRunPod:
-    """A RunPod that offers the Cards it is given, has any number of GPUs of each free unless `has_free` says
-    otherwise, and rents in no time, on `clock`.
-
-    It names its GPUs gpu-1, gpu-2 and so on, in the order they were rented, and rents each with the name on RunPod
-    that marks whom it is for, by the RunPod port's one rule, which `rented` reads back. Every GPU it lists is running
-    unless `has_state` says otherwise, or its clock has reached the time the GPU was to be stopped at, which `stops_at`
-    holds by its name, as RunPod stops it then.
-    `running` holds every GPU rented and not yet ended, sessions' and Bench jobs' alike, and any `rented_outside` it,
-    by its name, with the Card it is on, and `ended` every GPU rented and since ended, in the order they were ended.
-    `started_with` holds the start-up command and environment each GPU rented to run one was rented with, by its
-    name; such a GPU boots only when `boot` says, running its start-up as `boots_as` says, and is ended once its start-up
-    ends, however it ends, as RunPod deletes it. Any other GPU whose program ends, as `exits` says, runs it again.
-    A running GPU's Runpod log reads as `has_runpod_log` set it, or else as a System line and a Container line naming
-    it; an ended or unknown GPU has none.
-    """
+    """A RunPod for tests, on `clock`, offering the Cards it is given, with any number of each free unless told
+    otherwise, and renting at once. It names its GPUs gpu-1, gpu-2 and so on, in the order rented, and lists each as
+    running until told otherwise or `clock` reaches its stop. A GPU rented to run a start-up command boots only when
+    told, and is ended once its start-up ends."""
 
     def __init__(self, cards: list[Card], clock: Clock) -> None:
         self._cards = cards
@@ -89,9 +78,8 @@ class FakeRunPod:
         self._start_up = start_up
 
     def boot(self) -> None:
-        """Boots every GPU rented to run a start-up command that is running and hasn't yet booted, one after another,
-        each running its start-up as `boots_as` says and then ended, as RunPod deletes it once its command ends; a
-        start-up that fails prints its failure, as on a GPU, its GPU is ended all the same, and the next boots."""
+        """Boots, in turn, every running GPU rented to run a start-up command that hasn't yet booted, then ends it. A
+        start-up that fails prints its failure, as on a GPU, and its GPU is ended all the same."""
         for gpu, start_up in self.started_with.items():
             if gpu in self.running and gpu not in self._booted:
                 self._booted.add(gpu)
@@ -115,9 +103,8 @@ class FakeRunPod:
         return list(self._cards)
 
     def rented_outside(self, card: Card, runpod_name: str) -> str:
-        """Has a GPU on `card` running from now on, rented on the account other than through `rent`, with the name
-        `runpod_name` on RunPod: by an earlier version of the app, as it named its GPUs, or by the owner on RunPod's
-        website. Returns its name."""
+        """Has a GPU on `card` running from now on, named `runpod_name` on RunPod and rented outside this app, as by an
+        earlier version of it or by the owner on RunPod's website. Returns its name."""
         gpu = next(self._names)
         self._gpus[gpu] = _Gpu(card, runpod_name, self.clock.now(), stop_at=None)
         return gpu

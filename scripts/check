@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Runs the checks. Prints one line per check, ✅ or ❌ with what it said,
-# and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
-# like uv run --locked, it only brings the installed libraries to the lock files.
-# They take seconds and run no tests: every push runs them, on the Mac.
+# Runs the Checks, in seconds and with no tests: prints one line per check, ✅ or ❌ with what it said, and exits 1 if
+# any failed. It changes no kept file, though it may bring the installed libraries to the lock files.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -17,30 +15,26 @@ check() {
     failed=1
   fi
 }
-# The Front desk installs only its own group, which must hold no machine-learning library.
-# The models run on torch, so torch's absence is what's checked.
+# The Front desk installs only its own group, which must hold no machine-learning library; every model needs torch.
 front_desk_has_no_ml() {
   local libraries
   libraries=$(uv export --locked --quiet --no-default-groups --group front-desk --no-hashes) || return 1
   ! grep -iE '^torch' <<< "$libraries"
 }
 
-# The Front desk and its deploy gate load with only that group installed, in a throwaway environment, so no import
-# reaches a library only the session or the Bench installs (#672 imported torch, and every deploy waited forever).
+# An import of a library only the session or the Bench installs once made every deploy wait forever.
 front_desk_loads_with_its_own_libraries() {
   uv run --locked --quiet --isolated --no-default-groups --group front-desk \
     python -c 'import voicewell.startups.front_desk'
 }
 
-# The Phone page's libraries are pinned in package-lock.json and run on the Node that uv installs.
-# Like uv run --locked for Python's, the installed ones are brought to the lock file when they differ.
+# Brings the Phone page's installed libraries to the lock file, as uv run --locked does for Python's.
 phone_page_libraries_match_lock() {
   uv run --locked npm ci --dry-run >/dev/null || return 1
   uv run --locked npm ls --all >/dev/null 2>&1 || uv run --locked npm ci --no-audit --no-fund
 }
 
-# Most of the scripts have no .sh name, so a script is known by its first line too. Run from the root, where
-# their `# shellcheck source=` paths start.
+# Most scripts have no .sh name. Run from the root, where their `# shellcheck source=` paths start.
 shell_scripts_pass_shellcheck() {
   local file scripts=()
   while IFS= read -r file; do
@@ -78,6 +72,7 @@ check "the Front desk's image leaves out what only tests and the Bench load" \
   uv run --locked python scripts/deployed_image.py
 check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
 check "tests live only at their seams and enter only through them, and each folder offers only what is used" uv run --locked python scripts/shape.py
+check "comments state their promise, briefly, and say why in a line (CODING_STANDARDS.md)" uv run --locked python scripts/comment_lengths.py
 check "the GitHub guard and the merge's wait outlast the suite's Hang stop" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck

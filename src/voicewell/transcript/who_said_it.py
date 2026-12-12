@@ -1,7 +1,5 @@
-"""Who said it, a part of the Transcript with an interface of its own: every rule about which Temporary voice each
-Diarizer turn is, and so each word and Saved line, in one place, so the rest of the Transcript, its words and lines,
-asks only it about voices (#710). The speaker scorer groups each beat's turns into voices and joins whole voices (spec
-#709); then Voice names and the Recognising and Updating lines (spec #470)."""
+"""Who said it: every rule about which Temporary voice each Diarizer turn is, and so each word and Saved line, in one
+place, so the rest of the Transcript asks only it about voices."""
 
 import bisect
 from collections.abc import Callable, Mapping, Sequence
@@ -23,33 +21,15 @@ from voicewell.transcript.voices import RECOGNISING_LINE, RememberedVoice, Tempo
 
 __all__ = ["WhoSaidIt"]
 
-# Told of each join, in the order joined, by the Transcript, to carry it to its lines: the voice joined, the voice it
-# was joined into, the joined voice's number, None if it had none, and the number its Saved lines are credited to from
-# now on, None if they keep theirs, as the voice it was joined into had none and takes the joined voice's.
+# Told of each join, in the order joined: the voice joined, the one it joined, the joined voice's number or None, and
+# the number its Saved lines take from now on, or None if they keep theirs.
 OnJoin = Callable[[int, int, int | None, int | None], None]
 
 
 class WhoSaidIt:
-    """Who said each turn and line of a session, as Temporary voices tell, from `phones`, the Transcript's Phones and
-    their turns, which it credits; each voice numbered from 1 for the Phones once a word is kept for it, so a voice
-    with no word, such as a cough's or a door's, is never shown.
-
-    Who is talking is decided by sound, whichever Phone hears them, by the speaker scorer and its learned
-    `numbers` (spec #709). At each beat, as `credit_beat` says, every turn the Diarizer heard there, one still going, is
-    asked against every voice so far and every other Phone's turn at the same moment, "same person?", and joins the
-    likeliest if that chance is at least the join dial, `dial`, else starts a voice of its own; two turns one Phone
-    heard at the same moment are never one voice. A turn is re-asked at every beat it goes on, and once a beat of its
-    Phone passes without it, it is finished: its voice is fixed, and its voiceprint is pooled into the voice's.
-
-    After each beat, as `settle` says, two whole voices the voice-vs-voice question, with its learned `whole_voices`
-    numbers, finds at least the join dial likely one person are joined into one, as Temporary voices join them: each
-    holding WHOLE_VOICE_SECONDS of speech across Phones, the smaller having spoken within RECENT_SECONDS, the smaller
-    joined into the other, its lines renamed, never their words (spec #709); and a voice with no name whose pooled
-    speech sounds like one of the Group's Remembered voices takes its name.
-
-    A voice may be given a Voice name by its number, as Temporary voices name it: one name is one person, so the same
-    name given to two voices joins them as joining by sound does, and two voices with names of their own are never
-    joined by sound (spec #470)."""
+    """Who said each turn and line of a session: groups the Diarizer's turns into Temporary voices by sound, joins
+    voices that turn out to be one person, and gives each voice a number once a word is kept for it, so a cough is never
+    shown. A Voice name given to two voices makes them one."""
 
     def __init__(
         self,
@@ -82,10 +62,8 @@ class WhoSaidIt:
         return self._numbers.get(voice)
 
     def credit_beat(self, heard: Sequence[Heard]) -> list[tuple[Turn, int]]:
-        """The step at each beat, once `heard`, what each Phone heard there, is added to its Phone's turns: finishes
-        each turn going that has ended or that its Phone, heard here, no longer hears, pooling it into its voice; then
-        credits every turn still going, on any Phone, as the speaker scorer groups it, and finishes those that have
-        ended. Gives each turn whose voice is new or changed, with its voice, in the order credited."""
+        """Credits each turn going at a beat, once `heard` is added to its Phones' turns, and gives each turn whose
+        voice is new or changed, with its voice, in the order credited."""
         for one in heard:
             self._hear_frames(one)
         going: dict[Turn, str] = {}
@@ -152,9 +130,8 @@ class WhoSaidIt:
         self._join(joins, on_join)
 
     def name(self, voice: int, name: str, on_join: OnJoin) -> None:
-        """Gives the Temporary voice numbered `voice` the Voice name `name`, as Temporary voices name a voice, telling
-        `on_join` of each join it makes. A number no voice has now, such as one just joined into another, names
-        nobody."""
+        """Gives the Temporary voice numbered `voice` the Voice name `name`, telling `on_join` of each join it makes. A
+        number no voice has now, such as one just joined into another, names nobody."""
         named = [one for one, number in self._numbers.items() if number == voice and one in self._voices]
         if named:
             self._join(self._voices.name(named[0], name), on_join)
@@ -164,13 +141,12 @@ class WhoSaidIt:
         return {self._numbers[voice]: name for voice, name in self._voices.named().items() if voice in self._numbers}
 
     def remembered(self) -> tuple[RememberedVoice, ...]:
-        """The session's Group's Remembered voices as they are to be kept now, as Temporary voices keep them."""
+        """The session's Group's Remembered voices as they are to be kept now."""
         return self._voices.remembered()
 
     def _join(self, joins: list[tuple[int, int, float | None]], on_join: OnJoin) -> None:
-        """Makes each of `joins`, Temporary voices' joins, the joined voice's turns and lines going on as the other's,
-        telling `on_join` of each. Each join that changes a voice shown is said to the Recorder, with how likely the two
-        were one person, or that they were joined by their Voice name."""
+        """Makes each of `joins`, the joined voice's turns and lines going on as the other's, telling `on_join` of
+        each."""
         for joined, into, likeness in joins:
             for phone in self._phones.values():
                 for turns in phone.turns.values():
@@ -209,7 +185,7 @@ class WhoSaidIt:
 
     def _hear_frames(self, heard: Heard) -> None:
         """Keeps the Diarizer's frames `heard` holds, each as when it was and the second-likeliest speaker's chance
-        then, forgetting those past REMEMBERED_SECONDS before the latest."""
+        then, forgetting those older than turns are remembered."""
         times, chances = self._frames.get(heard.phone, ([], []))
         kept = list(zip(times, chances, strict=True))
         for step in heard.chances:

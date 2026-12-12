@@ -17,7 +17,7 @@ type Span = tuple[float, float]
 @dataclass(frozen=True)
 class Recipe:
     """Everything that decides one Scenario's Test clips but the composing code. Each `(low, high)` is the range
-    a clip draws its own value from. Every value is an unmeasured starting point (spec #58)."""
+    a clip draws its own value from. Every value is an unmeasured starting point."""
 
     scenario: str
     # With each clip's number, decides everything a clip draws.
@@ -35,7 +35,7 @@ class Recipe:
     backchannel_share: float
     # People who say one or two short turns, all inside the clip.
     few_lines_people: tuple[int, int]
-    # Length, width and height; the echo's time to die away by 60 dB, as the image method is asked for it.
+    # Length, width and height; then the echo's time to die away by 60 dB.
     room_metres: tuple[Span, Span, Span]
     reverberation_seconds: Span
     # Head to nearest Phone.
@@ -59,7 +59,7 @@ class Recipe:
     # Every Phone but the first gets a made-up clock (docs/research/test-clips-and-ami-transcripts.md).
     phone_offset_seconds: Span
     phone_drift_ppm: Span
-    # Drawn afresh for each timing check, the Phone answering at a moment within it, as live (spec #58).
+    # Drawn afresh for each timing check, the Phone answering at a moment within it, as live.
     timing_check_round_trip_seconds: Span
     # The chance of late Phones, and when, as a share of the clip's length.
     late_phones_share: float

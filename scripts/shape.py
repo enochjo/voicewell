@@ -1,14 +1,6 @@
-"""The shape check: tests live only at their seams and enter only through them (CODING_STANDARDS.md,
-Tests), and each folder's interface offers only what is used from outside it (CODING_STANDARDS.md,
-Modules are deep).
-Run by scripts/check, as `python scripts/shape.py`.
-
-`check_shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the seam files,
-when a seam test imports past its seam's interface, when a seam's file is missing, when vitest.config.ts, which
-can't read pyproject.toml's table of seams, disagrees with it, or when a folder's `__init__.py` offers a name that no
-file outside the folder, in source, tests or scripts, imports from it, or a file outside imports one it doesn't offer.
-It prints what is wrong and exits 1 on a breach.
-"""
+"""The shape check: fails, printing what is wrong, when a test or anything kept for tests sits outside the seam files,
+a seam test imports past its seam, a seam file is missing, Vitest's seams disagree with the project settings, or a
+folder offers a name nothing outside it imports, or misses one that something does."""
 
 import ast
 import re

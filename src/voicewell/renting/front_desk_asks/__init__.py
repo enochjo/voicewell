@@ -1,10 +1,6 @@
-"""The Front desk asks, each defined once for both ends.
-
-Each ask is built by the one mechanism of every ask, and its definition makes it at the Front desk's end, for
-Session GPUs' adapter. The GPU end, in `gpu_end`, answers every ask in FRONT_DESK_ASKS in the session's own
-program, each through the Session app's job its definition names. A new ask is its definition, its place in
-FRONT_DESK_ASKS and the Session app's job for it, and nothing else.
-"""
+"""The Front desk asks, each defined once for both ends: made at the Front desk's end, for Session GPUs' adapter, and
+answered at the GPU end, in `gpu_end`, in the session's own program, through the Session app's job its definition names.
+A new ask is its definition, its place in FRONT_DESK_ASKS and the Session app's job for it, and nothing else."""
 
 import hmac
 import logging
@@ -40,22 +36,14 @@ class SessionJobs(Protocol):
 
 @dataclass(frozen=True)
 class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
-    """One Front desk ask: where on a session's GPU it is asked, and the answer it gets, built by the one mechanism of
-    every ask and made carrying the Shared secret of the GPU asked.
-
-    Building one registers it nowhere; FRONT_DESK_ASKS lists every ask the GPU end answers.
-    """
+    """One Front desk ask: where on a session's GPU it is asked, and the answer it gets, made carrying the Shared secret
+    of the GPU asked. Building one registers it nowhere; FRONT_DESK_ASKS lists every ask the GPU end answers."""
 
     async def make(
         self, session_address: str, shared_secret: str, transport: "httpx2.AsyncBaseTransport"
     ) -> Answer | None:
-        """Makes this ask, once, carrying `shared_secret`, of the session at `session_address`, reached through
-        `transport`, which carries this ask alone and is closed with it. Returns the answer as this definition reads it.
-
-        Returns None when there is no answer that reads as this ask's: the session can't be reached, such as while
-        its GPU is still starting; it refuses the ask or doesn't answer it with a success, as a session holding
-        another Shared secret does; or its answer can't be read as this definition. The last two are recorded first.
-        """
+        """Makes this ask once, carrying `shared_secret`, of the session at `session_address` over `transport`, which it
+        closes. Returns None when no answer reads as this ask's; a refused or unreadable answer is recorded."""
         # Only the Front desk makes asks, so only its program has a web client to make them with (pyproject's groups).
         import httpx2
 

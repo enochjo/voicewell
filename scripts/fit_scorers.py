@@ -1,23 +1,6 @@
-"""Makes the scorers' learned numbers (spec #709) from the training examples on the Fitting clip set, labelled from the
-Answer key alone, and writes them into src/voicewell/transcript/learned_numbers.py. Run by scripts/fit-scorers.
-
-The speaker scorer (#714): every turn as the Diarizer heard it at each beat, asked against each person's whole speech
-heard before it, pooled as a voice is (the Answer key's ideal voices), and against every other Phone's turn at the same
-moment, its inputs built by the app's own code and taught by logistic regression on the teaching meetings only,
-without down-weighting different-person pairs (#701). It prints its honesty on the settings meetings: NCE, the chance
-it gives against how often it is right, by tenths, and how well it ranks same-person pairs above others (AUC) in each
-job.
-
-The word scorer (#711, #717): each voice's row is built as the app builds it, the speaker scorer just fitted grouping
-each clip's turns beat by beat as Who said it does, each row taught as whoever said most of it, from the Answer key;
-lined up into spots and candidates by the app's own code, and taught by logistic regression on the teaching meetings
-only. It prints its honesty on the settings meetings: NCE, and
-the chance it gives against how often it is right, by tenths.
-
-Reads, in the Mac's Bench folder: `training-examples/v1/` (the Home shelf's `training-examples/e04b98db/v1/`), for the
-turns and the Answer key's words; and `training-examples-cache/`, every Grid run's words with the decoder's
-runner-ups, as research/training_examples/make.py decoded them from the Fitting clip set's Recorded hearings.
-"""
+"""Fits the speaker scorer, the voice-vs-voice question and the word scorer to the Fitting clip set's training examples
+in the Mac's Bench folder, labelled from the Answer key alone and taught on the teaching meetings only, and writes their
+learned numbers into the source. Prints each one's honesty on the settings meetings."""
 
 import bisect
 import collections
@@ -62,18 +45,18 @@ from voicewell.transcript.word_scorer import (
 )
 
 LEARNED_NUMBERS = Path(__file__).resolve().parent.parent / "src" / "voicewell" / "transcript" / "learned_numbers.py"
-# A candidate is right only if its middle lies within the Answer-key word's span widened by this many seconds (#699).
+# How far, in seconds, a candidate's middle may lie outside its Answer-key word's span and still be right (#699).
 LIMIT_SECONDS = 0.15
-# Ridge on each input's weight per spread of the input; none on the starting points (prototype #702).
+# How hard each input's weight, per spread of the input, is pulled toward 0 (prototype #702).
 RIDGE = 1.0
 KINDS = (Kind.WORD, Kind.NOTHING, Kind.DROWNED)
-# The Bench's spelling cleaner, CHiME-8's, as the Bench scores words with (bench/scoring/scoring.py).
+# Spellings are cleaned as the Bench cleans them, so a word is right here exactly when the Bench counts it right.
 _clean_up = EnglishTextNormalizer()
 
 
 @dataclass(frozen=True)
 class _Said:
-    """One Answer-key word, its spelling already cleaned (spaces dropped), as the training examples hold it."""
+    """One Answer-key word, its spelling cleaned."""
 
     key: str
     start: float
@@ -85,8 +68,7 @@ class _Said:
 
 @dataclass(frozen=True)
 class _Example:
-    """One spot of a person's row, whether each of its candidates is right, and whether the person is a teaching
-    meeting's."""
+    """One spot of a person's row, whether each of its candidates is right, and whether it teaches or grades."""
 
     spot: Spot
     right: tuple[bool, ...]
@@ -174,13 +156,8 @@ def _rows_from_the_speaker_scorer(
     group_of: dict[str, str],
     left_out: collections.Counter[str],
 ) -> tuple[list[str], list[list[Spot]]]:
-    """The spots of each voice's row, the voices as the speaker scorer groups one clip's turns beat by beat, as Who
-    said it does (spec #709, #714), the rows built and lined up by the app's own code from its finished turns and every
-    word heard; with the person each row is taught as, whoever said most of its turns' seconds, as the Answer key tells.
-    A voice of no person's speech (noise), or of people of both teaching and settings meetings, is left out of what is
-    taught, though its row counts against words in the others as the app's does, so each row is taught or graded on
-    one group's meetings, counted in `left_out`. Voices aren't joined whole after a beat: a join renames lines, the
-    words picked in a row stay."""
+    """Each taught row's person, whoever said most of it, and its spots, as the app builds one clip's rows. A row of
+    noise, or of people from both teaching and settings meetings, is counted in `left_out` and not taught."""
     voice_of = _replay(snapshots, numbers)
     turns: list[tuple[int, RowTurn]] = []
     spoken: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -207,9 +184,8 @@ def _rows_from_the_speaker_scorer(
 
 
 def _replay(snapshots: Sequence["_Snapshot"], numbers: SpeakerScorerNumbers) -> dict[int, int]:
-    """Each turn's voice, by its number, as Who said it credits a clip's turns, by Temporary voices' own grouping: at
-    each beat, every turn going there is grouped with the voices so far at the join dial; then each turn finished at
-    the beat is pooled into its voice. A turn's voice is the one it had when finished."""
+    """Each turn's voice, by the turn's number, as Who said it groups one clip's turns beat by beat: the voice it had
+    when finished."""
     voices = TemporaryVoices(())
     voice_of: dict[int, int] = {}
     by_beat: dict[int, list[_Snapshot]] = defaultdict(list)
@@ -229,18 +205,14 @@ def _replay(snapshots: Sequence["_Snapshot"], numbers: SpeakerScorerNumbers) -> 
 
 
 def _truths(rows: Sequence[Sequence[Spot]], said: Sequence[_Said]) -> list[list[tuple[bool, ...]]]:
-    """Whether each of each spot's candidates is right, in each of one person's `rows`, from the Answer key, `said`,
-    their words: said words matched to spots one to one, across all their rows, as they said each word once however
-    many voices they were split into; a spot holding the same word first, nearest first, and of two as near the one
-    whose Grid runs heard it most as their top guess, so the copy the app hears best is the right one; a said word left
-    then makes "…" right at the nearest spot left; a spot left with neither is "nothing said here"."""
+    """Whether each spot's candidates are right, in one person's rows, from their Answer-key words: each word said once
+    is right at one spot only, as its word if heard there, else as "…"; a spot with no word is "nothing said here"."""
     starts = [s.start for s in said]
     longest = max((s.end - s.start for s in said), default=0.0)
     near: list[tuple[float, float, float, int, int, int]] = []
     for r, spots in enumerate(rows):
         for i, spot in enumerate(spots):
-            # Each spelling heard here, cleaned, with the share of Grid runs whose top guess it is (the word scorer's
-            # first word input).
+            # Of two spots as near, the one whose Grid runs heard the word most as their top guess is right.
             backing: dict[str, float] = {}
             for c in spot.candidates:
                 if c.kind is Kind.WORD:
@@ -251,7 +223,7 @@ def _truths(rows: Sequence[Sequence[Spot]], said: Sequence[_Said]) -> list[list[
             for j in range(low, high):
                 off = said[j].off_span(spot.middle)
                 if off <= LIMIT_SECONDS:
-                    # Ordered by -backing, a spelling not heard here last, at 1.
+                    # A spelling not heard here sorts last.
                     ordered = -backing.get(said[j].key, -1.0)
                     near.append((off, ordered, abs(spot.middle - (said[j].start + said[j].end) / 2), r, i, j))
     near.sort()
@@ -274,8 +246,7 @@ def _truths(rows: Sequence[Sequence[Spot]], said: Sequence[_Said]) -> list[list[
 
 
 def _fit(inputs: npt.NDArray[np.float64], labels: npt.NDArray[np.float64]) -> WordScorerNumbers:
-    """Logistic regression by Newton's method, each input weighed per spread over its own kind's candidates, with a
-    ridge on those weights only; the weights handed back in the inputs' own units."""
+    """The word scorer's numbers that best tell right candidates from wrong in `labels`, in the inputs' own units."""
     starts = len(KINDS)
     middle, spread = np.zeros(inputs.shape[1]), np.ones(inputs.shape[1])
     for column in range(starts, inputs.shape[1]):
@@ -325,8 +296,8 @@ def _nce(labels: npt.NDArray[np.float64], chances: npt.NDArray[np.float64]) -> f
 
 
 def _print_honesty(examples: Sequence[_Example], numbers: WordScorerNumbers) -> None:
-    """The learned numbers' honesty on the settings meetings, and on the teaching meetings for overfitting; and what
-    they would show at the settings meetings' spots."""
+    """Prints the numbers' honesty on the settings meetings, and on the teaching meetings to show overfitting, and what
+    a reader would see at the settings meetings' spots."""
 
     def graded(teaching: bool) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         right = np.array([r for e in examples if e.teaching is teaching for r in e.right], dtype=float)
@@ -365,8 +336,8 @@ _OUTCOMES = {
 
 
 def _write(numbers: WordScorerNumbers, speaker: SpeakerScorerNumbers, whole_voices: VoiceVsVoiceNumbers) -> None:
-    """Writes each scorer's numbers into the learned numbers' file in place of those there, its comments and the
-    owner's dials, the join dial and the nudge to "…", kept as they are."""
+    """Replaces each scorer's numbers in the learned numbers' file, leaving its comments and the owner's dials as they
+    are."""
     kept = LEARNED_NUMBERS.read_text()
     for name, made in (("WORD_SCORER", numbers), ("SPEAKER_SCORER", speaker), ("VOICE_VS_VOICE", whole_voices)):
         fields = "".join(f"    {field}={getattr(made, field)!r},\n" for field in made.__dataclass_fields__)
@@ -378,10 +349,8 @@ def _write(numbers: WordScorerNumbers, speaker: SpeakerScorerNumbers, whole_voic
 
 @dataclass(frozen=True)
 class _Snapshot:
-    """A Diarizer turn as one beat left it, from the training examples: as the scorer hears it, its beat, whether this
-    is its last beat (it is finished), who said most of it ("" for nobody: noise), which turn of its clip it is, the
-    Diarizer's chance two people talk at once over it, and how far it rises above its Phone's Background noise level
-    (as the app's Loudness measured it for the training examples)."""
+    """A Diarizer turn as one beat left it, from the training examples. `person` is who said most of it, "" for noise;
+    `final` means the turn is finished; `rise` is how far it rises above its Phone's Background noise level."""
 
     turn: TurnHeard
     beat: int
@@ -436,10 +405,8 @@ def _fit_speaker_scorer(examples_folder: Path) -> SpeakerScorerNumbers:
 def _comparisons(
     clip: str, snapshots: Sequence[_Snapshot], group_of: dict[str, str]
 ) -> list[tuple[int, npt.NDArray[np.float64], bool, str]]:
-    """Every comparison the training examples make in one clip (research/training_examples/make.py), each as its job,
-    the scorer's inputs, whether its two sides are one person's, and the group it is taught or graded in: each turn
-    snapshot against each person's finished turns heard before it, pooled; and two Phones' turns growing at one beat
-    that overlap. A comparison whose two sides are of different groups is left out, so no person is in both."""
+    """Every comparison in one clip, each as its job, the scorer's inputs, whether both sides are one person's, and the
+    group it is taught or graded in. A comparison across the two groups is left out, so no person is in both."""
     finals = [one for one in snapshots if one.final]
     made: list[tuple[int, npt.NDArray[np.float64], bool, str]] = []
     for one in snapshots:
@@ -519,11 +486,8 @@ def _fit_logistic(
 
 
 def _fit_voice_vs_voice(examples_folder: Path, speaker: SpeakerScorerNumbers) -> VoiceVsVoiceNumbers:
-    """The voice-vs-voice question's numbers (#715, prototype #704): each clip replayed through the speaker scorer's
-    grouping at the join dial, with `speaker`'s numbers; every two of its voices at the end that each hold
-    WHOLE_VOICE_SECONDS, never heard at once on one Phone, are one comparison, the same person if the person who said
-    most of each is one; taught on the teaching meetings, by the smaller voice's person, alone. Prints its honesty on
-    the settings meetings."""
+    """The voice-vs-voice question's numbers, taught on the teaching meetings' pairs of whole voices; prints its
+    honesty on the settings meetings."""
     clips, group_of = _snapshots(examples_folder)
     likeness: list[float] = []
     labels: list[bool] = []
@@ -551,10 +515,8 @@ def _fit_voice_vs_voice(examples_folder: Path, speaker: SpeakerScorerNumbers) ->
 def _whole_voice_pairs(
     snapshots: Sequence[_Snapshot], group_of: dict[str, str], speaker: SpeakerScorerNumbers
 ) -> list[tuple[float, bool, str]]:
-    """One clip replayed through the grouping at the join dial, as Who said it groups each beat's turns: each two of
-    its voices at the end that each hold WHOLE_VOICE_SECONDS and were never heard at once on one Phone, as how alike
-    they sound as whole voices, whether the person who said most of each is one, and the smaller one's person's
-    group. A voice mostly noise is left out."""
+    """Each pair of whole voices one clip ends with, never heard at once on one Phone, as how alike they sound, whether
+    one person said most of both, and the smaller one's group. A voice mostly noise is left out."""
     voice_of = _replay(snapshots, speaker)
     pooled: dict[int, list[_Snapshot]] = defaultdict(list)
     finished = [one for one in snapshots if one.final]

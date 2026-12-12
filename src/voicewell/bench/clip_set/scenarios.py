@@ -14,8 +14,8 @@ SOURCE_MEETINGS = (
     "TS3003b", "TS3003c",
 )  # fmt: skip
 
-# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening.
-# About 30 clips of about 2 minutes each, the starting size (spec #58, story 38).
+# Every range below is an unmeasured starting value, judged by listening.
+# About 30 clips of about 2 minutes each, a starting size, guessed.
 
 TYPICAL_TABLE = Recipe(
     scenario="Typical table",
@@ -122,9 +122,8 @@ RESTING = (NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
 # Remaking the set records the new one here, with the recipes it was made from.
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
 
-# The Fitting clip set (map #674): clips the scorers are fitted on, made by the same recipes from the 10 Source meetings
-# on the Mac the Bench never uses, which share no person with it (#675): 40 people, 2 of them women. 15 clips of each
-# Scenario a Quick look plays, each with a seed of its own. The Bench never plays it.
+# The Fitting clip set, which the scorers are fitted on and the Bench never plays: 15 clips of each Scenario a Quick
+# look plays, from Source meetings that share no person with the Test clip set's (40 people, 2 of them women).
 FITTING_MEETINGS = (
     "TS3004b", "TS3005b", "TS3006b", "TS3007b", "TS3008b", "TS3009b", "TS3010b", "TS3011b", "TS3012b", "IB4003",
 )  # fmt: skip

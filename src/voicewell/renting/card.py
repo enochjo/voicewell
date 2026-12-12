@@ -17,14 +17,14 @@ class Card:
     name: str
     # What a GPU on it costs an hour, in dollars, as RunPod charges, the disk it is rented with included.
     dollars_per_hour: Decimal
-    # Its GPU's memory, in GB, which decides which builds of hearing it holds (spec #531).
+    # Its GPU's memory, in GB, which decides which builds of hearing it holds.
     memory_gb: int
     # Who made it, by RunPod's name for its maker, such as "NVIDIA".
     maker: str
 
     def written(self) -> dict[str, str]:
-        """The Card as it is written down wherever it is kept or sent, as fields that may sit beside others in one
-        record, read back whole, to the cent, by `read`."""
+        """The Card as it is written down wherever it is kept or sent: fields that may sit beside others in one record,
+        and read back whole, to the cent."""
         return {
             "card": self.name,
             "dollars_per_hour": str(self.dollars_per_hour),
@@ -34,9 +34,9 @@ class Card:
 
     @staticmethod
     def read(written: Mapping[str, Any]) -> "Card":
-        """The Card `written` gives, as `Card.written` writes it, whatever else is written beside it."""
-        # Hearings kept before spec #531 wrote no memory; nothing reads a kept hearing's Card's memory, so 0 stands in.
-        # Hearings kept before spec #668 wrote no maker; every Card rented before it was NVIDIA's.
+        """The Card `written` gives, as a Card is written down, whatever else is written beside it."""
+        # Older kept hearings wrote no memory, and nothing reads a kept hearing's Card's memory, so 0 stands in.
+        # Older ones wrote no maker either, and every Card rented then was NVIDIA's.
         return Card(
             written["card"],
             Decimal(written["dollars_per_hour"]),

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# The Bench, run by hand on the Mac and never part of scripts/check or the push gate. A Bench run
-# never rents a GPU; scripts/bench remake-hearings rents one that RunPod deletes when done. scripts/bench --help lists the
-# commands. Keys come from the Mac's Keychain here alone, for every command; a missing one is handed over empty, and
-# the command names it.
+# The Bench, run by hand on the Mac. Only scripts/bench remake-hearings rents a GPU, which ends itself when done;
+# scripts/bench --help lists the commands. A key missing from the Mac's Keychain is named by the command that needs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh

@@ -71,12 +71,11 @@ class ReportToKeep:
 
 def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
     """The newest run kept in the Mac's `bench_folder` in `language` by today's candidate build, or None if there is
-    none. Runs are named by when they started, so the newest sorts last; a run kept before the Watching file, or before
-    it last changed, isn't read."""
+    none. A run kept before the Watching file last changed isn't read."""
     for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), reverse=True):
         try:
             run = watching_file.read(kept.read_text())
-        except ValueError:  # noqa: S112 - Define errors out of existence: a run kept in an older Watching file layout can't be compared, so it is skipped by choice, not lost
+        except ValueError:  # noqa: S112 - a run kept in an older Watching file layout is skipped by choice, not lost
             continue
         if run.language == language and run.candidate == TODAY.name:
             return run

@@ -1,7 +1,5 @@
-"""The Front desk's startup: puts the Front desk together and serves it. Run it as `uv run front-desk`.
-
-It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-gate`.
-"""
+"""The Front desk's startup: puts the Front desk together and serves it, as `uv run front-desk`. It also asks a running
+Front desk the deploy gate's ask, as `uv run deploy-gate`."""
 
 import os
 import sys
@@ -45,15 +43,8 @@ class FrontDeskSettings:
 
 
 def front_desk(renting: Renting, phone_page_files: Path, owner_pass: str) -> Starlette:
-    """The Front desk's web interface.
-
-    Its address shows the Phone page: GET / answers with the page's index.html, and every other file in
-    `phone_page_files`, the folder of the page's built files, is served at its path under the address.
-
-    Every Phone page ask, such as starting a session, and the deploy gate, which `deploy-gate` asks and a merge waits
-    on before deploying the Front desk, is answered where the Phone link defines it, through `renting`'s job
-    for it. Until sign-in exists, starting a session is let in only with `owner_pass`, the Owner pass.
-    """
+    """The Front desk's web interface: the Phone page at its address, and every Phone page ask and the deploy gate,
+    answered through `renting`. Until sign-in exists, starting a session is let in only with `owner_pass`."""
     return Starlette(
         routes=[
             *answering_at_the_front_desk(renting, owner_pass),
@@ -63,11 +54,8 @@ def front_desk(renting: Renting, phone_page_files: Path, owner_pass: str) -> Sta
 
 
 def main() -> None:
-    """Sends the App log to the program's output, reads every setting, stopping with each missing or wrong one named,
-    then serves the Front desk on port 8080.
-
-    The Phone page must be built first, into PHONE_PAGE_FILES.
-    """
+    """Serves the Front desk on port 8080, first stopping with each missing or wrong setting named. The Phone page must
+    be built first, into PHONE_PAGE_FILES."""
     log_to_output()
     settings = read_settings(os.environ, FrontDeskSettings)
     clock = SystemClock()
@@ -87,12 +75,8 @@ def main() -> None:
 
 
 def deploy_gate_main() -> None:
-    """`uv run deploy-gate ADDRESS` asks the Front desk at ADDRESS, such as https://voicewell.stream, whether any
-    session is live or starting.
-
-    It prints yes or no and exits 0, or prints nothing and exits 1 when no Front desk there answers within
-    DEPLOY_GATE_WAIT_SECONDS, or its answer can't be read as the deploy gate's.
-    """
+    """`uv run deploy-gate ADDRESS` prints yes or no: whether any session is live or starting at the Front desk at
+    ADDRESS. It prints nothing and exits 1 when no Front desk there answers in time, or its answer can't be read."""
     try:
         response = httpx2.request(
             DEPLOY_GATE.method, sys.argv[1].rstrip("/") + DEPLOY_GATE.path, timeout=DEPLOY_GATE_WAIT_SECONDS

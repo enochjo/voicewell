@@ -1,5 +1,4 @@
-"""What every Bench command shares on the command line: its help, which is the map's routing table, and how much it logs
-on the Mac."""
+"""What every Bench command shares on the command line: its help and how much it logs on the Mac."""
 
 import argparse
 import logging
@@ -36,6 +35,6 @@ def parser_with_candidate() -> argparse.ArgumentParser:
 
 
 def with_fitting(arguments: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    """`arguments` with `--fitting`: aim at the Fitting clip set (map #674) instead of the Test clip set."""
+    """`arguments` with `--fitting`: aim at the Fitting clip set instead of the Test clip set."""
     arguments.add_argument("--fitting", action="store_true", help=argparse.SUPPRESS)
     return arguments

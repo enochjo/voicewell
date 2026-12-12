@@ -1,9 +1,6 @@
-"""Bubbles: what every reader sees of the speech heard, as heard in a Spoken language, or translated as it is heard
-into any other Reading language. It is one of the eleven modules, behind the Session app,
-which alone talks to it: it is handed each voice's unfinished speech as it changes and told which Reading languages
-are read, and answers with each Bubble as it changes, in each of them. It owns every rule of when speech is
-translated and what a Bubble shows, and holds nothing up while a translation is out. It translates through the
-translator's port, inside it."""
+"""Bubbles: what every reader sees of the speech heard, as heard in a Spoken language or translated as it is heard into
+any other Reading language. It is handed each voice's unfinished speech as it changes and which Reading languages are
+read, and answers with each Bubble as it changes, in each of them. Nothing waits on a translation that is out."""
 
 import abc
 import asyncio
@@ -41,38 +38,31 @@ __all__ = [
     "reads_as_heard",
 ]
 
-# How long, in seconds on the session's clock, a translation may take before it is given up: translation's 2 s share
-# of the reader's First shown (spec #470). It stays at that starting value, untuned (#480).
+# How long a translation may take before it is given up, in seconds on the session's clock: translation's share of
+# the reader's First shown. Untuned.
 TIME_LIMIT_SECONDS = 2.0
-# How many of the last translated words of a Bubble's unfinished sentence aren't shown, in every Reading language. The owner chose 2 from two translated Quick looks on commit 31be383 (#480): holding back 5 (Google's
-# published count; bench/runs/2026-12-04-053308-ticket-480), readers first saw translated words typically 4.20-4.65 s
-# after they were said, with Erasure on translated words 0.03 in Typical table; holding back 2
-# (bench/runs/2026-12-04-070405-ticket-480), 3.64-4.04 s, with Erasure 0.07. No value tried met the 3 s limit, and
-# the owner accepted showing words sooner at the cost of a little more taken back.
+# How many of the last translated words of an unfinished sentence aren't shown. Measured: 2 showed them 3.64-4.04 s
+# after said, Erasure 0.07 (bench/runs/2026-12-04-070405-ticket-480); 5, 4.20-4.65 s, Erasure 0.03 (…-053308-…).
 HELD_BACK_WORDS = 2
-# How long, in seconds of speech, a Bubble's person pauses for their Bubble to end. A starting value,
-# untuned (#678): about twice the 0.7 s pause a Saved line is cut at, so breaths and the gaps between sentences of one
-# turn usually stay under it and a pause to think usually goes over it.
+# How long a Bubble's person pauses, in seconds of speech, for their Bubble to end. Guessed: about twice the pause a
+# Saved line is cut at, so breaths usually stay under it and a pause to think goes over it.
 BUBBLE_PAUSE_SECONDS = 1.5
-# The longest a Bubble runs, in seconds of speech from its first word to the start of its person's next Live line,
-# before that Live line begins a new one. A starting value, untuned (#678): the longest Saved line length.
+# The longest a Bubble runs, in seconds of speech from its first word, before its person's next Live line begins a new
+# one. Guessed: the longest Saved line.
 LONGEST_BUBBLE_SECONDS = 20.0
-# How long, in seconds of speech, after a Bubble's last word its Drowned words are guessed: once it has ended and this
-# much more has been heard, so the guess sees what was said just after it (spec #709). An unmeasured starting value.
+# How much more speech, in seconds, is heard after a Bubble ends before its Drowned words are guessed, so the guess
+# sees what was said just after it. Guessed.
 GUESS_AFTER_SECONDS = 10.0
-# How long, in seconds on the session's clock, a guess may take before it is given up, its "…" staying. A starting
-# value, untuned: nothing waits for a guess, and Haiku answered the prototype's guesses in 3.7 s at slowest (#707).
+# How long a guess may take, in seconds on the session's clock, before it is given up, its "…" staying. Guessed:
+# nothing waits for a guess, and the prototype's slowest guess took 3.7 s.
 GUESS_TIME_LIMIT_SECONDS = 10.0
 
 
 @dataclass(frozen=True)
 class BubbleDials:
-    """The values Bubbles are made by (spec #470), each today's unless given: a session runs on today's,
-    TODAYS_BUBBLE_DIALS, and only a played table may be given others, to try them. `time_limit` is how long, in
-    seconds on the session's clock, a translation may take before it is given up as no answer; `held_back` is how
-    many of the last translated words of a Bubble's unfinished sentence aren't shown; `pause` is how long, in seconds
-    of speech, a Bubble's person pauses for it to end; `longest` is the longest, in seconds of speech from its first
-    word, its person's next Live line may begin after for it to take that line."""
+    """The values Bubbles are made by. A session runs on today's; only a played table may give others, to try them.
+    `time_limit`: seconds a translation may take; `held_back`: last translated words of an unfinished sentence not
+    shown; `pause`: seconds of speech a person pauses for their Bubble to end; `longest`: seconds of speech it runs."""
 
     time_limit: float = TIME_LIMIT_SECONDS
     held_back: int = HELD_BACK_WORDS
@@ -84,8 +74,7 @@ class BubbleDials:
 TODAYS_BUBBLE_DIALS = BubbleDials()
 
 
-# How far back the meeting sent with each translation reaches, in seconds on the session's clock. An unmeasured
-# starting value.
+# How far back the meeting sent with each translation reaches, in seconds on the session's clock. Guessed.
 _MEETING_SECONDS = 120.0
 # What a sentence ends with, in the spoken words and in any translation of them; the Bench times a reader by it.
 SENTENCE_ENDS = (".", "?", "!", "。", "？", "！")
@@ -93,14 +82,10 @@ SENTENCE_ENDS = (".", "?", "!", "。", "？", "！")
 
 @dataclass(frozen=True, kw_only=True)
 class Speech:
-    """One stretch of one voice's speech, as heard now: the Live line it is heard on, `line`; the Temporary voice it
-    is of, `voice`, by its number, or None while that is not known, an early guess unless `saved`; said from
-    `said_at`, in seconds on the session's clock; its `words`, each its spelling or a Drowned word, those that are
-    final and then those that may still change, in the order said, none once they were all taken back, or the Live
-    line ended with no word final; how many of them, from the first, are `final`; and when its last word ended,
-    `ends_at`, in seconds on the session's clock, or its `said_at` with no words. Once `saved`, its words are its Saved
-    line's, all final and never changing but for a Drowned word replaced by its guess, credited to `voice` (spec
-    #709)."""
+    """One stretch of one voice's speech as heard now, on Live line `line`. `voice` is its Temporary voice's number:
+    None while unknown, an early guess until `saved`. Its first `final` words are final, the rest may still change; it
+    has none once all were taken back. Once `saved`, they never change but for a Drowned word's guess. `said_at` and
+    `ends_at` are in seconds on the session's clock; with no words, `ends_at` is `said_at`."""
 
     line: int
     voice: int | None
@@ -118,8 +103,7 @@ class Speech:
 
 @dataclass(frozen=True)
 class GuessedWord:
-    """The word at `place` in the Saved line of the Live line `line`, among its words from the first, a Drowned word, is
-    guessed to be `word`, a Guessed word (spec #709)."""
+    """The Drowned word at `place` in the Saved line of Live line `line` is guessed to be `word`."""
 
     line: int
     place: int
@@ -128,13 +112,10 @@ class GuessedWord:
 
 @dataclass(frozen=True)
 class BubbleNow:
-    """One Bubble as it shows now in one Reading language: its `id`, which no other Bubble of the session has; the
-    Temporary voice it is credited with, `voice`, by its number, or None until its first Saved line; its `translated`
-    words; and after them its `spoken` words, as heard, which show in grey until their translation arrives; and the
-    words heard before those, `heard`, whose translation is asked for or shown, which show in small text beneath. In a
-    Spoken language, its `translated` words are its final words as heard, its `spoken` words those that may still
-    change, and nothing is `heard` beneath. Each Drowned word is in its place among them, in a translation too, where
-    its Guessed word, once guessed, fills it without changing a translated word around it (spec #709)."""
+    """One Bubble as it shows now in one Reading language; no other Bubble of the session has its `id`. `voice` is None
+    until its first Saved line. `spoken` words show in grey until translated, and `heard` in small text beneath; as
+    heard, `translated` holds the final words and nothing is `heard`. A Drowned word keeps its place, in a translation
+    too, and its guess fills it without changing a translated word around it."""
 
     id: int
     voice: int | None
@@ -152,13 +133,8 @@ class BubbleGone:
 
 @dataclass
 class _Bubble:
-    # One Bubble in one Reading language, said from `said_at`: each Live line it shows, by its id, in the order said,
-    # as last heard; whose speech it is, as last heard, and the voice its first Saved line was credited with; whether
-    # it still takes its person's next Live line; the translation of its finished sentences, which no longer changes,
-    # and how many words they were spoken in; the latest translation of the rest, `unfinished`, with the words after
-    # the finished ones it was asked for with, `asked`; and the words after the finished ones it was last asked to
-    # translate, and whether that translation is out. The words a translation is of are its words as translated, as
-    # `said` gives them, so a Drowned word's guess changes none of them.
+    # One Bubble in one Reading language. A translation is of its words as `said` gives them, so a Drowned word's guess
+    # changes none of them.
     id: int
     said_at: float
     lines: dict[int, Speech] = field(default_factory=dict)
@@ -181,17 +157,14 @@ class _Bubble:
 
     @property
     def said(self) -> tuple[str, ...]:
-        # Its words as translated: each Drowned word, guessed or not, DROWNED_WORD.
         return tuple(as_translated([word]) for word in self.words)
 
     @property
     def ends_at(self) -> float:
-        # When its last word ended, in seconds on the session's clock.
         return max(line.ends_at for line in self.lines.values())
 
     @property
     def final(self) -> int:
-        # How many of its words, from the first, are final: up to the first Live line not final to its last word.
         final = 0
         for line in self.lines.values():
             final += line.final
@@ -201,17 +174,14 @@ class _Bubble:
 
     @property
     def done(self) -> bool:
-        # Whether none of its speech can change any more: it takes no more Live lines, and each it shows is saved.
         return not self.open and all(line.saved for line in self.lines.values())
 
     def as_heard(self) -> BubbleNow:
-        # In a Spoken language: its final words, then those that may still change, nothing held back.
         words, final = self.words, self.final
         return BubbleNow(self.id, self.voice, words[:final], words[final:], ())
 
     def now(self, held_back: int) -> BubbleNow:
-        # The unfinished sentence's last `held_back` translated words are held back, and with them their spoken words,
-        # which were asked for, so they show in neither.
+        # Spoken words whose translation is held back show in neither place, as they were already asked for.
         words = self.words
         if self.shown_before is not None:
             return BubbleNow(self.id, self.voice, self.shown_before, (), words)
@@ -220,10 +190,8 @@ class _Bubble:
         return BubbleNow(self.id, self.voice, _filled(translated, words[:behind]), words[behind:], words[:behind])
 
     def finish(self) -> None:
-        # Each sentence of the translation asked for whose spoken words are still those heard, all final, and
-        # complete, stops changing: by sentence where the translation has as many sentences as its speech, or whole
-        # where all its speech is final and ends a sentence, or where none of it can change any more, as every word
-        # is saved and the Bubble takes no more speech.
+        # A sentence stops changing once its spoken words are final and complete: by sentence where the translation has
+        # as many sentences as its speech, or whole once all is final and ends a sentence, or nothing can change.
         rest = self.said[self.finished_words :]
         if rest[: len(self.asked)] != self.asked:
             return
@@ -265,17 +233,15 @@ def _held_back(unfinished: str, held_back: int) -> tuple[str, ...]:
 
 
 def _filled(translated: tuple[str, ...], words: tuple[SaidWord, ...]) -> tuple[SaidWord, ...]:
-    """`translated`, a translation of `words`, each DROWNED_WORD in it the Drowned word of `words` it keeps, in order,
-    with its Guessed word once guessed, as the translator keeps each in its place. A "…" past the last of them, as in a
-    translation of words since changed, is a Drowned word of which nothing is known, until the next translation."""
+    """`translated`, a translation of `words`, each "…" in it the Drowned word of `words` in its place, guessed or not.
+    A "…" past the last of them is a Drowned word of which nothing is known, until the next translation."""
     drowned = iter([word for word in words if isinstance(word, DrownedWord)])
     return tuple(next(drowned, DrownedWord((), 0.0)) if word == DROWNED_WORD else word for word in translated)
 
 
 class _Reading(abc.ABC):
-    # The Bubbles one kind of reading shows, in each of the Reading languages that read it, `readers`, each change told
-    # to `show`, each new one's id the next of `ids`: each Bubble, by its id, in the order they began, and by each Live
-    # line it shows. How a Bubble shows, and what follows when its speech changes or it ends, is each kind's own.
+    # The Bubbles one kind of reading shows to each Reading language in `readers`. How a Bubble shows, and what follows
+    # when its speech changes or it ends, is each kind's own.
 
     def __init__(self, show: Callable[[str, BubbleNow | BubbleGone], None], ids: Iterator[int]) -> None:
         self.readers: tuple[str, ...] = ()
@@ -323,8 +289,7 @@ class _AsHeard(_Reading):
 
 
 class _Translated(_Reading):
-    # The Bubbles one Reading language other than the spoken ones shows, `language`, translated through `translator`
-    # by `dials`, each translation waited for on `clock` and told to `recorder`, and kept in `out` while it is out.
+    # The Bubbles one Reading language other than the spoken ones shows, translated.
 
     def __init__(
         self,
@@ -353,7 +318,7 @@ class _Translated(_Reading):
         words = bubble.said
         bubble.finish()
         self.tell(self.now(bubble))
-        # Words already asked for aren't asked for again, even when that translation failed (spec #470).
+        # Words already asked for aren't asked for again, even when that translation failed.
         unfinished = words[bubble.finished_words :]
         if unfinished and unfinished != bubble.requested and not bubble.asking:
             self._ask(bubble)
@@ -379,8 +344,6 @@ class _Translated(_Reading):
             self.tell(self.now(bubble))
 
     def _ask(self, bubble: _Bubble) -> None:
-        # Asks for a translation of `bubble`'s words since its finished sentences as they are now, keeping hold of
-        # the request.
         words = bubble.words
         unfinished = bubble.said[bubble.finished_words :]
         bubble.asking, bubble.requested = True, unfinished
@@ -425,7 +388,7 @@ class _Translated(_Reading):
         if not self.readers or self.bubbles.get(bubble.id) is not bubble:
             return
         # An answer for words since changed is never shown, nor one asked for before more of the Bubble's sentences
-        # finished, as it translates some of them again; the latest unfinished words are asked for instead (spec #470).
+        # finished, as it translates some of them again; the latest unfinished words are asked for instead.
         if (
             bubble.finished_words != finished_words
             or bubble.said[finished_words:] != words
@@ -445,10 +408,8 @@ class _Translated(_Reading):
             self.tell(self.now(bubble))
 
     async def _answer(self, asked: ToTranslate) -> Translation | None:
-        # The translator's answer to `asked`, or None once the time limit passes on the session's clock, so the
-        # Bench's clock counts the translator's real time (#477). Awaited here, not in a task of its own, so an answer
-        # is shown as soon as it arrives.
-        # When it was asked, only if the Recorder keeps moments, to say how long the answer took.
+        # Awaited here, not in a task of its own, so an answer is shown as soon as it arrives. Timed only if the
+        # Recorder keeps moments, to say how long the answer took.
         sent = self._clock.now() if self._recorder.keeps else None
         if sent is not None:
             self._recorder.said(
@@ -484,10 +445,8 @@ class _TimedOut:
 
 
 class _Guessing(_Reading):
-    # The Bubbles as heard, shown to nobody, whose Drowned words are guessed through `translator`, each guess waited for
-    # on `clock` and told to `recorder`, and kept in `out` while it is out; the words each guess gives told to
-    # `guessed`. Each Live line's Drowned words are asked about in one guess at most, but for a Bubble a join made one
-    # with another, which is asked again with the words it holds then.
+    # The Bubbles as heard, shown to nobody, whose Drowned words are guessed. Each Live line is asked about once at
+    # most, but a Bubble a join made is asked again with the words it holds then.
 
     def __init__(
         self,
@@ -519,9 +478,8 @@ class _Guessing(_Reading):
         bubble.open = False
 
     def guess(self, heard_to: float) -> None:
-        # Asks for a guess of each Bubble done with a Live line whose "…" no guess was asked for, once the session has
-        # heard GUESS_AFTER_SECONDS past its last word: all of them once everything has been heard, `heard_to` being
-        # then without end.
+        # Each done Bubble with a "…" not yet asked about is guessed once GUESS_AFTER_SECONDS more have been heard;
+        # `heard_to` is without end once everything has been heard.
         for bubble in self.bubbles.values():
             lines = {line.line for line in bubble.lines.values() for word in line.words if _unguessed(word)}
             if lines - self._asked and bubble.done and heard_to - bubble.ends_at >= GUESS_AFTER_SECONDS:
@@ -555,8 +513,7 @@ class _Guessing(_Reading):
         guessing.add_done_callback(lambda done: _answered(self._out, done))
 
     async def _guessed_in(self, asked: ToGuess, places: tuple[tuple[int, int], ...]) -> None:
-        # Each word guessed, in its place; none on no answer, or one past the time limit. The guess is said only if the
-        # Recorder keeps moments, as saying it costs time.
+        # The guess is said only if the Recorder keeps moments, as saying it costs time.
         answer = _within(self._clock, GUESS_TIME_LIMIT_SECONDS, self._translator.guess(asked))
         guess = await (self._said_guess(asked, answer) if self._recorder.keeps else answer)
         if isinstance(guess, _TimedOut) or guess is None:
@@ -600,8 +557,8 @@ def _unguessed(word: SaidWord) -> bool:
 
 
 async def _within[T](clock: Clock, seconds: float, answer: Awaitable[T]) -> T | _TimedOut:
-    """`answer`, or _TimedOut once `seconds` have passed on `clock`, the session's, which the loop's own clock doesn't
-    keep, so the Bench's clock counts the translator's real time (#477)."""
+    """`answer`, or _TimedOut once `seconds` have passed on `clock`, the session's, so the Bench's clock counts the
+    translator's real time."""
 
     async def end_at_time_limit(limit: asyncio.Timeout) -> None:
         await clock.sleep(seconds)
@@ -631,36 +588,10 @@ def reads_as_heard(language: str, spoken_languages: frozenset[str]) -> bool:
 
 
 class Bubbles:
-    """The Bubbles of one session, made by `dials`, translated through `translator`, each translation waited for on
-    `clock`, the session's clock, each change to one told to `show` with the Reading language it is in, at once when
-    its speech or voice changes and again when its translation arrives. A Bubble's finished sentences, their spoken
-    words final and complete, stop changing; its unfinished sentence shows its translation but the dials' held-back
-    last words, and their spoken words aren't shown either.
-
-    A Bubble shows one person's speech from their first word until the session has heard the dials' pause past their
-    last word with no new word of theirs, or until their next Live line would begin past the dials' longest length
-    after its first word: their next Live line then begins a new one. Both are measured in speech time, from the
-    words' times, so a played table replays them the same every time. Someone else's words in between, however many,
-    are a Bubble of their own and never end it. Live lines are never cut to fit a Bubble.
-
-    Each Bubble is translated once for each Reading language read, however many read it, with one translation out at
-    a time. One that answers for words that changed since it was asked is not shown, and the latest words are asked
-    for at once; one that fails, or takes longer than the dials' time limit, is given up, its spoken words staying
-    shown, and the next change asks again. Nothing waits for a translation but `translated_everything`.
-
-    Every Spoken language of `spoken_languages` read shares one set of Bubbles, as heard: each shows its final words
-    and then, in grey, those that may still change, nothing held back and nothing beneath, and asks the translator
-    nothing.
-
-    Once a Bubble with a Drowned word has ended, its words are all saved and GUESS_AFTER_SECONDS more have been heard,
-    or once everything has been heard, its Drowned words are guessed through `translator`, once, with the meeting before
-    it and what was said just after it; a Bubble a join made of it and another is guessed again, if it has a Drowned
-    word no guess was asked for. Each word guessed is told to `guessed` first, then shows in its place, marked guessed,
-    in that Bubble in every Reading language: in a translation, in the place of its "…" there, as heard, every
-    translated word around it as it was, so a guess takes back no word a reader has read. A guess that nothing was said
-    there, or no answer within GUESS_TIME_LIMIT_SECONDS, leaves its "…" (spec #709).
-
-    It tells `recorder` each ask of the translator and each answer, for the Intestines (spec #625)."""
+    """The Bubbles of one session, each change told to `show` with its Reading language. A Bubble holds one person's
+    speech until they pause or it runs its longest, and is translated once per Reading language read, a failed or late
+    translation leaving its spoken words shown. Its Drowned words are guessed once it ends; each guess is told to
+    `guessed` before it shows. Every ask of the translator and its answer is told to `recorder`."""
 
     def __init__(
         self,
@@ -712,12 +643,8 @@ class Bubbles:
         self._translated = translated
 
     def heard(self, speech: Iterable[Speech], heard_to: float) -> None:
-        """Each of `speech` changed, in the order said, and is shown in each Reading language read, in its person's
-        Bubble, its words with no translation yet in grey, and, if the Bubble's words changed, its words since its last
-        finished sentence asked to be translated again, with the latest stretch of the meeting and the
-        translation shown now; a Bubble left with no words shows no more. The session has heard up to `heard_to`, in
-        seconds on the session's clock, so each Bubble whose person has paused the dials' pause by then ends and,
-        once its words are all saved, shows its whole translation, its last words no longer held back."""
+        """Each of `speech` changed, in the order said, and shows in its person's Bubble. The session has heard up to
+        `heard_to`, in seconds on the session's clock, so each Bubble whose person has paused that long by then ends."""
         for changed in speech:
             for reading in self._readings():
                 self._heard_in(reading, changed)
@@ -728,12 +655,8 @@ class Bubbles:
         self._guessing.guess(heard_to)
 
     def joined(self, was: int, voice: int) -> dict[str, list[int]]:
-        """The Temporary voice numbered `was` is the one numbered `voice` from now on, and its Bubbles are rebuilt as
-        if the two had always been one voice (spec #709): each Bubble of `was` shows the other voice, and one of
-        either voice that lies within the dials' pause of one of the other, and within the longest length of its first
-        word, becomes one Bubble with it, in each Reading language read. Each such Bubble is translated again whole,
-        nothing else; any other keeps its words and translation as they were. Answers with the id of each Bubble that
-        became one, by its Reading language."""
+        """The Temporary voice `was` is `voice` from now on, and its Bubbles are rebuilt as if the two had always been
+        one. Answers with the id of each Bubble made one, by Reading language; only those are translated again."""
         changed: dict[str, list[int]] = {}
         for reading in self._readings():
             joining = {bubble.id for bubble in reading.bubbles.values() if bubble.speaker == was}
@@ -753,9 +676,8 @@ class Bubbles:
         return changed
 
     def _made_one(self, reading: _Reading, voice: int, joining: set[int]) -> list[_Bubble]:
-        """In `reading`, each Bubble of `voice` that lies within the dials' pause after another of it, and within the
-        longest length of that one's first word, becomes one with it, where one of the two was of the voice joined
-        into it, the Bubbles `joining`, by id, and the other wasn't: each, shown again whole, and translated again."""
+        """In `reading`, each Bubble of `voice` within the dials' pause and longest length of another, one of the two
+        from the voice joined in, the ids `joining`, becomes one with it: each shown and translated again whole."""
         made: list[_Bubble] = []
         kept: _Bubble | None = None
         kinds: set[bool] = set()
@@ -789,8 +711,7 @@ class Bubbles:
         return made
 
     def shown_in(self, language: str) -> tuple[BubbleNow, ...]:
-        """Every Bubble in `language` as it shows now, in the order they began. `language` must already be read, through
-        read_in."""
+        """Every Bubble in `language` as it shows now, in the order they began. `language` must already be read."""
         reading = next((reading for reading in self._readings() if language in reading.readers), None)
         assert reading is not None, f"{language} is shown only once read_in has read it"
         return tuple(reading.now(bubble) for bubble in reading.bubbles.values())
@@ -813,14 +734,11 @@ class Bubbles:
             await asyncio.sleep(0)
 
     def _readings(self) -> list[_Reading]:
-        # Every reading: as heard first, then each translated one in the order of its Reading language, then the one
-        # guessed from, read by nobody.
         return [*([self._as_heard] if self._as_heard is not None else []), *self._translated.values(), self._guessing]
 
     def _guessed(self, words: tuple[GuessedWord, ...]) -> None:
-        # Each of `words`, a "…" guessed, is told first, so its Saved line changes before its Bubble does; then shows
-        # marked guessed in its place in each Bubble of it, filling its "…" in a translation, which is not asked again
-        # as the words it translates are unchanged.
+        # Told first, so its Saved line changes before its Bubble does. A translation isn't asked again, as the words it
+        # translates are unchanged.
         self._told_guessed(words)
         for reading in self._readings():
             changed: dict[int, _Bubble] = {}
@@ -848,9 +766,7 @@ class Bubbles:
         if bubble is None:
             if not changed.words:
                 return
-            # A Live line goes on its person's open Bubble, unless it begins the pause or more after the Bubble's last
-            # word, or past the longest length after its first, which ends that Bubble; one whose person isn't known
-            # yet begins its own.
+            # A Live line whose person isn't known yet begins its own Bubble.
             bubble = next(
                 (
                     other
