@@ -1,13 +1,14 @@
 """The Report: the one owner of where a Bench run's Report sits in the Mac's Bench folder and of what its folder holds.
-It keeps a finished run, and gives back the newest saved run of a language, which Watching shows."""
+It keeps a finished run, and gives back the newest saved run of each language, which Watching shows."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from voicewell.bench.report import results_file, watching_file
-from voicewell.bench.report.watching_file import Language, WatchedClip, WatchingFile
+from voicewell.bench.report.watching_file import WatchedClip, WatchingFile
 from voicewell.bench.checkout import CheckedOut
+from voicewell.bench.hearings import LANGUAGES, Language
 from voicewell.bench.scoring import Found
 from voicewell.bench.mac import folder_named, when_said
 from voicewell.bench.report.summary import summary_of
@@ -69,15 +70,18 @@ class ReportToKeep:
         return Report(folder, summary)
 
 
-def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
-    """The newest run kept in the Mac's `bench_folder` in `language` by today's candidate build, or None if there is
-    none. Runs are named by when they started, so the newest sorts last; a run kept before the Watching file, or before
-    it last changed, isn't read."""
+def newest_runs(bench_folder: Path) -> Mapping[Language, WatchingFile | None]:
+    """For every language, the newest run kept in the Mac's `bench_folder` in it by today's candidate build, or None if
+    there is none. Runs are named by when they started, so the newest sorts last; a run kept before the Watching file,
+    or before it last changed, isn't read."""
+    newest: dict[Language, WatchingFile | None] = dict.fromkeys(LANGUAGES)
     for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), reverse=True):
         try:
             run = watching_file.read(kept.read_text())
         except ValueError:  # noqa: S112 - Define errors out of existence: a run kept in an older Watching file layout can't be compared, so it is skipped by choice, not lost
             continue
-        if run.language == language and run.candidate == TODAY.name:
-            return run
-    return None
+        if newest[run.language] is None and run.candidate == TODAY.name:
+            newest[run.language] = run
+            if None not in newest.values():
+                break
+    return newest

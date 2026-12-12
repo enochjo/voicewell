@@ -49,7 +49,7 @@ from voicewell.bench import (
     open_test_clip_set,
     remake_hearings,
     recipes_of,
-    newest_run,
+    newest_runs,
     WatchedClip,
     bench_run as start_a_bench_run,
 )
@@ -698,7 +698,7 @@ def bench_folder_of(ran: Report) -> Path:
 
 def screens_of(ran: Report, clip: str) -> WatchedClip:
     """The Watching file's Test clip the Bench run that `ran` kept of its Test clip `clip`, as Watching reads its newest run."""
-    saved = newest_run(bench_folder_of(ran), "english")
+    saved = newest_runs(bench_folder_of(ran))["english"]
     assert saved is not None
     (screens,) = [each for each in saved.clips if each.name == clip]
     return screens
@@ -716,7 +716,10 @@ class TestWatching:
 
         ran = bench_run(shelf, made, [two_clips], tmp_path)
 
-        saved = newest_run(bench_folder_of(ran), "english")
+        runs = newest_runs(bench_folder_of(ran))
+        # Read as heard, the run is the newest in English; none was translated, so Korean has none.
+        assert runs["korean"] is None
+        saved = runs["english"]
         assert saved is not None
         assert [each.name for each in saved.clips] == ["typical-table-1", "typical-table-2"]
         # The Watching file names its run, and is the one file Watching reads.

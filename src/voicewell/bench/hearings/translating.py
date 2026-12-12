@@ -4,7 +4,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, get_args
 
 from voicewell.bench.stopped import Stopped
 from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
@@ -13,6 +13,10 @@ from voicewell.clock.stepped import SteppedClock
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials, timed_on
 
 KOREAN = "kor_Hang"
+
+# The one list of the languages a run reads in, so a reading or a Watching page that disagrees fails the type check.
+type Language = Literal["english", "korean"]
+LANGUAGES: tuple[Language, ...] = get_args(Language.__value__)
 
 
 def in_korean(words: str) -> ToTranslate:
@@ -37,7 +41,7 @@ class AsHeard:
     """Every Phone reads as heard: with `guessing`, each "…" is guessed as `guessing` says, and nothing is translated;
     without, it needs no internet and each "…" stays. `language` names it in the Watching file."""
 
-    language: ClassVar[Literal["english"]] = "english"
+    language: ClassVar[Language] = "english"
 
     guessing: Guessing | None = None
 
@@ -53,7 +57,7 @@ class Translating:
 
     into: ClassVar[str] = KOREAN
     named: ClassVar[str] = "Korean"
-    language: ClassVar[Literal["korean"]] = "korean"
+    language: ClassVar[Language] = "korean"
 
     translator: Translator
     clock: Clock

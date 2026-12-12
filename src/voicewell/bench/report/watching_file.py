@@ -1,4 +1,4 @@
-"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language. Its shape is defined here once, as the typed records the Bench writes and reads it through; Watching's
+"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language. Its shape is defined here once (its languages are the readings', in hearings), as the typed records the Bench writes and reads it through; Watching's
 types are generated from them by `typescript`, which scripts/watching_file_types.py keeps in the Watching page."""
 
 import dataclasses
@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypeAliasType
 
 from voicewell.bench.clip_set import AnswerLine, RecordingClock, TestClip
+from voicewell.bench.hearings import Language
 from voicewell.bench.scoring import (
     ERASURE,
     FINAL_SLOWEST,
@@ -25,9 +26,6 @@ from voicewell.played_table import Moment, PlayedTable, Received
 
 # The Measures the Watching page shows at its top (spec #615), Translation closeness too when a run translated.
 SHOWN: tuple[Measure, ...] = (HEADLINE, FIRST_SHOWN_TYPICAL, FIRST_SHOWN_SLOWEST, FINAL_TYPICAL, FINAL_SLOWEST, ERASURE)
-
-# How a run read what was said: as heard, in English, or translated into Korean.
-type Language = Literal["english", "korean"]
 
 
 @dataclass(frozen=True)
