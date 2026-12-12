@@ -33,6 +33,8 @@ class PlayedBack:
     card: str
     # Every live translation gave a whole answer; always, read as heard.
     answered: bool
+    # What its live translations and guesses cost, in US cents.
+    cents: float
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,9 @@ class TestClipHearings:
                 played = asyncio.run(clip.play(replaying, reading_this_clip, voices))
             match replaying.outcome():
                 case Replayed() as replayed:
-                    return PlayedBack(played, replayed, kept.heard_on().name, reading_this_clip.answered)
+                    return PlayedBack(
+                        played, replayed, kept.heard_on().name, reading_this_clip.answered, reading_this_clip.cents
+                    )
                 case Refused(phone, why):
                     # A play that refused to replay names nobody for the Group's later sessions.
                     voices.keep(remembered)

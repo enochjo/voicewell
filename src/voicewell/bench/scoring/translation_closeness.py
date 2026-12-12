@@ -1,11 +1,12 @@
-"""Translation closeness: each Test clip's reference translation, made once and kept, and a translated clip's
-closeness, all-at-once ceiling and live translation of the true words, each by chrF against it. A translation that
-fails leaves its clip's score unscored, never a broken limit."""
+"""A translated clip's scores: Translation closeness, each Test clip's reference translation made once and kept, and
+the clip's closeness, all-at-once ceiling and live translation of the true words, each by chrF against it; how its
+reader, and a reader of the true words translated live, understood it; and what translating it cost. A translation or
+judging that fails leaves its clip's score unscored, never a broken limit."""
 
 import asyncio
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -13,13 +14,15 @@ from functools import partial
 
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
+from voicewell.judge import Judge
 from voicewell.bench.scoring.scoring import ReaderScore, counts_as_a_word, scored_for_the_reader
+from voicewell.bench.scoring.understanding import ClipUnderstanding, Screen, Understanding, Unscored
 from voicewell.bubbles import ANSWER_UNSEEN, TRANSLATION_ASKED, Bubbles, Speech
-from voicewell.bubbles.translator import Translator, as_translated
+from voicewell.bubbles.translator import Translator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import timeline
 from voicewell.intestines import KEEPS_NOTHING
-from voicewell.played_table import PlayedTable
+from voicewell.phone_link import ShownWord
 
 # The standard chrF's (Popović 2015).
 _CHRF_LONGEST = 6
@@ -34,30 +37,27 @@ class Scored:
 
 
 @dataclass(frozen=True)
-class Unscored:
-    """Why a score wasn't made, so a failure never reads as a broken limit."""
-
-    why: str
-
-
-@dataclass(frozen=True)
 class Translated:
-    """A translated clip whose every live translation answered: its three scores, each scored or the reason it isn't,
-    and what its reader saw, scored for such a clip alone, with its Translation `asks`, those whose answer no reader saw,
-    `unseen`, and its `speech_seconds`, from the Answer key's first word to its last."""
+    """A translated clip whose every live translation answered: its three scores, each scored or the reason it isn't;
+    what its reader saw, scored for such a clip alone, and how they understood it, and a reader of its true words
+    translated live; its Translation `asks`, those whose answer no reader saw, `unseen`, and what its live translations
+    and guesses cost, in US `cents`; and its `speech_seconds`, from the Answer key's first word to its last."""
 
     closeness: Scored | Unscored
     ceiling: Scored | Unscored
     true_words: Scored | Unscored
     reader: ReaderScore
+    understood: Understanding | Unscored
+    true_words_understood: Understanding | Unscored
     asks: int
     unseen: int
+    cents: float
     speech_seconds: float
 
     @property
     def unscored(self) -> tuple[str, ...]:
         """Why each unscored score isn't, a reason shared by several scores given once."""
-        scores = (self.closeness, self.ceiling, self.true_words)
+        scores = (self.closeness, self.ceiling, self.true_words, self.understood, self.true_words_understood)
         return tuple(dict.fromkeys(score.why for score in scores if isinstance(score, Unscored)))
 
 
@@ -74,14 +74,15 @@ class Unanswered:
 
 @dataclass(frozen=True)
 class TranslatingWithReferences:
-    """A translated run: each Test clip read as `translating` reads it, and its reference translation, when none is
-    kept, made by `reference`."""
+    """A translated run: each Test clip read as `translating` reads it, its reference translation, when none is kept,
+    made by `reference`, and how its readers understood it judged by `judge`."""
 
     translating: Translating
     reference: Translator
+    judge: Judge
 
 
-type _ClipScorings = dict[str, Callable[[PlayedTable], Translated]]
+type _ClipScorings = dict[str, Callable[[PlayedBack], Translated]]
 
 
 class TranslationCloseness:
@@ -114,11 +115,11 @@ class TranslationScores:
         self._scoring_made = scoring_made
 
     def of(self, name: str, played_back: PlayedBack) -> Translated | Unanswered:
-        """`name`'s three scores, or Unanswered when a live translation gave no whole answer; may wait for the scores
-        still being made, raising their failure. `name` must be a Test clip this was made for."""
+        """`name`'s scores, or Unanswered when a live translation gave no whole answer; may wait for the scores still
+        being made, raising their failure. `name` must be a Test clip this was made for."""
         if not played_back.answered:
             return Unanswered(f"{name}'s translator gave no whole answer at least once")
-        return self._scoring_made.result()[name](played_back.played)
+        return self._scoring_made.result()[name](played_back)
 
 
 def _stop_every_task(loop: asyncio.AbstractEventLoop) -> None:
@@ -129,8 +130,8 @@ def _stop_every_task(loop: asyncio.AbstractEventLoop) -> None:
 def translation_closeness(
     run: TranslatingWithReferences, answer_keys: "Mapping[str, Sequence[AnswerLine]]", test_clip_set: TestClipSet
 ) -> TranslationCloseness:
-    """Each reference translation is made once and kept beside `test_clip_set` for every later run, but one not in
-    Korean is kept nowhere, as chrF can't catch a wrong reference. The other scores are made as the clips play."""
+    """Each reference translation and clip's key questions are made once and kept beside `test_clip_set`, but a
+    reference not in Korean is kept nowhere, as chrF can't catch a wrong one. The rest are made as the clips play."""
     # Read now, as each played clip changes the beat and restores it. shortcut: the beat is a process-wide setting
     # (see hearing_times in voicewell.hearing.timeline); upgrade along with it.
     beat = timeline.SPACING_SECONDS
@@ -150,69 +151,98 @@ async def _clip_scoring(
     run: TranslatingWithReferences,
     test_clip_set: TestClipSet,
     beat: float,
-) -> Callable[[PlayedTable], Translated]:
+) -> Callable[[PlayedBack], Translated]:
     reading = run.translating
     turns = sorted(answer_key, key=lambda line: line.start_s)
     said = [word for line in turns for word in line.words]
     speech_seconds = max(word.end_s for word in said) - min(word.start_s for word in said)
     words = "\n".join(" ".join(word.text for word in line.words) for line in turns)
-    if (kept := test_clip_set.reference_translation(name)) is not None:
-        reference = kept
-    elif (made := await run.reference.translate(in_korean(words))) is None:
-        unscored = Unscored(
-            f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
-        )
-        return partial(_translated, lambda _played: unscored, unscored, unscored, speech_seconds)
-    elif not _korean(made.text):
-        unscored = Unscored(
-            f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
-            "closeness isn't scored"
-        )
-        return partial(_translated, lambda _played: unscored, unscored, unscored, speech_seconds)
-    else:
-        test_clip_set.keep_reference_translation(name, made.text)
-        reference = made.text
+    understanding = ClipUnderstanding(name, answer_key, run.judge, test_clip_set)
+    reference = await _reference(name, words, run.reference, test_clip_set)
     ceiling: Scored | Unscored = Unscored(
         f"{name}'s Answer key translated all at once got no whole answer, so its all-at-once ceiling isn't scored"
     )
-    if (at_once := await reading.translator.translate(in_korean(words))) is not None:
+    if isinstance(reference, Unscored):
+        ceiling = reference
+    elif (at_once := await reading.translator.translate(in_korean(words))) is not None:
         ceiling = Scored(_chrf(at_once.text, reference))
     true_words: Scored | Unscored = Unscored(
         f"{name}'s Answer key translated live got no whole answer at least once, so its live translation of the "
         "true words isn't scored"
     )
-    if (live := await _true_words_read(turns, reading, beat)) is not None:
-        true_words = Scored(_chrf(live, reference))
-    return partial(_translated, partial(_closeness, reference), ceiling, true_words, speech_seconds)
+    true_words_understood: Understanding | Unscored = Unscored(
+        f"{name}'s Answer key translated live got no whole answer at least once, so how its reader understood it "
+        "isn't scored"
+    )
+    if (screens := await _true_words_read(turns, reading, beat)) is not None:
+        true_words = reference if isinstance(reference, Unscored) else Scored(_chrf(_read(screens[-1]), reference))
+        true_words_understood = await understanding.of(screens)
+    return partial(_translated, reference, ceiling, true_words, understanding, true_words_understood, speech_seconds)
+
+
+async def _reference(name: str, words: str, translator: Translator, test_clip_set: TestClipSet) -> str | Unscored:
+    """The Test clip `name`'s reference translation of `words`, its Answer key's, kept, or made by `translator` and
+    kept; Unscored, with why, when none is made."""
+    if (kept := test_clip_set.reference_translation(name)) is not None:
+        return kept
+    if (made := await translator.translate(in_korean(words))) is None:
+        return Unscored(
+            f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
+        )
+    if not _korean(made.text):
+        return Unscored(
+            f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
+            "closeness isn't scored"
+        )
+    test_clip_set.keep_reference_translation(name, made.text)
+    return made.text
 
 
 def _translated(
-    closeness: Callable[[PlayedTable], Scored | Unscored],
+    reference: str | Unscored,
     ceiling: Scored | Unscored,
     true_words: Scored | Unscored,
+    understanding: ClipUnderstanding,
+    true_words_understood: Understanding | Unscored,
     speech_seconds: float,
-    played: PlayedTable,
+    played_back: PlayedBack,
 ) -> Translated:
+    played = played_back.played
     # Bubbles says each Translation ask, and each answer no reader saw, in the Intestines.
     said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+    # Every Stand-in Phone reads Korean and none leaves early, so the Host's reads the same as each.
+    shown = next(iter(played.shown.values()))
+    screens = [_screen(showing.at, ((bubble.id, bubble.translated) for bubble in showing.bubbles)) for showing in shown]
     return Translated(
-        closeness(played),
+        reference if isinstance(reference, Unscored) else Scored(_chrf(_read(screens[-1]), reference)),
         ceiling,
         true_words,
         scored_for_the_reader(played),
+        asyncio.run(understanding.of(screens)),
+        true_words_understood,
         said.count(TRANSLATION_ASKED),
         said.count(ANSWER_UNSEEN),
+        played_back.cents,
         speech_seconds,
     )
 
 
-def _closeness(reference: str, played: PlayedTable) -> Scored:
-    return Scored(_chrf(_read_at_the_end(played), reference))
+def _screen(at: float, bubbles: Iterable[tuple[int, Iterable[ShownWord]]]) -> Screen:
+    """What a reader was shown from `at`: each Bubble's id and translated words, read as a score reads them."""
+    return Screen(
+        at,
+        tuple((bubble, " ".join(word.text for word in words if counts_as_a_word(word))) for bubble, words in bubbles),
+    )
 
 
-async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, beat: float) -> str | None:
+def _read(screen: Screen) -> str:
+    # A Guessed word is written as guessed, in its place in the translation.
+    return "\n".join(text for _, text in screen.bubbles)
+
+
+async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, beat: float) -> list[Screen] | None:
     """The Answer key's words, `turns` in the order they start, played into Bubbles as said and translated live, as in
-    a session."""
+    a session: each different screen a reader was shown, with when, the last as it ended."""
     clock = SteppedClock.moved_only_by_steps()
     reading_the_true_words = ReadingOneClip(reading)
     bubbles = Bubbles(
@@ -231,6 +261,18 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
     # One more than the words shown once the turn is saved.
     shown = [0] * len(turns)
     now = 0.0
+    screens = [Screen(now, ())]
+
+    def seen() -> None:
+        # The true words have no "…", so every translated word is heard.
+        heard = (
+            (bubble.id, (ShownWord(word, "heard") for word in bubble.translated if isinstance(word, str)))
+            for bubble in bubbles.shown_in(KOREAN)
+        )
+        screen = _screen(now, heard)
+        if screen.bubbles != screens[-1].bubbles:
+            screens.append(screen)
+
     while any(count <= len(turn.words) for count, turn in zip(shown, turns, strict=True)):
         now += beat
         # Lets each translation asked for start, pausing the clock while it is out, before the clock moves on.
@@ -255,30 +297,27 @@ async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, 
                 )
                 shown[line] = said + saved
         bubbles.heard(changed, now)
+        seen()
     bubbles.heard_everything()
+    seen()
     waiting = asyncio.ensure_future(bubbles.translated_everything())
     while not waiting.done():
         await asyncio.sleep(0)
-        await clock.step(min(clock.until_woken(), beat))
+        step = min(clock.until_woken(), beat)
+        await clock.step(step)
+        now += step
+        seen()
     await waiting
+    seen()
     if not reading_the_true_words.answered:
         return None
-    return "\n".join(as_translated(bubble.translated) for bubble in bubbles.shown_in(KOREAN))
+    return screens
 
 
 def _korean(text: str) -> bool:
     # So an English answer never becomes the yardstick.
     letters = [letter for letter in text if letter.isalpha()]
     return sum("HANGUL" in unicodedata.name(letter, "") for letter in letters) * 2 > len(letters)
-
-
-def _read_at_the_end(played: PlayedTable) -> str:
-    # Every Stand-in Phone reads Korean and none leaves early, so the Host's reads the same as each.
-    last = next(iter(played.shown.values()))[-1]
-    # A Guessed word is written as guessed, in its place in the translation.
-    return "\n".join(
-        " ".join(word.text for word in bubble.translated if counts_as_a_word(word)) for bubble in last.bubbles
-    )
 
 
 def _chrf(hypothesis: str, reference: str) -> float:

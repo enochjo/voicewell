@@ -51,10 +51,10 @@ def main() -> None:
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
     given = arguments.parse_args()
     mac, checkout = mac_from_settings(os.environ)
-    haiku, opus = claude_from_settings(os.environ)
+    haiku, opus, judge = claude_from_settings(os.environ)
     reading: AsHeard | TranslatingWithReferences = AsHeard(Guessing(haiku, mac.clock))
     if given.translate:
-        reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus)
+        reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus, judge)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
         candidate, builds = candidate_named(given.candidate)

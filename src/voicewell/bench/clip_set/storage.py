@@ -316,13 +316,14 @@ def open_test_clip_set(
 
 class TestClipSet:
     """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once, and keeps
-    its Test clips' reference translations beside it on the Home shelf."""
+    its Test clips' reference translations and key questions beside it on the Home shelf."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
     ) -> None:
         self.fingerprint = fingerprint
         self._references = f"{SETS}{fingerprint}/reference-translations/"
+        self._key_questions = f"{SETS}{fingerprint}/key-questions/"
         kept = {clip.name: clip for clip in _read(description)}
         # Checked against the recipes when opened, so every name is there.
         self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
@@ -350,6 +351,16 @@ class TestClipSet:
         """Keeps `translation` as the Test clip `name`'s reference translation on the Home shelf, beside this set, so
         `reference_translation` returns it in every later run; one kept before is replaced."""
         self._shelf.put(f"{self._references}{name}.txt", translation.encode())
+
+    def key_questions(self, name: str) -> str | None:
+        """The Test clip `name`'s kept clauses and key questions, if kept."""
+        kept = f"{self._key_questions}{name}.json"
+        return self._shelf.get(kept).decode() if kept in self._shelf.names(self._key_questions) else None
+
+    def keep_key_questions(self, name: str, kept: str) -> None:
+        """Keeps `kept` as the Test clip `name`'s clauses and key questions on the Home shelf, beside this set, so
+        `key_questions` returns it in every later run."""
+        self._shelf.put(f"{self._key_questions}{name}.json", kept.encode())
 
     def _test_clip(self, clip: _KeptClip) -> TestClip:
         phones = {}

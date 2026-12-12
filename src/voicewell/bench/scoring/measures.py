@@ -10,7 +10,8 @@ import numpy as np
 
 from voicewell.bench.scoring.scoring import ClipScore, ReaderScore
 from voicewell.bench.hearings import AsHeard, Translating
-from voicewell.bench.scoring.translation_closeness import Scored, Translated, Unanswered, Unscored
+from voicewell.bench.scoring.translation_closeness import Scored, Translated, Unanswered
+from voicewell.bench.scoring.understanding import Understanding, Unscored
 from voicewell.hearing import HeardWith
 
 
@@ -381,11 +382,6 @@ def _score(clip: ClipResult, read: Callable[[Translated], Scored | Unscored]) ->
             return None
 
 
-# The limits for the reader, in seconds after the spoken words are said.
-READER_FIRST_SHOWN_SECONDS_ALLOWED = 3
-READER_FINAL_SECONDS_ALLOWED = 5
-
-
 def _of_translated[T: float | None](read: Callable[[Translated], T]) -> Callable[[ClipResult], T | None]:
     """A clip's figure read from its translation, None unless it is Translated."""
 
@@ -404,45 +400,42 @@ def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[Clip
     return _of_translated(lambda translated: read(translated.reader))
 
 
+# Reported, not limited, to find where a reader's wait comes from: each translated word timed as the meaning
+# Measures can't.
 READER_MEASURES = (
-    HeldMeasure(
+    Measure(
         "reader_first_shown_typical_s",
         _SECONDS,
-        InASentence("readers first saw translated words typically {} after they were said"),
+        Unmarked("from a word said to readers first seeing its translated word, typically"),
         _reader(lambda reader: _typical(reader.firsts)),
-        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
-    HeldMeasure(
+    Measure(
         "reader_first_shown_slowest_s",
         _SECONDS,
-        InASentence("readers first saw the slowest one translated word in ten {} after it was said"),
+        Unmarked("from a word said to readers first seeing its translated word, the slowest one in ten"),
         _reader(lambda reader: _slowest(reader.firsts)),
-        limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
-    HeldMeasure(
+    Measure(
         "reader_final_typical_s",
         _SECONDS,
-        InASentence("readers saw translated words final typically {} after they were said"),
+        Unmarked("from a word said to readers seeing its translated word final, typically"),
         _reader(lambda reader: _typical(reader.finals)),
-        limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
-    HeldMeasure(
+    Measure(
         "reader_final_slowest_s",
         _SECONDS,
-        InASentence("readers saw the slowest one translated word in ten final {} after it was said"),
+        Unmarked("from a word said to readers seeing its translated word final, the slowest one in ten"),
         _reader(lambda reader: _slowest(reader.finals)),
-        limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
-    HeldMeasure(
+    Measure(
         "reader_erasure",
         "{:.2f}",
-        InASentence("Phones took back {} shown translated words for each final one"),
+        Unmarked("shown translated words taken back for each final one"),
         _reader(_erasure),
         counts={
             "erased_translated_words": _reader(lambda reader: reader.erased_words),
             "translated_words": _reader(lambda reader: reader.final_words),
         },
-        limit=Limit(ERASURE_ALLOWED, "under"),
     ),
 )
 # Reported, not limited: the "before" each way of asking Haiku is compared with.
@@ -461,6 +454,131 @@ TRANSLATION_ASKS = (
         _of_translated(lambda translated: _share(translated.unseen, translated.asks)),
         counts={"unseen_answers": _of_translated(lambda translated: translated.unseen)},
     ),
+    Measure(
+        "haiku_cents_per_hour",
+        "{:.1f}",
+        Unmarked("US cents an hour of speech paid to Haiku, translating and guessing"),
+        _of_translated(lambda translated: 3600 * translated.cents / translated.speech_seconds),
+    ),
+)
+
+
+def _understanding[T: float | None](
+    of: Callable[[Translated], Understanding | Unscored], read: Callable[[Understanding], T]
+) -> Callable[[ClipResult], T | None]:
+    """A clip's figure read from how a reader understood it, None unless it is Translated and judged."""
+
+    def figure(translated: Translated) -> T | None:
+        match of(translated):
+            case Understanding() as understood:
+                return read(understood)
+            case Unscored():
+                return None
+
+    return _of_translated(figure)
+
+
+def _clauses_per_100(count: Callable[[Understanding], int]) -> Callable[[Understanding], float | None]:
+    return lambda understood: _per_100(count(understood), understood.clauses)
+
+
+# The limits on Understood at, in seconds after a clause is said, and on Misleading shown, in clauses per 100: the
+# owner's choice, decided 12 Dec 2026.
+UNDERSTOOD_TYPICAL_SECONDS_ALLOWED = 3
+UNDERSTOOD_SLOWEST_SECONDS_ALLOWED = 6
+MISLEADING_ALLOWED = 5
+
+
+def _meaning_measures(
+    of: Callable[[Translated], Understanding | Unscored], prefix: str, whose: str, limits: Mapping[str, Limit]
+) -> tuple[Measure, ...]:
+    """The meaning Measures of a reader, `whose`, read by `of`, each named after `prefix`; one named in `limits` is
+    said in a sentence and held to its limit, the rest shown beside the headline."""
+    # Each: its name, its figure, the sentence it is said in when held, and the phrase it is shown with when not.
+    entries: tuple[tuple[str, str, str, str, Callable[[Understanding], float | None]], ...] = (
+        (
+            "understood_typical_s",
+            _SECONDS,
+            "{whose} understood clauses typically {{}} after they were said (Understood at)",
+            "from a clause said to {whose} understanding it, typically (Understood at)",
+            lambda understood: _typical(understood.understood_after),
+        ),
+        (
+            "understood_slowest_s",
+            _SECONDS,
+            "{whose} understood the slowest one clause in ten {{}} after it was said (Understood at)",
+            "from a clause said to {whose} understanding it, the slowest one in ten (Understood at)",
+            lambda understood: _slowest(understood.understood_after),
+        ),
+        (
+            "lost_per_100_clauses",
+            "{:.1f}",
+            "",
+            "clauses lost per 100: never understood by {whose}, as the final translation doesn't say them",
+            _clauses_per_100(lambda understood: understood.lost),
+        ),
+        (
+            "wrong_per_100_clauses",
+            "{:.1f}",
+            "",
+            "clauses wrong per 100: never understood by {whose}, as the final translation says them wrong",
+            _clauses_per_100(lambda understood: understood.wrong),
+        ),
+        (
+            "misleading_per_100_clauses",
+            "{:.1f}",
+            "{whose} were at some moment misled by {{}} clauses in 100 (Misleading shown)",
+            "clauses per 100 that at some moment misled {whose} (Misleading shown)",
+            _clauses_per_100(lambda understood: len(understood.misled_for)),
+        ),
+        (
+            "misleading_typical_s",
+            _SECONDS,
+            "",
+            "for which a misleading clause misled {whose}, typically",
+            lambda understood: _typical(understood.misled_for),
+        ),
+        (
+            "reworded_per_100_clauses",
+            "{:.1f}",
+            "",
+            "rewordings per 100 clauses of a clause {whose} had understood, changing no answer",
+            _clauses_per_100(lambda understood: understood.reworded),
+        ),
+        (
+            "invented_per_100_clauses",
+            "{:.1f}",
+            "",
+            "things invented per 100 clauses: told {whose} by the final translation, but never said",
+            _clauses_per_100(lambda understood: understood.invented),
+        ),
+    )
+    measures: list[Measure] = []
+    for name, figure, sentence, phrase, read in entries:
+        if name in limits:
+            shown = InASentence(sentence.format(whose=whose))
+            measures.append(HeldMeasure(prefix + name, figure, shown, _understanding(of, read), limit=limits[name]))
+        else:
+            measures.append(
+                Measure(prefix + name, figure, Unmarked(phrase.format(whose=whose)), _understanding(of, read))
+            )
+    return tuple(measures)
+
+
+# Judged as the whole system played; limited, as for the reader the limits are on meaning, clause by clause.
+UNDERSTANDING_MEASURES = _meaning_measures(
+    lambda translated: translated.understood,
+    "",
+    "readers",
+    {
+        "understood_typical_s": Limit(UNDERSTOOD_TYPICAL_SECONDS_ALLOWED, "at most"),
+        "understood_slowest_s": Limit(UNDERSTOOD_SLOWEST_SECONDS_ALLOWED, "at most"),
+        "misleading_per_100_clauses": Limit(MISLEADING_ALLOWED, "under"),
+    },
+)
+# The same of the true words translated live, reported, so hearing's loss is kept apart from translating's.
+TRUE_WORDS_UNDERSTANDING_MEASURES = _meaning_measures(
+    lambda translated: translated.true_words_understood, "true_words_", "readers of the true words translated live", {}
 )
 
 
@@ -475,6 +593,8 @@ TRANSLATED_MEASURES = (
     TRANSLATION_CEILING,
     *TRANSLATION_ASKS,
     *READER_MEASURES,
+    *UNDERSTANDING_MEASURES,
+    *TRUE_WORDS_UNDERSTANDING_MEASURES,
 )
 
 

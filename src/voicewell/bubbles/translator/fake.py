@@ -8,11 +8,15 @@ from voicewell.hearing import DROWNED_WORD, DrownedWord
 from voicewell.clock import Clock
 
 
+# What each answer the fake gives costs, in US cents.
+CENTS_AN_ANSWER = 1.0
+
+
 class FakeTranslator:
     """A Translator answering the speech in capitals tagged with the Reading language, such as "[kor_Hang] GOOD
-    MORNING", in Hangul letters when `in_hangul`, and guessing each Drowned word the likeliest word heard; each `delay`
-    seconds later on `clock`. A test may make it `fails`, stop after `answers_left` answers, or `guesses_nothing`.
-    `asked` and `guessed` hold every translation and guess asked of it, in order."""
+    MORNING", in Hangul letters when `in_hangul`, and guessing each Drowned word the likeliest word heard; each answer
+    `delay` seconds later on `clock`, costing one US cent. A test may make it `fails`, stop after `answers_left`
+    answers, or `guesses_nothing`. `asked` and `guessed` hold every translation and guess asked of it, in order."""
 
     def __init__(self, clock: Clock, delay: float, *, in_hangul: bool = False) -> None:
         self._clock = clock
@@ -37,7 +41,7 @@ class FakeTranslator:
                 chr(0xAC00 + ord(letter.upper()) - ord("A")) if letter.isascii() and letter.isalpha() else letter
                 for letter in answer
             )
-        return Translation(answer)
+        return Translation(answer, CENTS_AN_ANSWER)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         self.guessed.append(asked)
@@ -49,7 +53,8 @@ class FakeTranslator:
                 None if self.guesses_nothing or not word.heard else word.heard[0][0]
                 for word in asked.speech
                 if isinstance(word, DrownedWord) and word.guess is None
-            )
+            ),
+            CENTS_AN_ANSWER,
         )
 
 

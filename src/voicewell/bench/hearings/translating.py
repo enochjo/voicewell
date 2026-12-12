@@ -80,11 +80,12 @@ def stop_unless_the_translator_answers(reading: AsHeard | Translating) -> None:
 
 class ReadingOneClip:
     """How one play of a Test clip, or of its true words, is read, as `reading` says, noting whether every live
-    translation gave a whole answer. One is made for each play."""
+    translation gave a whole answer, and what translating and guessing cost. One is made for each play."""
 
     def __init__(self, reading: AsHeard | Translating) -> None:
         self._reading = reading
         self._failed = False
+        self._cents = 0.0
 
     @property
     def reads_in(self) -> str | None:
@@ -113,15 +114,21 @@ class ReadingOneClip:
                     return _NEVER_ASKED
                 return timed_on(guessing.clock, _OnlyGuessing(guessing.guesser))(session_clock)
             case Translating(translator, clock):
-                return timed_on(clock, _NotingFailures(translator, self._answered))(session_clock)
+                return timed_on(clock, _Noting(translator, self._answered))(session_clock)
 
     @property
     def answered(self) -> bool:
         """Whether every live translation so far gave a whole answer; always, read as heard."""
         return not self._failed
 
-    def _answered(self, answer: Translation | None) -> None:
-        self._failed = self._failed or answer is None
+    @property
+    def cents(self) -> float:
+        """What every live translation and guess so far cost, in US cents; nothing, read as heard."""
+        return self._cents
+
+    def _answered(self, answer: Translation | Guess | None, failed: bool) -> None:
+        self._failed = self._failed or failed
+        self._cents += 0.0 if answer is None else answer.cents
 
 
 class _NeverAsked:
@@ -152,18 +159,20 @@ class _OnlyGuessing:
         return await self._guesser.guess(asked)
 
 
-class _NotingFailures:
-    """`translator`, telling `answered` of each translation, None when it gave no whole one; a guess that gave none is
-    no failure, as its "…" stays."""
+class _Noting:
+    """`translator`, telling `answered` of each answer and whether it failed: a translation fails when it gave no whole
+    one; a guess that gave none is no failure, as its "…" stays."""
 
-    def __init__(self, translator: Translator, answered: Callable[[Translation | None], None]) -> None:
+    def __init__(self, translator: Translator, answered: Callable[[Translation | Guess | None, bool], None]) -> None:
         self._translator = translator
         self._answered = answered
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         answer = await self._translator.translate(asked)
-        self._answered(answer)
+        self._answered(answer, answer is None)
         return answer
 
     async def guess(self, asked: ToGuess) -> Guess | None:
-        return await self._translator.guess(asked)
+        answer = await self._translator.guess(asked)
+        self._answered(answer, False)
+        return answer

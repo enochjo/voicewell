@@ -55,6 +55,7 @@ from voicewell.bench import (
 )
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
 from voicewell.bubbles.translator.fake import FakeTranslator
+from voicewell.judge.fake import FakeJudge
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import Listener, heard_with
 from voicewell.candidates import TODAY, Candidate
@@ -207,11 +208,13 @@ def bench_run(
     reference: FakeTranslator | None = None,
     bench_folder: Path | None = None,
     guesser: FakeTranslator | None = None,
+    judge: FakeJudge | None = None,
 ) -> Report:
     """What a Bench run ends in, a Quick look of every Scenario of the set, in the checkout whose Listener's models are
     at `builds`, of `scenarios` in the set `made` on `shelf`, on a Mac of its own, whose clock is `mac_clock` if given;
     translated by `translator`, timed on that clock, if given, as `scripts/bench --translate` translates, its reference
-    translations made by `reference`, the translator's fake writing Hangul unless given, or else read as heard, each
+    translations made by `reference`, the translator's fake writing Hangul unless given, and its readers judged by
+    `judge`, the judge's fake unless given; or else read as heard, each
     "…" guessed by `guesser`, timed on that clock, if given, as `scripts/bench` guesses. It is handed no RunPod. The
     Mac's Bench folder is `bench_folder` if given."""
     clock = mac_clock or SteppedClock()
@@ -219,7 +222,8 @@ def bench_run(
     reference = reference or FakeTranslator(clock, 0, in_hangul=True)
     translating = None if translator is None else Translating(translator, clock, TODAYS_BUBBLE_DIALS)
     as_heard = AS_HEARD if guesser is None else AsHeard(Guessing(guesser, clock))
-    reading = as_heard if translating is None else TranslatingWithReferences(translating, reference)
+    judged_by = judge or FakeJudge()
+    reading = as_heard if translating is None else TranslatingWithReferences(translating, reference, judged_by)
     to_play = ToPlay(a_quick_look(mac, made, scenarios), reading, TODAY, builds)
     return start_a_bench_run(mac, to_play, a_checkout(tmp_path))
 
@@ -504,10 +508,83 @@ class TestATranslatedRun:
         assert {"translation_asks_per_minute", "unseen_answers"}.isdisjoint(scenario["limits"])
         assert "Translation asks per minute of speech" in first_summary
         assert "of Translation asks answered but never shown, as their words changed first" in first_summary
+        # Its 2 Translation asks, each answered by the translator's fake for 1 cent, nothing guessed, came in the 3.5 s
+        # from the Answer key's first word to its last: 2 cents in 3.5 s is 2057.1 cents an hour.
+        assert clip["translation_asks"] == 2
+        assert scenario["haiku_cents_per_hour"] == pytest.approx(2057.1, abs=0.1)
+        assert "haiku_cents_per_hour" not in scenario["limits"]
         assert "unseen_answers" not in as_heard["measures"]
         # The second run finds the reference kept, asks for none, and scores against it alike.
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
+
+    def test_a_translated_run_judges_its_reader_clause_by_clause_holding_understood_at_and_misleading_shown_to_limits(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        judge, again = FakeJudge(), FakeJudge()
+        translating = FakeTranslator(clock, 0.5, in_hangul=True)
+        first, summary = results_of(
+            bench_run(shelf, made, [ONE_PERSON], tmp_path, translator=translating, mac_clock=clock, judge=judge)
+        )
+        (kept,) = [name for name in shelf.files if "/key-questions/" in name]
+        # A key question reworded on the shelf, as the owner might, so one made again would show.
+        shelf.files[kept] = reworded = shelf.files[kept].replace(b"What is", b"Which is")
+        translating = FakeTranslator(clock, 0.5, in_hangul=True)
+        second, _ = results_of(
+            bench_run(shelf, made, [ONE_PERSON], tmp_path, translator=translating, mac_clock=clock, judge=again)
+        )
+
+        (scenario,) = first["scenarios"]
+        (clip,) = scenario["test_clips"]
+        # The judge's fake cuts the one person's one turn into one clause, asking for its last word. Every word is
+        # heard, so the reader, like a reader of the true words, understands it in the end, a few seconds after it
+        # was said, as Bubbles translates it.
+        for whose in ("", "true_words_"):
+            assert 0 < clip[f"{whose}understood_typical_s"] < 6
+            assert (clip[f"{whose}lost_per_100_clauses"], clip[f"{whose}wrong_per_100_clauses"]) == (0, 0)
+            # A draft showed the turn's first word before its last, which the fake judges misleading.
+            assert clip[f"{whose}misleading_per_100_clauses"] == 100
+            assert clip[f"{whose}misleading_typical_s"] > 0
+            # The translator's fake tags its Korean "[kor_Hang]", one thing never said, in the one clause.
+            assert clip[f"{whose}invented_per_100_clauses"] == 100
+        # The reader's limits are on meaning, clause by clause, for the whole system alone.
+        assert "understood_typical_s" in scenario["limits"]
+        assert scenario["limits"]["understood_slowest_s"] == "passed"
+        assert scenario["limits"]["misleading_per_100_clauses"] == "broken"
+        assert not [name for name in scenario["limits"] if name.startswith(("true_words_", "reader_"))]
+        assert (
+            "readers were at some moment misled by 100.0 clauses in 100 (Misleading shown); the limit allows "
+            "under 5.0: broken" in summary
+        )
+        # The key questions were made once, kept beside the set, and the second run judged by them alike, making none.
+        assert kept == f"test-clip-sets/{made}/key-questions/{clip['name']}.json"
+        assert [name for name in shelf.files if "/key-questions/" in name] == [kept]
+        assert shelf.files[kept] == reworded
+        assert second["scenarios"][0]["test_clips"][0]["understood_typical_s"] == clip["understood_typical_s"]
+
+    def test_a_clip_whose_judge_gave_no_answer_leaves_its_meaning_unscored_never_a_broken_limit(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        judge = FakeJudge()
+        judge.fails = True
+        translating = FakeTranslator(clock, 0.5, in_hangul=True)
+        results, _ = results_of(
+            bench_run(shelf, made, [ONE_PERSON], tmp_path, translator=translating, mac_clock=clock, judge=judge)
+        )
+
+        ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
+        assert [unscored["why"] for unscored in results["translations_unscored"]] == [
+            f"{clip['name']}'s judge gave no answer twice, so how its reader understood it isn't scored"
+        ]
+        assert (clip["understood_typical_s"], clip["true_words_misleading_per_100_clauses"]) == (None, None)
+        assert results["scenarios"][0]["limits"]["understood_typical_s"] is None
+        # Nothing is kept, so the next run asks again.
+        assert not [name for name in shelf.files if "/key-questions/" in name]
+        assert clip["translation_closeness"] is not None
 
     def test_a_clip_whose_live_translation_gave_no_whole_answer_leaves_its_reader_unscored_its_counts_blank(
         self, tmp_path: Path

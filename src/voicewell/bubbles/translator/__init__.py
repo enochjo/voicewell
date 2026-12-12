@@ -76,17 +76,20 @@ class ToGuess:
 @dataclass(frozen=True)
 class Guess:
     """A guess of each Drowned word not yet guessed of some speech, `words`, in the order said: the one word likeliest
-    said there, or None where nothing was likeliest said."""
+    said there, or None where nothing was likeliest said; and what the guessing cost, in US `cents`."""
 
     words: tuple[str | None, ...]
+    cents: float
 
 
 @dataclass(frozen=True)
 class Translation:
     """A translation of some speech: its translated `text`, each word followed by one space but the last, which keeps
-    each Drowned word of the speech, in order, as a word of its own written DROWNED_WORD."""
+    each Drowned word of the speech, in order, as a word of its own written DROWNED_WORD; and what translating it
+    cost, in US `cents`."""
 
     text: str
+    cents: float
 
 
 class Translator(Protocol):

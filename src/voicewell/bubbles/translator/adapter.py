@@ -5,10 +5,8 @@ on the code."""
 import json
 import re
 from collections.abc import Iterable
-from typing import Any
 
-import httpx2
-
+from voicewell.anthropic import HAIKU, OPUS, Anthropic
 from voicewell.bubbles.translator import (
     Guess,
     Said,
@@ -20,19 +18,9 @@ from voicewell.bubbles.translator import (
 )
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
-API = "https://api.anthropic.com/v1/messages"
-# The Messages API version this adapter speaks, sent with every request.
-API_VERSION = "2023-06-01"
-# The model that translates, the one scripts/check-accounts checks the key reaches.
-MODEL = "claude-haiku-5-5"
-# The model that makes the Bench's reference translations, the latest Opus, which scripts/check-accounts checks too.
-OPUS = "claude-opus-5-5"
 # The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once; 1,024 cut a
 # Quick look clip's off mid-answer.
 MOST_TOKENS = 16384
-# How long Anthropic is given to answer, in seconds: long enough to write the longest answer; Bubbles gives up on a
-# slow live answer well before this. Guessed.
-WAIT_SECONDS = 300
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation.
 ANSWER = {
     "name": "show_translation",
@@ -104,11 +92,11 @@ class HaikuTranslator:
     and nowhere else."""
 
     def __init__(self, api_key: str) -> None:
-        self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
+        self._anthropic = Anthropic(api_key)
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         request = {
-            "model": MODEL,
+            "model": HAIKU,
             "max_tokens": MOST_TOKENS,
             # Haiku refuses a temperature, so its most repeatable answers come from the fixed form and the instructions
             # to keep what is shown (platform.claude.com, Haiku 5.5 migration guide).
@@ -120,14 +108,16 @@ class HaikuTranslator:
         }
         drowned = sum(isinstance(word, DrownedWord) for word in asked.speech)
         words: list[str] = []
+        cents = 0.0
         for _ in range(TRANSLATION_ASKS):
             # Any answer but one whole form filled in, such as one cut off at MOST_TOKENS, a refusal or one unreadable,
             # is no answer too, so the reader keeps the spoken words and the Bench's clip goes on.
             try:
-                answered = await _answer(self._headers, request)
+                answered = await self._anthropic.asked(request)
                 if answered is None:
                     return None
-                (answer,) = (block["input"] for block in answered["content"] if block["type"] == "tool_use")
+                cents += answered.cents
+                (answer,) = (block["input"] for block in answered.content if block["type"] == "tool_use")
                 translation = answer["translation"]
             except (ValueError, KeyError, TypeError):
                 return None
@@ -136,12 +126,12 @@ class HaikuTranslator:
             # Each "…" a word of its own, however Haiku spaced it, so the reader's grey "…" sits where it put it.
             words = re.sub(DROWNED_WORD, f" {DROWNED_WORD} ", translation).split()
             if words.count(DROWNED_WORD) == drowned:
-                return Translation(" ".join(words))
-        return Translation(" ".join(_with_drowned(words, drowned)))
+                return Translation(" ".join(words), cents)
+        return Translation(" ".join(_with_drowned(words, drowned)), cents)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         request = {
-            "model": MODEL,
+            "model": HAIKU,
             "max_tokens": MOST_TOKENS,
             # Thinking off: as good in the prototype, at half the cost and twice the speed of thinking.
             "thinking": {"type": "disabled"},
@@ -152,15 +142,15 @@ class HaikuTranslator:
         }
         gaps = sum(isinstance(word, DrownedWord) and word.guess is None for word in asked.speech)
         try:
-            answered = await _answer(self._headers, request)
+            answered = await self._anthropic.asked(request)
             if answered is None:
                 return None
-            (answer,) = (block["input"] for block in answered["content"] if block["type"] == "tool_use")
+            (answer,) = (block["input"] for block in answered.content if block["type"] == "tool_use")
             by_gap = {int(gap["gap"]): gap["answer"] for gap in answer["gaps"]}
             words = tuple(_guessed_word(by_gap[number]) for number in range(1, gaps + 1))
         except (ValueError, KeyError, TypeError):
             return None
-        return Guess(words)
+        return Guess(words, answered.cents)
 
 
 class OpusTranslator:
@@ -170,7 +160,7 @@ class OpusTranslator:
     to "each port has one adapter"."""
 
     def __init__(self, api_key: str) -> None:
-        self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
+        self._anthropic = Anthropic(api_key)
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         # Opus 5.5 refuses thinking off and a form it must fill in, so it answers in text, thinking as it decides.
@@ -181,30 +171,17 @@ class OpusTranslator:
             "messages": [{"role": "user", "content": json.dumps(as_translated(asked.speech), ensure_ascii=False)}],
         }
         try:
-            answered = await _answer(self._headers, request)
+            answered = await self._anthropic.asked(request)
             if answered is None:
                 return None
-            text = "".join(block["text"] for block in answered["content"] if block["type"] == "text").strip()
+            text = "".join(block["text"] for block in answered.content if block["type"] == "text").strip()
         except (ValueError, KeyError, TypeError):
             return None
-        return Translation(text) if text else None
+        return Translation(text, answered.cents) if text else None
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         # Opus only makes the Bench's reference translations, of the Answer key, which has no "…".
         return None
-
-
-async def _answer(headers: dict[str, str], request: dict[str, object]) -> dict[str, Any] | None:
-    """Anthropic's whole answer to `request`, sent with `headers`; None when it errs, times out or is cut off."""
-    try:
-        async with httpx2.AsyncClient(headers=headers, timeout=WAIT_SECONDS) as client:
-            response = (await client.post(API, json=request)).raise_for_status()
-    # An error or a timeout is no answer: the reader keeps the spoken words. Nothing is logged, so
-    # nothing about the request, its key among it, reaches an App log entry.
-    except httpx2.HTTPError:
-        return None
-    answered: dict[str, Any] = response.json()
-    return None if answered["stop_reason"] == "max_tokens" else answered
 
 
 def _guessed_word(answer: object) -> str | None:

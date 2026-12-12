@@ -265,6 +265,7 @@ interface = [
     "voicewell.bubbles",
     "voicewell.bubbles.translator",
     "voicewell.bubbles.translator.fake",
+    "voicewell.judge.fake",
 ]
 
 # The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with

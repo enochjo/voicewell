@@ -7,6 +7,7 @@ from pathlib import Path
 
 from voicewell.bench.checkout import THIS_CHECKOUT, CheckedOut, Checkout
 from voicewell.bench.mac import Mac
+from voicewell.judge.adapter import OpusJudge
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder, TranslatingSettings
 from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
 from voicewell.clock.adapter import SystemClock
@@ -41,11 +42,11 @@ def checked_out(checkout: Checkout) -> CheckedOut:
     )
 
 
-def claude_from_settings(environment: Mapping[str, str]) -> tuple[HaikuTranslator, OpusTranslator]:
-    """The translator a translated run translates live with, and the one that makes its reference translations, both
-    with the Anthropic key in `environment`; neither asks anything until used."""
+def claude_from_settings(environment: Mapping[str, str]) -> tuple[HaikuTranslator, OpusTranslator, OpusJudge]:
+    """A translated run's live translator, its reference translator and its readers' judge, all with the Anthropic
+    key in `environment`; none asks anything until used."""
     key = read_settings(environment, TranslatingSettings).anthropic_api_key
-    return HaikuTranslator(key), OpusTranslator(key)
+    return HaikuTranslator(key), OpusTranslator(key), OpusJudge(key)
 
 
 def _shelf(home: HomeShelfSettings) -> TigrisHomeShelf:
