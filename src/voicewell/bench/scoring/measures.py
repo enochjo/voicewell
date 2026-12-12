@@ -1,12 +1,14 @@
 """Every Measure the Bench scores a Test clip on, and a clip's, a Scenario's and a run's results.
 
-Adding a Measure is its count or timing in `ClipScore`, then one entry in `MEASURES` or `TRANSLATED_MEASURES`,
-which adds it to every result and the summary."""
+Adding a Measure is its raw count or timing in `ClipScore`, then one entry in `MEASURES` or `TRANSLATED_MEASURES`
+that figures it from them, which adds it to every result and the summary."""
 
 import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
+
+import numpy as np
 
 from voicewell.bench.scoring.scoring import ClipScore, ReaderScore
 from voicewell.bench.hearings import AsHeard, Translating
@@ -131,13 +133,45 @@ class HeldMeasure(Measure):
         return "passed" if self.limit.passed_by(value) else "broken"
 
 
+def _of_words_said(words: Callable[[ClipScore], int]) -> Callable[[ClipResult], float]:
+    return lambda clip: words(clip.score) / clip.score.words_said
+
+
+def _share(count: int, out_of: int) -> float | None:
+    return count / out_of if out_of else None
+
+
+def _per_100(count: int, out_of: int) -> float | None:
+    return 100 * count / out_of if out_of else None
+
+
+def _typical(seconds: Sequence[float]) -> float | None:
+    return float(np.median(seconds)) if seconds else None
+
+
+# The slowest one word in ten, as the summary says it.
+_SLOWEST_PERCENTILE = 90
+
+
+def _slowest(seconds: Sequence[float]) -> float | None:
+    return float(np.percentile(seconds, _SLOWEST_PERCENTILE)) if seconds else None
+
+
+def _erasure(shown: ClipScore | ReaderScore) -> float | None:
+    return _share(shown.erased_words, shown.final_words)
+
+
+def _guessed_wrong_words(score: ClipScore) -> int:
+    return score.guessed_words - score.guessed_right_words
+
+
 _SHARE = "{:.1%}"
 _SECONDS = "{:.2f} s"
 HEADLINE = Measure(
     "tcpwer",
     _SHARE,
     InASentence("{} of words wrong"),
-    lambda clip: clip.score.tcpwer,
+    _of_words_said(lambda score: score.wrong_words),
     counts={"wrong_words": lambda clip: clip.score.wrong_words},
 )
 # The limits, in seconds after a word is said, in hearing's own language.
@@ -146,14 +180,14 @@ FIRST_SHOWN_TYPICAL = HeldMeasure(
     "first_shown_typical_s",
     _SECONDS,
     InASentence("Phones first showed words typically {} after they were said"),
-    lambda clip: clip.score.first_shown_typical_s,
+    lambda clip: _typical(clip.score.firsts),
     limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
 )
 FIRST_SHOWN_SLOWEST = HeldMeasure(
     "first_shown_slowest_s",
     _SECONDS,
     InASentence("Phones first showed the slowest one word in ten {} after it was said"),
-    lambda clip: clip.score.first_shown_slowest_s,
+    lambda clip: _slowest(clip.score.firsts),
     limit=Limit(FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
 )
 FINAL_SECONDS_ALLOWED = 3
@@ -161,14 +195,14 @@ FINAL_TYPICAL = HeldMeasure(
     "final_typical_s",
     _SECONDS,
     InASentence("Phones showed words final typically {} after they were said"),
-    lambda clip: clip.score.final_typical_s,
+    lambda clip: _typical(clip.score.finals),
     limit=Limit(FINAL_SECONDS_ALLOWED, "at most"),
 )
 FINAL_SLOWEST = HeldMeasure(
     "final_slowest_s",
     _SECONDS,
     InASentence("Phones showed the slowest one word in ten final {} after it was said"),
-    lambda clip: clip.score.final_slowest_s,
+    lambda clip: _slowest(clip.score.finals),
     limit=Limit(FINAL_SECONDS_ALLOWED, "at most"),
 )
 # The limit, in shown words taken back for each final word.
@@ -177,30 +211,34 @@ ERASURE = HeldMeasure(
     "erasure",
     "{:.2f}",
     InASentence("Phones took back {} shown words for each final word"),
-    lambda clip: clip.score.erasure,
+    lambda clip: _erasure(clip.score),
     counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.final_words},
     limit=Limit(ERASURE_ALLOWED, "under"),
 )
 # In the order results hold them and the summary says them.
 MEASURES = (
     HEADLINE,
+    # Can come out a little above the exact tcORC-WER, never below.
     Measure(
         "greedy_tcorc_wer",
         _SHARE,
         Unmarked("wrong whoever said them (greedy tcORC-WER)"),
-        lambda clip: clip.score.greedy_tcorc_wer,
+        _of_words_said(lambda score: score.wrong_words_whoever_said_them),
     ),
     Measure(
         "wrong_person",
         _SHARE,
         Unmarked("credited to the wrong person"),
-        lambda clip: clip.score.wrong_person,
+        lambda clip: (
+            clip.score.wrong_words / clip.score.words_said
+            - clip.score.wrong_words_whoever_said_them / clip.score.words_said
+        ),
     ),
     Measure(
         "missed",
         _SHARE,
         Unmarked("missed"),
-        lambda clip: clip.score.missed,
+        _of_words_said(lambda score: score.missed_words),
         counts={"missed_words": lambda clip: clip.score.missed_words},
     ),
     # Overheard copies are counted within the extra words.
@@ -208,14 +246,14 @@ MEASURES = (
         "extra",
         _SHARE,
         Unmarked("extra"),
-        lambda clip: clip.score.extra,
+        _of_words_said(lambda score: score.extra_words),
         counts={"extra_words": lambda clip: clip.score.extra_words},
     ),
     Measure(
         "misheard",
         _SHARE,
         Unmarked("misheard"),
-        lambda clip: clip.score.misheard,
+        _of_words_said(lambda score: score.misheard_words),
         counts={"misheard_words": lambda clip: clip.score.misheard_words},
     ),
     # Of the misheard words, those shown as heard, not guessed: a wrong word that looks sure (spec #709).
@@ -223,21 +261,21 @@ MEASURES = (
         "misheard_as_heard",
         _SHARE,
         Unmarked("misheard and shown as heard, not guessed"),
-        lambda clip: clip.score.misheard_as_heard,
+        _of_words_said(lambda score: score.misheard_as_heard_words),
         counts={"misheard_as_heard_words": lambda clip: clip.score.misheard_as_heard_words},
     ),
     Measure(
         "overheard_copies",
         _SHARE,
         Unmarked("Overheard copies"),
-        lambda clip: clip.score.overheard_copies,
+        _of_words_said(lambda score: score.overheard_copy_words),
         counts={"overheard_copy_words": lambda clip: clip.score.overheard_copy_words},
     ),
     Measure(
         "short_reply_credit",
         _SHARE,
         Unmarked("of short replies credited to their speaker's voice"),
-        lambda clip: clip.score.short_reply_credit,
+        lambda clip: _share(clip.score.short_replies_credited, clip.score.short_replies),
         counts={
             "short_replies": lambda clip: clip.score.short_replies,
             "short_replies_credited": lambda clip: clip.score.short_replies_credited,
@@ -247,7 +285,7 @@ MEASURES = (
         "voice_changes_per_100_lines",
         "{:.1f}",
         Unmarked("shown lines' voice changes per 100 Saved lines"),
-        lambda clip: clip.score.voice_changes_per_100_lines,
+        lambda clip: _per_100(clip.score.voice_changes, clip.score.saved_lines),
         counts={
             "voice_changes": lambda clip: clip.score.voice_changes,
             "saved_lines": lambda clip: clip.score.saved_lines,
@@ -263,33 +301,34 @@ MEASURES = (
         "corrected_lines_per_100_lines",
         "{:.1f}",
         Unmarked("Saved lines renamed by a join of two voices per 100 Saved lines"),
-        lambda clip: clip.score.corrected_lines_per_100_lines,
+        lambda clip: _per_100(clip.score.corrected_lines, clip.score.saved_lines),
         counts={"corrected_lines": lambda clip: clip.score.corrected_lines},
     ),
     Measure(
         "corrected_words_per_100_words",
         "{:.1f}",
         Unmarked("words renamed by a join of two voices per 100 saved words"),
-        lambda clip: clip.score.corrected_words_per_100_words,
+        lambda clip: _per_100(clip.score.corrected_words, clip.score.final_words),
         counts={"corrected_words": lambda clip: clip.score.corrected_words},
     ),
     Measure(
         "correction_typical_s",
         _SECONDS,
         Unmarked("from a line said to its renaming by a join, typically"),
-        lambda clip: clip.score.correction_typical_s,
+        lambda clip: _typical(clip.score.correction_waits),
     ),
     Measure(
         "correction_slowest_s",
         _SECONDS,
         Unmarked("from a line said to its renaming by a join, at the slowest"),
-        lambda clip: clip.score.correction_slowest_s,
+        lambda clip: max(clip.score.correction_waits, default=None),
     ),
+    # Right: the word said there, by the person whose voice it shows in (spec #709).
     Measure(
         "guessed_right",
         _SHARE,
         Unmarked("of Guessed words right"),
-        lambda clip: clip.score.guessed_right,
+        lambda clip: _share(clip.score.guessed_right_words, clip.score.guessed_words),
         counts={
             "guessed_words": lambda clip: clip.score.guessed_words,
             "guessed_right_words": lambda clip: clip.score.guessed_right_words,
@@ -300,8 +339,8 @@ MEASURES = (
         "guessed_wrong",
         _SHARE,
         Unmarked("Guessed words wrong, of words said"),
-        lambda clip: clip.score.guessed_wrong,
-        counts={"guessed_wrong_words": lambda clip: clip.score.guessed_wrong_words},
+        _of_words_said(_guessed_wrong_words),
+        counts={"guessed_wrong_words": lambda clip: _guessed_wrong_words(clip.score)},
     ),
     FIRST_SHOWN_TYPICAL,
     FIRST_SHOWN_SLOWEST,
@@ -362,35 +401,35 @@ READER_MEASURES = (
         "reader_first_shown_typical_s",
         _SECONDS,
         InASentence("readers first saw translated words typically {} after they were said"),
-        _reader(lambda reader: reader.first_shown_typical_s),
+        _reader(lambda reader: _typical(reader.firsts)),
         limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
     HeldMeasure(
         "reader_first_shown_slowest_s",
         _SECONDS,
         InASentence("readers first saw the slowest one translated word in ten {} after it was said"),
-        _reader(lambda reader: reader.first_shown_slowest_s),
+        _reader(lambda reader: _slowest(reader.firsts)),
         limit=Limit(READER_FIRST_SHOWN_SECONDS_ALLOWED, "at most"),
     ),
     HeldMeasure(
         "reader_final_typical_s",
         _SECONDS,
         InASentence("readers saw translated words final typically {} after they were said"),
-        _reader(lambda reader: reader.final_typical_s),
+        _reader(lambda reader: _typical(reader.finals)),
         limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
     HeldMeasure(
         "reader_final_slowest_s",
         _SECONDS,
         InASentence("readers saw the slowest one translated word in ten final {} after it was said"),
-        _reader(lambda reader: reader.final_slowest_s),
+        _reader(lambda reader: _slowest(reader.finals)),
         limit=Limit(READER_FINAL_SECONDS_ALLOWED, "at most"),
     ),
     HeldMeasure(
         "reader_erasure",
         "{:.2f}",
         InASentence("Phones took back {} shown translated words for each final one"),
-        _reader(lambda reader: reader.erasure),
+        _reader(_erasure),
         counts={
             "erased_translated_words": _reader_count(lambda reader: reader.erased_words),
             "translated_words": _reader_count(lambda reader: reader.final_words),

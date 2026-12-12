@@ -58,30 +58,10 @@ class _ShownAfter:
     erased_words: int
     final_words: int
 
-    @property
-    def first_shown_typical_s(self) -> float | None:
-        return float(np.median(self.firsts)) if self.firsts else None
-
-    @property
-    def first_shown_slowest_s(self) -> float | None:
-        return float(np.percentile(self.firsts, 90)) if self.firsts else None
-
-    @property
-    def final_typical_s(self) -> float | None:
-        return float(np.median(self.finals)) if self.finals else None
-
-    @property
-    def final_slowest_s(self) -> float | None:
-        return float(np.percentile(self.finals, 90)) if self.finals else None
-
-    @property
-    def erasure(self) -> float | None:
-        return self.erased_words / self.final_words if self.final_words else None
-
 
 @dataclass(frozen=True)
 class ClipScore(_ShownAfter):
-    """One Test clip's score, its words counted after the clean-up; its final words are its saved
+    """One Test clip's raw counts and timings, its words counted after the clean-up; its final words are its saved
     words."""
 
     words_said: int
@@ -103,79 +83,6 @@ class ClipScore(_ShownAfter):
     guessed_words: int
     guessed_right_words: int
     misheard_as_heard_words: int
-
-    @property
-    def tcpwer(self) -> float:
-        return self.wrong_words / self.words_said
-
-    @property
-    def greedy_tcorc_wer(self) -> float:
-        """Can come out a little above the exact tcORC-WER, never below."""
-        return self.wrong_words_whoever_said_them / self.words_said
-
-    @property
-    def wrong_person(self) -> float:
-        return self.tcpwer - self.greedy_tcorc_wer
-
-    @property
-    def missed(self) -> float:
-        return self.missed_words / self.words_said
-
-    @property
-    def extra(self) -> float:
-        return self.extra_words / self.words_said
-
-    @property
-    def misheard(self) -> float:
-        return self.misheard_words / self.words_said
-
-    @property
-    def overheard_copies(self) -> float:
-        return self.overheard_copy_words / self.words_said
-
-    @property
-    def short_reply_credit(self) -> float | None:
-        return self.short_replies_credited / self.short_replies if self.short_replies else None
-
-    @property
-    def voice_changes_per_100_lines(self) -> float | None:
-        return 100 * self.voice_changes / self.saved_lines if self.saved_lines else None
-
-    @property
-    def corrected_lines_per_100_lines(self) -> float | None:
-        return 100 * self.corrected_lines / self.saved_lines if self.saved_lines else None
-
-    @property
-    def corrected_words_per_100_words(self) -> float | None:
-        return 100 * self.corrected_words / self.final_words if self.final_words else None
-
-    @property
-    def correction_typical_s(self) -> float | None:
-        return float(np.median(self.correction_waits)) if self.correction_waits else None
-
-    @property
-    def correction_slowest_s(self) -> float | None:
-        return max(self.correction_waits, default=None)
-
-    @property
-    def guessed_right(self) -> float | None:
-        """Of the Guessed words, those right (spec #709): the word said there, by the person whose voice they show in."""
-        return self.guessed_right_words / self.guessed_words if self.guessed_words else None
-
-    @property
-    def guessed_wrong_words(self) -> int:
-        """The Guessed words not right: another word said there, or nothing said there."""
-        return self.guessed_words - self.guessed_right_words
-
-    @property
-    def guessed_wrong(self) -> float:
-        """The Guessed words not right, for each word said."""
-        return self.guessed_wrong_words / self.words_said
-
-    @property
-    def misheard_as_heard(self) -> float:
-        """The misheard words shown as heard, not guessed, for each word said: a wrong word shown as sure."""
-        return self.misheard_as_heard_words / self.words_said
 
 
 @dataclass(frozen=True)
