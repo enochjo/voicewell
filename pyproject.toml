@@ -265,6 +265,9 @@ interface = [
     "voicewell.bubbles",
     "voicewell.bubbles.translator",
     "voicewell.bubbles.translator.fake",
+    "voicewell.claude_code",
+    "voicewell.claude_code.fake",
+    "voicewell.judge",
     "voicewell.judge.fake",
 ]
 

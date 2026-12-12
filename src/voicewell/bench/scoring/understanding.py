@@ -18,7 +18,7 @@ CARRIED_FOR_SECONDS = 15
 # The most calls to the judge one play of a Test clip may make, retries and making its key questions among them;
 # past it, the play is Unscored, so a fault never runs up a bill. Guessed: twice what a clip of 50 clauses needs.
 JUDGE_CALLS_ALLOWED = 300
-# How many of one play's calls to the judge are out at once. Guessed, to stay inside Anthropic's rate limits.
+# How many of one play's calls to the judge are out at once. Guessed, to stay inside the subscription's limits.
 _AT_ONCE = 4
 
 

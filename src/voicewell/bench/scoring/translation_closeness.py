@@ -14,6 +14,7 @@ from functools import partial
 
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
+from voicewell.claude_code import ClaudeCode
 from voicewell.judge import Judge
 from voicewell.bench.scoring.scoring import ReaderScore, counts_as_a_word, scored_for_the_reader
 from voicewell.bench.scoring.understanding import ClipUnderstanding, Screen, Understanding, Unscored
@@ -75,11 +76,12 @@ class Unanswered:
 @dataclass(frozen=True)
 class TranslatingWithReferences:
     """A translated run: each Test clip read as `translating` reads it, its reference translation, when none is kept,
-    made by `reference`, and how its readers understood it judged by `judge`."""
+    made by `reference`, and how its readers understood it judged by `judge`, both asking through `claude_code`."""
 
     translating: Translating
     reference: Translator
     judge: Judge
+    claude_code: ClaudeCode
 
 
 type _ClipScorings = dict[str, Callable[[PlayedBack], Translated]]

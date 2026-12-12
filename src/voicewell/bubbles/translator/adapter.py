@@ -1,12 +1,12 @@
-"""The translator's adapters, through Anthropic: Claude Haiku, translating live speech; and Claude Opus, translating a
-whole Test clip's Answer key once, for the Bench's reference translations, with no Replay, as its answers don't depend
-on the code."""
+"""The translator's adapters: Claude Haiku, translating live speech, with the Anthropic key; and Claude Opus, through
+Claude Code on the owner's subscription, translating a whole Test clip's Answer key once, for the Bench's reference
+translations, with no Replay, as its answers don't depend on the code."""
 
 import json
 import re
 from collections.abc import Iterable
 
-from voicewell.anthropic import HAIKU, OPUS, Anthropic
+from voicewell.anthropic import Anthropic
 from voicewell.bubbles.translator import (
     Guess,
     Said,
@@ -16,10 +16,11 @@ from voicewell.bubbles.translator import (
     Translation,
     as_translated,
 )
+from voicewell.claude_code import ClaudeCode
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
-# The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once; 1,024 cut a
-# Quick look clip's off mid-answer.
+# The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once, as the
+# all-at-once ceiling asks; 1,024 cut a Quick look clip's off mid-answer.
 MOST_TOKENS = 16384
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation.
 ANSWER = {
@@ -96,7 +97,6 @@ class HaikuTranslator:
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         request = {
-            "model": HAIKU,
             "max_tokens": MOST_TOKENS,
             # Haiku refuses a temperature, so its most repeatable answers come from the fixed form and the instructions
             # to keep what is shown (platform.claude.com, Haiku 5.5 migration guide).
@@ -131,7 +131,6 @@ class HaikuTranslator:
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         request = {
-            "model": HAIKU,
             "max_tokens": MOST_TOKENS,
             # Thinking off: as good in the prototype, at half the cost and twice the speed of thinking.
             "thinking": {"type": "disabled"},
@@ -154,30 +153,19 @@ class HaikuTranslator:
 
 
 class OpusTranslator:
-    """Keeps the translator's promises with Claude Opus, using the account's Anthropic key, which goes to Anthropic and
-    nowhere else: a plain, faithful translation of everything asked, for the Bench's reference translations. It never
-    sees the meeting or what is on screen, and guesses nothing. A second adapter of the port, by the owner's exception
-    to "each port has one adapter"."""
+    """Keeps the translator's promises with Claude Opus, asked through `claude_code`, so no API key is billed and each
+    translation costs nothing: a plain, faithful translation of everything asked, for the Bench's reference
+    translations. It never sees the meeting or what is on screen, and guesses nothing. A second adapter of the port, by
+    the owner's exception to "each port has one adapter"."""
 
-    def __init__(self, api_key: str) -> None:
-        self._anthropic = Anthropic(api_key)
+    def __init__(self, claude_code: ClaudeCode) -> None:
+        self._claude_code = claude_code
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
-        # Opus 5.5 refuses thinking off and a form it must fill in, so it answers in text, thinking as it decides.
-        request = {
-            "model": OPUS,
-            "max_tokens": MOST_TOKENS,
-            "system": _reference_instructions(asked.reading_language),
-            "messages": [{"role": "user", "content": json.dumps(as_translated(asked.speech), ensure_ascii=False)}],
-        }
-        try:
-            answered = await self._anthropic.asked(request)
-            if answered is None:
-                return None
-            text = "".join(block["text"] for block in answered.content if block["type"] == "text").strip()
-        except (ValueError, KeyError, TypeError):
-            return None
-        return Translation(text, answered.cents) if text else None
+        text = await self._claude_code.opus_answer(
+            _reference_instructions(asked.reading_language), json.dumps(as_translated(asked.speech), ensure_ascii=False)
+        )
+        return None if text is None else Translation(text, 0)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         # Opus only makes the Bench's reference translations, of the Answer key, which has no "…".

@@ -15,13 +15,15 @@ from voicewell.bench.scoring.measures import Found
 from voicewell.bench.scoring.played_here import ToPlay, played_here
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
 from voicewell.bench.report import Report, ReportToKeep, watched_clip
+from voicewell.claude_code import ClaudeCode
+from voicewell.claude_code.adapter import CommandStarter
 from voicewell.played_table import TODAYS_BUBBLE_DIALS
 from voicewell.startups import log_to_output
 
 
 def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
     """A Bench run of `checkout`'s code alone, on the Mac, never renting a GPU; runs take turns and keep a Report.
-    Stops, keeping nothing, when a translated run's first translation fails or a clip has no hearing that replays."""
+    Stops, keeping nothing, when a translated run can't reach its yardsticks' maker or translate, or a clip can't replay."""
     ran_at = mac.clock.now()
     by_scenario = to_play.test_clips
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}
@@ -51,10 +53,12 @@ def main() -> None:
     arguments.add_argument("--translate", action="store_true", help=argparse.SUPPRESS)
     given = arguments.parse_args()
     mac, checkout = mac_from_settings(os.environ)
-    haiku, opus, judge = claude_from_settings(os.environ)
+    claude_code = ClaudeCode(CommandStarter(), os.environ)
+    haiku, opus, judge = claude_from_settings(os.environ, claude_code)
     reading: AsHeard | TranslatingWithReferences = AsHeard(Guessing(haiku, mac.clock))
     if given.translate:
-        reading = TranslatingWithReferences(Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS), opus, judge)
+        translating = Translating(haiku, mac.clock, TODAYS_BUBBLE_DIALS)
+        reading = TranslatingWithReferences(translating, opus, judge, claude_code)
     try:
         opened = open_test_clip_set(SCENARIOS, TEST_CLIP_SET, mac.shelf, mac.local_copies)
         candidate, builds = candidate_named(given.candidate)

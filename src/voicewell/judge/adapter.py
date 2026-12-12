@@ -1,23 +1,22 @@
-"""The judge's adapter, through Anthropic: Claude Opus, the model that makes the Bench's reference translations."""
+"""The judge's adapter: Claude Opus, the model that makes the Bench's reference translations, asked through Claude
+Code on the owner's subscription."""
 
 import json
 from collections.abc import Sequence
 from typing import Any, cast
 
-from voicewell.anthropic import OPUS, Anthropic
+from voicewell.claude_code import ClaudeCode
 from voicewell.judge import Clause, KeyQuestion, Turn, Verdict
 
 _VERDICTS: frozenset[str] = frozenset({"right", "wrong", "unanswered"})
-# The longest answer asked for, in tokens, thinking among it: room for a 2-minute clip's clauses. Guessed.
-_MOST_TOKENS = 16384
 
 
 class OpusJudge:
-    """Keeps the judge's promises with Claude Opus, using the account's Anthropic key, which goes to Anthropic and
-    nowhere else. It reads translations as a reader who knows only Korean would."""
+    """Keeps the judge's promises with Claude Opus, asked through `claude_code`, so no API key is billed. It reads
+    translations as a reader who knows only Korean would."""
 
-    def __init__(self, api_key: str) -> None:
-        self._anthropic = Anthropic(api_key)
+    def __init__(self, claude_code: ClaudeCode) -> None:
+        self._claude_code = claude_code
 
     async def clauses(self, turns: Sequence[Turn]) -> tuple[Clause, ...] | None:
         numbered, at = [], 0
@@ -71,20 +70,12 @@ class OpusJudge:
 
     async def _json(self, instructions: str, asked: str) -> Any:
         """Opus's answer to `asked` as JSON, or None when it gave none."""
-        # Opus refuses thinking off and a form it must fill in, so it answers in text, thinking as it decides.
-        request = {
-            "model": OPUS,
-            "max_tokens": _MOST_TOKENS,
-            "system": instructions,
-            "messages": [{"role": "user", "content": asked}],
-        }
-        answered = await self._anthropic.asked(request)
-        if answered is None:
+        text = await self._claude_code.opus_answer(instructions, asked)
+        if text is None:
             return None
         try:
-            text = "".join(block["text"] for block in answered.content if block["type"] == "text")
             return json.loads(text[text.index("{") : text.rindex("}") + 1])
-        except (ValueError, KeyError, TypeError):
+        except ValueError:
             return None
 
 

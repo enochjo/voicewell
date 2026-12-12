@@ -6,10 +6,8 @@ set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic hugging-face google tigris stripe)
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic claude-code hugging-face google tigris stripe)
 HAIKU=claude-haiku-5-5
-# The Bench's reference translations are made by Opus.
-OPUS=claude-opus-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -98,15 +96,51 @@ check_runpod() {
 
 check_anthropic() {
   need Anthropic anthropic-api-key || return 0
-  local model
-  for model in "$HAIKU" "$OPUS"; do
-    if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$model" \
-        <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
-      bad Anthropic "Anthropic refuses the key, or it can't reach $model: make one with scripts/set-up-accounts"
-      return 0
-    fi
-  done
-  ok Anthropic "the key reaches $HAIKU and $OPUS"
+  if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$HAIKU" \
+      <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
+    bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU: make one with scripts/set-up-accounts"
+    return 0
+  fi
+  ok Anthropic "the key reaches $HAIKU"
+}
+
+# The Bench asks Opus through Claude Code on the owner's subscription, so it is checked as the Bench runs it, without
+# what would make it bill the API.
+check_claude_code() {
+  local said
+  if ! command -v claude >/dev/null; then
+    bad "Claude Code" "isn't installed: install it from https://claude.com/claude-code"; return 0
+  fi
+  if said=$(without_api_billing claude auth status 2>/dev/null | python3 -c '
+import json, sys
+from datetime import datetime, timezone
+try:
+    status = json.load(sys.stdin)
+except ValueError:
+    sys.exit("its login status is unreadable")
+if not isinstance(status, dict):
+    sys.exit("its login status is unreadable")
+if not status.get("loggedIn"):
+    sys.exit("it is logged out")
+method = status.get("authMethod")
+if method != "claude.ai":
+    sys.exit("it is logged in by %s, not the Claude subscription" % method)
+expiry = status.get("loginExpiresAt")
+if not isinstance(expiry, str):
+    sys.exit("it does not say when its login expires")
+try:
+    # Before Python 3.11, fromisoformat reads no Z.
+    expires = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+except ValueError:
+    sys.exit("it says its login expires at %r, which is no date" % expiry)
+if expires.tzinfo is None:
+    expires = expires.replace(tzinfo=timezone.utc)
+when = expires.strftime("%-d %B %Y")
+if expires <= datetime.now(timezone.utc):
+    sys.exit("its login expired on " + when)
+print("logged in through the Claude subscription until " + when)' 2>&1); then
+    ok "Claude Code" "$said"
+  else bad "Claude Code" "${said:-its login status is unreadable}: run scripts/set-up-accounts"; fi
 }
 
 check_hugging_face() {

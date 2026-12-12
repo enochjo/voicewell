@@ -31,6 +31,16 @@ setting() {
   return 1
 }
 
+# without_api_billing COMMAND... runs COMMAND without the variables that make Claude Code bill the API instead of the
+# Claude subscription: every ANTHROPIC_ and CLAUDE_CODE_USE_ one, the same the Bench's ClaudeCode strips.
+without_api_billing() {
+  local name unset=()
+  for name in $(compgen -e); do
+    if [[ $name == ANTHROPIC_* || $name == CLAUDE_CODE_USE_* ]]; then unset+=(-u "$name"); fi
+  done
+  env ${unset[@]+"${unset[@]}"} "$@"
+}
+
 # The Front desk's app on Fly, named once in fly.toml.
 front_desk_app() { sed -n 's/^app = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml"; }
 

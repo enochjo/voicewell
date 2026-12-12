@@ -2,6 +2,7 @@
 test enters exactly where each command does."""
 
 from voicewell.bench.checkout import Checkout
+from voicewell.bench.from_settings import claude_from_settings
 from voicewell.bench.clip_set import (
     FITTING_SCENARIOS,
     NOISY_ROOM,
@@ -25,6 +26,7 @@ from voicewell.bench.report import Report, WatchedClip, newest_run
 from voicewell.bench.scoring.played_here import ToPlay
 from voicewell.bench.scoring.run import bench_run
 from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
+from voicewell.bench.stopped import Stopped
 
 __all__ = [
     "AS_HEARD",
@@ -42,6 +44,7 @@ __all__ = [
     "Recipe",
     "Report",
     "SourcePerson",
+    "Stopped",
     "TestClip",
     "ToPlay",
     "ToRemake",
@@ -50,6 +53,7 @@ __all__ = [
     "Turn",
     "Word",
     "bench_run",
+    "claude_from_settings",
     "compose",
     "keep_test_clip_set",
     "newest_run",

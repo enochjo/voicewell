@@ -1,5 +1,6 @@
 """Playing here: a Bench run on the Mac, never renting a GPU."""
 
+import asyncio
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
@@ -21,6 +22,8 @@ from voicewell.bench.scoring.translation_closeness import (
     TranslationScores,
     translation_closeness,
 )
+from voicewell.bench.stopped import Stopped
+from voicewell.claude_code import ClaudeCode
 from voicewell.hearing import HeardWith
 from voicewell.candidates import Candidate
 from voicewell.hearing.timeline import hearing_times
@@ -69,19 +72,20 @@ class Played:
 
 def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[None]) -> Played:
     """Every Test clip of `to_play` played back in `turn` from its Recorded hearings on `shelf`, and scored. Stops,
-    playing nothing, when a translated reading's first translation fails; and when a hearing is missing or refuses."""
-    stop_unless_the_translator_answers(to_play.read)
+    playing nothing, when a translated reading can't reach its yardsticks' maker or translate, or a hearing fails."""
     candidate = to_play.candidate
     scores_made: AbstractContextManager[AsHeard | TranslationScores]
     match to_play.reading:
         case AsHeard():
             scores_made = nullcontext(AS_HEARD)
         case TranslatingWithReferences():
+            stop_unless_through_the_subscription(to_play.reading.claude_code)
             answer_keys = {clip.name: clip.answer_key for clips in to_play.test_clips.values() for clip in clips}
             # The true words are translated live at the candidate's Beat, as its system plays.
             with hearing_times(candidate.times_heard):
                 closeness = translation_closeness(to_play.reading, answer_keys, to_play.quick_look.test_clip_set)
             scores_made = closeness.made_while_playing()
+    stop_unless_the_translator_answers(to_play.read)
     hearings = TestClipHearings(to_play.test_clips, candidate, to_play.builds, shelf)
     played, tables = {}, {}
     with scores_made as reading:
@@ -89,6 +93,15 @@ def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[
             played[clip.name] = _scored(clip, played_back, reading)
             tables[clip.name] = played_back.played
     return Played(hearings.heard_with, played, tables)
+
+
+def stop_unless_through_the_subscription(claude_code: ClaudeCode) -> None:
+    """Raises Stopped unless `claude_code` says it is logged in through the Claude subscription, never using the key."""
+    if not asyncio.run(claude_code.through_the_subscription()):
+        raise Stopped(
+            "Nothing was played: Claude Code isn't logged in through the Claude subscription, so Opus can't judge. Run "
+            "claude auth login, then scripts/check-accounts, then run the Bench again."
+        )
 
 
 def _scored(clip: TestClip, played_back: PlayedBack, reading: AsHeard | TranslationScores) -> ClipResult:
