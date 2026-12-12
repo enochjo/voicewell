@@ -13,7 +13,7 @@ from functools import partial
 
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
-from voicewell.bench.scoring.scoring import ReaderScore, scored_for_the_reader
+from voicewell.bench.scoring.scoring import ReaderScore, counts_as_a_word, scored_for_the_reader
 from voicewell.bubbles import Bubbles, Speech
 from voicewell.bubbles.translator import Translator, as_translated
 from voicewell.clock.stepped import SteppedClock
@@ -264,10 +264,9 @@ def _korean(text: str) -> bool:
 def _read_at_the_end(played: PlayedTable) -> str:
     # Every Stand-in Phone reads Korean and none leaves early, so the Host's reads the same as each.
     last = next(iter(played.shown.values()))[-1]
-    # A Drowned word says a word was said there, not which: no word, as in the Spoken language (spec #709). A Guessed
-    # word is a word, as in the Spoken language, written as guessed, in its place in the translation.
+    # A Guessed word is written as guessed, in its place in the translation.
     return "\n".join(
-        " ".join(word.text for word in bubble.translated if word.kind != "drowned") for bubble in last.bubbles
+        " ".join(word.text for word in bubble.translated if counts_as_a_word(word)) for bubble in last.bubbles
     )
 
 

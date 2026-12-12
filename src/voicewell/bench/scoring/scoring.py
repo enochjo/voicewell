@@ -5,7 +5,7 @@ import itertools
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
-from typing import Any, NamedTuple, TypedDict
+from typing import Any, Literal, NamedTuple, Protocol, TypedDict
 
 import numpy as np
 import scipy.optimize
@@ -200,6 +200,18 @@ def _settled_at(records: Iterable[Sequence[Shown]], bubble: int, place: int, wor
     return min(settled)
 
 
+class _Kinded(Protocol):
+    @property
+    def kind(self) -> Literal["heard", "drowned", "guessed"]: ...
+
+
+def counts_as_a_word(word: _Kinded) -> bool:
+    """Whether a score counts `word`, of a Saved line or a Bubble, as a word, in the Spoken language or translated. A
+    Drowned word says a word was said there, not which, so it counts as no word (spec #709); a Guessed word counts,
+    as guessed."""
+    return word.kind != "drowned"
+
+
 def _translated_read(showing: Shown) -> tuple[ShownWord, ...]:
     return tuple(word for bubble in showing.bubbles for word in bubble.translated)
 
@@ -223,8 +235,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     heard = _segments(
         _Spoken(
             f"voice {line.voice}",
-            # A Drowned word says a word was said there, not which: no word (spec #709).
-            "" if word.kind == "drowned" else word.text,
+            word.text if counts_as_a_word(word) else "",
             word.start,
             word.end,
             (shown_at[number, place], final_at[number, place]),
