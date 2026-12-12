@@ -22,7 +22,7 @@ from voicewell.bench.scoring.translation_closeness import (
     translation_closeness,
 )
 from voicewell.hearing import HeardWith
-from voicewell.hearing.candidates import Candidate
+from voicewell.candidates import Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.home_shelf import HomeShelf
 from voicewell.played_table import PlayedTable

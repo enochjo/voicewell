@@ -11,7 +11,7 @@ from voicewell.bench.checkout import CheckedOut
 from voicewell.bench.scoring import Found
 from voicewell.bench.mac import folder_named, when_said
 from voicewell.bench.report.summary import summary_of
-from voicewell.hearing.candidates import TODAY, Candidate
+from voicewell.candidates import TODAY, Candidate
 
 # Where in the Bench folder runs keep their Reports, each in a folder of its own; and what each folder holds.
 RUNS = "runs"

@@ -259,7 +259,7 @@ interface = [
     "voicewell.clock",
     "voicewell.clock.stepped",
     "voicewell.hearing",
-    "voicewell.hearing.candidates",
+    "voicewell.candidates",
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles",
@@ -369,7 +369,9 @@ layers = [
     # The Home shelf's port, which the Bench and Group voices both keep files through.
     "home_shelf",
     # The Intestines' port, which the Transcript and the rest say each key moment to (spec #625).
-    "(clock) | (settings) | (intestines)",
+    # The Candidate builds are plain names and numbers, kept outside Hearing so the Front desk reads today's build
+    # without loading torch.
+    "(clock) | (settings) | (intestines) | (candidates)",
 ]
 
 # The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the

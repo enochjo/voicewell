@@ -5,7 +5,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from voicewell.hearing.candidates import CANDIDATES, TODAY
+from voicewell.candidates import CANDIDATES, TODAY
 
 # Warnings only, so a replayed session's entry for every Shared trip doesn't bury them.
 ON_THE_MAC = logging.WARNING

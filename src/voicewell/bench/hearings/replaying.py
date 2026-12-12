@@ -13,7 +13,7 @@ from voicewell.bench.hearings.translating import AS_HEARD, AsHeard, ReadingOneCl
 from voicewell.bench.stopped import Stopped
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import HeardWith, Refused, Replay, Replayed, heard_with
-from voicewell.hearing.candidates import TODAY, Candidate
+from voicewell.candidates import TODAY, Candidate
 from voicewell.hearing.timeline import hearing_times
 from voicewell.home_shelf import HomeShelf
 from voicewell.played_table import PlayedTable

@@ -10,7 +10,7 @@ from voicewell.bench.mac import Mac
 from voicewell.bench.settings import HomeShelfSettings, MacBenchFolder, TranslatingSettings
 from voicewell.bubbles.translator.adapter import HaikuTranslator, OpusTranslator
 from voicewell.clock.adapter import SystemClock
-from voicewell.hearing.candidates import CANDIDATES, Candidate
+from voicewell.candidates import CANDIDATES, Candidate
 from voicewell.hearing.listener.adapter import GpuModels
 from voicewell.home_shelf.adapter import TigrisHomeShelf
 from voicewell.settings import read_settings

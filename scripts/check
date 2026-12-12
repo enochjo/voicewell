@@ -26,6 +26,13 @@ front_desk_has_no_ml() {
   ! grep -iE '^torch' <<< "$libraries"
 }
 
+# The Front desk and its deploy gate load with only that group installed, in a throwaway environment, so no import
+# reaches a library only the session or the Bench installs (#672 imported torch, and every deploy waited forever).
+front_desk_loads_with_its_own_libraries() {
+  uv run --locked --quiet --isolated --no-default-groups --group front-desk \
+    python -c 'import voicewell.startups.front_desk'
+}
+
 # The Phone page's libraries are pinned in package-lock.json and run on the Node that uv installs.
 # Like uv run --locked for Python's, the installed ones are brought to the lock file when they differ.
 phone_page_libraries_match_lock() {
@@ -67,6 +74,7 @@ check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Phone page builds" scripts/build-phone-page
 check "the Watching page builds" uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
+check "the Front desk loads with only its own libraries" front_desk_loads_with_its_own_libraries
 check "the Front desk's image leaves out what only tests and the Bench load" \
   uv run --locked python scripts/deployed_image.py
 check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py

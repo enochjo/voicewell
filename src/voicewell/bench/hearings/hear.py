@@ -16,7 +16,7 @@ from voicewell.bench.clip_set import Recipe
 from voicewell.bench.clip_set import TestClip, open_test_clip_set, recipes_of
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener, RecordedHearing, RecordingListener, heard_with
-from voicewell.hearing.candidates import CANDIDATES, Candidate
+from voicewell.candidates import CANDIDATES, Candidate
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.hearing.timeline import hearing_times
 from voicewell.home_shelf import HomeShelf

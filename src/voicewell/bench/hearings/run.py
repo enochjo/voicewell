@@ -30,7 +30,7 @@ from voicewell.bench.clip_set import (
     open_test_clip_set,
 )
 from voicewell.bench.hearings.hear import RemakeOrder
-from voicewell.hearing.candidates import Candidate
+from voicewell.candidates import Candidate
 from voicewell.renting import LONGEST_RUN, BenchJob, Card, Refused, Renting
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings

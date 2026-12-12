@@ -10,7 +10,7 @@ from voicewell.bench.checkout import CheckedOut
 from voicewell.bench.hearings import AsHeard, Translating
 from voicewell.bench.scoring import ClipResult, Found, NotScored, ScenarioResult, held_to_a_limit
 from voicewell.hearing import PLACE_LIMIT_SAMPLES
-from voicewell.hearing.candidates import Candidate
+from voicewell.candidates import Candidate
 
 
 def written(

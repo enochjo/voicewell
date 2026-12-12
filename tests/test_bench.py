@@ -66,7 +66,7 @@ from voicewell.bubbles.translator import ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import Listener, heard_with
-from voicewell.hearing.candidates import CANDIDATES, TODAY, Candidate
+from voicewell.candidates import CANDIDATES, TODAY, Candidate
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import Card, Renting

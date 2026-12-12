@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing.candidates import TODAY
+from voicewell.candidates import TODAY
 from voicewell.hearing.listener.fake import FakeListener
 from voicewell.renting import Card, Renting, Sessions
 from voicewell.renting.runpod.fake import FakeRunPod

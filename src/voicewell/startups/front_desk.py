@@ -22,7 +22,7 @@ from voicewell.phone_link import (
     SessionLiveOrStarting,
     answering_at_the_front_desk,
 )
-from voicewell.hearing.candidates import TODAY
+from voicewell.candidates import TODAY
 from voicewell.renting import Renting, Sessions
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import read_settings
