@@ -436,6 +436,41 @@ class TestABenchRun:
         assert summary.startswith("# Quick look on try-it, 1 January 2026 at 00:00 UTC\n")
         assert summary.endswith("The run took 0 min 0 s.\n")
 
+    def test_two_runs_of_one_branch_started_in_the_same_second_keep_their_reports_in_folders_of_their_own(
+        self, tmp_path: Path
+    ) -> None:
+        # Two sets, of one Test clip and of two, so each run's Report differs from the other's.
+        one_clip, two_clips = TINY, replace(TINY, clips=2)
+        sets = [
+            set_made([recipe], source_meetings(), tmp_path / recipe_name)
+            for recipe, recipe_name in ((one_clip, "one"), (two_clips, "two"))
+        ]
+        for (shelf, made), recipe in zip(sets, (one_clip, two_clips), strict=True):
+            hearings_remade(shelf, made, [recipe], tmp_path, rented_gpus(shelf, [recipe], hears_every_word))
+        bench_folder = tmp_path / "the one bench folder"
+
+        # Each on a stepped clock of its own, so both start at midnight on 1 January 2026.
+        first = bench_run(*sets[0], [one_clip], tmp_path, bench_folder=bench_folder)
+        kept_by_the_first = {kept.name: kept.read_text() for kept in first.folder.iterdir()}
+        second = bench_run(*sets[1], [two_clips], tmp_path, bench_folder=bench_folder)
+
+        assert [ran.folder.name for ran in (first, second)] == [
+            "2026-01-01-000000-try-it",
+            "2026-01-01-000000-try-it-2",
+        ]
+        assert {kept.name: kept.read_text() for kept in first.folder.iterdir()} == kept_by_the_first
+        assert sorted(kept_by_the_first) == ["results.json", "summary.md", "watching.json"]
+        assert sorted(kept.name for kept in second.folder.iterdir()) == ["results.json", "summary.md", "watching.json"]
+        for ran, clips in ((first, 1), (second, 2)):
+            results, summary = results_of(ran)
+            assert len(results["scenarios"][0]["test_clips"]) == clips
+            assert f"The results file and this summary are in {ran.folder}." in summary
+            assert (ran.folder / "summary.md").read_text() == summary
+        # Watching shows the run kept last.
+        newest = newest_run(bench_folder, "english")
+        assert newest is not None
+        assert [clip.name for clip in newest.clips] == ["typical-table-1", "typical-table-2"]
+
     def test_a_scenarios_headline_is_all_its_wrong_words_over_all_its_words_said_not_the_mean_of_its_clips(
         self, tmp_path: Path
     ) -> None:
@@ -987,6 +1022,30 @@ class TestRemaking:
             sent = code.extractfile("src/code.py")
             assert sent is not None
             assert sent.read() == b"# a change not yet committed\n"
+
+    def test_two_hearings_remakings_of_one_branch_started_in_the_same_second_keep_their_files_in_folders_of_their_own(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = set_made([TINY], source_meetings(), tmp_path)
+        runpod = rented_gpus(shelf, [TINY], hears_every_word)
+        # One Mac, whose stepped clock stays at midnight on 1 January 2026, as neither Hearings remaking waits on it.
+        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
+        to_remake = ToRemake(a_quick_look(mac, made, [TINY]), a_gpu_renting(runpod), TODAY, BUILDS)
+
+        first = remake_hearings(mac, to_remake, a_checkout(tmp_path))
+        second = remake_hearings(mac, to_remake, a_checkout(tmp_path))
+
+        folders = [start.environment["VOICEWELL_REMAKE_FOLDER"] for start in runpod.started_with.values()]
+        assert folders == [
+            shelf.address("remakes/2026-01-01-000000-try-it/"),
+            shelf.address("remakes/2026-01-01-000000-try-it-2/"),
+        ]
+        assert "kept on the Home shelf in remakes/2026-01-01-000000-try-it/." in first
+        assert "kept on the Home shelf in remakes/2026-01-01-000000-try-it-2/." in second
+        assert {name for name in shelf.files if name.startswith("remakes/")} == {
+            "remakes/2026-01-01-000000-try-it/code.tar.gz",
+            "remakes/2026-01-01-000000-try-it-2/code.tar.gz",
+        }
 
     # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl` and
     # `sleep` faked, as the tooling's tests fake `gh` and `sleep`. Once it ends, RunPod deletes its GPU.

@@ -9,7 +9,7 @@ from voicewell.bench.report import results_file, watching_file
 from voicewell.bench.report.watching_file import Language, WatchedClip, WatchingFile
 from voicewell.bench.checkout import CheckedOut
 from voicewell.bench.scoring import Found
-from voicewell.bench.mac import folder_named, when_said
+from voicewell.bench.mac import claimed_folder, when_said
 from voicewell.bench.report.summary import summary_of
 from voicewell.candidates import TODAY, Candidate
 
@@ -44,12 +44,11 @@ class ReportToKeep:
         return when_said(self.ran_at)
 
     def finished(self, found: Found, ended_at: datetime, home_shelf_bytes: int, clips: Sequence[WatchedClip]) -> Report:
-        """Keeps the run's results file, summary and Watching file, showing `clips`, in a folder of its own, the run
-        having found `found` and ended at `ended_at`, and returns its Report."""
-        folder = folder_named(self.bench_folder / RUNS, self.ran_at, self.checked_out.branch)
+        """Keeps the run's results file, summary and Watching file, showing `clips`, in a new folder of its own, which
+        no other run's files share, the run having found `found` and ended at `ended_at`, and returns its Report."""
+        folder = claimed_folder(self.bench_folder / RUNS, self.ran_at, self.checked_out.branch)
         took = ended_at - self.ran_at
         summary = summary_of(self.checked_out.branch, self.when, found, home_shelf_bytes, folder, took, self.candidate)
-        folder.mkdir(parents=True, exist_ok=True)
         (folder / RESULTS).write_text(
             results_file.written(
                 self.ran_at,
@@ -70,9 +69,9 @@ class ReportToKeep:
 
 
 def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
-    """The newest run kept in the Mac's `bench_folder` in `language` by today's candidate build, or None if there is
-    none. A run kept before the Watching file last changed isn't read."""
-    for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), reverse=True):
+    """The newest run kept in the Mac's `bench_folder` in `language` by today's candidate build, the last kept if two
+    started in one second, or None if there is none. A run kept before the Watching file last changed isn't read."""
+    for kept in sorted((bench_folder / RUNS).glob(f"*/{WATCHING}"), key=_started_then_kept, reverse=True):
         try:
             run = watching_file.read(kept.read_text())
         except ValueError:  # noqa: S112 - a run kept in an older Watching file layout is skipped by choice, not lost
@@ -80,3 +79,8 @@ def newest_run(bench_folder: Path, language: Language) -> WatchingFile | None:
         if run.language == language and run.candidate == TODAY.name:
             return run
     return None
+
+
+def _started_then_kept(kept: Path) -> tuple[str, int]:
+    """When the run whose Watching file is `kept` started, as its folder's name begins, then when the file was kept."""
+    return kept.parent.name[: len("YYYY-MM-DD-HHMMSS")], kept.stat().st_mtime_ns

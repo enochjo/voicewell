@@ -2,6 +2,7 @@
 
 import contextlib
 import fcntl
+import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,8 +14,9 @@ from voicewell.home_shelf import HomeShelf
 
 @dataclass(frozen=True)
 class Mac:
-    """`bench_folder` is shared by every checkout on the Mac: runs keep their Reports and take turns there, and the
-    Mac keeps its copies of Test clip sets in `local_copies` and its AMI download in `ami_folder`."""
+    """`bench_folder` is shared by every checkout on the Mac: runs keep their Reports and take turns there, each
+    Hearings remaking claims its Home shelf folder's name there, and the Mac keeps its copies of Test clip sets in
+    `local_copies` and its AMI download in `ami_folder`."""
 
     shelf: HomeShelf
     bench_folder: Path
@@ -55,9 +57,18 @@ class Mac:
             yield
 
 
-def folder_named(folder: Path, started: datetime, branch: str) -> Path:
-    """A run's or a remake's own folder in `folder`, named for when it started and its branch."""
-    return folder / f"{started:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
+def claimed_folder(folder: Path, started: datetime, branch: str) -> Path:
+    """Makes and returns a run's or a Hearings remaking's own new folder in `folder`, named for when it started and its branch,
+    then `-2`, `-3`, … if that name is taken. No two claims get one folder, even at the same moment."""
+    named = f"{started:%Y-%m-%d-%H%M%S}-{branch.replace('/', '-')}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for number in itertools.count(1):
+        claimed = folder / (named if number == 1 else f"{named}-{number}")
+        # Making a folder fails if it exists, so a name another claim took is never taken twice.
+        with contextlib.suppress(FileExistsError):
+            claimed.mkdir()
+            return claimed
+    raise AssertionError("unreachable: itertools.count never ends")
 
 
 def when_said(ran_at: datetime) -> str:

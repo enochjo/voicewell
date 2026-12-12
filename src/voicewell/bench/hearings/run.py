@@ -15,7 +15,7 @@ from typing import Any
 from voicewell.bench.checkout import Checkout
 from voicewell.bench.command_line import ON_THE_MAC, parser_with_candidate, with_fitting
 from voicewell.bench.from_settings import candidate_named, checked_out, mac_from_settings
-from voicewell.bench.mac import Mac, folder_named, when_said
+from voicewell.bench.mac import Mac, claimed_folder, when_said
 from voicewell.bench.hearings.replaying import BENCH, TestClipHearings
 from voicewell.bench.settings import HomeShelfSettings, RentingSettings
 from voicewell.bench.stopped import Stopped
@@ -39,6 +39,9 @@ START_UP = (Path(__file__).parent / "job.sh").read_text()
 # The remake's GPU's name on RunPod, after Voicewell's mark for a Bench job: a label, not a setting.
 JOB = BenchJob("remake-hearings")
 REMAKE_FOLDER = "VOICEWELL_REMAKE_FOLDER"
+# Where each Hearings remaking keeps its files on the Home shelf, in a folder of its own claimed in the Mac's Bench
+# folder.
+REMAKES = "remakes"
 CODE = "code.tar.gz"
 
 
@@ -94,11 +97,12 @@ def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
     when none is missing. Raises Stopped, renting and keeping nothing, when no allowed Card is free or RunPod says no."""
     started = mac.clock.now()
     branch = checked_out(checkout).branch
-    remake_folder = f"{folder_named(Path('remakes'), started, branch)}/"
     hearings = TestClipHearings(to_remake.clips.test_clips, to_remake.candidate, to_remake.builds, mac.shelf)
     missing = hearings.missing(mac.turn(branch, when_said(started)))
     if missing is None:
         return "Every one of these Test clips already has a Recorded hearing heard as this code hears, so nothing was rented.\n"
+    # Claimed in the Mac's Bench folder, where every Hearings remaking starts, so no two share a Home shelf folder.
+    remake_folder = f"{REMAKES}/{claimed_folder(mac.bench_folder / REMAKES, started, branch).name}/"
     # Read before renting, so code that can't be read stops here rather than leaving a GPU with nothing to run.
     code = _packed(checkout.code())
     try:
