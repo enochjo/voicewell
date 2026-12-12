@@ -1,5 +1,5 @@
 """The one module that knows the results file's layout. The Bench never reads it back: an agent compares two runs by
-reading their two files (ADR 144), and Watching reads the Watching file, which names its own run (ADR 160)."""
+reading their two files, and Watching reads the Watching file, which names its own run."""
 
 import json
 from dataclasses import asdict

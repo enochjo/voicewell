@@ -1,9 +1,9 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  // The Phone page's tool (ADR 110): its code, the Bench's Watching page (ADR 158), its tests and the configs beside
+  // The Phone page's tool: its code, the Bench's Watching page, its tests and the configs beside
   // them. Documents are left as written, and so are the Phone link's browser half and Watching's types, which are
-  // generated and checked against their definitions (ADRs 111, 160).
+  // generated and checked against their definitions.
   "files": {
     "includes": [
       "phone_page/**",

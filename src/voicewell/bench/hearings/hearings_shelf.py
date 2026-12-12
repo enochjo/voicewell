@@ -37,8 +37,8 @@ class HearingsShelf:
         self._home = home
 
     def keep(self, hearing: RecordedHearing, heard_on: Card) -> None:
-        """Never replaces a hearing already kept of the same audio, way and beats and places, on any Card (ADR 141,
-        spec #433)."""
+        """Never replaces a hearing already kept of the same audio, way and beats and places, on any Card (spec
+        #433)."""
         places = [[beat.phone, beat.beat, beat.place] for beat in hearing.beats]
         way = _way(hearing.audio, hearing.heard_with)
         name = f"{way}{_fingerprint(places)}"
@@ -59,7 +59,7 @@ class HearingsShelf:
 
 
 def _way(audio: str, heard_with: HeardWith) -> str:
-    # Holds the hearing format, so code keeping another format never reads or writes over these hearings (ADR 141).
+    # Holds the hearing format, so code keeping another format never reads or writes over these hearings.
     return f"{_HEARINGS}{audio}/{_fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])}/"
 
 

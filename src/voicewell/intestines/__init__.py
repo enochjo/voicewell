@@ -34,7 +34,7 @@ class Moment(Saying):
 
 class Recorder(Protocol):
     """Hears each key moment as it happens, and times it on the session's clock itself. A module asks `keeps` before
-    any work done only to say a moment, so a Recorder that keeps nothing costs a session nothing (ADR 160)."""
+    any work done only to say a moment, so a Recorder that keeps nothing costs a session nothing."""
 
     @property
     def keeps(self) -> bool: ...

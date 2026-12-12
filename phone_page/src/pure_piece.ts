@@ -2,7 +2,7 @@
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
 // The runner, main.tsx, only does those things and draws the screen: what arrives comes here as it was received, and
 // what is sent leaves here finished. The Phone link's browser half holds the rules of every connection, reading what
-// arrives and writing what is sent, and this piece only calls them (ADR 111).
+// arrives and writing what is sent, and this piece only calls them.
 import {
   type Arrival,
   answerTimingCheck,
@@ -49,7 +49,7 @@ export type Screen =
   | { readonly kind: "session_lost"; readonly why: string }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows the `bubbles` it
   // was sent, as the Phone link shows them, beside its recorder's part, each voice by the Voice name last told it, in
-  // `names`, and nothing of the lines it is sent (ADR 165). Each Bubble a correction changed in the last 2 seconds is
+  // `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the last 2 seconds is
   // `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the `corrections` it
   // was told of so far.
   | {
@@ -262,7 +262,7 @@ export function bubbleLook(
 
 /**
  * The words heard behind `bubble`'s translation, which it shows in small text beneath it, or null for none, as for a
- * Bubble read as heard (ADR 165).
+ * Bubble read as heard.
  */
 export function wordsBeneath(bubble: Bubble): readonly ShownWord[] | null {
   return bubble.heard.length === 0 ? null : bubble.heard;
@@ -313,12 +313,11 @@ const notLetIn: Step = {
   effects: [],
 };
 
-// The mic with the browser's own clean-up switched off (ADR 163), and no rate asked, so it records at the phone's own
-// (ADR 163).
+// The mic with the browser's own clean-up switched off, and no rate asked, so it records at the phone's own.
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 // What the person is told when a Phone connection closes as `closed` and the page can't go on in the session. Every
-// close is named, so a new one fails the type check until it has its words (ADR 111).
+// close is named, so a new one fails the type check until it has its words.
 const lostBecause: { readonly [Closed in ClosedAs]: string } = {
   NOT_LET_IN: "This link doesn't let you into the session.",
   DROPPED: "The connection to the session was lost. Please try again.",
@@ -373,7 +372,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         },
         effects: [],
       };
-    // The page shows Bubbles alone, which the session sends again as their lines change (ADR 165).
+    // The page shows Bubbles alone, which the session sends again as their lines change.
     case "line_saved":
     case "live_line":
     case "live_line_ended":
@@ -415,7 +414,7 @@ function closedWithoutRecording(shown: string, lost: Screen, connection: Connect
 
 function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
   switch (message.kind) {
-    // Answered at once, so the round trip measures the network rather than the page (ADR 163).
+    // Answered at once, so the round trip measures the network rather than the page.
     case "timing_check":
       return {
         screen,

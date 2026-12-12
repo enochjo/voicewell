@@ -5,7 +5,7 @@ import numpy as np
 
 from voicewell.played_table import SimulatedPhone
 
-# Samples a second (ADR 163).
+# Samples a second.
 PHONE_RATE = 48_000
 
 # A Short reply is an Answer key turn this long or shorter, whatever its words.
@@ -16,8 +16,8 @@ type Span = tuple[float, float]
 
 @dataclass(frozen=True)
 class Recipe:
-    """Everything that decides one Scenario's Test clips but the composing code (ADR 140). Each `(low, high)` is the range
-    a clip draws its own value from. Every value is an unmeasured starting point (spec #58, ADR 103)."""
+    """Everything that decides one Scenario's Test clips but the composing code. Each `(low, high)` is the range
+    a clip draws its own value from. Every value is an unmeasured starting point (spec #58)."""
 
     scenario: str
     # With each clip's number, decides everything a clip draws.

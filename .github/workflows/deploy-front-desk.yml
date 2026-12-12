@@ -1,4 +1,4 @@
-# Merging to main deploys the Front desk, once no session is live or starting (ADR 110).
+# Merging to main deploys the Front desk, once no session is live or starting.
 # GitHub holds only FLY_API_TOKEN, a key that can deploy the Front desk's app and nothing else; the Front desk's
 # settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/set-up-accounts.
 name: Deploy the Front desk
@@ -78,7 +78,7 @@ jobs:
             sleep 60
           done
 
-      # One machine only, so the old and new Front desks never run side by side (ADR 110).
+      # One machine only, so the old and new Front desks never run side by side.
       - name: Deploy the image, failing if the Front desk doesn't come up
         if: *deploying
         run: flyctl deploy --ha=false --image "registry.fly.io/$APP:$GITHUB_SHA"

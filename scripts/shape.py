@@ -1,6 +1,6 @@
-"""The shape check: tests live only at their seams and enter only through them (ADR 150;
-CODING_STANDARDS.md, Tests), and each folder's interface offers only what is used from outside it (ADR 102;
-CODING_STANDARDS.md, Modules are deep).
+"""The shape check: tests live only at their seams and enter only through them (CODING_STANDARDS.md,
+Tests), and each folder's interface offers only what is used from outside it (CODING_STANDARDS.md,
+Modules are deep).
 Run by scripts/check, as `python scripts/shape.py`.
 
 `check_shape` fails when a test, or anything kept for tests such as a fake or fixture, sits anywhere but the seam files,

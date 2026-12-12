@@ -1,4 +1,4 @@
-"""Every Measure the Bench scores a Test clip on (ADRs 142 and 143), and a clip's, a Scenario's and a run's results.
+"""Every Measure the Bench scores a Test clip on, and a clip's, a Scenario's and a run's results.
 
 Adding a Measure is one entry in `MEASURES` or `TRANSLATED_MEASURES`, which adds it to every result and the summary."""
 
@@ -15,7 +15,7 @@ from voicewell.hearing import HeardWith
 
 @dataclass(frozen=True)
 class ClipResult:
-    """One Test clip played and scored (ADR 142): the record every Measure is read from. `reader` is None unless every
+    """One Test clip played and scored: the record every Measure is read from. `reader` is None unless every
     translation answered (spec #470)."""
 
     name: str
@@ -62,7 +62,7 @@ class InASentence:
 
 @dataclass(frozen=True)
 class Limit:
-    """ADR 100's limit on a Measure, passed or broken Scenario by Scenario, with no verdict across them (ADR 140):
+    """A limit on a Measure, passed or broken Scenario by Scenario, with no verdict across them:
     passed by a figure at most `most`, or only under it."""
 
     most: float
@@ -77,12 +77,12 @@ class Limit:
                 return value < self.most
 
     def allows(self, figure: str) -> str:
-        """What ADR 100 allows, `figure` being the limit as its Measure writes it."""
+        """What the limit allows, `figure` being the limit as its Measure writes it."""
         match self.passed:
             case "at most":
-                return f"ADR 100 allows {figure}"
+                return f"the limit allows {figure}"
             case "under":
-                return f"ADR 100 allows under {figure}"
+                return f"the limit allows under {figure}"
 
 
 def figured(figure: str, value: float | None) -> str:
@@ -115,7 +115,7 @@ class Measure:
 
 @dataclass(frozen=True, eq=False, kw_only=True)
 class HeldMeasure(Measure):
-    """A Measure held to ADR 100's `limit`."""
+    """A Measure held to its `limit`."""
 
     limit: Limit
 
@@ -139,7 +139,7 @@ HEADLINE = Measure(
     lambda clip: clip.score.tcpwer,
     counts={"wrong_words": lambda clip: clip.score.wrong_words},
 )
-# ADR 100's limits, in seconds after a word is said, in hearing's own language.
+# The limits, in seconds after a word is said, in hearing's own language.
 FIRST_SHOWN_SECONDS_ALLOWED = 1
 FIRST_SHOWN_TYPICAL = HeldMeasure(
     "first_shown_typical_s",
@@ -170,7 +170,7 @@ FINAL_SLOWEST = HeldMeasure(
     lambda clip: clip.score.final_slowest_s,
     limit=Limit(FINAL_SECONDS_ALLOWED, "at most"),
 )
-# ADR 100's limit, in shown words taken back for each final word.
+# The limit, in shown words taken back for each final word.
 ERASURE_ALLOWED = 0.2
 ERASURE = HeldMeasure(
     "erasure",
@@ -202,7 +202,7 @@ MEASURES = (
         lambda clip: clip.score.missed,
         counts={"missed_words": lambda clip: clip.score.missed_words},
     ),
-    # Overheard copies are counted within the extra words (ADR 142).
+    # Overheard copies are counted within the extra words.
     Measure(
         "extra",
         _SHARE,
@@ -343,7 +343,7 @@ def _score(clip: ClipResult, read: Callable[[Translated], Scored | Unscored]) ->
             return None
 
 
-# ADR 100's limits for the reader, in seconds after the spoken words are said.
+# The limits for the reader, in seconds after the spoken words are said.
 READER_FIRST_SHOWN_SECONDS_ALLOWED = 3
 READER_FINAL_SECONDS_ALLOWED = 5
 
@@ -470,7 +470,7 @@ class ScenarioResult:
     @classmethod
     def of(cls, scenario: str, clips: Sequence[ClipResult], measures: Sequence[Measure]) -> "ScenarioResult":
         """The headline is pooled over all the clips' words, so a longer clip weighs more (spec #433); every
-        other measure is the mean of the clips that have it (ADR 142)."""
+        other measure is the mean of the clips that have it."""
         figures = {measure: _mean(measure, clips) for measure in measures}
         said = sum(clip.score.words_said for clip in clips)
         figures[HEADLINE] = sum(clip.counts["wrong_words"] for clip in clips) / said

@@ -1,4 +1,4 @@
-"""The translator's one fake, for the session tests and the Bench's own tests (ADR 150): one fixed rule that is
+"""The translator's one fake, for the session tests and the Bench's own tests: one fixed rule that is
 plainly not a translation, so no test leans on answers like a real translator's."""
 
 from collections.abc import Iterable

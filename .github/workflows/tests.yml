@@ -1,5 +1,5 @@
 # Every pull request, drafts included, runs the Tests (scripts/test) on GitHub's standard Linux machine, and shows a
-# green or red result on the pull request (ADR 151). The Checks run beside them, in checks.yml; each has its own switch
+# green or red result on the pull request. The Checks run beside them, in checks.yml; each has its own switch
 # (gh workflow disable / enable).
 name: Tests
 

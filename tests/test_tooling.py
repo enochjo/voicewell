@@ -1,4 +1,4 @@
-"""The tooling, from the outside (ADR 150): the scripts that decide which checks run and whether code reaches main, run
+"""The tooling, from the outside: the scripts that decide which checks run and whether code reaches main, run
 as commands on a scratch copy of the repository, with GitHub faked by a fake gh and the clock by a fake sleep."""
 
 import json

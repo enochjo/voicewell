@@ -1,4 +1,4 @@
-"""The fake of Session GPUs, for tests (ADRs 150, 131)."""
+"""The fake of Session GPUs, for tests."""
 
 from typing import TYPE_CHECKING, Any
 

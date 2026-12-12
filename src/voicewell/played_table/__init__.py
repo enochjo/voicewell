@@ -3,7 +3,7 @@ session is, on the stepped clock, so the session tests and the Bench play Phones
 when, comes back named by Phone, beside the Saved lines as the Session app saved them. A translator that runs on a
 clock of its own, such as the Bench's real one, takes as long on the session's clock as it took on its own.
 
-Like the startups, it sits outside the eleven modules and puts the app together (ADR 102). No program Voicewell deploys
+Like the startups, it sits outside the eleven modules and puts the app together. No program Voicewell deploys
 loads it, and the Front desk's image leaves it out. It holds the Stand-in Phone and the Simulated Phone, in
 stand_in_phone, and playing a table, here; this interface offers all of them."""
 

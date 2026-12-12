@@ -1,7 +1,7 @@
 """The Transcript: all of a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing
-heard at each beat. Every Phone is transcribed (ADR 163); the word scorer picks what each person said at each spot from
-every Phone's words (spec #709), each final once the Grid run that heard it in the middle of its window has (ADR 167),
-written only in the scripts of the Spoken languages (ADR 167)."""
+heard at each beat. Every Phone is transcribed; the word scorer picks what each person said at each spot from
+every Phone's words (spec #709), each final once the Grid run that heard it in the middle of its window has,
+written only in the scripts of the Spoken languages."""
 
 import dataclasses
 from collections.abc import Callable, Mapping, Sequence
@@ -64,7 +64,7 @@ FORGOTTEN_SECONDS = 10.0
 class Dials:
     """The guessed values the Transcript is made by (spec #423), each today's unless given: a session runs on today's,
     TODAYS_DIALS, and only a played table may be given others, to try them. `word_weight`, `word_bonus`,
-    `kept_guesses` and `beam` are word statistics' dials (ADR 122): how much the word list weighs against the speech
+    `kept_guesses` and `beam` are word statistics' dials: how much the word list weighs against the speech
     model, the bonus each word earns, how many of the speech model's guesses at each stretch are kept, at most as many
     as Guesses hold, and how many candidate texts the search keeps, each of those two a whole number of at least 1.
     `word_scorer` is the word scorer's numbers, today's the learned ones (spec #709)."""
@@ -96,7 +96,7 @@ class LiveLineHeard:
     `said_at` before its first word. With no words, it is someone heard talking whose words aren't heard yet. It
     belongs to one Temporary voice, `voice`, its number, or None while that voice has no number or the line sounds
     like no voice yet: an early guess, never shown, as a Phone's Live line shows no voice, but by which Bubbles follow
-    one person's speech (ADR 167)."""
+    one person's speech."""
 
     id: int
     final: tuple[Word, ...]
@@ -149,9 +149,9 @@ class Transcript:
     The Spoken languages are each written as its ISO 639-3 code and its script's ISO 15924 code, such as "eng_Latn"
     or "kor_Hang". Of the speech model's guesses over each stretch of a Grid run's window, only those are kept whose
     every letter is in one of their scripts or is one every script shares, such as a digit or punctuation; a stretch
-    with no such guess is heard as nothing (ADR 167). Every Phone's Grid run is decoded into words from the guesses
+    with no such guess is heard as nothing. Every Phone's Grid run is decoded into words from the guesses
     kept with word statistics, so a guess that spells a likelier word wins over one the speech model was only a little
-    surer of (ADR 122), with the decoder's runner-up words beside them.
+    surer of, with the decoder's runner-up words beside them.
 
     Who said each turn, and so each word and line, is decided by Who said it, the only part asked about voices
     (#710): at each beat, before the beat's words are picked, its step credits each Diarizer turn heard there, as the
@@ -177,7 +177,7 @@ class Transcript:
     number, as Who said it names it. It answers each change with the Voice names that changed, by voice number, and
     with the session's Group's Remembered voices, as Who said it keeps them, whenever they change (spec #470).
 
-    Each Saved line is first a Live line, shown without its voice (ADR 167): its voice's final words so far, then the
+    Each Saved line is first a Live line, shown without its voice: its voice's final words so far, then the
     words picked at the spots of its row not yet final, which may still change. Words its open line would be cut
     before start the voice's next Live line, as do words of a turn with no voice yet. A voice heard talking
     past a Phone's own stretch with no Live line opens one with no words. Each beat a Phone is heard, every Live line

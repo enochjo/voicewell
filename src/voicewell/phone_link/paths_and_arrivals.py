@@ -1,5 +1,4 @@
-"""Where each Phone connection opens, under the Session address, and what a Phone arrives at the session with (ADR
-111)."""
+"""Where each Phone connection opens, under the Session address, and what a Phone arrives at the session with."""
 
 import dataclasses
 import typing
@@ -10,7 +9,7 @@ from urllib.parse import urlencode
 
 # Where a Phone opens its text connection, under the Session address.
 TEXT_CONNECTION_PATH = "/phone"
-# Where a Phone opens its audio connection, under the Session address, with the key its state gives (ADR 110).
+# Where a Phone opens its audio connection, under the Session address, with the key its state gives.
 AUDIO_CONNECTION_PATH = "/phone/audio"
 # Where, on the path of its audio connection, a Phone that names itself gives its name.
 PHONES_NAME = "phone"

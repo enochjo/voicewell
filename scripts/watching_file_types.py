@@ -1,6 +1,6 @@
 """Keeps the Watching page's types of the Watching file, src/voicewell/bench/watching/page/watching_file.ts, generated
-from the Watching file's one definition in the Bench's Report and never edited by hand (ADR 160), as the Phone page's
-browser half is (ADR 111).
+from the Watching file's one definition in the Bench's Report and never edited by hand, as the Phone page's
+browser half is.
 
 `write` regenerates the file. `check`, run by scripts/check, changes no file: it prints what differs and exits 1
 when the file isn't exactly what `write` would make, whether the definition changed or the file was edited by hand;
@@ -22,7 +22,7 @@ SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.watching.json"
 WRITE_COMMAND = "uv run python scripts/watching_file_types.py write"
 HEADER = (
     f"// Generated from voicewell.bench.report.watching_file by `{WRITE_COMMAND}`.\n"
-    "// Not edited by hand: scripts/check fails when this differs from the Watching file's definition (ADR 160).\n\n"
+    "// Not edited by hand: scripts/check fails when this differs from the Watching file's definition.\n\n"
 )
 
 

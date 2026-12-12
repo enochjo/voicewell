@@ -1,6 +1,6 @@
-"""The translator's adapters, through Anthropic's Messages API: Claude Haiku, translating live speech (ADR 167, spec
+"""The translator's adapters, through Anthropic's Messages API: Claude Haiku, translating live speech (spec
 #470); and Claude Opus, translating a whole Test clip's Answer key once, for the Bench's reference translations (#532),
-with no Replay, as its answers don't depend on the code (ADR 150)."""
+with no Replay, as its answers don't depend on the code."""
 
 import json
 import re
@@ -204,7 +204,7 @@ async def _answer(headers: dict[str, str], request: dict[str, object]) -> dict[s
     try:
         async with httpx2.AsyncClient(headers=headers, timeout=WAIT_SECONDS) as client:
             response = (await client.post(API, json=request)).raise_for_status()
-    # An error or a timeout is no answer: the reader keeps the spoken words (ADR 167). Nothing is logged, so
+    # An error or a timeout is no answer: the reader keeps the spoken words. Nothing is logged, so
     # nothing about the request, its key among it, reaches an App log entry.
     except httpx2.HTTPError:
         return None

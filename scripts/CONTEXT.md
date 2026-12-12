@@ -18,7 +18,7 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | merge a pull request to main | `scripts/merge <pull request>` |
 
 GitHub runs `scripts/check` and `scripts/test` side by side on every pull request (`.github/workflows/checks.yml` and
-`tests.yml`), each with its own switch (ADR 151).
+`tests.yml`), each with its own switch.
 
 ## The machinery
 

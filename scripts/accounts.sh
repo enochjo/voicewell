@@ -40,5 +40,5 @@ front_desk_settings_held() {
     | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]' 2>/dev/null
 }
 
-# Whether the domain reaches this build's Front desk, which alone answers the deploy gate's ask (ADR 110).
+# Whether the domain reaches this build's Front desk, which alone answers the deploy gate's ask.
 domain_reaches_front_desk() { (cd "$ACCOUNTS_REPO" && uv run --locked deploy-gate "https://$DOMAIN" >/dev/null 2>&1); }

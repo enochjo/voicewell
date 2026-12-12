@@ -253,7 +253,7 @@ class TestStartingOnAGpu:
     def test_a_session_started_without_a_working_gpu_refuses_to_start_and_says_why(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The checks run on a machine with no GPU the GPU listener can use (ADR 130).
+        # The checks run on a machine with no GPU the GPU listener can use.
         monkeypatch.setenv("SHARED_SECRET", SHARED_SECRET)
         with pytest.raises(SystemExit) as refused:
             main()
@@ -401,7 +401,7 @@ class TestPhonesShowSavedLines:
 class TestPhonesShowLiveLines:
     def test_a_live_line_shows_words_as_they_are_heard_with_no_voice_until_its_saved_line_replaces_it(self) -> None:
         # The Hearing grid hears a 4 s window every 2 s, and a word is final once the Grid run that heard it in the
-        # middle of its window, from 3 s to 1 s before the beat, has heard it (ADR 167). Each word lasts half a second.
+        # middle of its window, from 3 s to 1 s before the beat, has heard it. Each word lasts half a second.
         script = [
             Said("Ann", 1.0, "good morning everyone shall we start", heard_by={"host": 0.1}),
             Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),

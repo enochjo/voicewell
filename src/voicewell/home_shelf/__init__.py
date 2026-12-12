@@ -1,4 +1,4 @@
-"""The Home shelf's port: the one way files are kept between machines and sessions (ADR 150), by the Bench and by
+"""The Home shelf's port: the one way files are kept between machines and sessions, by the Bench and by
 Group voices, so it sits below both. Its adapter and its fake sit beside it."""
 
 from datetime import datetime

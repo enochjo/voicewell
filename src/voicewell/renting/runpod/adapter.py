@@ -25,12 +25,12 @@ from voicewell.renting.runpod import (
 log = logging.getLogger(__name__)
 
 API = "https://api.runpod.io/v2"
-# RunPod's own template, whose Python and PyTorch match ADR 130's pins exactly, so a GPU keeps its PyTorch.
+# RunPod's own template, whose Python and PyTorch match our pins exactly, so a GPU keeps its PyTorch.
 TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
-# The oldest CUDA that runs RunPod's Blackwell Cards (ADR 130).
+# The oldest CUDA that runs RunPod's Blackwell Cards.
 CUDA = "12.8"
 # RunPod's template is 9.7 GB compressed and the largest speech model tried 12.3 GB (docs/research/gpu-start-times.md),
-# so this leaves room for the app's software too (ADR 130).
+# so this leaves room for the app's software too.
 DISK_GB = 50
 # What RunPod charges for a running GPU's disk, $0.10 a GB a month, by the second (docs.runpod.io/pods/pricing), as an
 # hourly price over the shortest month, 28 days, so it is never under; unmeasured on the bill.

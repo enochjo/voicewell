@@ -24,7 +24,7 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
 
     Never rents a GPU (spec #433). Stops, keeping nothing, when a translated run's first
     small translation fails, when a chosen clip has no Recorded hearing, or at the first clip whose every kept hearing
-    refuses to replay, naming `remake_hearings`. Runs on the Mac take turns (ADR 144)."""
+    refuses to replay, naming `remake_hearings`. Runs on the Mac take turns."""
     ran_at = mac.clock.now()
     by_scenario = to_play.test_clips
     names = {scenario: [clip.name for clip in clips] for scenario, clips in by_scenario.items()}

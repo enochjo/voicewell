@@ -23,7 +23,7 @@ Any Phone in the session other than the Host's Phone. It joins by the Invite lin
 _Avoid_: Satellite phone
 
 **Phone link**:
-Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite. It also holds the one mechanism every ask is built by, a Front desk ask's too: reading an answer exactly, writing it, and answering it at its address (ADR 111), and the deploy gate, the one other ask the Front desk answers (ADR 111).
+Both ends of everything the Phone page says to anyone, built from one definition: every Phone connection, the Session app's end and the Phone's, and every Phone page ask, the Front desk's end and the page's. It carries everything a Phone and the Session app say to each other, a Phone's audio included, and what a Phone arrives with: its Host pass or its invite. It also holds the one mechanism every ask is built by, a Front desk ask's too: reading an answer exactly, writing it, and answering it at its address, and the deploy gate, the one other ask the Front desk answers.
 _Avoid_: Wire, protocol, messages module
 
 **Phone connection**:
@@ -99,7 +99,7 @@ What the Session app wrote about its own work, such as an error, a warning or a 
 _Avoid_: Log entry (alone), Pod log, console output
 
 **App log**:
-One run's App log entries, kept together. A GPU runs one session and is then ended (ADR 130), so a session's run holds that session's entries and nothing else, getting ready included.
+One run's App log entries, kept together. A GPU runs one session and is then ended, so a session's run holds that session's entries and nothing else, getting ready included.
 _Avoid_: Log file, Pod log
 
 **Runpod log**:
@@ -137,7 +137,7 @@ The secret the Front desk and a session's GPU both hold, so the GPU answers only
 _Avoid_: API key, password
 
 **Front desk ask**:
-One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in Renting, which hands each to the job the Session app offers for it. Each is built by the Phone link's one mechanism for every ask, and Renting lists them (ADR 111). There are three and no others.
+One of the three things the Front desk asks a session's GPU with the Shared secret: a Host pass, closing the session for an Ending, and how the session is going. Each has one address and the answers it may get, defined once for both sides in Renting, which hands each to the job the Session app offers for it. Each is built by the Phone link's one mechanism for every ask, and Renting lists them. There are three and no others.
 _Avoid_: Endpoint, API
 
 **Phone page ask**:
@@ -145,7 +145,7 @@ One thing the Phone page asks the Front desk, such as starting a session, with t
 _Avoid_: Endpoint, API, request, Front desk ask
 
 **Deploy gate**:
-The one question a merge asks the running Front desk before deploying it: is any session live or starting? Only a plain no lets the deploy go. It is an ask the Front desk answers, built by the Phone link's one mechanism for every ask and defined once in the Phone link beside the Phone page asks, though the Phone page never makes it (ADR 111). Its answer is one of two kinds: a session is live or starting, or none is. It is asked by one small command, which the account scripts use too to see that the domain reaches the Front desk.
+The one question a merge asks the running Front desk before deploying it: is any session live or starting? Only a plain no lets the deploy go. It is an ask the Front desk answers, built by the Phone link's one mechanism for every ask and defined once in the Phone link beside the Phone page asks, though the Phone page never makes it. Its answer is one of two kinds: a session is live or starting, or none is. It is asked by one small command, which the account scripts use too to see that the domain reaches the Front desk.
 _Avoid_: Busy check, health check, Phone page ask
 
 **Boot token**:
@@ -153,7 +153,7 @@ What a session's GPU is handed when it is started, used once to fetch from the F
 _Avoid_: Secret, credential
 
 **Session GPUs**:
-Renting's one way to reach the GPUs it rents for sessions: it gets a GPU just rented running its Session app, then makes the Front desk asks of it. A Front desk without it can't start sessions, and rents no GPU for one (ADR 131).
+Renting's one way to reach the GPUs it rents for sessions: it gets a GPU just rented running its Session app, then makes the Front desk asks of it. A Front desk without it can't start sessions, and rents no GPU for one.
 _Avoid_: GPU startup port, session GPU client
 
 **GPU startup**:
@@ -264,18 +264,18 @@ _Avoid_: Label
 
 ### How the models hear
 
-These words name parts of the app's current way of hearing (ADRs 167 and 163). They say what each part is, not how it must work; the ADRs hold today's approach and may be superseded.
+These words name parts of the app's current way of hearing. They say what each part is; how each part works can change.
 
 **Listener**:
 The models that hear every Phone and belong together: one speech model, one Diarizer and one voiceprint model. The GPU listener, the full-size set the app is tuned for, is the only Listener. Its fake, which hears a script in tests, and its Replay, which answers from a Recorded hearing for the Bench, sit beside the GPU listener.
 _Avoid_: Engine, model (alone)
 
 **Listening**:
-The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones (ADR 167). Listening has a version, raised by hand whenever its rules change what it answers, which makes every Recorded hearing stale (ADR 141).
+The Listener's own rules, from what its models put out to what the Listener answers: cutting each Phone's audio into the Diarizer's steps, placing its frames on the session's clock, where turns start and end, which audio a turn's Voiceprint is taken from, and turning the speech model's ranked tokens into guesses. The GPU listener is Listening over the real models, and the Listener's fake is Listening over scripted ones. Listening has a version, raised by hand whenever its rules change what it answers, which makes every Recorded hearing stale.
 _Avoid_: Listener core, decoder
 
 **Models' seam**:
-The port inside the Listener through which Listening asks its three models for their raw outputs: each Diarizer frame's chance of each speaker talking, the speech model's ranked tokens, and a Voiceprint for a stretch of audio. It has one adapter, the real models on a GPU, and one fake, scripted models; no test enters there (ADR 167).
+The port inside the Listener through which Listening asks its three models for their raw outputs: each Diarizer frame's chance of each speaker talking, the speech model's ranked tokens, and a Voiceprint for a stretch of audio. It has one adapter, the real models on a GPU, and one fake, scripted models; no test enters there.
 _Avoid_: Model interface, backend
 
 **Timeline**:
@@ -299,7 +299,7 @@ One trip to the GPU at a beat of the Hearing grid, carrying the audio the Diariz
 _Avoid_: Batch, request, call
 
 **Hearing task**:
-The one task in each session that makes every Shared trip, one after another, from what the Phones' connections hand in. If it fails, such as when the Listener does, the session is lost and every Phone's connections are dropped (ADR 163).
+The one task in each session that makes every Shared trip, one after another, from what the Phones' connections hand in. If it fails, such as when the Listener does, the session is lost and every Phone's connections are dropped.
 _Avoid_: Worker, hearing loop
 
 **Times heard**:
@@ -313,11 +313,11 @@ A line still being heard, shown without a name. It shows listening dots, then te
 _Avoid_: Draft, partial, preview
 
 **First shown**:
-When a word, which may still change, first appears to a reader. How long after it is spoken is one of the delay limits (ADR 100); the other is when it becomes final.
+When a word, which may still change, first appears to a reader. How long after it is spoken is one of the delay limits; the other is when it becomes final.
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. Spoken words that give way to their translation are not lost; a translated word taken back is. The Bench measures it from what Stand-in Phones showed, held under 0.2 for hearing and for translation alike (ADRs 100 and 143).
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. Spoken words that give way to their translation are not lost; a translated word taken back is. The Bench measures it from what Stand-in Phones showed, held under 0.2 for hearing and for translation alike.
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
@@ -337,7 +337,7 @@ A word Haiku puts in place of a **Drowned word**, once its Bubble has ended and 
 _Avoid_: Filled-in word, inferred word, correction
 
 **Word scorer**:
-The app's one question about which words were said: within one person's words, as the speaker scorer splits them, is this **candidate** what was really said at this **spot**? It answers each with a chance, learned from the Answer key of the Fitting clip set, weighing how many Grid runs and Phones heard the word, how sure the speech model was, how much more this person's Phones heard it than another person's at the same moment, and for "…" how sure the surest word heard was and how likely the Diarizer found two people talking at once. It shows the likeliest at each spot, on the session's CPU, and never decides who said it (ADR 166).
+The app's one question about which words were said: within one person's words, as the speaker scorer splits them, is this **candidate** what was really said at this **spot**? It answers each with a chance, learned from the Answer key of the Fitting clip set, weighing how many Grid runs and Phones heard the word, how sure the speech model was, how much more this person's Phones heard it than another person's at the same moment, and for "…" how sure the surest word heard was and how likely the Diarizer found two people talking at once. It shows the likeliest at each spot, on the session's CPU, and never decides who said it.
 _Avoid_: Word classifier, word picker
 
 **Spot**:
@@ -349,7 +349,7 @@ One answer to what was said at a **spot**: each word heard there, by any Phone's
 _Avoid_: Hypothesis, option
 
 **Word statistics**:
-How often words follow one another, read from a pinned word list, by which a Grid run's words are decoded from the speech model's kept guesses, so a guess that spells a likelier word wins over one the model was only a little surer of. It works after the models, on the session's CPU, so it replays from Recorded hearings (ADR 122).
+How often words follow one another, read from a pinned word list, by which a Grid run's words are decoded from the speech model's kept guesses, so a guess that spells a likelier word wins over one the model was only a little surer of. It works after the models, on the session's CPU, so it replays from Recorded hearings.
 _Avoid_: Language model, LM, n-gram
 
 **Transcript**:
@@ -377,7 +377,7 @@ _Avoid_: Timeout, budget
 On the Mac, runs of the tests take turns: a run waits, saying for which run, until no other is going, however each was started. Neither the **Slow line** nor the **Hang stop** counts the wait. Off the Mac there is no waiting.
 
 **Bench**:
-A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour is held by tests that run its command on a tiny Test clip set made for the test (ADR 150); its scores are judged, never tested.
+A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour is held by tests that run its command on a tiny Test clip set made for the test; its scores are judged, never tested.
 _Avoid_: Test suite, gate
 
 **Bench stage**:
@@ -389,7 +389,7 @@ The only kind of Bench run: the first 3 Test clips of each Scenario not Resting,
 _Avoid_: Smoke test, quick check, sanity run, full run
 
 **Watching**:
-Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing (ADR 159).
+Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing.
 _Avoid_: Replay, playback, viewer, demo
 
 **Intestines**:
@@ -397,7 +397,7 @@ The key moments inside the app during one Test clip of a Bench run, each at its 
 _Avoid_: Trace, debug log, internals, developer view
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest (ADR 143). Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited (ADR 143). So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to an ADR 100 limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios (ADR 140).
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest. Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited. So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, the reader's First shown and Final count only translated words, and Translation closeness is scored too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to a limit, as First shown, Final and Erasure are, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios.
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:
@@ -425,7 +425,7 @@ A piece of audio composed from the speech of Source meetings, spoken by a full t
 _Avoid_: Case, moment
 
 **Test clip set**:
-The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside the Bench run. A test of the Bench makes a tiny one of its own (ADR 150).
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside the Bench run. A test of the Bench makes a tiny one of its own.
 _Avoid_: Corpus, fixtures
 
 **Test clip set remaking**:
@@ -441,15 +441,15 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Short reply**:
-A turn of the Answer key lasting 1 s or less, such as "yes" or "right", most often dealt inside someone else's turn (ADR 140). Crediting by voice is weakest on them, so the Bench reports short-reply credit in every Scenario: the share of short replies whose words are all credited to their speaker's Temporary voice (ADR 142). Reported, not limited.
+A turn of the Answer key lasting 1 s or less, such as "yes" or "right", most often dealt inside someone else's turn. Crediting by voice is weakest on them, so the Bench reports short-reply credit in every Scenario: the share of short replies whose words are all credited to their speaker's Temporary voice. Reported, not limited.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as before and after a change to what the models hear, each heard on one kind of Card, whichever heard it first. It goes stale when anything that changes what the models hear, or Listening's version, changes (ADR 141).
+What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as before and after a change to what the models hear, each heard on one kind of Card, whichever heard it first. It goes stale when anything that changes what the models hear, or Listening's version, changes.
 _Avoid_: Cache
 
 **Candidate build**:
-A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), and the beat (2 s today, or 1 s or 0.5 s). Separation, two voices pulled apart where the Diarizer hears two people at once, was a candidate build; it lost on every Scenario (#549) and lives on the branch `spec-531-545-separation`. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying (ADR 141, ADR 144). A session always hears as today's build.
+A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), and the beat (2 s today, or 1 s or 0.5 s). Separation, two voices pulled apart where the Diarizer hears two people at once, was a candidate build; it lost on every Scenario (#549) and lives on the branch `spec-531-545-separation`. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying. A session hears as today's build.
 _Avoid_: Variant, experiment
 
 **Hearings shelf**:
@@ -461,7 +461,7 @@ What a Bench run found, worked out once from its scores: each Scenario's scores,
 _Avoid_: Results, verdict
 
 **Report**:
-The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, with its Intestines, which Watching shows (ADR 160). Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
+The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, with its Intestines, which Watching shows. Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
 _Avoid_: Run folder, output, results
 
 **Mac**:

@@ -1,5 +1,5 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
-// scripts/check fails when this differs from what the Phone link generates (ADR 111).
+// scripts/check fails when this differs from what the Phone link generates.
 
 /**
  * One word of a line or a Bubble as a Phone shows it: its `text`, and what it is, its `kind`: a word "heard"; a
@@ -108,7 +108,7 @@ export interface LineSaved {
  * Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
  * words heard so far, in the order said, those that are `final` and then those that may still change,
  * `provisional`; and when it was said, `said_at`, on the session's clock in seconds from the session's
- * start. It shows no voice (ADR 167). With no words yet, it shows listening dots. A Live line sent again with the
+ * start. It shows no voice. With no words yet, it shows listening dots. A Live line sent again with the
  * same id replaces the one shown, until its Saved line replaces it or it ends.
  */
 export interface LiveLine {
@@ -130,8 +130,7 @@ export interface LiveLineEnded {
 
 /**
  * Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
- * one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
- * (ADR 167).
+ * one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged.
  */
 export interface VoiceChanged {
   readonly kind: "voice_changed";
@@ -167,7 +166,7 @@ export interface Corrected {
  * none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
  * heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
  * shown in small text beneath, so a reader can check a translation against what was said; each in order. A
- * Bubble sent again with the same id replaces the one shown (ADR 167).
+ * Bubble sent again with the same id replaces the one shown.
  */
 export interface Bubble {
   readonly kind: "bubble";
@@ -246,7 +245,7 @@ export function readToRecorder(text: string): ToRecorder | undefined {
 
 /**
  * Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
- * the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 163), from 8,000 to 96,000; a Phone that
+ * the rate the Phone records at, in samples a second, such as 48000 or 44100, from 8,000 to 96,000; a Phone that
  * states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
  * is the first it heard after the tap, which it heard when its own clock read `at`.
  *
@@ -378,9 +377,8 @@ export function answerTimingCheck(check: TimingCheck, at: number): TimingCheckAn
 
 /**
  * The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
- * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
- * (ADR 167). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
- * it.
+ * each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived.
+ * The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from it.
  */
 export function bubblesShown(
   received: readonly (Bubble | BubbleEnded)[],
@@ -427,7 +425,7 @@ export function connectionAddress(sessionAddress: string, path: string): string 
 
 /**
  * Every way the Session app closes a Phone connection, each named for what the Phone should make of it;
- * the Session app closes with no other, but drops every connection when its session is lost (ADR 163). Its value is
+ * the Session app closes with no other, but drops every connection when its session is lost. Its value is
  * the close's code, as a Phone receives it.
  */
 const closeCodes = {

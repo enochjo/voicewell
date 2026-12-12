@@ -1,6 +1,6 @@
-"""The Front desk's startup: puts the Front desk together and serves it (ADR 110). Run it as `uv run front-desk`.
+"""The Front desk's startup: puts the Front desk together and serves it. Run it as `uv run front-desk`.
 
-It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-gate` (ADR 110).
+It also makes the deploy gate's ask of a running Front desk, as `uv run deploy-gate`.
 """
 
 import os
@@ -28,7 +28,7 @@ from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 
-# Where the Phone page's built files are, as vite.config.ts builds them (ADR 110).
+# Where the Phone page's built files are, as vite.config.ts builds them.
 PHONE_PAGE_FILES = Path(__file__).resolve().parents[3] / "phone_page/dist"
 
 
@@ -49,8 +49,8 @@ def front_desk(renting: Renting, phone_page_files: Path, owner_pass: str) -> Sta
     `phone_page_files`, the folder of the page's built files, is served at its path under the address.
 
     Every Phone page ask, such as starting a session, and the deploy gate, which `deploy-gate` asks and a merge waits
-    on before deploying the Front desk (ADR 110), is answered where the Phone link defines it, through `renting`'s job
-    for it (ADR 111). Until sign-in exists, starting a session is let in only with `owner_pass`, the Owner pass.
+    on before deploying the Front desk, is answered where the Phone link defines it, through `renting`'s job
+    for it. Until sign-in exists, starting a session is let in only with `owner_pass`, the Owner pass.
     """
     return Starlette(
         routes=[
@@ -74,9 +74,9 @@ def main() -> None:
         clock,
         Sessions(
             # No Session GPUs: Session GPUs has no production adapter yet, and GPU startup is built as that adapter
-            # and nothing else (ADR 131). Until then sessions can't start and no GPU is rented for one.
+            # and nothing else. Until then sessions can't start and no GPU is rented for one.
             None,
-            # A session hears as today's build (ADR 161).
+            # A session hears as today's build.
             TODAY.memory_gb,
         ),
     )

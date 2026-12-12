@@ -1,4 +1,4 @@
-"""The Bench (ADR 140). This interface is its seam (ADR 150): every outside system is handed in rather than built, so a
+"""The Bench. This interface is its seam: every outside system is handed in rather than built, so a
 test enters exactly where each command does."""
 
 from voicewell.bench.checkout import Checkout

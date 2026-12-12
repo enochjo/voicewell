@@ -1,4 +1,4 @@
-"""The Listener's one fake, for tests, and the Models' seam's one fake inside it (ADRs 150, 167): Listening over
+"""The Listener's one fake, for tests, and the Models' seam's one fake inside it: Listening over
 scripted models, which hear a script, and the sound of that script at each Phone, so one script drives both what a
 table's Phones hear and what the models say of it."""
 
@@ -27,7 +27,7 @@ SOUND = 0.01
 LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
 TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
 # How much less likely, as a log score, the speech model finds the right letter than the misheard one at each moment of
-# a line it is unsure of: little enough that a likelier word in the word list wins (ADR 122).
+# a line it is unsure of: little enough that a likelier word in the word list wins.
 UNSURE = 0.5
 # How much less likely, as a log score, the speech model finds every guess over a word its Phone mishears, so that a
 # Phone that hears the word right is the more confident on it.
@@ -36,7 +36,7 @@ MISHEARD = 1.0
 # above the even chance a speaker is said to talk by, but short of sure, as the real Diarizer is less sure of either of
 # two people at once. A value chosen, not measured.
 TALKING_AT_ONCE = 0.6
-# How the real Diarizer steps through a Phone's audio in the low-latency mode ADR 167 pins, as its processor gives it
+# How the real Diarizer steps through a Phone's audio in the low-latency mode the GPU listener pins, as its processor gives it
 # at the GPU listener's pinned revision: 10 ms frames, 72 to a step, each step heard once about a third of a second
 # past its last frame has arrived, so talking is known about a second behind the sound.
 REAL_STREAMING = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)

@@ -1,5 +1,5 @@
 """The one reading rule both halves of the Phone link read every message and every answer to an ask by, and how each
-is written (ADR 111)."""
+is written."""
 
 import dataclasses
 import json
@@ -33,7 +33,7 @@ def kind_of(named: type) -> str:
 @dataclass(frozen=True)
 class FieldType:
     """One type a field of a message or an answer may have besides its kind, as both halves of the Phone link read it
-    from JSON, which has one kind of number; no field is true or false (ADR 111)."""
+    from JSON, which has one kind of number; no field is true or false."""
 
     # Its name in the browser half.
     name: str

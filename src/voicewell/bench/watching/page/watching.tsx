@@ -1,4 +1,4 @@
-// The Watching page (ADR 158, ADR 159): offers the Test clips of the newest Bench run of each language, then plays a
+// The Watching page: offers the Test clips of the newest Bench run of each language, then plays a
 // Phone's Recording beside the real Phone page's screen in an iPhone 14 Pro's shape, fed each message that Phone received
 // at its moment in that run, then the Intestines and the Answer key. Built apart from the Phone page, so it never ships
 // with the Front desk. What it shows at each moment is worked out by its data half, shown.ts; this only draws it and

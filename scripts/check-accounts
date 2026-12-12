@@ -37,7 +37,7 @@ check_fly() {
   else bad Fly.io "fly isn't signed in: run fly auth login"; fi
 }
 
-# The Front desk's app holds every setting the Front desk reads, and GitHub the key that deploys it (ADR 110).
+# The Front desk's app holds every setting the Front desk reads, and GitHub the key that deploys it.
 check_front_desk() {
   local app wanted held missing
   app=$(front_desk_app)
@@ -148,7 +148,7 @@ check_stripe() {
   need Stripe stripe-test-secret-key || return 0
   stripe=$(key stripe-test-secret-key)
   if [[ "$stripe" != [sr]k_test_* ]]; then
-    bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch (ADR 132)"
+    bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch"
   elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" == 200 ]]; then
     ok Stripe "the test-mode key is accepted"
   else bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"; fi

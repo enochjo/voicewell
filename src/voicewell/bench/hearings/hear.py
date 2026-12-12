@@ -56,7 +56,7 @@ class RemakeOrder:
 
 def main() -> None:
     """Hears the clips named by run.py's order, passed in this GPU's environment. Exits 1, saying why, when the GPU's
-    hardware doesn't work (ADR 130), and with the traceback if anything else fails."""
+    hardware doesn't work, and with the traceback if anything else fails."""
     log_to_output(logging.INFO)
     shelf = home_shelf(os.environ)
     # Loaded once, on the first clip: the order names one candidate.
@@ -78,7 +78,7 @@ def record_hearings(
 ) -> None:
     """Hears each clip the order in `environment`, the one the GPU was rented with, names, keeping its Recorded hearing
     as soon as it is heard, copying its Test clips into `local_copies`. Tests stand in for a rented GPU by calling it
-    with a fake RunPod's environment (ADR 150)."""
+    with a fake RunPod's environment."""
     order = RemakeOrder.read(environment)
     candidate = order.candidate
     opened = open_test_clip_set(scenarios, order.test_clip_set, shelf, local_copies)

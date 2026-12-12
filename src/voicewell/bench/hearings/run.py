@@ -1,5 +1,5 @@
 """scripts/bench remake-hearings, on the Mac: finds the missing Recorded hearings and rents one GPU through Renting to
-remake them (ADR 141, ADR 161). job.sh is what the GPU runs; Renting holds every setting of the rental."""
+remake them. job.sh is what the GPU runs; Renting holds every setting of the rental."""
 
 import asyncio
 import io
@@ -53,7 +53,7 @@ def main() -> None:
     mac, checkout = mac_from_settings(os.environ)
     home, renting = read_settings(os.environ, HomeShelfSettings, RentingSettings)
     # Only the GPU sees these: the Home shelf's settings, by the names it reads them from, and the Hugging
-    # Face key as HF_TOKEN, the name the models' downloads read it from (ADR 130).
+    # Face key as HF_TOKEN, the name the models' downloads read it from.
     gpu_secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
     gpus = GpuRenting(Renting(RunPodAdapter(renting.runpod_api_key), mac.clock), gpu_secrets)
     try:
@@ -96,7 +96,7 @@ class ToRemake:
 def remake_hearings(mac: Mac, to_remake: ToRemake, checkout: Checkout) -> str:
     """Rents one GPU to remake the Recorded hearings a Quick look's Test clips are missing, and returns once it is
     rented, saying what was sent; with none missing, it returns having rented nothing. Raises Stopped, renting and
-    keeping nothing, when no Card the Card rule allows for the candidate build is free (ADR 161), or RunPod refuses,
+    keeping nothing, when no Card the Card rule allows for the candidate build is free, or RunPod refuses,
     and the read's error when the code can't be read."""
     started = mac.clock.now()
     branch = checked_out(checkout).branch

@@ -1,5 +1,4 @@
-"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language
-(ADRs 159, 160). Its shape is defined here once, as the typed records the Bench writes and reads it through; Watching's
+"""The Watching file: one per Bench run, kept in its Report for Watching, which shows the newest run's of each language. Its shape is defined here once, as the typed records the Bench writes and reads it through; Watching's
 types are generated from them by `typescript`, which scripts/watching_file_types.py keeps in the Watching page."""
 
 import dataclasses

@@ -1,11 +1,11 @@
-"""The Session app: the app a session runs in, on the GPU started for that session (ADR 130).
+"""The Session app: the app a session runs in, on the GPU started for that session.
 
 It is put together in one place, its constructor, by whoever runs a session: the session's GPU startup, for a GPU and
 for the Mac, and playing a table, for the Bench and the session tests, each handing it its Listener, its clock, its
 Group's voices, its Spoken languages, the dials its Transcript is made by, its translator and the Recorder it tells
 each key moment, for the Intestines. It offers its jobs to
-them, and through them to the Front desk asks' GPU end (ADR 131) and to the
-Phone link (ADR 111). It knows neither the Front desk asks nor the Shared secret.
+them, and through them to the Front desk asks' GPU end and to the
+Phone link. It knows neither the Front desk asks nor the Shared secret.
 """
 
 import dataclasses
@@ -47,22 +47,22 @@ from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, Tr
 
 __all__ = ["ENGLISH", "LineRenamed", "SessionApp"]
 
-# The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first (ADR 100).
+# The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first.
 ENGLISH = frozenset({"eng_Latn"})
-# A Bubble's voice while it shows none, before its first Saved line (ADR 167).
+# A Bubble's voice while it shows none, before its first Saved line.
 _NO_VOICE = 0
 
 
 class SessionApp:
     """One session, from its start until its GPU is ended, hearing every Phone through `listener`, on the session's
     clock started from `clock` now, its Saved lines and Live lines made by a new Transcript held to `spoken_languages`
-    and made by `dials` (ADR 167), its Group's Remembered voices kept by `voices`, of the Group it is told at start.
+    and made by `dials`, its Group's Remembered voices kept by `voices`, of the Group it is told at start.
 
     It sits between Hearing and the Transcript: each beat Hearing hears is handed to the Transcript, which answers with
     what it saved there, how its Live lines changed and which voices of Saved lines changed. It keeps every Phone it
     lets in until the Phone link says the Phone has left, and sends each one every Live line as it opens, changes and
     ends, every Saved line as it is saved, replacing its Live line, and every change of a Saved line's voice as it
-    changes, by joining, so a Stand-in Phone records each, and when, for the Bench (ADRs 111, 167).
+    changes, by joining, so a Stand-in Phone records each, and when, for the Bench.
 
     A Phone may ask to name a voice. The Transcript, handed its Group's Remembered voices at the start, decides who is
     who; each voice's Voice name, as it is given, is told every Phone, and the Group's whole set of Remembered voices is
@@ -72,7 +72,7 @@ class SessionApp:
     Each Phone reads in the Reading language it chose, English until it chooses. It hands Bubbles each Live line's
     words as they change, its Saved lines and voice changes, shown as heard in every Spoken language read and
     translated through `translator` into every other Reading language read, its Bubbles made by `bubble_dials`, and
-    sends each Phone every Bubble in its Reading language as it changes (ADR 165). Each Drowned word Bubbles has guessed
+    sends each Phone every Bubble in its Reading language as it changes. Each Drowned word Bubbles has guessed
     becomes its Guessed word in its Saved line, marked guessed, and the line is sent again to every Phone (spec #709).
 
     Its Transcript and Bubbles tell `recorder` each key moment as it happens, for the Intestines (spec #625)."""
@@ -89,7 +89,7 @@ class SessionApp:
         recorder: Recorder,
     ) -> None:
         self._unused_host_passes: set[str] = set()
-        # One invite for the whole session, so every Phone the Host shares it with gets in (ADR 132).
+        # One invite for the whole session, so every Phone the Host shares it with gets in.
         self._invite = secrets.token_urlsafe(16)
         self._voices = voices
         remembered = tuple(transcript.RememberedVoice(voice.name, voice.voiceprint) for voice in voices.remembered())
@@ -170,8 +170,7 @@ class SessionApp:
         await self._hearing.record(recording)
 
     async def lost(self) -> None:
-        """Keeps the PhoneJobs promise: the session is lost once hearing fails, such as when its Listener does
-        (ADR 163)."""
+        """Keeps the PhoneJobs promise: the session is lost once hearing fails, such as when its Listener does."""
         await self._hearing.lost()
 
     async def heard_everything(self) -> None:
@@ -362,7 +361,7 @@ def _line_sent(number: int, line: SavedLine) -> LineSaved:
 
 def _shown(words: Iterable[SaidWord]) -> tuple[ShownWord, ...]:
     """`words` as a Phone shows them: each word heard as heard; each Drowned word as DROWNED_WORD, in grey; and each
-    Guessed word as its guess, marked guessed (ADR 111, spec #709)."""
+    Guessed word as its guess, marked guessed (spec #709)."""
     return tuple(
         ShownWord(word, "heard")
         if isinstance(word, str)

@@ -1,4 +1,4 @@
-"""Listening (ADR 167): the Listener's own rules, from what its three models put out to what the Listener answers, and
+"""Listening: the Listener's own rules, from what its three models put out to what the Listener answers, and
 the Models' seam, the port inside the Listener through which they are asked. The GPU listener is Listening over the
 real models, its adapter beside it; the Listener's fake is Listening over scripted ones."""
 
@@ -22,11 +22,11 @@ from voicewell.hearing.listener import (
 )
 
 # Raised by hand with every change to what Listening answers for the same model outputs, which makes every Recorded
-# hearing stale (ADR 141), as the converter's version is.
+# hearing stale, as the converter's version is.
 LISTENING_VERSION = 1
 # A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
 TALKING = 0.5
-# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value (ADR 103), above
+# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. An unmeasured starting value, above
 # the 0.11 s the voiceprint model needs to pool over at all; no measurement yet says how a shorter or longer one tells
 # voices apart.
 SHORTEST_VOICEPRINT = 4000
@@ -72,7 +72,7 @@ class Stretch:
 
 class Models(Protocol):
     """The Models' seam: the Listener's three models, asked for what they put out, before any of the Listener's
-    rules. Its one adapter loads the real models on a GPU and its one fake reads a script (ADR 150); no test enters
+    rules. Its one adapter loads the real models on a GPU and its one fake reads a script; no test enters
     here."""
 
     # Each model's build in words, the speech model's, the Diarizer's, then the voiceprint model's; the same models

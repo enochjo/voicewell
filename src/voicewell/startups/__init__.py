@@ -1,4 +1,4 @@
-"""The startups: each puts one deployed program together, and only they build adapters (ADR 102)."""
+"""The startups: each puts one deployed program together, and only they build adapters."""
 
 import logging
 

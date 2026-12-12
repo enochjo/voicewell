@@ -1,4 +1,4 @@
-"""Scores one played Test clip against its Answer key (ADRs 142 and 143), and a translated clip for its reader
+"""Scores one played Test clip against its Answer key, and a translated clip for its reader
 (spec #470)."""
 
 import itertools
@@ -29,7 +29,7 @@ from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, P
 
 __all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_reader"]
 
-# A word counts as right only if the Transcript places it within this many seconds of when it was said (ADR 142).
+# A word counts as right only if the Transcript places it within this many seconds of when it was said.
 COLLAR_SECONDS = 5.0
 
 # MeetEval scores sessions; each Test clip is scored alone, as one.
@@ -40,7 +40,7 @@ _clean_up = EnglishTextNormalizer()
 
 @dataclass(frozen=True)
 class NamedWords:
-    """One person's words in a Test clip's Saved lines, counted for Named right and Named wrong (ADR 144)."""
+    """One person's words in a Test clip's Saved lines, counted for Named right and Named wrong."""
 
     words: int
     named_right: int
@@ -50,7 +50,7 @@ class NamedWords:
 @dataclass(frozen=True)
 class _ShownAfter:
     """How long after words were said Phones showed them, first and final, each in seconds and in no particular order,
-    and how many shown words a reader lost against the words final at the end (ADR 143)."""
+    and how many shown words a reader lost against the words final at the end."""
 
     firsts: tuple[float, ...]
     finals: tuple[float, ...]
@@ -80,7 +80,7 @@ class _ShownAfter:
 
 @dataclass(frozen=True)
 class ClipScore(_ShownAfter):
-    """One Test clip's score, its words counted after the clean-up (ADRs 142 and 143); its final words are its saved
+    """One Test clip's score, its words counted after the clean-up; its final words are its saved
     words."""
 
     words_said: int
@@ -109,7 +109,7 @@ class ClipScore(_ShownAfter):
 
     @property
     def greedy_tcorc_wer(self) -> float:
-        """Can come out a little above the exact tcORC-WER, never below (ADR 142)."""
+        """Can come out a little above the exact tcORC-WER, never below."""
         return self.wrong_words_whoever_said_them / self.words_said
 
     @property
@@ -185,7 +185,7 @@ class ReaderScore(_ShownAfter):
 
 def scored_for_the_reader(played: PlayedTable) -> ReaderScore:
     """Each translated word is timed against the spoken word at its place in its sentence, as Average
-    Lagging does (ADR 143). A Bubble whose translated and spoken sentences don't pair up is timed as one sentence; its
+    Lagging does. A Bubble whose translated and spoken sentences don't pair up is timed as one sentence; its
     spoken words are the Saved lines of the Live lines it showed in grey."""
     records = list(played.shown.values())
     spoken = _spoken_in_bubbles(played)
@@ -297,9 +297,9 @@ def _translated_read(showing: Shown) -> tuple[ShownWord, ...]:
 
 
 def score(played: PlayedTable, clip: TestClip) -> ClipScore:
-    """`clip`, as `played`, scored against its Answer key (ADRs 142 and 143), however many people said it and
+    """`clip`, as `played`, scored against its Answer key, however many people said it and
     however many Temporary voices it is credited to. What a Phone reading a Spoken language showed is read from its
-    Bubbles, its words in Bubble order, and what any other Phone showed from its lines (ADR 165). An Answer key with
+    Bubbles, its words in Bubble order, and what any other Phone showed from its lines. An Answer key with
     no words left after the clean-up is a bug."""
     answer_key = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
@@ -360,7 +360,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         )
 
     def an_overheard_copy(extra: _Segment) -> bool:
-        """An Overheard copy (ADR 142): said then, and kept more than once then by the Transcript."""
+        """An Overheard copy: said then, and kept more than once then by the Transcript."""
         return any(the_same_word_then(extra, said) for said in said_words) and (
             sum(the_same_word_then(extra, other) for other in heard) > 1
         )
@@ -412,7 +412,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
 
 
 def _names(played: PlayedTable, clip: TestClip) -> dict[str, NamedWords]:
-    """Every Phone's reader pooled, a line's name at Final being the last any Phone showed it with (ADR 144)."""
+    """Every Phone's reader pooled, a line's name at Final being the last any Phone showed it with."""
     last_named: dict[int, str | None] = {}
     named: dict[int, set[str]] = {}
     for shown in sorted((shown for record in played.shown.values() for shown in record), key=lambda shown: shown.at):
@@ -492,7 +492,7 @@ class _Reader:
 
 def _read_by(played: PlayedTable, phone: str) -> _Reader:
     """How the reader of the Phone named `phone` read it: in its Bubbles, as heard, for a Phone reading a Spoken
-    language, and otherwise in its lines (ADR 165)."""
+    language, and otherwise in its lines."""
     return _IN_BUBBLES if phone in played.as_heard else _IN_LINES
 
 
@@ -527,7 +527,7 @@ def _in_bubbles(played: PlayedTable, phone: str) -> Iterator[_LinesShown]:
         final = len(message.translated)
         words = (*message.translated, *message.spoken)
         lines = _split_into_lines(words, sent, shown_in, ended, message.id)
-        assert lines is not None, f"a Bubble as heard shows its lines' words one after another (ADR 165): {message}"
+        assert lines is not None, f"a Bubble as heard shows its lines' words one after another: {message}"
         showed: list[tuple[LineSaved | LiveLine, int]] = []
         for line, count in lines:
             shown_in[_line_key(line)] = message.id
@@ -599,7 +599,7 @@ def _line_key(line: LineSaved | LiveLine) -> _LineKey:
 
 
 def _erased(played: PlayedTable) -> int:
-    """The most any one Phone's reader lost, as every Phone is sent each line at once (ADR 143)."""
+    """The most any one Phone's reader lost, as every Phone is sent each line at once."""
     return max(
         (_lost_by_a_reader(record, _read_by(played, name).words_read) for name, record in played.shown.items()),
         default=0,
@@ -607,7 +607,7 @@ def _erased(played: PlayedTable) -> int:
 
 
 def _voice_changes(shown: Iterable[Sequence[Shown]]) -> tuple[int, float | None]:
-    """The most changes, and the longest wait, any one Phone showed (ADR 143)."""
+    """The most changes, and the longest wait, any one Phone showed."""
     most = 0
     longest: float | None = None
     for record in shown:
@@ -678,7 +678,7 @@ def _most_kept_in_order(one: Sequence[ShownWord], other: Sequence[ShownWord]) ->
 
 
 # MeetEval's meeteval.wer.tcpwer and meeteval.wer.greedy_tcorcwer for one session, from its own public parts and
-# settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes (ADR 142).
+# settings, without its refusal past 20 and 10 speakers, which a split Transcript or the Big table passes.
 
 
 def _tcpwer(said: list["_Segment"], heard: list["_Segment"]) -> tuple[list[tuple[Any, Any]], ErrorRate]:

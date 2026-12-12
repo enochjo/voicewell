@@ -354,7 +354,7 @@ class TestEndingAGpu:
 
         assert str(stopped.value) == (
             "gpu-1 is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "
-            "ending a session also means its Ending and the Host's Credits (ADR 132)."
+            "ending a session also means its Ending and the Host's Credits."
         )
         assert runpod.running == {"gpu-1": A4000}
 

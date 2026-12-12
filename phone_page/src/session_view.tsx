@@ -1,5 +1,5 @@
 // What the Phone page shows of a session, its Bubbles, drawn from the screen the pure piece gives. The Phone page draws
-// it below its recorder's part, and the Bench's Watching page draws it as the Phone page did (ADR 158).
+// it below its recorder's part, and the Bench's Watching page draws it as the Phone page did.
 import type { ShownWord } from "./phone_link";
 import { bubbleLook, type Screen, voiceShown, wordsBeneath } from "./pure_piece";
 

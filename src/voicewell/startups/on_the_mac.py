@@ -41,7 +41,7 @@ def main() -> None:
     """Serves the Front desk at http://localhost:8080 and the Session address at http://localhost:8081 until stopped.
 
     Each session started rents a GPU from a fake RunPod and hears nothing; the Session address reaches the newest one's session, as the
-    real one does (ADR 110). Nothing is reachable from other machines. Only the App log's warnings are shown, so a
+    real one does. Nothing is reachable from other machines. Only the App log's warnings are shown, so a
     session's entry for every Shared trip doesn't bury them.
     """
     log_to_output(logging.WARNING)
@@ -66,9 +66,9 @@ def main() -> None:
 
 
 class SessionsOnTheMac:
-    """Renting's Session GPUs on the Mac (ADR 131): each session's GPU gets its session's program in this one, a session
+    """Renting's Session GPUs on the Mac: each session's GPU gets its session's program in this one, a session
     that hears nothing, holding a fresh Shared secret, and is asked over the web at `session_address`. Called as a web
-    app, it is the Session address, which reaches the newest session, as the real one does (ADR 110), and refuses all
+    app, it is the Session address, which reaches the newest session, as the real one does, and refuses all
     that arrives before the first."""
 
     def __init__(self, session_address: str) -> None:
@@ -82,7 +82,7 @@ class SessionsOnTheMac:
 
     async def start(self, gpu: str) -> None:
         self._shared_secrets[gpu] = secrets.token_hex(32)
-        # A session on the Mac never listens (ADR 130), so never translates, and is held to English (ADR 100).
+        # A session on the Mac never listens, so never translates, and is held to English.
         clock = SystemClock()
         self._newest = session_gpu(
             self._shared_secrets[gpu],

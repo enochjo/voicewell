@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git runs this before every push, once scripts/set-up has switched it on.
 # It refuses any push to main, which must pass the Checks and the Tests on GitHub first; git push --no-verify skips this.
-# Otherwise it refuses the push if one of the Checks fails, so a push takes seconds (ADR 151).
+# Otherwise it refuses the push if one of the Checks fails, so a push takes seconds.
 # When the pushed commits change only documents, or nothing, as when a new branch is made from one the remote has, it
 # skips the checks (scripts/what-changed). A merge counts the files it brings in, so a branch of documents that merges
 # main in is checked (PR #142).

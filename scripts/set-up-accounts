@@ -181,7 +181,7 @@ paste_tigris_key() {
 works() { "$(dirname "$0")/check-accounts" "$1" >/dev/null; }
 
 # Stages one Front desk setting on Fly, read from stdin so no value reaches the process list. Staged settings go
-# live with the next deploy, which waits for no session to be live or starting (ADR 110).
+# live with the next deploy, which waits for no session to be live or starting.
 stage_setting() {
   fly secrets import --stage -a "$(front_desk_app)" >/dev/null
   printf '  %s✓ staged%s %s on the Front desk\n' "$GREEN" "$RESET" "$1"
@@ -291,7 +291,7 @@ stage "Cloudflare: the tunnel each session's GPU dials out through"
 if works tunnel; then
   say "The tunnel's token is already saved and Cloudflare knows the tunnel. Nothing to do here."
 else
-  say "Each session's GPU dials out through this tunnel, so Phones reach it at session.voicewell.stream (ADR 110)."
+  say "Each session's GPU dials out through this tunnel, so Phones reach it at session.voicewell.stream."
   open_url "https://one.dash.cloudflare.com"
   step "Pick your account, then Networks > Tunnels (it may sit under Connectors). Create a tunnel: Cloudflared."
   step "Name: voicewell-session. Save tunnel."
@@ -313,7 +313,7 @@ stage "Hugging Face: a read-only token"
 if works hugging-face; then
   say "Hugging Face's token is already saved and works. Nothing to do here."
 else
-  say "A GPU downloads the speech models from Hugging Face as it starts, with this token (ADR 130)."
+  say "A GPU downloads the speech models from Hugging Face as it starts, with this token."
   say "It only reads: it can't change anything on your Hugging Face account."
   open_url "https://huggingface.co/settings/tokens"
   step "Create new token. Token type: Read. Name: voicewell. Create token, then copy it."
@@ -346,7 +346,7 @@ stage "Google: the sign-in, in Testing mode"
 if works google; then
   say "Google's sign-in client is already saved and works. Nothing to do here."
 else
-  say "Guests sign in with Google. Until launch, only the testers you list can (ADR 110)."
+  say "Guests sign in with Google. Until launch, only the testers you list can."
   open_url "https://console.cloud.google.com/auth/overview"
   step "Pick or create a project named Voicewell. If Google asks you to get started: app name Voicewell, your email."
   step "Audience: External. Leave it in Testing, and add yourself and your testers as test users."
@@ -381,7 +381,7 @@ fi
 pause
 
 stage "Fly: the Front desk's settings, and GitHub's key to deploy it"
-say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it (ADR 110)."
+say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it."
 say "Run this stage again whenever a setting or the RunPod key changes."
 app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal

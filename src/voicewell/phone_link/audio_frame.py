@@ -1,4 +1,4 @@
-"""How a stretch of a Phone's Recording is laid out on its audio connection (ADR 111)."""
+"""How a stretch of a Phone's Recording is laid out on its audio connection."""
 
 import struct
 from array import array

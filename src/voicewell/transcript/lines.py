@@ -11,7 +11,7 @@ from voicewell.hearing import DROWNED_WORD, DrownedWord
 @dataclass(frozen=True)
 class Word:
     """One word of a Saved line, with when it was said, from `start` to `end`, and when it became `final`, all on the
-    session's clock, the audio's own, in seconds from the session's start (ADR 142); the name of the Phone it was taken
+    session's clock, the audio's own, in seconds from the session's start; the name of the Phone it was taken
     from: the one surest of it; and what was `said`: its spelling, as heard, or a Drowned word, with its Guessed word
     once guessed."""
 

@@ -4,7 +4,6 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **ADRs 100 and 103** in `docs/adr/`: what the product is for, its goal and the limits every design must meet (ADR 100), and which ADRs are fixed by the owner and how the rest change (ADR 103).
 - **`GLOSSARY.md`** at the repo root, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.

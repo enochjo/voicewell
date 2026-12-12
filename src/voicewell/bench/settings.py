@@ -23,9 +23,9 @@ class MacBenchFolder:
 class RentingSettings:
     """A Bench run never rents, so never reads these."""
 
-    # Stays on the Mac: RunPod deletes the GPU once its work ends, so the GPU needs no key of the owner's (ADR 130).
+    # Stays on the Mac: RunPod deletes the GPU once its work ends, so the GPU needs no key of the owner's.
     runpod_api_key: str
-    # Given only to the GPU's model downloads (ADR 130).
+    # Given only to the GPU's model downloads.
     huggingface_token: str
 
 

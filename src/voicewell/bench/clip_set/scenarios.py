@@ -1,4 +1,4 @@
-"""The Scenarios the Bench plays, by their recipes, and the Test clip set made from them (ADR 140)."""
+"""The Scenarios the Bench plays, by their recipes, and the Test clip set made from them."""
 
 from dataclasses import replace
 
@@ -14,7 +14,7 @@ SOURCE_MEETINGS = (
     "TS3003b", "TS3003c",
 )  # fmt: skip
 
-# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening (ADR 103).
+# Every range below is an unmeasured starting value from the spec (#45, #58), judged by listening.
 # About 30 clips of about 2 minutes each, the starting size (spec #58, story 38).
 
 TYPICAL_TABLE = Recipe(
@@ -54,7 +54,7 @@ TYPICAL_TABLE = Recipe(
     gap_seconds=(0.5, 3.0),
 )
 
-# Each other Scenario is the Typical table with one hard thing turned up (ADR 140).
+# Each other Scenario is the Typical table with one hard thing turned up.
 
 TALKING_OVER_EACH_OTHER = replace(
     TYPICAL_TABLE,
@@ -116,10 +116,10 @@ SCENARIOS = (
     TYPICAL_TABLE, TALKING_OVER_EACH_OTHER, BIG_TABLE, NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM, SHORT_REPLIES
 )  # fmt: skip
 
-# Kept whole in the set, unplayed (ADR 144).
+# Kept whole in the set, unplayed.
 RESTING = (NO_PHONE_NEARBY, NOISY_ROOM, ECHOEY_ROOM)
 
-# Remaking the set records the new one here, with the recipes it was made from (ADR 140).
+# Remaking the set records the new one here, with the recipes it was made from.
 TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
 
 # The Fitting clip set (map #674): clips the scorers are fitted on, made by the same recipes from the 10 Source meetings
@@ -143,7 +143,7 @@ def recipes_of(fingerprint: str) -> tuple[Recipe, ...]:
 
 
 class QuickLook:
-    """A Quick look (ADR 144) of `test_clip_set`: `test_clips` are the first 3 of each Scenario that isn't Resting, by
+    """A Quick look of `test_clip_set`: `test_clips` are the first 3 of each Scenario that isn't Resting, by
     Scenario, and `plain_talk` the Typical table's of them, all a translated run plays: translation is judged on plain
     talk alone, so its run stays short."""
 

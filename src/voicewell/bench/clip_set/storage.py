@@ -1,4 +1,4 @@
-"""The Test clip set (ADRs 140 and 163)."""
+"""The Test clip set."""
 
 import dataclasses
 import hashlib
@@ -116,7 +116,7 @@ class ClipReading(Protocol):
 @dataclass(frozen=True)
 class TestClip:
     """Its Answer key is in seconds of the first Phone's audio. Each Phone plays as composed, so it is alike in every
-    run (ADR 163)."""
+    run."""
 
     name: str
     scenario: str
@@ -256,7 +256,7 @@ def keep_test_clip_set(
     scenarios: Sequence[Recipe], compose: Callable[[Recipe, int], ComposedClip], shelf: HomeShelf, local_copies: Path
 ) -> str:
     """Keeps the set on `shelf`, with a copy in `local_copies`, and returns its fingerprint. The same clips composed
-    make the same set (ADR 140)."""
+    make the same set."""
     making = local_copies / f"making-{os.getpid()}"
     shutil.rmtree(making, ignore_errors=True)
     clips = []
@@ -308,7 +308,7 @@ def open_test_clip_set(
 ) -> "TestClipSet":
     """The Test clip set `fingerprint` kept on `shelf`, copied to `local_copies` as its clips are asked for. Checked
     against `scenarios` here alone: stops, with nothing fetched but its description, when it was made from other
-    recipes (ADR 140)."""
+    recipes."""
     _fetch_file(DESCRIPTION, fingerprint, fingerprint, shelf, local_copies / fingerprint)
     kept_bytes = (local_copies / fingerprint / DESCRIPTION).read_bytes()
     wanted = {
@@ -329,7 +329,7 @@ def open_test_clip_set(
 
 
 class TestClipSet:
-    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once (ADR 163), and keeps
+    """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once, and keeps
     its Test clips' reference translations beside it on the Home shelf."""
 
     def __init__(
@@ -404,7 +404,7 @@ def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy
 
 
 def _clips_of(recipe: Recipe) -> list[tuple[str, int]]:
-    """With its recipe, a clip's name and seed define it alone (ADR 140)."""
+    """With its recipe, a clip's name and seed define it alone."""
     slug = recipe.scenario.lower().replace(" ", "-")
     return [
         (f"{slug}-{number}", int(np.random.SeedSequence([recipe.seed, number]).generate_state(1)[0]))

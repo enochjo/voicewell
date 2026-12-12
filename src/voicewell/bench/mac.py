@@ -1,4 +1,4 @@
-"""The Mac as the Bench sees it. Bench runs on one machine take turns (#117, ADR 142): two at once push the owner's
+"""The Mac as the Bench sees it. Bench runs on one machine take turns (#117): two at once push the owner's
 8 GB Mac into swap."""
 
 import contextlib

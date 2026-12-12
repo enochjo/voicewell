@@ -1,5 +1,4 @@
-"""The command scripts/bench watch: the Watching page, showing the newest Bench run's Watching file of each language
-(ADR 159)."""
+"""The command scripts/bench watch: the Watching page, showing the newest Bench run's Watching file of each language."""
 
 import asyncio
 import dataclasses
@@ -21,7 +20,7 @@ from voicewell.bench.settings import MacBenchFolder
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 
-# The Watching page, built by scripts/bench watch before it serves it, apart from the Phone page's build (ADR 158).
+# The Watching page, built by scripts/bench watch before it serves it, apart from the Phone page's build.
 PAGE = Path(__file__).parent / "page" / "dist"
 
 

@@ -1,4 +1,4 @@
-"""What a Phone shows from the lines and Bubbles it is sent, stated once for both halves of the Phone link (ADR 111)."""
+"""What a Phone shows from the lines and Bubbles it is sent, stated once for both halves of the Phone link."""
 
 from collections.abc import Iterable
 
@@ -18,7 +18,7 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
     line replacing any Live line that arrived before it with its id, until its Saved line replaces it or it ends; and
     each voice change crediting every Saved line that arrived before it in one voice to another. All are in the order
     said, and lines said at the same moment Saved lines first, each kind in the order of its ids. The Stand-in Phone
-    keeps them by it for the Bench, though the Phone page shows Bubbles alone (ADR 165)."""
+    keeps them by it for the Bench, though the Phone page shows Bubbles alone."""
     saved: dict[int, LineSaved] = {}
     live: dict[int, LiveLine] = {}
     for line in received:
@@ -41,9 +41,8 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
 
 def bubbles_shown(received: Iterable[Bubble | BubbleEnded]) -> tuple[Bubble, ...]:
     """The Bubbles a Phone shows, from every Bubble message it was sent so far, `received`, in the order they arrived:
-    each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived
-    (ADR 167). The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from
-    it."""
+    each Bubble replacing any that arrived before it with its id, until it ends, in the order their ids first arrived.
+    The Phone page's pure piece and the Stand-in Phone both show by it; the browser half is generated from it."""
     shown: dict[int, Bubble] = {}
     for bubble in received:
         match bubble:

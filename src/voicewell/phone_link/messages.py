@@ -1,4 +1,4 @@
-"""Every message between the Session app and a Phone, each defined once (ADR 111): a Phone's state, its lines and its
+"""Every message between the Session app and a Phone, each defined once: a Phone's state, its lines and its
 Bubbles, and its choice of Reading language, on its text connection, and the tap and the timing checks on its audio
 connection; and the Reading languages a Phone may choose from."""
 
@@ -27,7 +27,7 @@ class GuestsPhone:
     kind: Literal["guests_phone"] = "guests_phone"
 
 
-# A Phone's state, one kind for each state a Phone can be in, told once, as it is let in (ADR 111).
+# A Phone's state, one kind for each state a Phone can be in, told once, as it is let in.
 type PhoneState = HostsPhone | GuestsPhone
 
 
@@ -62,7 +62,7 @@ class LiveLine:
     """Sends a Phone one Live line to show, as it is now: its `id`, which no other Live line of the session has; its
     words heard so far, in the order said, those that are `final` and then those that may still change,
     `provisional`; and when it was said, `said_at`, on the session's clock in seconds from the session's
-    start. It shows no voice (ADR 167). With no words yet, it shows listening dots. A Live line sent again with the
+    start. It shows no voice. With no words yet, it shows listening dots. A Live line sent again with the
     same id replaces the one shown, until its Saved line replaces it or it ends."""
 
     id: int
@@ -84,8 +84,7 @@ class LiveLineEnded:
 @dataclass(frozen=True)
 class VoiceChanged:
     """Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
-    one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged
-    (ADR 167)."""
+    one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged."""
 
     was: int
     voice: int
@@ -121,7 +120,7 @@ class Bubble:
     none until its first Saved line; its `translated` words, and after them the `spoken` words not yet translated, as
     heard, shown in grey; and the words heard before those, `heard`, whose translation is asked for or shown,
     shown in small text beneath, so a reader can check a translation against what was said; each in order. A
-    Bubble sent again with the same id replaces the one shown (ADR 167)."""
+    Bubble sent again with the same id replaces the one shown."""
 
     id: int
     voice: int
@@ -141,8 +140,7 @@ class BubbleEnded:
 
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, and then each
 # Saved line as it is saved, each Live line as it changes and ends, each change of its Saved lines' voice, each
-# voice's Voice name as it is given, each correction, and each Bubble in its Reading language as it changes and ends
-# (ADR 111).
+# voice's Voice name as it is given, each correction, and each Bubble in its Reading language as it changes and ends.
 type ToPhone = (
     PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded
 )
@@ -164,7 +162,7 @@ type ToRecorder = TimingCheck
 @dataclass(frozen=True)
 class TappedToRecord:
     """Tells the session, as the first message on a Phone's audio connection, that the person tapped to record, and
-    the rate the Phone records at, in samples a second, such as 48000 or 44100 (ADR 163), from 8,000 to 96,000; a Phone that
+    the rate the Phone records at, in samples a second, such as 48000 or 44100, from 8,000 to 96,000; a Phone that
     states any other has its audio connection closed as NOT_LET_IN. The Phone's Recording starts here: its first sample
     is the first it heard after the tap, which it heard when its own clock read `at`.
 

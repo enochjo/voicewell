@@ -1,4 +1,4 @@
-"""A Bench run's summary in plain English for the owner (ADR 140)."""
+"""A Bench run's summary in plain English for the owner."""
 
 from collections.abc import Sequence
 from datetime import timedelta
@@ -30,7 +30,7 @@ def summary_of(
     branch: str, when: str, found: Found, home_shelf_bytes: int, folder: Path, took: timedelta, candidate: Candidate
 ) -> str:
     """The summary of a run on `branch` that started `when`, as a person reads a time, and took `took`: what it found
-    Scenario by Scenario and held to ADR 100's limits, how its voices were named, what the Home shelf holds, any
+    Scenario by Scenario and held to the limits, how its voices were named, what the Home shelf holds, any
     warnings, and the `folder` its Report is kept in."""
     of = "" if candidate == TODAY else f" of the candidate {candidate.name}"
     translated: str
@@ -84,7 +84,7 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
         lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in beside)}.")
         if (gaps := _gaps_said(result)) is not None:
             lines.append(f"- {result.scenario}: {gaps}.")
-    lines += ["", "Held to ADR 100's limits:", ""]
+    lines += ["", "Held to the limits:", ""]
     lines += [
         f"- {result.scenario}: {measure.said_with_its_limit(result[measure])}."
         for measure in held

@@ -59,7 +59,7 @@ class ToPlay:
 
 @dataclass(frozen=True)
 class Played:
-    """`played_with` is everything besides the audio that changes what the models hear (ADR 141)."""
+    """`played_with` is everything besides the audio that changes what the models hear."""
 
     played_with: HeardWith
     clips: dict[str, ClipResult]

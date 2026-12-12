@@ -1,4 +1,4 @@
-"""A session's GPU's startup: puts the session's program together and serves it (ADR 102). Run it as `uv run session-gpu`."""
+"""A session's GPU's startup: puts the session's program together and serves it. Run it as `uv run session-gpu`."""
 
 import os
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ from voicewell.transcript import TODAYS_DIALS
 class SessionGpuSettings:
     """The session's settings, each read from the variable of its name in capitals, such as SHARED_SECRET."""
 
-    # This session's Shared secret, which every Front desk ask it answers carries (ADR 131).
+    # This session's Shared secret, which every Front desk ask it answers carries.
     shared_secret: str
 
 
@@ -54,14 +54,14 @@ def session_gpu(
 def main() -> None:
     """Sends the App log to the program's output, reads every setting, stopping with each missing or wrong one named,
     then loads the GPU listener's models and serves the session on port 8080, on the machine's own clock, held to
-    English (ADR 100). Hearing is offered the cores the machine offers, and their number is written to the App log.
-    Stops before serving, saying why, when the machine has no working GPU (ADR 130)."""
+    English. Hearing is offered the cores the machine offers, and their number is written to the App log.
+    Stops before serving, saying why, when the machine has no working GPU."""
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
     clock = SystemClock()
     # A GPU gets its Group's file on the Home shelf, and the Anthropic key, only in the milestone after spec #470. Until
     # then a session keeps its Remembered voices in memory, gone with it, and translates nothing: real behaviour, not
-    # the fakes, which are for tests alone (ADRs 131 and 150).
+    # the fakes, which are for tests alone.
     web_interface = session_gpu(
         settings.shared_secret,
         GpuListener(GpuModels()),
@@ -76,7 +76,7 @@ def main() -> None:
 
 class _NoTranslator:
     """The translator of a session whose GPU has no Anthropic key yet: every translation is no answer, so a reader of
-    another Reading language sees the words as heard (ADR 167), and every guess is no answer, so each "…" stays."""
+    another Reading language sees the words as heard, and every guess is no answer, so each "…" stays."""
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         return None

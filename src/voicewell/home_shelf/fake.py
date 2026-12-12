@@ -1,4 +1,4 @@
-"""The Home shelf port's one fake, for the session tests and the Bench's tests (ADR 150)."""
+"""The Home shelf port's one fake, for the session tests and the Bench's tests."""
 
 from datetime import datetime
 

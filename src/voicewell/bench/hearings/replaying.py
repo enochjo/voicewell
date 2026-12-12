@@ -76,11 +76,11 @@ class QuickLookHearings:
         self._clips = [clip for clips in test_clips.values() for clip in clips]
         self._candidate = candidate
         self._hearings = HearingsShelf(shelf)
-        # Everything besides the audio that changes what the models hear (ADR 141).
+        # Everything besides the audio that changes what the models hear.
         self.heard_with: HeardWith = heard_with(builds, candidate.times_heard)
 
     def missing(self, turn: AbstractContextManager[None]) -> Missing | None:
-        """Plays back every Test clip, as heard, in `turn`: only replaying shows a stale hearing (ADR 141)."""
+        """Plays back every Test clip, as heard, in `turn`: only replaying shows a stale hearing."""
         # A fresh Group voices for one run, kept in memory, so no other run reads it and runs repeat exactly (#470).
         voices = GroupVoices.kept_in_memory()
         with turn:

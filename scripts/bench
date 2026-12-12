@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Bench (ADR 140, ADR 144), run by hand on the Mac and never part of scripts/check or the push gate. A Bench run
+# The Bench, run by hand on the Mac and never part of scripts/check or the push gate. A Bench run
 # never rents a GPU; scripts/bench remake-hearings rents one that RunPod deletes when done. scripts/bench --help lists the
 # commands. Keys come from the Mac's Keychain here alone, for every command; a missing one is handed over empty, and
 # the command names it.
@@ -14,7 +14,7 @@ if [[ ${1:-} == remake || ${1:-} == remake-hearings || ${1:-} == watch ]]; then
   shift
 fi
 if [[ $command == bench-watch ]]; then
-  # The Watching page is built apart from the Phone page, so it never ships with the Front desk (ADR 158).
+  # The Watching page is built apart from the Phone page, so it never ships with the Front desk.
   uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
 fi
 settings=()

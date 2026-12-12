@@ -1,4 +1,4 @@
-"""The Source meetings kept on the Mac (ADR 140)."""
+"""The Source meetings kept on the Mac."""
 
 import re
 import xml.etree.ElementTree as ElementTree

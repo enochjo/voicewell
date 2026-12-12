@@ -1,5 +1,5 @@
-"""Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session (ADR 130), and renting a
-Bench remake's GPU, each GPU on a Card the Card rule allows (ADR 161)."""
+"""Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session, and renting a
+Bench remake's GPU, each GPU on a Card the Card rule allows."""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -29,12 +29,12 @@ __all__ = [
     "gpus_command",
 ]
 
-# The Card rule's two owner-set settings (ADR 161): the most a GPU may cost an hour, in dollars, its disk included,
+# The Card rule's two owner-set settings: the most a GPU may cost an hour, in dollars, its disk included,
 # and the only maker whose Cards are rented, by RunPod's name for it. A change to either is a reviewed code change.
 PRICE_LIMIT = Decimal("1.00")
 MAKER = "NVIDIA"
 # The longest a GPU may run, a session's or a Bench job's alike, from when Renting rents it: RunPod itself then stops it,
-# with the Mac asleep or the app down (ADR 161). 2 hours, as no meeting runs near it and a runaway GPU then costs at
+# with the Mac asleep or the app down. 2 hours, as no meeting runs near it and a runaway GPU then costs at
 # most about $2 (spec #684). A change to it is a reviewed code change.
 LONGEST_RUN = timedelta(hours=2)
 
@@ -48,7 +48,7 @@ ASK_EVERY = timedelta(seconds=2)
 class Sessions:
     """How Renting starts sessions' GPUs: each started and then asked through `gpus`, for a build of hearing that
     needs `memory_gb`, in GB, of its GPU. While there are no `gpus`, sessions can't start, and no GPU is ever rented
-    for one (ADR 131)."""
+    for one."""
 
     gpus: SessionGpus | None
     memory_gb: int
@@ -68,7 +68,7 @@ class Renting:
         """Starts a GPU for a new session and answers, once its session answers, with the way the Host's Phone goes
         into it, as the Phone link defines it.
 
-        The GPU is on the cheapest Card RunPod offers with one free that meets the Card rule (ADR 161): on RunPod's
+        The GPU is on the cheapest Card RunPod offers with one free that meets the Card rule: on RunPod's
         Secure machines, costing at most PRICE_LIMIT an hour, its disk included, holding at least the session's
         memory, and made by MAKER. RunPod stops it once LONGEST_RUN has passed since it was rented, live or not, and
         a stopped session's GPU is never taken for a live session. Answers StartFailed, saying why, at once and renting nothing while sessions can't
@@ -90,7 +90,7 @@ class Renting:
             way_in = await self._way_in_once_ready(session_gpus, gpu)
         finally:
             if way_in is None:
-                # Every GPU is ended, even on failure, cancelling included (ADR 130).
+                # Every GPU is ended, even on failure, cancelling included.
                 await self._runpod.end(gpu)
         return way_in or StartFailed("The session's GPU didn't get ready in time. Please try again.")
 
@@ -103,7 +103,7 @@ class Renting:
         show: Callable[[Mapping[str, Any]], None],
     ) -> Card | None:
         """Rents one GPU at once for the Bench job `job`, on the cheapest Card RunPod offers with one free that meets
-        the Card rule (ADR 161) for a build of hearing needing `memory_gb`, in GB, as a session's GPU is. It runs
+        the Card rule for a build of hearing needing `memory_gb`, in GB, as a session's GPU is. It runs
         `command` with bash as it boots, reading `settings(card)` as its environment variables, so it starts its job
         with no further call, and answers with its Card, having called `show` with the request that rented it, exactly
         as sent. RunPod deletes it as soon as the command ends, however it ends, and stops it once LONGEST_RUN has
@@ -156,7 +156,7 @@ class Renting:
 
         It is asked of RunPod each time, so it holds across a restart of the Front desk.
         """
-        # Each session runs on a GPU of its own (ADR 130).
+        # Each session runs on a GPU of its own.
         return any(gpu.rented_for == SESSION and gpu.state != GpuState.STOPPED for gpu in await self._runpod.rented())
 
     async def _way_in_once_ready(self, session_gpus: SessionGpus, gpu: str) -> WayIn | None:
@@ -165,5 +165,5 @@ class Renting:
             if self._clock.now() >= deadline:
                 return None
             await self._clock.sleep(ASK_EVERY.total_seconds())
-        # The Host's Phone connects at the Session address, where every session's GPU is reached (ADR 110).
+        # The Host's Phone connects at the Session address, where every session's GPU is reached.
         return WayIn(session_gpus.session_address, answer.host_pass)

@@ -1,4 +1,4 @@
-"""Composing one Test clip from its recipe and seed (ADRs 140 and 163)."""
+"""Composing one Test clip from its recipe and seed."""
 
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -28,11 +28,11 @@ from voicewell.bench.clip_set.definitions import (
 from voicewell.bench.clip_set.source_definitions import SOURCE_RATE, SourcePerson, Turn
 from voicewell.played_table import SimulatedPhone
 
-# Every number here is an unmeasured starting value, judged by listening (spec #58, ADR 103), but the bare
+# Every number here is an unmeasured starting value, judged by listening (spec #58), but the bare
 # arithmetic ones. Lengths are in seconds or metres, levels with full scale as 1.
 
 # The table's talk.
-# A backchannel, dealt only inside someone else's turn, is a Short reply of this few words (ADR 140).
+# A backchannel, dealt only inside someone else's turn, is a Short reply of this few words.
 BACKCHANNEL_WORDS = 2
 HOLDS_A_BACKCHANNEL_SECONDS = 3.0
 # Dealt to fill this many clips, so passing over turns that run past the end leaves enough.
@@ -270,7 +270,7 @@ def _seat(rng: np.random.Generator, pool: list[SourcePerson], count: int) -> lis
 
 
 def _meeting_gaps(pool: list[SourcePerson]) -> np.ndarray:
-    """Overlaps as negative pauses (ADR 140)."""
+    """Overlaps as negative pauses."""
     gaps = []
     for meeting in sorted({person.meeting for person in pool}):
         turns = sorted(
@@ -627,7 +627,7 @@ def _door_shutting(rng: np.random.Generator) -> np.ndarray:
 
 
 def _phones(rng: np.random.Generator, recipe: Recipe, heard: np.ndarray) -> list[ComposedPhone]:
-    """The first is the reference: on the clip's own clock, from its start (ADR 140)."""
+    """The first is the reference: on the clip's own clock, from its start."""
     count = len(heard)
     joins = np.concatenate([[0.0], rng.uniform(0, TAPS_IN_WITHIN_SECONDS, count - 1)])
     if rng.random() < recipe.late_phones_share:

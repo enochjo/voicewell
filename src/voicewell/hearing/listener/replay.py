@@ -1,5 +1,5 @@
-"""The Listener's Replay (ADR 150): Recorded hearings, made by a Listener that keeps what it heard, and answered from
-on the Mac for the Bench, refused when the session asks other beats or places than were kept (ADR 141)."""
+"""The Listener's Replay: Recorded hearings, made by a Listener that keeps what it heard, and answered from
+on the Mac for the Bench, refused when the session asks other beats or places than were kept."""
 
 import base64
 import gzip
@@ -25,8 +25,8 @@ from voicewell.hearing.listener.listening import LISTENING_VERSION
 from voicewell.hearing.timeline import CONVERTING_VERSION, WINDOW_SECONDS
 
 # How far, in samples of the models' 16 kHz audio, a beat may fall from where a Recorded hearing kept it and still
-# replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130 (ADR 141;
-# docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
+# replay: rounding on another machine moves a place by 1 or 2, a real change to the Clock match by 8 to 130
+# (docs/research/clock-match-on-real-phones.md). Agents may move it within 16 by pull request with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
 FORMAT = "recorded hearing 8"
@@ -36,7 +36,7 @@ FORMAT = "recorded hearing 8"
 class HeardWith:
     """Everything besides a Phone's audio that changes what the Listener answers for it: each model's build, the Grid
     run's window in seconds, Times heard, the converter's version and Listening's. A Recorded hearing made with others
-    is stale (ADR 141)."""
+    is stale."""
 
     builds: tuple[str, ...]
     window_seconds: float
@@ -47,7 +47,7 @@ class HeardWith:
 
 def heard_with(builds: tuple[str, ...], times_heard: int) -> HeardWith:
     """Everything besides the Phones' audio that changes what a Listener whose models are at `builds`, as its
-    `builds` gives them, answers in a session (ADR 141), heard `times_heard` times."""
+    `builds` gives them, answers in a session, heard `times_heard` times."""
     return HeardWith(builds, WINDOW_SECONDS, times_heard, CONVERTING_VERSION, LISTENING_VERSION)
 
 
@@ -223,7 +223,7 @@ class RecordingListener:
 @dataclass(frozen=True)
 class Replayed:
     """A replay that answered every beat from its Recorded hearing: the largest gap, in samples, between where a beat
-    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES (ADR 141)."""
+    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES."""
 
     largest_place_gap: int
     near_the_limit: bool

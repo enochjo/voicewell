@@ -1,6 +1,5 @@
 """The Ask mechanism, which every ask over the web is built by, a Phone page ask and a Front desk ask alike, and both
-ends of every ask the Front desk answers: each Phone page ask and the deploy gate, with every answer each may get
-(ADR 111)."""
+ends of every ask the Front desk answers: each Phone page ask and the deploy gate, with every answer each may get."""
 
 import hmac
 import typing
@@ -17,7 +16,7 @@ from voicewell.phone_link.reading_rule import as_sent, read_exactly
 
 @dataclass(frozen=True)
 class Ask[Jobs, Answer]:
-    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike (ADR 111):
+    """The one mechanism every ask over the web is built by, a Phone page ask and a Front desk ask alike:
     where it is asked, and the job that answers it, whose answers are every answer the ask may get, each named by its
     kind. It reads an answer exactly, as every message is read, writes one, and is answered at its place by `answering`.
 
@@ -113,7 +112,7 @@ class NoSessionLiveOrStarting:
     kind: Literal["no_session_live_or_starting"] = "no_session_live_or_starting"
 
 
-# Every answer to the deploy gate: a session is live or starting, or none is (ADR 110).
+# Every answer to the deploy gate: a session is live or starting, or none is.
 type DeployGateAnswer = SessionLiveOrStarting | NoSessionLiveOrStarting
 
 
@@ -131,7 +130,7 @@ class FrontDeskJobs(Protocol):
 
 
 # One Phone page ask: where on the Front desk it is asked and the job of the Front desk's that answers it, as
-# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind (ADR 111).
+# FrontDeskJobs declares it, whose answers are every answer the ask may get, each named by its kind.
 type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
 
 
@@ -142,7 +141,7 @@ async def _start_session(jobs: FrontDeskJobs) -> SessionStart:
 # Starting a session, for the Host's Phone: answered with the Host's way in, or that the session couldn't start.
 START_SESSION: PhonePageAsk[SessionStart] = Ask("/sessions", _start_session)
 
-# Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half (ADR 111).
+# Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half.
 PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION,)
 
 
@@ -150,8 +149,8 @@ async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs) -> Deplo
     return SessionLiveOrStarting() if await jobs.any_session_live_or_starting() else NoSessionLiveOrStarting()
 
 
-# The deploy gate: whether any session is live or starting, asked by a merge before it deploys the Front desk (ADR 110).
-# The Phone page never makes it, so the browser half doesn't carry it (ADR 111).
+# The deploy gate: whether any session is live or starting, asked by a merge before it deploys the Front desk.
+# The Phone page never makes it, so the browser half doesn't carry it.
 DEPLOY_GATE: Ask[FrontDeskJobs, DeployGateAnswer] = Ask("/deploy-gate", _whether_any_session_is_live_or_starting)
 
 

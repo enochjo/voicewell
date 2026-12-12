@@ -1,5 +1,5 @@
 # Every pull request, drafts included, runs the Checks (scripts/check) on GitHub's standard Linux machine, and shows a
-# green or red result on the pull request (ADR 151). The Tests run beside them, in tests.yml; each has its own switch
+# green or red result on the pull request. The Tests run beside them, in tests.yml; each has its own switch
 # (gh workflow disable / enable). GitHub is not set to refuse a red merge: the plan doesn't allow it, and the owner
 # keeps the choice to merge anyway.
 name: Checks

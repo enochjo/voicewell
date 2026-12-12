@@ -1,6 +1,6 @@
 """Temporary voices, a part of the Transcript with an interface of its own: each voice's finished turns pooled, each
 Phone's room, when two whole voices are joined, and every rule about Voice names and the Group's Remembered voices, in
-one place (ADR 167, spec #470). Which voice each turn is, the speaker scorer decides (spec #709)."""
+one place (spec #470). Which voice each turn is, the speaker scorer decides (spec #709)."""
 
 import collections
 from collections.abc import Sequence

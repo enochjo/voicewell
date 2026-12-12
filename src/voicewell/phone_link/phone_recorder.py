@@ -1,4 +1,4 @@
-"""The Phone recorder's duties, stated once for both halves of the Phone link (ADR 111)."""
+"""The Phone recorder's duties, stated once for both halves of the Phone link."""
 
 from dataclasses import dataclass
 

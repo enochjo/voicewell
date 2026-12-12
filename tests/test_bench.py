@@ -1,6 +1,5 @@
 """The Bench, from the outside: its commands, on a tiny Test clip set each test makes for itself, with the Home shelf,
-RunPod and the clock faked, and the Listener's fake hearing a script the test writes on the GPUs the Bench rents
-(ADR 150). It tests what spec #433 lists; the Bench's scores themselves are judged, never tested."""
+RunPod and the clock faked, and the Listener's fake hearing a script the test writes on the GPUs the Bench rents. It tests what spec #433 lists; the Bench's scores themselves are judged, never tested."""
 
 import asyncio
 import io
@@ -940,7 +939,7 @@ class TestRemaking:
             assert sent.read() == b"# a change not yet committed\n"
 
     # The start-up command is the rented GPU's own program, so it is run here as RunPod would run it, with `curl` and
-    # `sleep` faked, as the tooling's tests fake `gh` and `sleep` (ADR 150). Once it ends, RunPod deletes its GPU.
+    # `sleep` faked, as the tooling's tests fake `gh` and `sleep`. Once it ends, RunPod deletes its GPU.
     @pytest.mark.parametrize(
         ("ends", "exit_code", "said"),
         [
@@ -1147,7 +1146,7 @@ class TestWatching:
 
         # The newest Korean run is older than the newest English one, which Watching passes over for Korean.
         assert english.folder.name > korean.folder.name
-        # Watching never reads a results file: they are for agents comparing runs (ADR 144).
+        # Watching never reads a results file: they are for agents comparing runs.
         for ran in (korean, english):
             (ran.folder / "results.json").unlink()
         as_heard, translated = newest_run(bench_folder, "english"), newest_run(bench_folder, "korean")

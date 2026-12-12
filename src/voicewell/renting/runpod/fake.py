@@ -1,4 +1,4 @@
-"""The RunPod port's one fake, for tests (ADR 150)."""
+"""The RunPod port's one fake, for tests."""
 
 import itertools
 import traceback

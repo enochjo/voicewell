@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What the rented GPU runs. RunPod deletes the GPU as soon as it ends, and stops the GPU at Renting's longest
-# run if it is still running then (ADR 161).
+# run if it is still running then.
 set -uo pipefail
 
 main() {

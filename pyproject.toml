@@ -2,7 +2,7 @@
 name = "voicewell"
 version = "0.1.0"
 description = "Live captions and translation for mixed-language groups in one room."
-# Python 3.12 everywhere, held there by RunPod's template (ADR 130).
+# Python 3.12 everywhere, held there by RunPod's template.
 requires-python = "==3.12.*"
 dependencies = []
 
@@ -21,7 +21,7 @@ gpus = "voicewell.startups.gpus:main"
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
-# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file (ADR 130).
+# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file.
 # The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group
 # but torch-cuda.
 [dependency-groups]
@@ -37,18 +37,18 @@ session = [
     "uvicorn==0.54.0",
     "websockets==17.4",
     # PyTorch, which the session needs too, is in one of the two torch groups below: a GPU names torch-cuda.
-    # Loads both of the GPU listener's pinned models, the speech model and the Diarizer (ADR 121).
+    # Loads both of the GPU listener's pinned models, the speech model and the Diarizer.
     "transformers==5.24.1",
-    # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages' (ADR 121).
+    # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
-    # Decodes the speech model's kept guesses with word statistics, on the session's CPU (ADR 122). It caps NumPy
+    # Decodes the speech model's kept guesses with word statistics, on the session's CPU. It caps NumPy
     # below 2, which it runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
     "pyctcdecode==0.5.0",
     # Reads the word list, a KenLM word list, for pyctcdecode. It ships only its source, so every install compiles it.
     "kenlm==0.3.0",
     # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
-    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API (ADR 121).
+    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API.
     "httpx2==2.16.2",
 ]
 dev = [
@@ -57,7 +57,7 @@ dev = [
     "import-linter==2.6",
     "pytest==9.2.0",
     # Node, for the Phone page's tools in package.json; only the Mac installs it, so Node never runs
-    # in the Front desk or on a GPU (ADR 110).
+    # in the Front desk or on a GPU.
     "nodejs-wheel==24.19.0",
     # Type information for the libraries that ship none of their own.
     "scipy-stubs==1.18.1.1",
@@ -68,7 +68,7 @@ dev = [
     # Reads GitHub's answers in the tooling tests' fake gh as gh's own --jq does.
     "jq==1.13.0",
 ]
-# PyTorch, pinned by ADR 130 to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
+# PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
 # torch-cuda, the CUDA build, and the Checks and Tests on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
 # libraries (about 2.4 GB, 68 s of installing in run 46348691856). On the Mac both groups hold plain PyPI's one build.
@@ -81,20 +81,20 @@ torch-cuda = [
     "torchaudio==2.8.0",
 ]
 bench = [
-    # Only the Bench's: composing Test clips and keeping them on the Home shelf (ADRs 140, 120).
+    # Only the Bench's: composing Test clips and keeping them on the Home shelf.
     "numpy==2.5.5",
     "scipy==1.18.1",
-    # Simulates each Test clip's room by the image method (ADR 140).
+    # Simulates each Test clip's room by the image method.
     "pyroomacoustics==0.10.1",
-    # Writes and reads each simulated Phone's 48 kHz audio as FLAC (ADR 120).
+    # Writes and reads each simulated Phone's 48 kHz audio as FLAC.
     "soundfile==0.14.0",
     # Reaches the Home shelf on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
-    # Scores each Test clip's Transcript against its Answer key by tcpWER, as CHiME-8 and NOTSOFAR do (ADR 142). The Bench
-    # builds its measures from MeetEval's own parts, so an upgrade first checks they still match MeetEval's (ADR 142).
+    # Scores each Test clip's Transcript against its Answer key by tcpWER, as CHiME-8 and NOTSOFAR do. The Bench
+    # builds its measures from MeetEval's own parts, so an upgrade first checks they still match MeetEval's.
     "meeteval==0.4.3",
     # CHiME-8's own English text clean-up, from its package pinned below, so the Bench cleans up words exactly as
-    # CHiME-8 does (ADR 142). Its tools for other challenges are left out below.
+    # CHiME-8 does. Its tools for other challenges are left out below.
     "chime-utils",
 ]
 
@@ -118,7 +118,7 @@ name = "chime-utils"
 version = "0.0.1"
 requires-dist = ["regex", "more-itertools", "jiwer", "lhotse"]
 
-# On Linux, torch-cuda takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards (ADR 130), and torch-cpu
+# On Linux, torch-cuda takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards, and torch-cpu
 # its CPU-only build; the Mac takes plain PyPI's.
 [[tool.uv.index]]
 name = "pytorch-cu128"
@@ -199,20 +199,20 @@ strict = true
 # A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
 enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 warn_unreachable = true
-# The tests too, so a fake scripted with the wrong answer to an ask fails here (ADR 131).
+# The tests too, so a fake scripted with the wrong answer to an ask fails here.
 files = ["src", "scripts", "tests"]
 
-# torchaudio ships no type information; Hearing's converter is its one user (ADR 120). Nor do the Bench's room
-# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list (ADR 122), nor
+# torchaudio ships no type information; Hearing's converter is its one user. Nor do the Bench's room
+# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list, nor
 # CHiME-8's text clean-up.
 [[tool.mypy.overrides]]
 module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*", "kenlm", "chime_utils.*"]
 ignore_missing_imports = true
 
-# The test seams, the one place they are listed (ADR 150; CODING_STANDARDS.md, Tests): each seam's one test file,
+# The test seams, the one place they are listed (CODING_STANDARDS.md, Tests): each seam's one test file,
 # the program its tests are printed under, and what its test may import. For a Python seam, the Voicewell modules: the
-# program's startup, the interfaces of the modules that offer the definitions it enters with (ADR 131), and each fake it
-# enters with from the fake's own module, as no interface offers one (ADR 150); nothing deeper. For the
+# program's startup, the interfaces of the modules that offer the definitions it enters with, and each fake it
+# enters with from the fake's own module, as no interface offers one; nothing deeper. For the
 # Phone page, the path of its pure piece, and its test library. scripts/project_settings.py reads this; the shape check
 # fails when a seam's file is missing or vitest.config.ts disagrees.
 [[tool.voicewell.test-seams]]
@@ -247,7 +247,7 @@ interface = [
     "voicewell.bubbles.translator.fake",
 ]
 
-# The Listener's fake, for the GPUs the Bench rents (ADR 150), is offered by its own module, beside its
+# The Listener's fake, for the GPUs the Bench rents, is offered by its own module, beside its
 # port.
 [[tool.voicewell.test-seams]]
 path = "tests/test_bench.py"
@@ -268,7 +268,7 @@ interface = [
 ]
 
 # The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
-# GitHub faked by a fake gh (ADR 150). Its test imports nothing from Voicewell.
+# GitHub faked by a fake gh. Its test imports nothing from Voicewell.
 [[tool.voicewell.test-seams]]
 path = "tests/test_tooling.py"
 title = "The tooling"
@@ -329,7 +329,7 @@ type = "forbidden"
 source_modules = ["voicewell.bench"]
 forbidden_modules = ["voicewell.**.fake"]
 
-# Each adapter lives in a module named `adapter`, in its port's own package beside its fake (ADR 150),
+# Each adapter lives in a module named `adapter`, in its port's own package beside its fake,
 # and a startup or the Bench imports it by that path; the owning module's `__init__` doesn't re-export it.
 [[tool.importlinter.contracts]]
 name = "Only the startups and the Bench's plugging-in build adapters"
@@ -347,7 +347,7 @@ allowed_importers = [
     "voicewell.bench.watching.run",
 ]
 
-# Modules are layered one way (ADR 102). Every layer is optional until a ticket creates it;
+# Modules are layered one way. Every layer is optional until a ticket creates it;
 # each module ticket moves its module into its own place in the middle.
 [[tool.importlinter.contracts]]
 name = "Modules are layered one way"
@@ -355,18 +355,18 @@ type = "layers"
 containers = ["voicewell"]
 layers = [
     # The Bench's commands set up their App log with the startups' own setup, and it plays Phones with the Played table;
-    # no startup uses the Bench. The Played table puts a session together as the startups do, beside them (ADR 102).
+    # no startup uses the Bench. The Played table puts a session together as the startups do, beside them.
     "bench",
     "(startups) | (played_table)",
-    # The Session app hands the Front desk asks its jobs and the Phone link its one question, so neither uses it (ADRs 111 and 131).
+    # The Session app hands the Front desk asks its jobs and the Phone link its one question, so neither uses it.
     "session_app",
     "(renting) : (accounts) : (credits) : (bubbles) : (transcript) : (group_voices)",
     # The Transcript is made from what Hearing heard, so Hearing knows nothing of it and hands it each beat (#65).
     "hearing",
     # Renting answers a session's start as the Phone link defines it, and the Front desk's startup hands the Phone link
-    # Renting's jobs, so the Phone link uses neither Renting nor the Session app (ADR 111).
+    # Renting's jobs, so the Phone link uses neither Renting nor the Session app.
     "phone_link",
-    # The Home shelf's port, which the Bench and Group voices both keep files through (ADR 150).
+    # The Home shelf's port, which the Bench and Group voices both keep files through.
     "home_shelf",
     # The Intestines' port, which the Transcript and the rest say each key moment to (spec #625).
     "(clock) | (settings) | (intestines)",
@@ -397,7 +397,7 @@ name = "The Bench's folders are layered one way"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    # Watching shows the screens a Report kept (ADR 159).
+    # Watching shows the screens a Report kept.
     "watching",
     # The Report reads what scoring finds.
     "report",
@@ -464,7 +464,7 @@ source_modules = ["voicewell.startups"]
 forbidden_modules = ["voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
-# uses offers one, so neither it nor a session's GPU, as deployed, loads test code (ADR 150). Nor the stepped clock,
+# uses offers one, so neither it nor a session's GPU, as deployed, loads test code. Nor the stepped clock,
 # which only the Played table, the Bench and tests run on.
 [[tool.importlinter.contracts]]
 name = "Neither deployed program loads a fake"

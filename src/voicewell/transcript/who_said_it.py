@@ -1,7 +1,7 @@
 """Who said it, a part of the Transcript with an interface of its own: every rule about which Temporary voice each
 Diarizer turn is, and so each word and Saved line, in one place, so the rest of the Transcript, its words and lines,
 asks only it about voices (#710). The speaker scorer groups each beat's turns into voices and joins whole voices (spec
-#709); then Voice names and the Recognising and Updating lines (ADR 167, spec #470)."""
+#709); then Voice names and the Recognising and Updating lines (spec #470)."""
 
 import bisect
 from collections.abc import Callable, Mapping, Sequence
@@ -34,7 +34,7 @@ class WhoSaidIt:
     their turns, which it credits; each voice numbered from 1 for the Phones once a word is kept for it, so a voice
     with no word, such as a cough's or a door's, is never shown.
 
-    Who is talking is decided by sound, whichever Phone hears them (ADR 167), by the speaker scorer and its learned
+    Who is talking is decided by sound, whichever Phone hears them, by the speaker scorer and its learned
     `numbers` (spec #709). At each beat, as `credit_beat` says, every turn the Diarizer heard there, one still going, is
     asked against every voice so far and every other Phone's turn at the same moment, "same person?", and joins the
     likeliest if that chance is at least the join dial, `dial`, else starts a voice of its own; two turns one Phone

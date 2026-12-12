@@ -1,9 +1,9 @@
-"""Group voices, one of the eleven modules (ADR 102): one Group's Remembered voices, kept as one file on the Home shelf
+"""Group voices, one of the eleven modules: one Group's Remembered voices, kept as one file on the Home shelf
 and given back (spec #470). It only stores: every rule about who is who is the Transcript's voices part's, and the
 Session app hands the set between the two.
 
 A Remembered voice is a Voice name and one pooled Voiceprint, and nothing else: no audio and no words. The Home shelf is
-reached through its one port (ADR 150).
+reached through its one port.
 """
 
 import json

@@ -1,4 +1,4 @@
-"""The translator's port: the one way Bubbles has speech translated (ADR 167). Its fake and its adapter sit beside
+"""The translator's port: the one way Bubbles has speech translated. Its fake and its adapter sit beside
 it."""
 
 from collections.abc import Iterable
@@ -47,7 +47,7 @@ class ToTranslate:
     Drowned word in its place, for the translation to keep in its place (spec #709), to translate into
     `reading_language`, written as its ISO 639-3 code and its script's ISO 15924 code, such as "kor_Hang"; with the
     meeting before it, `meeting`, oldest first, and the translation of this speech already shown, `on_screen`, to keep
-    unless it is clearly wrong (ADR 167)."""
+    unless it is clearly wrong."""
 
     speech: tuple[SaidWord, ...]
     reading_language: str

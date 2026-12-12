@@ -1,5 +1,5 @@
 """Hearing: every Phone's Recording laid on the session's clock by the Timeline, heard by the Listener at the beats of
-the Hearing grid (ADR 163), every placed Phone in Shared trips, each Phone listened to and transcribed (ADR 163), and
+the Hearing grid, every placed Phone in Shared trips, each Phone listened to and transcribed, and
 what was heard handed on.
 
 Its interface towards the models is the Listener's port, which listens to every Phone at a beat together and
@@ -56,7 +56,7 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 # How a Drowned word is written wherever it is written as a word: in what a reader is shown and in speech to translate
-# (spec #709, ADR 165, which marks a Drowned word in hearing).
+# (spec #709).
 DROWNED_WORD = "…"
 
 
@@ -73,7 +73,7 @@ class DrownedWord:
 
 
 # How long past a beat, in session seconds, a Shared trip waits for a Phone that hasn't sent audio up to it before
-# going without it (ADR 163). An unmeasured starting value.
+# going without it. An unmeasured starting value.
 STALL_SECONDS = 1.0
 
 
@@ -112,14 +112,14 @@ class Hearing:
     on. A Phone is heard once the Timeline has placed it, at every beat from the start of the audio kept for it,
     in the Shared trips of the beats it has sent audio up to. A trip waits for every placed Phone to send audio up to
     its beat, but at most STALL_SECONDS past the beat, and a Phone it went without catches up in later trips. Every
-    Phone in a trip is listened to, and the speech model hears every Grid run (ADR 163). What the Listener heard of the Phones at each beat is handed to `transcribing`, each
+    Phone in a trip is listened to, and the speech model hears every Grid run. What the Listener heard of the Phones at each beat is handed to `transcribing`, each
     Phone's beats in order, and once a Phone's Recording has ended and its last beat has been handed on, that it was
     heard to the end.
 
     Each Phone's Recording only hands its arrivals and its end in, each as it arrives, on the session's clock, so its
     timing checks go out on time whatever is being heard. One hearing task, running while any Phone records or is
     still to be heard, makes every Shared trip, one after another, so their order holds however long the Listener
-    takes or however often it waits (ADR 163). A Recording that fails ends alone, as if its Phone had left. If hearing fails, such as when the Listener does, nothing more is heard
+    takes or however often it waits. A Recording that fails ends alone, as if its Phone had left. If hearing fails, such as when the Listener does, nothing more is heard
     and the session is lost: `lost` returns.
 
     Each Phone is known by its Recording's name, and the Phones in a trip come in the order they tapped to record.
@@ -127,7 +127,7 @@ class Hearing:
     Each Shared trip writes one App log entry, "Shared trip " and then a JSON object: `beats`, the beats it carried,
     in session seconds; `windows`, how many Grid runs, every one heard by the speech model; `waited`, how long it waited for Phones that hadn't reached
     its beat, in seconds; `behind`, for each Phone being heard, by its name, how far its audio lagged the session's
-    clock as the trip went, in seconds; and every measure of the trip the Listener gave (ADR 163).
+    clock as the trip went, in seconds; and every measure of the trip the Listener gave.
     """
 
     def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
@@ -268,7 +268,7 @@ class Hearing:
 
     async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
         """What the Listener heard in `windows`, one Shared trip, writing where the trip's time went as an App log
-        entry (ADR 163)."""
+        entry."""
         now = self._now()
         waited, self._waiting_since = now - (self._waiting_since or now), None
         behind = {

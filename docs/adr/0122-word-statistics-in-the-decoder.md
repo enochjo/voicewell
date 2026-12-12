@@ -1,5 +1,0 @@
-# 122. Word statistics in the decoder
-
-**Status:** Today's approach.
-
-Each Grid run's words are decoded with word statistics, how often English words follow one another, so a spelling that makes a likelier word can beat one the speech model was only a little surer of ("morming" becomes "morning"), while a word the model clearly heard stays as heard. The decoder is pyctcdecode with KenLM, on the session's CPU in the Transcript, reading only the likeliest allowed-script guesses a Recorded hearing already keeps, so it replays on the Mac and changing it needs no rental. The word list is LibriSpeech's 3-gram pruned at 1e-7 (public domain), pinned by checksum in code and fetched from openslr.org on first use. Its dials (weight, word bonus, kept guesses, beam) were tuned for the headline, never for misheard words alone. We chose this because it cut misheard words from 18.2 to 13.7 per 100 and brought Erasure under the 0.2 limit, with no GPU; torchaudio's decoder was rejected because it can only write words in its list.

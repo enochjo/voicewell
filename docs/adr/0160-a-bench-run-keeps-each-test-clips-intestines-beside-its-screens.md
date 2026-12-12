@@ -1,5 +1,0 @@
-# 160. A Bench run keeps each Test clip's Intestines beside its screens
-
-**Status:** Today's approach.
-
-The owner wants to see in slow motion what happens inside the app between the audio and the screen: the Intestines. A session is handed one Recorder, as it is handed its clock, and each module says each key moment it decides (a `Saying`: lane, Phone or none, short label, plain explanation) and the Recorder adds the time; a real session's Recorder keeps nothing, so the product neither slows nor changes, and there is no process-wide state. The first moment kept is each Saved line cut, with why. Every Bench run keeps each clip's Intestines (about 2.6% more run time) with its screens in one Watching file, `watching.json`, which names its own run and whose shape is defined once in Python in the Report's `watching_file`; Watching's TypeScript types are generated from it and `scripts/check` fails when they differ. The results file is unchanged, so comparing runs stays clean. We chose this because the Bench has already played every clip, so keeping what happened inside costs as little as keeping the screens.

@@ -1,8 +1,7 @@
-"""Session GPUs: Renting's one port to its sessions' GPUs (ADR 131), with its fake beside it (ADR 150).
+"""Session GPUs: Renting's one port to its sessions' GPUs, with its fake beside it.
 
-Session GPUs has no production adapter yet, and GPU startup is built as that adapter and nothing else (ADR 131).
-The Mac's adapter sits in the Mac's startup, since it builds the session's program, which Renting may not load
-(ADR 102).
+Session GPUs has no production adapter yet, and GPU startup is built as that adapter and nothing else.
+The Mac's adapter sits in the Mac's startup, since it builds the session's program, which Renting may not load.
 """
 
 from typing import TYPE_CHECKING, Protocol
@@ -17,7 +16,7 @@ class SessionGpus(Protocol):
     """Renting's port to its sessions' GPUs: a GPU just rented for a session gets its Session app running, and is then
     made any Front desk ask, with its own Shared secret.
 
-    Every session's GPU is reached at the one Session address (ADR 110), and only the GPU named in an ask holds the
+    Every session's GPU is reached at the one Session address, and only the GPU named in an ask holds the
     Shared secret it carries, so no other GPU answers it. A new ask needs no change here.
     """
 

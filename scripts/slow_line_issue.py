@@ -1,4 +1,4 @@
-"""Tells the owner, in one issue, when a GitHub run of the Tests went over the suite's Slow line (ADR 151).
+"""Tells the owner, in one issue, when a GitHub run of the Tests went over the suite's Slow line.
 
 Run by the Tests' workflow (.github/workflows/tests.yml) after scripts/test, never by scripts/test
 itself, so a run on the Mac only prints its warning and opens nothing; run anywhere but GitHub, this refuses.

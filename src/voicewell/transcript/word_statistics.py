@@ -1,4 +1,4 @@
-"""Word statistics (ADR 122): the words one Grid run heard, decoded from the speech model's kept guesses with how often
+"""Word statistics: the words one Grid run heard, decoded from the speech model's kept guesses with how often
 words follow one another in a word list, so a guess that spells a likelier word wins over one only a little surer; and
 the decoder's runner-up words beside them, for the word scorer (spec #709)."""
 
@@ -28,7 +28,7 @@ from voicewell.hearing import Guesses
 # Changing it is a change to the code, not a setting.
 WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.1e-7.arpa.gz"
 WORD_LIST_SHA256 = "71dd880667cb6ea3942bb1982988c91fb1208839a21911eeec7e31c857c4bdfb"
-# The dials, tuned on the Tuning clip set for the right words from the right person (ADR 122, #428): how much the word
+# The dials, tuned on the Tuning clip set for the right words from the right person (#428): how much the word
 # list weighs against the speech model; the bonus each word earns, above #97's 0, which turned misheard words into
 # missed ones; how many of the speech model's guesses at each moment are kept; and how many candidate texts the search
 # keeps.

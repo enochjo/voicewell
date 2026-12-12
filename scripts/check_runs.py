@@ -1,4 +1,4 @@
-"""The Tests' one timed run (scripts/test), on the clock (ADRs 150, 151).
+"""The Tests' one timed run (scripts/test), on the clock.
 
 `python scripts/check_runs.py suite` runs it, as scripts/test does: pytest's seams and then Vitest's. It fails when a
 test fails, or when a seam file is missing or holds no tests. On success it prints its time against its Slow line, its
@@ -36,11 +36,10 @@ from taking_turns import taking_turns
 
 # How long the suite may take on the clock before it warns that it has grown; a run over it passes. The owner decides
 # whether to trim the tests or, deliberately and with a new ADR, raise it. Set from three runs of the Tests on GitHub,
-# whose run a merge waits for: the slowest of the three plus 25%, rounded up to a whole minute (#159, ADR 151). The Mac
+# whose run a merge waits for: the slowest of the three plus 25%, rounded up to a whole minute (#159). The Mac
 # uses the same line. The suite took 141.4 s, 177.8 s and 175.8 s: 177.8 s × 1.25 = 222.3 s, so 4 minutes.
 SLOW_LINE_SECONDS = 4 * 60
-# A run still going this long is stuck rather than slow, and is stopped and fails. An unmeasured starting value (ADR
-# 101), well above any run seen so far (ADR 151).
+# A run still going this long is stuck rather than slow, and is stopped and fails. An unmeasured starting value, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
 # A run stopped at its Hang stop is stopped as Ctrl-C would stop it, and forced this much later: stopping the programs
 # takes seconds, so half a minute more means the test runner itself is stuck.
@@ -51,7 +50,7 @@ SETUP_SECONDS_ON_GITHUB = 3 * 60
 SLOWEST_SHOWN = 5
 # The suite's time in its last passing run, kept for the Slow-line issue; the repository ignores it.
 TIMINGS = ROOT / ".check-timings.json"
-# Who acts on a run over the Slow line, and how, wherever such a run is told of (ADR 151).
+# Who acts on a run over the Slow line, and how, wherever such a run is told of.
 OVER_THE_LINE_ADVICE = (
     "The owner decides, from the Slow-line issue, whether to trim the tests or deliberately raise the line, with the "
     "reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."

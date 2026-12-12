@@ -1,5 +1,5 @@
 """What the checks read from pyproject.toml, the project settings file, which is parsed here and nowhere else: the test
-seams (ADR 150) and the modules kept out of the Front desk's image. Read once, on import; a table missing or
+seams and the modules kept out of the Front desk's image. Read once, on import; a table missing or
 misshapen stops the check that imported it.
 """
 

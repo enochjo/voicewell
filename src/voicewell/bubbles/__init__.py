@@ -1,5 +1,5 @@
 """Bubbles: what every reader sees of the speech heard, as heard in a Spoken language, or translated as it is heard
-into any other Reading language (ADRs 167 and 165). It is one of the eleven modules (ADR 102), behind the Session app,
+into any other Reading language. It is one of the eleven modules, behind the Session app,
 which alone talks to it: it is handed each voice's unfinished speech as it changes and told which Reading languages
 are read, and answers with each Bubble as it changes, in each of them. It owns every rule of when speech is
 translated and what a Bubble shows, and holds nothing up while a translation is out. It translates through the
@@ -44,19 +44,18 @@ __all__ = [
 # How long, in seconds on the session's clock, a translation may take before it is given up: translation's 2 s share
 # of the reader's First shown (spec #470). It stays at that starting value, untuned (#480).
 TIME_LIMIT_SECONDS = 2.0
-# How many of the last translated words of a Bubble's unfinished sentence aren't shown, in every Reading language
-# (ADR 167). The owner chose 2 from two translated Quick looks on commit 31be383 (#480): holding back 5 (Google's
+# How many of the last translated words of a Bubble's unfinished sentence aren't shown, in every Reading language. The owner chose 2 from two translated Quick looks on commit 31be383 (#480): holding back 5 (Google's
 # published count; bench/runs/2026-12-04-053308-ticket-480), readers first saw translated words typically 4.20-4.65 s
 # after they were said, with Erasure on translated words 0.03 in Typical table; holding back 2
 # (bench/runs/2026-12-04-070405-ticket-480), 3.64-4.04 s, with Erasure 0.07. No value tried met the 3 s limit, and
 # the owner accepted showing words sooner at the cost of a little more taken back.
 HELD_BACK_WORDS = 2
-# How long, in seconds of speech, a Bubble's person pauses for their Bubble to end (ADR 165). A starting value,
+# How long, in seconds of speech, a Bubble's person pauses for their Bubble to end. A starting value,
 # untuned (#678): about twice the 0.7 s pause a Saved line is cut at, so breaths and the gaps between sentences of one
 # turn usually stay under it and a pause to think usually goes over it.
 BUBBLE_PAUSE_SECONDS = 1.5
 # The longest a Bubble runs, in seconds of speech from its first word to the start of its person's next Live line,
-# before that Live line begins a new one (ADR 165). A starting value, untuned (#678): the longest Saved line length.
+# before that Live line begins a new one. A starting value, untuned (#678): the longest Saved line length.
 LONGEST_BUBBLE_SECONDS = 20.0
 # How long, in seconds of speech, after a Bubble's last word its Drowned words are guessed: once it has ended and this
 # much more has been heard, so the guess sees what was said just after it (spec #709).
@@ -85,7 +84,7 @@ class BubbleDials:
 TODAYS_BUBBLE_DIALS = BubbleDials()
 
 
-# How far back the meeting sent with each translation reaches, in seconds on the session's clock (ADR 167).
+# How far back the meeting sent with each translation reaches, in seconds on the session's clock.
 _MEETING_SECONDS = 120.0
 # What a sentence ends with, in the spoken words and in any translation of them; the Bench times a reader by it.
 SENTENCE_ENDS = (".", "?", "!", "。", "？", "！")
@@ -205,13 +204,13 @@ class _Bubble:
         return not self.open and all(line.saved for line in self.lines.values())
 
     def as_heard(self) -> BubbleNow:
-        # In a Spoken language: its final words, then those that may still change, nothing held back (ADR 165).
+        # In a Spoken language: its final words, then those that may still change, nothing held back.
         words, final = self.words, self.final
         return BubbleNow(self.id, self.voice, words[:final], words[final:], ())
 
     def now(self, held_back: int) -> BubbleNow:
         # The unfinished sentence's last `held_back` translated words are held back, and with them their spoken words,
-        # which were asked for, so they show in neither (ADR 167).
+        # which were asked for, so they show in neither.
         words = self.words
         if self.shown_before is not None:
             return BubbleNow(self.id, self.voice, self.shown_before, (), words)
@@ -306,7 +305,7 @@ class _Reading(abc.ABC):
 
 
 class _AsHeard(_Reading):
-    # The Bubbles every Spoken language read shows: its words as heard, final then in grey, asking nothing (ADR 165).
+    # The Bubbles every Spoken language read shows: its words as heard, final then in grey, asking nothing.
 
     def now(self, bubble: _Bubble) -> BubbleNow:
         return bubble.as_heard()
@@ -625,7 +624,7 @@ def _answered(out: set[asyncio.Task[None]], done: "asyncio.Task[None]") -> None:
 
 def reads_as_heard(language: str, spoken_languages: frozenset[str]) -> bool:
     """Whether a reader of the Reading language `language`, in a session held to `spoken_languages`, sees its Bubbles
-    as heard rather than translated: a reader of a Spoken language does (ADR 165)."""
+    as heard rather than translated: a reader of a Spoken language does."""
     return language in spoken_languages
 
 
@@ -634,13 +633,13 @@ class Bubbles:
     `clock`, the session's clock, each change to one told to `show` with the Reading language it is in, at once when
     its speech or voice changes and again when its translation arrives. A Bubble's finished sentences, their spoken
     words final and complete, stop changing; its unfinished sentence shows its translation but the dials' held-back
-    last words, and their spoken words aren't shown either (ADR 167).
+    last words, and their spoken words aren't shown either.
 
     A Bubble shows one person's speech from their first word until the session has heard the dials' pause past their
     last word with no new word of theirs, or until their next Live line would begin past the dials' longest length
     after its first word: their next Live line then begins a new one. Both are measured in speech time, from the
     words' times, so a played table replays them the same every time. Someone else's words in between, however many,
-    are a Bubble of their own and never end it. Live lines are never cut to fit a Bubble (ADR 165).
+    are a Bubble of their own and never end it. Live lines are never cut to fit a Bubble.
 
     Each Bubble is translated once for each Reading language read, however many read it, with one translation out at
     a time. One that answers for words that changed since it was asked is not shown, and the latest words are asked
@@ -649,7 +648,7 @@ class Bubbles:
 
     Every Spoken language of `spoken_languages` read shares one set of Bubbles, as heard: each shows its final words
     and then, in grey, those that may still change, nothing held back and nothing beneath, and asks the translator
-    nothing (ADR 165).
+    nothing.
 
     Once a Bubble with a Drowned word has ended, its words are all saved and GUESS_AFTER_SECONDS more have been heard,
     or once everything has been heard, its Drowned words are guessed through `translator`, once, with the meeting before

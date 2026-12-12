@@ -58,12 +58,12 @@ async def _ended(gpu: str, runpod: RunPod) -> str:
     rented = next((rented for rented in await runpod.rented() if rented.gpu == gpu), None)
     if rented is None:
         return f"{gpu} was already gone.\n"
-    # Deliberately no override: ending a live session also means its Ending and the Host's Credits (ADR 132). A
+    # Deliberately no override: ending a live session also means its Ending and the Host's Credits. A
     # stopped one, such as one RunPod's scheduled stop stopped, is no longer live (spec #684).
     if isinstance(rented.rented_for, Session) and rented.state is not GpuState.STOPPED:
         sys.exit(
             f"{gpu} is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "
-            "ending a session also means its Ending and the Host's Credits (ADR 132)."
+            "ending a session also means its Ending and the Host's Credits."
         )
     await runpod.end(gpu)
     return f"{gpu} is ended, and billed no more.\n"

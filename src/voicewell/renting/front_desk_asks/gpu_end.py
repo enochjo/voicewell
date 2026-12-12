@@ -1,4 +1,4 @@
-"""The GPU end of the Front desk asks: it answers them in the session's own program (ADRs 131 and 111)."""
+"""The GPU end of the Front desk asks: it answers them in the session's own program."""
 
 from starlette.routing import BaseRoute
 
