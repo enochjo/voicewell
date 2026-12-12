@@ -30,6 +30,8 @@ from voicewell.startups import log_to_output
 
 # Where the Phone page's built files are, as vite.config.ts builds them.
 PHONE_PAGE_FILES = Path(__file__).resolve().parents[3] / "phone_page/dist"
+# How long the deploy gate waits for the Front desk to answer, in seconds. An unmeasured starting value.
+DEPLOY_GATE_WAIT_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -88,11 +90,13 @@ def deploy_gate_main() -> None:
     """`uv run deploy-gate ADDRESS` asks the Front desk at ADDRESS, such as https://voicewell.stream, whether any
     session is live or starting.
 
-    It prints yes or no and exits 0, or prints nothing and exits 1 when no Front desk there answers within 30 seconds,
-    or its answer can't be read as the deploy gate's.
+    It prints yes or no and exits 0, or prints nothing and exits 1 when no Front desk there answers within
+    DEPLOY_GATE_WAIT_SECONDS, or its answer can't be read as the deploy gate's.
     """
     try:
-        response = httpx2.request(DEPLOY_GATE.method, sys.argv[1].rstrip("/") + DEPLOY_GATE.path, timeout=30)
+        response = httpx2.request(
+            DEPLOY_GATE.method, sys.argv[1].rstrip("/") + DEPLOY_GATE.path, timeout=DEPLOY_GATE_WAIT_SECONDS
+        )
         answer = DEPLOY_GATE.read(response.raise_for_status().text)
     except (httpx2.HTTPError, ValueError):
         # Not reached, or something other than this build's Front desk answered; every caller waits or fails on it.

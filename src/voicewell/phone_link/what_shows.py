@@ -1,4 +1,5 @@
-"""What a Phone shows from the lines and Bubbles it is sent, stated once for both halves of the Phone link."""
+"""What a Phone shows from the lines and Bubbles it is sent. The Bubbles rule is stated once for both halves of the
+Phone link; the lines rule is the Stand-in Phone's alone, kept for the Bench."""
 
 from collections.abc import Iterable
 

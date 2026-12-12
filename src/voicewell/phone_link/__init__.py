@@ -28,7 +28,7 @@ here is read and written, and is answered by `answering`.
 Inside, it is split by job: paths and arrivals, messages, the reading rule, the audio frame layout, closes, the Phone
 recorder's duties, what a Phone shows from its lines, the Ask mechanism with the asks the Front desk answers, and
 serving connections. Nothing outside the Phone link imports them but through this interface, except the Stand-in
-Phone, which reads and writes them as the Phone page does.
+Phone, which reads and writes them as the Phone page does, and the script that writes the browser half.
 """
 
 from voicewell.phone_link.asks import (

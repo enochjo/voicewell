@@ -15,7 +15,8 @@ from voicewell.intestines import Recorder, Saying
 from voicewell.transcript.learned_numbers import WORD_SCORER
 from voicewell.transcript.lines import SavedLine, Word, words_of
 from voicewell.transcript.turns import Phone, Turn
-from voicewell.transcript.who_said_it import OnJoin, RememberedVoice, WhoSaidIt
+from voicewell.transcript.voices import RememberedVoice
+from voicewell.transcript.who_said_it import OnJoin, WhoSaidIt
 from voicewell.transcript.word_scorer import (
     SPOT_SECONDS,
     Candidate,

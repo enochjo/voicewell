@@ -32,7 +32,7 @@ OPUS = "claude-opus-5-5"
 # asks Opus for (#479, #532), as well as one Bubble's speech; 1,024 cut a Quick look clip's off mid-answer (#480).
 MOST_TOKENS = 16384
 # How long Anthropic is given to answer, in seconds, long enough to write MOST_TOKENS; Bubbles gives up on a slow live
-# answer well before this (#475).
+# answer well before this (#475). An unmeasured starting value.
 WAIT_SECONDS = 300
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation.
 ANSWER = {

@@ -72,7 +72,7 @@ class Renting:
         Secure machines, costing at most PRICE_LIMIT an hour, its disk included, holding at least the session's
         memory, and made by MAKER. RunPod stops it once LONGEST_RUN has passed since it was rented, live or not, and
         a stopped session's GPU is never taken for a live session. Answers StartFailed, saying why, at once and renting nothing while sessions can't
-        start, and when no such Card is free or the session doesn't answer within 10 minutes. On any failure,
+        start, and when no such Card is free or the session doesn't answer within START_LIMIT. On any failure,
         cancelling included, no GPU is left running.
         """
         sessions = self._sessions

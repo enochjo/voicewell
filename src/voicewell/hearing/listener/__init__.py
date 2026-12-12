@@ -103,7 +103,7 @@ class Heard:
     phone: str
     guesses: tuple[Guesses, ...]
     turns: tuple[SpeakerTurn, ...]
-    chances: tuple[DiarizerChances, ...] = ()
+    chances: tuple[DiarizerChances, ...]
 
 
 @dataclass(frozen=True)

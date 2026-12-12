@@ -7,13 +7,10 @@ from voicewell.clock import Clock
 
 class FakeHomeShelf:
     """A Home shelf kept in memory, keeping each file at the time on `clock`. `files` holds every file kept in its
-    folder, by its name, `fetched` the name of each file fetched, once each time, and `elsewhere_bytes` how
-    many bytes the rest of the Home shelf holds."""
+    folder, by its name."""
 
     def __init__(self, clock: Clock) -> None:
         self.files: dict[str, bytes] = {}
-        self.fetched: list[str] = []
-        self.elsewhere_bytes = 0
         self._clock = clock
         self._kept_at: dict[str, datetime] = {}
 
@@ -25,7 +22,6 @@ class FakeHomeShelf:
         return [name for name in self.files if name.startswith(folder)]
 
     def get(self, name: str) -> bytes:
-        self.fetched.append(name)
         return self.files[name]
 
     def kept_at(self, folder: str) -> dict[str, datetime]:
@@ -35,4 +31,4 @@ class FakeHomeShelf:
         return f"https://shelf.fake/{folder}"
 
     def size_in_bytes(self) -> int:
-        return self.elsewhere_bytes + sum(len(content) for content in self.files.values())
+        return sum(len(content) for content in self.files.values())

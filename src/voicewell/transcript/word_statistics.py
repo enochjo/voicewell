@@ -28,6 +28,8 @@ from voicewell.hearing import Guesses
 # Changing it is a change to the code, not a setting.
 WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.1e-7.arpa.gz"
 WORD_LIST_SHA256 = "71dd880667cb6ea3942bb1982988c91fb1208839a21911eeec7e31c857c4bdfb"
+# How long fetching the word list may wait for the next part of it, in seconds. An unmeasured starting value.
+WORD_LIST_WAIT_SECONDS = 120
 # The dials, tuned on the Tuning clip set for the right words from the right person (#428): how much the word
 # list weighs against the speech model; the bonus each word earns, above #97's 0, which turned misheard words into
 # missed ones; how many of the speech model's guesses at each moment are kept; and how many candidate texts the search
@@ -39,15 +41,6 @@ BEAM = 50
 # How many of the decoder's next likeliest texts, after its top one, give runner-up words: as the word scorer's training
 # examples were made (research/training_examples/make.py, #699).
 RUNNER_UP_TEXTS = 4
-
-
-class TopGuess(NamedTuple):
-    """What the speech model's likeliest guesses alone spell over a decoded word's stretches, `text`, and how sure the
-    model was of each, as a chance a stretch: `word_sureness` of the word decoded, `sureness` of this (spec #625)."""
-
-    text: str
-    word_sureness: float
-    sureness: float
 
 
 class DecodedWord(NamedTuple):
@@ -126,33 +119,25 @@ class WordStatistics:
                 ):
                     continue
                 given.append((word, first, after))
-                sureness = _top_guess(word, window[first:after], allowed).word_sureness
+                sureness = _word_sureness(word, window[first:after], allowed)
                 words.append(DecodedWord(word, window[first].start, window[after - 1].end, rank == 0, sureness))
         return words
 
 
-def _top_guess(word: str, stretches: Sequence[Guesses], allowed: Callable[[str], bool]) -> TopGuess:
-    """What the likeliest allowed guess at each of `stretches` alone spells, and how sure the speech model was of
-    `word` and of that, each the chance a stretch its guesses there had, on average in log score. Reads only the scores
-    the decoder was given, so it changes no word."""
-    letters: list[str] = []
-    last = None
-    tops, its = [], []
+def _word_sureness(word: str, stretches: Sequence[Guesses], allowed: Callable[[str], bool]) -> float:
+    """How sure the speech model was of `word` over `stretches`, the chance a stretch its allowed guesses there had, on
+    average in log score. The word scorer learned from it, so a change to how it is worked out moves the Bench."""
+    its = []
     for stretch in stretches:
         guesses = [guess for guess in stretch.likeliest if allowed(guess.spelling)]
-        top = guesses[0] if guesses else None
-        if top is not None and top.spelling != last:
-            letters.append(top.spelling)
-        last = None if top is None else top.spelling
-        tops.append(-math.inf if top is None else top.score)
         # shortcut: `word`'s own guess at a stretch is taken as its likeliest one spelling a part of it or a word
-        # break, as the decoder's path isn't given back; upgrade if the explanations mislead.
+        # break, as the decoder's path isn't given back.
         its.append(
             max(
                 (guess.score for guess in guesses if guess.spelling in word or guess.spelling == " "), default=-math.inf
             )
         )
-    return TopGuess(" ".join("".join(letters).split()), math.exp(sum(its) / len(its)), math.exp(sum(tops) / len(tops)))
+    return math.exp(sum(its) / len(its))
 
 
 class _WordList(LanguageModel):
@@ -183,9 +168,10 @@ def _read_word_list(weight: float, word_bonus: float) -> _WordList:
     kept = Path.home() / ".cache" / "voicewell" / f"word-list-{WORD_LIST_SHA256[:16]}.arpa"
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
-        with urlopen(WORD_LIST_URL, timeout=120) as fetched:
+        with urlopen(WORD_LIST_URL, timeout=WORD_LIST_WAIT_SECONDS) as fetched:
             packed = fetched.read()
-        assert hashlib.sha256(packed).hexdigest() == WORD_LIST_SHA256, f"{WORD_LIST_URL} is not the pinned word list"
+        if hashlib.sha256(packed).hexdigest() != WORD_LIST_SHA256:
+            raise RuntimeError(f"{WORD_LIST_URL} sent a file that is not the pinned word list, so nothing was kept")
         # Written whole under another name first, so programs fetching at once never read a part.
         with tempfile.NamedTemporaryFile("wb", dir=kept.parent, delete=False) as written:
             written.write(gzip.decompress(packed).lower())

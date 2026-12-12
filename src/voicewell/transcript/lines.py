@@ -1,5 +1,5 @@
 """The Transcript's lines as it gives them: each Word and each Saved line, shared by the Transcript's word and line
-handling and by Who said it."""
+handling."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -40,7 +40,8 @@ class Word:
 class SavedLine:
     """One stretch of one person's speech: its words in the order said, which never change once saved but for a
     Drowned word replaced by its guess, and the
-    Temporary voice credited with it, numbered from 1 in the order voices were first credited; and the Live line it
+    Temporary voice credited with it, numbered from 1 in the order a word was first kept for each voice, and changed
+    only when its voice is joined into another; and the Live line it
     replaces, `live_line`, whose final words are its words."""
 
     voice: int

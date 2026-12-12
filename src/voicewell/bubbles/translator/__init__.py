@@ -67,8 +67,8 @@ class Said:
 @dataclass(frozen=True)
 class ToGuess:
     """One voice's finished speech, `speech`, of the Temporary voice `voice`, its words as shown, in the order said,
-    each Drowned word not yet guessed one to guess; with the meeting before it, `meeting`, about the last 2 minutes,
-    and what was said in the 10 s after it, `after`, each oldest first (spec #709)."""
+    each Drowned word not yet guessed one to guess; with the latest stretch of the meeting before it, `meeting`,
+    and what was said in the stretch after it, `after`, each oldest first (spec #709)."""
 
     voice: int | None
     speech: tuple[SaidWord, ...]

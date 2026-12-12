@@ -21,7 +21,7 @@ from voicewell.transcript.speaker_scorer import (
 from voicewell.transcript.turns import REMEMBERED_SECONDS, Phone, Turn
 from voicewell.transcript.voices import RECOGNISING_LINE, RememberedVoice, TemporaryVoices
 
-__all__ = ["RememberedVoice", "WhoSaidIt"]
+__all__ = ["WhoSaidIt"]
 
 # Told of each join, in the order joined, by the Transcript, to carry it to its lines: the voice joined, the voice it
 # was joined into, the joined voice's number, None if it had none, and the number its Saved lines are credited to from

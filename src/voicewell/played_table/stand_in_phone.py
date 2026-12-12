@@ -217,7 +217,7 @@ class _Connection:
         if self.closed:
             return
         self.closed = True
-        await self._to_session.put({"type": "websocket.disconnect", "code": 1000})
+        await self._to_session.put({"type": "websocket.disconnect", "code": _ENDED_NORMALLY})
         assert self._serving is not None
         await self._serving
 

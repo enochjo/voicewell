@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import torch
 import torchaudio.transforms
 
+from voicewell.candidates import TODAY
 from voicewell.hearing.listener import RATE, Window
 from voicewell.hearing.timeline.clock_match import ClockMatch
 from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
@@ -29,7 +30,7 @@ __all__ = [
 # The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Chosen on the
 # Bench as showing words soonest for the same words (docs/research/windows-and-speech-models.md).
 WINDOW_SECONDS = 4.0
-TIMES_HEARD = 2
+TIMES_HEARD = TODAY.times_heard
 SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
 
 
@@ -49,7 +50,8 @@ def hearing_times(times_heard: int) -> Iterator[None]:
         TIMES_HEARD, SPACING_SECONDS = before, WINDOW_SECONDS / before
 
 
-# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard.
+# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard. An
+# unmeasured starting value.
 KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes every Recorded hearing stale.
 CONVERTING_VERSION = 1

@@ -24,6 +24,9 @@ log = logging.getLogger(__name__)
 
 # The header every Front desk ask carries its Shared secret in.
 SHARED_SECRET_HEADER = "Authorization"
+# How long a session is given to answer one ask, in seconds, before it counts as no answer. An unmeasured starting
+# value.
+ANSWER_SECONDS = 10
 
 
 class SessionJobs(Protocol):
@@ -57,7 +60,9 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
         import httpx2
 
         try:
-            async with httpx2.AsyncClient(base_url=session_address, transport=transport, timeout=10) as client:
+            async with httpx2.AsyncClient(
+                base_url=session_address, transport=transport, timeout=ANSWER_SECONDS
+            ) as client:
                 response = await client.request(self.method, self.path, headers=_headers(shared_secret))
         except httpx2.TransportError:
             # A GPU that is still starting can't be reached yet.

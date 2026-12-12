@@ -179,7 +179,7 @@ def _written_chances(chances: DiarizerChances) -> list[Any]:
 def _read_chances(start: float, end: float, frames: int, written: str) -> DiarizerChances:
     numbers = array("f")
     numbers.frombytes(base64.b64decode(written))
-    speakers = len(numbers) // frames if frames else 0
+    speakers = len(numbers) // frames
     return DiarizerChances(start, end, tuple(tuple(numbers[n * speakers : (n + 1) * speakers]) for n in range(frames)))
 
 
@@ -209,7 +209,7 @@ class RecordingListener:
         owed = sum(window.diarizer_owed for window in windows)
         listening, transcribing = trip.spent.gpu - trip.spent.transcribing, trip.spent.transcribing
         for window, what in zip(windows, trip.heard, strict=True):
-            share = window.diarizer_owed / owed if owed else 1 / len(windows)
+            share = window.diarizer_owed / owed
             self._kept.append(
                 KeptBeat(window.phone, window.beat, window.place, what, listening * share, transcribing * share)
             )
@@ -272,7 +272,7 @@ class Replay:
                     )
         self._asked.add((window.phone, window.beat))
         if self._refused is not None or kept is None:
-            return Heard(window.phone, (), ())
+            return Heard(window.phone, (), (), ())
         return kept.heard
 
     def outcome(self) -> Replayed | Refused:

@@ -58,7 +58,7 @@ BUBBLE_PAUSE_SECONDS = 1.5
 # before that Live line begins a new one. A starting value, untuned (#678): the longest Saved line length.
 LONGEST_BUBBLE_SECONDS = 20.0
 # How long, in seconds of speech, after a Bubble's last word its Drowned words are guessed: once it has ended and this
-# much more has been heard, so the guess sees what was said just after it (spec #709).
+# much more has been heard, so the guess sees what was said just after it (spec #709). An unmeasured starting value.
 GUESS_AFTER_SECONDS = 10.0
 # How long, in seconds on the session's clock, a guess may take before it is given up, its "…" staying. A starting
 # value, untuned: nothing waits for a guess, and Haiku answered the prototype's guesses in 3.7 s at slowest (#707).
@@ -67,7 +67,7 @@ GUESS_TIME_LIMIT_SECONDS = 10.0
 
 @dataclass(frozen=True)
 class BubbleDials:
-    """The guessed values Bubbles are made by (spec #470), each today's unless given: a session runs on today's,
+    """The values Bubbles are made by (spec #470), each today's unless given: a session runs on today's,
     TODAYS_BUBBLE_DIALS, and only a played table may be given others, to try them. `time_limit` is how long, in
     seconds on the session's clock, a translation may take before it is given up as no answer; `held_back` is how
     many of the last translated words of a Bubble's unfinished sentence aren't shown; `pause` is how long, in seconds
@@ -84,7 +84,8 @@ class BubbleDials:
 TODAYS_BUBBLE_DIALS = BubbleDials()
 
 
-# How far back the meeting sent with each translation reaches, in seconds on the session's clock.
+# How far back the meeting sent with each translation reaches, in seconds on the session's clock. An unmeasured
+# starting value.
 _MEETING_SECONDS = 120.0
 # What a sentence ends with, in the spoken words and in any translation of them; the Bench times a reader by it.
 SENTENCE_ENDS = (".", "?", "!", "。", "？", "！")
@@ -409,7 +410,7 @@ class _Translated(_Reading):
         )
         translating = asyncio.create_task(self._translated(bubble, asked, unfinished, bubble.finished_words))
         self._out.add(translating)
-        translating.add_done_callback(self._answered)
+        translating.add_done_callback(lambda done: _answered(self._out, done))
 
     async def _translated(
         self,
@@ -477,10 +478,9 @@ class _Translated(_Reading):
             self._recorder.said(Saying("Translation", None, "no answer" if translation is None else "answered", said))
         return translation
 
-    def _answered(self, translating: "asyncio.Task[None]") -> None:
-        # One that failed is kept, so whoever waits for every translation fails with it.
-        if not translating.cancelled() and translating.exception() is None:
-            self._out.discard(translating)
+
+class _TimedOut:
+    """No answer within the time limit."""
 
 
 class _Guessing(_Reading):
@@ -555,28 +555,34 @@ class _Guessing(_Reading):
         guessing.add_done_callback(lambda done: _answered(self._out, done))
 
     async def _guessed_in(self, asked: ToGuess, places: tuple[tuple[int, int], ...]) -> None:
-        # Each word guessed, in its place; none on no answer, or one past the time limit.
+        # Each word guessed, in its place; none on no answer, or one past the time limit. The guess is said only if the
+        # Recorder keeps moments, as saying it costs time.
+        answer = _within(self._clock, GUESS_TIME_LIMIT_SECONDS, self._translator.guess(asked))
+        guess = await (self._said_guess(asked, answer) if self._recorder.keeps else answer)
+        if isinstance(guess, _TimedOut) or guess is None:
+            return
+        if guesses := _guessing(guess, places):
+            self._guessed(guesses)
+
+    async def _said_guess(
+        self, asked: ToGuess, answer: Awaitable[Guess | _TimedOut | None]
+    ) -> Guess | _TimedOut | None:
+        # `answer`, awaited, with what was asked said before it and what came back said after.
         shown = as_translated(asked.speech)
         self._recorder.said(Saying("Translation", None, "guess asked", f'Asked for a guess of "{shown}".'))
-        answer = await _within(self._clock, GUESS_TIME_LIMIT_SECONDS, self._translator.guess(asked))
-        if isinstance(answer, _TimedOut) or answer is None or len(answer.words) != len(places):
+        guess = await answer
+        if isinstance(guess, _TimedOut):
             said = (
                 f'No guess for "{shown}": it timed out at the time limit of {GUESS_TIME_LIMIT_SECONDS} s; each … stays.'
-                if isinstance(answer, _TimedOut)
-                else f'No guess for "{shown}", as when the translator fails or refuses; each … stays.'
             )
             self._recorder.said(Saying("Translation", None, "no guess", said))
-            return
-        self._recorder.said(
-            Saying(
-                "Translation",
-                None,
-                "guessed",
-                f'Guessed for "{shown}": "{" ".join(word or DROWNED_WORD for word in answer.words)}".',
-            )
-        )
-        if guesses := _guessing(answer, places):
-            self._guessed(guesses)
+        elif guess is None:
+            said = f'No guess for "{shown}", as when the translator fails or refuses; each … stays.'
+            self._recorder.said(Saying("Translation", None, "no guess", said))
+        else:
+            words = " ".join(word or DROWNED_WORD for word in guess.words)
+            self._recorder.said(Saying("Translation", None, "guessed", f'Guessed for "{shown}": "{words}".'))
+        return guess
 
 
 def _guessing(answer: Guess, places: tuple[tuple[int, int], ...]) -> tuple[GuessedWord, ...]:
@@ -591,10 +597,6 @@ def _guessing(answer: Guess, places: tuple[tuple[int, int], ...]) -> tuple[Guess
 def _unguessed(word: SaidWord) -> bool:
     """Whether `word` is a Drowned word not yet guessed."""
     return isinstance(word, DrownedWord) and word.guess is None
-
-
-class _TimedOut:
-    """No answer within the time limit."""
 
 
 async def _within[T](clock: Clock, seconds: float, answer: Awaitable[T]) -> T | _TimedOut:
@@ -712,7 +714,7 @@ class Bubbles:
     def heard(self, speech: Iterable[Speech], heard_to: float) -> None:
         """Each of `speech` changed, in the order said, and is shown in each Reading language read, in its person's
         Bubble, its words with no translation yet in grey, and, if the Bubble's words changed, its words since its last
-        finished sentence asked to be translated again, with about the last 2 minutes of the meeting and the
+        finished sentence asked to be translated again, with the latest stretch of the meeting and the
         translation shown now; a Bubble left with no words shows no more. The session has heard up to `heard_to`, in
         seconds on the session's clock, so each Bubble whose person has paused the dials' pause by then ends and,
         once its words are all saved, shows its whole translation, its last words no longer held back."""
@@ -787,11 +789,11 @@ class Bubbles:
         return made
 
     def shown_in(self, language: str) -> tuple[BubbleNow, ...]:
-        """Every Bubble in `language` as it shows now, in the order they began."""
-        for reading in self._readings():
-            if language in reading.readers:
-                return tuple(reading.now(bubble) for bubble in reading.bubbles.values())
-        return ()
+        """Every Bubble in `language` as it shows now, in the order they began. `language` must already be read, through
+        read_in."""
+        reading = next((reading for reading in self._readings() if language in reading.readers), None)
+        assert reading is not None, f"{language} is shown only once read_in has read it"
+        return tuple(reading.now(bubble) for bubble in reading.bubbles.values())
 
     def heard_everything(self) -> None:
         """No more speech will be heard: every Bubble takes no more, and each whose words are all saved shows its
@@ -824,7 +826,7 @@ class Bubbles:
             changed: dict[int, _Bubble] = {}
             for each in words:
                 bubble = reading.by_line.get(each.line)
-                if bubble is None or each.line not in bubble.lines:
+                if bubble is None:
                     continue
                 speech = bubble.lines[each.line]
                 drowned = speech.words[each.place]

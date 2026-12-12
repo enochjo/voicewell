@@ -88,7 +88,7 @@ class HeardBeat:
     beat: Beat
     heard: tuple[Heard, ...]
     missing: tuple[MissingAudio, ...]
-    levels: tuple[Levels, ...] = ()
+    levels: tuple[Levels, ...]
 
 
 class Transcribing(Protocol):

@@ -204,8 +204,8 @@ class NameVoice:
 
 
 # Every Reading language a Phone may choose, each written as its ISO 639-3 code and its script's ISO 15924 code, with
-# its name in its own script: English, the spoken language, and those Anthropic publishes Claude's multilingual results
-# for (spec #470).
+# its name in its own script: English, the spoken language, and those the translator is published as translating well
+# (spec #470).
 READING_LANGUAGES: Mapping[str, str] = {
     "eng_Latn": "English",
     "spa_Latn": "Español",

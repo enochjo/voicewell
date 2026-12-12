@@ -25,6 +25,7 @@ from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization im
     Nemotron3DiarizationSpeakerCache,
 )
 
+from voicewell.candidates import TODAY
 from voicewell.hearing.listener import GUESSES, RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.hearing.listener.listening import (
     DiarizerStep,
@@ -109,7 +110,7 @@ class GpuModels:
     session it hears, downloading them first when this machine has none, with HF_TOKEN's key. Made once per
     program: once it finds a GPU to hear on, it counts the CPU cores this machine offers, the fewest of the cores the
     process may run on and every container CPU limit kept under CGROUPS; writes that number as an App log entry and
-    keeps it as `cores_offered`; and, before loading either model, holds the whole program's CPU threads for the
+    keeps it as `cores_offered`; and, before loading any of its models, holds the whole program's CPU threads for the
     models' work to it.
 
     Stops the program, saying why, before downloading or loading anything, when this machine has no GPU to hear on:
@@ -124,7 +125,7 @@ class GpuModels:
         model, revision = SPEECH_MODELS[speech_model]
         return _builds(speech_model, model, revision)
 
-    def __init__(self, speech_model: str = "3B") -> None:
+    def __init__(self, speech_model: str = TODAY.speech_model) -> None:
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "

@@ -4,7 +4,7 @@ judged by how far it rises above the Phone's Background noise level, in one plac
 import bisect
 import itertools
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -67,9 +67,7 @@ class Loudness:
     def rise(self, turn: TurnLoudness) -> float:
         """How far `turn` rises: its mean level while its speaker talks alone, or while they talk at all if never
         alone."""
-        return self._rise(turn.mean())
-
-    def _rise(self, mean: "_Mean") -> float:
+        mean = turn.mean()
         if not mean.counted:
             return -math.inf
         return 10 * math.log10(mean.summed / mean.counted) - self._background
@@ -90,13 +88,6 @@ class _Mean:
     def add(self, power: float) -> None:
         self.summed += power
         self.counted += 1
-
-    @staticmethod
-    def of(powers: Iterable[float]) -> "_Mean":
-        mean = _Mean()
-        for power in powers:
-            mean.add(power)
-        return mean
 
 
 class _Level(NamedTuple):

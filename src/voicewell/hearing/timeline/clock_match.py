@@ -24,6 +24,8 @@ SEARCH_SECONDS = 0.25
 SPEECH_BAND = (100.0, 4000.0)
 # A match counts only when its peak stands this many standard deviations clear of the rest of the search.
 PEAK_DEVIATIONS = 8.0
+# The rest of the search leaves out the peak and this many samples either side of it.
+PEAK_HALF_WIDTH = 2
 # A Phone getting ready has a window this long matched this often, in seconds; once placed, a longer one less often
 # (measured: docs/research/clock-match-on-test-clips.md).
 GETTING_READY_WINDOW_SECONDS, GETTING_READY_EVERY_SECONDS = 3.0, 1.0
@@ -242,7 +244,7 @@ class ClockMatch:
         weighted = torch.where(in_band, cross / (cross.abs() + 1e-12), 0)
         correlation = torch.fft.irfft(weighted, size)[: len(heard) - len(window) + 1]
         peak = int(correlation.argmax())
-        rest = torch.cat([correlation[: max(0, peak - 2)], correlation[peak + 3 :]])
+        rest = torch.cat([correlation[: max(0, peak - PEAK_HALF_WIDTH)], correlation[peak + PEAK_HALF_WIDTH + 1 :]])
         if not correlation[peak] - rest.mean() > PEAK_DEVIATIONS * rest.std():
             return
         middle_at = (start_at + end_at) / 2
