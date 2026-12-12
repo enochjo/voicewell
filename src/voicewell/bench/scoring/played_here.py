@@ -13,7 +13,7 @@ from voicewell.bench.hearings import (
 )
 from voicewell.bench.clip_set import QuickLook, TestClip
 from voicewell.bench.scoring.measures import ClipResult
-from voicewell.bench.scoring.scoring import ReaderScore, score, scored_for_the_reader
+from voicewell.bench.scoring.scoring import score
 from voicewell.bench.scoring.translation_closeness import (
     Translated,
     TranslatingWithReferences,
@@ -100,18 +100,10 @@ def _scored(clip: TestClip, played_back: PlayedBack, reading: AsHeard | Translat
             translation = AS_HEARD
         case TranslationScores():
             translation = reading.of(clip.name, played_back)
-    reader: ReaderScore | None
-    match translation:
-        # Only a clip whose every live translation answered is scored for its reader (spec #470).
-        case Translated():
-            reader = scored_for_the_reader(played_back.played)
-        case AsHeard() | Unanswered():
-            reader = None
     replayed = played_back.replayed
     return ClipResult(
         clip.name,
         scored,
-        reader,
         replayed.largest_place_gap,
         replayed.near_the_limit,
         played_back.card,

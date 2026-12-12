@@ -12,7 +12,8 @@ class FakeTranslator:
     """A Translator whose answer is the speech in capitals tagged with the Reading language, such as
     "[kor_Hang] GOOD MORNING"; that answer written in Hangul, each Latin letter swapped for its own Hangul syllable, A
     for 가, B for 각 and so on, when made `in_hangul`, as a translator writing Korean letters; or no answer while it
-    `fails`, which it doesn't at first and a test may change at any time, as when the internet goes down. Each answer
+    `fails`, which it doesn't at first and a test may change at any time, as when the internet goes down, or once it
+    has translated `answers_left` times, when a test sets it, as when the internet goes down mid-run. Each answer
     arrives `delay` seconds after it was asked for, on `clock`, the session's clock. `asked` is every translation asked
     of it, in the order asked.
 
@@ -27,6 +28,7 @@ class FakeTranslator:
         self._delay = delay
         self._in_hangul = in_hangul
         self.fails = False
+        self.answers_left: int | None = None
         self.guesses_nothing = False
         self.asked: list[ToTranslate] = []
         self.guessed: list[ToGuess] = []
@@ -34,8 +36,10 @@ class FakeTranslator:
     async def translate(self, asked: ToTranslate) -> Translation | None:
         self.asked.append(asked)
         await self._clock.sleep(self._delay)
-        if self.fails:
+        if self.fails or self.answers_left == 0:
             return None
+        if self.answers_left is not None:
+            self.answers_left -= 1
         answer = f"[{asked.reading_language}] {as_translated(asked.speech).upper()}"
         if self._in_hangul:
             answer = "".join(

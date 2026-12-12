@@ -18,12 +18,11 @@ from voicewell.hearing import HeardWith
 
 @dataclass(frozen=True)
 class ClipResult:
-    """One Test clip played and scored: the record every Measure is read from. `reader` is None unless every
-    translation answered (spec #470)."""
+    """One Test clip played and scored: the record every Measure is read from. Its reader is scored within its
+    translation, when that is Translated (spec #470)."""
 
     name: str
     score: ClipScore
-    reader: ReaderScore | None
     largest_place_gap_samples: int
     place_gap_warning: bool
     card: str
@@ -41,8 +40,9 @@ class ClipResult:
         return {measure: measure.read(self) for measure in measures}
 
     @property
-    def counts(self) -> dict[str, int]:
-        """Every word and line count its Measures are figured from, by its field in the results."""
+    def counts(self) -> dict[str, int | None]:
+        """Every word and line count its Measures are figured from, by its field in the results, None when the clip
+        has none."""
         return {count: read(self) for measure in self.measures for count, read in measure.counts.items()}
 
     def __getitem__(self, measure: "Measure") -> float | None:
@@ -101,7 +101,7 @@ class Measure:
     figure: str
     shown: InASentence | Unmarked
     read: Callable[[ClipResult], float | None]
-    counts: Mapping[str, Callable[[ClipResult], int]] = field(default_factory=dict)
+    counts: Mapping[str, Callable[[ClipResult], int | None]] = field(default_factory=dict)
 
     def said(self, value: float | None) -> str:
         """`value` as the summary says it, a dash for a figure no clip has."""
@@ -388,12 +388,17 @@ READER_FIRST_SHOWN_SECONDS_ALLOWED = 3
 READER_FINAL_SECONDS_ALLOWED = 5
 
 
-def _reader(read: Callable[[ReaderScore], float | None]) -> Callable[[ClipResult], float | None]:
-    return lambda clip: None if clip.reader is None else read(clip.reader)
+def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[ClipResult], T | None]:
+    """A clip's reader figure, None unless its translation is Translated, its reader then scored (spec #470)."""
 
+    def reader(clip: ClipResult) -> T | None:
+        match clip.translation:
+            case Translated(reader=scored):
+                return read(scored)
+            case AsHeard() | Unanswered():
+                return None
 
-def _reader_count(read: Callable[[ReaderScore], int]) -> Callable[[ClipResult], int]:
-    return lambda clip: 0 if clip.reader is None else read(clip.reader)
+    return reader
 
 
 READER_MEASURES = (
@@ -431,8 +436,8 @@ READER_MEASURES = (
         InASentence("Phones took back {} shown translated words for each final one"),
         _reader(_erasure),
         counts={
-            "erased_translated_words": _reader_count(lambda reader: reader.erased_words),
-            "translated_words": _reader_count(lambda reader: reader.final_words),
+            "erased_translated_words": _reader(lambda reader: reader.erased_words),
+            "translated_words": _reader(lambda reader: reader.final_words),
         },
         limit=Limit(ERASURE_ALLOWED, "under"),
     ),

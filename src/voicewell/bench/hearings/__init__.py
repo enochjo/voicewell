@@ -9,10 +9,8 @@ from voicewell.bench.hearings.replaying import (
 from voicewell.bench.hearings.translating import (
     AS_HEARD,
     KOREAN,
-    LANGUAGES,
     AsHeard,
     Guessing,
-    Language,
     ReadingOneClip,
     Translating,
     stop_unless_the_translator_answers,
@@ -22,10 +20,8 @@ from voicewell.bench.hearings.translating import (
 __all__ = [
     "AS_HEARD",
     "KOREAN",
-    "LANGUAGES",
     "AsHeard",
     "Guessing",
-    "Language",
     "ReadingOneClip",
     "HearingsShelf",
     "KeptHearing",

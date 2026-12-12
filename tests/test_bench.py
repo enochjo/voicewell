@@ -49,7 +49,7 @@ from voicewell.bench import (
     open_test_clip_set,
     remake_hearings,
     recipes_of,
-    newest_runs,
+    newest_run,
     WatchedClip,
     bench_run as start_a_bench_run,
 )
@@ -492,9 +492,30 @@ class TestATranslatedRun:
             in first_summary
         )
         assert len(kept_references(shelf, made)) == 1
+        # Every live translation answered, so the reader's counts are scored.
+        clip = scenario["test_clips"][0]
+        assert isinstance(clip["translated_words"], int) and clip["translated_words"] > 0
+        assert isinstance(clip["erased_translated_words"], int)
         # The second run finds the reference kept, asks for none, and scores against it alike.
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
+
+    def test_a_clip_whose_live_translation_gave_no_whole_answer_leaves_its_reader_unscored_its_counts_blank(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        translator = FakeTranslator(clock, 0.5, in_hangul=True)
+        # Answers the run's first, small translation, then fails, as when the internet goes down mid-run.
+        translator.answers_left = 1
+        results, _ = results_of(bench_run(shelf, made, [ONE_PERSON], tmp_path, translator=translator, mac_clock=clock))
+
+        ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
+        assert [unscored["why"] for unscored in results["translations_unscored"]] == [
+            f"{clip['name']}'s translator gave no whole answer at least once"
+        ]
+        assert clip["reader_erasure"] is None
+        assert (clip["translated_words"], clip["erased_translated_words"]) == (None, None)
 
 
 class TestRemakingHearings:
@@ -698,7 +719,7 @@ def bench_folder_of(ran: Report) -> Path:
 
 def screens_of(ran: Report, clip: str) -> WatchedClip:
     """The Watching file's Test clip the Bench run that `ran` kept of its Test clip `clip`, as Watching reads its newest run."""
-    saved = newest_runs(bench_folder_of(ran))["english"]
+    saved = newest_run(bench_folder_of(ran), "english")
     assert saved is not None
     (screens,) = [each for each in saved.clips if each.name == clip]
     return screens
@@ -716,10 +737,7 @@ class TestWatching:
 
         ran = bench_run(shelf, made, [two_clips], tmp_path)
 
-        runs = newest_runs(bench_folder_of(ran))
-        # Read as heard, the run is the newest in English; none was translated, so Korean has none.
-        assert runs["korean"] is None
-        saved = runs["english"]
+        saved = newest_run(bench_folder_of(ran), "english")
         assert saved is not None
         assert [each.name for each in saved.clips] == ["typical-table-1", "typical-table-2"]
         # The Watching file names its run, and is the one file Watching reads.

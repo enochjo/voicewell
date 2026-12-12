@@ -14,7 +14,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from voicewell.bench.command_line import ON_THE_MAC, parser
-from voicewell.bench.report import newest_runs, recording_file, watching_file_json
+from voicewell.bench.report import newest_run, recording_file, watching_file_json
 from voicewell.bench.settings import MacBenchFolder
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
@@ -24,9 +24,10 @@ PAGE = Path(__file__).parent / "page" / "dist"
 
 
 def watching_page(bench_folder: Path) -> Starlette:
-    """The Watching page and what it asks for: the newest run kept in the Mac's `bench_folder` in each language, its
-    Watching file, as the Report gives it; and a Phone's Recording, which the browser streams."""
-    saved = newest_runs(bench_folder)
+    """The Watching page and what it asks for: the newest run kept in the Mac's `bench_folder` read as heard, and
+    the newest translated into Korean, each its Watching file, as the Report gives it; and a Phone's Recording, which
+    the browser streams."""
+    saved = {"english": newest_run(bench_folder, "english"), "korean": newest_run(bench_folder, "korean")}
 
     async def shown(_request: Request) -> Response:
         return JSONResponse(

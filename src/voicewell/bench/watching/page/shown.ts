@@ -19,12 +19,10 @@ export type Moment = Omit<KeptMoment, "lane"> & { readonly lane: Lane | "Sent to
 // The newest saved run of each language, or null for a language with none.
 export type Runs = Readonly<Record<Language, WatchingFile | null>>;
 
-// A Record, so a language left out of the menu fails the build.
-const LANGUAGES: Readonly<Record<Language, { readonly named: string; readonly run: string }>> = {
-  english: { named: "English", run: "scripts/bench" },
-  korean: { named: "Korean", run: "scripts/bench --translate" },
-};
-const MENU_LANGUAGES = (Object.keys(LANGUAGES) as Language[]).map((language) => ({ language, ...LANGUAGES[language] }));
+const LANGUAGES: readonly { readonly language: Language; readonly named: string; readonly run: string }[] = [
+  { language: "english", named: "English", run: "scripts/bench" },
+  { language: "korean", named: "Korean", run: "scripts/bench --translate" },
+];
 
 // A Test clip of a run, as the drop-down offers it: named with its language and its run's date and branch.
 export interface Choice {
@@ -40,7 +38,7 @@ export function menu(runs: Runs | null): {
   readonly groups: readonly { readonly label: string; readonly choices: readonly Choice[] }[];
   readonly notKept: readonly string[];
 } {
-  const groups = MENU_LANGUAGES.flatMap(({ language, named }) => {
+  const groups = LANGUAGES.flatMap(({ language, named }) => {
     const saved = runs?.[language];
     if (saved === undefined || saved === null) {
       return [];
@@ -57,7 +55,7 @@ export function menu(runs: Runs | null): {
         })),
     }));
   });
-  const notKept = MENU_LANGUAGES.filter(({ language }) => runs?.[language] === null).map(
+  const notKept = LANGUAGES.filter(({ language }) => runs?.[language] === null).map(
     ({ run }) => `No ${run} run has kept a Watching file yet.`,
   );
   return { groups, notKept };

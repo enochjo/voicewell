@@ -13,6 +13,7 @@ from functools import partial
 
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
+from voicewell.bench.scoring.scoring import ReaderScore, scored_for_the_reader
 from voicewell.bubbles import Bubbles, Speech
 from voicewell.bubbles.translator import Translator, as_translated
 from voicewell.clock.stepped import SteppedClock
@@ -41,11 +42,13 @@ class Unscored:
 
 @dataclass(frozen=True)
 class Translated:
-    """A translated clip's three scores (#532, #533, #534), each scored or the reason it isn't."""
+    """A translated clip whose every live translation answered: its three scores (#532, #533, #534), each scored or the
+    reason it isn't, and what its reader saw, scored for such a clip alone (spec #470)."""
 
     closeness: Scored | Unscored
     ceiling: Scored | Unscored
     true_words: Scored | Unscored
+    reader: ReaderScore
 
     @property
     def unscored(self) -> tuple[str, ...]:
@@ -159,13 +162,13 @@ async def _clip_scoring(
         unscored = Unscored(
             f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
         )
-        return partial(_unscored, Translated(unscored, unscored, unscored))
+        return partial(_translated, lambda _played: unscored, unscored, unscored)
     elif not _korean(made.text):
         unscored = Unscored(
             f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
             "closeness isn't scored"
         )
-        return partial(_unscored, Translated(unscored, unscored, unscored))
+        return partial(_translated, lambda _played: unscored, unscored, unscored)
     else:
         test_clip_set.keep_reference_translation(name, made.text)
         reference = made.text
@@ -180,17 +183,20 @@ async def _clip_scoring(
     )
     if (live := await _true_words_read(turns, reading, beat)) is not None:
         true_words = Scored(_chrf(live, reference))
-    return partial(_scored, reference, ceiling, true_words)
+    return partial(_translated, partial(_closeness, reference), ceiling, true_words)
 
 
-def _unscored(translated: Translated, _played: PlayedTable) -> Translated:
-    return translated
-
-
-def _scored(
-    reference: str, ceiling: Scored | Unscored, true_words: Scored | Unscored, played: PlayedTable
+def _translated(
+    closeness: Callable[[PlayedTable], Scored | Unscored],
+    ceiling: Scored | Unscored,
+    true_words: Scored | Unscored,
+    played: PlayedTable,
 ) -> Translated:
-    return Translated(Scored(_chrf(_read_at_the_end(played), reference)), ceiling, true_words)
+    return Translated(closeness(played), ceiling, true_words, scored_for_the_reader(played))
+
+
+def _closeness(reference: str, played: PlayedTable) -> Scored:
+    return Scored(_chrf(_read_at_the_end(played), reference))
 
 
 async def _true_words_read(turns: "Sequence[AnswerLine]", reading: Translating, beat: float) -> str | None:
