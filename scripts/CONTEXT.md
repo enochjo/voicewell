@@ -17,8 +17,7 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |
 | merge a pull request to main | `scripts/merge <pull request>` |
 
-GitHub runs `scripts/check` and `scripts/test` side by side on every pull request (`.github/workflows/checks.yml` and
-`tests.yml`), each with its own switch.
+GitHub runs `scripts/test` on every pull request (`.github/workflows/tests.yml`); `scripts/check` runs only on the Mac.
 
 ## The machinery
 

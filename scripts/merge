@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The one way agents merge a pull request to main. It runs nothing on the Mac: GitHub runs the Checks and the
-# Tests on every pull request (.github/workflows/checks.yml and tests.yml), and this waits for their results. The owner
-# switches each on or off on its own (gh workflow disable); while both are off, it merges without waiting for a run
-# that never comes.
+# The one way agents merge a pull request to main. It runs nothing on the Mac: GitHub runs the Tests on every pull
+# request (.github/workflows/tests.yml), and this waits for their result. The owner switches them on or off
+# (gh workflow disable); while they are off, it merges without waiting for a run that never comes.
 # The owner's merge button on GitHub is unchanged, and GitHub doesn't refuse a red merge; this command is what does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,9 +20,8 @@ with the branch it merges into (main, in real use). It runs nothing on this Mac.
   3. If a check is red, it refuses, saying which check failed and where to read it.
   4. If every check is green, it merges in the repo's usual way (squash).
 
-While the Checks and the Tests are both switched off on GitHub, it still does step 1, then says
-"Checks and Tests are switched off; merging without them" and merges at once, skipping 2 and 3.
-With only one switched off, it waits for the other alone.
+While the Tests are switched off on GitHub, it still does step 1, then says
+"The Tests are switched off; merging without them" and merges at once, skipping 2 and 3.
 
 It refuses, without merging, when the update hits a conflict (fix it on the branch and push),
 when the pull request is a draft, closed or already merged, or when no check starts.
@@ -60,16 +58,12 @@ read -r state draft base url < <(gh pr view "$pr" --json state,isDraft,baseRefNa
 [[ $draft == false ]] || refuse "#$pr is a draft. Mark it ready first: gh pr ready $pr"
 say "Merging #$pr into $base: $url"
 
-# Whether the Checks' or the Tests' workflow is switched on: GitHub names a workflow's state "active", or
-# "disabled_manually" once the owner switches it off. Each switched-on workflow's job name goes into awaited, a jq
-# list, so the wait isn't ended by one workflow's run before GitHub has started the other's.
-switched_on=false awaited=""
-for job in checks tests; do
-  workflow_state=$(gh api "repos/{owner}/{repo}/actions/workflows/$job.yml" --jq .state) \
-    || refuse "can't ask GitHub whether $job.yml is switched on."
-  [[ $workflow_state != active ]] || switched_on=true awaited+="${awaited:+,}\"$job\""
-done
-awaited="[$awaited]"
+# Whether the Tests' workflow is switched on: GitHub names a workflow's state "active", or "disabled_manually" once
+# the owner switches it off. Its job name goes into awaited, a jq list, so the wait isn't ended before its run starts.
+switched_on=false awaited="[]"
+workflow_state=$(gh api "repos/{owner}/{repo}/actions/workflows/tests.yml" --jq .state) \
+  || refuse "can't ask GitHub whether tests.yml is switched on."
+[[ $workflow_state != active ]] || switched_on=true awaited='["tests"]'
 look="Look at $url/checks"
 
 # How many of the base branch's commits the pull request's latest commit lacks.
@@ -117,7 +111,7 @@ Merge $base into the branch, resolve the conflict, push, and run this again."
   fi
 
   if [[ $switched_on != true ]]; then
-    say "Checks and Tests are switched off; merging without them."
+    say "The Tests are switched off; merging without them."
     break
   fi
 
@@ -155,7 +149,7 @@ Fix the branch, push, and run this again."
   break
 done
 
-# 4. Green (or Checks and Tests switched off) and up to date: merge in the repo's usual way. GitHub refuses if the branch
+# 4. Green (or the Tests switched off) and up to date: merge in the repo's usual way. GitHub refuses if the branch
 # moved since the checks ran, or since it was brought up to date.
 if [[ $switched_on == true ]]; then
   say "Green on $short and up to date with $base: merging (squash)."

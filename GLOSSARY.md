@@ -363,7 +363,7 @@ Every rule the code must pass without running a test. They take seconds and give
 _Avoid_: Fast checks, quick checks, pre-push checks, smoke test
 
 **Tests**:
-Every kept test, run together as one timed run. They take minutes and their speed depends on how busy the machine is. Every pull request runs them beside the **Checks**, and while the owner has both switched on, both must pass before a merge to main. Unlike the **Bench**, they pass or fail a change.
+Every kept test, run together as one timed run. They take minutes and their speed depends on how busy the machine is. GitHub runs them on every pull request, and while the owner has them switched on, they must pass before a merge to main. Unlike the **Bench**, they pass or fail a change.
 _Avoid_: Full checks, CI, the suite
 
 **Slow line**:

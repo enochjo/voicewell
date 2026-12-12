@@ -1,4 +1,4 @@
-# Installs what the Checks (checks.yml) and the Tests (tests.yml) run on, after the checkout.
+# Installs what the Tests (tests.yml) run on, after the checkout.
 name: Install
 description: Python and its libraries, and the Phone page's libraries, from the lock files.
 

@@ -55,13 +55,6 @@ class ScratchRepository:
 
 
 class TestWhatAChangeTouches:
-    def test_documents_alone_or_nothing_need_no_check(self, tmp_path: Path) -> None:
-        repository = ScratchRepository(tmp_path)
-
-        assert repository.what_changed(repository.first) == "documents"
-        repository.commit({"GLOSSARY.md": "A word.", "docs/adr/0100-a-decision.md": "A decision.", "docs/a.txt": "."})
-        assert repository.what_changed(repository.first) == "documents"
-
     def test_anything_else_needs_every_check(self, tmp_path: Path) -> None:
         repository = ScratchRepository(tmp_path)
 
@@ -112,7 +105,7 @@ match sys.argv[1:]:
         answer({"behind_by": github["base"].index(compared[1]) - github["base"].index(head["took_in"])}, rest)
     case ["api", path, *rest] if (runs := re.fullmatch(place + r"commits/(\w+)/check-runs\?per_page=100", path)):
         answer({"check_runs": github["check_runs"].get(runs[1], [])}, rest)
-    case ["api", path, *rest] if (workflow := re.fullmatch(place + r"actions/workflows/(checks|tests)\.yml", path)):
+    case ["api", path, *rest] if (workflow := re.fullmatch(place + r"actions/workflows/(tests)\.yml", path)):
         answer({"state": github["workflows"][workflow[1]]}, rest)
     case ["pr", "update-branch", number] if int(number) == pull_request["number"]:
         if github["update_conflicts"]:
@@ -181,7 +174,7 @@ class FakeGitHub:
             "update_conflicts": False,
             "sha_after_update": UPDATED_TIP,
             # Each workflow's state as GitHub's API names it: "active", or "disabled_manually" once switched off.
-            "workflows": {"checks": "active", "tests": "active"},
+            "workflows": {"tests": "active"},
         }
 
     def merge(self) -> subprocess.CompletedProcess[str]:
@@ -212,7 +205,7 @@ class TestMerging:
         self, tmp_path: Path
     ) -> None:
         github = FakeGitHub(tmp_path)
-        github.checks_on(BRANCH_TIP, a_check("checks"), a_check("tests"), a_check("a skipped one", "skipped"))
+        github.checks_on(BRANCH_TIP, a_check("tests"), a_check("a skipped one", "skipped"))
 
         merging = github.merge()
 

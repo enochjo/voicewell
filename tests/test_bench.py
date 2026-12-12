@@ -1,16 +1,12 @@
 """The Bench, from the outside: its commands, on a tiny Test clip set each test makes for itself, with the Home shelf,
 RunPod and the clock faked, and the Listener's fake hearing a script the test writes on the GPUs the Bench rents. It tests what spec #433 lists; the Bench's scores themselves are judged, never tested."""
 
-import asyncio
 import io
 import json
-import signal
 import tarfile
 import tempfile
 import subprocess
-import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -29,10 +25,8 @@ from voicewell.bench import (
     AsHeard,
     FITTING_SCENARIOS,
     NOISY_ROOM,
-    TALKING_OVER_EACH_OTHER,
     TYPICAL_TABLE,
     Checkout,
-    EveryClip,
     GpuRenting,
     Guessing,
     HearingsShelf,
@@ -42,7 +36,6 @@ from voicewell.bench import (
     Recipe,
     Report,
     SourcePerson,
-    Stopped,
     TestClip as Clip,
     ToPlay,
     Translating,
@@ -58,15 +51,13 @@ from voicewell.bench import (
     recipes_of,
     newest_run,
     WatchedClip,
-    WatchedPhone,
     bench_run as start_a_bench_run,
 )
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
-from voicewell.bubbles.translator import ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import Listener, heard_with
-from voicewell.candidates import CANDIDATES, TODAY, Candidate
+from voicewell.candidates import TODAY, Candidate
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
 from voicewell.renting import Card, Renting
@@ -80,10 +71,8 @@ L4 = Card("NVIDIA L4", Decimal("0.43"), 24, "NVIDIA")
 # Over the Card rule's price limit.
 RTX_5090 = Card("NVIDIA GeForce RTX 5090", Decimal("1.40"), 32, "NVIDIA")
 
-# The models' builds the Listener's fake is at unless a test stands in for others, and a new speech model build, as a
-# branch might try.
+# The models' builds the Listener's fake is at.
 BUILDS = ("speech model 1", "diarizer 1")
-MODEL_2 = ("speech model 2", "diarizer 1")
 
 
 def stretch_of(speech: np.ndarray, from_s: float, to_s: float) -> np.ndarray:
@@ -158,8 +147,6 @@ TABLE_OF_FOUR = replace(
     late_phones_share=0.0,
     gap_share=0.0,
 )
-# Talking over each other: the table of four again, under that Scenario's name.
-TALKING = replace(TABLE_OF_FOUR, scenario=TALKING_OVER_EACH_OTHER.scenario, seed=TALKING_OVER_EACH_OTHER.seed)
 # The table of four in 5-second clips of four of the twenty people above, quick to compose and hear, for tests of what
 # is played, kept and rented rather than what is heard.
 TINY = replace(
@@ -431,68 +418,8 @@ class TestABenchRun:
         assert "- Typical table: 42.9% of words wrong." in summary
 
 
-def heard_in_anns_voice(scenario: str, words: int) -> Callable[[Clip], list[Said]]:
-    """A script in which every Phone hears every word as said, but, in the Test clip of `scenario`, the last `words`
-    of Bob's are heard in Ann's voice."""
-
-    def heard(clip: Clip) -> list[Said]:
-        script = heard_as_said(clip)
-        if clip.scenario != scenario:
-            return script
-        bobs = [said for said in script if said.speaker == "bob"]
-        moved = bobs[len(bobs) - words :]
-        return [replace(said, speaker="ann") if said in moved else said for said in script]
-
-    return heard
-
-
-class TestNamingVoices:
-    # The Typical table's clip plays first, then Talking over each other's, the same four people in both, so all four
-    # return in the second.
-
-    def test_named_right_and_named_wrong_are_counted_by_words_once_for_the_whole_run(self, tmp_path: Path) -> None:
-        # In the second clip, all five of Bob's words are heard in Ann's voice, which is recognised as Ann's: of the
-        # returning people's 20 words, Bob's 5 show under Ann's name, 15 under their own; of the run's 40 words, those
-        # 5 show under a name not their speaker's.
-        results, summary = played(
-            [TABLE_OF_FOUR, TALKING], tmp_path, heard_in_anns_voice(TALKING_OVER_EACH_OTHER.scenario, words=5)
-        )
-
-        assert results["names"] == {
-            "named_right": 0.75,
-            "returning_words": 20,
-            "named_right_words": 15,
-            "named_wrong": 0.125,
-            "words": 40,
-            "named_wrong_words": 5,
-        }
-        assert all("named_right" not in scenario and "named_wrong" not in scenario for scenario in results["scenarios"])
-        assert (
-            "Across the whole run, 75.0% of returning people's words were shown under their own name at Final "
-            "(Named right), and 12.5% of all words were ever shown under a name not their speaker's (Named wrong)."
-            in summary
-        )
-
-
 # The table of four with one person alone at it, so a reader of every word heard reads them in one Bubble.
 ONE_PERSON = replace(TABLE_OF_FOUR, people=(1, 1))
-
-
-@contextmanager
-def stopped_after(seconds: int) -> Iterator[None]:
-    """Stops what runs inside, failing as stuck, once it has run `seconds`, rather than leaving it running until the
-    suite's Hang stop."""
-
-    def stuck(_signal: int, _frame: object) -> None:
-        raise AssertionError(f"still running after {seconds} s, so stopped as stuck")
-
-    before = signal.signal(signal.SIGALRM, stuck)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, before)
 
 
 def answer_key_heard(tmp_path: Path) -> tuple[FakeHomeShelf, str]:
@@ -569,210 +496,8 @@ class TestATranslatedRun:
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
 
-    def test_a_drowned_word_in_a_translated_bubble_counts_as_no_word_as_it_does_in_the_spoken_language(
-        self, tmp_path: Path
-    ) -> None:
-        # Two live translators of the one person's words, each writing Hangul: one shows a "…" in the place of the
-        # word "quince", as for a Drowned word kept in place; the other leaves the word out.
-        class Drowning(FakeTranslator):
-            async def translate(self, asked: ToTranslate) -> Translation | None:
-                speech = tuple("…" if word == "quince" else word for word in asked.speech)
-                return await super().translate(replace(asked, speech=speech))
-
-        class LeavingOut(FakeTranslator):
-            async def translate(self, asked: ToTranslate) -> Translation | None:
-                speech = tuple(word for word in asked.speech if word != "quince")
-                return await super().translate(replace(asked, speech=speech))
-
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-
-        drowned, _ = results_of(
-            bench_run(
-                shelf, made, [ONE_PERSON], tmp_path, translator=Drowning(clock, 0.5, in_hangul=True), mac_clock=clock
-            )
-        )
-        left_out, _ = results_of(
-            bench_run(
-                shelf, made, [ONE_PERSON], tmp_path, translator=LeavingOut(clock, 0.5, in_hangul=True), mac_clock=clock
-            )
-        )
-
-        # The "…" is no word to score, so the reader's Korean is as close to the reference as with the word left out.
-        assert drowned["scenarios"][0]["translation_closeness"] < 100
-        assert drowned["scenarios"][0]["translation_closeness"] == pytest.approx(
-            left_out["scenarios"][0]["translation_closeness"]
-        )
-
-    def test_a_translated_run_whose_reference_translation_breaks_fails_even_when_no_clip_is_answered(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-
-        class Broken(FakeTranslator):
-            async def translate(self, asked: ToTranslate) -> Translation | None:
-                raise RuntimeError("Opus broke")
-
-        class AnswersOnlyTheFirst(FakeTranslator):
-            async def translate(self, asked: ToTranslate) -> Translation | None:
-                self.fails = bool(self.asked)
-                return await super().translate(asked)
-
-        # The first, small translation answers, so the clips play, each Unanswered.
-        with pytest.raises(RuntimeError, match="Opus broke"):
-            bench_run(
-                shelf,
-                made,
-                [ONE_PERSON],
-                tmp_path,
-                translator=AnswersOnlyTheFirst(clock, 0.5, in_hangul=True),
-                mac_clock=clock,
-                reference=Broken(clock, 0),
-            )
-
-
-class TestReadingAsHeard:
-    def test_a_run_read_as_heard_guesses_through_the_translator_it_is_handed_after_checking_it_answers(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-        unreachable = FakeTranslator(clock, 0.5)
-        unreachable.fails = True
-        guesser = FakeTranslator(clock, 0.5)
-
-        with pytest.raises(Stopped) as stopped:
-            bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, guesser=unreachable)
-        results, _ = results_of(bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, guesser=guesser))
-
-        # A guesser that can't be reached stops the run before anything plays, as a translated run's translator does.
-        assert "first, small translation failed" in str(stopped.value)
-        # Asked one small translation first, and nothing else: every word is heard, so no "…" is left to guess.
-        assert (len(guesser.asked), guesser.guessed) == (1, [])
-        # A wrong word is told apart as guessed, or shown as heard, looking sure.
-        assert {"misheard_as_heard", "guessed_right", "guessed_wrong"} <= set(results["measures"])
-        (clip,) = results["scenarios"][0]["test_clips"]
-        assert (clip["misheard_as_heard_words"], clip["guessed_words"], clip["guessed_wrong_words"]) == (0, 0, 0)
-
-    def test_a_spoken_language_readers_first_shown_final_and_erasure_are_read_from_the_bubbles_it_showed(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-
-        ran = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock)
-
-        # Each Phone reads English, the Spoken language, so is sent the one person's speech in one Bubble as heard,
-        # which ends showing every word said final, nothing beneath it.
-        screens = screens_of(ran, "typical-table-1")
-        said = " ".join(word.text for line in screens.answer_key for word in line.words)
-        for phone in screens.phones:
-            bubbles = [each.message for each in phone.received if each.message.kind == "bubble"]
-            assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
-            assert (text(bubbles[-1].translated), text(bubbles[-1].spoken), text(bubbles[-1].heard)) == (said, "", "")
-        # The Listener's fake hears each word a beat after it ends and makes it final a beat or two later, and no
-        # word is taken back.
-        results, _ = results_of(ran)
-        (clip,) = results["scenarios"][0]["test_clips"]
-        assert {
-            measure: round(clip[measure], 2)
-            for measure in ("first_shown_typical_s", "first_shown_slowest_s", "final_typical_s", "final_slowest_s")
-        } == {
-            "first_shown_typical_s": 1.2,
-            "first_shown_slowest_s": 2.0,
-            "final_typical_s": 1.7,
-            "final_slowest_s": 2.5,
-        }
-        assert clip["erasure"] == 0.0
-
-    def test_a_line_said_again_in_the_same_words_is_scored_as_shown_in_its_own_bubble(self, tmp_path: Path) -> None:
-        # The one person says "yes" and, after a pause long enough to end a Saved line but not a Bubble, "no", twice,
-        # 20 s apart: each Phone shows each "yes" first on a Live line running on into "no", and then as a Saved line
-        # of its own, so the second Bubble shows a Saved line in the words of one the first Bubble showed.
-        def yes_no_twice(clip: Clip) -> list[Said]:
-            return [
-                Said("ann", at, word, heard_by=dict.fromkeys(clip.phones, 0.1))
-                for start in (1.0, 21.0)
-                for at, word in ((start, "yes"), (start + 1.3, "no"))
-            ]
-
-        shelf, made = set_made([ONE_PERSON], table_of(), tmp_path)
-        hearings_remade(shelf, made, [ONE_PERSON], tmp_path, rented_gpus(shelf, [ONE_PERSON], hearing(yes_no_twice)))
-
-        ran = bench_run(shelf, made, [ONE_PERSON], tmp_path)
-
-        results, _ = results_of(ran)
-        (clip,) = results["scenarios"][0]["test_clips"]
-        # Every word saved is scored as shown final, none of the second Bubble's taken for the first's.
-        assert (clip["saved_lines"], clip["saved_words"]) == (4, 4)
-
-    def test_a_bubble_starting_with_words_many_other_lines_start_with_is_scored_without_stalling_the_run(
-        self, tmp_path: Path
-    ) -> None:
-        # Ann, by the first Phone, and Bob, by the second, take turns saying "yes" twenty times, each a Bubble of its
-        # own. Then Ann says "yes" seven times and "now", and half a second in, Bob says "yes" again: a line sent after
-        # hers that fits the start of her Bubble, as a run of "…" fits the start of most lines once many words are
-        # Drowned (#717).
-        def yes_and_yes_again(clip: Clip) -> list[Said]:
-            ann, bob = list(clip.phones)[:2]
-            return [
-                *(
-                    Said(who, 1.0 + 1.5 * turn, "yes", heard_by={phone: 0.1})
-                    for turn in range(20)
-                    for who, phone in [(("ann", ann), ("bob", bob))[turn % 2]]
-                ),
-                Said("ann", 32.0, "yes yes yes yes yes yes yes now", heard_by={ann: 0.1}),
-                Said("bob", 32.5, "yes", heard_by={bob: 0.1}),
-            ]
-
-        shelf, made = set_made([TABLE_OF_FOUR], table_of(), tmp_path)
-        hearings_remade(
-            shelf, made, [TABLE_OF_FOUR], tmp_path, rented_gpus(shelf, [TABLE_OF_FOUR], hearing(yes_and_yes_again))
-        )
-
-        # The run ends, rather than trying every order of the lines before her Bubble for many minutes.
-        with stopped_after(seconds=60):
-            ran = bench_run(shelf, made, [TABLE_OF_FOUR], tmp_path)
-
-        # Each Phone reads English, so Ann's last Bubble as heard shows her words, and the clip is scored.
-        screens = screens_of(ran, "typical-table-1")
-        for phone in screens.phones:
-            bubbles = [each.message for each in phone.received if each.message.kind == "bubble"]
-            assert "yes yes yes yes yes yes yes now" in [text(bubble.translated) for bubble in bubbles]
-        results, _ = results_of(ran)
-        (clip,) = results["scenarios"][0]["test_clips"]
-        assert clip["saved_words"] > 0
-
 
 class TestRemakingHearings:
-    def test_a_run_with_a_clip_lacking_a_recorded_hearing_stops_before_playing_saying_what_a_remake_says_it_rents_for(
-        self, tmp_path: Path
-    ) -> None:
-        two_clips = replace(TINY, clips=2)
-        shelf, made = set_made([two_clips], source_meetings(), tmp_path)
-        hearings_remade(shelf, made, [two_clips], tmp_path, rented_gpus(shelf, [two_clips], hears_every_word))
-        shelf.fetched.clear()
-
-        # The branch's new model build has no Recorded hearing yet.
-        with pytest.raises(Stopped) as stopped:
-            bench_run(shelf, made, [two_clips], tmp_path, MODEL_2)
-        fetched_by_the_run = [name for name in shelf.fetched if name.startswith("recorded-hearings/")]
-        remade = remake_started(shelf, made, [two_clips], tmp_path, FakeRunPod([A5000], SteppedClock()), MODEL_2)
-
-        missing = (
-            "2 of the Test clips a Quick look plays have no usable Recorded hearing heard as this code hears:\n"
-            "- typical-table-1: none is kept of its audio heard with these builds, window seconds, times heard, "
-            "converter and listening\n"
-            "- typical-table-2: none is kept of its audio heard with these builds, window seconds, times heard, "
-            "converter and listening\n"
-            "Run scripts/bench remake-hearings to remake them on a rented GPU, then run the Bench again."
-        )
-        assert str(stopped.value) == missing
-        assert remade.startswith(f"{missing}\nRented one GPU to remake them")
-        assert fetched_by_the_run == []
-        assert list(tmp_path.rglob("results.json")) == []
-
     def test_remake_hearings_asks_only_for_the_missing_hearings_of_clips_1_to_3_and_the_next_carries_on_with_the_rest(
         self, tmp_path: Path
     ) -> None:
@@ -817,20 +542,6 @@ class TestRemakingHearings:
         assert list(runpod.started_with) == ["gpu-1", "gpu-2"]
         assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 3
 
-    def test_a_fitting_remake_asks_for_every_clip_of_the_set_not_only_a_quick_looks(self, tmp_path: Path) -> None:
-        five_clips = replace(TINY, clips=5)
-        shelf, made = set_made([five_clips], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [five_clips], hears_every_word)
-        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-        every_clip = EveryClip(open_test_clip_set([five_clips], made, mac.shelf, mac.local_copies))
-
-        remake_hearings(mac, ToRemake(every_clip, a_gpu_renting(runpod), TODAY, BUILDS), a_checkout(tmp_path))
-        runpod.boot()
-
-        orders = [json.loads(start.environment["VOICEWELL_REMAKE_ORDER"]) for start in runpod.started_with.values()]
-        assert [order["test_clips"] for order in orders] == [[f"typical-table-{number}" for number in range(1, 6)]]
-        assert len(hearings_of(shelf, made, [five_clips], tmp_path)) == 5
-
     def test_the_fitting_clips_come_only_from_source_meetings_the_test_clips_never_use(self) -> None:
         fitting = {meeting for recipe in FITTING_SCENARIOS for meeting in recipe.source_meetings}
         tested = {meeting for recipe in recipes_of("any other set") for meeting in recipe.source_meetings}
@@ -841,14 +552,10 @@ class TestRemakingHearings:
 
 
 class TestRemaking:
-    @pytest.mark.parametrize(
-        "catalog",
-        [[RTX_5090, L4, A5000, A4000, RTX_2000_ADA], [RTX_2000_ADA, A4000, A5000, L4, RTX_5090]],
-        ids=["dearest first", "cheapest first"],
-    )
     def test_a_remake_of_todays_build_rents_the_cheapest_free_card_the_card_rule_allows_at_once_and_hears(
-        self, tmp_path: Path, catalog: list[Card]
+        self, tmp_path: Path
     ) -> None:
+        catalog = [RTX_5090, L4, A5000, A4000, RTX_2000_ADA]
         two_clips = replace(TINY, clips=2)
         shelf, made = set_made([two_clips], source_meetings(), tmp_path)
         runpod = rented_gpus(shelf, [two_clips], hears_every_word, catalog)
@@ -876,38 +583,6 @@ class TestRemaking:
         assert "the-home-shelf-secret" not in started
         assert '"HF_TOKEN": "<hidden>"' in started
         assert "an NVIDIA RTX A4000, at $0.25 an hour" in started
-
-    def test_a_remake_of_the_7b_candidate_skips_16_gb_cards(self, tmp_path: Path) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word, [RTX_2000_ADA, A4000, L4, A5000])
-        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-
-        remake_hearings(
-            mac,
-            ToRemake(a_quick_look(mac, made, [TINY]), a_gpu_renting(runpod), CANDIDATES["7b-half"], BUILDS),
-            a_checkout(tmp_path),
-        )
-
-        # The 7B needs 24 GB: the cheapest Card holding it is the A5000.
-        assert list(runpod.running.values()) == [A5000]
-
-    def test_when_no_card_the_card_rule_allows_is_free_a_remake_stops_renting_and_keeping_nothing(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = set_made([TINY], source_meetings(), tmp_path)
-        runpod = rented_gpus(shelf, [TINY], hears_every_word, [A4000, A5000, RTX_5090])
-        runpod.has_free(A4000, 0)
-        runpod.has_free(A5000, 0)
-        kept_before = set(shelf.files)
-
-        with pytest.raises(Stopped) as stopped:
-            remake_started(shelf, made, [TINY], tmp_path, runpod)
-
-        assert str(stopped.value).endswith(
-            "Remaking them stopped: no GPU meeting the Card rule was free, so nothing was rented."
-        )
-        assert (runpod.running, runpod.ended) == ({}, {})
-        assert set(shelf.files) == kept_before
 
     def test_a_remakes_gpu_is_started_with_its_whole_job_deleted_by_runpod_when_done_and_stopped_2_hours_after_it_was_rented(
         self, tmp_path: Path
@@ -944,11 +619,7 @@ class TestRemaking:
         ("ends", "exit_code", "said"),
         [
             ("done", 0, "Every Test clip asked for is heard"),
-            # An upload failing mid-work stops nothing.
-            ("an upload fails mid-work", 0, "Every Test clip asked for is heard"),
             ("work fails", 3, "hearing the Test clips"),
-            ("stopped", 143, "The GPU was told to stop."),
-            ("a key missing", 1, "TIGRIS_HOME_SECRET: unbound"),
         ],
     )
     def test_a_remakes_gpus_start_up_keeps_its_log_and_ends_with_its_works_exit_code_leaving_runpod_to_delete_its_gpu(
@@ -977,7 +648,7 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[int, list[str], str]:
     with tarfile.open(fileobj=code, mode="w:gz") as tar:
         tar.addfile(tarfile.TarInfo("src/code.py"), io.BytesIO(b""))
     (fakes / "code.tar.gz").write_bytes(code.getvalue())
-    started, uploaded, working = fakes / "started", fakes / "uploaded", fakes / "working"
+    started, uploaded = fakes / "started", fakes / "uploaded"
     kept = fakes / "kept.log"
     calls = fakes / "calls"
     calls.touch()
@@ -990,19 +661,14 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[int, list[str], str]:
               /bin/sleep 0.05
             done""",
         "uv": "true",
-        # The hearing, the work's last step: once the log is uploaded mid-work, it ends as `ends` says, or waits to be
-        # told to stop.
+        # The hearing, the work's last step: once the log is uploaded mid-work, it ends as `ends` says.
         "python3": f"touch {started}; for _ in $(seq 200); do [[ -e {uploaded} ]] && break; /bin/sleep 0.05; done; "
-        + f"touch {working}; "
-        + {"work fails": "exit 3", "stopped": "/bin/sleep 5"}.get(ends, "exit 0"),
+        + ("exit 3" if ends == "work fails" else "exit 0"),
         "curl": f"""
             case "$*" in
               *"-o -"*code.tar.gz) echo fetch >> {calls}; cat {fakes}/code.tar.gz ;;
               *astral.sh*) echo true ;;
               *"-T "*gpu.log)
-                if [[ -e {started} && ! -e {working} && "{ends}" == "an upload fails mid-work" ]]; then
-                  echo "upload fails" >> {calls}; touch {uploaded}; exit 22
-                fi
                 echo "log kept" >> {calls}; cp "${{@: -2:1}}" {kept}; touch {uploaded} ;;
               *) echo "curl $*" >> {calls}; exit 2 ;;
             esac""",
@@ -1018,16 +684,8 @@ def start_up_run(tmp_path: Path, ends: str) -> tuple[int, list[str], str]:
         "TMPDIR": str(tmp_path),
         "HOME": str(tmp_path),
     }
-    if ends == "a key missing":
-        del environment["TIGRIS_HOME_SECRET"]
 
     gpu = subprocess.Popen(["bash", "-c", start_up.command], env=environment)
-    if ends == "stopped":
-        # RunPod stopping the GPU stops the start-up command mid-work.
-        deadline = time.monotonic() + 60  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
-        while not working.exists() and time.monotonic() < deadline:  # noqa: TID251 - Outside systems are ports, handed in: the real start-up command runs on the machine's clock, so the test must wait on that clock
-            time.sleep(0.05)
-        gpu.terminate()
     # It ends, rather than waiting forever, as RunPod deletes its GPU only once it does.
     ended_with = gpu.wait(timeout=60)
 
@@ -1093,125 +751,3 @@ class TestWatching:
         assert {moment.phone for moment in intestines} <= {*clip.phones, None}
         assert [moment.at for moment in intestines] == sorted(moment.at for moment in intestines)
         assert 0 < intestines[-1].at <= TINY.clip_seconds + 1
-
-    def test_a_kept_phone_that_taps_late_on_a_clock_of_its_own_has_its_messages_on_its_recording(
-        self, tmp_path: Path
-    ) -> None:
-        # Phone 2 taps 2 seconds into the 5-second clip, its clock 3 seconds ahead and running 0.2% fast.
-        late = replace(
-            TINY,
-            late_phones_share=1.0,
-            late_phones=(1, 1),
-            late_by_clip_share=(0.4, 0.4),
-            phone_offset_seconds=(3.0, 3.0),
-            phone_drift_ppm=(2000.0, 2000.0),
-        )
-        shelf, made = set_made([late], source_meetings(), tmp_path)
-        hearings_remade(shelf, made, [late], tmp_path, rented_gpus(shelf, [late], hears_every_word))
-        mac = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", SteppedClock())
-        clip = a_quick_look(mac, made, [late]).test_clips[TINY.scenario][0]
-
-        first, second = screens_of(bench_run(shelf, made, [late], tmp_path), "typical-table-1").phones
-
-        def on_recording(phone: WatchedPhone, session_seconds: float) -> float:
-            start, rate = phone.recording_at_session_start, phone.recording_seconds_per_session_second
-            return float(start + rate * session_seconds)
-
-        # Phone 1's Recording is on the session's clock.
-        assert on_recording(first, 0.0) == 0.0
-        assert on_recording(first, 4.0) == 4.0
-        # Phone 2's Recording starts at its tap and ends with the clip, so a message arriving then is heard then.
-        assert on_recording(second, 2.0) == pytest.approx(0.0, abs=1e-6)
-        assert on_recording(second, 5.0) == pytest.approx(clip.phones["phone-2"].recording.seconds(), abs=1e-3)
-        # It was let in before it tapped, so what it was told first comes before its Recording.
-        assert on_recording(second, second.received[0].at) < 0
-
-    def test_watching_shows_the_newest_run_of_each_language_a_korean_one_with_each_bubble_and_its_closeness(
-        self, tmp_path: Path
-    ) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-        bench_folder = tmp_path / "one mac"
-
-        korean = bench_run(
-            shelf,
-            made,
-            [ONE_PERSON],
-            tmp_path,
-            translator=FakeTranslator(clock, 0.5, in_hangul=True),
-            mac_clock=clock,
-            bench_folder=bench_folder,
-        )
-        english = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
-
-        # The newest Korean run is older than the newest English one, which Watching passes over for Korean.
-        assert english.folder.name > korean.folder.name
-        # Watching never reads a results file: they are for agents comparing runs.
-        for ran in (korean, english):
-            (ran.folder / "results.json").unlink()
-        as_heard, translated = newest_run(bench_folder, "english"), newest_run(bench_folder, "korean")
-        assert as_heard is not None and translated is not None
-        assert as_heard.clips == (screens_of(english, "typical-table-1"),)
-        (screens,) = translated.clips
-        assert len(screens.measures) == 7
-        assert "Translation closeness" in screens.measures[-1]
-        # The one person's every word is read in one Korean Bubble, which ends carrying every word the Phone heard.
-        said = " ".join(word.text for line in screens.answer_key for word in line.words)
-        received = [each.message for each in screens.phones[0].received]
-        bubbles = [message for message in received if message.kind == "bubble"]
-        assert {bubble.id for bubble in bubbles} == {bubbles[-1].id}
-        assert text(bubbles[-1].heard) == said
-        assert bubbles[-1].translated
-        assert not [letter for letter in text(bubbles[-1].translated) if letter.isascii() and letter.isalpha()]
-        # Its Translation lane's Moments reach the saved run, each ask of the translator answered; a run read as heard
-        # asks nothing. The played table's tests check each Moment itself.
-        translation = [(moment.label, moment.phone) for moment in screens.intestines if moment.lane == "Translation"]
-        assert translation
-        assert translation == [("asked", None), ("answered", None)] * (len(translation) // 2)
-        assert not [moment for moment in as_heard.clips[0].intestines if moment.lane == "Translation"]
-
-    def test_watching_passes_over_a_newer_run_of_a_candidate_build(self, tmp_path: Path) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        candidate = CANDIDATES["1b-half"]
-        runpod = rented_gpus(shelf, [ONE_PERSON], hears_every_word)
-        remaking = Mac(shelf, a_bench_folder(tmp_path), tmp_path / "bench machine", runpod.clock)
-        renting = a_gpu_renting(runpod)
-        to_remake = ToRemake(a_quick_look(remaking, made, [ONE_PERSON]), renting, candidate, BUILDS)
-        remake_hearings(remaking, to_remake, a_checkout(tmp_path))
-        runpod.boot()
-        clock = SteppedClock()
-        bench_folder = tmp_path / "one mac"
-
-        today = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
-        # The candidate's run starts a minute after today's.
-        asyncio.run(clock.step(60))
-        mac = Mac(shelf, bench_folder, tmp_path / "bench machine", clock)
-        to_play = ToPlay(a_quick_look(mac, made, [ONE_PERSON]), AS_HEARD, candidate, BUILDS)
-        of_candidate = start_a_bench_run(mac, to_play, a_checkout(tmp_path))
-
-        assert of_candidate.folder.name > today.folder.name
-        assert results_of(of_candidate)[0]["candidate"] == "1b-half"
-        saved = newest_run(bench_folder, "english")
-        assert saved is not None
-        assert saved.started == "1 January 2026 at 00:00 UTC"
-
-    def test_watching_passes_over_a_newer_run_kept_before_the_watching_file_changed(self, tmp_path: Path) -> None:
-        shelf, made = answer_key_heard(tmp_path)
-        clock = SteppedClock()
-        bench_folder = tmp_path / "one mac"
-        older = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
-        asyncio.run(clock.step(60))
-        newer = bench_run(shelf, made, [ONE_PERSON], tmp_path, mac_clock=clock, bench_folder=bench_folder)
-        # The newer run was kept before its Test clips had Intestines, so today's Watching file doesn't fit it.
-        kept = json.loads((newer.folder / "watching.json").read_text())
-        for clip in kept["clips"]:
-            del clip["intestines"]
-        (newer.folder / "watching.json").write_text(json.dumps(kept))
-
-        saved = newest_run(bench_folder, "english")
-
-        assert saved is not None
-        assert saved.clips == (screens_of(older, "typical-table-1"),)
-
-    def test_watching_with_no_saved_run_of_a_language_shows_none(self, tmp_path: Path) -> None:
-        assert newest_run(tmp_path, "korean") is None

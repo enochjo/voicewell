@@ -2,8 +2,7 @@
 # Runs the checks. Prints one line per check, ✅ or ❌ with what it said,
 # and exits 1 if any failed. Changes no kept file: formatting is checked here, and done by the edit hook;
 # like uv run --locked, it only brings the installed libraries to the lock files.
-# They take seconds and run no tests: every push runs them, and GitHub runs them beside scripts/test on every pull
-# request.
+# They take seconds and run no tests: every push runs them, on the Mac.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
