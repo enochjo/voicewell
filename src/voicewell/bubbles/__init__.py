@@ -26,6 +26,7 @@ from voicewell.hearing import DROWNED_WORD, DrownedWord
 from voicewell.intestines import Recorder, Saying
 
 __all__ = [
+    "ANSWER_UNSEEN",
     "SENTENCE_ENDS",
     "TODAYS_BUBBLE_DIALS",
     "BubbleDials",
@@ -35,6 +36,7 @@ __all__ = [
     "GuessedWord",
     "SaidWord",
     "Speech",
+    "TRANSLATION_ASKED",
     "reads_as_heard",
 ]
 
@@ -56,6 +58,10 @@ GUESS_AFTER_SECONDS = 10.0
 # How long a guess may take, in seconds on the session's clock, before it is given up, its "…" staying. Guessed:
 # nothing waits for a guess, and the prototype's slowest guess took 3.7 s.
 GUESS_TIME_LIMIT_SECONDS = 10.0
+# The Intestines' labels, in the Translation lane, of each Translation ask, and of each answer that arrived but no reader
+# saw, as its Bubble's words changed, or its Bubble was joined into another or emptied, first; the Bench counts both.
+TRANSLATION_ASKED = "asked"
+ANSWER_UNSEEN = "answer unseen"
 
 
 @dataclass(frozen=True)
@@ -384,8 +390,11 @@ class _Translated(_Reading):
     ) -> None:
         translation = await self._answer(asked)
         bubble.asking = False
-        # A Bubble that ended, or is no longer read, shows nothing.
-        if not self.readers or self.bubbles.get(bubble.id) is not bubble:
+        # A Bubble no longer read shows nothing; nor does one that ended, its answer unseen.
+        if not self.readers:
+            return
+        if self.bubbles.get(bubble.id) is not bubble:
+            self._unseen(asked, translation)
             return
         # An answer for words since changed is never shown, nor one asked for before more of the Bubble's sentences
         # finished, as it translates some of them again; the latest unfinished words are asked for instead.
@@ -394,6 +403,7 @@ class _Translated(_Reading):
             or bubble.said[finished_words:] != words
             or bubble.requested != words
         ):
+            self._unseen(asked, translation)
             if len(bubble.said) > bubble.finished_words:
                 self._ask(bubble)
         # With no answer, the spoken words stay shown until the next change asks again.
@@ -407,6 +417,18 @@ class _Translated(_Reading):
             bubble.finish()
             self.tell(self.now(bubble))
 
+    def _unseen(self, asked: ToTranslate, translation: Translation | None) -> None:
+        if translation is not None and self._recorder.keeps:
+            self._recorder.said(
+                Saying(
+                    "Translation",
+                    None,
+                    ANSWER_UNSEEN,
+                    f'Never shown: "{translation.text}", for "{as_translated(asked.speech)}", as its words changed '
+                    "before it arrived.",
+                )
+            )
+
     async def _answer(self, asked: ToTranslate) -> Translation | None:
         # Awaited here, not in a task of its own, so an answer is shown as soon as it arrives. Timed only if the
         # Recorder keeps moments, to say how long the answer took.
@@ -416,7 +438,7 @@ class _Translated(_Reading):
                 Saying(
                     "Translation",
                     None,
-                    "asked",
+                    TRANSLATION_ASKED,
                     f'Asked the translator for {asked.reading_language} of "{as_translated(asked.speech)}".',
                 )
             )

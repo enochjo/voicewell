@@ -357,6 +357,26 @@ class TestBubbles:
         heard = [tuple(text(bubble.heard) for bubble in shown.bubbles) for shown in played.shown["host"]]
         assert list(dict.fromkeys(heard)) == [(), ("",), ("good morning",), ("good morning everyone.",)]
 
+    def test_each_translation_ask_is_said_and_an_answer_for_words_since_changed_is_said_unseen(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone, shall we begin the meeting now.", heard_by={"host": 0.1})]
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}
+
+        # Each answer takes longer than Ann takes to say her next words, and within the time limit.
+        played, translator = play_translating(
+            script, phones, seconds=12, translator_delay=2.5, bubble_dials=BubbleDials(time_limit=5.0)
+        )
+
+        # The first two answers arrive for words since changed, so no reader ever sees them; the last is shown.
+        assert [said_in(asked.speech) for asked in translator.asked] == [
+            "good morning",
+            "good morning everyone, shall we begin",
+            "good morning everyone, shall we begin the meeting now.",
+        ]
+        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        assert said == ["asked", "answered", "answer unseen"] * 2 + ["asked", "answered"]
+        translations = {translated for showing in bubble_showings(played, "host") for translated, _ in showing}
+        assert translations == {"", "[kor_Hang] GOOD MORNING EVERYONE, SHALL WE BEGIN THE MEETING NOW."}
+
 
 class TestSlowTranslations:
     @pytest.mark.parametrize(("delay", "fails"), [(30.0, False), (0.0, True)], ids=["past the time limit", "failing"])

@@ -496,6 +496,15 @@ class TestATranslatedRun:
         clip = scenario["test_clips"][0]
         assert isinstance(clip["translated_words"], int) and clip["translated_words"] > 0
         assert isinstance(clip["erased_translated_words"], int)
+        # Each Translation ask is counted, and those whose answer no reader saw, both reported, not limited.
+        assert clip["translation_asks"] > 0
+        assert 0 <= clip["unseen_answers"] <= clip["translation_asks"]
+        assert scenario["translation_asks_per_minute"] > 0
+        assert scenario["unseen_answers"] == pytest.approx(clip["unseen_answers"] / clip["translation_asks"])
+        assert {"translation_asks_per_minute", "unseen_answers"}.isdisjoint(scenario["limits"])
+        assert "Translation asks per minute of speech" in first_summary
+        assert "of Translation asks answered but never shown, as their words changed first" in first_summary
+        assert "unseen_answers" not in as_heard["measures"]
         # The second run finds the reference kept, asks for none, and scores against it alike.
         assert again.asked == []
         assert second["scenarios"][0]["translation_closeness"] == pytest.approx(100)
@@ -516,6 +525,7 @@ class TestATranslatedRun:
         ]
         assert clip["reader_erasure"] is None
         assert (clip["translated_words"], clip["erased_translated_words"]) == (None, None)
+        assert (clip["translation_asks"], clip["unseen_answers"]) == (None, None)
 
 
 class TestRemakingHearings:

@@ -14,7 +14,7 @@ from functools import partial
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
 from voicewell.bench.scoring.scoring import ReaderScore, counts_as_a_word, scored_for_the_reader
-from voicewell.bubbles import Bubbles, Speech
+from voicewell.bubbles import ANSWER_UNSEEN, TRANSLATION_ASKED, Bubbles, Speech
 from voicewell.bubbles.translator import Translator, as_translated
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing import timeline
@@ -43,12 +43,16 @@ class Unscored:
 @dataclass(frozen=True)
 class Translated:
     """A translated clip whose every live translation answered: its three scores, each scored or the reason it isn't,
-    and what its reader saw, scored for such a clip alone."""
+    and what its reader saw, scored for such a clip alone, with its Translation `asks`, those whose answer no reader saw,
+    `unseen`, and its `speech_seconds`, from the Answer key's first word to its last."""
 
     closeness: Scored | Unscored
     ceiling: Scored | Unscored
     true_words: Scored | Unscored
     reader: ReaderScore
+    asks: int
+    unseen: int
+    speech_seconds: float
 
     @property
     def unscored(self) -> tuple[str, ...]:
@@ -149,6 +153,8 @@ async def _clip_scoring(
 ) -> Callable[[PlayedTable], Translated]:
     reading = run.translating
     turns = sorted(answer_key, key=lambda line: line.start_s)
+    said = [word for line in turns for word in line.words]
+    speech_seconds = max(word.end_s for word in said) - min(word.start_s for word in said)
     words = "\n".join(" ".join(word.text for word in line.words) for line in turns)
     if (kept := test_clip_set.reference_translation(name)) is not None:
         reference = kept
@@ -156,13 +162,13 @@ async def _clip_scoring(
         unscored = Unscored(
             f"{name}'s reference translation got no whole answer, so its Translation closeness isn't scored"
         )
-        return partial(_translated, lambda _played: unscored, unscored, unscored)
+        return partial(_translated, lambda _played: unscored, unscored, unscored, speech_seconds)
     elif not _korean(made.text):
         unscored = Unscored(
             f"{name}'s reference translation came back not in Korean, so it wasn't kept and its Translation "
             "closeness isn't scored"
         )
-        return partial(_translated, lambda _played: unscored, unscored, unscored)
+        return partial(_translated, lambda _played: unscored, unscored, unscored, speech_seconds)
     else:
         test_clip_set.keep_reference_translation(name, made.text)
         reference = made.text
@@ -177,16 +183,27 @@ async def _clip_scoring(
     )
     if (live := await _true_words_read(turns, reading, beat)) is not None:
         true_words = Scored(_chrf(live, reference))
-    return partial(_translated, partial(_closeness, reference), ceiling, true_words)
+    return partial(_translated, partial(_closeness, reference), ceiling, true_words, speech_seconds)
 
 
 def _translated(
     closeness: Callable[[PlayedTable], Scored | Unscored],
     ceiling: Scored | Unscored,
     true_words: Scored | Unscored,
+    speech_seconds: float,
     played: PlayedTable,
 ) -> Translated:
-    return Translated(closeness(played), ceiling, true_words, scored_for_the_reader(played))
+    # Bubbles says each Translation ask, and each answer no reader saw, in the Intestines.
+    said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+    return Translated(
+        closeness(played),
+        ceiling,
+        true_words,
+        scored_for_the_reader(played),
+        said.count(TRANSLATION_ASKED),
+        said.count(ANSWER_UNSEEN),
+        speech_seconds,
+    )
 
 
 def _closeness(reference: str, played: PlayedTable) -> Scored:

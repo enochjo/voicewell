@@ -386,17 +386,22 @@ READER_FIRST_SHOWN_SECONDS_ALLOWED = 3
 READER_FINAL_SECONDS_ALLOWED = 5
 
 
-def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[ClipResult], T | None]:
-    """A clip's reader figure, None unless its translation is Translated, its reader then scored."""
+def _of_translated[T: float | None](read: Callable[[Translated], T]) -> Callable[[ClipResult], T | None]:
+    """A clip's figure read from its translation, None unless it is Translated."""
 
-    def reader(clip: ClipResult) -> T | None:
+    def figure(clip: ClipResult) -> T | None:
         match clip.translation:
-            case Translated(reader=scored):
-                return read(scored)
+            case Translated():
+                return read(clip.translation)
             case AsHeard() | Unanswered():
                 return None
 
-    return reader
+    return figure
+
+
+def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[ClipResult], T | None]:
+    """A clip's reader figure, None unless its translation is Translated, its reader then scored."""
+    return _of_translated(lambda translated: read(translated.reader))
 
 
 READER_MEASURES = (
@@ -440,7 +445,37 @@ READER_MEASURES = (
         limit=Limit(ERASURE_ALLOWED, "under"),
     ),
 )
-TRANSLATED_MEASURES = (*MEASURES, TRANSLATION_CLOSENESS, TRANSLATION_TRUE_WORDS, TRANSLATION_CEILING, *READER_MEASURES)
+# Reported, not limited: the "before" each way of asking Haiku is compared with.
+TRANSLATION_ASKS = (
+    Measure(
+        "translation_asks_per_minute",
+        "{:.1f}",
+        Unmarked("Translation asks per minute of speech"),
+        _of_translated(lambda translated: _per_minute(translated.asks, translated.speech_seconds)),
+        counts={"translation_asks": _of_translated(lambda translated: translated.asks)},
+    ),
+    Measure(
+        "unseen_answers",
+        _SHARE,
+        Unmarked("of Translation asks answered but never shown, as their words changed first"),
+        _of_translated(lambda translated: _share(translated.unseen, translated.asks)),
+        counts={"unseen_answers": _of_translated(lambda translated: translated.unseen)},
+    ),
+)
+
+
+def _per_minute(count: int, seconds: float) -> float | None:
+    return 60 * count / seconds if seconds else None
+
+
+TRANSLATED_MEASURES = (
+    *MEASURES,
+    TRANSLATION_CLOSENESS,
+    TRANSLATION_TRUE_WORDS,
+    TRANSLATION_CEILING,
+    *TRANSLATION_ASKS,
+    *READER_MEASURES,
+)
 
 
 def measures_of(reading: AsHeard | Translating) -> tuple[Measure, ...]:
