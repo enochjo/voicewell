@@ -22,11 +22,10 @@ from meeteval.wer.wer.time_constrained import align, time_constrained_siso_leven
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell.bench.clip_set import SHORT_REPLY_SECONDS, TestClip
-from voicewell.bubbles import SENTENCE_ENDS
 from voicewell.phone_link import ShownWord
 from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, PlayedTable, Shown
 
-__all__ = ["ClipScore", "NamedWords", "ReaderScore", "score", "scored_for_the_reader"]
+__all__ = ["ClipScore", "NamedWords", "score"]
 
 # A word counts as right only if the Transcript places it within this many seconds of when it was said: CHiME-8's
 # tolerance, set by the decision "Words are scored by tcpWER".
@@ -48,21 +47,15 @@ class NamedWords:
 
 
 @dataclass(frozen=True)
-class _ShownAfter:
-    """How long after words were said Phones showed them, first and final, each in seconds and in no particular order,
-    and how many shown words a reader lost against the words final at the end."""
+class ClipScore:
+    """One Test clip's raw counts and timings, its words counted after the clean-up: how long after words were said
+    Phones showed them, first and final, each in seconds and in no particular order, and how many shown words a reader
+    lost against its final words, its saved words; and the rest."""
 
     firsts: tuple[float, ...]
     finals: tuple[float, ...]
     erased_words: int
     final_words: int
-
-
-@dataclass(frozen=True)
-class ClipScore(_ShownAfter):
-    """One Test clip's raw counts and timings, its words counted after the clean-up; its final words are its saved
-    words."""
-
     words_said: int
     wrong_words: int
     wrong_words_whoever_said_them: int
@@ -84,118 +77,11 @@ class ClipScore(_ShownAfter):
     misheard_as_heard_words: int
 
 
-@dataclass(frozen=True)
-class ReaderScore(_ShownAfter):
-    """What a translated Test clip's reader saw of its translated words, grey spoken words left out; its
-    final words are the translated words shown at the end."""
-
-
-def scored_for_the_reader(played: PlayedTable) -> ReaderScore:
-    """Each translated word is timed against the spoken word at its place in its sentence, as Average Lagging does; a
-    Bubble whose translated and spoken sentences don't pair up is timed as one sentence."""
-    records = list(played.shown.values())
-    spoken = _spoken_in_bubbles(played)
-    last = max((record[-1] for record in records), key=lambda shown: shown.at)
-    ending = {bubble.id: bubble.translated for bubble in last.bubbles}
-    firsts: list[float] = []
-    finals: list[float] = []
-    for bubble, translated in ending.items():
-        said = spoken.get(bubble, [])
-        if not said:
-            continue
-        for place, said_by in enumerate(_said_by(translated, said)):
-            firsts.append(_first_shown_at(records, bubble, place) - said_by)
-            finals.append(_settled_at(records, bubble, place, translated[place]) - said_by)
-    return ReaderScore(
-        firsts=tuple(firsts),
-        finals=tuple(finals),
-        erased_words=max((_lost_by_a_reader(record, _translated_read) for record in records), default=0),
-        final_words=sum(len(words) for words in ending.values()),
-    )
-
-
-def _said_by(translated: Sequence[ShownWord], said: Sequence[tuple[str, float]]) -> list[float]:
-    translated_sentences = _sentences(translated, lambda word: word.text)
-    said_sentences = _sentences(said, lambda word: word[0])
-    if len(translated_sentences) != len(said_sentences):
-        translated_sentences, said_sentences = [list(translated)], [list(said)]
-    return [
-        # The spoken word the share (place + 1) / T of the S spoken words reaches, rounding up.
-        spoken[-(-(place + 1) * len(spoken) // len(words)) - 1][1]
-        for words, spoken in zip(translated_sentences, said_sentences, strict=True)
-        for place in range(len(words))
-    ]
-
-
-def _sentences[T](words: Sequence[T], text: Callable[[T], str]) -> list[list[T]]:
-    sentences: list[list[T]] = [[]]
-    for word in words:
-        if not sentences[-1] or not text(sentences[-1][-1]).endswith(SENTENCE_ENDS):
-            sentences[-1].append(word)
-        else:
-            sentences.append([word])
-    return sentences
-
-
-def _spoken_in_bubbles(played: PlayedTable) -> dict[int, list[tuple[str, float]]]:
-    bubble_of: dict[int, int] = {}
-    for record in played.shown.values():
-        for showing in record:
-            shown_lines = [
-                (line.id if isinstance(line, LiveLine) else played.saved[line.id].live_line, _words_of(line))
-                for line in showing.lines
-            ]
-            for bubble in showing.bubbles:
-                grey = bubble.spoken
-                # Of two Live lines ending with as many of its grey words, the later shown.
-                alike, line = max(
-                    ((_alike_at_the_end(grey, words), line) for line, words in shown_lines), default=(0, 0)
-                )
-                if alike:
-                    bubble_of.setdefault(line, bubble.id)
-    spoken: dict[int, list[tuple[str, float]]] = {}
-    for saved in sorted(played.saved, key=lambda line: line.words[0].start):
-        if saved.live_line in bubble_of:
-            spoken.setdefault(bubble_of[saved.live_line], []).extend((word.text, word.end) for word in saved.words)
-    return spoken
-
-
 def _alike_at_the_end(one: Sequence[ShownWord], other: Sequence[ShownWord]) -> int:
     alike = 0
     while alike < min(len(one), len(other)) and _kept(one[-1 - alike], other[-1 - alike]):
         alike += 1
     return alike
-
-
-def _first_shown_at(records: Iterable[Sequence[Shown]], bubble: int, place: int) -> float:
-    return min(
-        showing.at
-        for record in records
-        for showing in record
-        for shown in showing.bubbles
-        if shown.id == bubble and len(shown.translated) > place
-    )
-
-
-def _settled_at(records: Iterable[Sequence[Shown]], bubble: int, place: int, word: ShownWord) -> float:
-    settled = []
-    for record in records:
-        before: ShownWord | None = None
-        changed_at: float | None = None
-        for showing in record:
-            now = next(
-                (
-                    words[place] if place < len(words := shown.translated) else None
-                    for shown in showing.bubbles
-                    if shown.id == bubble
-                ),
-                None,
-            )
-            if now != before:
-                changed_at, before = showing.at, now
-        if before == word and changed_at is not None:
-            settled.append(changed_at)
-    return min(settled)
 
 
 class _Kinded(Protocol):
@@ -207,10 +93,6 @@ def counts_as_a_word(word: _Kinded) -> bool:
     """Whether a score counts `word`, of a Saved line or a Bubble, as a word. A Drowned word says a word was said there,
     not which, so it counts as no word; a Guessed word counts, as guessed."""
     return word.kind != "drowned"
-
-
-def _translated_read(showing: Shown) -> tuple[ShownWord, ...]:
-    return tuple(word for bubble in showing.bubbles for word in bubble.translated)
 
 
 def score(played: PlayedTable, clip: TestClip) -> ClipScore:

@@ -1,7 +1,7 @@
 // What the Phone page shows of a session, its Bubbles, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Bench's Watching page draws it as the Phone page did.
 import type { ShownWord } from "./phone_link";
-import { bubbleLook, type Screen, voiceShown, wordsBeneath } from "./pure_piece";
+import { bubbleLook, type Screen, SPEAKING_CUE_PULSE, speakingCue, voiceShown, wordsBeneath } from "./pure_piece";
 
 export function SessionView({
   screen,
@@ -11,29 +11,39 @@ export function SessionView({
   readonly reducedMotion: boolean;
 }) {
   return (
-    <ol>
-      {screen.bubbles.map((bubble) => {
-        const beneath = wordsBeneath(bubble);
-        return (
-          // A Bubble shows its words in the Reading language, then the spoken words not yet translated, or as heard
-          // the words that may still change, in grey, and any words heard behind its translation in small text
-          // beneath; it shows no voice until its first Saved line.
-          <li key={bubble.id} style={bubbleLook(screen, bubble, reducedMotion)}>
-            {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
-            <Words words={bubble.translated} />
-            {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
-            <span style={{ opacity: 0.5 }}>
-              <Words words={bubble.spoken} />
-            </span>
-            {beneath === null ? null : (
-              <div style={{ fontSize: "0.8em", opacity: 0.6 }}>
-                <Words words={beneath} />
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <style>{`@keyframes ${SPEAKING_CUE_PULSE} { 50% { opacity: 0.25; } }`}</style>
+      <ol>
+        {screen.bubbles.map((bubble) => {
+          const beneath = wordsBeneath(bubble);
+          const cue = speakingCue(bubble, reducedMotion);
+          return (
+            // A Bubble shows its words in the Reading language, then as heard the words that may still change, in grey,
+            // or translated the Speaking cue while more may show, and any words heard behind its translation in small
+            // text beneath; it shows no voice until its first Saved line.
+            <li key={bubble.id} style={bubbleLook(screen, bubble, reducedMotion)}>
+              {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
+              <Words words={bubble.translated} />
+              {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
+              <span style={{ opacity: 0.5 }}>
+                <Words words={bubble.spoken} />
+              </span>
+              {cue === null ? null : (
+                <span style={{ letterSpacing: "2px", animation: cue.animation }}>
+                  {bubble.translated.length > 0 ? " " : ""}
+                  {cue.text}
+                </span>
+              )}
+              {beneath === null ? null : (
+                <div style={{ fontSize: "0.8em", opacity: 0.6 }}>
+                  <Words words={beneath} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 

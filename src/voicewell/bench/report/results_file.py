@@ -27,13 +27,16 @@ def written(
     cards = sorted({clip.card for scenario in found.scenarios for clip in scenario.test_clips})
     # So a run read as heard writes the file every run wrote before translating.
     translated_into: dict[str, str]
-    unscored: dict[str, list[dict[str, str]]]
+    translated_only: dict[str, object]
     match found.reading:
         case AsHeard():
-            translated_into, unscored = {}, {}
+            translated_into, translated_only = {}, {}
         case Translating(into=into):
             translated_into = {"translated_into": into}
-            unscored = {"translations_unscored": _as_results(found.translations_unscored)}
+            translated_only = {
+                "translations_unscored": _as_results(found.translations_unscored),
+                "judge_dollars": found.judge_dollars,
+            }
     results = {
         "started_at": ran_at.isoformat(),
         "took_seconds": took.total_seconds(),
@@ -48,7 +51,7 @@ def written(
         "played_with": {**asdict(found.played_with), "cards": cards},
         "place_limit_samples": PLACE_LIMIT_SAMPLES,
         "scenarios": [_scenario_as_results(scenario) for scenario in found.scenarios],
-        **unscored,
+        **translated_only,
         "names": {
             "named_right": found.named.named_right,
             "returning_words": found.named.returning_words,

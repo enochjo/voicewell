@@ -1,6 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { next, opened, type Screen, type Step } from "../phone_page/src/pure_piece";
+import { next, opened, type Screen, type Step, speakingCue } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
@@ -39,6 +39,14 @@ function bubblesOn(screen: Screen) {
     return [];
   }
   return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
+}
+
+// The Speaking cue each Bubble `screen` shows, in the order shown, for a reader who prefers reduced motion or not.
+function cuesOn(screen: Screen, reducedMotion: boolean) {
+  if (screen.kind !== "in_session") {
+    return [];
+  }
+  return screen.bubbles.map((bubble) => speakingCue(bubble, reducedMotion));
 }
 
 // `words` as one line of text, each followed by one space but the last.
@@ -159,15 +167,15 @@ describe("Showing Bubbles", () => {
   test("a Bubble shows its words, a later one with its id replaces it in place, and it goes when it ends", () => {
     const ann = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}]}',
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}], "speaking": false}',
     });
     const bob = next(ann.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": [{"text": "네", "kind": "heard"}], "spoken": [], "heard": [{"text": "yes", "kind": "heard"}]}',
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": [{"text": "네", "kind": "heard"}], "spoken": [], "heard": [{"text": "yes", "kind": "heard"}], "speaking": false}',
     });
     const grown = next(bob.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}]}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "speaking": false}',
     });
     const ended = next(grown.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
 
@@ -178,5 +186,20 @@ describe("Showing Bubbles", () => {
     ]);
     expect(bubblesOn(ended.screen)).toEqual([[2, "네", ""]]);
     expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
+  });
+
+  test("a Bubble shows the pulsing Speaking cue while more of it may show, still for a reader who prefers reduced motion", () => {
+    const speaking = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은 아침입니다.", "kind": "heard"}], "spoken": [], "heard": [{"text": "good morning.", "kind": "heard"}], "speaking": true}',
+    });
+    const finished = next(speaking.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은 아침입니다.", "kind": "heard"}, {"text": "시작할까요?", "kind": "heard"}], "spoken": [], "heard": [{"text": "good morning. shall we start?", "kind": "heard"}], "speaking": false}',
+    });
+
+    expect(cuesOn(speaking.screen, false)).toEqual([{ text: "• • •", animation: "speaking-cue 1.2s infinite" }]);
+    expect(cuesOn(speaking.screen, true)).toEqual([{ text: "• • •" }]);
+    expect(cuesOn(finished.screen, false)).toEqual([null]);
   });
 });

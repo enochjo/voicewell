@@ -24,7 +24,7 @@ function isShownWord(word: unknown): boolean {
 }
 
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "shown words" | "string" | "number" | "whole number" | "whole numbers";
+export type FieldType = "shown words" | "string" | "number" | "whole number" | "yes or no" | "whole numbers";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
@@ -32,6 +32,7 @@ const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
   "string": (field) => typeof field === "string",
   "number": (field) => typeof field === "number",
   "whole number": (field) => Number.isInteger(field),
+  "yes or no": (field) => typeof field === "boolean",
   "whole numbers": (field) => Array.isArray(field) && field.every(Number.isInteger),
 };
 
@@ -144,9 +145,8 @@ export interface VoiceNamed {
 }
 
 /**
- * Tells a Phone that joining two voices just renamed the Saved lines `lines` and made the Bubbles `bubbles` be
- * translated again whole, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what
- * changed.
+ * Tells a Phone that joining two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
+ * one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed.
  */
 export interface Corrected {
   readonly kind: "corrected";
@@ -156,9 +156,9 @@ export interface Corrected {
 
 /**
  * Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
- * voice, or 0 until its first Saved line; its `translated` words, then the `spoken` words not yet translated, in grey;
- * and in small text beneath, the words `heard` its translation is of, so a reader can check it. A Bubble sent again
- * with the same id replaces the one shown.
+ * voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
+ * then the Speaking cue while `speaking`; and beneath, the words `heard` its translation is of, so a reader can check
+ * it. A Bubble sent again with the same id replaces the one shown.
  */
 export interface Bubble {
   readonly kind: "bubble";
@@ -167,6 +167,7 @@ export interface Bubble {
   readonly translated: readonly ShownWord[];
   readonly spoken: readonly ShownWord[];
   readonly heard: readonly ShownWord[];
+  readonly speaking: boolean;
 }
 
 /** Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back. */
@@ -191,7 +192,7 @@ const toPhoneFields = {
   voice_changed: { was: "whole number", voice: "whole number" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
-  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words" },
+  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no" },
   bubble_ended: { id: "whole number" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;

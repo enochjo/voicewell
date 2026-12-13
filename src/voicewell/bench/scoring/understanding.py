@@ -1,12 +1,14 @@
 """Whether a translated reader understood what was said, clause by clause: when each clause's key questions were first
 answered rightly for good, which clauses misled the reader on the way, and which the final translation lost, got
-wrong or invented, as the judge says. A clip's clauses and key questions are made once and kept beside its Test clip
-set for every later run."""
+wrong or invented, as the judge says; and the same of its best case, the reference translation. A clip's clauses, key
+questions and best case are made once and kept beside its Test clip set for every later run."""
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Sequence
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal, cast
 
 from voicewell.bench.clip_set import AnswerLine, TestClipSet
@@ -39,15 +41,27 @@ class Screen:
 
 @dataclass(frozen=True)
 class Understanding:
-    """How a reader understood a clip's `clauses`: for each clause understood, seconds from when it was said to when
-    it was understood; for each that ever misled, seconds it misled for; how many times an understood clause's
-    translation changed and changed no answer, `reworded`; and of the final translation, clauses `lost`, unanswered
-    with none wrong, clauses `wrong`, and things `invented`. A clause not understood is lost or wrong."""
+    """How a reader understood a clip's `clauses`: seconds from said to understood, for each understood; how many ever
+    `misled`, and seconds from misleading to put right, for each put right; `reworded`, Rewordings; and of the final
+    translation, clauses `lost`, unanswered with none wrong, clauses `wrong`, and things `invented`. A clause not
+    understood is lost or wrong."""
 
     clauses: int
     understood_after: tuple[float, ...]
+    misled: int
     misled_for: tuple[float, ...]
     reworded: int
+    lost: int
+    wrong: int
+    invented: int
+
+
+@dataclass(frozen=True)
+class BestCase:
+    """A clip's best case: of its `clauses`, those its reference translation, made all at once, `lost` and got `wrong`,
+    and the things it `invented`, judged by the same key questions as its readers."""
+
+    clauses: int
     lost: int
     wrong: int
     invented: int
@@ -58,15 +72,24 @@ class _NoVerdict(Exception):
         self.why = why
 
 
+# How a change on screen bore on one Judged clause: it moved the clause's answers, or changed what a reader could
+# answer it from before, or after, it was understood.
+_ChangeSeen = Literal["moved", "before understood", "after understood"]
+# How a translation ends a Judged clause.
+_Ending = Literal["understood", "lost", "wrong"]
+
+
 @dataclass(frozen=True)
 class _ClauseJudged:
-    """One clause: seconds from when it was said to when it was understood, and that it misled; how often it was
-    reworded once understood; and how the final translation ends it."""
+    """One clause: seconds from when it was said to when it was understood; whether it misled, and for how long
+    once put right; how the final translation ends it; and, by its screen's place, each change on screen that moved
+    its answers, or that changed Korean a reader could answer it from, before or after it was understood."""
 
     understood_after: float | None
+    misled: bool
     misled_for: float | None
-    reworded: int
-    ending: Literal["understood", "lost", "wrong"]
+    ending: _Ending
+    changes: Mapping[int, _ChangeSeen]
 
 
 @dataclass(frozen=True)
@@ -96,6 +119,55 @@ class ClipUnderstanding:
             why = cast("_NoVerdict", failed.exceptions[0]).why
         return Unscored(f"{self._name}'s {why}, so how its reader understood it isn't scored")
 
+    async def best_case(self, reference: str) -> BestCase | Unscored:
+        """`reference` judged as a reader's final translation is, kept beside the set and reused while it and the key
+        questions stay the same; Unscored, with why, kept nowhere, when the judge gave no answer."""
+        try:
+            return await self._best_case_judged(reference)
+        except* _NoVerdict as failed:
+            why = cast("_NoVerdict", failed.exceptions[0]).why
+        return Unscored(f"{self._name}'s {why}, so its best case isn't scored")
+
+    async def _best_case_judged(self, reference: str) -> BestCase:
+        asking = _Asking()
+        clauses = await self._clauses_kept(asking)
+        judged_from = {"reference": reference, "key_questions": json.loads(_clauses_written(clauses))}
+        if (kept := self._test_clip_set.best_case(self._name)) is not None:
+            read = json.loads(kept)
+            if {name: read.get(name) for name in judged_from} == judged_from:
+                return BestCase(read["clauses"], read["lost"], read["wrong"], read["invented"])
+        said = " ".join(word.text for word in self._words)
+        async with asyncio.TaskGroup() as judging:
+            judged = [
+                judging.create_task(
+                    asking.asked(
+                        partial(
+                            self._judge.verdicts,
+                            " ".join(word.text for word in self._words[clause.first : clause.last + 1]),
+                            clause.questions,
+                            [reference],
+                        )
+                    )
+                )
+                for clause in clauses
+            ]
+            invented = judging.create_task(asking.asked(lambda: self._judge.invented(said, reference)))
+        endings = [_ended(verdicts) for task in judged for verdicts in task.result()]
+        best_case = BestCase(
+            clauses=len(clauses),
+            lost=endings.count("lost"),
+            wrong=endings.count("wrong"),
+            invented=invented.result(),
+        )
+        kept_as = judged_from | {
+            "clauses": best_case.clauses,
+            "lost": best_case.lost,
+            "wrong": best_case.wrong,
+            "invented": best_case.invented,
+        }
+        self._test_clip_set.keep_best_case(self._name, json.dumps(kept_as, ensure_ascii=False, indent=1))
+        return best_case
+
     async def _judged(self, screens: Sequence[Screen]) -> Understanding:
         asking = _Asking()
         clauses = await self._clauses_kept(asking)
@@ -110,8 +182,9 @@ class ClipUnderstanding:
             understood_after=tuple(
                 result.understood_after for result in results if result.understood_after is not None
             ),
+            misled=sum(result.misled for result in results),
             misled_for=tuple(result.misled_for for result in results if result.misled_for is not None),
-            reworded=sum(result.reworded for result in results),
+            reworded=sum(_a_rewording([result.changes.get(at) for result in results]) for at in _changed(screens)),
             lost=sum(result.ending == "lost" for result in results),
             wrong=sum(result.ending == "wrong" for result in results),
             invented=invented.result(),
@@ -129,30 +202,41 @@ class ClipUnderstanding:
 
     async def _clause_judged(self, clause: Clause, screens: Sequence[Screen], asking: "_Asking") -> "_ClauseJudged":
         started, said_by = self._words[clause.first].start_s, self._words[clause.last].end_s
-        versions = _versions(screens, started, said_by)
+        carried = _carried(screens, started, said_by)
+        versions = _versions(screens, started, said_by, carried)
+        # Each change on screen while the clause was said or soon after, by its screen's place.
+        seen = [at for at in _changed(screens) if started <= screens[at].at <= said_by + CARRIED_FOR_SECONDS]
+        either_side = {at: (_text(screens[at - 1], carried), _text(screens[at], carried)) for at in seen}
         said = " ".join(word.text for word in self._words[clause.first : clause.last + 1])
-        texts = list(dict.fromkeys(version.text for version in versions if version.text))
+        texts = [version.text for version in versions] + [text for pair in either_side.values() for text in pair]
+        texts = list(dict.fromkeys(text for text in texts if text))
         by_text: dict[str, tuple[Verdict, ...]] = {"": tuple("unanswered" for _ in clause.questions)}
         if texts:
             verdicts = await asking.asked(lambda: self._judge.verdicts(said, clause.questions, texts))
             by_text |= dict(zip(texts, verdicts, strict=True))
         judged = [by_text[version.text] for version in versions]
-        until = [later.at for later in versions[1:]] + [screens[-1].at]
-        misled = [
-            end - shown.at for shown, end, verdicts in zip(versions, until, judged, strict=True) if "wrong" in verdicts
-        ]
-        misled_for = sum(misled) if misled else None
-        if "wrong" in judged[-1]:
-            return _ClauseJudged(None, misled_for, 0, "wrong")
-        # The first version from which every later one answers every key question rightly.
+        misleading = [at for at, verdicts in enumerate(judged) if "wrong" in verdicts]
+        # The first version from which every later one answers every key question rightly, if any.
         understood = len(judged)
         while understood and all(verdict == "right" for verdict in judged[understood - 1]):
             understood -= 1
-        if understood == len(judged):
-            return _ClauseJudged(None, misled_for, 0, "lost")
+        understood_at = versions[understood].at if understood < len(judged) else None
+        changes: dict[int, _ChangeSeen] = {}
+        for at, (before, after) in either_side.items():
+            if by_text[before] != by_text[after]:
+                changes[at] = "moved"
+            elif by_text[before] != by_text[""]:
+                understood_then = understood_at is not None and screens[at].at > understood_at
+                changes[at] = "after understood" if understood_then else "before understood"
+        ending = _ended(judged[-1])
+        # Only a clause understood in the end was put right: wrong or lost in the end, it never was.
+        if ending != "understood" or understood_at is None:
+            return _ClauseJudged(None, bool(misleading), None, ending, changes)
+        # Put right by the version after the last that misled.
+        misled_for = versions[misleading[-1] + 1].at - versions[misleading[0]].at if misleading else None
         # Understood before the speaker finished the clause is understood as they finish it.
-        understood_after = max(versions[understood].at - said_by, 0.0)
-        return _ClauseJudged(understood_after, misled_for, len(versions) - 1 - understood, "understood")
+        understood_after = max(understood_at - said_by, 0.0)
+        return _ClauseJudged(understood_after, bool(misleading), misled_for, "understood", changes)
 
 
 class _Asking:
@@ -175,9 +259,15 @@ class _Asking:
         raise _NoVerdict("judge gave no answer twice")
 
 
-def _versions(screens: Sequence[Screen], started: float, said_by: float) -> list[_Version]:
-    """Each different translation of the clause said from `started` to `said_by` a reader was shown, with when: the
-    Bubbles whose translation changed while it was said or soon after, from when it started, then as shown at the end."""
+def _ended(verdicts: Sequence[Verdict]) -> _Ending:
+    """How a final translation answering a clause's key questions so ends it: wrong when any answer is, lost when any
+    is unanswered, else understood."""
+    return "wrong" if "wrong" in verdicts else "lost" if "unanswered" in verdicts else "understood"
+
+
+def _carried(screens: Sequence[Screen], started: float, said_by: float) -> set[int]:
+    """The Bubbles that may carry the clause said from `started` to `said_by`: those whose translation changed while it
+    was said or soon after."""
     carried: set[int] = set()
     before: dict[int, str] = {}
     for screen in screens:
@@ -185,15 +275,40 @@ def _versions(screens: Sequence[Screen], started: float, said_by: float) -> list
             if before.get(bubble) != text and started <= screen.at <= said_by + CARRIED_FOR_SECONDS:
                 carried.add(bubble)
             before[bubble] = text
+    return carried
+
+
+def _text(screen: Screen, carried: set[int]) -> str:
+    """What `screen` showed of the Bubbles `carried`."""
+    return "\n".join(text for bubble, text in screen.bubbles if bubble in carried and text)
+
+
+def _versions(screens: Sequence[Screen], started: float, said_by: float, carried: set[int]) -> list[_Version]:
+    """Each different translation of the clause said from `started` to `said_by` a reader was shown in the Bubbles
+    `carried`, with when: while it was said or soon after, from when it started, then as shown at the end."""
     versions: list[_Version] = []
     for at, screen in enumerate(screens):
         last = at == len(screens) - 1
         if not last and (screen.at > said_by + CARRIED_FOR_SECONDS or screens[at + 1].at <= started):
             continue
-        text = "\n".join(text for bubble, text in screen.bubbles if bubble in carried and text)
+        text = _text(screen, carried)
         if not versions or versions[-1].text != text:
             versions.append(_Version(max(screen.at, started), text))
     return versions
+
+
+def _changed(screens: Sequence[Screen]) -> list[int]:
+    """The place of each screen that changed Korean already on screen: one that took away a word the screen before it
+    showed, wherever it went. Korean added, or moved to another Bubble, changes none."""
+    words = [Counter(word for _, text in screen.bubbles for word in text.split()) for screen in screens]
+    return [at for at in range(1, len(screens)) if words[at - 1] - words[at]]
+
+
+def _a_rewording(seen: Sequence[_ChangeSeen | None]) -> bool:
+    """Whether a change on screen, as each Judged clause `seen` it, is a Rewording: it moved no clause's answers, and
+    every clause a reader could answer from it was understood before it."""
+    touched = [status for status in seen if status is not None]
+    return bool(touched) and all(status == "after understood" for status in touched)
 
 
 def _clauses_written(clauses: Sequence[Clause]) -> str:

@@ -98,9 +98,8 @@ class VoiceNamed:
 
 @dataclass(frozen=True)
 class Corrected:
-    """Tells a Phone that joining two voices just renamed the Saved lines `lines` and made the Bubbles `bubbles` be
-    translated again whole, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what
-    changed."""
+    """Tells a Phone that joining two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
+    one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed."""
 
     lines: tuple[int, ...]
     bubbles: tuple[int, ...]
@@ -110,15 +109,16 @@ class Corrected:
 @dataclass(frozen=True)
 class Bubble:
     """Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
-    voice, or 0 until its first Saved line; its `translated` words, then the `spoken` words not yet translated, in grey;
-    and in small text beneath, the words `heard` its translation is of, so a reader can check it. A Bubble sent again
-    with the same id replaces the one shown."""
+    voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
+    then the Speaking cue while `speaking`; and beneath, the words `heard` its translation is of, so a reader can check
+    it. A Bubble sent again with the same id replaces the one shown."""
 
     id: int
     voice: int
     translated: tuple[ShownWord, ...]
     spoken: tuple[ShownWord, ...]
     heard: tuple[ShownWord, ...]
+    speaking: bool
     kind: Literal["bubble"] = "bubble"
 
 

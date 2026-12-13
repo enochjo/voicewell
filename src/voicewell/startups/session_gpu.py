@@ -7,7 +7,15 @@ import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
-from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import (
+    Guess,
+    GuessToTranslate,
+    ToGuess,
+    ToTranslate,
+    TranslatedGuess,
+    Translation,
+    Translator,
+)
 from voicewell.clock import Clock
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
@@ -74,4 +82,7 @@ class _NoTranslator:
         return None
 
     async def guess(self, asked: ToGuess) -> Guess | None:
+        return None
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
         return None

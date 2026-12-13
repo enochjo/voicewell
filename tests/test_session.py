@@ -91,12 +91,18 @@ def play_translating(
     rooms: Mapping[str, float] | None = None,
     guesses_nothing: bool = False,
     dials: Dials = TODAYS_DIALS,
+    each_drowned_word_written: int = 1,
+    guesses_translated: bool = True,
+    translator_repeats: bool = False,
+    untagged: bool = False,
 ) -> tuple[PlayedTable, FakeTranslator]:
     """A session played as `play` plays it, its Transcript made by `dials` and its Bubbles by `bubble_dials`, each
     today's unless given, with the
     translator's fake answering each translation and each guess `translator_delay` seconds after it is asked for,
-    failing each if `translator_fails`, guessing nothing was said at every "…" if `guesses_nothing`; and that fake, as
-    the session left it."""
+    failing each if `translator_fails`, guessing nothing was said at every "…" if `guesses_nothing`, each clause saying
+    again those before it in its answer if `translator_repeats`, writing each "…" `each_drowned_word_written` times in a
+    translation, failing to put a guess into a Reading language unless `guesses_translated`, its clauses `untagged` if
+    so; and that fake, as the session left it."""
     listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat, rooms=rooms)
     group = voices if voices is not None else GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group")
     made: list[FakeTranslator] = []
@@ -105,6 +111,10 @@ def play_translating(
         made.append(FakeTranslator(clock, translator_delay))
         made[0].fails = translator_fails
         made[0].guesses_nothing = guesses_nothing
+        made[0].each_drowned_word_written = each_drowned_word_written
+        made[0].translates_guesses = guesses_translated
+        made[0].repeats = translator_repeats
+        made[0].untagged = untagged
         return made[0]
 
     played = asyncio.run(
@@ -165,14 +175,30 @@ def showings(played: PlayedTable) -> list[list[tuple[int | str, ...]]]:
     ]
 
 
-def bubble_showings(played: PlayedTable, phone: str) -> list[list[tuple[str, str]]]:
-    """Every Bubble the Phone named `phone` showed, in turn, from when it was let in: each Bubble it showed, in the
-    order shown, as its translated words and then its spoken words, shown in grey; only changes to its Bubbles
-    count."""
+def reader_showings(played: PlayedTable, phone: str) -> list[list[str]]:
+    """Every Bubble the Phone named `phone` showed, in turn, from when it was let in, as a reader in translation sees
+    it: its translated words, then "• • •" while it shows the Speaking cue; only changes to its Bubbles count."""
     showings = [
-        [(text(bubble.translated), text(bubble.spoken)) for bubble in shown.bubbles] for shown in played.shown[phone]
+        [
+            " ".join(filter(None, (text(bubble.translated), "• • •" if bubble.speaking else "")))
+            for bubble in shown.bubbles
+        ]
+        for shown in played.shown[phone]
     ]
     return [showing for before, showing in zip([None, *showings], showings, strict=False) if showing != before]
+
+
+def asks_said(played: PlayedTable, label: str = "asked") -> list[str]:
+    """What the Translation lane said of each ask labelled `label`, by default each Translation ask, in the order
+    asked."""
+    return [
+        moment.explanation for moment in played.intestines if moment.lane == "Translation" and moment.label == label
+    ]
+
+
+def asked_about(played: PlayedTable) -> list[str]:
+    """The words of each Translation ask, in the order asked, as the Translation lane says them."""
+    return [said.split('"')[1] for said in asks_said(played)]
 
 
 def text(words: Sequence[ShownWord]) -> str:
@@ -326,80 +352,165 @@ class TestPhonesShowLiveLines:
         ]
 
 
-# Five translated words held back, so a test of what is held back sees it whatever today's count is.
-FIVE_HELD_BACK = BubbleDials(held_back=5)
-
-
 class TestBubbles:
-    def test_a_reader_in_korean_sees_spoken_words_in_grey_in_a_bubble_until_their_translation_replaces_them(
+    def test_a_reader_in_korean_sees_the_speaking_cue_until_each_clause_shows_finished_never_grey_words(
         self,
     ) -> None:
-        # The Guest's Phone hasn't chosen a Reading language.
-        script = [Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.1})]
+        # The Guest's Phone hasn't chosen a Reading language. Ann's words are final about 2 s after she says them.
+        script = [
+            Said(
+                "Ann",
+                1.0,
+                "good morning everyone, shall we begin the meeting now.",
+                heard_by={"host": 0.1, "guest": 0.1},
+            )
+        ]
         phones = {
             "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
             "guest": SimulatedPhone(sound_at(script, "guest")),
         }
 
-        played, _ = play_translating(script, phones, seconds=7, translator_delay=1.0, bubble_dials=FIVE_HELD_BACK)
+        played, _ = play_translating(script, phones, seconds=10, translator_delay=1.0)
 
-        # The translator's fake answers with the words in capitals, tagged with the Reading language. Until the sentence
-        # is finished, the last few words of its translation are held back, and their spoken words with them. Ann heard
-        # on the Guest's Phone too shows one Bubble, as she shows one Live line.
-        assert bubble_showings(played, "host") == [
+        # The translator's fake answers clause by clause, one per comma or sentence end, each in capitals tagged with the
+        # Reading language. While Ann is mid-clause the Bubble shows only the Speaking cue. Her first clause shows once
+        # she has started her second, which shows once her sentence ends; neither ever changes once shown.
+        assert reader_showings(played, "host") == [
             [],
-            [("", "good morning")],
-            [("", "")],
-            [("", "everyone.")],
-            [("[kor_Hang] GOOD MORNING EVERYONE.", "")],
+            ["• • •"],
+            ["[kor_Hang] GOOD MORNING EVERYONE, • • •"],
+            ["[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING NOW."],
         ]
-        # Beneath it, in small text, the words heard behind its translation, those asked for included; none before.
+        # No spoken word ever shows in grey, and beneath it, in small text, only the words behind its shown clauses.
+        assert {text(bubble.spoken) for shown in played.shown["host"] for bubble in shown.bubbles} == {""}
         heard = [tuple(text(bubble.heard) for bubble in shown.bubbles) for shown in played.shown["host"]]
-        assert list(dict.fromkeys(heard)) == [(), ("",), ("good morning",), ("good morning everyone.",)]
+        assert list(dict.fromkeys(heard)) == [
+            (),
+            ("",),
+            ("good morning everyone,",),
+            ("good morning everyone, shall we begin the meeting now.",),
+        ]
+        # Only final words are asked about: once six have arrived, then once the sentence ends, with her shown clause.
+        assert asks_said(played) == [
+            'Asked the translator for kor_Hang of "good morning everyone, shall we begin the meeting".',
+            'Asked the translator for kor_Hang of "shall we begin the meeting now.", its Bubble already showing '
+            '"[kor_Hang] GOOD MORNING EVERYONE,".',
+        ]
+        # The Guest's Phone, reading as heard, sees no cue.
+        assert {bubble.speaking for shown in played.shown["guest"] for bubble in shown.bubbles} == {False}
 
-    def test_each_translation_ask_is_said_and_an_answer_for_words_since_changed_is_said_unseen(self) -> None:
+    def test_a_speakers_last_clause_shows_once_they_pause_and_their_words_are_all_saved(self) -> None:
+        script = [Said("Ann", 1.0, ANNS_UNPUNCTUATED, heard_by={"host": 0.1})]
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}
+
+        played, _ = play_translating(script, phones, seconds=12)
+
+        # Her words end no clause, so the answer to the first six asked about shows nothing; once she has paused and
+        # her words are saved, all of them are asked about, and their one clause shows.
+        assert reader_showings(played, "host") == [
+            [],
+            ["• • •"],
+            ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE BEGIN THE MEETING NOW"],
+        ]
+        assert asked_about(played) == ["good morning everyone shall we begin the meeting", ANNS_UNPUNCTUATED]
+
+    def test_each_translation_ask_is_said_and_an_answer_that_showed_no_clause_is_said_unseen(self) -> None:
+        script = [Said("Ann", 1.0, ANNS_UNPUNCTUATED, heard_by={"host": 0.1})]
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}
+
+        played, _ = play_translating(script, phones, seconds=12)
+
+        # The first answer's one clause ends no sentence while Ann may still be talking, so no reader ever sees it.
+        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        assert said == ["asked", "answered", "answer unseen", "asked", "answered"]
+
+    def test_a_waiting_clause_is_not_released_by_someone_else_starting_to_talk(self) -> None:
+        # Bob cuts in while Ann is mid-clause, as in TestTalkingAtOnce; each has a Bubble of their own.
+        ann = "so I think we should book the hall for friday"
+        bob = "no wait the hall is taken."
+        script = [
+            Said("Ann", 1.0, ann, heard_by={"host": 0.1, "guest": 0.03}),
+            Said("Bob", 4.0, bob, heard_by={"host": 0.03, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=12)
+
+        # Ann's clause waits, with the Speaking cue, until her own words are all saved, however much Bob says.
+        anns = [showing[0] for showing in reader_showings(played, "host") if showing]
+        assert list(dict.fromkeys(anns)) == ["• • •", "[kor_Hang] SO I THINK WE SHOULD BOOK THE HALL FOR FRIDAY"]
+        assert reader_showings(played, "host")[-1] == [
+            "[kor_Hang] SO I THINK WE SHOULD BOOK THE HALL FOR FRIDAY",
+            "[kor_Hang] NO WAIT THE HALL IS TAKEN.",
+        ]
+
+
+class TestRepeatingClauses:
+    def test_neighbouring_clauses_whose_korean_repeats_show_as_one_keeping_the_longer(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone, shall we begin the meeting now.", heard_by={"host": 0.1})]
         phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}
 
-        # Each answer takes longer than Ann takes to say her next words, and within the time limit.
-        played, translator = play_translating(
-            script, phones, seconds=12, translator_delay=2.5, bubble_dials=BubbleDials(time_limit=5.0)
-        )
+        played, _ = play_translating(script, phones, seconds=10, translator_repeats=True)
 
-        # The first two answers arrive for words since changed, so no reader ever sees them; the last is shown.
-        assert [said_in(asked.speech) for asked in translator.asked] == [
-            "good morning",
-            "good morning everyone, shall we begin",
+        # The translator's fake says each clause's Korean again in the next. Her first clause, repeated in the second,
+        # is not shown twice: the two show as one, with the longer Korean, once her sentence ends.
+        assert reader_showings(played, "host") == [
+            [],
+            ["• • •"],
+            ["[kor_Hang] GOOD MORNING EVERYONE, SHALL WE BEGIN THE MEETING NOW."],
+        ]
+        # The one clause covers both clauses' words.
+        assert (
+            text(played.shown["host"][-1].bubbles[0].heard) == "good morning everyone, shall we begin the meeting now."
+        )
+        assert asked_about(played) == [
+            "good morning everyone, shall we begin the meeting",
             "good morning everyone, shall we begin the meeting now.",
         ]
-        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
-        assert said == ["asked", "answered", "answer unseen"] * 2 + ["asked", "answered"]
-        translations = {translated for showing in bubble_showings(played, "host") for translated, _ in showing}
-        assert translations == {"", "[kor_Hang] GOOD MORNING EVERYONE, SHALL WE BEGIN THE MEETING NOW."}
+
+    def test_a_clause_that_repeats_one_already_shown_still_shows(self) -> None:
+        # Ann says the same sentence twice. Her first shows once its words are final; her second, though its Korean is
+        # the same, is never merged into the one already shown.
+        script = [Said("Ann", 1.0, "we book the hall. we book the hall.", heard_by={"host": 0.1})]
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}
+
+        played, _ = play_translating(script, phones, seconds=10)
+
+        assert reader_showings(played, "host") == [
+            [],
+            ["• • •"],
+            ["[kor_Hang] WE BOOK THE HALL. • • •"],
+            ["[kor_Hang] WE BOOK THE HALL. [kor_Hang] WE BOOK THE HALL."],
+        ]
 
 
 class TestSlowTranslations:
     @pytest.mark.parametrize(("delay", "fails"), [(30.0, False), (0.0, True)], ids=["past the time limit", "failing"])
-    def test_a_translation_past_the_time_limit_or_failed_is_given_up_unretried_and_the_spoken_words_stay_shown(
+    def test_a_translation_past_the_time_limit_or_failed_shows_nothing_and_is_given_up_unretried(
         self, delay: float, fails: bool
     ) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1})]
 
-        played, translator = play_translating(
+        played, _ = play_translating(
             script,
             {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")},
-            seconds=7,
+            seconds=12,
             translator_delay=delay,
             translator_fails=fails,
         )
 
-        assert bubble_showings(played, "host") == [
-            [],
-            [("", "good morning")],
-            [("", "good morning everyone")],
-        ]
-        # Each change asks once, and nothing asks again.
-        assert [said_in(asked.speech) for asked in translator.asked] == ["good morning", "good morning everyone"]
+        # Nothing half-done ever shows: the Speaking cue, until her Bubble's one ask, once it is done, gives no answer.
+        assert reader_showings(played, "host") == [[], ["• • •"], [""]]
+        assert asked_about(played) == ["good morning everyone"]
+        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        assert said == ["asked", "no answer"]
+
+
+# Ann's words, said with no comma or sentence end, from 1 s to 6 s.
+ANNS_UNPUNCTUATED = "good morning everyone shall we begin the meeting now"
 
 
 # Ann's last line, "… … … hall", ends at 8 s; her Bubble ends once the 1.5 s pause after it has been heard, and its
@@ -437,6 +548,111 @@ class TestGuessedWords:
             "good morning everyone",
             "and to you well no wait stop now",
         ]
+
+    def test_a_reader_in_korean_sees_each_guess_in_korean_in_its_place_in_brackets_nothing_else_in_the_clause_changed(
+        self,
+    ) -> None:
+        # As above, but the Host's Phone reads Korean, and the Guest's reads as heard.
+        script = ANNS_WORDS_DROWNED_BY_BOB
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=25, dials=SURE_WORDS_OR_DROWNED)
+
+        # The translator's fake puts each guess into Korean as its capitals tagged with the Reading language. Each fills
+        # its own "…" of Ann's shown clause, in brackets; every other word of the clause stays as it was.
+        assert reader_showings(played, "host")[-2:] == [
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE",
+                "[kor_Hang] AND TO YOU WELL NO WAIT STOP NOW",
+                "[kor_Hang] … … … HALL",
+            ],
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE",
+                "[kor_Hang] AND TO YOU WELL NO WAIT STOP NOW",
+                "[kor_Hang] [kor_Hang:WA] [kor_Hang:BAK] [kor_Hang:THA] HALL",
+            ],
+        ]
+        # Each guess is put into Korean by an ask of its own, given Ann's clause, in English and in Korean, said in the
+        # Translation lane under labels of its own, never as a Translation ask.
+        assert asks_said(played, "guess translation asked") == [
+            f'Asked the translator for kor_Hang of the guess "[{guess}]" of "… … … hall", its clause shown as '
+            '"[kor_Hang] … … … HALL".'
+            for guess in ("wa", "bak", "tha")
+        ]
+        assert len(asks_said(played, "guess translated")) == 3
+        assert asked_about(played) == [
+            "good morning everyone",
+            "and to you well no wait stop",
+            "and to you well no wait stop now",
+            "… … … hall",
+        ]
+        # The Bubble as heard and the Saved line keep the guesses as said, in English.
+        assert text(played.shown["guest"][-1].bubbles[-1].translated) == "[wa] [bak] [tha] hall"
+        assert shown_by(played, "host")[-1] == (1, "[wa] [bak] [tha] hall")
+
+    @pytest.mark.parametrize("written", [0, 2], ids=["a dropped …", "a doubled …"])
+    def test_a_guess_fills_no_korean_clause_that_dropped_or_doubled_a_drowned_word_as_its_place_is_uncertain(
+        self, written: int
+    ) -> None:
+        script = ANNS_WORDS_DROWNED_BY_BOB
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(
+            script, phones, seconds=25, dials=SURE_WORDS_OR_DROWNED, each_drowned_word_written=written
+        )
+
+        # Ann's clause in Korean has no "…", or two for each Drowned word, so which one a guess fills is uncertain:
+        # it stays as first shown, and no guess is put into Korean.
+        anns = {0: "[kor_Hang] HALL", 2: "[kor_Hang] … … … … … … HALL"}[written]
+        assert reader_showings(played, "host")[-1][-1] == anns
+        assert asks_said(played, "guess translation asked") == []
+        assert shown_by(played, "host")[-1] == (1, "[wa] [bak] [tha] hall")
+
+    def test_a_guess_put_into_korean_while_its_bubble_is_joined_into_another_shows_in_the_joined_bubble(self) -> None:
+        # As above, each of the translator's fake's answers 3 s after it is asked. Ann's guesses are asked to be put
+        # into Korean by 21 s; before they come back, the Host names Bob's voice and Ann's both Ann, which joins her
+        # Bubble of "… … … hall" into the one before it.
+        script = ANNS_WORDS_DROWNED_BY_BOB
+        phones = {
+            "host": SimulatedPhone(
+                sound_at(script, "host"), reads_in="kor_Hang", names_voices=((22.0, 1, "Ann"), (22.0, 2, "Ann"))
+            ),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=30, dials=SURE_WORDS_OR_DROWNED, translator_delay=3.0)
+
+        # The joined Bubble shows each guess in Korean as soon as it comes back.
+        assert reader_showings(played, "host")[-2:] == [
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE [kor_Hang] AND TO YOU WELL NO WAIT STOP NOW [kor_Hang] … … … HALL",
+            ],
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE [kor_Hang] AND TO YOU WELL NO WAIT STOP NOW [kor_Hang] "
+                "[kor_Hang:WA] [kor_Hang:BAK] [kor_Hang:THA] HALL",
+            ],
+        ]
+
+    def test_a_guess_that_failed_to_go_into_korean_leaves_its_drowned_word_as_it_was(self) -> None:
+        script = ANNS_WORDS_DROWNED_BY_BOB
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=25, dials=SURE_WORDS_OR_DROWNED, guesses_translated=False)
+
+        # Ann's clause shows as it first showed, its "…" in grey; the Saved line still shows the guesses as said.
+        assert reader_showings(played, "host")[-1][-1] == "[kor_Hang] … … … HALL"
+        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        assert said.count("no guess translation") == 3
+        assert shown_by(played, "host")[-1] == (1, "[wa] [bak] [tha] hall")
 
 
 class TestEveryPhoneOnOneSessionClock:
@@ -520,6 +736,123 @@ class TestJoiningVoices:
             ]
             assert " ".join(text(bubble.translated) for bubble in bubbles) == " ".join(words for _, words in hers)
             assert {bubble.voice for bubble in bubbles} == {voice for voice, _ in hers}
+
+    def test_a_join_keeps_every_clause_a_reader_in_korean_was_shown_and_asks_only_about_words_not_yet_translated(
+        self,
+    ) -> None:
+        # Ann turns away mid-turn, and her next words sound like someone new, so they start a voice and a Bubble of their
+        # own. Once a clause of each Bubble shows, the Host names both voices Ann, which joins them.
+        script = ANN_TURNING_AWAY
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang", names_voices=NAMED_ANN_TWICE)}
+
+        played, _ = play_translating(script, phones, seconds=20, translator_delay=1.0)
+
+        # Her two Bubbles become one, highlighted, holding every clause shown in either, unchanged and in the order
+        # said; no showing in between lacks one. Only then does the rest of what she said show.
+        assert reader_showings(played, "host")[-4:] == [
+            ["[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING", "• • •"],
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING",
+                "[kor_Hang] FIRST THE HALL IS BOOKED, • • •",
+            ],
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING [kor_Hang] FIRST THE HALL IS "
+                "BOOKED, • • •"
+            ],
+            [
+                "[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING [kor_Hang] FIRST THE HALL IS "
+                "BOOKED, [kor_Hang] THEN THE FOOD IS COMING SOON"
+            ],
+        ]
+        assert [shown.bubbles_corrected for shown in played.shown["host"] if shown.bubbles_corrected] == [(0,)]
+        # The joined Bubble isn't translated again: after the join, only the words no clause shows yet are asked about,
+        # with every shown clause as what was said before; asked once more once all saved, as they end no sentence.
+        assert asked_about(played) == [
+            "good morning everyone, shall we begin the meeting",
+            "shall we begin the meeting",
+            "first the hall is booked, then the",
+            "then the food is coming soon",
+            "then the food is coming soon",
+        ]
+        assert asks_said(played)[-1] == (
+            'Asked the translator for kor_Hang of "then the food is coming soon", its Bubble already showing '
+            '"[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING [kor_Hang] FIRST THE HALL IS '
+            'BOOKED,".'
+        )
+
+    def test_a_join_shows_words_said_before_a_moved_in_clause_ahead_of_it_never_in_one_clause_with_words_after_it(
+        self,
+    ) -> None:
+        # Ann's second clause waits, unshown, while she says it; meanwhile her words turned away, from 3 s, show as a
+        # clause of their own voice's Bubble. She goes on, facing the Host's Phone again, and the Host names both
+        # voices Ann at 9 s, while her second clause still waits.
+        script = [
+            Said("Ann", 1.0, "good morning everyone, shall we begin", heard_by={"host": 0.1, "guest": 0.03}),
+            Said("Ann turned away", 3.0, "first the hall is booked.", heard_by={"host": 0.03, "guest": 0.1}),
+            Said("Ann", 5.0, "the meeting now and then we eat.", heard_by={"host": 0.1, "guest": 0.03}),
+        ]
+        phones = {
+            "host": SimulatedPhone(
+                sound_at(script, "host"), reads_in="kor_Hang", names_voices=((9.0, 1, "Ann"), (9.0, 2, "Ann"))
+            ),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played, _ = play_translating(script, phones, seconds=20)
+
+        # Her waiting words, said before those turned away, are asked about on their own and show before them; what
+        # she said after shows after them.
+        (made_one,) = [shown for shown in played.shown["host"] if shown.bubbles_corrected]
+        assert [text(bubble.translated) for bubble in made_one.bubbles] == [
+            "[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN [kor_Hang] FIRST THE HALL IS BOOKED."
+        ]
+        assert asked_about(played) == [
+            "good morning everyone, shall we begin",
+            "first the hall is booked.",
+            "shall we begin",
+            "now and then we eat.",
+            "the meeting now and",
+        ]
+        assert text(played.shown["host"][-1].bubbles[0].translated) == (
+            "[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN [kor_Hang] FIRST THE HALL IS BOOKED. "
+            "[kor_Hang] THE MEETING NOW AND"
+        )
+
+    @pytest.mark.parametrize(
+        ("anns_end", "turned_away_starts", "joined"),
+        [
+            ("meeting.", ". first", "MEETING. FIRST"),
+            ("meeting", ". first", "MEETING . FIRST"),
+            ("meeting …", "… first", "MEETING … … FIRST"),
+        ],
+        ids=["a doubled full stop", "a full stop standing alone", "two drowned words"],
+    )
+    def test_where_joined_clauses_meet_a_doubled_mark_shows_once_and_nothing_else_changes(
+        self, anns_end: str, turned_away_starts: str, joined: str
+    ) -> None:
+        # As above, but the translator's fake leaves each clause untagged, so the end of Ann's clauses meets the start
+        # of those said turned away.
+        script = [
+            Said("Ann", 1.0, f"good morning everyone, shall we begin the {anns_end}", heard_by={"host": 0.1}),
+            Said("Ann turned away", 5.5, f"{turned_away_starts} the hall is booked, then", heard_by={"host": 0.1}),
+        ]
+        phones = {"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang", names_voices=NAMED_ANN_TWICE)}
+
+        played, _ = play_translating(script, phones, seconds=20, untagged=True)
+
+        # Where they meet, words are one space apart, and only a mark both give shows once.
+        (made_one,) = [shown for shown in played.shown["host"] if shown.bubbles_corrected]
+        (bubble,) = made_one.bubbles
+        assert text(bubble.translated) == f"GOOD MORNING EVERYONE, SHALL WE BEGIN THE {joined} THE HALL IS BOOKED, THEN"
+
+
+# Ann, from 1 s, then from 5.5 s turned away, so her words after sound like someone else's.
+ANN_TURNING_AWAY = [
+    Said("Ann", 1.0, "good morning everyone, shall we begin the meeting", heard_by={"host": 0.1}),
+    Said("Ann turned away", 5.5, "first the hall is booked, then the food is coming soon", heard_by={"host": 0.1}),
+]
+# The Host names both of Ann's voices Ann at 12.5 s, once a clause of each shows.
+NAMED_ANN_TWICE = ((12.5, 1, "Ann"), (12.5, 2, "Ann"))
 
 
 PLAN, HALL, TIME, FOOD = (

@@ -17,6 +17,15 @@ _STATUS_SECONDS = 30
 
 
 @dataclass(frozen=True)
+class OpusAnswer:
+    """Opus's whole answer in plain text, trimmed, or None when it gave none for any reason; and what asking used of
+    the subscription, in the US `dollars` Claude Code reported, nothing when it reported none. It is never billed."""
+
+    text: str | None
+    dollars: float
+
+
+@dataclass(frozen=True)
 class Ran:
     """How a command ended: its `exit_code` and everything it printed to standard output."""
 
@@ -62,9 +71,8 @@ class ClaudeCode:
             return False
         return isinstance(status, dict) and status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
 
-    async def opus_answer(self, instructions: str, asked: str) -> str | None:
-        """Opus's whole answer to `asked` in plain text, trimmed, following `instructions` with no tools; None when it
-        gives none for any reason."""
+    async def opus_answer(self, instructions: str, asked: str) -> OpusAnswer:
+        """Opus's answer to `asked`, following `instructions` with no tools; never fails."""
         # Opus refuses a form it must fill in, so it answers in text, thinking as it decides.
         command = [
             *("claude", "-p", "--model", _OPUS, "--system-prompt", instructions, "--tools", ""),
@@ -73,16 +81,23 @@ class ClaudeCode:
         # An empty folder, so no project's instructions or settings reach Opus.
         with tempfile.TemporaryDirectory() as empty:
             ran = await self._starter.ran(command, asked, self._environment, Path(empty), _WAIT_SECONDS)
-        if ran is None or ran.exit_code != 0:
-            return None
+        if ran is None:
+            return OpusAnswer(None, 0.0)
         try:
             printed = json.loads(ran.output)
-            result: str = printed["result"]
-        except (ValueError, KeyError):
-            return None
-        if printed.get("is_error") is True:
-            return None
-        return result.strip() or None
+        except ValueError:
+            return OpusAnswer(None, 0.0)
+        if not isinstance(printed, dict):
+            return OpusAnswer(None, 0.0)
+        cost = printed.get("total_cost_usd")
+        dollars = float(cost) if isinstance(cost, int | float) else 0.0
+        if (
+            ran.exit_code != 0
+            or printed.get("is_error") is True
+            or not isinstance(result := printed.get("result"), str)
+        ):
+            return OpusAnswer(None, dollars)
+        return OpusAnswer(result.strip() or None, dollars)
 
 
 __all__ = ["ClaudeCode", "Ran"]

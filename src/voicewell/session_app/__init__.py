@@ -316,8 +316,10 @@ def _live_speech(live: LiveLineHeard) -> Speech:
 def _sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
     """`bubble`'s change as a Phone is sent it."""
     match bubble:
-        case BubbleNow(id, voice, translated, spoken, heard):
-            return Bubble(id, _NO_VOICE if voice is None else voice, _shown(translated), _shown(spoken), _shown(heard))
+        case BubbleNow(id, voice, translated, spoken, heard, speaking):
+            return Bubble(
+                id, _NO_VOICE if voice is None else voice, _shown(translated), _shown(spoken), _shown(heard), speaking
+            )
         case BubbleGone(id):
             return BubbleEnded(id)
 

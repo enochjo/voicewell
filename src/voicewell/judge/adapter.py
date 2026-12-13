@@ -17,6 +17,12 @@ class OpusJudge:
 
     def __init__(self, claude_code: ClaudeCode) -> None:
         self._claude_code = claude_code
+        # Each call's, appended as it ends, as calls end on more than one thread.
+        self._dollars: list[float] = []
+
+    @property
+    def dollars_used(self) -> float:
+        return sum(self._dollars)
 
     async def clauses(self, turns: Sequence[Turn]) -> tuple[Clause, ...] | None:
         numbered, at = [], 0
@@ -70,8 +76,9 @@ class OpusJudge:
 
     async def _json(self, instructions: str, asked: str) -> Any:
         """Opus's answer to `asked` as JSON, or None when it gave none."""
-        text = await self._claude_code.opus_answer(instructions, asked)
-        if text is None:
+        answer = await self._claude_code.opus_answer(instructions, asked)
+        self._dollars.append(answer.dollars)
+        if (text := answer.text) is None:
             return None
         try:
             return json.loads(text[text.index("{") : text.rindex("}") + 1])

@@ -8,10 +8,10 @@ from typing import Literal
 
 import numpy as np
 
-from voicewell.bench.scoring.scoring import ClipScore, ReaderScore
+from voicewell.bench.scoring.scoring import ClipScore
 from voicewell.bench.hearings import AsHeard, Translating
 from voicewell.bench.scoring.translation_closeness import Scored, Translated, Unanswered
-from voicewell.bench.scoring.understanding import Understanding, Unscored
+from voicewell.bench.scoring.understanding import BestCase, Understanding, Unscored
 from voicewell.hearing import HeardWith
 
 
@@ -156,7 +156,7 @@ def _slowest(seconds: Sequence[float]) -> float | None:
     return float(np.percentile(seconds, _SLOWEST_PERCENTILE)) if seconds else None
 
 
-def _erasure(shown: ClipScore | ReaderScore) -> float | None:
+def _erasure(shown: ClipScore) -> float | None:
     return _share(shown.erased_words, shown.final_words)
 
 
@@ -214,8 +214,8 @@ ERASURE = HeldMeasure(
     counts={"erased_words": lambda clip: clip.score.erased_words, "saved_words": lambda clip: clip.score.final_words},
     limit=Limit(ERASURE_ALLOWED, "under"),
 )
-# In the order results hold them and the summary says them.
-MEASURES = (
+# In the order results hold them and the summary says them: what was heard, shown to every reader alike.
+_HEARD_MEASURES = (
     HEADLINE,
     # Can come out a little above the exact tcORC-WER, never below.
     Measure(
@@ -341,6 +341,10 @@ MEASURES = (
         _of_words_said(_guessed_wrong_words),
         counts={"guessed_wrong_words": lambda clip: _guessed_wrong_words(clip.score)},
     ),
+)
+# A reader of the spoken language is also held to how soon and how steadily words showed.
+MEASURES = (
+    *_HEARD_MEASURES,
     FIRST_SHOWN_TYPICAL,
     FIRST_SHOWN_SLOWEST,
     FINAL_TYPICAL,
@@ -395,49 +399,6 @@ def _of_translated[T: float | None](read: Callable[[Translated], T]) -> Callable
     return figure
 
 
-def _reader[T: float | None](read: Callable[[ReaderScore], T]) -> Callable[[ClipResult], T | None]:
-    """A clip's reader figure, None unless its translation is Translated, its reader then scored."""
-    return _of_translated(lambda translated: read(translated.reader))
-
-
-# Reported, not limited, to find where a reader's wait comes from: each translated word timed as the meaning
-# Measures can't.
-READER_MEASURES = (
-    Measure(
-        "reader_first_shown_typical_s",
-        _SECONDS,
-        Unmarked("from a word said to readers first seeing its translated word, typically"),
-        _reader(lambda reader: _typical(reader.firsts)),
-    ),
-    Measure(
-        "reader_first_shown_slowest_s",
-        _SECONDS,
-        Unmarked("from a word said to readers first seeing its translated word, the slowest one in ten"),
-        _reader(lambda reader: _slowest(reader.firsts)),
-    ),
-    Measure(
-        "reader_final_typical_s",
-        _SECONDS,
-        Unmarked("from a word said to readers seeing its translated word final, typically"),
-        _reader(lambda reader: _typical(reader.finals)),
-    ),
-    Measure(
-        "reader_final_slowest_s",
-        _SECONDS,
-        Unmarked("from a word said to readers seeing its translated word final, the slowest one in ten"),
-        _reader(lambda reader: _slowest(reader.finals)),
-    ),
-    Measure(
-        "reader_erasure",
-        "{:.2f}",
-        Unmarked("shown translated words taken back for each final one"),
-        _reader(_erasure),
-        counts={
-            "erased_translated_words": _reader(lambda reader: reader.erased_words),
-            "translated_words": _reader(lambda reader: reader.final_words),
-        },
-    ),
-)
 # Reported, not limited: the "before" each way of asking Haiku is compared with.
 TRANSLATION_ASKS = (
     Measure(
@@ -529,20 +490,27 @@ def _meaning_measures(
             "{:.1f}",
             "{whose} were at some moment misled by {{}} clauses in 100 (Misleading shown)",
             "clauses per 100 that at some moment misled {whose} (Misleading shown)",
+            _clauses_per_100(lambda understood: understood.misled),
+        ),
+        (
+            "misleading_put_right_per_100_clauses",
+            "{:.1f}",
+            "",
+            "clauses per 100 that misled {whose} and were later put right (of Misleading shown)",
             _clauses_per_100(lambda understood: len(understood.misled_for)),
         ),
         (
-            "misleading_typical_s",
+            "misled_for_typical_s",
             _SECONDS,
             "",
-            "for which a misleading clause misled {whose}, typically",
+            "from a clause first misleading {whose} to its being put right, typically (Misled for)",
             lambda understood: _typical(understood.misled_for),
         ),
         (
             "reworded_per_100_clauses",
             "{:.1f}",
             "",
-            "rewordings per 100 clauses of a clause {whose} had understood, changing no answer",
+            "changes per 100 clauses to Korean {whose} saw, once they had understood it, changing no answer (Rewording)",
             _clauses_per_100(lambda understood: understood.reworded),
         ),
         (
@@ -586,14 +554,61 @@ def _per_minute(count: int, seconds: float) -> float | None:
     return 60 * count / seconds if seconds else None
 
 
+def _best_case(count: Callable[[BestCase], int]) -> Callable[[ClipResult], float | None]:
+    """A clip's best-case figure per 100 clauses, None unless it is Translated and its best case judged."""
+
+    def figure(translated: Translated) -> float | None:
+        match translated.best_case:
+            case BestCase() as best:
+                return _per_100(count(best), best.clauses)
+            case Unscored():
+                return None
+
+    return _of_translated(figure)
+
+
+# Reported, not limited, each beside the readers' own, so it is read against what's achievable.
+_BEST_CASE = "in the best case: Opus's Korean of the Answer key all at once, judged the same way"
+BEST_CASE_MEASURES = (
+    Measure(
+        "best_case_lost_per_100_clauses",
+        "{:.1f}",
+        Unmarked(f"clauses lost per 100 {_BEST_CASE}"),
+        _best_case(lambda best: best.lost),
+    ),
+    Measure(
+        "best_case_wrong_per_100_clauses",
+        "{:.1f}",
+        Unmarked(f"clauses wrong per 100 {_BEST_CASE}"),
+        _best_case(lambda best: best.wrong),
+    ),
+    Measure(
+        "best_case_invented_per_100_clauses",
+        "{:.1f}",
+        Unmarked(f"things invented per 100 clauses {_BEST_CASE}"),
+        _best_case(lambda best: best.invented),
+    ),
+)
+
+
+def _beside_their_best_cases(measures: Sequence[Measure]) -> tuple[Measure, ...]:
+    """`measures`, each with a best case followed by it."""
+    best_cases = {measure.name.removeprefix("best_case_"): measure for measure in BEST_CASE_MEASURES}
+    return tuple(
+        shown
+        for measure in measures
+        for shown in (measure, *((best_cases[measure.name],) if measure.name in best_cases else ()))
+    )
+
+
+# A reader in translation is held to meaning alone, never to how soon or how steadily words showed.
 TRANSLATED_MEASURES = (
-    *MEASURES,
+    *_HEARD_MEASURES,
     TRANSLATION_CLOSENESS,
     TRANSLATION_TRUE_WORDS,
     TRANSLATION_CEILING,
     *TRANSLATION_ASKS,
-    *READER_MEASURES,
-    *UNDERSTANDING_MEASURES,
+    *_beside_their_best_cases(UNDERSTANDING_MEASURES),
     *TRUE_WORDS_UNDERSTANDING_MEASURES,
 )
 
@@ -693,13 +708,15 @@ class NotScored:
 
 @dataclass(frozen=True)
 class Found:
-    """What a Bench run found, for the results file and the summary to lay out."""
+    """What a Bench run found, for the results file and the summary to lay out; `judge_dollars` is what judging a
+    translated run's readers used of the Claude subscription, in US dollars, never billed, None read as heard."""
 
     played_with: HeardWith
     scenarios: Sequence[ScenarioResult]
     reading: AsHeard | Translating
     translations_unscored: Sequence[NotScored]
     named: NamesFound
+    judge_dollars: float | None
 
     @property
     def measures(self) -> tuple[Measure, ...]:
@@ -712,6 +729,7 @@ class Found:
         played_with: HeardWith,
         played: Mapping[str, ClipResult],
         reading: AsHeard | Translating,
+        judge_dollars: float | None,
     ) -> "Found":
         """What a run read as `reading` found, its clips `played`, by name, and each Scenario's clips named in
         `by_scenario`, in its order."""
@@ -726,7 +744,7 @@ class Found:
             for why in _unscored(clip.translation)
         ]
         named = NamesFound.of([clip for result in scenarios for clip in result.test_clips])
-        return cls(played_with, scenarios, reading, translations_unscored, named)
+        return cls(played_with, scenarios, reading, translations_unscored, named, judge_dollars)
 
 
 def _unscored(translation: AsHeard | Translated | Unanswered) -> tuple[str, ...]:

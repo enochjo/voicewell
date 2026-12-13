@@ -260,6 +260,23 @@ export function bubbleLook(
   return look(screen.highlightedBubbles.has(bubble.id), reducedMotion);
 }
 
+// The name of the Speaking cue's pulse, which the page defines once.
+export const SPEAKING_CUE_PULSE = "speaking-cue";
+
+/**
+ * The Speaking cue `bubble` shows after its words while more of them may still show, pulsing, or still for a reader
+ * who prefers reduced motion; null while it shows none.
+ */
+export function speakingCue(
+  bubble: Bubble,
+  reducedMotion: boolean,
+): { readonly text: string; readonly animation?: string } | null {
+  if (!bubble.speaking) {
+    return null;
+  }
+  return reducedMotion ? { text: "• • •" } : { text: "• • •", animation: `${SPEAKING_CUE_PULSE} 1.2s infinite` };
+}
+
 /**
  * The words heard behind `bubble`'s translation, which it shows in small text beneath it, or null for none, as for a
  * Bubble read as heard.

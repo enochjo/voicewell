@@ -58,7 +58,7 @@ from voicewell.bench import (
     claude_from_settings,
 )
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
-from voicewell.bubbles.translator import ToTranslate, Translation
+from voicewell.bubbles.translator import Clause, ToTranslate, Translation
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.claude_code import ClaudeCode, Ran
 from voicewell.claude_code.fake import FakeStarter
@@ -525,6 +525,21 @@ def kept_references(shelf: FakeHomeShelf, made: str) -> list[str]:
     return [name for name in shelf.files if name.startswith(f"test-clip-sets/{made}/") and "reference" in name]
 
 
+# "ZZZZ" in the Hangul letters the translator's fake writes.
+ZZZZ = chr(0xAC00 + 25) * 4
+
+
+class SayingOnlyZzzz(FakeTranslator):
+    """A reference translator answering every Answer key "ZZZZ", in the Hangul letters the translator's fake writes."""
+
+    def __init__(self, clock: SteppedClock) -> None:
+        super().__init__(clock, 0)
+
+    async def translate(self, asked: ToTranslate) -> Translation | None:
+        self.asked.append(asked)
+        return Translation((Clause(len(asked.speech), ZZZZ),), 0)
+
+
 class TestATranslatedRun:
     def test_a_translated_run_says_so_and_scores_closeness_and_ceiling_to_a_reference_it_makes_once_with_no_limit(
         self, tmp_path: Path
@@ -563,10 +578,7 @@ class TestATranslatedRun:
             in first_summary
         )
         assert len(kept_references(shelf, made)) == 1
-        # Every live translation answered, so the reader's counts are scored.
         clip = scenario["test_clips"][0]
-        assert isinstance(clip["translated_words"], int) and clip["translated_words"] > 0
-        assert isinstance(clip["erased_translated_words"], int)
         # Each Translation ask is counted, and those whose answer no reader saw, both reported, not limited.
         assert clip["translation_asks"] > 0
         assert 0 <= clip["unseen_answers"] <= clip["translation_asks"]
@@ -575,10 +587,10 @@ class TestATranslatedRun:
         assert {"translation_asks_per_minute", "unseen_answers"}.isdisjoint(scenario["limits"])
         assert "Translation asks per minute of speech" in first_summary
         assert "of Translation asks answered but never shown, as their words changed first" in first_summary
-        # Its 2 Translation asks, each answered by the translator's fake for 1 cent, nothing guessed, came in the 3.5 s
-        # from the Answer key's first word to its last: 2 cents in 3.5 s is 2057.1 cents an hour.
-        assert clip["translation_asks"] == 2
-        assert scenario["haiku_cents_per_hour"] == pytest.approx(2057.1, abs=0.1)
+        # Its one Translation ask, once its words were all saved, answered by the translator's fake for 1 cent, nothing
+        # guessed, came in the 3.5 s from the Answer key's first word to its last: 1 cent in 3.5 s is 1028.6 an hour.
+        assert clip["translation_asks"] == 1
+        assert scenario["haiku_cents_per_hour"] == pytest.approx(1028.6, abs=0.1)
         assert "haiku_cents_per_hour" not in scenario["limits"]
         assert "unseen_answers" not in as_heard["measures"]
         # The second run finds the reference kept, asks for none, and scores against it alike.
@@ -611,25 +623,231 @@ class TestATranslatedRun:
         for whose in ("", "true_words_"):
             assert 0 < clip[f"{whose}understood_typical_s"] < 6
             assert (clip[f"{whose}lost_per_100_clauses"], clip[f"{whose}wrong_per_100_clauses"]) == (0, 0)
-            # A draft showed the turn's first word before its last, which the fake judges misleading.
-            assert clip[f"{whose}misleading_per_100_clauses"] == 100
-            assert clip[f"{whose}misleading_typical_s"] > 0
+            # Its one clause showed only finished, so nothing misled the reader.
+            assert clip[f"{whose}misleading_per_100_clauses"] == 0
             # The translator's fake tags its Korean "[kor_Hang]", one thing never said, in the one clause.
             assert clip[f"{whose}invented_per_100_clauses"] == 100
         # The reader's limits are on meaning, clause by clause, for the whole system alone.
         assert "understood_typical_s" in scenario["limits"]
         assert scenario["limits"]["understood_slowest_s"] == "passed"
-        assert scenario["limits"]["misleading_per_100_clauses"] == "broken"
+        assert scenario["limits"]["misleading_per_100_clauses"] == "passed"
         assert not [name for name in scenario["limits"] if name.startswith(("true_words_", "reader_"))]
         assert (
-            "readers were at some moment misled by 100.0 clauses in 100 (Misleading shown); the limit allows "
-            "under 5.0: broken" in summary
+            "readers were at some moment misled by 0.0 clauses in 100 (Misleading shown); the limit allows "
+            "under 5.0: passed" in summary
         )
         # The key questions were made once, kept beside the set, and the second run judged by them alike, making none.
         assert kept == f"test-clip-sets/{made}/key-questions/{clip['name']}.json"
         assert [name for name in shelf.files if "/key-questions/" in name] == [kept]
         assert shelf.files[kept] == reworded
         assert second["scenarios"][0]["test_clips"][0]["understood_typical_s"] == clip["understood_typical_s"]
+
+    def test_misled_for_times_only_a_clause_later_put_right_while_misleading_shown_counts_one_still_wrong_at_the_end(
+        self, tmp_path: Path
+    ) -> None:
+        def ann_whole_bob_without_his_last_word(clip: Clip) -> list[Said]:
+            # Ann's fourth word is heard ending a sentence, so her first clause shows before her last word is said.
+            ann, bob, *_unheard = sorted(clip.answer_key, key=lambda line: line.start_s)
+            return [
+                Said(
+                    line.speaker,
+                    word.start_s,
+                    f"{word.text}." if word is ann.words[3] else word.text,
+                    heard_by=dict.fromkeys(clip.phones, 0.1),
+                )
+                for line in (ann, bob)
+                for word in (line.words if line is ann else line.words[:-1])
+            ]
+
+        shelf, made = set_made([TABLE_OF_FOUR], table_of(), tmp_path)
+        remade = rented_gpus(shelf, [TABLE_OF_FOUR], hearing(ann_whole_bob_without_his_last_word))
+        hearings_remade(shelf, made, [TABLE_OF_FOUR], tmp_path, remade)
+        clock = SteppedClock()
+        translator = FakeTranslator(clock, 0.5, in_hangul=True)
+        results, summary = results_of(
+            bench_run(shelf, made, [TABLE_OF_FOUR], tmp_path, translator=translator, mac_clock=clock)
+        )
+
+        ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
+        # Of four Judged clauses, Ann's showed her first word before her last, which misleads, and Bob's showed his first
+        # but never his last. Ann's last word came, putting hers right one 2 s beat of hearing after it first misled;
+        # Bob's never did, so his is wrong at the end, timed by nothing. Cy and Dee were never heard: theirs are lost.
+        assert clip["misleading_per_100_clauses"] == 50
+        assert clip["misleading_put_right_per_100_clauses"] == 25
+        assert clip["misled_for_typical_s"] == pytest.approx(2.0)
+        assert (clip["wrong_per_100_clauses"], clip["lost_per_100_clauses"]) == (25, 50)
+        assert "misleading_typical_s" not in results["measures"]
+        assert "25.0 clauses per 100 that misled readers and were later put right (of Misleading shown)" in summary
+        assert "2.00 s from a clause first misleading readers to its being put right, typically (Misled for)" in summary
+
+    def test_a_clause_that_misled_and_ends_lost_was_never_put_right_and_is_timed_by_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        def ann_ending_a_sentence_early(clip: Clip) -> list[Said]:
+            # Ann's fourth word is heard ending a sentence, so her first clause shows before her last word is said.
+            ann, bob, *_unheard = sorted(clip.answer_key, key=lambda line: line.start_s)
+            return [
+                Said(
+                    line.speaker,
+                    word.start_s,
+                    f"{word.text}." if word is ann.words[3] else word.text,
+                    heard_by=dict.fromkeys(clip.phones, 0.1),
+                )
+                for line in (ann, bob)
+                for word in line.words
+            ]
+
+        shelf, made = set_made([TABLE_OF_FOUR], table_of(), tmp_path)
+        remade = rented_gpus(shelf, [TABLE_OF_FOUR], hearing(ann_ending_a_sentence_early))
+        hearings_remade(shelf, made, [TABLE_OF_FOUR], tmp_path, remade)
+        clock = SteppedClock()
+        judge = FakeJudge()
+        # Bob's last word, in Korean, leaves the judge unable to answer anything from what is on screen.
+        judge.answers_nothing_holding = "JUNIPER"
+        results, _ = results_of(
+            bench_run(
+                shelf,
+                made,
+                [TABLE_OF_FOUR],
+                tmp_path,
+                translator=FakeTranslator(clock, 0.5, in_hangul=True),
+                mac_clock=clock,
+                judge=judge,
+            )
+        )
+
+        ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
+        # Ann's first clause misled, then her last word answered it rightly; but once Bob's last word showed beside
+        # it, nothing answered it, so it ends lost: never put right, and timed by nothing.
+        assert clip["misleading_per_100_clauses"] == 25
+        assert clip["misleading_put_right_per_100_clauses"] == 0
+        assert clip["misled_for_typical_s"] is None
+        assert (clip["wrong_per_100_clauses"], clip["lost_per_100_clauses"]) == (0, 100)
+
+    def test_korean_on_screen_that_only_grows_is_no_rewording(self, tmp_path: Path) -> None:
+        # Ann's voice says Ann's last word and then Bob's, so her one Bubble lets readers answer both their Judged
+        # clauses: Ann's at once, and Bob's from when he starts. Her Bubble's Korean only grows, clause by clause.
+        def script(clip: Clip) -> list[Said]:
+            ann = min(clip.answer_key, key=lambda line: line.start_s)
+            said = " ".join(["elder", "juniper", "apple", "banana", "cherry", "fig", "grape", "hazel", *["then"] * 10])
+            return [Said(ann.speaker, ann.start_s, said, heard_by=dict.fromkeys(clip.phones, 0.1))]
+
+        shelf, made = set_made([TABLE_OF_FOUR], table_of(), tmp_path)
+        remade = rented_gpus(shelf, [TABLE_OF_FOUR], hearing(script))
+        hearings_remade(shelf, made, [TABLE_OF_FOUR], tmp_path, remade)
+        clock = SteppedClock()
+
+        results, _ = results_of(
+            bench_run(
+                shelf,
+                made,
+                [TABLE_OF_FOUR],
+                tmp_path,
+                translator=FakeTranslator(clock, 0.5, in_hangul=True),
+                mac_clock=clock,
+            )
+        )
+
+        assert results["scenarios"][0]["test_clips"][0]["reworded_per_100_clauses"] == 0
+
+    def test_a_translated_run_scores_no_first_shown_final_or_erasure_for_its_reader_and_a_run_read_as_heard_keeps_them(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        as_heard, as_heard_summary = results_of(bench_run(shelf, made, [ONE_PERSON], tmp_path))
+        translated, summary = translated_by(shelf, made, tmp_path, clock, FakeTranslator(clock, 0, in_hangul=True))
+
+        timed = ("first_shown_typical_s", "first_shown_slowest_s", "final_typical_s", "final_slowest_s", "erasure")
+        (heard,), (read,) = as_heard["scenarios"], translated["scenarios"]
+        assert set(timed) <= set(as_heard["measures"]) & set(heard["limits"])
+        assert "Phones first showed words typically" in as_heard_summary
+        # The reader in translation is held to meaning alone, clause by clause.
+        assert not [name for name in translated["measures"] if name.endswith(timed) or "erase" in name]
+        assert sorted(read["limits"]) == ["misleading_per_100_clauses", "understood_slowest_s", "understood_typical_s"]
+        assert not [count for count in read["test_clips"][0] if "erased" in count or count.endswith("saved_words")]
+        assert "Phones first showed" not in summary and "Phones showed" not in summary and "taken back" not in summary
+
+    def test_a_translated_run_shows_what_the_judge_used_of_the_subscription_in_the_dollars_claude_code_reports(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+
+        as_heard, as_heard_summary = results_of(bench_run(shelf, made, [ONE_PERSON], tmp_path))
+        translator = FakeTranslator(clock, 0.5, in_hangul=True)
+        results, summary = results_of(
+            bench_run(shelf, made, [ONE_PERSON], tmp_path, translator=translator, mac_clock=clock)
+        )
+
+        # The judge's fake uses 10 US cents a call. Its one clip made its clause, then judged it, and what was
+        # invented, for the best case, the reader of the true words and the whole system: seven calls.
+        assert results["judge_dollars"] == pytest.approx(0.70)
+        # Shown on a line of its own just after the Scenarios' figures, Haiku's cents an hour among them.
+        lines = summary.splitlines()
+        judged = lines.index(
+            "- Across the whole run: Opus judging the readers used $0.70 of the owner's Claude subscription, in the "
+            "dollars Claude Code reports, beside the US cents an hour paid to Haiku above; it is never billed."
+        )
+        assert "US cents an hour of speech paid to Haiku" in " ".join(lines[:judged])
+        assert lines[judged + 1 : judged + 3] == ["", "Held to the limits:"]
+        assert "judge_dollars" not in as_heard
+        assert "Claude subscription" not in as_heard_summary
+
+    def test_lost_wrong_and_invented_each_show_beside_a_best_case_judged_once_from_the_reference_and_kept(
+        self, tmp_path: Path
+    ) -> None:
+        shelf, made = answer_key_heard(tmp_path)
+        clock = SteppedClock()
+        first, summary = results_of(
+            bench_run(
+                shelf,
+                made,
+                [ONE_PERSON],
+                tmp_path,
+                translator=FakeTranslator(clock, 0.5, in_hangul=True),
+                mac_clock=clock,
+                reference=SayingOnlyZzzz(clock),
+            )
+        )
+        second, _ = results_of(
+            bench_run(
+                shelf,
+                made,
+                [ONE_PERSON],
+                tmp_path,
+                translator=FakeTranslator(clock, 0.5, in_hangul=True),
+                mac_clock=clock,
+            )
+        )
+
+        (scenario,) = first["scenarios"]
+        (clip,) = scenario["test_clips"]
+        # The reader understood the one clause, but the reference, Opus's Korean of the Answer key, says only "ZZZZ":
+        # judged by the same key question, the best case loses the clause and invents one thing never said.
+        assert (clip["lost_per_100_clauses"], clip["wrong_per_100_clauses"]) == (0, 0)
+        assert clip["best_case_lost_per_100_clauses"] == 100
+        assert clip["best_case_wrong_per_100_clauses"] == 0
+        assert clip["best_case_invented_per_100_clauses"] == 100
+        assert scenario["best_case_lost_per_100_clauses"] == 100
+        # Each shown beside its own, reported, not limited.
+        measures = first["measures"]
+        for count in ("lost", "wrong", "invented"):
+            name = f"{count}_per_100_clauses"
+            assert measures[measures.index(name) + 1] == f"best_case_{name}"
+            assert f"best_case_{name}" not in scenario["limits"]
+        assert (
+            "100.0 clauses lost per 100 in the best case: Opus's Korean of the Answer key all at once, judged the same "
+            "way" in summary
+        )
+        # Kept beside the key questions, and the second run reads it back, asking the judge nothing about it: the
+        # judge's fake's 10 cents a call, for the first run's seven calls, making the clause and judging the best case,
+        # the reader of the true words and the whole system, then the second's four, judging the two readers alone.
+        kept = f"test-clip-sets/{made}/best-cases/{clip['name']}.json"
+        assert kept in shelf.files
+        assert (first["judge_dollars"], second["judge_dollars"]) == (pytest.approx(0.70), pytest.approx(0.40))
+        assert second["scenarios"][0]["test_clips"][0]["best_case_lost_per_100_clauses"] == 100
 
     def test_a_clip_whose_judge_gave_no_answer_leaves_its_meaning_unscored_never_a_broken_limit(
         self, tmp_path: Path
@@ -645,12 +863,14 @@ class TestATranslatedRun:
 
         ((clip,),) = [scenario["test_clips"] for scenario in results["scenarios"]]
         assert [unscored["why"] for unscored in results["translations_unscored"]] == [
-            f"{clip['name']}'s judge gave no answer twice, so how its reader understood it isn't scored"
+            f"{clip['name']}'s judge gave no answer twice, so how its reader understood it isn't scored",
+            f"{clip['name']}'s judge gave no answer twice, so its best case isn't scored",
         ]
         assert (clip["understood_typical_s"], clip["true_words_misleading_per_100_clauses"]) == (None, None)
+        assert clip["best_case_lost_per_100_clauses"] is None
         assert results["scenarios"][0]["limits"]["understood_typical_s"] is None
         # Nothing is kept, so the next run asks again.
-        assert not [name for name in shelf.files if "/key-questions/" in name]
+        assert not [name for name in shelf.files if "/key-questions/" in name or "/best-cases/" in name]
         assert clip["translation_closeness"] is not None
 
     def test_a_clip_whose_live_translation_gave_no_whole_answer_leaves_its_reader_unscored_its_counts_blank(
@@ -667,8 +887,7 @@ class TestATranslatedRun:
         assert [unscored["why"] for unscored in results["translations_unscored"]] == [
             f"{clip['name']}'s translator gave no whole answer at least once"
         ]
-        assert clip["reader_erasure"] is None
-        assert (clip["translated_words"], clip["erased_translated_words"]) == (None, None)
+        assert (clip["understood_typical_s"], clip["misleading_per_100_clauses"]) == (None, None)
         assert (clip["translation_asks"], clip["unseen_answers"]) == (None, None)
 
 
@@ -744,6 +963,23 @@ class TestTheJudgeThroughClaudeCode:
             '"translations": ["네.", "음"]}',
             '{"said": "Hello everyone. Yes.", "translation": "안녕하세요, 모두 내일. 네."}',
         ]
+
+    def test_the_judge_adds_up_the_dollars_claude_code_reports_for_each_call_answered_or_not(self) -> None:
+        starter = FakeStarter()
+        well_formed = '{"invented": []}'
+        starter.answers = [
+            Ran(0, json.dumps({"type": "result", "is_error": False, "result": well_formed, "total_cost_usd": 0.25})),
+            Ran(0, json.dumps({"type": "result", "is_error": True, "result": well_formed, "total_cost_usd": 0.125})),
+            # Ran past its wait, so stopped, and reported nothing.
+            None,
+            Ran(0, json.dumps({"type": "result", "is_error": False, "result": well_formed})),
+        ]
+        _, _, judge = claude_from_settings(BENCH_ENVIRONMENT, ClaudeCode(starter, BENCH_ENVIRONMENT))
+
+        for _ in range(4):
+            asyncio.run(judge.invented("Yes.", "네."))
+
+        assert judge.dollars_used == pytest.approx(0.375)
 
     def test_an_answer_claude_code_refused_failed_or_garbled_or_one_too_slow_is_no_answer(self) -> None:
         starter = FakeStarter()
@@ -869,9 +1105,11 @@ class TestReferenceTranslationsThroughClaudeCode:
         starter.answers = [printed_by_claude_code("  안녕하세요, 여러분.\n네.  ")]
         _, reference, _ = claude_from_settings(BENCH_ENVIRONMENT, ClaudeCode(starter, BENCH_ENVIRONMENT))
 
-        translation = asyncio.run(reference.translate(ToTranslate(("Hello", "everyone.", "Yes."), "kor_Hang", (), "")))
+        translation = asyncio.run(
+            reference.translate(ToTranslate(("Hello", "everyone.", "Yes."), "kor_Hang", (), True))
+        )
 
-        assert translation == Translation("안녕하세요, 여러분.\n네.", 0)
+        assert translation == Translation((Clause(3, "안녕하세요, 여러분.\n네."),), 0)
         (started,) = starter.started
         assert started.command[5] == (
             "You translate everything said in a meeting, one line per turn, in the order said, into the language "
@@ -902,7 +1140,7 @@ class TestReferenceTranslationsThroughClaudeCode:
         ]
         _, reference, _ = claude_from_settings(BENCH_ENVIRONMENT, ClaudeCode(starter, BENCH_ENVIRONMENT))
 
-        asked = ToTranslate(("Hello.",), "kor_Hang", (), "")
+        asked = ToTranslate(("Hello.",), "kor_Hang", (), True)
         answers = [asyncio.run(reference.translate(asked)) for _ in range(6)]
 
         assert answers == [None, None, None, None, None, None]

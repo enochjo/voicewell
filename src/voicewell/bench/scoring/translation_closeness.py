@@ -1,7 +1,7 @@
 """A translated clip's scores: Translation closeness, each Test clip's reference translation made once and kept, and
 the clip's closeness, all-at-once ceiling and live translation of the true words, each by chrF against it; how its
-reader, and a reader of the true words translated live, understood it; and what translating it cost. A translation or
-judging that fails leaves its clip's score unscored, never a broken limit."""
+reader, and a reader of the true words translated live, understood it, and its best case; and what translating it
+cost. A translation or judging that fails leaves its clip's score unscored, never a broken limit."""
 
 import asyncio
 import unicodedata
@@ -16,8 +16,8 @@ from voicewell.bench.clip_set import AnswerLine, TestClipSet
 from voicewell.bench.hearings import KOREAN, ReadingOneClip, PlayedBack, Translating, in_korean
 from voicewell.claude_code import ClaudeCode
 from voicewell.judge import Judge
-from voicewell.bench.scoring.scoring import ReaderScore, counts_as_a_word, scored_for_the_reader
-from voicewell.bench.scoring.understanding import ClipUnderstanding, Screen, Understanding, Unscored
+from voicewell.bench.scoring.scoring import counts_as_a_word
+from voicewell.bench.scoring.understanding import BestCase, ClipUnderstanding, Screen, Understanding, Unscored
 from voicewell.bubbles import ANSWER_UNSEEN, TRANSLATION_ASKED, Bubbles, Speech
 from voicewell.bubbles.translator import Translator
 from voicewell.clock.stepped import SteppedClock
@@ -40,16 +40,16 @@ class Scored:
 @dataclass(frozen=True)
 class Translated:
     """A translated clip whose every live translation answered: its three scores, each scored or the reason it isn't;
-    what its reader saw, scored for such a clip alone, and how they understood it, and a reader of its true words
-    translated live; its Translation `asks`, those whose answer no reader saw, `unseen`, and what its live translations
-    and guesses cost, in US `cents`; and its `speech_seconds`, from the Answer key's first word to its last."""
+    how its reader understood it, and a reader of its true words translated live, and its `best_case`; its Translation
+    `asks`, those whose answer no reader saw, `unseen`, and what its live translations and guesses cost, in US
+    `cents`; and its `speech_seconds`, from the Answer key's first word to its last."""
 
     closeness: Scored | Unscored
     ceiling: Scored | Unscored
     true_words: Scored | Unscored
-    reader: ReaderScore
     understood: Understanding | Unscored
     true_words_understood: Understanding | Unscored
+    best_case: BestCase | Unscored
     asks: int
     unseen: int
     cents: float
@@ -58,7 +58,14 @@ class Translated:
     @property
     def unscored(self) -> tuple[str, ...]:
         """Why each unscored score isn't, a reason shared by several scores given once."""
-        scores = (self.closeness, self.ceiling, self.true_words, self.understood, self.true_words_understood)
+        scores = (
+            self.closeness,
+            self.ceiling,
+            self.true_words,
+            self.understood,
+            self.true_words_understood,
+            self.best_case,
+        )
         return tuple(dict.fromkeys(score.why for score in scores if isinstance(score, Unscored)))
 
 
@@ -179,7 +186,14 @@ async def _clip_scoring(
     if (screens := await _true_words_read(turns, reading, beat)) is not None:
         true_words = reference if isinstance(reference, Unscored) else Scored(_chrf(_read(screens[-1]), reference))
         true_words_understood = await understanding.of(screens)
-    return partial(_translated, reference, ceiling, true_words, understanding, true_words_understood, speech_seconds)
+    best_case: BestCase | Unscored = Unscored(
+        f"{name}'s reference translation wasn't made, so its best case isn't scored"
+    )
+    if not isinstance(reference, Unscored):
+        best_case = await understanding.best_case(reference)
+    return partial(
+        _translated, reference, ceiling, true_words, understanding, true_words_understood, best_case, speech_seconds
+    )
 
 
 async def _reference(name: str, words: str, translator: Translator, test_clip_set: TestClipSet) -> str | Unscored:
@@ -206,6 +220,7 @@ def _translated(
     true_words: Scored | Unscored,
     understanding: ClipUnderstanding,
     true_words_understood: Understanding | Unscored,
+    best_case: BestCase | Unscored,
     speech_seconds: float,
     played_back: PlayedBack,
 ) -> Translated:
@@ -219,9 +234,9 @@ def _translated(
         reference if isinstance(reference, Unscored) else Scored(_chrf(_read(screens[-1]), reference)),
         ceiling,
         true_words,
-        scored_for_the_reader(played),
         asyncio.run(understanding.of(screens)),
         true_words_understood,
+        best_case,
         said.count(TRANSLATION_ASKED),
         said.count(ANSWER_UNSEEN),
         played_back.cents,

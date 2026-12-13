@@ -62,10 +62,12 @@ class ToPlay:
 
 @dataclass(frozen=True)
 class Played:
-    """`played_with` is everything besides the audio that changes what the models hear."""
+    """`played_with` is everything besides the audio that changes what the models hear; `judge_dollars`, what judging a
+    translated run's readers used of the Claude subscription, in US dollars, None for a run read as heard."""
 
     played_with: HeardWith
     clips: dict[str, ClipResult]
+    judge_dollars: float | None
     # Each Test clip's played table, by its name, kept for Watching: what each Phone received, and its Intestines.
     tables: dict[str, PlayedTable]
 
@@ -92,7 +94,13 @@ def played_here(shelf: HomeShelf, to_play: ToPlay, turn: AbstractContextManager[
         for clip, played_back in hearings.played_back(to_play.read, turn):
             played[clip.name] = _scored(clip, played_back, reading)
             tables[clip.name] = played_back.played
-    return Played(hearings.heard_with, played, tables)
+    judge_dollars: float | None
+    match to_play.reading:
+        case AsHeard():
+            judge_dollars = None
+        case TranslatingWithReferences(judge=judge):
+            judge_dollars = judge.dollars_used
+    return Played(hearings.heard_with, played, judge_dollars, tables)
 
 
 def stop_unless_through_the_subscription(claude_code: ClaudeCode) -> None:

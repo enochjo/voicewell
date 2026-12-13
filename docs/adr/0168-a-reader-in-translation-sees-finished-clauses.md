@@ -1,0 +1,5 @@
+# 168. A reader in translation sees finished clauses, and a shown clause changes only if its meaning was wrong
+
+A reader in translation sees each Bubble one Clause at a time: a short stretch of final words translated into finished Korean with its own ending, in the speaker's order. While a clause is still being said they see only the Speaking cue. A rule, not Haiku, decides a clause is ready: when the next one starts, its sentence ends, or its speaker's Bubble has ended and their words are saved; someone else starting to talk does not hurry it. Once shown, a clause changes only if its meaning was wrong, not to reword it, and not when two voices are joined. Haiku translates the words as heard, never repairing what hearing got wrong.
+
+We chose this over showing words early and correcting them, as the published re-translation method does, because early drafts of an unfinished Korean sentence misled more than they helped a reader who wants the meaning in time to reply. The cost is a later first glimpse, most of it hearing's wait.

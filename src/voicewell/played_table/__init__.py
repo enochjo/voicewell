@@ -10,7 +10,15 @@ from datetime import datetime
 from starlette.applications import Starlette
 
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, reads_as_heard
-from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import (
+    Guess,
+    GuessToTranslate,
+    ToGuess,
+    ToTranslate,
+    TranslatedGuess,
+    Translation,
+    Translator,
+)
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
@@ -153,5 +161,11 @@ class _TimedOn:
     async def guess(self, asked: ToGuess) -> Guess | None:
         started = self._clock.now()
         answer = await self._session_clock.paused_while(self._translator.guess(asked))
+        await self._session_clock.sleep((self._clock.now() - started).total_seconds())
+        return answer
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        started = self._clock.now()
+        answer = await self._session_clock.paused_while(self._translator.translate_guess(asked))
         await self._session_clock.sleep((self._clock.now() - started).total_seconds())
         return answer

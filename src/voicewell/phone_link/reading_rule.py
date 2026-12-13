@@ -78,6 +78,7 @@ FIELD_TYPES: Mapping[object, FieldType] = {
     str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
     float: FieldType("number", "number", lambda value: isinstance(value, float), 'typeof field === "number"', float),
     int: FieldType("whole number", "number", _whole, "Number.isInteger(field)", int),
+    bool: FieldType("yes or no", "boolean", lambda value: isinstance(value, bool), 'typeof field === "boolean"', bool),
     tuple[int, ...]: FieldType(
         "whole numbers",
         "readonly number[]",

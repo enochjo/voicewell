@@ -36,7 +36,7 @@ def bench_run(mac: Mac, to_play: ToPlay, checkout: Checkout) -> Report:
         to_play.candidate,
     )
     played = played_here(mac.shelf, to_play, mac.turn(checked_out_now.branch, report.when))
-    found = Found.of(names, played.played_with, played.clips, to_play.read)
+    found = Found.of(names, played.played_with, played.clips, to_play.read, played.judge_dollars)
     shown = [
         watched_clip(clip, played.tables[clip.name], played.clips[clip.name])
         for clips in by_scenario.values()

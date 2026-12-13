@@ -7,7 +7,15 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from voicewell.bench.stopped import Stopped
-from voicewell.bubbles.translator import Guess, ToGuess, ToTranslate, Translation, Translator
+from voicewell.bubbles.translator import (
+    Guess,
+    GuessToTranslate,
+    ToGuess,
+    ToTranslate,
+    TranslatedGuess,
+    Translation,
+    Translator,
+)
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.played_table import TODAYS_BUBBLE_DIALS, BubbleDials, timed_on
@@ -17,7 +25,7 @@ KOREAN = "kor_Hang"
 
 def in_korean(words: str) -> ToTranslate:
     """`words`, said with nothing before them, to translate into Korean."""
-    return ToTranslate(tuple(words.split()), KOREAN, (), "")
+    return ToTranslate(tuple(words.split()), KOREAN, (), True)
 
 
 _CHECK = in_korean("Good morning, everyone.")
@@ -123,10 +131,11 @@ class ReadingOneClip:
 
     @property
     def cents(self) -> float:
-        """What every live translation and guess so far cost, in US cents; nothing, read as heard."""
+        """What every live translation and guess so far, and every guess put into Korean, cost, in US cents; nothing,
+        read as heard."""
         return self._cents
 
-    def _answered(self, answer: Translation | Guess | None, failed: bool) -> None:
+    def _answered(self, answer: Translation | Guess | TranslatedGuess | None, failed: bool) -> None:
         self._failed = self._failed or failed
         self._cents += 0.0 if answer is None else answer.cents
 
@@ -140,6 +149,9 @@ class _NeverAsked:
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         return None
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        raise AssertionError(f'Read as heard, a guess in "{asked.speech}" was asked to be put into a Reading language.')
 
 
 _NEVER_ASKED = _NeverAsked()
@@ -158,12 +170,17 @@ class _OnlyGuessing:
     async def guess(self, asked: ToGuess) -> Guess | None:
         return await self._guesser.guess(asked)
 
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        raise AssertionError(f'Read as heard, a guess in "{asked.speech}" was asked to be put into a Reading language.')
+
 
 class _Noting:
     """`translator`, telling `answered` of each answer and whether it failed: a translation fails when it gave no whole
-    one; a guess that gave none is no failure, as its "…" stays."""
+    one; a guess, or a guess put into Korean, that gave none is no failure, as its "…" stays."""
 
-    def __init__(self, translator: Translator, answered: Callable[[Translation | Guess | None, bool], None]) -> None:
+    def __init__(
+        self, translator: Translator, answered: Callable[[Translation | Guess | TranslatedGuess | None, bool], None]
+    ) -> None:
         self._translator = translator
         self._answered = answered
 
@@ -174,5 +191,10 @@ class _Noting:
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         answer = await self._translator.guess(asked)
+        self._answered(answer, False)
+        return answer
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        answer = await self._translator.translate_guess(asked)
         self._answered(answer, False)
         return answer

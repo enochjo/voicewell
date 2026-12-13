@@ -1,11 +1,6 @@
 """Scoring a Bench run: playing here and the Measures."""
 
 from voicewell.bench.scoring.measures import (
-    ERASURE,
-    FINAL_SLOWEST,
-    FINAL_TYPICAL,
-    FIRST_SHOWN_SLOWEST,
-    FIRST_SHOWN_TYPICAL,
     HEADLINE,
     held_to_a_limit,
     ClipResult,
@@ -22,11 +17,6 @@ from voicewell.bench.scoring.measures import (
 )
 
 __all__ = [
-    "ERASURE",
-    "FINAL_SLOWEST",
-    "FINAL_TYPICAL",
-    "FIRST_SHOWN_SLOWEST",
-    "FIRST_SHOWN_TYPICAL",
     "HEADLINE",
     "TRANSLATION_CEILING",
     "TRANSLATION_CLOSENESS",

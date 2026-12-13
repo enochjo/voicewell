@@ -275,8 +275,8 @@ def _bubbles_shown() -> str:
     def words(text: str) -> tuple[ShownWord, ...]:
         return tuple(ShownWord(word, "heard") for word in text.split())
 
-    first, other = Bubble(0, 0, (), words("good"), ()), Bubble(1, 2, words("네"), (), words("yes"))
-    again = Bubble(0, 1, words("좋은 아침"), (), words("good morning"))
+    first, other = Bubble(0, 0, (), words("good"), (), False), Bubble(1, 2, words("네"), (), words("yes"), False)
+    again = Bubble(0, 1, words("좋은 아침"), (), words("good morning"), True)
     assert bubbles_shown([first, other, again]) == (again, other), "the browser half replaces Bubbles another way"
     assert bubbles_shown([first, other, again, BubbleEnded(0)]) == (other,), "the browser half ends Bubbles another way"
     bubble, ended = Bubble.__name__, BubbleEnded.__name__

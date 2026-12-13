@@ -41,7 +41,7 @@ def summary_of(
     lines = [
         f"# Quick look{of}{translated} on {branch}, {when}",
         "",
-        *_scenarios_said(found.scenarios, unmarked(found.measures), held_to_a_limit(found.measures)),
+        *_scenarios_said(found, unmarked(found.measures), held_to_a_limit(found.measures)),
         "",
         _named_said(found.named),
     ]
@@ -74,7 +74,17 @@ def _named_said(named: NamesFound) -> str:
     )
 
 
-def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure], held: Sequence[Measure]) -> list[str]:
+def _judge_said(dollars: float | None) -> list[str]:
+    if dollars is None:
+        return []
+    return [
+        f"- Across the whole run: Opus judging the readers used ${dollars:.2f} of the owner's Claude subscription, in "
+        "the dollars Claude Code reports, beside the US cents an hour paid to Haiku above; it is never billed."
+    ]
+
+
+def _scenarios_said(found: Found, beside: Sequence[Measure], held: Sequence[Measure]) -> list[str]:
+    results = found.scenarios
     lines = []
     for result in results:
         lines.append(f"- {result.scenario}: {HEADLINE.said(result[HEADLINE])}.")
@@ -83,7 +93,7 @@ def _scenarios_said(results: Sequence[ScenarioResult], beside: Sequence[Measure]
         lines.append(f"- {result.scenario}: {', '.join(measure.said(result[measure]) for measure in beside)}.")
         if (gaps := _gaps_said(result)) is not None:
             lines.append(f"- {result.scenario}: {gaps}.")
-    lines += ["", "Held to the limits:", ""]
+    lines += [*_judge_said(found.judge_dollars), "", "Held to the limits:", ""]
     lines += [
         f"- {result.scenario}: {measure.said_with_its_limit(result[measure])}."
         for measure in held

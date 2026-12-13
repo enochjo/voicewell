@@ -317,7 +317,7 @@ When a word, which may still change, first appears to a reader. How long after i
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. Spoken words that give way to their translation are not lost; a translated word taken back is. The Bench measures it from what Stand-in Phones showed, held under 0.2 for hearing and for translation alike.
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. The Bench measures it from what Stand-in Phones showed, held under 0.2 for a reader of the spoken language only.
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
@@ -325,15 +325,23 @@ One stretch of one person's speech, its words picked by the word scorer from wha
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. Its translation unfolds as the words are heard and may correct itself until each sentence is finished; the newest spoken words show until their translation arrives. Each **Drowned word** shows as a grey "…" in its place, in every Reading language. Beneath it, in small text, are the words heard behind its translation, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it. When two voices are joined, their Bubbles are rebuilt as if the voice had always been one: two that lie within a pause and the longest length of each other become one, translated again whole and highlighted for a moment.
+What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. In translation it unfolds one **Clause** at a time, with the **Speaking cue** while the next is being said; nothing unfinished is shown. Each **Drowned word** shows as a grey "…" in its place, in every Reading language. Beneath it, in small text, are the words heard behind the clauses shown, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it. When two voices are joined, their Bubbles are rebuilt as if the voice had always been one: two that lie within a pause and the longest length of each other become one, highlighted for a moment, their shown clauses kept word for word in the order said, but that a mark doubled where they meet shows once.
 _Avoid_: Reader view, reading, message, card
 
+**Clause**:
+A short stretch of a **Bubble**'s final words, shown to a reader in translation as finished words of their language with its own ending, in the speaker's order. It shows when the next clause starts, its sentence ends, or its speaker's Bubble has ended and their words are saved, and changes after only if its meaning was wrong. Neighbouring clauses whose translations repeat each other are shown as one.
+_Avoid_: Segment, chunk, piece, sentence (it is often less than one)
+
+**Speaking cue**:
+A pulsing "• • •" in a reader's **Bubble** while it has words heard but not yet shown in a **Clause** that can still show.
+_Avoid_: Typing dots, listening dots (those are the Live line's), placeholder
+
 **Drowned word**:
-A **spot** of one person's speech where the word scorer finds a word was said but none heard there likely, as when someone else talked over it or every Phone was unsure. It is shown in its place in that person's words as a grey "…" to every reader, in their Bubble, until a **Guessed word** replaces it, and stays a "…" if none does; the translation keeps each "…" where its word goes in the Reading language, never translating it away or filling it in. It keeps each **candidate** heard there with the word scorer's chance of it, and the chance nothing was said, for a guess to be made from. The Bench counts it as no word, in a translated Bubble as in the Spoken language. It differs from **Missing audio**, where a Phone's sound never arrived.
+A **spot** of one person's speech where the word scorer finds a word was said but none heard there likely, as when someone else talked over it or every Phone was unsure. It is shown in its place in that person's words as a grey "…" to every reader, in their Bubble, until a **Guessed word** replaces it, and stays a "…" if none does; the translation keeps each "…" where its word goes in the Reading language, never translating it away or filling it in. A **Guessed word** fills it in a translation only where exactly one "…" stands for it. It keeps each **candidate** heard there with the word scorer's chance of it, and the chance nothing was said, for a guess to be made from. The Bench counts it as no word, in a translated Bubble as in the Spoken language. It differs from **Missing audio**, where a Phone's sound never arrived.
 _Avoid_: Gap (alone), unknown word, garbled word
 
 **Guessed word**:
-A word Haiku puts in place of a **Drowned word**, once its Bubble has ended and the 10 s after it have been heard, from that Bubble's words, each **candidate** heard there with the word scorer's chance, and what was said in the 2 minutes before and the 10 s after. It replaces the "…" in the Bubble, in its translation as heard, every translated word around it as it was, and in the Saved line, and is always marked guessed, shown in square brackets such as "[hall]", never passing as heard. A guess that nothing was said there, or no guess at all, leaves the "…". The Bench counts it as a word, and reports how often guesses were right.
+A word Haiku puts in place of a **Drowned word**, once its Bubble has ended and the 10 s after it have been heard, from that Bubble's words, each **candidate** heard there with the word scorer's chance, and what was said in the 2 minutes before and the 10 s after. It replaces the "…" in the Bubble and the Saved line, and, once its **Clause** is shown, in each translation as a word of that Reading language, every word around it as it was, and is always marked guessed, shown in square brackets such as "[hall]" or "[강당]", never passing as heard. Putting it into a Reading language is not a **Translation ask**. A guess that nothing was said there, or no guess at all, leaves the "…". The Bench counts it as a word, and reports how often guesses were right.
 _Avoid_: Filled-in word, inferred word, correction
 
 **Word scorer**:
@@ -397,7 +405,7 @@ The key moments inside the app during one Test clip of a Bench run, each at its 
 _Avoid_: Trace, debug log, internals, developer view
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest. Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited. So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, the reader's First shown, Final and Erasure count only translated words and are reported but not limited: that reader is held instead to how they understood what was said, clause by clause, by Understood at, how long after a clause was said its Korean first answered its key questions rightly for good, and Misleading shown, how many clauses in 100 their screen at some moment told them wrongly. Translation closeness is scored too, and so are **Translation asks**: how many per minute of speech, from the Answer key's first word to its last, and the share whose answer arrived but no reader saw, as its words changed first, both reported but not limited. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to a limit, as First shown, Final and Erasure are in a run read as heard, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios.
+One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest. Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited. So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, its reader is scored by what they understood, clause by clause, on **Understood at**, **Misleading shown**, **Misled for**, **Rewordings** and **Lost, wrong and invented**, the first two limited, and by **Translation closeness** and **Translation asks**; their First shown, Final and Erasure are not scored. The **Judge**'s use of the owner's subscription is reported too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to a limit, as First shown, Final and Erasure are in a run read as heard, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios.
 _Avoid_: Metric, score type, stat
 
 **Translation closeness**:
@@ -405,8 +413,36 @@ A Measure of how close, by chrF, a reader's final translation came to the Test c
 _Avoid_: Translation quality, accuracy, BLEU
 
 **Translation ask**:
-One time a **Bubble**'s newest words are sent to Haiku to translate into one **Reading language**, whether or not its answer is ever shown. Guesses of **Drowned words** are not Translation asks. The Bench reports them per minute of speech, beside the share whose answer arrived but no reader saw because the Bubble's words changed, or it was joined into another, first, both reported, not limited. An answer that failed or came too late is not counted unseen.
+One time a **Bubble**'s final words not yet translated are sent to Haiku to translate into one **Reading language**, whether or not its answer is ever shown. Putting a **Guessed word** into a Reading language is not one. The Bench reports them per minute of speech, beside the share whose answer arrived but no reader saw, both reported, not limited. An answer that failed or came too late is not counted unseen.
 _Avoid_: Haiku call, API call, translation request
+
+**Judged clause**:
+One short stretch of what was really said in a Test clip, made once from its Answer key with the key questions a reader who understood it could answer, and kept beside the Test clip set. The Bench's Measures of meaning count and time these, not the **Clauses** a reader was shown.
+_Avoid_: Clause (alone, that is what readers see), sentence, unit
+
+**Judge**:
+Claude Opus, asked through Claude Code on the owner's subscription, never with the API key, which reads what a reader in translation was shown, or the best case's translation, and answers each **Judged clause**'s key questions from it. Its use on each run is shown in the dollars Claude Code reports, not billed, reported, not limited.
+_Avoid_: Grader, evaluator, scorer (the Word and Speaker scorers are something else)
+
+**Understood at**:
+How long after a **Judged clause** was said a reader's screen first answered its key questions rightly, and kept doing so to the end, typically and for the slowest one in ten. A clause never understood has no time and counts as lost or wrong. Limited to 3 s and 6 s.
+_Avoid_: Latency, time to translation
+
+**Misleading shown**:
+How many **Judged clauses** in 100 a reader's screen at some moment answered wrongly, whether still wrong at the end or later put right, shown beside "of which put right". Limited to under 5.
+_Avoid_: Wrong rate, hallucination rate
+
+**Misled for**:
+How long a reader was told wrongly about a **Judged clause** that was later put right, from when it was first shown wrong until it was put right. A clause still wrong at the end, or lost, was never put right and has no time here. Reported, not limited.
+_Avoid_: Wrong time, misleading duration
+
+**Rewording**:
+A change that takes away words of a translation already on a reader's screen but changes no **Judged clause**'s key answers, counted once however many clauses it touches, and only if every clause it touches was understood before it. Words only added, or moved into another Bubble, are none. Reported per 100 Judged clauses, not limited.
+_Avoid_: Flicker, churn, erasure (that is the spoken-language reader's)
+
+**Lost, wrong and invented**:
+Of a reader in translation's final translation: how many **Judged clauses** in 100 it never says, so they were lost, or says wrongly, and how many things per 100 Judged clauses it says that nobody said. Each is shown beside its best case, Opus's all-at-once translation of the Answer key judged through the same key questions, kept once per Test clip. Reported, not limited.
+_Avoid_: Recall, precision, accuracy
 
 **Scenario**:
 A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.

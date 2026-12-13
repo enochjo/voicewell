@@ -10,21 +10,8 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypeAliasType
 
 from voicewell.bench.clip_set import AnswerLine, RecordingClock, TestClip
-from voicewell.bench.scoring import (
-    ERASURE,
-    FINAL_SLOWEST,
-    FINAL_TYPICAL,
-    FIRST_SHOWN_SLOWEST,
-    FIRST_SHOWN_TYPICAL,
-    HEADLINE,
-    TRANSLATION_CLOSENESS,
-    ClipResult,
-    Measure,
-)
+from voicewell.bench.scoring import HEADLINE, TRANSLATION_CLOSENESS, ClipResult, held_to_a_limit
 from voicewell.played_table import Moment, PlayedTable, Received
-
-# The Measures the Watching page shows at its top, Translation closeness too when a run translated.
-SHOWN: tuple[Measure, ...] = (HEADLINE, FIRST_SHOWN_TYPICAL, FIRST_SHOWN_SLOWEST, FINAL_TYPICAL, FINAL_SLOWEST, ERASURE)
 
 # How a run read what was said: as heard, in English, or translated into Korean.
 type Language = Literal["english", "korean"]
@@ -69,7 +56,13 @@ class WatchingFile:
 
 def watched_clip(clip: TestClip, played: PlayedTable, result: ClipResult) -> WatchedClip:
     """`clip`, `played`, as Watching shows it: what each of its Phones received, its `result` and its Intestines."""
-    shown = (*SHOWN, TRANSLATION_CLOSENESS) if TRANSLATION_CLOSENESS in result.measures else SHOWN
+    # The headline and the limited Measures at the page's top, Translation closeness too when a run translated.
+    measures = list(result.measures)
+    shown = (
+        HEADLINE,
+        *held_to_a_limit(measures),
+        *(measure for measure in measures if measure is TRANSLATION_CLOSENESS),
+    )
     return WatchedClip(
         clip.scenario,
         clip.name,

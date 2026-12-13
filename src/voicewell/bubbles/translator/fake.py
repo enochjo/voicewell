@@ -3,28 +3,46 @@ plainly not a translation, so no test leans on answers like a real translator's.
 
 from collections.abc import Iterable
 
-from voicewell.bubbles.translator import Guess, SaidWord, ToGuess, ToTranslate, Translation, as_translated
+from voicewell.bubbles.translator import (
+    Clause,
+    Guess,
+    GuessToTranslate,
+    SaidWord,
+    ToGuess,
+    ToTranslate,
+    TranslatedGuess,
+    Translation,
+    as_translated,
+)
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 from voicewell.clock import Clock
 
 
 # What each answer the fake gives costs, in US cents.
 CENTS_AN_ANSWER = 1.0
+# What ends a clause of the fake's answers: a comma or anything that ends a sentence.
+_CLAUSE_ENDS = (",", ".", "?", "!")
 
 
 class FakeTranslator:
-    """A Translator answering the speech in capitals tagged with the Reading language, such as "[kor_Hang] GOOD
-    MORNING", in Hangul letters when `in_hangul`, and guessing each Drowned word the likeliest word heard; each answer
-    `delay` seconds later on `clock`, costing one US cent. A test may make it `fails`, stop after `answers_left`
-    answers, or `guesses_nothing`. `asked` and `guessed` hold every translation and guess asked of it, in order."""
+    """A Translator answering one clause per comma or sentence end in capitals tagged with the Reading language,
+    "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`; guessing the likeliest heard; a guess in a Reading language
+    as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are below; `asked` and `guessed` hold
+    every translation and guess asked of it, in order."""
 
     def __init__(self, clock: Clock, delay: float, *, in_hangul: bool = False) -> None:
         self._clock = clock
         self._delay = delay
         self._in_hangul = in_hangul
+        # A test may make it fail every answer, stop after some answers, guess nothing was said, write each "…" some
+        # other number of times, say clauses again, fail to put a guess into a Reading language, or leave clauses untagged.
         self.fails = False
         self.answers_left: int | None = None
         self.guesses_nothing = False
+        self.each_drowned_word_written = 1
+        self.translates_guesses = True
+        self.repeats = False
+        self.untagged = False
         self.asked: list[ToTranslate] = []
         self.guessed: list[ToGuess] = []
 
@@ -35,13 +53,28 @@ class FakeTranslator:
             return None
         if self.answers_left is not None:
             self.answers_left -= 1
-        answer = f"[{asked.reading_language}] {as_translated(asked.speech).upper()}"
-        if self._in_hangul:
-            answer = "".join(
-                chr(0xAC00 + ord(letter.upper()) - ord("A")) if letter.isascii() and letter.isalpha() else letter
-                for letter in answer
-            )
-        return Translation(answer, CENTS_AN_ANSWER)
+        words = as_translated(asked.speech).split()
+        ends = [number for number, word in enumerate(words, 1) if word.endswith(_CLAUSE_ENDS)]
+        ends += [len(words)] if not ends or ends[-1] < len(words) else []
+        written = [
+            " ".join([DROWNED_WORD] * self.each_drowned_word_written) if word == DROWNED_WORD else word
+            for word in words
+        ]
+        starts = [0] * len(ends) if self.repeats else [0, *ends]
+        tag = [] if self.untagged else [f"[{asked.reading_language}]"]
+        clauses = tuple(
+            Clause(end, self._written(" ".join([*tag, " ".join(written[start:end]).upper()])))
+            for start, end in zip(starts, ends, strict=False)
+        )
+        return Translation(clauses, CENTS_AN_ANSWER)
+
+    def _written(self, answer: str) -> str:
+        if not self._in_hangul:
+            return answer
+        return "".join(
+            chr(0xAC00 + ord(letter.upper()) - ord("A")) if letter.isascii() and letter.isalpha() else letter
+            for letter in answer
+        )
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         self.guessed.append(asked)
@@ -56,6 +89,14 @@ class FakeTranslator:
             ),
             CENTS_AN_ANSWER,
         )
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        await self._clock.sleep(self._delay)
+        guessed = asked.speech[asked.place]
+        assert isinstance(guessed, DrownedWord) and guessed.guess is not None, "only a Guessed word is put into words"
+        if self.fails or not self.translates_guesses:
+            return None
+        return TranslatedGuess(self._written(f"{asked.reading_language}:{guessed.guess.upper()}"), CENTS_AN_ANSWER)
 
 
 def said_in(speech: Iterable[SaidWord]) -> str:

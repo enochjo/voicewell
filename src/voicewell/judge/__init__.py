@@ -42,6 +42,12 @@ class Judge(Protocol):
     """Judges meaning faithfully and the same way every time; each call gives None, no answer, when it fails for any
     reason, and never raises."""
 
+    @property
+    def dollars_used(self) -> float:
+        """What every call so far used of the owner's subscription, answered or not, in the US dollars reported for
+        it; it is never billed."""
+        ...
+
     async def clauses(self, turns: Sequence[Turn]) -> tuple[Clause, ...] | None:
         """`turns`, the whole Answer key in the order said, cut into short clauses in order, each with its key
         questions."""

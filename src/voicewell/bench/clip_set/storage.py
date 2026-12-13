@@ -316,7 +316,7 @@ def open_test_clip_set(
 
 class TestClipSet:
     """Gives its Test clips from this machine's copy, fetching each file from the Home shelf once, and keeps
-    its Test clips' reference translations and key questions beside it on the Home shelf."""
+    its Test clips' reference translations, key questions and best cases beside it on the Home shelf."""
 
     def __init__(
         self, scenarios: tuple[Recipe, ...], fingerprint: str, description: bytes, shelf: HomeShelf, local_copies: Path
@@ -324,6 +324,7 @@ class TestClipSet:
         self.fingerprint = fingerprint
         self._references = f"{SETS}{fingerprint}/reference-translations/"
         self._key_questions = f"{SETS}{fingerprint}/key-questions/"
+        self._best_cases = f"{SETS}{fingerprint}/best-cases/"
         kept = {clip.name: clip for clip in _read(description)}
         # Checked against the recipes when opened, so every name is there.
         self._scenarios = tuple((recipe, tuple(kept[name] for name, _ in _clips_of(recipe))) for recipe in scenarios)
@@ -361,6 +362,16 @@ class TestClipSet:
         """Keeps `kept` as the Test clip `name`'s clauses and key questions on the Home shelf, beside this set, so
         `key_questions` returns it in every later run."""
         self._shelf.put(f"{self._key_questions}{name}.json", kept.encode())
+
+    def best_case(self, name: str) -> str | None:
+        """The Test clip `name`'s kept best case, if kept."""
+        kept = f"{self._best_cases}{name}.json"
+        return self._shelf.get(kept).decode() if kept in self._shelf.names(self._best_cases) else None
+
+    def keep_best_case(self, name: str, kept: str) -> None:
+        """Keeps `kept` as the Test clip `name`'s best case on the Home shelf, beside this set, so `best_case` returns
+        it in every later run; one kept before is replaced."""
+        self._shelf.put(f"{self._best_cases}{name}.json", kept.encode())
 
     def _test_clip(self, clip: _KeptClip) -> TestClip:
         phones = {}
