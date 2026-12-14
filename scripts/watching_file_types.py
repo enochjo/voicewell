@@ -8,15 +8,15 @@ import sys
 import typing
 from pathlib import Path
 
-from voicewell.bench.hearing.watching_file import Watched, read_watching, typescript
+from voicewell.bench.hearing.watching.watching_file import Watched, read_watching, typescript
 from voicewell.phone_link.messages import ToPhone
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = ROOT / "src/voicewell/bench/watching/page/watching_file.ts"
-SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.watching.json"
+GENERATED = ROOT / "src/voicewell/bench/hearing/watching/page/watching_file.ts"
+SAMPLE = ROOT / "src/voicewell/bench/hearing/watching/page/sample.watching.json"
 WRITE_COMMAND = "uv run python scripts/watching_file_types.py write"
 HEADER = (
-    f"// Generated from voicewell.bench.hearing.watching_file by `{WRITE_COMMAND}`.\n"
+    f"// Generated from voicewell.bench.hearing.watching.watching_file by `{WRITE_COMMAND}`.\n"
     "// Not edited by hand: scripts/check fails when this differs from the Watching file's definition.\n\n"
 )
 

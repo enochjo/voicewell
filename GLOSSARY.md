@@ -211,8 +211,8 @@ The fixed, stored **Test clips** the **Bench** plays, with their **Answer keys**
 _Avoid_: Corpus, fixtures
 
 **Hearings remaking**:
-Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench hear`.
-_Avoid_: Recording, remake (alone)
+Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench remake`.
+_Avoid_: Recording, hearing command
 
 **Answer key**:
 What was really said in a **Test clip**, by whom and when, word by word.

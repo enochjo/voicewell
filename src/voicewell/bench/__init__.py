@@ -2,7 +2,7 @@
 exactly where each command does."""
 
 from voicewell.bench.checkouts import Checkouts
-from voicewell.bench.hear import GpuHearing, hear_on_gpus, heard_on_the_gpu
+from voicewell.bench.remaking import GpuHearing, hear_on_gpus, heard_on_the_gpu
 from voicewell.bench.hearing import Hearing, RecordedHearings, kept_test_clips
 from voicewell.bench.mac import Mac
 from voicewell.bench.reading import bench

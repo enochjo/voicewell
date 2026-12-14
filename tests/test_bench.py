@@ -482,7 +482,7 @@ def gpus_hearing(
     each_clip: timedelta = timedelta(0),
 ) -> tuple[FakeRunPod, GpuHearing]:
     """RunPod's fake, with A5000s free, each GPU booting to hear its order with the Listener's fake, which hears
-    nothing, each clip taking `each_clip`; and the hearing command's way to rent them, sending a tiny checkout's
+    nothing, each clip taking `each_clip`; and the remaking command's way to rent them, sending a tiny checkout's
     code."""
     clock = SteppedClock()
     runpod = FakeRunPod([A5000], clock)

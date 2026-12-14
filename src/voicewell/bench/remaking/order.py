@@ -1,4 +1,5 @@
-"""What one rented GPU is to hear, as it travels in the GPU's environment."""
+"""What one rented GPU is to hear, and the Home shelf's keys it keeps its hearings with, as each travels in the GPU's
+environment."""
 
 import json
 from collections.abc import Mapping
@@ -36,3 +37,12 @@ class HearingOrder:
             Card.read(asked),
             datetime.fromisoformat(asked["ends_by"]),
         )
+
+
+@dataclass(frozen=True)
+class HomeShelfSettings:
+    """The Home shelf's keys, read on the Mac and on a GPU the remaking command rents, which the Mac sends them."""
+
+    tigris_home_bucket: str
+    tigris_home_key_id: str
+    tigris_home_secret: str

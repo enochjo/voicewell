@@ -1,7 +1,7 @@
-// Generated from voicewell.bench.hearing.watching_file by `uv run python scripts/watching_file_types.py write`.
+// Generated from voicewell.bench.hearing.watching.watching_file by `uv run python scripts/watching_file_types.py write`.
 // Not edited by hand: scripts/check fails when this differs from the Watching file's definition.
 
-import type { ToPhone } from "../../../../../phone_page/src/phone_link";
+import type { ToPhone } from "../../../../../../phone_page/src/phone_link";
 
 /**
  * Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the

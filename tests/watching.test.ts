@@ -1,9 +1,9 @@
 // Watching, from its data half: what it shows of a played Test clip at a moment, read from a sample of what Watching
 // sends the page, which scripts/check reads through the Watching file's one definition, so the Bench could have sent it.
 import { describe, expect, test } from "vitest";
-import sample from "../src/voicewell/bench/watching/page/sample.watching.json";
-import { clipShown, heading, menu, recordingAt } from "../src/voicewell/bench/watching/page/shown";
-import type { Watched, WatchedClip, WatchedPhone } from "../src/voicewell/bench/watching/page/watching_file";
+import sample from "../src/voicewell/bench/hearing/watching/page/sample.watching.json";
+import { clipShown, heading, menu, recordingAt } from "../src/voicewell/bench/hearing/watching/page/shown";
+import type { Watched, WatchedClip, WatchedPhone } from "../src/voicewell/bench/hearing/watching/page/watching_file";
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Watching file's definition.
 const run = sample as unknown as Watched;

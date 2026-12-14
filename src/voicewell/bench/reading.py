@@ -84,7 +84,7 @@ def _keep_before(folder: Path, kept: Path) -> None:
 
 
 def _stop_if_unheard(plan: BenchPlan, checkouts: Checkouts, sides: dict[str, Path]) -> None:
-    """Raises Stopped, in one sentence naming the hearing command, if a picked Test clip would need hearing again on
+    """Raises Stopped, in one sentence naming the remaking command, if a picked Test clip would need hearing again on
     either side."""
     lacking: dict[str, list[str]] = {}
     with tempfile.TemporaryDirectory() as scratch:
@@ -99,7 +99,7 @@ def _stop_if_unheard(plan: BenchPlan, checkouts: Checkouts, sides: dict[str, Pat
     them = "them" if clips > 1 else "it"
     raise Stopped(
         f"{clips} picked Test clip{'s have' if clips > 1 else ' has'} no Recorded hearing heard with the "
-        f"{' or '.join(lacking)} code's models, so nothing played: hear {them} first with scripts/bench hear."
+        f"{' or '.join(lacking)} code's models, so nothing played: hear {them} first with scripts/bench remake."
     )
 
 

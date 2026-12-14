@@ -1,11 +1,11 @@
-"""What a GPU the hearing command rented runs, once its code is installed: it hears the Test clips its order names."""
+"""What a GPU the remaking command rented runs, once its code is installed: it hears the Test clips its order names."""
 
 import logging
 import os
 from pathlib import Path
 
-from voicewell.bench.hear import heard_on_the_gpu
-from voicewell.bench.run import HomeShelfSettings
+from voicewell.bench.remaking import heard_on_the_gpu
+from voicewell.bench.remaking.order import HomeShelfSettings
 from voicewell.candidates import TODAY
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels

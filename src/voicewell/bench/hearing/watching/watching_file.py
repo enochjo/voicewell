@@ -142,7 +142,7 @@ def _read(hint: Any, kept: Any) -> Any:
 
 
 # Where the Phone link's browser half sits, from the Watching page.
-_PHONE_LINK = "../../../../../phone_page/src/phone_link"
+_PHONE_LINK = "../../../../../../phone_page/src/phone_link"
 
 
 def typescript() -> str:

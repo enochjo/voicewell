@@ -11,7 +11,7 @@ front-desk = "voicewell.startups.front_desk:main"
 deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
-bench = "voicewell.bench.run:main"
+bench = "voicewell.bench.command:main"
 gpus = "voicewell.startups.gpus:main"
 
 [build-system]
@@ -295,9 +295,9 @@ libraries = ["vitest"]
 path = "tests/watching.test.ts"
 title = "Watching"
 interface = [
-    "src/voicewell/bench/watching/page/shown",
-    "src/voicewell/bench/watching/page/watching_file",
-    "src/voicewell/bench/watching/page/sample.watching.json",
+    "src/voicewell/bench/hearing/watching/page/shown",
+    "src/voicewell/bench/hearing/watching/page/watching_file",
+    "src/voicewell/bench/hearing/watching/page/sample.watching.json",
 ]
 libraries = ["vitest"]
 
@@ -323,7 +323,7 @@ protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.startups.**",
-    "voicewell.bench.run",
+    "voicewell.bench.command",
     "voicewell.bench.checkouts",
 ]
 
@@ -333,11 +333,12 @@ allowed_importers = [
 name = "Only the startups and the Bench's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-# Of the Bench, only its command plugs in outside services, never the rest of it.
+# Of the Bench, only its commands plug in outside services, scripts/bench on the Mac and what a rented GPU runs to
+# remake hearings, never the rest of it.
 allowed_importers = [
     "voicewell.startups.**",
-    "voicewell.bench.run",
-    "voicewell.bench.run_on_the_gpu",
+    "voicewell.bench.command",
+    "voicewell.bench.remaking.gpu_start",
 ]
 
 # A fake is for tests, so no Bench reading, which is real, loads one. The Meaning scorer's fake sits inside the Bench,
@@ -346,7 +347,13 @@ allowed_importers = [
 [[tool.importlinter.contracts]]
 name = "No Bench module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
 type = "forbidden"
-source_modules = ["voicewell.bench", "voicewell.bench.*", "voicewell.bench.*.*", "voicewell.bench.*.*.adapter"]
+source_modules = [
+    "voicewell.bench",
+    "voicewell.bench.*",
+    "voicewell.bench.*.*",
+    "voicewell.bench.*.*.adapter",
+    "voicewell.bench.hearing.watching.*",
+]
 forbidden_modules = ["voicewell.**.fake"]
 as_packages = false
 
@@ -408,16 +415,15 @@ name = "The Bench's parts are layered one way"
 type = "layers"
 containers = ["voicewell.bench"]
 layers = [
-    "run_on_the_gpu",
-    "run",
-    "reading | hear | one_side | watching",
+    "command",
+    "reading | remaking | one_side",
     # A Translation reading's comparison marks each figure by reshuffling the route's stretches.
     "comparison",
     "hearing | translation",
     # What every route offers a reading, whichever route it is.
     "checkouts | route",
     "plan",
-    "mac | measure | pieces | remembered | stopped | timed_turns",
+    "mac | measure | remembered | stopped | timed_turns",
 ]
 
 # The Translation route reads AMI's transcripts and labels their turns, by rule and by the meaning labels Opus decided
@@ -427,7 +433,7 @@ layers = [
 name = "The Translation route's parts are layered one way"
 type = "layers"
 containers = ["voicewell.bench.translation"]
-layers = ["reading | noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_scores", "opus_forms", "transcripts | kept_labels | meaning_scorer"]
+layers = ["route | noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_scores", "opus_forms", "transcripts | kept_labels | meaning_scorer"]
 
 # A Hearing reading plays and scores Test clips a few at a time, sorted by labels and read by Measures, remembering
 # their decoding on the Mac.
@@ -436,9 +442,9 @@ name = "The Hearing route's parts are layered one way"
 type = "layers"
 containers = ["voicewell.bench.hearing"]
 layers = [
-    "reading",
+    "route",
     "labels | measures | dials",
-    "scoring | recorded_hearings | players | watching_file",
+    "scoring | recorded_hearings | players | watching",
     "clip_set",
 ]
 

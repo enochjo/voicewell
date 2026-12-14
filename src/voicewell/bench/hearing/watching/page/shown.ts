@@ -1,8 +1,8 @@
 // Watching's data half: what Watching shows of a saved Test clip at a moment, with no drawing in it, so it can be
 // tested without a browser.
 
-import type { ShownWord } from "../../../../../phone_page/src/phone_link";
-import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
+import type { ShownWord } from "../../../../../../phone_page/src/phone_link";
+import { next, opened, type Screen, type Step } from "../../../../../../phone_page/src/pure_piece";
 import type { Moment as KeptMoment, Lane, Received, Watched, WatchedClip, WatchedPhone } from "./watching_file";
 
 // A moment drawn in a lane: one the Bench side kept, or one of the Sent to Phone lane, drawn from what a Phone received.

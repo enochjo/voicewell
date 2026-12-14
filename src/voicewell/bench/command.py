@@ -1,5 +1,5 @@
 """The command scripts/bench, its outside services built from settings: `<plan>` reads one plan on the Mac, playing each
-side with `side`, `hear` rents GPUs to hear Test clips, `label` labels the Translation route's turns by meaning,
+side with `side`, `remake` rents GPUs to hear Test clips, `label` labels the Translation route's turns by meaning,
 and `watch <run> before|after` shows one side of a run."""
 
 import asyncio
@@ -17,7 +17,7 @@ import uvicorn
 from starlette.types import ASGIApp
 
 from voicewell.bench.checkouts import Checkouts
-from voicewell.bench.hear import GpuHearing, hear_on_gpus
+from voicewell.bench.remaking import GpuHearing, HomeShelfSettings, hear_on_gpus
 from voicewell.bench.hearing import FITTING_CLIP_SET, TEST_CLIP_SET, Hearing
 from voicewell.bench.mac import Mac
 from voicewell.bench.reading import bench
@@ -31,7 +31,7 @@ from voicewell.bench.translation import (
     label_meetings,
 )
 from voicewell.bench.translation.meaning_scorer.adapter import MetricX
-from voicewell.bench.watching import watching_page
+from voicewell.bench.hearing.watching import watching_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
 from voicewell.claude_code import ClaudeCode
@@ -46,22 +46,13 @@ from voicewell.startups import log_to_output
 
 # The checkout this code runs from, whose code a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
-_HEAR = "hear"
+_REMAKE = "remake"
 _LABEL = "label"
 _SIDE = "side"
 _WATCH = "watch"
 # Real seconds the code before or after a change may take to play its side. Guessed: hours past the slowest side
 # expected.
 _SIDE_LIMIT_SECONDS = 3 * 3600
-
-
-@dataclass(frozen=True)
-class HomeShelfSettings:
-    """The Home shelf's keys, read on the Mac and on a GPU the hearing command rents, which the Mac sends them."""
-
-    tigris_home_bucket: str
-    tigris_home_key_id: str
-    tigris_home_secret: str
 
 
 @dataclass(frozen=True)
@@ -73,14 +64,14 @@ class _MacBenchFolder:
 
 @dataclass(frozen=True)
 class _Guessing:
-    """The Anthropic key, for guessing each "…" and translating as the app does; the hearing command never reads it."""
+    """The Anthropic key, for guessing each "…" and translating as the app does; the remaking command never reads it."""
 
     anthropic_api_key: str
 
 
 @dataclass(frozen=True)
 class _Renting:
-    """Read only by the hearing command: RunPod's key stays on the Mac, and the Hugging Face key goes only to the
+    """Read only by the remaking command: RunPod's key stays on the Mac, and the Hugging Face key goes only to the
     GPU's model downloads."""
 
     runpod_api_key: str
@@ -88,7 +79,7 @@ class _Renting:
 
 
 def main() -> None:
-    """scripts/bench <plan>, hear [every] [fitting], label and watch each print what they did or serve, and side,
+    """scripts/bench <plan>, remake [every] [fitting], label and watch each print what they did or serve, and side,
     which a reading runs, nothing; each exits 1 saying in one line why it couldn't."""
     log_to_output(logging.WARNING)
     asked = sys.argv[1:]
@@ -101,7 +92,7 @@ def main() -> None:
         if asked[:1] == [_WATCH]:
             _served(watching_page(asked[1:], mac.runs))
             return
-        if asked[:1] == [_HEAR]:
+        if asked[:1] == [_REMAKE]:
             renting = read_settings(os.environ, _Renting)
             # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the models'
             # downloads read it by.

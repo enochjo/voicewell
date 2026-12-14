@@ -12,7 +12,13 @@ from voicewell.bench.hearing.players import played_side_by_side
 from voicewell.bench.hearing.recorded_hearings import RecordedHearings
 from voicewell.bench.hearing.scoring import ClipScore, TurnScore, score
 from voicewell.bench.hearing.clip_set import TestClip, kept_test_clips
-from voicewell.bench.hearing.watching_file import WATCHING_FILE, WatchedClip, WatchingFile, watched_clip, written
+from voicewell.bench.hearing.watching.watching_file import (
+    WATCHING_FILE,
+    WatchedClip,
+    WatchingFile,
+    watched_clip,
+    written,
+)
 from voicewell.bench.mac import Mac
 from voicewell.bench.remembered import Remembered
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan, Picked, PickedFrom

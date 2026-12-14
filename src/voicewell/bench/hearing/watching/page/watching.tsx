@@ -4,7 +4,7 @@
 // Front desk.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { SessionView } from "../../../../../phone_page/src/session_view";
+import { SessionView } from "../../../../../../phone_page/src/session_view";
 import {
   answerKeyAt,
   barAt,

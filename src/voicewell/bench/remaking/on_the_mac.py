@@ -1,4 +1,4 @@
-"""The Mac half of the hearing command: choosing the Test clips to hear, splitting them across GPUs so each ends
+"""The Mac half of the remaking command: choosing the Test clips to hear, splitting them across GPUs so each ends
 before its 2-hour stop, and renting those GPUs with this checkout's code."""
 
 import asyncio
@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.bench.hear.order import HearingOrder
+from voicewell.bench.remaking.order import HearingOrder
 from voicewell.bench.hearing import RecordedHearings, TestClip, kept_test_clips
 from voicewell.bench.mac import Mac
 from voicewell.bench.stopped import Stopped
@@ -26,7 +26,7 @@ _LOG = "VOICEWELL_HEARING_LOG"
 _ENDS_BY = "VOICEWELL_HEARING_ENDS_BY"
 _CODE = "code.tar.gz"
 # Where each rental keeps its code and logs on the Home shelf, in a folder claimed in the Mac's Bench folder.
-_RENTALS = "hearing-rentals"
+_RENTALS = "remakings"
 
 _EVERY = "every"
 _FITTING = "fitting"
@@ -47,7 +47,7 @@ _ENDING = timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class GpuHearing:
-    """What the hearing command hears and how: the Test clip set and the Fitting clip set, the builds of today's models
+    """What the remaking command hears and how: the Test clip set and the Fitting clip set, the builds of today's models
     a Recorded hearing must have been heard with to count, Renting, the secrets only the GPU sees, and the checkout
     whose code the GPU runs."""
 
@@ -64,13 +64,13 @@ def hear_on_gpus(asked: Sequence[str], mac: Mac, gpus: GpuHearing) -> str:
     and says what was rented; the GPUs do the work later. Raises Stopped, in one line, for a word it doesn't know."""
     for word in asked:
         if word not in (_EVERY, _FITTING):
-            raise Stopped(f'"{word}" is nothing scripts/bench hear hears.')
+            raise Stopped(f'"{word}" is nothing scripts/bench remake hears.')
     test_clips = kept_test_clips(gpus.test_clip_set, mac.shelf, mac.local_copies)
     sets = [(gpus.test_clip_set, test_clips if _EVERY in asked else _first_of_each_situation(test_clips))]
     if _FITTING in asked:
         sets.append((gpus.fitting_clip_set, kept_test_clips(gpus.fitting_clip_set, mac.shelf, mac.local_copies)))
     hearings = RecordedHearings(mac.shelf, gpus.builds)
-    with mac.turn("the hearing command"):
+    with mac.turn("the remaking command"):
         to_hear = [
             (test_clip_set, clip.name)
             for test_clip_set, clips in sets
@@ -147,7 +147,7 @@ def _said(rented: Sequence[tuple[Card, int]], folder: str) -> str:
         f"Rented {len(rented)} GPU{'s' * (len(rented) != 1)} to hear {_clips(clips)}: {', and '.join(each)}. "
         f"The longest should take about {max(hours) * 60:.0f} minutes, about ${dollars:.2f} in all, and deletes itself once "
         f"done, or just before its 2-hour stop, keeping each hearing as it goes; a clip it had no time for is left for the "
-        f"next scripts/bench hear. Its log is kept on the Home shelf in {folder}."
+        f"next scripts/bench remake. Its log is kept on the Home shelf in {folder}."
     )
 
 

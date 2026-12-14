@@ -4,7 +4,7 @@ side's results, its Measures among them, another."""
 
 from voicewell.bench.translation.kept_labels import MEANING_LABELS
 from voicewell.bench.translation.labelling import Labelling, label_meetings
-from voicewell.bench.translation.reading import Translation
+from voicewell.bench.translation.route import Translation
 from voicewell.bench.translation.transcripts import TEST_MEETINGS
 
 __all__ = [

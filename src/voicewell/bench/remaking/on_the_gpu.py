@@ -1,11 +1,11 @@
-"""The GPU half of the hearing command: hearing the Test clips its order names and keeping each Recorded hearing."""
+"""The GPU half of the remaking command: hearing the Test clips its order names and keeping each Recorded hearing."""
 
 import logging
 from collections.abc import Callable, Mapping
 from datetime import timedelta
 from pathlib import Path
 
-from voicewell.bench.hear.order import HearingOrder
+from voicewell.bench.remaking.order import HearingOrder
 from voicewell.bench.hearing import RecordedHearings, TestClip, kept_test_clips
 from voicewell.clock import Clock
 from voicewell.hearing import Listener

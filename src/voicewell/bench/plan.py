@@ -3,6 +3,7 @@ a settings block between `---` lines (`route`, `labels`, `moments`, and on a rou
 then prose: a title question, What is tested and why, What to look at, Not tested. A route's folder holds what it
 offers; one with no dials file takes no dials or Measures, showing every Measure it scores, with no limits."""
 
+import importlib
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -12,8 +13,9 @@ from typing import Any
 import yaml
 
 from voicewell.bench.measure import Measure
-from voicewell.bench.pieces import offers, pieces, routes
 from voicewell.bench.stopped import Stopped
+
+_BENCH = Path(__file__).parent
 
 # The label of a turn carrying no other, and the row of such turns a reading plays beside any other pick.
 PLAIN = "plain"
@@ -110,7 +112,7 @@ class BenchPlan:
         section = f"{kept}\n\n{_PICKED}\n\n{note}\n\n{table}\n" + ("" if expected is None else f"{expected}\n")
         # Only a route taking dials takes Measures, so a plan shows some only there.
         if self.measures:
-            scored = pieces(f"voicewell.bench.{self.route}.measures")
+            scored = _pieces(f"voicewell.bench.{self.route}.measures")
             limits = "".join(
                 f"- {asked.name}: {scored[asked.name].limit_said(asked.limit)}\n" for asked in self.measures
             )
@@ -132,13 +134,13 @@ def read_plan(file: Path) -> BenchPlan:
     if unknown := sorted(set(settings) - {"route", "labels", "moments", "measures", "dials"}):
         raise Stopped(f'A plan has no setting "{unknown[0]}".')
     route = _setting(settings, "route", str)
-    if route not in routes():
+    if route not in _routes():
         raise Stopped(f'"{route}" is no Bench route.')
     labels = tuple(_listed(settings, "labels"))
-    offered = pieces(f"voicewell.bench.{route}.labels")
+    offered = _pieces(f"voicewell.bench.{route}.labels")
     if missing := [label for label in labels if label not in offered]:
         raise Stopped(f'The {route} route has no label "{missing[0]}".')
-    if offers(route, "dials"):
+    if _offers(route, "dials"):
         measures, dials = _measures_and_dials(settings, route)
     elif "dials" in settings:
         raise Stopped(
@@ -158,13 +160,13 @@ def _measures_and_dials(settings: dict[Any, Any], route: str) -> tuple[tuple[Ask
     """The Measures and dials the plan's `settings` give on `route`, which has dials. Raises Stopped, in one short
     line, at a Measure or dial the route lacks or a dial it can't set so."""
     measures = tuple(_measure(asked) for asked in _listed(settings, "measures"))
-    scored = pieces(f"voicewell.bench.{route}.measures")
+    scored = _pieces(f"voicewell.bench.{route}.measures")
     if missing := [measure.name for measure in measures if measure.name not in scored]:
         raise Stopped(f'The {route} route scores no Measure "{missing[0]}".')
     dials = settings.get("dials") or {}
     if not isinstance(dials, dict):
         raise Stopped("The plan's dials can't be read: give each as its name, a colon and its setting.")
-    turned = pieces(f"voicewell.bench.{route}.dials")
+    turned = _pieces(f"voicewell.bench.{route}.dials")
     if missing := [dial for dial in dials if dial not in turned]:
         raise Stopped(f'The {route} route has no dial "{missing[0]}".')
     if refusals := [refusal for name, value in dials.items() if (refusal := turned[name].refusal(value)) is not None]:
@@ -210,3 +212,21 @@ def _picked(text: str) -> tuple[Picked, ...] | None:
             return None
         picked.append(Picked(cells[0].strip(), turns))
     return tuple(picked)
+
+
+# A route's labels, Measures and dials are found by the route's name alone, so a new route is offered to plans by its own
+# folder with no change anywhere else.
+def _routes() -> frozenset[str]:
+    """Every Bench route, by its folder's name: a folder holding labels."""
+    return frozenset(folder.name for folder in _BENCH.iterdir() if (folder / "labels.py").is_file())
+
+
+def _offers(route: str, piece: str) -> bool:
+    """Whether `route` has a file of `piece`, such as "dials"."""
+    return (_BENCH / route / f"{piece}.py").is_file()
+
+
+def _pieces(file: str) -> dict[str, Any]:
+    """Every label, Measure or dial the file `file`, a module's dotted name, offers, by the name a plan calls it."""
+    offered: dict[str, Any] = importlib.import_module(file).OFFERED
+    return offered

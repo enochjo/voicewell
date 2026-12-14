@@ -13,7 +13,14 @@ from starlette.responses import FileResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from voicewell.bench.hearing import WATCHING_FILE, Side, Watched, WatchingFile, read_watching, written
+from voicewell.bench.hearing.watching.watching_file import (
+    WATCHING_FILE,
+    Side,
+    Watched,
+    WatchingFile,
+    read_watching,
+    written,
+)
 from voicewell.bench.stopped import Stopped
 
 # The Watching page, built by scripts/bench watch before it serves it.

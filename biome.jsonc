@@ -7,9 +7,9 @@
   "files": {
     "includes": [
       "phone_page/**",
-      "src/voicewell/bench/watching/page/**",
+      "src/voicewell/bench/hearing/watching/page/**",
       "!phone_page/src/phone_link.ts",
-      "!src/voicewell/bench/watching/page/watching_file.ts",
+      "!src/voicewell/bench/hearing/watching/page/watching_file.ts",
       "tests/**",
       "*.ts",
       "*.mjs",
