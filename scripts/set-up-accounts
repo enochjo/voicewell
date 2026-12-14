@@ -337,7 +337,7 @@ stage "Claude Code: logged in through your Claude subscription"
 if works claude-code; then
   say "Claude Code is already logged in through your subscription. Nothing to do here."
 else
-  say "The Bench asks Claude Opus through Claude Code, on your Claude subscription, so judging and reference translations cost no API credit."
+  say "The Bench asks Claude Opus through Claude Code, on your Claude subscription, so labelling the Translation meetings costs no API credit."
   say "It must be logged in with your Claude account, not an API key. A browser opens for you to log in."
   if ! command -v claude >/dev/null; then
     warn "Claude Code isn't installed. Install it from https://claude.com/claude-code, then run scripts/set-up-accounts again."

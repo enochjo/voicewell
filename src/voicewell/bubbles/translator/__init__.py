@@ -1,5 +1,5 @@
-"""The translator's port: the one way Bubbles has speech translated. Its fake and its adapter sit beside
-it."""
+"""The translator's port: the one way Bubbles has speech translated. Its fake, its adapter and its Replay, for the
+Bench, sit beside it."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass

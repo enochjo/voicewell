@@ -1,7 +1,6 @@
 """A Bench reading: a plan in, checked and picked, played by the code before the change and then after it, both inside
-one turn of the Mac, and kept as a run folder sharing the plan's name, with their comparison. Before plays as many
-times as its route repeats it, so the comparison can tell a change from wobble; a route replaying recordings reads
-alike every time, so its before side is played once for a commit and kept."""
+one turn of the Mac, and kept as a run folder sharing the plan's name, with their comparison. Before is played once
+for a commit and what the plan asks, and kept, so later readings of it play only after."""
 
 import contextlib
 import hashlib
@@ -30,6 +29,8 @@ _KEPT_FROM = "run"
 def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkouts) -> Path:
     """Reads the plan in `plan_file`, writes its Picked section, plays it by its route before and after the change,
     and returns its run folder. Raises Stopped, in one line, keeping nothing, when it can't be measured or played."""
+    # The reading's own time runs from here to its comparison, but for waiting its turn and playing before fresh.
+    started = mac.clock.now()
     plan = read_plan(plan_file)
     commit = checkouts.before()
     route = route_of(plan, routes)
@@ -41,28 +42,34 @@ def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkou
         print(expected.warning, flush=True)
     kept_before = mac.bench_folder / _KEPT_BEFORE_SIDES / _key(plan, commit)
     befores = [_BEFORE, *(f"{_BEFORE}-{number}" for number in range(2, route.repeats(plan) + 1))]
+    readied = mac.clock.now() - started
     with mac.turn(plan.name):
-        reuse = route.replays_recordings and kept_before.exists()
+        turn_began = mac.clock.now()
+        reuse = kept_before.exists()
         sides = {} if reuse else dict.fromkeys(befores, checkouts.before_code(mac.bench_folder, commit))
-        sides[_AFTER] = checkouts.working_copy
         if route.replays_recordings:
-            _stop_if_unheard(plan, checkouts, sides)
+            _stop_if_unheard(plan, checkouts, sides | {_AFTER: checkouts.working_copy})
         folder = mac.new_folder(mac.runs, plan.name)
         with _kept_only_if_whole(folder):
             kept_from = None
             if reuse:
                 kept_from = (kept_before / _KEPT_FROM).read_text()
                 shutil.copytree(kept_before / _BEFORE, folder / _BEFORE)
+            # Before's own time, readying its code included, is said apart, as only after's counts toward the minute.
+            before_began = mac.clock.now()
             for side, checkout in sides.items():
                 checkouts.plays(checkout, ["play", str(plan.file), str(folder / side)])
-            if route.replays_recordings and not reuse:
+            before_took = None if reuse else (mac.clock.now() - before_began).total_seconds()
+            checkouts.plays(checkouts.working_copy, ["play", str(plan.file), str(folder / _AFTER)])
+            if not reuse:
                 _keep_before(folder, kept_before)
             shutil.copyfile(plan.file, folder / "plan.md")
             results = {side: json.loads((folder / side / _RESULTS).read_text()) for side in (*befores, _AFTER)}
             after = results.pop(_AFTER)
-            comparison = compared(results, after, commit, kept_from)
+            comparison = compared(results, after, commit, kept_from, before_took)
             (folder / "comparison.json").write_text(json.dumps(comparison, indent=1) + "\n")
-            (folder / "comparison.md").write_text(said(plan, results[_BEFORE], after, comparison))
+            took = (readied + (mac.clock.now() - turn_began)).total_seconds() - (before_took or 0.0)
+            (folder / "comparison.md").write_text(said(plan, results[_BEFORE], after, comparison, took))
     return folder
 
 

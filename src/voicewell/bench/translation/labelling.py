@@ -11,17 +11,19 @@ from typing import Any
 from voicewell.bench.mac import Mac
 from voicewell.bench.translation.kept_labels import LABELLING_VERSION, KeptLabels, keep, read_kept
 from voicewell.bench.translation.labels import what_meaning_labels_mark
-from voicewell.bench.translation.opus_forms import OpusForms, made_by_opus, turns_before
+from voicewell.bench.translation.opus_forms import OpusForms
 from voicewell.bench.translation.transcripts import Meeting, read_meetings
 from voicewell.claude_code import ClaudeCode
 
 # Turns labelled in one form: enough that Opus sees how talk runs on, few enough to weigh each. Guessed.
 _RUN_TURNS = 150
+# Turns said just before a run's, given to Opus so it knows what they follow.
+_TURNS_BEFORE = 5
 
 
 @dataclass(frozen=True)
 class Labelling:
-    """What the labelling command labels and how: the Test meetings by AMI's names, the way to the Judge, and the
+    """What the labelling command labels and how: the Test meetings by AMI's names, the way to Opus, and the
     labels file to keep them in."""
 
     meetings: tuple[str, ...]
@@ -31,7 +33,7 @@ class Labelling:
 
 def label_meetings(mac: Mac, labelling: Labelling) -> str:
     """Labels each meeting not yet labelled at this version, keeping each as it is labelled, and says what it asked.
-    Raises Stopped, in one line, when the Judge isn't on the subscription or a form never comes whole."""
+    Raises Stopped, in one line, when Opus isn't on the subscription or a form never comes whole."""
     decides = what_meaning_labels_mark()
     kept = read_kept(labelling.labels_file)
     if kept is None or kept.version != LABELLING_VERSION:
@@ -39,11 +41,21 @@ def label_meetings(mac: Mac, labelling: Labelling) -> str:
     to_label = [
         meeting for meeting in read_meetings(mac.bench_folder, labelling.meetings) if meeting.name not in kept.meetings
     ]
-    return made_by_opus(
-        labelling.claude_code,
-        to_label,
-        "meaning labels",
-        lambda meeting, asking: _meeting_labelled(meeting, decides, asking, kept, labelling.labels_file),
+    if not to_label:
+        return "Every meeting already has its meaning labels, so Opus wasn't asked."
+    asking = OpusForms(labelling.claude_code)
+
+    async def labelled() -> None:
+        await asking.stop_unless_through_the_subscription("Opus wasn't asked")
+        # One meeting at a time, so a run stopped part-way keeps every meeting it finished.
+        for meeting in to_label:
+            await _meeting_labelled(meeting, decides, asking, kept, labelling.labels_file)
+
+    asyncio.run(labelled())
+    count = f"{len(to_label)} meeting{'s' * (len(to_label) != 1)}"
+    return (
+        f"Made the meaning labels for {count}, asking Opus {asking.asks} times for ${asking.dollars:.2f} of the "
+        "subscription."
     )
 
 
@@ -69,7 +81,9 @@ async def _run_labelled(
 ) -> list[frozenset[str]]:
     """The meaning labels each of `run`'s turns carries. Raises Stopped when a form never comes whole."""
     turns = meeting.turns
-    before = [{"speaker": turn.speaker, "said": turn.said} for turn in turns_before(meeting, run)]
+    before = [
+        {"speaker": turn.speaker, "said": turn.said} for turn in turns[max(0, run.start - _TURNS_BEFORE) : run.start]
+    ]
     to_label = [{"turn": number, "speaker": turns[number].speaker, "said": turns[number].said} for number in run]
     instructions = _LABELLING + "".join(f"- {label}: {said}\n" for label, said in sorted(decides.items()))
     return await asking.form(

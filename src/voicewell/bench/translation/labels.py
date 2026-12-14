@@ -1,7 +1,6 @@
-"""The Translation route's Moment labels. Every turn of a Test meeting is a Moment; a turn carrying none of the turn
-labels is plain. Some labels follow a rule over the turn's timings and words; the meaning labels are decided once by the
-labelling command and kept in the repo. Each says what a key question aimed at it asks, so the answer sheet checks each
-label without a checker of its own."""
+"""The Translation route's Moment labels. Every turn of a Test meeting is a Moment. There is no plain label: every
+turn played is read, so no row of plain turns plays beside a pick. Some labels follow a rule over the turn's timings and
+words; the meaning labels are decided once by the labelling command and kept in the repo."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -13,34 +12,24 @@ from voicewell.bench.translation.kept_labels import LABELLING_VERSION, KeptLabel
 from voicewell.bench.translation.transcripts import Meeting
 
 # What the rest of the route reads; the plan check reads OFFERED.
-__all__ = ["OFFERED", "aimed_questions", "labels_of", "meaning_labels", "what_meaning_labels_mark"]
+__all__ = ["OFFERED", "labels_of", "meaning_labels", "what_meaning_labels_mark"]
 
 
 @dataclass(frozen=True)
 class TurnLabel:
-    """A label a turn carries by its own rule: whether the turn numbered `number` of `meeting` carries it; and what
-    a key question `aimed` at it asks, in a few plain words."""
+    """A label a turn carries by its own rule: whether the turn numbered `number` of `meeting` carries it."""
 
     name: str
     carried_by: Callable[[Meeting, int], bool]
-    aimed: str
 
 
 @dataclass(frozen=True)
 class MeaningLabel:
     """A label decided once for every turn by the labelling command: what a turn carrying it `decides` to be, as the
-    labelling command is told, and what a key question `aimed` at it asks, in a few plain words."""
+    labelling command is told."""
 
     name: str
     decides: str
-    aimed: str
-
-
-@dataclass(frozen=True)
-class NoTurnLabel:
-    """The label a turn carries when it carries no turn label; no key question is aimed at it."""
-
-    name: str
 
 
 _MOST_WORDS_OF_A_SHORT_TURN = 30
@@ -66,53 +55,44 @@ _LABELS = (
     MeaningLabel(
         "half sentence",
         "It breaks off unfinished, restarts part way through, or trails away, so some of its words lead nowhere.",
-        "what the speaker was getting at, as far as it goes",
     ),
     MeaningLabel(
         "idiom",
         "It uses figurative wording, slang, or a set phrase whose meaning isn't its words', such as \"on the same "
         'page", "a ballpark figure" or "go for it". Not an everyday phrase that means just what its words say, such as '
         '"put on my microphone" or "go to the next slide".',
-        "what the idiom means here, in plain words",
     ),
-    TurnLabel("long turn", _long_turn, "the point the turn comes to late in it, after its first sentences"),
+    TurnLabel("long turn", _long_turn),
     MeaningLabel(
         "name",
         "It names a particular person, product, company, organisation or place by its own name, such as Ruth, Sony, "
         "the RC-23 or Paris. Not a role or job title, such as the Industrial Designer or the User Interface person; "
         "not a day, month, holiday or currency; not a common thing spelled as letters, such as T_V_ or C_D_; not a "
         "pronoun.",
-        "who or what the name is, by the name",
     ),
     MeaningLabel(
         "number",
         "It says a count, price, date, time, share or measurement, in figures or words, such as twelve euros, half "
         'past two, three buttons or a fifth. Not "one" meaning someone or something, or "a".',
-        "the number said, exactly, and what it counts",
     ),
-    # plain: a turn carrying none of the turn labels, the control every reading shows beside its pick.
-    NoTurnLabel("plain"),
     MeaningLabel(
         "points back",
         'It can\'t be understood without earlier talk: it leans on something said before, such as "that one", "the '
         'other idea", "as I said", or a bare answer such as "number two". Not a turn whose point is clear alone, '
         'though it starts with "so" or "yeah", or uses "it" for a thing it names itself.',
-        "what the turn points back to",
     ),
     MeaningLabel(
         "question",
         "It asks something, of the others or aloud, including a question said in a statement's word order, such as "
         '"you\'ve got the slides". Not a request worded as an order.',
-        "what is asked",
     ),
-    TurnLabel("short reply", _short_reply, "what the reply tells the listener, such as whether the speaker agrees"),
-    TurnLabel("talked over", _talked_over, "what this speaker said while another talked at the same time"),
+    TurnLabel("short reply", _short_reply),
+    TurnLabel("talked over", _talked_over),
     MeaningLabel(
         "turns on one word",
         "Its point flips on one small word such as not, never, except, only or without, so a reader who missed that "
         "word would take a decision, fact or answer the wrong way round. Not every turn holding a not: only when that "
         "word carries what the turn is for.",
-        "which way the turn goes, as the one word makes it",
     ),
 )
 
@@ -143,18 +123,12 @@ def labels_of(meeting: Meeting, kept: KeptLabels) -> tuple[frozenset[str], ...]:
     turn_labels = [label for label in _LABELS if isinstance(label, TurnLabel)]
     meaning = [label.name for label in _LABELS if isinstance(label, MeaningLabel)]
     decided = kept.meetings[meeting.name]
-    plain = frozenset(label.name for label in _LABELS if isinstance(label, NoTurnLabel))
     carried = [
         frozenset(label.name for label in turn_labels if label.carried_by(meeting, number))
         | {label for label in meaning if number in decided[label]}
         for number in range(len(meeting.turns))
     ]
-    return tuple(labels or plain for labels in carried)
-
-
-def aimed_questions() -> dict[str, str]:
-    """What a key question aimed at each turn or meaning label asks, by the label's name."""
-    return {label.name: label.aimed for label in _LABELS if isinstance(label, TurnLabel | MeaningLabel)}
+    return tuple(carried)
 
 
 def what_meaning_labels_mark() -> dict[str, str]:

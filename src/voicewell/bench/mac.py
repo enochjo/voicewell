@@ -14,7 +14,8 @@ from voicewell.home_shelf import HomeShelf
 @dataclass(frozen=True)
 class Mac:
     """`bench_folder` is shared by every checkout on the Mac: plans and runs are kept there, readings take turns
-    there, and the Mac keeps its copies of Test clip sets and Recorded hearings, and its remembered decoding, there."""
+    there, and the Mac keeps its copies of Test clip sets and Recorded hearings, its remembered decoding,
+    Haiku's remembered replies and Meaning scores, there."""
 
     shelf: HomeShelf
     bench_folder: Path
@@ -34,6 +35,16 @@ class Mac:
     def remembered_decoding(self) -> Path:
         """The file the Mac remembers word decoding in."""
         return self.bench_folder / "remembered-decoding.sqlite"
+
+    @property
+    def remembered_replies(self) -> Path:
+        """The file the Mac remembers Haiku's replies to Translation asks in."""
+        return self.bench_folder / "remembered-replies.sqlite"
+
+    @property
+    def remembered_scores(self) -> Path:
+        """The file the Mac remembers Meaning scores in."""
+        return self.bench_folder / "remembered-scores.sqlite"
 
     @contextlib.contextmanager
     def turn(self, whose: str) -> Iterator[None]:

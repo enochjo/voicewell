@@ -9,16 +9,12 @@ from voicewell.bench.reading import bench
 from voicewell.bench.one_side import side
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.translation import (
-    AnswerSheetMaking,
     Labelling,
     Translation,
-    kept_answer_sheet,
     label_meetings,
-    make_answer_sheet,
 )
 
 __all__ = [
-    "AnswerSheetMaking",
     "Checkouts",
     "GpuHearing",
     "Hearing",
@@ -30,9 +26,7 @@ __all__ = [
     "bench",
     "hear_on_gpus",
     "heard_on_the_gpu",
-    "kept_answer_sheet",
     "kept_test_clips",
     "label_meetings",
-    "make_answer_sheet",
     "side",
 ]

@@ -1,8 +1,9 @@
 """Playing stretches of the Test meetings' words, with no audio, into Bubbles translated live as in a session: each
-word reaches them as made-up hearing would show it, with its mistakes and delays, and no "…" is ever guessed."""
+word reaches them as made-up hearing would show it, with its mistakes and delays, and no "…" is ever guessed. A
+stretch's clock stands still while Haiku is out, so its answer shows at the moment of speech it was asked at."""
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from voicewell.bench.stopped import Stopped
@@ -26,8 +27,9 @@ from voicewell.intestines import Saying
 KOREAN = "kor_Hang"
 # How often new words reach the Bubbles, in seconds of speech. Guessed: well inside a word.
 _BEAT_SECONDS = 0.25
-# Stretches played at once, each on its own clock, so the translator's waits overlap. Guessed.
-AT_ONCE = 8
+# The most Translation asks out to the translator at once, every stretch playing at once on its own clock: well under
+# the ~150 Haiku's key takes in flight, so a fully fresh side isn't refused for asking too much at once.
+ASKS_AT_ONCE = 100
 # Real seconds a stretch's last translations may take once all its words are heard. Guessed: twice the longest the
 # translator waits for one answer, 300 s.
 _TRANSLATED_WITHIN_SECONDS = 600
@@ -37,41 +39,49 @@ _CLOSING_DOWN_SECONDS = 30
 
 
 @dataclass(frozen=True)
+class ShownClause:
+    """One Clause on a reader's screen: its `korean`, the `english` heard that it came from, when the last of those
+    words was said, `said_by`, in seconds of its stretch, and where its words are, `at`, by line heard and place there,
+    which no other Clause of the stretch shares."""
+
+    korean: str
+    english: str
+    said_by: float
+    at: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
 class Screen:
-    """What a reader was shown from `at`, in seconds of its stretch: each Bubble's id, its Korean, and the English
-    behind it, in order."""
+    """What a reader was shown from `at`, in seconds of its stretch: every Clause of every Bubble, in order."""
 
     at: float
-    bubbles: tuple[tuple[int, str, str], ...]
+    clauses: tuple[ShownClause, ...]
 
 
 @dataclass(frozen=True)
 class Played:
     """One stretch as played: each different screen, the last as it ended; its Translation asks, `unseen` those
-    answered but never shown; and the mistakes made-up hearing made in it."""
+    answered but never shown, and what their answers cost, in US `cents`; and the mistakes made-up hearing made in
+    it."""
 
     stretch: Stretch
     screens: tuple[Screen, ...]
     asks: int
     unseen: int
+    cents: float
     mistakes: Tally
 
 
-def played(
-    stretches: Sequence[Stretch], translator: Callable[[SteppedClock], Translator], mistakes: Mistakes
-) -> list[Played]:
-    """Each of `stretches` played, a few at once, with hearing's `mistakes`, by the translator made by `translator` for
-    each one's own clock. Raises Stopped, naming what hung, when playing or closing down never ends."""
+def played(stretches: Sequence[Stretch], translator: Translator, mistakes: Mistakes) -> list[Played]:
+    """Each of `stretches` played, all at once, with hearing's `mistakes`, by `translator`, its asks capped, each
+    stretch's clock still while one is out. Raises Stopped, naming what hung, when playing or closing down never ends."""
 
     async def all_played() -> list[Played]:
-        at_once = asyncio.Semaphore(AT_ONCE)
-
-        async def one(stretch: Stretch) -> Played:
-            async with at_once:
-                return await _played(stretch, translator, mistakes)
-
+        asking = asyncio.Semaphore(ASKS_AT_ONCE)
         try:
-            return list(await asyncio.gather(*(one(stretch) for stretch in stretches)))
+            return list(
+                await asyncio.gather(*(_played(stretch, translator, mistakes, asking) for stretch in stretches))
+            )
         finally:
             await _closed_down()
 
@@ -123,14 +133,25 @@ class _Counting:
         self.unseen += saying.label == ANSWER_UNSEEN
 
 
-class _NoGuessing:
-    """`translator`, but guessing nothing: each "…" stays, as guessing is scored only where it is real, on Hearing."""
+class _AsPlayed:
+    """`translator` as a stretch plays it, asked no more than `asking` lets at once: `clock` standing still while it
+    is out or waiting its turn, so Haiku's wait takes no time of speech, adding up what its answers cost; and guessing
+    nothing, so each "…" stays, as guessing is scored only where it is real, on Hearing."""
 
-    def __init__(self, translator: Translator) -> None:
+    def __init__(self, translator: Translator, clock: SteppedClock, asking: asyncio.Semaphore) -> None:
         self._translator = translator
+        self._clock = clock
+        self._asking = asking
+        self.cents = 0.0
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
-        return await self._translator.translate(asked)
+        answer = await self._clock.paused_while(self._asked(asked))
+        self.cents += answer.cents if answer is not None else 0.0
+        return answer
+
+    async def _asked(self, asked: ToTranslate) -> Translation | None:
+        async with self._asking:
+            return await self._translator.translate(asked)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         return None
@@ -139,11 +160,12 @@ class _NoGuessing:
         return None
 
 
-async def _played(stretch: Stretch, translator: Callable[[SteppedClock], Translator], mistakes: Mistakes) -> Played:
+async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, asking: asyncio.Semaphore) -> Played:
     clock = SteppedClock.moved_only_by_steps()
     counting = _Counting()
+    as_played = _AsPlayed(translator, clock, asking)
     bubbles = Bubbles(
-        _NoGuessing(translator(clock)),
+        as_played,
         clock,
         TODAYS_BUBBLE_DIALS,
         lambda _language, _bubble: None,
@@ -165,12 +187,15 @@ async def _played(stretch: Stretch, translator: Callable[[SteppedClock], Transla
     screens = [Screen(now, ())]
 
     def seen() -> None:
-        shown = tuple(
-            (bubble.id, as_translated(bubble.translated), as_translated(bubble.heard))
-            for bubble in bubbles.shown_in(KOREAN)
-        )
-        if shown != screens[-1].bubbles:
-            screens.append(Screen(now, shown))
+        shown: list[ShownClause] = []
+        for bubble in bubbles.shown_in(KOREAN):
+            behind = iter(bubble.heard)
+            for clause in bubble.clauses:
+                english = as_translated([next(behind) for _ in clause.at])
+                said_by = max(lines[line].words[place].end_s for line, place in clause.at) - start
+                shown.append(ShownClause(clause.text, english, said_by, clause.at))
+        if tuple(shown) != screens[-1].clauses:
+            screens.append(Screen(now, tuple(shown)))
 
     lasts = stretch.end_s - start
     while now < lasts or any(each is not None for each in handed):
@@ -222,4 +247,4 @@ async def _played(stretch: Stretch, translator: Callable[[SteppedClock], Transla
             "all its words were heard, so the reading kept nothing."
         ) from None
     seen()
-    return Played(stretch, tuple(screens), counting.asks, counting.unseen, tally)
+    return Played(stretch, tuple(screens), counting.asks, counting.unseen, as_played.cents, tally)

@@ -1,6 +1,7 @@
-"""The Bench plan: what a plan can say, read and checked from its Markdown file, and the Picked section the Bench
-writes into it, with what playing it is expected to take and each Measure's limit. A plan is a settings block between `---` lines (`route`, `labels`, `moments`, `measures`, `dials`), then
-prose: a title question, What is tested and why, What to look at, Not tested. Each route's folder holds what it offers."""
+"""The Bench plan, read and checked from its Markdown file, and the Picked section the Bench writes into it. A plan is
+a settings block between `---` lines (`route`, `labels`, `moments`, and on a route with dials `measures` and `dials`),
+then prose: a title question, What is tested and why, What to look at, Not tested. A route's folder holds what it
+offers; one with no dials file takes no dials or Measures, showing every Measure it scores, with no limits."""
 
 import re
 from collections.abc import Collection, Mapping, Sequence
@@ -11,7 +12,7 @@ from typing import Any
 import yaml
 
 from voicewell.bench.measure import Measure
-from voicewell.bench.pieces import pieces, routes
+from voicewell.bench.pieces import offers, pieces, routes
 from voicewell.bench.stopped import Stopped
 
 # The label of a turn carrying no other, and the row of such turns a reading plays beside any other pick.
@@ -95,9 +96,9 @@ class BenchPlan:
             return self.picked
         return None
 
-    def write_picked(self, picked: tuple[Picked, ...], picked_from: PickedFrom, expected: str) -> "BenchPlan":
-        """Writes `picked`, from its route's `picked_from`, into its file as its Picked section, in place of any before,
-        with `expected`, what playing it is expected to take, and each Measure's limit; returns the plan as now kept."""
+    def write_picked(self, picked: tuple[Picked, ...], picked_from: PickedFrom, expected: str | None) -> "BenchPlan":
+        """Writes `picked`, from its route's `picked_from`, into its file as its Picked section, with `expected` where
+        its route foretells it and each Measure it shows with its limit; returns the plan as now kept."""
         text = self.file.read_text()
         kept = text[: text.index(_PICKED)].rstrip() if _PICKED in text else text.rstrip()
         rows = "".join(
@@ -106,15 +107,21 @@ class BenchPlan:
         )
         table = f"| {picked_from.source} | Turns | Labels |\n| --- | --- | --- |\n{rows}"
         note = _PICKED_NOTE.format(order=picked_from.order)
-        scored = pieces(f"voicewell.bench.{self.route}.measures")
-        limits = "".join(f"- {asked.name}: {scored[asked.name].limit_said(asked.limit)}\n" for asked in self.measures)
-        self.file.write_text(f"{kept}\n\n{_PICKED}\n\n{note}\n\n{table}\n{expected}\n\n{_LIMITS_NOTE}\n\n{limits}")
+        section = f"{kept}\n\n{_PICKED}\n\n{note}\n\n{table}\n" + ("" if expected is None else f"{expected}\n")
+        # Only a route taking dials takes Measures, so a plan shows some only there.
+        if self.measures:
+            scored = pieces(f"voicewell.bench.{self.route}.measures")
+            limits = "".join(
+                f"- {asked.name}: {scored[asked.name].limit_said(asked.limit)}\n" for asked in self.measures
+            )
+            section += f"\n{_LIMITS_NOTE}\n\n{limits}"
+        self.file.write_text(section)
         return read_plan(self.file)
 
 
 def read_plan(file: Path) -> BenchPlan:
     """The plan in `file`. Raises Stopped, in one short line, when it can't be measured: an unknown route, a label,
-    Measure or dial its route lacks, a dial it can't set so, or too few Moments asked for."""
+    Measure or dial its route lacks or won't take, a dial it can't set so, or too few Moments asked for."""
     text = file.read_text()
     found = _SETTINGS.match(text)
     if found is None:
@@ -131,6 +138,25 @@ def read_plan(file: Path) -> BenchPlan:
     offered = pieces(f"voicewell.bench.{route}.labels")
     if missing := [label for label in labels if label not in offered]:
         raise Stopped(f'The {route} route has no label "{missing[0]}".')
+    if offers(route, "dials"):
+        measures, dials = _measures_and_dials(settings, route)
+    elif "dials" in settings:
+        raise Stopped(
+            f"The {route} route takes no dials: its made-up hearing mistakes are fixed at real hearing's rates."
+        )
+    elif "measures" in settings:
+        raise Stopped(f"The {route} route takes no Measures: it shows every one it scores, with no limits.")
+    else:
+        measures, dials = (), {}
+    moments = _setting(settings, "moments", int)
+    if moments < _FEWEST_MOMENTS:
+        raise Stopped(f"The plan asks for {moments} Moments; a reading needs at least {_FEWEST_MOMENTS}.")
+    return BenchPlan(file, route, labels, moments, measures, dials, _picked(text))
+
+
+def _measures_and_dials(settings: dict[Any, Any], route: str) -> tuple[tuple[AskedMeasure, ...], dict[str, Any]]:
+    """The Measures and dials the plan's `settings` give on `route`, which has dials. Raises Stopped, in one short
+    line, at a Measure or dial the route lacks or a dial it can't set so."""
     measures = tuple(_measure(asked) for asked in _listed(settings, "measures"))
     scored = pieces(f"voicewell.bench.{route}.measures")
     if missing := [measure.name for measure in measures if measure.name not in scored]:
@@ -143,10 +169,7 @@ def read_plan(file: Path) -> BenchPlan:
         raise Stopped(f'The {route} route has no dial "{missing[0]}".')
     if refusals := [refusal for name, value in dials.items() if (refusal := turned[name].refusal(value)) is not None]:
         raise Stopped(refusals[0])
-    moments = _setting(settings, "moments", int)
-    if moments < _FEWEST_MOMENTS:
-        raise Stopped(f"The plan asks for {moments} Moments; a reading needs at least {_FEWEST_MOMENTS}.")
-    return BenchPlan(file, route, labels, moments, measures, dials, _picked(text))
+    return measures, dials
 
 
 def _setting[T](settings: dict[Any, Any], key: str, kind: type[T]) -> T:

@@ -1,6 +1,7 @@
 """The translator's one fake, for the session tests and the Bench's own tests: one fixed rule that is
 plainly not a translation, so no test leans on answers like a real translator's."""
 
+import asyncio
 from collections.abc import Iterable
 
 from voicewell.bubbles.translator import (
@@ -28,7 +29,7 @@ class FakeTranslator:
     """A Translator answering one clause per comma or sentence end in capitals tagged with the Reading language,
     "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`; guessing the likeliest heard; a guess in a Reading language
     as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are below; `asked` and `guessed` hold
-    every translation and guess asked of it, in order."""
+    every translation and guess asked of it, in order, and `most_at_once` the most translations it was asked at once."""
 
     def __init__(self, clock: Clock, delay: float, *, in_hangul: bool = False) -> None:
         self._clock = clock
@@ -45,10 +46,19 @@ class FakeTranslator:
         self.untagged = False
         self.asked: list[ToTranslate] = []
         self.guessed: list[ToGuess] = []
+        self.most_at_once = 0
+        self._at_once = 0
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
         self.asked.append(asked)
-        await self._clock.sleep(self._delay)
+        self._at_once += 1
+        self.most_at_once = max(self.most_at_once, self._at_once)
+        try:
+            # Lets whatever else is asking ask meanwhile, as a real translator's wait would.
+            await asyncio.sleep(0)
+            await self._clock.sleep(self._delay)
+        finally:
+            self._at_once -= 1
         if self.fails or self.answers_left == 0:
             return None
         if self.answers_left is not None:
@@ -67,6 +77,12 @@ class FakeTranslator:
             for start, end in zip(starts, ends, strict=False)
         )
         return Translation(clauses, CENTS_AN_ANSWER)
+
+    def sent(self, asked: ToTranslate) -> str:
+        """The Translation ask `asked` whole, as the adapter's `sent` gives it: every knob changing how the fake answers,
+        standing for Haiku's model and instructions, and every word asked."""
+        rule = (self._in_hangul, self.each_drowned_word_written, self.repeats, self.untagged)
+        return f"{rule!r} {asked!r}"
 
     def _written(self, answer: str) -> str:
         if not self._in_hangul:

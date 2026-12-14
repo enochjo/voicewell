@@ -13,6 +13,11 @@ def routes() -> frozenset[str]:
     return frozenset(folder.name for folder in _BENCH.iterdir() if (folder / "labels.py").is_file())
 
 
+def offers(route: str, piece: str) -> bool:
+    """Whether `route` has a file of `piece`, such as "dials"."""
+    return (_BENCH / route / f"{piece}.py").is_file()
+
+
 def pieces(file: str) -> dict[str, Any]:
     """Every label, Measure or dial the file `file`, a module's dotted name, offers, by the name a plan calls it."""
     offered: dict[str, Any] = importlib.import_module(file).OFFERED

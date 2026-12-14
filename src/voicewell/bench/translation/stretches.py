@@ -1,19 +1,11 @@
-"""The stretches of a meeting a Translation reading plays: each picked Moment with the talk before it, so the
-translator remembers what it would live, and after it, until the Moment's Bubble has closed. Stretches near each other
-in a meeting are played as one, and none crosses meetings."""
+"""The stretches of a meeting a Translation reading plays: each picked Moment from the turn before it until the
+Moment's Bubble has closed. Stretches overlapping in a meeting are played as one, and none crosses meetings."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from voicewell.bench.translation.transcripts import Meeting
 from voicewell.bubbles import TODAYS_BUBBLE_DIALS
-
-# Talk played before a Moment, so the translator has the memory it would have live: the 120 s it is sent of the meeting.
-_LEAD_IN_SECONDS = 120.0
-# Talk played after a Moment's last word at least, so the Judge sees all a reader would. Guessed.
-_TAIL_SECONDS = 15.0
-# Stretches of one meeting closer than this are played straight through as one. Guessed.
-_MERGED_UNDER_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -37,15 +29,15 @@ def stretches(meeting: Meeting, moments: Iterable[int]) -> tuple[Stretch, ...]:
     """The stretches playing `meeting`'s turns numbered `moments`, in order."""
     alone = sorted(
         (
-            max(0.0, meeting.turns[moment].start_s - _LEAD_IN_SECONDS),
-            max(meeting.turns[moment].end_s + _TAIL_SECONDS, bubble_closed_at(meeting, moment)),
+            meeting.turns[max(0, moment - 1)].start_s,
+            bubble_closed_at(meeting, moment),
             moment,
         )
         for moment in moments
     )
     merged: list[Stretch] = []
     for start, end, moment in alone:
-        if merged and start - merged[-1].end_s < _MERGED_UNDER_SECONDS:
+        if merged and start < merged[-1].end_s:
             last = merged[-1]
             merged[-1] = Stretch(meeting, last.start_s, max(last.end_s, end), (*last.moments, moment))
         else:

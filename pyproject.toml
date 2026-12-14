@@ -96,6 +96,9 @@ bench = [
     "chime-utils",
     # Reads a Bench plan's settings block, which an agent or the owner writes by hand.
     "pyyaml==6.0.4",
+    # Read the Meaning score model's word pieces, which come only as a SentencePiece file.
+    "sentencepiece==0.2.3",
+    "protobuf==7.37.0",
 ]
 
 [tool.uv]
@@ -260,9 +263,17 @@ interface = [
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles.translator.fake",
+    "voicewell.bench.translation.meaning_scorer.fake",
     "voicewell.claude_code",
     "voicewell.claude_code.fake",
 ]
+
+# The live translator's asks of Anthropic, answered by a stand-in for Anthropic's servers handed to the one adapter
+# whose own promise, asking again while Anthropic is busy, no other seam's fake reaches.
+[[tool.voicewell.test-seams]]
+path = "tests/test_anthropic.py"
+title = "Asking Anthropic"
+interface = ["voicewell.anthropic", "voicewell.clock.stepped"]
 
 # The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
 # GitHub faked by a fake gh. Its test imports nothing from Voicewell.
@@ -329,12 +340,21 @@ allowed_importers = [
     "voicewell.bench.run_on_the_gpu",
 ]
 
-# A fake is for tests, so no Bench reading, which is real, loads one.
+# A fake is for tests, so no Bench reading, which is real, loads one. The Meaning scorer's fake sits inside the Bench,
+# beside its port, and import-linter refuses sources holding a forbidden module, so the first contract names every
+# Bench module but that fake, by depth (a deeper Bench module is added here), and the second holds that fake.
 [[tool.importlinter.contracts]]
 name = "No Bench module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
 type = "forbidden"
-source_modules = ["voicewell.bench"]
+source_modules = ["voicewell.bench", "voicewell.bench.*", "voicewell.bench.*.*", "voicewell.bench.*.*.adapter"]
 forbidden_modules = ["voicewell.**.fake"]
+as_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Nothing but the tests imports the Meaning scorer's fake"
+type = "protected"
+protected_modules = ["voicewell.bench.translation.meaning_scorer.fake"]
+allowed_importers = []
 
 # Modules are layered one way. Every layer is optional until a ticket creates it;
 # each module ticket moves its module into its own place in the middle.
@@ -391,22 +411,23 @@ layers = [
     "run_on_the_gpu",
     "run",
     "reading | hear | one_side | watching",
-    "comparison | hearing | translation",
+    # A Translation reading's comparison marks each figure by reshuffling the route's stretches.
+    "comparison",
+    "hearing | translation",
     # What every route offers a reading, whichever route it is.
     "checkouts | route",
     "plan",
-    "mac | measure | pieces | stopped | timed_turns",
+    "mac | measure | pieces | remembered | stopped | timed_turns",
 ]
 
-# The Translation route reads AMI's transcripts, labels their turns, by rule and by the meaning labels Opus decided once and
-# kept, and has Opus make its answer sheet from both; a reading
-# plays stretches of them with hearing's made-up mistakes, has the Judge judge them against the sheet, and reads its
-# Measures from what it judged.
+# The Translation route reads AMI's transcripts and labels their turns, by rule and by the meaning labels Opus decided
+# once and kept; a reading plays stretches of them with hearing's made-up mistakes and reads its Measures from what the
+# readers' screens showed, scored by meaning by the Meaning scorer.
 [[tool.importlinter.contracts]]
 name = "The Translation route's parts are layered one way"
 type = "layers"
 containers = ["voicewell.bench.translation"]
-layers = ["reading", "measures", "judging", "answer_sheet | playing | labelling", "labels | dials | stretches | mistakes", "opus_forms", "transcripts | kept_labels"]
+layers = ["reading | noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_scores", "opus_forms", "transcripts | kept_labels | meaning_scorer"]
 
 # A Hearing reading plays and scores Test clips a few at a time, sorted by labels and read by Measures, remembering
 # their decoding on the Mac.
@@ -418,7 +439,7 @@ layers = [
     "reading",
     "labels | measures | dials",
     "scoring | recorded_hearings | players | watching_file",
-    "clip_set | remembered_decoding",
+    "clip_set",
 ]
 
 # What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and

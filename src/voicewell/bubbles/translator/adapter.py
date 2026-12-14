@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from voicewell.anthropic import Anthropic
+from voicewell.anthropic import Anthropic, as_sent
 from voicewell.bubbles.translator import (
     Clause,
     Guess,
@@ -21,6 +21,7 @@ from voicewell.bubbles.translator import (
     as_translated,
 )
 from voicewell.claude_code import ClaudeCode
+from voicewell.clock import Clock
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
 # The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once, as the
@@ -117,24 +118,20 @@ LEAST_CHANCE = 0.01
 
 class HaikuTranslator:
     """Keeps the translator's promises with Claude Haiku, using the account's Anthropic key, which goes to Anthropic
-    and nowhere else."""
+    and nowhere else, waiting on `clock` before asking again while Anthropic is busy."""
 
-    def __init__(self, api_key: str) -> None:
-        self._anthropic = Anthropic(api_key)
+    def __init__(self, api_key: str, clock: Clock) -> None:
+        self._anthropic = Anthropic(api_key, clock)
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
-        request = {
-            "max_tokens": MOST_TOKENS,
-            # Reasoning off, the whole answer at once and nothing cached, as measured in the prototypes
-            # (branch prototype/771-asking); each ask stands alone.
-            "thinking": {"type": "disabled"},
-            "system": _live_instructions(asked.reading_language),
-            "messages": [{"role": "user", "content": _asked_in_words(asked)}],
-            "tools": [CLAUSES],
-            "tool_choice": {"type": "tool", "name": CLAUSES["name"]},
-        }
+        request = _translation_request(asked)
         read = await self._form_filled(request, lambda form: tuple(_clause(clause) for clause in form["clauses"]))
         return None if read is None else Translation(*read)
+
+    def sent(self, asked: ToTranslate) -> str:
+        """The Translation ask `asked` whole, as Haiku is sent it: its model, its instructions and every word, so two
+        asks giving the same are the same ask."""
+        return json.dumps(as_sent(_translation_request(asked)), ensure_ascii=False, sort_keys=True)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         request = {
@@ -206,6 +203,19 @@ class OpusTranslator:
     async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
         # As for a guess: the Answer key has no "…" to guess.
         return None
+
+
+def _translation_request(asked: ToTranslate) -> dict[str, object]:
+    return {
+        "max_tokens": MOST_TOKENS,
+        # Reasoning off, the whole answer at once and nothing cached, as measured in the prototypes
+        # (branch prototype/771-asking); each ask stands alone.
+        "thinking": {"type": "disabled"},
+        "system": _live_instructions(asked.reading_language),
+        "messages": [{"role": "user", "content": _asked_in_words(asked)}],
+        "tools": [CLAUSES],
+        "tool_choice": {"type": "tool", "name": CLAUSES["name"]},
+    }
 
 
 def _clause(clause: dict[str, object]) -> Clause:

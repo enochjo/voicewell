@@ -11,10 +11,10 @@ from voicewell.bench.plan import BenchPlan, Picked, PickedFrom
 
 @dataclass(frozen=True)
 class Expected:
-    """What playing a side is expected to take: `said` for the plan, and `warning`, a line to show before it plays
-    when something about it needs saying, such as its being slow."""
+    """What playing a side is expected to take: `said` for the plan, None on a route that foretells nothing, and
+    `warning`, a line to show before it plays when something about it needs saying, such as its being slow."""
 
-    said: str
+    said: str | None
     warning: str | None
 
 
@@ -28,8 +28,8 @@ class PlayedSide:
 
 class Route(Protocol):
     """`name` is the route a plan names, and `picked_from` what it picks Moments from. A route that
-    `replays_recordings` reads alike each time one commit plays it, so a reading keeps its before side for reuse and
-    first asks each side which picked Moments it can't play."""
+    `replays_recordings` plays only what was heard before, so a reading first asks each side which picked Moments it
+    can't play."""
 
     name: ClassVar[str]
     picked_from: ClassVar[PickedFrom]

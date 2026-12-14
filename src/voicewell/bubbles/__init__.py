@@ -124,10 +124,19 @@ class GuessedWord:
 
 
 @dataclass(frozen=True)
+class ClauseNow:
+    """One clause a translated Bubble shows: its translation, `text`, as `BubbleNow.translated` shows it, and where each
+    word it translates is, `at`, by Live line and place there, in the order said."""
+
+    text: str
+    at: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
 class BubbleNow:
     """One Bubble as it shows now in one Reading language; no other Bubble of the session has its `id`. `voice` is None
     until its first Saved line. As heard, `translated` holds the final words and `spoken` the rest, in grey. Translated,
-    it holds its shown clauses, `heard` the words behind them, beneath, and it is `speaking` while more may show. A
+    it holds its shown `clauses`, `heard` the words behind them, beneath, and it is `speaking` while more may show. A
     Drowned word keeps its place, and its guess fills it without changing a translated word around it."""
 
     id: int
@@ -136,6 +145,7 @@ class BubbleNow:
     spoken: tuple[SaidWord, ...]
     heard: tuple[SaidWord, ...]
     speaking: bool
+    clauses: tuple[ClauseNow, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -213,9 +223,13 @@ class _Bubble:
     def in_clauses(self) -> BubbleNow:
         # More can still show while it is open, or not all saved, or an ask is out.
         heard = self.words_at(tuple(at for clause in self.shown for at in clause.at))
-        translated = tuple(word for clause in self.shown for word in _filled(clause, self.words_at(clause.at)))
+        filled = [_filled(clause, self.words_at(clause.at)) for clause in self.shown]
+        translated = tuple(word for words in filled for word in words)
         speaking = self.shown_words < len(self.words) and (not self.done or self.asking)
-        return BubbleNow(self.id, self.voice, translated, (), heard, speaking)
+        clauses = tuple(
+            ClauseNow(as_translated(words), clause.at) for clause, words in zip(self.shown, filled, strict=True)
+        )
+        return BubbleNow(self.id, self.voice, translated, (), heard, speaking, clauses)
 
     def words_at(self, at: Iterable[tuple[int, int]]) -> tuple[SaidWord, ...]:
         """Its words at `at`, each a Live line of it and a place in that line."""

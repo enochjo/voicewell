@@ -1,6 +1,6 @@
 """The command scripts/bench, its outside services built from settings: `<plan>` reads one plan on the Mac, playing each
-side with `side`, `hear` rents GPUs to hear Test clips, `label` and `answer-sheet` label the Translation route's turns
-by meaning and make its answer sheet, and `watch <run> before|after` shows one side of a run."""
+side with `side`, `hear` rents GPUs to hear Test clips, `label` labels the Translation route's turns by meaning,
+and `watch <run> before|after` shows one side of a run."""
 
 import asyncio
 import logging
@@ -26,12 +26,11 @@ from voicewell.bench.stopped import Stopped
 from voicewell.bench.translation import (
     MEANING_LABELS,
     TEST_MEETINGS,
-    AnswerSheetMaking,
     Labelling,
     Translation,
     label_meetings,
-    make_answer_sheet,
 )
+from voicewell.bench.translation.meaning_scorer.adapter import MetricX
 from voicewell.bench.watching import watching_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
@@ -48,7 +47,6 @@ from voicewell.startups import log_to_output
 # The checkout this code runs from, whose code a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
 _HEAR = "hear"
-_ANSWER_SHEET = "answer-sheet"
 _LABEL = "label"
 _SIDE = "side"
 _WATCH = "watch"
@@ -90,7 +88,7 @@ class _Renting:
 
 
 def main() -> None:
-    """scripts/bench <plan>, hear [every] [fitting], label, answer-sheet and watch each print what they did or serve, and side,
+    """scripts/bench <plan>, hear [every] [fitting], label and watch each print what they did or serve, and side,
     which a reading runs, nothing; each exits 1 saying in one line why it couldn't."""
     log_to_output(logging.WARNING)
     asked = sys.argv[1:]
@@ -117,24 +115,21 @@ def main() -> None:
             claude_code = ClaudeCode(CommandStarter(), os.environ)
             print(label_meetings(mac, Labelling(TEST_MEETINGS, claude_code, MEANING_LABELS)))
             return
-        if asked == [_ANSWER_SHEET]:
-            claude_code = ClaudeCode(CommandStarter(), os.environ)
-            print(make_answer_sheet(mac, AnswerSheetMaking(TEST_MEETINGS, claude_code, MEANING_LABELS)))
-            return
         guessing = read_settings(os.environ, _Guessing)
-        haiku = HaikuTranslator(guessing.anthropic_api_key)
-        # Haiku translates with the API key, as in a session; the Judge is asked only through the subscription.
+        haiku = HaikuTranslator(guessing.anthropic_api_key, clock)
+        # Haiku translates with the API key, as in a session; MetricX scores by meaning on the Mac.
         routes = (
             Hearing(TEST_CLIP_SET, builds, haiku),
-            Translation(TEST_MEETINGS, haiku, ClaudeCode(CommandStarter(), os.environ), MEANING_LABELS),
+            Translation(TEST_MEETINGS, haiku, haiku.sent, MetricX(), MEANING_LABELS),
         )
         if asked[:1] == [_SIDE]:
             side(asked[1:], mac, routes)
             return
         if len(asked) != 1:
             sys.exit("Give scripts/bench one plan.")
-        # After plays as a program of its own too, so it is held to the same time limit as before.
-        folder_kept = bench(Path(asked[0]), mac, routes, Checkouts(_THIS_CHECKOUT, _played_in))
+        # After plays as a program of its own too, so it is held to the same time limit as before. The plan's path is
+        # made whole because before plays from a checkout of its own, where a path from here would find nothing.
+        folder_kept = bench(Path(asked[0]).resolve(), mac, routes, Checkouts(_THIS_CHECKOUT, _played_in))
     except Stopped as stopped:
         sys.exit(str(stopped))
     print(f"The reading is kept in {folder_kept}.")

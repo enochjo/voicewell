@@ -23,7 +23,6 @@ import soundfile
 # The Bench's interface offers its commands with their outside systems handed in (see `voicewell.bench`), so these
 # tests enter where scripts/bench does.
 from voicewell.bench import (
-    AnswerSheetMaking,
     Checkouts,
     GpuHearing,
     Hearing,
@@ -35,12 +34,11 @@ from voicewell.bench import (
     bench,
     hear_on_gpus,
     heard_on_the_gpu,
-    kept_answer_sheet,
     kept_test_clips,
     label_meetings,
-    make_answer_sheet,
     side,
 )
+from voicewell.bench.translation.meaning_scorer.fake import FakeMeaningScorer
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.claude_code import ClaudeCode, Ran
 from voicewell.claude_code.fake import FakeStarter, Started
@@ -256,29 +254,43 @@ class Sides:
     fingerprint: str
     bench_folder: Path
     played: list[str] = field(default_factory=list)
-    # The Test meetings a Translation reading picks from, and Opus as Claude Code answers for it.
+    # The Test meetings a Translation reading picks from; how long Haiku takes to answer, in seconds on the Mac's clock;
+    # whether the code after the change translates into Hangul, so its Korean no longer matches the English; and the
+    # Meaning scorer standing in for MetricX; and how many asks each side's Haiku answers before failing every one.
     meetings: tuple[str, ...] = ()
-    opus: "Opus" = field(default_factory=lambda: Opus())
+    haiku_seconds: float = 0.0
+    after_in_hangul: bool = False
+    haiku_answers: int | None = None
+    meaning_scorer: FakeMeaningScorer = field(default_factory=FakeMeaningScorer)
+    # Each Translation side played's translator, standing in for Haiku, in the order played.
+    haiku: list[FakeTranslator] = field(default_factory=list)
+    # The Mac's one clock, which the reading and both its sides read.
+    clock: SteppedClock = field(default_factory=SteppedClock)
 
-    def translation(self, clock: SteppedClock) -> Translation:
-        """The Translation route as scripts/bench builds it, Haiku translating on `clock`."""
-        starter = FakeStarter()
-        starter.answering = self.opus
+    def translation(self, clock: SteppedClock, checkout: Path | None = None) -> Translation:
+        """The Translation route as scripts/bench builds it in `checkout`, Haiku translating on `clock`."""
+        after = checkout is not None and (checkout / "code.py").read_text() == "after\n"
+        haiku = FakeTranslator(clock, self.haiku_seconds, in_hangul=after and self.after_in_hangul)
+        haiku.answers_left = self.haiku_answers
         return Translation(
             self.meetings,
-            FakeTranslator(clock, 0),
-            ClaudeCode(starter, {"PATH": "/usr/bin"}),
+            haiku,
+            haiku.sent,
+            self.meaning_scorer,
             self.bench_folder.parent / MEANING_LABELS,
         )
 
     def __call__(self, checkout: Path, asked: Sequence[str]) -> None:
         self.played.append(asked[0])
-        clock = SteppedClock()
+        clock = self.clock
         builds = tuple((checkout / "models.txt").read_text().split("\n")[:-1])
+        translation = self.translation(clock, checkout)
+        assert isinstance(translation.translator, FakeTranslator)
+        self.haiku.append(translation.translator)
         side(
             asked,
             Mac(self.shelf, self.bench_folder, clock),
-            (Hearing(self.fingerprint, builds, FakeTranslator(clock, 0)), self.translation(clock)),
+            (Hearing(self.fingerprint, builds, FakeTranslator(clock, 0)), translation),
         )
 
 
@@ -286,8 +298,8 @@ def read(plan: Path, shelf: FakeHomeShelf, fingerprint: str, bench_folder: Path,
     """The run folder of a reading of `plan`, as scripts/bench reads it, on a Mac whose Bench folder is
     `bench_folder`, from the Test clip set `fingerprint` on `shelf`, asked from the working copy beside that folder,
     its sides played by `sides`."""
-    clock = SteppedClock()
     sides = sides or Sides(shelf, fingerprint, bench_folder)
+    clock = sides.clock
     return bench(
         plan,
         Mac(shelf, bench_folder, clock),
@@ -315,12 +327,16 @@ class TestThePlanCheck:
                 'The hearing route scores no Measure "Understood at".',
             ),
             (
-                "route: translation\nlabels: [short reply]\nmoments: 100\nmeasures: [Judge]\ndials:\n  dropped: lots",
-                "The plan's dial dropped can't be read: give it as a number.",
+                "route: translation\nlabels: [short reply]\nmoments: 100\ndials:\n  dropped: 0",
+                "The translation route takes no dials: its made-up hearing mistakes are fixed at real hearing's rates.",
             ),
             (
-                "route: translation\nlabels: [short reply]\nmoments: 100\nmeasures: [Judge]\ndials:\n  dropped: 120",
-                "The plan's dial dropped is 120: give it from 0 to 100.",
+                "route: translation\nlabels: [short reply]\nmoments: 100\nmeasures: [Translation asks]",
+                "The translation route takes no Measures: it shows every one it scores, with no limits.",
+            ),
+            (
+                "route: translation\nlabels: [plain]\nmoments: 100",
+                'The translation route has no label "plain".',
             ),
             (
                 "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]\ndials:\n  dropped: 0.3",
@@ -604,12 +620,9 @@ LOGGED_IN = Ran(0, json.dumps({"loggedIn": True, "authMethod": "claude.ai"}))
 
 @dataclass
 class Opus:
-    """Opus as the Claude Code fake answers for it: labelling, a turn carries each meaning label it names, its spaces
-    as hyphens, as "an idiom here" carries idiom. Writing the answer sheet, each turn's Korean is its words in capitals, cut into one clause
-    asking for its last word, plus one question aimed at each of its labels; the best case answers each right. Judging
-    a reader, a version holding the right answer in capitals answers it right, and any other leaves it unanswered;
-    nothing is invented. A test may set `spoiled`, replies to give, in order, before answering whole ones, WHOLE among
-    them standing for a whole one."""
+    """Opus as the Claude Code fake answers for it, labelling: a turn carries each meaning label it names, its spaces
+    as hyphens, as "an idiom here" carries idiom. A test may set `spoiled`, replies to give, in order, before answering
+    whole ones, WHOLE among them standing for a whole one."""
 
     spoiled: list[Ran | str | None] = field(default_factory=list)
     asked: list[dict[str, Any]] = field(default_factory=list)
@@ -624,63 +637,13 @@ class Opus:
         if self.spoiled and (spoiled := self.spoiled.pop(0)) != WHOLE:
             assert not isinstance(spoiled, str)
             return spoiled
-        if "item" in asked["turns"][0]:
-            return claude_code_printed({"turns": [judged_by_opus(turn) for turn in asked["turns"]]})
-        if "said" in asked["turns"][0]:
-            return claude_code_printed({"turns": [labelled_by_opus(turn) for turn in asked["turns"]]})
-        if "korean" in asked["turns"][0]:
-            return claude_code_printed(
-                {
-                    "turns": [
-                        {"turn": turn["turn"], "verdicts": [["right"] * len(c["questions"]) for c in turn["clauses"]]}
-                        for turn in asked["turns"]
-                    ]
-                }
-            )
-        return claude_code_printed({"turns": [written_by_opus(turn) for turn in asked["turns"]]})
-
-
-def judged_by_opus(turn: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "item": turn["item"],
-        "clauses": [
-            {
-                "clause": clause["clause"],
-                "verdicts": [
-                    {
-                        "version": version["version"],
-                        "answers": [
-                            "right" if q["right_answer"].upper() in version["korean"].split() else "unanswered"
-                            for q in clause["questions"]
-                        ],
-                    }
-                    for version in clause["versions"]
-                ],
-            }
-            for clause in turn["clauses"]
-        ],
-        "invented_shown": [],
-        "invented_best_case": [],
-    }
+        return claude_code_printed({"turns": [labelled_by_opus(turn) for turn in asked["turns"]]})
 
 
 def labelled_by_opus(turn: dict[str, Any]) -> dict[str, Any]:
     return {
         "turn": turn["turn"],
         "labels": [label for label in MEANING if label.replace(" ", "-") in turn["said"].split()],
-    }
-
-
-def written_by_opus(turn: dict[str, Any]) -> dict[str, Any]:
-    words = turn["words"]
-    aimed = [
-        {"question": f"What does the {label} say?", "answer": words[-1], "aimed_at": label} for label in turn["labels"]
-    ]
-    general = {"question": "What is its last word?", "answer": words[-1], "aimed_at": ""}
-    return {
-        "turn": turn["turn"],
-        "korean": " ".join(words).upper(),
-        "clauses": [{"first": 0, "last": len(words) - 1, "questions": [general, *aimed]}],
     }
 
 
@@ -696,30 +659,6 @@ def labelled(tmp_path: Path, meetings: tuple[str, ...]) -> None:
     """`meetings`, kept on the Mac in the test's folder, labelled by an Opus of their own."""
     label_meetings(a_mac(FakeHomeShelf(SteppedClock()), tmp_path), labelling(tmp_path, Opus(), meetings)[0])
 
-
-def making(tmp_path: Path, opus: Opus, meetings: tuple[str, ...]) -> tuple[AnswerSheetMaking, FakeStarter]:
-    """The answer sheet command as scripts/bench answer-sheet builds it, `meetings` labelled first."""
-    labelled(tmp_path, meetings)
-    starter = FakeStarter()
-    starter.answering = opus
-    environment = {"ANTHROPIC_API_KEY": "the API key", "PATH": "/usr/bin"}
-    return AnswerSheetMaking(meetings, ClaudeCode(starter, environment), tmp_path / MEANING_LABELS), starter
-
-
-# Two short meetings: in the first, B's "yeah" is a short reply, and A's long turn and C's talk over each other.
-LONG_TURN = " ".join(f"w{number}" for number in range(31))
-TWO_MEETINGS: dict[str, list[AmiTurn]] = {
-    "EN2001a": [
-        ("A", 0.0, 2.0, "shall we start"),
-        ("B", 2.5, 3.0, "yeah"),
-        ("A", 4.0, 20.0, LONG_TURN),
-        ("C", 5.0, 19.0, "hang on a second please"),
-    ],
-    "IS1009b": [("A", 0.0, 3.0, "the remote control"), ("B", 3.5, 6.0, "costs twelve euros")],
-}
-
-
-UNAIMED = {"first": 0, "last": 0, "questions": [{"question": "Who agrees?", "answer": "A", "aimed_at": ""}]}
 
 # Two short meetings, each turn naming the meaning labels the Opus fake labels it with.
 LABELLED_MEETINGS: dict[str, list[AmiTurn]] = {
@@ -864,11 +803,11 @@ class TestTheMeaningLabels:
         self, tmp_path: Path, spoiling: Any, refusal: str
     ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
-        sides = meetings_with_a_sheet(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
         kept = kept_labels(tmp_path)
         spoiling(kept)
         (tmp_path / MEANING_LABELS).write_text(json.dumps(kept))
-        plan = a_plan(tmp_path / "bench", TRANSLATED.replace("[short reply]", "[idiom]"))
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("[short reply]", "[idiom]"))
 
         with pytest.raises(Stopped) as stopped:
             read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
@@ -896,8 +835,8 @@ class TestTheMeaningLabels:
         self, tmp_path: Path, labels: str, refusal: str
     ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
-        sides = meetings_with_a_sheet(shelf, tmp_path, LABELLED_MEETINGS)
-        plan = a_plan(tmp_path / "bench", TRANSLATED.replace("[short reply]", f"[{labels}]"))
+        sides = labelled_meetings(shelf, tmp_path, LABELLED_MEETINGS)
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("[short reply]", f"[{labels}]"))
 
         with pytest.raises(Stopped) as stopped:
             read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
@@ -905,106 +844,8 @@ class TestTheMeaningLabels:
         assert str(stopped.value) == refusal
 
 
-class TestTheAnswerSheet:
-    def test_opus_writes_each_meetings_judged_clauses_and_best_case_in_one_form_of_each_kind_through_the_subscription(
-        self, tmp_path: Path
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        ami_transcripts(tmp_path / "bench", TWO_MEETINGS)
-        opus = Opus()
-        asking, starter = making(tmp_path, opus, ("EN2001a", "IS1009b"))
-
-        said = make_answer_sheet(a_mac(shelf, tmp_path), asking)
-
-        sheet = kept_answer_sheet(shelf, "IS1009b")
-        assert sheet is not None
-        assert [turn.korean for turn in sheet] == ["THE REMOTE CONTROL", "COSTS TWELVE EUROS"]
-        assert [(c.first, c.last) for turn in sheet for c in turn.clauses] == [(0, 2), (0, 2)]
-        question = sheet[1].clauses[0].questions[0]
-        assert (question.asked.question, question.asked.answer, question.best_case) == (
-            "What is its last word?",
-            "euros",
-            "right",
-        )
-        assert said == "Made the answer sheet for 2 meetings, asking Opus 4 times for $1.00 of the subscription."
-        # Opus is asked for forms, never billing the API key, one to write each meeting and one to judge its best case.
-        forms = [each for each in starter.started if each.command[:2] == ("claude", "-p")]
-        assert len(forms) == 4
-        assert all("--json-schema" in each.command for each in forms)
-        assert all("ANTHROPIC_API_KEY" not in each.environment for each in starter.started)
-
-    def test_each_turn_has_a_key_question_aimed_at_each_of_its_labels(self, tmp_path: Path) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        ami_transcripts(tmp_path / "bench", TWO_MEETINGS)
-        opus = Opus()
-        asking, _ = making(tmp_path, opus, ("EN2001a",))
-
-        make_answer_sheet(a_mac(shelf, tmp_path), asking)
-
-        sheet = kept_answer_sheet(shelf, "EN2001a")
-        assert sheet is not None
-        assert [sorted(turn.labels) for turn in sheet] == [
-            ["plain"],
-            ["short reply"],
-            ["long turn", "talked over"],
-            ["talked over"],
-        ]
-        assert [sorted(q.aimed_at for c in turn.clauses for q in c.questions if q.aimed_at) for turn in sheet] == [
-            [],
-            ["short reply"],
-            ["long turn", "talked over"],
-            ["talked over"],
-        ]
-
-    @pytest.mark.parametrize(
-        "spoiled",
-        [
-            pytest.param(
-                [claude_code_printed({"turns": [{"turn": 0, "korean": "YES", "clauses": [UNAIMED]}]})],
-                id="no question aimed at a label",
-            ),
-            pytest.param(
-                [claude_code_printed({"turns": [{"turn": 0, "korean": "YES", "clauses": []}]})],
-                id="a word in no clause",
-            ),
-            pytest.param([claude_code_printed({"turns": []})], id="a turn left out"),
-            pytest.param(
-                [WHOLE, claude_code_printed({"turns": [{"turn": 0, "verdicts": [["right"]]}]})], id="a verdict left out"
-            ),
-        ],
-    )
-    def test_a_form_malformed_or_cut_off_is_asked_for_again(
-        self, tmp_path: Path, spoiled: list[Ran | str | None]
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        ami_transcripts(tmp_path / "bench", {"IS1009b": [("A", 0.0, 0.8, "yes")]})
-        asking, _ = making(tmp_path, Opus(spoiled=list(spoiled)), ("IS1009b",))
-
-        said = make_answer_sheet(a_mac(shelf, tmp_path), asking)
-
-        sheet = kept_answer_sheet(shelf, "IS1009b")
-        assert sheet is not None
-        assert [(q.aimed_at, q.best_case) for c in sheet[0].clauses for q in c.questions] == [
-            (None, "right"),
-            ("short reply", "right"),
-        ]
-        assert said.startswith("Made the answer sheet for 1 meeting, asking Opus 3 times")
-
-    def test_sheets_kept_at_an_older_version_are_all_made_again(self, tmp_path: Path) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        ami_transcripts(tmp_path / "bench", TWO_MEETINGS)
-        for meeting in TWO_MEETINGS:
-            shelf.put(f"answer-sheet/1/{meeting}.json", b'{"version": 1, "turns": []}')
-        asking, _ = making(tmp_path, Opus(), ("EN2001a", "IS1009b"))
-
-        remade = make_answer_sheet(a_mac(shelf, tmp_path), asking)
-
-        assert remade.startswith("Made the answer sheet for 2 meetings, asking Opus 4 times")
-        assert kept_answer_sheet(shelf, "EN2001a") is not None
-
-
 class TestMakingByOpus:
-    """What the labelling and answer sheet commands share, shown through the labelling command."""
+    """Making by Opus, shown through the labelling command."""
 
     def test_a_form_never_filled_in_whole_stops_in_one_line_keeping_the_meetings_made_so_running_again_carries_on(
         self, tmp_path: Path
@@ -1045,113 +886,378 @@ def exchanges(count: int, numbered_from: int = 0) -> list[AmiTurn]:
     return turns
 
 
-def meetings_with_a_sheet(shelf: FakeHomeShelf, tmp_path: Path, meetings: Mapping[str, Sequence[AmiTurn]]) -> Sides:
-    """`meetings` kept on the Mac as AMI keeps them, their answer sheet made, and sides reading them."""
+def labelled_meetings(shelf: FakeHomeShelf, tmp_path: Path, meetings: Mapping[str, Sequence[AmiTurn]]) -> Sides:
+    """`meetings` kept on the Mac as AMI keeps them, their meaning labels made, and sides reading them."""
     ami_transcripts(tmp_path / "bench", meetings)
-    make_answer_sheet(a_mac(shelf, tmp_path), making(tmp_path, Opus(), tuple(meetings))[0])
+    labelled(tmp_path, tuple(meetings))
     return Sides(shelf, "no test clip set", tmp_path / "bench", meetings=tuple(meetings))
 
 
-# A Translation plan with hearing's mistakes at their defaults, seeded, before played once to keep tests quick.
-MADE_UP_HEARING = (
-    "route: translation\nlabels: [short reply]\nmoments: 100\nmeasures:\n  - Understood at\n  - Misleading shown\n"
-    "  - Misled for\n  - Rewordings\n  - Lost, wrong and invented\n  - Translation asks\n  - Judge\n"
-    "dials:\n  random_seed: 7\n  repeats: 1"
-)
-# The same plan with every mistake dialled to none, so the transcripts' true words play as said.
-TRANSLATED = (
-    f"{MADE_UP_HEARING}\n  dropped: 0\n  misheard: 0\n  ellipsis: 0\n  wrong_speaker: 0\n  corrections: 0\n"
-    "  delay_first_shown: 0\n  delay_final: 0"
-)
-NOTHING_LOST = {
-    "lost_per_100_clauses": 0.0,
-    "wrong_per_100_clauses": 0.0,
-    "invented_per_100_clauses": 0.0,
-    "best_case_lost_per_100_clauses": 0.0,
-    "best_case_wrong_per_100_clauses": 0.0,
-    "best_case_invented_per_100_clauses": 0.0,
-    "limit": "reported, no limit",
-}
+# A Translation plan: its route, labels and how many Moments, and nothing else.
+TRANSLATION = "route: translation\nlabels: [short reply]\nmoments: 100"
 
 
-def understood(name: str) -> dict[str, Any]:
-    """A row of 100 turns, each one Judged clause, every one understood 1.75 s after said: its Bubble closed 1.5 s
-    after it, and the answer showed at the next beat."""
-    return {
-        "row": name,
-        "turns": 100,
-        "clauses": 100,
-        "Understood at": {"typical_s": 1.75, "slowest_s": 1.75, "limit": "3 s or less typical, 6 s or less slowest"},
-        "Misleading shown": {"per_100_clauses": 0.0, "put_right_per_100_clauses": 0.0, "limit": "under 5 in 100"},
-        "Misled for": {"typical_s": None, "slowest_s": None, "limit": "reported, no limit"},
-        "Rewordings": {"per_100_clauses": 0.0, "limit": "reported, no limit"},
-        "Lost, wrong and invented": NOTHING_LOST,
-    }
+def a_translation_reading(tmp_path: Path, **sides: Any) -> Path:
+    """The run folder of a reading of a Translation plan picking 100 short replies from two meetings of 50 exchanges,
+    its sides played as `sides` say."""
+    shelf = FakeHomeShelf(SteppedClock())
+    played = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+    for name, value in sides.items():
+        setattr(played, name, value)
+    return read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", played)
 
 
 class TestATranslationReading:
-    @pytest.mark.parametrize(
-        ("through_the_api", "sheet_made_for", "refusal"),
-        [
-            (
-                True,
-                ("EN2001a", "IS1009b"),
-                "Claude Code isn't logged in through the Claude subscription, so nothing played: run claude auth "
-                "login, then scripts/check-accounts.",
-            ),
-            (
-                False,
-                ("EN2001a",),
-                "The answer sheet isn't made for IS1009b, so nothing played: make it with scripts/bench answer-sheet.",
-            ),
-        ],
-    )
-    def test_it_stops_before_playing_anything_unless_claude_code_is_on_the_subscription_and_the_answer_sheet_is_made(
-        self, tmp_path: Path, through_the_api: bool, sheet_made_for: tuple[str, ...], refusal: str
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        meetings = {"EN2001a": exchanges(50), "IS1009b": exchanges(50)}
-        meetings_with_a_sheet(shelf, tmp_path, {name: meetings[name] for name in sheet_made_for})
-        ami_transcripts(tmp_path / "bench", meetings)
-        labelled(tmp_path, tuple(meetings))
-        sides = Sides(shelf, "no test clip set", tmp_path / "bench", meetings=tuple(meetings))
-        if through_the_api:
-            sides.opus.logged_in = Ran(0, json.dumps({"loggedIn": True, "authMethod": "console"}))
-
-        with pytest.raises(Stopped) as stopped:
-            read(a_plan(tmp_path / "bench", TRANSLATED), shelf, "no test clip set", tmp_path / "bench", sides)
-
-        assert str(stopped.value) == refusal
-        assert sides.played == []
-        assert not (tmp_path / "bench" / "runs").exists()
-
-
-class TestTranslationBeforeAndAfter:
-    def test_with_no_plain_turn_played_long_enough_to_judge_it_says_ordinary_talk_went_unmeasured(
+    def test_every_turn_played_is_scored_by_lag_erasure_and_meaning_score_kept_stretch_by_stretch(
         self, tmp_path: Path
     ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        # Only short replies, so no plain turn plays beside them.
-        replies: list[AmiTurn] = [("B", 2.0 * k, 2.0 * k + 0.5, "yes") for k in range(50)]
-        sides = meetings_with_a_sheet(shelf, tmp_path, {"EN2001a": replies, "IS1009b": replies})
+        run = a_translation_reading(tmp_path)
 
-        run = read(a_plan(tmp_path / "bench", TRANSLATED), shelf, "no test clip set", tmp_path / "bench", sides)
+        results = results_of(run)
+        first = results["stretches"][0]
+        assert where(first) == ("EN2001a", 0.0, 4.0, [1])
+        # The turns around each Moment are scored too: A's before it and C's, begun before its Bubble closed.
+        said = {
+            word for stretch in results["stretches"] for c in stretch["first_shown"] for word in c["english"].split()
+        }
+        assert {"apple", "banana", "yes", "dates", "elder"} <= said
+        assert all(clause["korean"] == f"[kor_Hang] {clause['english'].upper()}" for clause in first["first_shown"])
+        assert first["finally_shown"] == [
+            {key: clause[key] for key in ("english", "korean", "meaning_score")} for clause in first["first_shown"]
+        ]
+        assert first["characters_taken_back"] == 0
+        assert first["characters_shown"] == sum(
+            len(clause["korean"].replace(" ", "")) for clause in first["first_shown"]
+        )
+        assert results["Erasure"] == {"per_100_characters": 0.0}
+        assert results["Meaning score"] == {"first_shown": 0.0, "finally_shown": 0.0}
+        # Each word is final 2.1 s after said, handed to the Bubbles at the next beat, 2.25 s, and the translator's
+        # answer shows a beat later.
+        assert results["Lag"] == {"typical_s": 2.5, "slowest_s": 2.5}
+        assert results["Translation asks"]["asks"] > 0
+        assert results["Played"] == {"seconds": 400.0}
 
-        assert [row["row"] for row in results_of(run)["rows"]] == ["short reply"]
+    def test_lag_leaves_out_the_time_haiku_takes_to_answer(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path, haiku_seconds=5.0)
+
+        # Before asked Haiku afresh; after's asks were all remembered from before's.
+        results = json.loads((run / "before" / "results.json").read_text())
+        assert results["Lag"] == {"typical_s": 2.5, "slowest_s": 2.5}
+        # Haiku's waits still took their time on the Mac.
+        assert results["took_seconds"] >= 5.0 * results["Translation asks"]["fresh"] > 0
+
+    def test_korean_that_strays_from_its_english_moves_the_meaning_score_up(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path, after_in_hangul=True)
+
+        before = json.loads((run / "before" / "results.json").read_text())
+        assert before["Meaning score"] == {"first_shown": 0.0, "finally_shown": 0.0}
+        after = results_of(run)["Meaning score"]
+        # Every word in Hangul misses its English, but for each "…" and figure, which stay as they were.
+        assert 20.0 < after["first_shown"] == after["finally_shown"] < 25.0
+        said = (run / "comparison.md").read_text()
+        assert f"- Meaning score, as first shown: 0 → {round(after['first_shown'], 2):g} (+" in said
+        assert "- Lag, typical: 2.5 s → 2.5 s (0 s), within noise (chance alone: 0 to 0)." in said
+
+    def test_it_says_how_long_the_reading_took_and_what_the_route_cant_see_and_never_pass_or_fail(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_translation_reading(tmp_path, haiku_seconds=0.5, after_in_hangul=True)
+
+        said = (run / "comparison.md").read_text()
+        assert results_of(run)["Translation asks"]["failed"] == 0
+        assert "no reply" not in said
+        # Only Haiku's waits take time on the Mac's clock: after's, inside the reading, and before's, played fresh.
+        after = results_of(run)["took_seconds"]
+        before = json.loads((run / "before" / "results.json").read_text())["took_seconds"]
+        assert after > 0 and before > 0
+        assert f"- The reading took {round(after):d} s, {round(after):d} s of it playing and scoring after." in said
+        assert f"that took {round(before):d} s, which isn't part of the minute." in said
         assert (
-            "- No plain turns were played beside the picked ones, so this reading can't show whether ordinary talk "
-            "moved." in (run / "comparison.md").read_text()
+            "- What this route can't see: how the translator uses long memory, a faster or slower translator, a single "
+            "wrong number or name, a slight lean toward textbook Korean order, invented content as its own count, and "
+            "hearing getting worse." in said
+        )
+        for unsaid in ("pass", "fail", "seed", "repeat", "plain", "Judge", "judge"):
+            assert unsaid not in said
+
+    def test_it_stops_in_one_line_keeping_nothing_when_the_meaning_scorer_cant_load(self, tmp_path: Path) -> None:
+        unloadable = FakeMeaningScorer()
+        unloadable.fails = True
+
+        with pytest.raises(Stopped) as stopped:
+            a_translation_reading(tmp_path, meaning_scorer=unloadable)
+
+        assert str(stopped.value) == (
+            "The Meaning score model couldn't be downloaded or loaded, so the reading kept nothing."
+        )
+        assert not list((tmp_path / "bench" / "runs").iterdir())
+
+
+class TestMeaningScoresRemembered:
+    def test_no_clause_is_scored_twice_in_a_reading_even_when_first_and_finally_shown_alike(
+        self, tmp_path: Path
+    ) -> None:
+        scorer = FakeMeaningScorer()
+
+        run = a_translation_reading(tmp_path, meaning_scorer=scorer)
+
+        before = json.loads((run / "before" / "results.json").read_text())
+        pairs = {
+            (clause["english"], clause["korean"])
+            for stretch in before["stretches"]
+            for shown in ("first_shown", "finally_shown")
+            for clause in stretch[shown]
+        }
+        # Each Clause shown is the same Korean first and finally, and both meetings say the same words: each pair is
+        # scored once, by before, and after, the same code, scores nothing afresh.
+        assert sorted(scorer.asked) == sorted(pairs)
+        assert before["Meaning scores"] == {"fresh": len(pairs), "remembered": 0}
+        assert results_of(run)["Meaning scores"] == {"fresh": 0, "remembered": len(pairs)}
+        assert results_of(run)["Meaning score"] == before["Meaning score"]
+
+    def test_a_reading_whose_pairs_are_all_remembered_never_loads_the_scorer(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        sides.meaning_scorer = FakeMeaningScorer()
+        sides.meaning_scorer.fails = True
+
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        remembered = results_of(first)["Meaning scores"]["remembered"]
+        assert results_of(second)["Meaning scores"] == {"fresh": 0, "remembered": remembered}
+        assert results_of(second)["stretches"] == results_of(first)["stretches"]
+        assert (
+            f"- The Meaning score model scored 0 Clauses fresh for after, so it wasn't loaded, and took {remembered} "
+            "scores from earlier readings." in (second / "comparison.md").read_text()
+        )
+
+    def test_a_pair_is_scored_fresh_once_the_scorer_is_another_model(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        sides.meaning_scorer = FakeMeaningScorer()
+        sides.meaning_scorer.model = "another fake"
+
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        scored = json.loads((first / "before" / "results.json").read_text())["Meaning scores"]["fresh"]
+        assert results_of(second)["Meaning scores"] == {"fresh": scored, "remembered": 0}
+        assert (
+            f"- The Meaning score model scored {scored} Clauses fresh for after, and took 0 scores from earlier "
+            "readings." in (second / "comparison.md").read_text()
         )
 
 
-class TestThePickedSection:
-    def test_the_bench_writes_into_the_plan_what_it_picked_what_playing_it_takes_and_each_measures_limit(
+def where(stretch: dict[str, Any]) -> tuple[str, float, float, list[int]]:
+    """Where a stretch kept in results.json was played: its meeting, from and to, and its Moments' turns."""
+    return stretch["meeting"], stretch["from_s"], stretch["to_s"], stretch["moments"]
+
+
+class TestTranslationBeforeAndAfter:
+    def test_before_plays_once_on_a_commit_and_is_kept_and_every_reading_of_a_plan_gets_the_same_made_up_mistakes(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        played_by_the_first = list(sides.played)
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert played_by_the_first == ["play", "play"]
+        # The second reading plays only after: before is kept from the first.
+        assert sides.played == ["play", "play", "play"]
+        assert (second / "before" / "results.json").read_text() == (first / "before" / "results.json").read_text()
+        tallies = [
+            json.loads((run / side / "results.json").read_text())["Made-up hearing"]
+            for run in (first, second)
+            for side in ("before", "after")
+        ]
+        assert all(tally == tallies[0] for tally in tallies)
+        assert tallies[0]["dropped_share"] > 0
+        assert tallies[0]["misheard_share"] > 0
+        assert "random_seed" not in capsys.readouterr().out
+        said = (second / "comparison.md").read_text()
+        assert "with the same made-up mistakes" in said
+        assert "random_seed" not in said
+        assert f"kept from run {first.name}," in said
+        assert "played before fresh" not in said
+        said_first = (first / "comparison.md").read_text()
+        assert "kept from run" not in said_first
+        assert re.search(
+            r"^- This reading played before fresh, as none was kept for this commit and plan; that took \d+ s, which "
+            r"isn't part of the minute\.$",
+            said_first,
+            re.MULTILINE,
+        )
+
+    def test_after_asks_haiku_nothing_when_the_code_changes_no_translation_ask(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        sides.haiku_seconds = 5.0
+
+        run = read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", sides)
+
+        before = json.loads((run / "before" / "results.json").read_text())
+        after = results_of(run)
+        asks = before["Translation asks"]["asks"]
+        haiku_before, haiku_after = sides.haiku
+        # Both meetings say the same words, so before already asks some asks twice, the second time remembered.
+        fresh = len(haiku_before.asked)
+        assert 0 < fresh < asks
+        assert before["Translation asks"] | {"per_minute": None} == {
+            "asks": asks,
+            "fresh": fresh,
+            "remembered": asks - fresh,
+            "failed": 0,
+            "unseen": 0,
+            "per_minute": None,
+        }
+        assert before["Haiku"] == {"dollars": fresh / 100}
+        # Every ask after made is word for word one before made, so each is answered at once from the replies kept.
+        assert after["Translation asks"] == before["Translation asks"] | {"fresh": 0, "remembered": asks, "failed": 0}
+        assert after["Haiku"] == {"dollars": 0.0}
+        assert haiku_after.asked == []
+        assert after["took_seconds"] < 5.0
+        assert after["stretches"] == before["stretches"]
+        said = (run / "comparison.md").read_text()
+        assert f"- After asked Haiku 0 asks fresh, for $0, and answered {asks} from remembered replies." in said
+        assert "- No other figure moved." in said
+
+    def test_an_ask_changed_by_the_code_goes_to_haiku_and_is_then_remembered(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        # After asks for Hangul: the same words, under other instructions.
+        sides.after_in_hangul = True
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        _, first_after, second_after = sides.haiku
+        asked_first = results_of(first)["Translation asks"]
+        assert asked_first["fresh"] == len(first_after.asked) > 0
+        assert results_of(first)["Haiku"] == {"dollars": asked_first["fresh"] / 100}
+        assert second_after.asked == []
+        assert results_of(second)["Translation asks"] == asked_first | {"fresh": 0, "remembered": asked_first["asks"]}
+        assert results_of(second)["stretches"] == results_of(first)["stretches"]
+
+    def test_asks_haiku_never_answered_are_counted_side_by_side_and_said(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        sides.haiku_answers = 50
+
+        run = read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", sides)
+
+        haiku_before, haiku_after = (len(haiku.asked) for haiku in sides.haiku)
+        before = json.loads((run / "before" / "results.json").read_text())["Translation asks"]
+        after = results_of(run)["Translation asks"]
+        assert before["failed"] == haiku_before - 50 > 0
+        assert after["failed"] == max(0, haiku_after - 50)
+        assert (
+            f"- Haiku gave no reply to {before['failed']} of before's fresh asks and {after['failed']} of after's; their "
+            "words waited for the next ask, so showed later." in (run / "comparison.md").read_text()
+        )
+
+    def test_every_stretch_plays_at_once_never_with_more_than_100_asks_out_to_haiku(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(100), "IS1009b": exchanges(100, 100)})
+        plan = a_plan(tmp_path / "bench", "route: translation\nlabels: [short reply]\nmoments: 200")
+
+        read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        haiku_before, _ = sides.haiku
+        assert haiku_before.most_at_once == 100
+
+    def test_each_stretch_plays_from_the_turn_before_its_moment_until_the_moments_bubble_closes(
         self, tmp_path: Path
     ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
+        # Each "yes" follows A's turn, which began 2 s before it; its Bubble closes 1.5 s after it, at C's pause.
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+
+        run = read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", sides)
+
+        played = [where(stretch) for stretch in results_of(run)["stretches"]]
+        assert len(played) == 100
+        assert played[:2] == [("EN2001a", 0.0, 4.0, [1]), ("EN2001a", 6.0, 10.0, [4])]
+
+    def test_stretches_overlapping_in_one_meeting_play_as_one(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        # A "yes" every 2 s: each stretch starts at the "yes" before, inside the stretch before it.
         replies: list[AmiTurn] = [("B", 2.0 * k, 2.0 * k + 0.5, "yes") for k in range(50)]
-        sides = meetings_with_a_sheet(shelf, tmp_path, {"EN2001a": replies, "IS1009b": replies})
-        plan = a_plan(tmp_path / "bench", TRANSLATED.replace("  - Understood at\n", "  - Understood at: 4\n"))
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": replies, "IS1009b": replies})
+
+        run = read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert [where(stretch) for stretch in results_of(run)["stretches"]] == [
+            ("EN2001a", 0.0, 100.0, list(range(50))),
+            ("IS1009b", 0.0, 100.0, list(range(50))),
+        ]
+
+
+# A Translation figure's line in comparison.md: its name, before → after with the difference, its mark and its range.
+FIGURE_LINE = re.compile(
+    r"^- (?P<name>[^:]+): (?P<before>\S+)(?: s)? → (?P<after>\S+)(?: s)? \((?P<difference>[^)]+)\), "
+    r"(?P<mark>within|beyond) noise \(chance alone: (?P<low>\S+) to (?P<high>\S+)\)\.$",
+    re.MULTILINE,
+)
+
+
+def figure_lines(run: Path) -> dict[str, dict[str, str]]:
+    """Each Translation figure's line in a run's comparison.md, its parts by name, by the figure's name."""
+    return {line["name"]: line.groupdict() for line in FIGURE_LINE.finditer((run / "comparison.md").read_text())}
+
+
+class TestTheNoiseMarks:
+    def test_a_change_the_translator_makes_on_every_turn_is_marked_beyond_noise(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path, after_in_hangul=True)
+
+        lines = figure_lines(run)
+        assert set(lines) == {
+            "Lag, typical",
+            "Lag, slowest 1 in 10",
+            "Erasure, characters taken back per 100 shown",
+            "Meaning score, as first shown",
+            "Meaning score, as finally shown",
+        }
+        for name in ("Meaning score, as first shown", "Meaning score, as finally shown"):
+            assert lines[name]["mark"] == "beyond", lines[name]
+            assert lines[name]["difference"].startswith("+")
+            assert 0 < float(lines[name]["low"]) <= float(lines[name]["high"])
+        assert lines["Lag, typical"]["mark"] == "within"
+
+    def test_an_unchanged_after_shows_no_moved_figure(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path)
+
+        lines = figure_lines(run)
+        assert len(lines) == 5
+        assert all(line["mark"] == "within" and line["before"] == line["after"] for line in lines.values())
+        assert "- No other figure moved." in (run / "comparison.md").read_text()
+
+    def test_reading_the_same_two_sides_twice_gives_the_same_marks_and_ranges(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        sides.after_in_hangul = True
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert figure_lines(first) == figure_lines(second)
+        assert len(figure_lines(first)) == 5
+
+
+class TestThePickedSection:
+    def test_the_bench_writes_into_a_translation_plan_what_it_picked_with_no_limits(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        replies: list[AmiTurn] = [("B", 2.0 * k, 2.0 * k + 0.5, "yes") for k in range(50)]
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": replies, "IS1009b": replies})
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
 
         read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
 
@@ -1161,17 +1267,32 @@ class TestThePickedSection:
             "| Meeting | Turns | Labels |\n| --- | --- | --- |\n| EN2001a | 1, 2, 3, 4, 5, "
         )
         assert "| IS1009b | 1, 2, 3, 4, 5, " in section
-        assert (
-            "\nExpected: 3.8 min of transcript in 2 stretches from 2 meetings, played through Haiku and judged by Opus, "
-            "about 5 min a side; before plays once, so about 10 min in all.\n" in section
+        assert "limit" not in section
+        assert "Measure" not in section
+        assert "Expected" not in section
+
+    def test_the_bench_writes_into_a_hearing_plan_what_it_picked_what_playing_it_takes_and_each_measures_limit(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100})
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown: 2, Erasure]",
         )
+
+        read(plan, shelf, made, tmp_path / "bench")
+
+        section = plan.read_text().split("## Picked\n\n")[1]
+        assert section.startswith(
+            "Written by the Bench; delete this section to pick again. Turns are numbered from 1, in Answer key order."
+            "\n\n| Test clip | Turns | Labels |\n| --- | --- | --- |\n| tiny-1 | 2, 4, 6, "
+        )
+        assert "\nExpected: 304 s of audio from 1 Test clip played whole, about 49 s a side once warm.\n" in section
         assert section.endswith(
             "Each Measure shown, and the limit beside it:\n\n"
-            "- Understood at: 4 s or less typical, 8 s or less slowest\n"
-            "- Misleading shown: under 5 in 100\n"
-            "- Misled for: reported, no limit\n"
-            "- Rewordings: reported, no limit\n"
-            "- Lost, wrong and invented: reported, no limit\n"
-            "- Translation asks: reported, no limit\n"
-            "- Judge: reported, no limit\n"
+            "- tcpWER: reported, no limit\n"
+            "- First shown: 2 s or less, typical and slowest\n"
+            "- Erasure: under 0.2\n"
         )

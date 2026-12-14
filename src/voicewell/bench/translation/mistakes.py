@@ -1,9 +1,9 @@
-"""Hearing's mistakes, made up from a stretch's true words by the dials, the same for the same seed: words dropped in
-runs, more while talked over, misheard, hidden as "…", put in another voice, corrected once final, and shown late."""
+"""Hearing's mistakes, made up from a stretch's true words at real hearing's rates, the same every time: words dropped
+in runs, more while talked over, misheard, hidden as "…", put in another voice, corrected once final, and shown late."""
 
 import math
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from statistics import NormalDist
 
@@ -18,13 +18,15 @@ _TALKED_OVER_RATIO = 59 / 33
 # words. Guessed: real hearing's runs were never measured.
 _FOLLOWS_ON = 0.8
 _NORMAL = NormalDist()
+# What made-up hearing's mistakes are drawn from, with the stretch played, so before and after get the same mistakes.
+MISTAKES_SEED = 7
 
 
 @dataclass(frozen=True)
 class Mistakes:
-    """Hearing's mistakes as the dials set them: shares of words said `dropped`, `misheard`, shown as `ellipsis` and
-    put in the `wrong_speaker`'s voice; `corrections` for each final word; each word first shown and final this many
-    seconds after its end; and the seed all of it starts from, None for a different start each time."""
+    """Hearing's mistakes: shares of words said `dropped`, `misheard`, shown as `ellipsis` and put in the
+    `wrong_speaker`'s voice; `corrections` for each final word; and each word first shown and final this many seconds
+    after its end."""
 
     dropped: float
     misheard: float
@@ -33,16 +35,25 @@ class Mistakes:
     corrections: float
     delay_first_shown: float
     delay_final: float
-    random_seed: int | None
 
-    @classmethod
-    def set_by(cls, dials: Mapping[str, float | None]) -> "Mistakes":
-        """As the dials `dials`, each by its name, set them, shares given in percent."""
-        percent = {"dropped", "misheard", "ellipsis", "wrong_speaker"}
-        values = {each.name: dials[each.name] for each in fields(cls)}
-        seed = values.pop("random_seed")
-        made = {name: float(value or 0) / (100 if name in percent else 1) for name, value in values.items()}
-        return cls(**made, random_seed=None if seed is None else int(seed))
+
+# Real hearing's, as measured on the Typical table in docs/research/real-hearing-mistake-rates.md.
+REAL_HEARING = Mistakes(
+    # A third of words said never show; words said over another talker are dropped more (_TALKED_OVER_RATIO), the
+    # rest less, so the whole comes to this; they drop in runs of a few words.
+    dropped=0.33,
+    # 9 in 100 words said show as another word of the same stretch.
+    misheard=0.09,
+    # 2 in 100 show as a Drowned word, "…", at first. Nothing is guessed on this route, so each stays "…".
+    ellipsis=0.02,
+    # 8 in 100 show in another talker's voice, or a voice of no one else's when none is there, in runs of a few words.
+    wrong_speaker=0.08,
+    # 0.05 words shown first as another word and corrected once final, for each final word.
+    corrections=0.05,
+    # A word first shows typically 1.6 s after its end as said, and is final 2.1 s after it.
+    delay_first_shown=1.6,
+    delay_final=2.1,
+)
 
 
 @dataclass(frozen=True)
@@ -116,9 +127,9 @@ class _Following:
 
 
 def heard(turns: Sequence[Turn], mistakes: Mistakes, stretch: str) -> tuple[tuple[HeardLine, ...], Tally]:
-    """`turns` as made-up hearing hears them, one line or more a turn, with the tally of its mistakes; seeded by the
-    plan and `stretch`, which names the stretch they are played in."""
-    rng = random.Random(None if mistakes.random_seed is None else f"{mistakes.random_seed} {stretch}")
+    """`turns` as made-up hearing hears them, one line or more a turn, with the tally of its mistakes; seeded by
+    the fixed MISTAKES_SEED and `stretch`, which names the stretch they are played in."""
+    rng = random.Random(f"{MISTAKES_SEED} {stretch}")
     vocabulary = sorted({word.text for turn in turns for word in turn.words})
     speakers = sorted({turn.speaker for turn in turns})
     over = [
@@ -134,7 +145,7 @@ def heard(turns: Sequence[Turn], mistakes: Mistakes, stretch: str) -> tuple[tupl
     ]
     tally = Tally(words_said=sum(len(turn.words) for turn in turns), talked_over_words=sum(map(sum, over)))
     share_over = tally.talked_over_words / (tally.words_said or 1)
-    # Words talked over are dropped more, the rest less, so the whole stretch drops the dial's share.
+    # Words talked over are dropped more, the rest less, so the whole stretch drops real hearing's share.
     dropped_over = min(1.0, mistakes.dropped * _TALKED_OVER_RATIO, mistakes.dropped / (share_over or 1))
     dropped_alone = (mistakes.dropped - share_over * dropped_over) / (1 - share_over) if share_over < 1 else 0.0
     lines: list[HeardLine] = []
