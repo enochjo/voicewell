@@ -5,13 +5,16 @@ import copy
 import functools
 import gzip
 import hashlib
+import importlib.metadata
+import json
 import math
 import os
 import tempfile
 from urllib.request import urlopen  # noqa: TID251 - an install step, not the app: fetches one pinned file once, checked by its hash
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 import kenlm
 import numpy as np
@@ -39,6 +42,39 @@ BEAM = 50
 RUNNER_UP_TEXTS = 4
 
 
+class RememberedDecoding(Protocol):
+    """Where decoded words are kept between plays, each by a key naming everything they were decoded from: the words
+    it gives back for a key are always the words decoding would give."""
+
+    def recall(self, key: str) -> bytes | None: ...
+
+    def keep(self, key: str, words: bytes) -> None: ...
+
+
+# Where this process remembers decoded words, while the Bench plays; a live session remembers none.
+_remembered: RememberedDecoding | None = None
+
+
+@contextmanager
+def remembering_decoding(remembered: RememberedDecoding) -> Iterator[None]:
+    """Every window this process decodes until the block ends is taken from `remembered` when decoded before, and kept
+    there when not: a Bench play's, never a live session's."""
+    # shortcut: a process-wide setting, as passing it in would thread it through every layer down to WordStatistics.
+    global _remembered
+    before, _remembered = _remembered, remembered
+    try:
+        yield
+    finally:
+        _remembered = before
+
+
+@functools.cache
+def _decoding() -> str:
+    """What decoding is, besides its inputs and dials: this file, which pins the word list, and the decoder it runs."""
+    versions = [importlib.metadata.version(each) for each in ("pyctcdecode", "kenlm", "numpy")]
+    return hashlib.sha256(json.dumps([Path(__file__).read_text(), *versions]).encode()).hexdigest()
+
+
 class DecodedWord(NamedTuple):
     """One word heard, said from `start` to `end` on the session's clock; whether it is in the `top` text or only a
     runner-up's; and how sure the speech model was of it, `sureness`, a chance a stretch."""
@@ -55,20 +91,37 @@ class WordStatistics:
     `word_bonus`, the `kept_guesses` likeliest guesses at each stretch are kept, and `beam` candidate texts. The word
     list is read once a program, taking a second or two, after fetching it unless this machine already has it."""
 
-    def __init__(
-        self,
-        weight: float,
-        word_bonus: float,
-        kept_guesses: int,
-        beam: int,
-    ) -> None:
+    def __init__(self, weight: float, word_bonus: float, kept_guesses: int, beam: int) -> None:
         self._word_list = _word_list(weight, word_bonus)
+        self._weight = weight
+        self._word_bonus = word_bonus
         self._kept_guesses = kept_guesses
         self._beam = beam
 
     def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
         """The words heard over `window`, from its likeliest guesses for which `allowed` holds; a stretch with none is
         heard as nothing. The top text's words come first, in order, then runner-up words not already given there."""
+        remembered = _remembered
+        if remembered is None:
+            return self._decoded(window, allowed)
+        # Only the allowed guesses are read, so they and the dials are all a decoding depends on besides its code.
+        read = [
+            [
+                float(stretch.start),
+                float(stretch.end),
+                [[guess.spelling, float(guess.score)] for guess in stretch.likeliest if allowed(guess.spelling)],
+            ]
+            for stretch in window
+        ]
+        dials = [self._weight, self._word_bonus, self._kept_guesses, self._beam]
+        key = hashlib.sha256(json.dumps([_decoding(), dials, read]).encode()).hexdigest()
+        if (kept := remembered.recall(key)) is not None:
+            return [DecodedWord(*word) for word in json.loads(kept)]
+        words = self._decoded(window, allowed)
+        remembered.keep(key, json.dumps(words).encode())
+        return words
+
+    def _decoded(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
         labels = ["", " "]
         rows: list[dict[int, float]] = []
         for stretch in window:

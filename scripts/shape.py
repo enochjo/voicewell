@@ -177,9 +177,10 @@ def interface_breaches(files: list[str]) -> list[str]:
             for imported, name in found
             if imported == module and not name.startswith("__") and not is_module(f"{module}.{name}")
         }
+        unused = offered - {name for _, name in used}
         breaches += [
             f"{init} offers {name}, which nothing outside {folder} imports"
-            for name in sorted(offered - {name for _, name in used})
+            for name in sorted(unused)
             if not is_module(f"{module}.{name}")
         ]
         breaches += [

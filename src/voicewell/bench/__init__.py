@@ -1,65 +1,38 @@
-"""The Bench. This interface is its seam: every outside system is handed in rather than built, so a
-test enters exactly where each command does."""
+"""The Bench. This interface is its seam: every outside system is handed in rather than built, so a test enters
+exactly where each command does."""
 
-from voicewell.bench.checkout import Checkout
-from voicewell.bench.from_settings import claude_from_settings
-from voicewell.bench.clip_set import (
-    FITTING_SCENARIOS,
-    NOISY_ROOM,
-    TYPICAL_TABLE,
-    QuickLook,
-    Recipe,
-    SourcePerson,
-    TestClip,
-    Turn,
-    Word,
-    compose,
-    keep_test_clip_set,
-    open_test_clip_set,
-    recipes_of,
-)
-from voicewell.bench.hearings import AS_HEARD, AsHeard, Guessing, HearingsShelf, KeptHearing, Translating
-from voicewell.bench.hearings.hear import record_hearings
-from voicewell.bench.hearings.run import GpuRenting, ToRemake, remake_hearings
+from voicewell.bench.checkouts import Checkouts
+from voicewell.bench.hear import GpuHearing, hear_on_gpus, heard_on_the_gpu
+from voicewell.bench.hearing import Hearing, RecordedHearings, kept_test_clips
 from voicewell.bench.mac import Mac
-from voicewell.bench.report import Report, WatchedClip, newest_run
-from voicewell.bench.scoring.played_here import ToPlay
-from voicewell.bench.scoring.run import bench_run
-from voicewell.bench.scoring.translation_closeness import TranslatingWithReferences
+from voicewell.bench.reading import bench
+from voicewell.bench.one_side import side
 from voicewell.bench.stopped import Stopped
+from voicewell.bench.translation import (
+    AnswerSheetMaking,
+    Labelling,
+    Translation,
+    kept_answer_sheet,
+    label_meetings,
+    make_answer_sheet,
+)
 
 __all__ = [
-    "AS_HEARD",
-    "AsHeard",
-    "FITTING_SCENARIOS",
-    "NOISY_ROOM",
-    "TYPICAL_TABLE",
-    "Checkout",
-    "GpuRenting",
-    "Guessing",
-    "HearingsShelf",
-    "KeptHearing",
+    "AnswerSheetMaking",
+    "Checkouts",
+    "GpuHearing",
+    "Hearing",
+    "Labelling",
     "Mac",
-    "QuickLook",
-    "Recipe",
-    "Report",
-    "SourcePerson",
+    "RecordedHearings",
     "Stopped",
-    "TestClip",
-    "ToPlay",
-    "ToRemake",
-    "Translating",
-    "TranslatingWithReferences",
-    "Turn",
-    "Word",
-    "bench_run",
-    "claude_from_settings",
-    "compose",
-    "keep_test_clip_set",
-    "newest_run",
-    "WatchedClip",
-    "record_hearings",
-    "open_test_clip_set",
-    "remake_hearings",
-    "recipes_of",
+    "Translation",
+    "bench",
+    "hear_on_gpus",
+    "heard_on_the_gpu",
+    "kept_answer_sheet",
+    "kept_test_clips",
+    "label_meetings",
+    "make_answer_sheet",
+    "side",
 ]

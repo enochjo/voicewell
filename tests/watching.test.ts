@@ -1,12 +1,12 @@
-// Watching, from its data half: what it shows of a saved Test clip at a moment, read from a sample Watching file that
-// scripts/check reads through the Watching file's one definition, so it is one the Bench could have written.
+// Watching, from its data half: what it shows of a played Test clip at a moment, read from a sample of what Watching
+// sends the page, which scripts/check reads through the Watching file's one definition, so the Bench could have sent it.
 import { describe, expect, test } from "vitest";
 import sample from "../src/voicewell/bench/watching/page/sample.watching.json";
-import { clipShown, menu, recordingAt } from "../src/voicewell/bench/watching/page/shown";
-import type { WatchedClip, WatchedPhone, WatchingFile } from "../src/voicewell/bench/watching/page/watching_file";
+import { clipShown, heading, menu, recordingAt } from "../src/voicewell/bench/watching/page/shown";
+import type { Watched, WatchedClip, WatchedPhone } from "../src/voicewell/bench/watching/page/watching_file";
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Watching file's definition.
-const run = sample as unknown as WatchingFile;
+const run = sample as unknown as Watched;
 const clip = run.clips[0] as WatchedClip;
 // Phone 1's Recording starts 2 s before the session; Phone 2 tapped 3 s into it.
 const [phone1, phone2] = clip.phones as [WatchedPhone, WatchedPhone];
@@ -68,12 +68,23 @@ describe("The Sent to Phone lane", () => {
   });
 });
 
+describe("Which run and side", () => {
+  test("the heading names the run, its side and the run a kept before side was first played in", () => {
+    expect(heading(run)).toBe(
+      "Run 2026-12-08-0930-sample, before side, kept from run 2026-12-07-1800-sample: " +
+        "the plan 2026-12-08-0930-sample, played 2026-12-08 09:30",
+    );
+    expect(heading({ ...run, side: "after", kept_from: null })).toBe(
+      "Run 2026-12-08-0930-sample, after side: the plan 2026-12-08-0930-sample, played 2026-12-08 09:30",
+    );
+  });
+});
+
 describe("The drop-down of Test clips", () => {
-  test("offers each run's Test clips under their Scenario and language, named with the run's branch and date", () => {
-    const { groups, notKept } = menu({ english: null, korean: run });
-    expect(groups.map(({ label, choices }) => [label, choices.map(({ value, text }) => [value, text])])).toEqual([
-      ["Two people talk, Korean", [["korean two-people-1", "two-people-1 (Korean, sample, 2026-12-08 09:30)"]]],
+  test("offers each Test clip the side played under its situation, and nothing before the side arrives", () => {
+    expect(menu(run).map(({ label, choices }) => [label, choices.map(({ value, text }) => [value, text])])).toEqual([
+      ["two-people", [["two-people-1", "two-people-1"]]],
     ]);
-    expect(notKept).toEqual(["No scripts/bench run has kept a Watching file yet."]);
+    expect(menu(null)).toEqual([]);
   });
 });

@@ -12,7 +12,11 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | check the code, in seconds, with no tests (every push runs this) | `scripts/check` |
 | run every test, in minutes | `scripts/test` |
 | run one part's tests | `uv run pytest tests/<file>` |
-| score a change on the Bench | `scripts/bench` (`--help` lists its commands) |
+| read a Bench plan on the Bench | `scripts/bench <plan>` |
+| hear Test clips on rented GPUs, so the Bench can play them | `scripts/bench hear` |
+| watch one side of a Hearing run beside its Recordings | `scripts/bench watch <run> before\|after` |
+| have Opus label the Test meetings' turns by meaning, once per labelling version | `scripts/bench label` |
+| have Opus make the Translation route's answer sheet, once per version | `scripts/bench answer-sheet` |
 | remake the scorers' learned numbers from the training examples (spec #709) | `scripts/fit-scorers` |
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |
 | merge a pull request to main | `scripts/merge <pull request>` |

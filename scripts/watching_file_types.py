@@ -1,6 +1,6 @@
 """Keeps the Watching page's types of the Watching file generated from its one definition, never edited by hand.
 `write` regenerates them. `check` changes no file: it exits 1, printing what differs, when the types aren't exactly what
-`write` would make, or when the sample Watching file couldn't have been written by the Bench or lacks a kind of Phone
+`write` would make, or when the sample couldn't have been sent by Watching or lacks a kind of Phone
 message."""
 
 import difflib
@@ -8,7 +8,7 @@ import sys
 import typing
 from pathlib import Path
 
-from voicewell.bench.report.watching_file import read, typescript
+from voicewell.bench.hearing.watching_file import Watched, read_watching, typescript
 from voicewell.phone_link.messages import ToPhone
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,7 +16,7 @@ GENERATED = ROOT / "src/voicewell/bench/watching/page/watching_file.ts"
 SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.watching.json"
 WRITE_COMMAND = "uv run python scripts/watching_file_types.py write"
 HEADER = (
-    f"// Generated from voicewell.bench.report.watching_file by `{WRITE_COMMAND}`.\n"
+    f"// Generated from voicewell.bench.hearing.watching_file by `{WRITE_COMMAND}`.\n"
     "// Not edited by hand: scripts/check fails when this differs from the Watching file's definition.\n\n"
 )
 
@@ -45,9 +45,9 @@ if __name__ == "__main__":
                 print(f"\n{name} differs from the Watching file's definition. Run {WRITE_COMMAND}")
                 sys.exit(1)
             try:
-                sample = read(SAMPLE.read_text())
+                sample = read_watching(SAMPLE.read_text(), Watched)
             except ValueError as wrong:
-                sys.exit(f"{SAMPLE.relative_to(ROOT)} is no Watching file the Bench could write: {wrong!r}")
+                sys.exit(f"{SAMPLE.relative_to(ROOT)} is nothing Watching could send: {wrong!r}")
             # Watching's tests show a Sent to Phone row for each message in the sample, so it holds every kind.
             sent = {got.message.kind for clip in sample.clips for phone in clip.phones for got in phone.received}
             every = kinds(ToPhone)

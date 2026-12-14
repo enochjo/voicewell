@@ -11,7 +11,6 @@ from voicewell.clock import Clock
 from voicewell.hearing.listener import DiarizerChances, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
 from voicewell.hearing.listener.replay import (
     FORMAT as RECORDED_HEARING_FORMAT,
-    PLACE_LIMIT_SAMPLES,
     HeardWith,
     RecordedHearing,
     RecordingListener,
@@ -26,7 +25,6 @@ from voicewell.phone_link import Recording
 __all__ = [
     "DROWNED_WORD",
     "DrownedWord",
-    "PLACE_LIMIT_SAMPLES",
     "RECORDED_HEARING_FORMAT",
     "HeardWith",
     "RecordedHearing",

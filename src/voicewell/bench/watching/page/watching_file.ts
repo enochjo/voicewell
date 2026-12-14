@@ -1,9 +1,7 @@
-// Generated from voicewell.bench.report.watching_file by `uv run python scripts/watching_file_types.py write`.
+// Generated from voicewell.bench.hearing.watching_file by `uv run python scripts/watching_file_types.py write`.
 // Not edited by hand: scripts/check fails when this differs from the Watching file's definition.
 
 import type { ToPhone } from "../../../../../phone_page/src/phone_link";
-
-export type Language = "english" | "korean";
 
 /**
  * Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the
@@ -26,8 +24,8 @@ export interface Received {
 
 /**
  * A Phone of a Test clip: where the session's moments fall in its Recording, as its Recording clock says; its
- * name; its Recording's file; and every message it received, as sent, with when it arrived, in seconds on the
- * session's clock.
+ * name; its Recording's file on the Mac; and every message it received, as sent, with when it arrived, in seconds on
+ * the session's clock.
  */
 export interface WatchedPhone extends RecordingClock {
   readonly name: string;
@@ -36,7 +34,7 @@ export interface WatchedPhone extends RecordingClock {
 }
 
 /**
- * Timed by a human transcriber, in seconds of its own meeting or clip.
+ * Timed by a human transcriber, in seconds from the start of what it was said in.
  */
 export interface Word {
   readonly text: string;
@@ -45,9 +43,9 @@ export interface Word {
 }
 
 /**
- * In seconds of the clip.
+ * One turn, in seconds from the start of what it was said in.
  */
-export interface AnswerLine {
+export interface Turn {
   readonly speaker: string;
   readonly start_s: number;
   readonly end_s: number;
@@ -78,27 +76,37 @@ export interface Moment extends Saying {
 }
 
 /**
- * A Test clip as Watching shows it: its Scenario and name; each of its Phones, Phone 1 first; its Answer key, on
- * Phone 1's clock; its Measures, each said as the summary says it; and its Intestines, each moment on the session's
- * clock, in the order said.
+ * A Test clip as Watching shows it: its situation and name; each of its Phones, the first Phone first; its Answer
+ * key, on the first Phone's clock; its Measures over its own turns, each said in a line; and its Intestines, each
+ * moment on the session's clock, in the order said.
  */
 export interface WatchedClip {
-  readonly scenario: string;
+  readonly situation: string;
   readonly name: string;
   readonly phones: readonly WatchedPhone[];
-  readonly answer_key: readonly AnswerLine[];
+  readonly answer_key: readonly Turn[];
   readonly measures: readonly string[];
   readonly intestines: readonly Moment[];
 }
 
 /**
- * A Bench run as Watching shows it: when it started, as a person reads a time, its branch, its language, the name
- * of the candidate build it heard as, and each Test clip it played, in order.
+ * A played side as Watching shows it: the plan it read, when the side started, as an ISO time, and each Test clip
+ * it played, in order.
  */
 export interface WatchingFile {
+  readonly plan: string;
   readonly started: string;
-  readonly branch: string;
-  readonly language: Language;
-  readonly candidate: string;
   readonly clips: readonly WatchedClip[];
+}
+
+export type Side = "before" | "after";
+
+/**
+ * What Watching shows: a Watching file, with the run folder it is kept in, which side of that run it is, and the
+ * run a reused before side was first played in, or None.
+ */
+export interface Watched extends WatchingFile {
+  readonly run: string;
+  readonly side: Side;
+  readonly kept_from: string | null;
 }

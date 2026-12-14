@@ -35,7 +35,7 @@ SEAMS = [
     for seam in _VOICEWELL["test-seams"]
 ]
 PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
-# The seams Vitest runs, the Phone page's and Watching's, by their test file.
+# The seams Vitest runs, the Phone page's, by its test file.
 VITEST_SEAMS = {seam.path: seam for seam in SEAMS if not seam.is_python}
 
 # The contract naming the modules only the session tests and the Bench play Phones with.

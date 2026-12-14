@@ -90,9 +90,12 @@ class FakeRunPod:
                 self.exits(gpu)
 
     def exits(self, gpu: str) -> None:
-        """The program on the GPU named `gpu` ends: RunPod deletes the GPU if it was rented to run a start-up command,
-        and otherwise runs the program again, leaving the GPU rented."""
-        if self._gpus[gpu].deleted_on_exit:
+        """The program on the GPU named `gpu` ends: RunPod deletes the GPU if it was rented to run a start-up command
+        and not yet stopped at its stop, and otherwise leaves it rented, as a stop never deletes a GPU."""
+        rented = self._gpus[gpu]
+        if rented.stop_at is not None and self.clock.now() >= rented.stop_at:
+            return
+        if rented.deleted_on_exit:
             self._ended(gpu)
 
     def has_free(self, card: Card, gpus: int) -> None:

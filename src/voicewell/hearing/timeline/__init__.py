@@ -17,7 +17,6 @@ from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
 __all__ = [
     "CONVERTING_VERSION",
-    "SPACING_SECONDS",
     "WINDOW_SECONDS",
     "Beat",
     "JumpedPastAwayLimit",

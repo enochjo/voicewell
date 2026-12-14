@@ -1,21 +1,17 @@
 #!/usr/bin/env bash
-# The Bench, run by hand on the Mac. Only scripts/bench remake-hearings rents a GPU, which ends itself when done;
-# scripts/bench --help lists the commands. A key missing from the Mac's Keychain is named by the command that needs it.
+# The Bench on the Mac: <plan> reads a plan; hear rents GPUs to hear Test clips; label and answer-sheet have Opus label
+# the Translation meetings and make their answer sheet; watch <run> before|after shows a Hearing run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh
 source scripts/accounts.sh
 
-command=bench
-if [[ ${1:-} == remake || ${1:-} == remake-hearings || ${1:-} == watch ]]; then
-  command=bench-$1
-  shift
-fi
-if [[ $command == bench-watch ]]; then
+if [[ ${1:-} == watch ]]; then
   # The Watching page is built apart from the Phone page, so it never ships with the Front desk.
   uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
 fi
+
 settings=()
 for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done
 MAC_BENCH_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/bench" \
-  exec env "${settings[@]}" uv run --locked "$command" "$@"
+  exec env "${settings[@]}" uv run --locked bench "$@"

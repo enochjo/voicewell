@@ -3,66 +3,39 @@
 
 import type { ShownWord } from "../../../../../phone_page/src/phone_link";
 import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
-import type {
-  Moment as KeptMoment,
-  Lane,
-  Language,
-  Received,
-  WatchedClip,
-  WatchedPhone,
-  WatchingFile,
-} from "./watching_file";
+import type { Moment as KeptMoment, Lane, Received, Watched, WatchedClip, WatchedPhone } from "./watching_file";
 
-// A moment drawn in a lane: one the Bench run kept, or one of the Sent to Phone lane, drawn from what a Phone received.
+// A moment drawn in a lane: one the Bench side kept, or one of the Sent to Phone lane, drawn from what a Phone received.
 export type Moment = Omit<KeptMoment, "lane"> & { readonly lane: Lane | "Sent to Phone" };
 
-// The newest saved run of each language, or null for a language with none.
-export type Runs = Readonly<Record<Language, WatchingFile | null>>;
-
-const LANGUAGES: readonly { readonly language: Language; readonly named: string; readonly run: string }[] = [
-  { language: "english", named: "English", run: "scripts/bench" },
-  { language: "korean", named: "Korean", run: "scripts/bench --translate" },
-];
-
-// A Test clip of a run, as the drop-down offers it: named with its language and its run's date and branch.
+// A Test clip of the side, as the drop-down offers it.
 export interface Choice {
   readonly value: string;
   readonly text: string;
-  readonly language: Language;
   readonly watched: WatchedClip;
 }
 
-// The drop-down of every Test clip of both runs, a group for each Scenario of each language, and a line telling how to
-// keep a run for each language with none; nothing until the runs arrive.
-export function menu(runs: Runs | null): {
-  readonly groups: readonly { readonly label: string; readonly choices: readonly Choice[] }[];
-  readonly notKept: readonly string[];
-} {
-  const groups = LANGUAGES.flatMap(({ language, named }) => {
-    const saved = runs?.[language];
-    if (saved === undefined || saved === null) {
-      return [];
-    }
-    return [...new Set(saved.clips.map((clip) => clip.scenario))].map((scenario) => ({
-      label: `${scenario}, ${named}`,
-      choices: saved.clips
-        .filter((clip) => clip.scenario === scenario)
-        .map((clip) => ({
-          value: `${language} ${clip.name}`,
-          text: `${clip.name} (${named}, ${saved.branch}, ${saved.started})`,
-          language,
-          watched: clip,
-        })),
-    }));
-  });
-  const notKept = LANGUAGES.filter(({ language }) => runs?.[language] === null).map(
-    ({ run }) => `No ${run} run has kept a Watching file yet.`,
-  );
-  return { groups, notKept };
+// The drop-down of every Test clip the side played, a group for each situation; nothing until the side arrives.
+export function menu(
+  watched: Watched | null,
+): readonly { readonly label: string; readonly choices: readonly Choice[] }[] {
+  const clips = watched?.clips ?? [];
+  return [...new Set(clips.map((clip) => clip.situation))].map((situation) => ({
+    label: situation,
+    choices: clips
+      .filter((clip) => clip.situation === situation)
+      .map((clip) => ({ value: clip.name, text: clip.name, watched: clip })),
+  }));
+}
+
+// The page's heading: which run, which side of it, and, for a before side kept from an earlier run, which.
+export function heading(watched: Watched): string {
+  const kept = watched.kept_from === null ? "" : `, kept from run ${watched.kept_from}`;
+  return `Run ${watched.run}, ${watched.side} side${kept}: the plan ${watched.plan}, played ${watched.started.slice(0, 16).replace("T", " ")}`;
 }
 
 // The second of `phone`'s Recording heard at the session's moment `session`, negative before its tap, and back. The
-// Answer key is on Phone 1's Recording.
+// Answer key is on the first Phone's Recording.
 export function recordingAt(phone: WatchedPhone, session: number): number {
   return phone.recording_at_session_start + phone.recording_seconds_per_session_second * session;
 }
@@ -75,7 +48,7 @@ export function untilTap(phone: WatchedPhone, session: number): number | null {
   return recordingAt(phone, session) < 0 ? sessionAt(phone, 0) - session : null;
 }
 
-// The Answer key at the session's moment `session`, timed on Phone 1's Recording: each line, its True speaker and
+// The Answer key at the session's moment `session`, timed on the first Phone's Recording: each line, its True speaker and
 // words, whether it had begun and is still being said; and `current`, the line last begun, or -1.
 export function answerKeyAt(
   clip: WatchedClip,

@@ -172,7 +172,7 @@ def full_name(test: Test) -> str:
 
 
 def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """The page seams' tests, the Phone page's and Watching's, and each one's time."""
+    """The page seam's tests, the Phone page's, and each one's time."""
     report = scratch / "vitest.json"
     # The default reporter says what failed; the JSON one gives the names.
     run_seam_tests(

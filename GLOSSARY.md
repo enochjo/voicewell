@@ -83,7 +83,7 @@ The most Phones that may record in one session at once. A tap to record past it 
 _Avoid_: Phone cap, seat limit
 
 **Clock match**:
-Learning where each moment of the session's clock falls in each Phone's audio, drift included, so that what different Phones heard at the same moment can be lined up. A Phone that isn't matched yet shows it is getting ready.
+Learning where each point of the session's clock falls in each Phone's audio, drift included, so that what different Phones heard at the same instant can be lined up. A Phone that isn't matched yet shows it is getting ready.
 _Avoid_: Sync, alignment
 
 **Missing audio**:
@@ -91,7 +91,7 @@ A stretch of a Phone's Recording with no audio, caused by lost packets, a page r
 _Avoid_:
 
 **Session log entry**:
-Something written to a session's log at the moment it happened, to a Phone's audio or to the session itself, such as Missing audio or a change of Spoken languages.
+Something written to a session's log at the instant it happened, to a Phone's audio or to the session itself, such as Missing audio or a change of Spoken languages.
 _Avoid_: Log entry (alone), stream event, audio event
 
 **App log entry**:
@@ -107,7 +107,7 @@ RunPod's own record of one rented GPU, in two parts: the System log, of RunPod g
 _Avoid_: Pod log, console log, machine log
 
 **Home shelf**:
-The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets and Recorded hearings in a folder of their own. A session's words are never kept once it ends.
+The store of named files on Tigris that holds what is kept between sessions: each Group's Remembered voices, each run's App log entries for 30 days, and the Bench's Test clip sets, Recorded hearings and answer sheet in a folder of their own. A session's words are never kept once it ends.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 ### Starting a session
@@ -189,15 +189,15 @@ _Avoid_: Balance, tokens, minutes
 ### Renting GPUs
 
 **Card**:
-One kind of GPU on RunPod's own Secure machines, at one hourly price. Every GPU, a session's or a Bench remake's, is started on one.
+One kind of GPU on RunPod's own Secure machines, at one hourly price. Every GPU, a session's or a Hearings remaking's, is started on one.
 _Avoid_: Offer, instance, pod type
 
 **Card picker**:
-What chooses the Card for every GPU rented, a session's and a Bench remake's alike: the cheapest Card that meets the Card rule and has one free, as RunPod offers them at that moment. When none is free, nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a Bench remake stops.
+What chooses the Card for every GPU rented, a session's and a Hearings remaking's alike: the cheapest Card that meets the Card rule and has one free, as RunPod offers them at that instant. When none is free, nothing is rented and nothing waits: a session doesn't start and the Host is told why, and a Hearings remaking stops.
 _Avoid_: Scheduler, allocator
 
 **Card rule**:
-The conditions a Card must meet to be rented, set by the owner: on RunPod's Secure machines, no more than a set price an hour, enough memory for the build of hearing it will run, and made by NVIDIA. It names no Cards, so a Card RunPod adds or reprices is judged by it the moment it is offered. Changing it is a reviewed change to the code.
+The conditions a Card must meet to be rented, set by the owner: on RunPod's Secure machines, no more than a set price an hour, enough memory for the build of hearing it will run, and made by NVIDIA. It names no Cards, so a Card RunPod adds or reprices is judged by it the instant it is offered. Changing it is a reviewed change to the code.
 _Avoid_: Card list, allow list, whitelist
 
 **Away limit**:
@@ -227,19 +227,19 @@ How one person's voice sounded over a stretch of their speech, given for each of
 _Avoid_: Embedding, speaker vector
 
 **Temporary voice**:
-The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. Each turn joins the Temporary voice, or another Phone's turn at the same moment, the speaker scorer finds it likeliest the same person as, if that clears the join dial; else it starts a new voice. Two people the Diarizer hears at the same moment on one Phone are never one voice. A voice is shown to readers only once one of its words is: a cough or a door makes a voice nobody sees. Each voice grows steadier the more its person talks. Two voices are joined into one by a Whole-voice join, and the Saved lines already shown in the smaller then change to the other.
+The app's guess, for this session only, at one person, told apart by how they sound, whichever Phones hear them. Every Saved line is said by one. A Temporary voice can be wrong, and the app forgets it after the session. Each turn joins the Temporary voice, or another Phone's turn at the same instant, the speaker scorer finds it likeliest the same person as, if that clears the join dial; else it starts a new voice. Two people the Diarizer hears at the same instant on one Phone are never one voice. A voice is shown to readers only once one of its words is: a cough or a door makes a voice nobody sees. Each voice grows steadier the more its person talks. Two voices are joined into one by a Whole-voice join, and the Saved lines already shown in the smaller then change to the other.
 _Avoid_: Voice (alone)
 
 **Speaker scorer**:
-The app's one question about who is talking: were these two stretches of speech said by the same person? It answers with a chance, learned from the Answer key of the Fitting clip set, weighing how alike the two sound with each Phone's room taken out (Room-removed likeness), how long since the voice last spoke, how likely the Diarizer finds someone else talking too, how much two Phones' turns overlap and how long the shorter stretch is. It asks it of a turn against each Temporary voice so far, and of a turn against another Phone's turn at the same moment, every beat, on the session's CPU.
+The app's one question about who is talking: were these two stretches of speech said by the same person? It answers with a chance, learned from the Answer key of the Fitting clip set, weighing how alike the two sound with each Phone's room taken out (Room-removed likeness), how long since the voice last spoke, how likely the Diarizer finds someone else talking too, how much two Phones' turns overlap and how long the shorter stretch is. It asks it of a turn against each Temporary voice so far, and of a turn against another Phone's turn at the same instant, every beat, on the session's CPU.
 _Avoid_: Speaker classifier, clustering
 
 **Join dial**:
-How likely, by the speaker scorer, a turn must be the same person as a Temporary voice, or as another Phone's turn at the same moment, to join it: 0.8. Below it, the turn starts a voice of its own, so the app splits one person in two rather than merge two people. Two whole voices are held to it too, in a Whole-voice join.
+How likely, by the speaker scorer, a turn must be the same person as a Temporary voice, or as another Phone's turn at the same instant, to join it: 0.8. Below it, the turn starts a voice of its own, so the app splits one person in two rather than merge two people. Two whole voices are held to it too, in a Whole-voice join.
 _Avoid_: Threshold, cutoff
 
 **Whole-voice join**:
-Two Temporary voices made one, later, once each holds at least 10 s of speech, counted across Phones, and a second question, asked of the two whole voices by their Room-removed likeness alone and learned from the Answer key like the speaker scorer, finds them the same person by the join dial; only while the smaller has spoken in the last 15 s, so lines read long ago don't change name. Two voices heard at the same moment on one Phone, or with different Voice names, are never joined. The smaller is joined into the other: its Saved lines on every Phone change voice, never their words.
+Two Temporary voices made one, later, once each holds at least 10 s of speech, counted across Phones, and a second question, asked of the two whole voices by their Room-removed likeness alone and learned from the Answer key like the speaker scorer, finds them the same person by the join dial; only while the smaller has spoken in the last 15 s, so lines read long ago don't change name. Two voices heard at the same instant on one Phone, or with different Voice names, are never joined. The smaller is joined into the other: its Saved lines on every Phone change voice, never their words.
 _Avoid_: Merge, Joining line
 
 **Room-removed likeness**:
@@ -287,7 +287,7 @@ The schedule of beats on the session's clock at which the speech model and the D
 _Avoid_: Step, tick
 
 **Beat**:
-One beat of the Hearing grid, as one value the Timeline owns: its number, counted from 1, by which it is always known; its moment on the session's clock, where every Grid run at it has its window end; and its middle stretch, one grid spacing long, the part of each such window heard in its middle. One beat's middle stretch ends where the next one's starts, so together they cover the session's clock without gaps or overlaps.
+One beat of the Hearing grid, as one value the Timeline owns: its number, counted from 1, by which it is always known; its instant on the session's clock, where every Grid run at it has its window end; and its middle stretch, one grid spacing long, the part of each such window heard in its middle. One beat's middle stretch ends where the next one's starts, so together they cover the session's clock without gaps or overlaps.
 _Avoid_: Step, tick, frame
 
 **Grid run**:
@@ -303,7 +303,7 @@ The one task in each session that makes every Shared trip, one after another, fr
 _Avoid_: Worker, hearing loop
 
 **Times heard**:
-How many Grid runs hear each moment of a Phone's audio: the window's length divided by the Hearing grid's spacing. A setting.
+How many Grid runs hear each point of a Phone's audio: the window's length divided by the Hearing grid's spacing. A setting.
 _Avoid_: Re-runs, overlap
 
 ### What was said
@@ -317,7 +317,7 @@ When a word, which may still change, first appears to a reader. How long after i
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. The Bench measures it from what Stand-in Phones showed, held under 0.2 for a reader of the spoken language only.
+Words a reader saw and then lost, as a share of the words that ended up final. 0 means nothing shown was taken back. The Hearing route measures it from what Stand-in Phones showed, for a reader of the spoken language only, with its limit, under 0.2, shown beside it.
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
@@ -325,7 +325,7 @@ One stretch of one person's speech, its words picked by the word scorer from wha
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. In translation it unfolds one **Clause** at a time, with the **Speaking cue** while the next is being said; nothing unfinished is shown. Each **Drowned word** shows as a grey "…" in its place, in every Reading language. Beneath it, in small text, are the words heard behind the clauses shown, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it. When two voices are joined, their Bubbles are rebuilt as if the voice had always been one: two that lie within a pause and the longest length of each other become one, highlighted for a moment, their shown clauses kept word for word in the order said, but that a mark doubled where they meet shows once.
+What every reader sees of one Temporary voice's speech, from its first word until that voice pauses or the Bubble reaches its longest length, in the reader's own language. In translation it unfolds one **Clause** at a time, with the **Speaking cue** while the next is being said; nothing unfinished is shown. Each **Drowned word** shows as a grey "…" in its place, in every Reading language. Beneath it, in small text, are the words heard behind the clauses shown, so a reader can check the translation against what was said. It shows no name until its first Saved line. Someone else's words in between, however many, are a Bubble of their own and never end it. When two voices are joined, their Bubbles are rebuilt as if the voice had always been one: two that lie within a pause and the longest length of each other become one, highlighted for an instant, their shown clauses kept word for word in the order said, but that a mark doubled where they meet shows once.
 _Avoid_: Reader view, reading, message, card
 
 **Clause**:
@@ -345,7 +345,7 @@ A word Haiku puts in place of a **Drowned word**, once its Bubble has ended and 
 _Avoid_: Filled-in word, inferred word, correction
 
 **Word scorer**:
-The app's one question about which words were said: within one person's words, as the speaker scorer splits them, is this **candidate** what was really said at this **spot**? It answers each with a chance, learned from the Answer key of the Fitting clip set, weighing how many Grid runs and Phones heard the word, how sure the speech model was, how much more this person's Phones heard it than another person's at the same moment, and for "…" how sure the surest word heard was and how likely the Diarizer found two people talking at once. It shows the likeliest at each spot, on the session's CPU, and never decides who said it.
+The app's one question about which words were said: within one person's words, as the speaker scorer splits them, is this **candidate** what was really said at this **spot**? It answers each with a chance, learned from the Answer key of the Fitting clip set, weighing how many Grid runs and Phones heard the word, how sure the speech model was, how much more this person's Phones heard it than another person's at the same instant, and for "…" how sure the surest word heard was and how likely the Diarizer found two people talking at once. It shows the likeliest at each spot, on the session's CPU, and never decides who said it.
 _Avoid_: Word classifier, word picker
 
 **Spot**:
@@ -385,39 +385,51 @@ _Avoid_: Timeout, budget
 On the Mac, runs of the tests take turns: a run waits, saying for which run, until no other is going, however each was started. Neither the **Slow line** nor the **Hang stop** counts the wait. Off the Mac there is no waiting.
 
 **Bench**:
-A tool for tuning the app while working on it. It plays Scenarios through the code of the checkout it runs in and keeps each one's scores, for an agent to set beside an earlier run's and someone to judge. It never passes or fails a change. Its own behaviour is held by tests that run its command on a tiny Test clip set made for the test; its scores are judged, never tested.
+A tool for tuning the app while working on it. Given a **Bench plan**, it plays the plan's **Moments** through the code from before a change and then after it, and writes what moved, always beside what happened to plain turns, for someone to judge. It plays on one of two routes: Hearing replays whole Test clips from their **Recorded hearings**; Translation plays the Test meetings' transcripts with no audio, adds hearing's mistakes by dials, and has the **Judge** read the reader by meaning. It never passes or fails a change; a Measure's limit is shown beside its figure as a fact. Its own behaviour is held by tests that run its command on tiny Test clip sets and transcripts made for the test; its readings are judged, never tested.
 _Avoid_: Test suite, gate
 
-**Bench stage**:
-One of the Bench's four steps, in the order its work flows: 1 Test clip set remaking, run as `scripts/bench remake`; 2 Hearings remaking, as `scripts/bench remake-hearings`; 3 the Bench run, as `scripts/bench`; 4 its Report, written by the Bench run. Only stage 2 rents a GPU.
-_Avoid_: Phase, step, pipeline
+**Bench plan**:
+A short note an agent writes for one change, naming the Bench route, the labels its **Moments** must all carry and how many, the **Measures** to show with their limits, and the route's dials, then saying in plain words what is tested and why, what to look at and what is not tested. The Bench writes into it the Moments it picked, so a rerun plays the same ones, and keeps each reading of it in a run folder of the same name.
+_Avoid_: Saved plan, config, recipe
 
-**Quick look**:
-The only kind of Bench run: the first 3 Test clips of each Scenario not Resting, the same clips every time, for a reading on a change in a few minutes. A translated Quick look plays the Typical table's 3 alone. It never rents.
-_Avoid_: Smoke test, quick check, sanity run, full run
+**Bench route**:
+One of the **Bench**'s two ways of playing a **Bench plan**: Hearing, which replays whole Test clips, or Translation, which plays the Test meetings' transcripts with no audio. Each has its own labels, **Measures** and **Bench dials**, and a plan names exactly one.
+_Avoid_: Mode, track, pipeline
+
+**Bench dial**:
+A value a **Bench plan** may set to change how its **Bench route** plays, such as how many words made-up hearing drops, or the random seed; one left out plays at its default, which matches real hearing.
+_Avoid_: Knob, option, parameter; **Join dial**, which tunes the app itself
+
+**Side**:
+One play of a **Bench plan** by one version of the code: before the change or after it. A reading plays before first, then after, and keeps each side's results apart.
+_Avoid_: Arm, variant, run (a run holds both sides)
+
+**Row**:
+One line of a reading: the **Measures** of a group of turns added up across the clips or meetings played. Every reading shows a row for the picked **Moments** and, unless they are plain, a row for plain turns from the same clips or meetings.
+_Avoid_: Bucket, group, slice
+
+**Moment**:
+One turn of a Test clip's **Answer key**, or of a Test meeting's transcript, with the labels it carries, such as short reply, talked over or name; on Hearing it carries its clip's room labels too, such as noisy room. A **Bench plan** picks Moments by their labels. A turn with none of its route's turn labels is a plain turn, which the Bench always shows beside the picked Moments, so a change that hurts everything else shows up.
+_Avoid_: Ordinary turn, case, sample
 
 **Watching**:
-Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of the newest Bench run, beside the Answer key and the clip's Measures. Run as `scripts/bench watch`, it shows English clips from the newest Bench run and Korean ones from the newest translated run, naming the run's date and branch; it plays nothing.
+Showing, in step with a Phone's Recording, what the Phone page showed during one Test clip of a Hearing run, on the side before the change or after it, beside the Answer key, the clip's Measures and its **Intestines**. Run as `scripts/bench watch <run> before|after`, it names the run and the side it shows; it plays nothing.
 _Avoid_: Replay, playback, viewer, demo
 
 **Intestines**:
-The key moments inside the app during one Test clip of a Bench run, each at its moment on the session's clock: what was heard, each word the word scorer picked with its chance, a turn found and the Temporary voice it was credited to, voices joined or recognised, a Saved line cut and why, translation asked and answered, and what each Phone was sent. Watching shows them between the Phone page's screen and the Answer key. They leave out the plumbing beneath, such as the Clock match and Shared trips.
+What happened inside the app during one Test clip of a Bench run, each at its instant on the session's clock: what was heard, each word the word scorer picked with its chance, a turn found and the Temporary voice it was credited to, voices joined or recognised, a Saved line cut and why, translation asked and answered, and what each Phone was sent. Watching shows them between the Phone page's screen and the Answer key. They leave out the plumbing beneath, such as the Clock match and Shared trips.
 _Avoid_: Trace, debug log, internals, developer view
 
 **Measure**:
-One thing the Bench scores a Test clip on, such as its headline score tcpWER, its Overheard copies (words shown more than once at the moment they were said), or First shown and Final: how long after a word is spoken a Phone first showed it, and first showed it final, Live lines included, typical and slowest. Erasure, how much of what Phones showed was later taken back, is scored on them too, and so are voice changes, how often a shown Saved line's voice changed per 100 Saved lines and how long after a line was first shown its voice last changed, reported but not limited. So are renamings, kept apart from Erasure: how many Saved lines and words a join of two voices renamed, per 100, and how long after a line was said, typically and at the slowest. So is guessing: the share of **Guessed words** that were what was really said, and the wrong ones for each word said, kept apart from misheard words shown as heard, which look sure, all reported but not limited; a run read as heard guesses with Haiku, as the app does, and translates nothing. When a run translates, its reader is scored by what they understood, clause by clause, on **Understood at**, **Misleading shown**, **Misled for**, **Rewordings** and **Lost, wrong and invented**, the first two limited, and by **Translation closeness** and **Translation asks**; their First shown, Final and Erasure are not scored. The **Judge**'s use of the owner's subscription is reported too. Each is kept for every Test clip and for each Scenario, the headline as the share of all the Scenario's words that came out wrong, and one may be held to a limit, as First shown, Final and Erasure are in a run read as heard, which the Summary shows it beside, marking each Scenario's figure passed or broken by it, with no verdict across Scenarios.
+One thing a Bench route scores, which a **Bench plan** names to show. Hearing scores its headline tcpWER and its parts, Overheard copies (words shown more than once at the instant they were said), **First shown** and Final (how long after a word is spoken a Phone first showed it, and first showed it final, typically and for the slowest one in ten), **Erasure**, voice changes (how often a shown Saved line's voice changed, and how late), renamings (how many Saved lines and words a join of two voices renamed, and how late), short-reply credit, and guessing (the share of **Guessed words** that were what was really said, and the wrong ones, kept apart from misheard words shown as heard). Translation scores the reader by meaning on **Understood at**, **Misleading shown**, **Misled for**, **Rewordings** and **Lost, wrong and invented**, with **Translation asks** and the **Judge**'s use of the owner's subscription. A Measure may have a limit, which the plan can change and the reading shows beside its figure as a fact, never as a verdict.
 _Avoid_: Metric, score type, stat
-
-**Translation closeness**:
-A Measure of how close, by chrF, a reader's final translation came to the Test clip's reference translation: Claude Opus's plain, faithful Korean of the Answer key's words, what was really said, asked through Claude Code on the owner's subscription. It is made once per Test clip, checked to be Korean, and kept on the Home shelf beside the Test clip set; a clip whose reference came back not Korean, or not at all, has its closeness Unscored (#532). It shows what hearing and translating live lose together. Beside it is the all-at-once ceiling: Haiku's Korean of the Answer key's words translated all at once, scored against the same reference, the best live translation can expect (#533). Between them is the live translation of the true words: the Answer key's words played into Bubbles as they were said and translated live by Haiku as in a session, scored against the same reference (#534). The whole system below it is what hearing loses; it below the ceiling, what translating live loses. It is compared with no human translation, and is reported, not limited. It under-rates Korean kept in the speaker's English order, as the reference is written in Korean's own; the Measures of meaning, judged clause by clause, carry no such bias.
-_Avoid_: Translation quality, accuracy, BLEU
 
 **Translation ask**:
 One time a **Bubble**'s final words not yet translated are sent to Haiku to translate into one **Reading language**, whether or not its answer is ever shown. Putting a **Guessed word** into a Reading language is not one. The Bench reports them per minute of speech, beside the share whose answer arrived but no reader saw, both reported, not limited. An answer that failed or came too late is not counted unseen.
 _Avoid_: Haiku call, API call, translation request
 
 **Judged clause**:
-One short stretch of what was really said in a Test clip, made once from its Answer key with the key questions a reader who understood it could answer, and kept beside the Test clip set. The Bench's Measures of meaning count and time these, not the **Clauses** a reader was shown.
+One short stretch of what was really said in a turn of a Test meeting, with the key questions a reader who understood it could answer, one aimed at each of the turn's labels, made once by Opus on the answer sheet. The Bench's Measures of meaning count and time these, not the **Clauses** a reader was shown.
 _Avoid_: Clause (alone, that is what readers see), sentence, unit
 
 **Judge**:
@@ -429,7 +441,7 @@ How long after a **Judged clause** was said a reader's screen first answered its
 _Avoid_: Latency, time to translation
 
 **Misleading shown**:
-How many **Judged clauses** in 100 a reader's screen at some moment answered wrongly, whether still wrong at the end or later put right, shown beside "of which put right". Limited to under 5.
+How many **Judged clauses** in 100 a reader's screen at some instant answered wrongly, whether still wrong at the end or later put right, shown beside "of which put right". Limited to under 5.
 _Avoid_: Wrong rate, hallucination rate
 
 **Misled for**:
@@ -441,39 +453,23 @@ A change that takes away words of a translation already on a reader's screen but
 _Avoid_: Flicker, churn, erasure (that is the spoken-language reader's)
 
 **Lost, wrong and invented**:
-Of a reader in translation's final translation: how many **Judged clauses** in 100 it never says, so they were lost, or says wrongly, and how many things per 100 Judged clauses it says that nobody said. Each is shown beside its best case, Opus's all-at-once translation of the Answer key judged through the same key questions, kept once per Test clip. Reported, not limited.
+Of a reader in translation's final translation: how many **Judged clauses** in 100 it never says, so they were lost, or says wrongly, and how many things per 100 Judged clauses it says that nobody said. Each is shown beside its best case, Opus's translation written with the whole meeting before it and judged through the same key questions, kept on the answer sheet. Reported, not limited.
 _Avoid_: Recall, precision, accuracy
 
-**Scenario**:
-A situation from real life, such as people talking over each other, that the Bench scores on its own and weighs the same as every other. Each is the Typical table with one hard thing turned up, or the Typical table itself. It holds many Test clips that each vary it.
-_Avoid_: Kind, case, situation
-
-**Resting Scenario**:
-A Scenario kept whole in the Test clip set, recipe and clips alike, that the Bench doesn't play until the owner brings it back. Not deleted, and not part of any score while it rests.
-_Avoid_: Deleted, disabled, skipped Scenario
-
-**Typical table**:
-The Scenario of an ordinary session, a full table talking in a quiet room, that every other Scenario departs from by one hard thing. A change that helps a hard Scenario but hurts this one shows up as a trade.
-_Avoid_: Baseline, normal case
-
 **Source meeting**:
-A real meeting from a public collection, whose speakers' own headset audio the Bench keeps on each machine and composes Test clips from.
+A real meeting from a public collection, whose speakers' own headset audio Test clips were composed from. The Translation route plays the transcripts of the 35 kept for testing, the Test meetings, and none of the rest.
 _Avoid_: Recorded speech, Recording
 
 **Test clip**:
-A piece of audio composed from the speech of Source meetings, spoken by a full table of people seated in a room and heard by several Phones lying anywhere on it, none belonging to anyone, with its Answer key. It is one variation of one Scenario, defined by its recipe and seed alone. Every Phone but the first gets a made-up offset and drift, which the Clock match must find as it would on live Phones.
-_Avoid_: Case, moment
+A piece of audio composed from the speech of Source meetings, spoken by a full table of people seated in a room and heard by several Phones lying anywhere on it, none belonging to anyone, with its Answer key. It was made in one of seven situations, and is defined by its recipe and seed alone. Every Phone but the first gets a made-up offset and drift, which the Clock match must find as it would on live Phones.
+_Avoid_: Case
 
 **Test clip set**:
-The fixed, stored Test clips the Bench plays, with their Answer keys, composed from Source meetings only when someone deliberately remakes them. Every machine plays the identical set. Composing it sits outside the Bench run. A test of the Bench makes a tiny one of its own.
+The fixed, stored Test clips the Bench plays, with their Answer keys, composed once from Source meetings and read as kept. Every machine plays the identical set. A test of the Bench makes a tiny one of its own.
 _Avoid_: Corpus, fixtures
 
-**Test clip set remaking**:
-Composing every Scenario's Test clips afresh from the Source meetings and keeping them as a new Test clip set, done only when someone deliberately asks for it, as `scripts/bench remake`. It sits outside the Bench run; it can only move a score through the new set's fingerprint. Not to be confused with Hearings remaking.
-_Avoid_: Recomposing, regenerating the set, remake (alone)
-
 **Hearings remaking**:
-Making Recorded hearings, on a rented GPU, for the Test clips of the set already kept whose hearings are missing or stale, as `scripts/bench remake-hearings`. It never changes the set. It differs from Test clip set remaking: always say which of the two is meant.
+Making Recorded hearings, on rented GPUs, for kept Test clips with none that replays for today's models, the first 15 of each situation or every one, and on request for every Fitting clip, as `scripts/bench hear`. It never changes the set, and it is the only Bench command that rents a GPU.
 _Avoid_: Recording, remake (alone)
 
 **Answer key**:
@@ -481,34 +477,18 @@ What was really said in a Test clip, by whom and when, word by word.
 _Avoid_:
 
 **Short reply**:
-A turn of the Answer key lasting 1 s or less, such as "yes" or "right", most often dealt inside someone else's turn. Crediting by voice is weakest on them, so the Bench reports short-reply credit in every Scenario: the share of short replies whose words are all credited to their speaker's Temporary voice. Reported, not limited.
+A turn of the Answer key lasting 1 s or less, such as "yes" or "right", most often dealt inside someone else's turn. Crediting by voice is weakest on them, so the Hearing route reports short-reply credit: the share of short replies whose words are all credited to their speaker's Temporary voice. Reported, not limited. It is a Moment label on both routes, by the same rule.
 _Avoid_:
 
 **Recorded hearing**:
-What the models heard of one Test clip, kept on the Home shelf, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as before and after a change to what the models hear, each heard on one kind of Card, whichever heard it first. It goes stale when anything that changes what the models hear, or Listening's version, changes.
+What the models heard of one Test clip, kept on the Home shelf and copied onto the Mac, so the Bench can replay it instead of running the models. Each Test clip may have several, one for each way of hearing it, such as before and after a change to what the models hear, each heard on one kind of Card, whichever heard it first, which is kept beside it. It goes stale when anything that changes what the models hear, or Listening's version, changes.
 _Avoid_: Cache
 
 **Candidate build**:
-A named way of hearing the Bench can record and replay beside today's, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), and the beat (2 s today, or 1 s or 0.5 s). Separation, two voices pulled apart where the Diarizer hears two people at once, was a candidate build; it lost on every Scenario (#549) and lives on the branch `spec-531-545-separation`. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying. A session hears as today's build.
+A named way of hearing, beside today's, that hearing can be switched to, to measure a change before adopting it: the speech model's size (3B today, or 7B or 1B), and the beat (2 s today, or 1 s or 0.5 s). Separation, two voices pulled apart where the Diarizer hears two people at once, was a candidate build; it lost on every kind of table (#549) and lives on the branch `spec-531-545-separation`. Each candidate's Recorded hearings sit under its own way of hearing, so today's keep replaying. A session hears as today's build.
 _Avoid_: Variant, experiment
 
-**Hearings shelf**:
-The one part of the Bench that knows where Recorded hearings sit on the Home shelf. It keeps a hearing unless one like it is already kept, says which ways of hearing are kept and when each was last kept, and finds the hearing a Test clip needs. It also keeps, beside each hearing, the Card that heard it, which a Bench run's results name for each Test clip; the GPU time each beat took, listening and transcribing apart, is kept in the hearing itself.
-_Avoid_: Hearing store, hearings folder
-
-**Findings**:
-What a Bench run found, worked out once from its scores: each Scenario's scores, each limit it passes or breaks, and what wasn't scored and why. The Report lays them out in the results file and the summary words them.
-_Avoid_: Results, verdict
-
-**Report**:
-The folder a Bench run leaves on the Mac, named by when it started and its branch, and what it holds: a results file for agents, which records which Test clips the run chose, a plain-English summary for the owner, and what each Phone was sent during each Test clip, with its Intestines, which Watching shows. Agents compare two runs by reading their results files; the Bench reads a Report back only to show it in Watching.
-_Avoid_: Run folder, output, results
-
 **Mac**:
-The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where Bench runs take turns and keep their Reports, its own copies of Test clip sets, and its clock. A Bench run takes it as one value.
+The machine a Bench command runs on, as the Bench sees it: the Home shelf it reaches, its Bench folder, shared by every checkout on it, where readings take turns and plans and run folders are kept, with its own copies of Test clip sets and Recorded hearings, and its clock. A Bench run takes it as one value.
 _Avoid_: Local machine, host, environment
-
-**Summary**:
-A Bench run's or Quick look's account in plain English for the owner, kept in its Report beside the results file: a scoreboard per Scenario with no average across them, and nothing passing or failing.
-_Avoid_: Report, results, verdict
 

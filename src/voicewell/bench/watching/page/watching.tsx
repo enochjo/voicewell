@@ -1,4 +1,4 @@
-// The Watching page: offers the Test clips of the newest Bench run of each language, then plays a Phone's Recording
+// The Watching page: offers the Test clips of one side of a Hearing run, named at its top, then plays a Phone's Recording
 // beside the real Phone page's screen in an iPhone 14 Pro's shape, fed each message that Phone received at its moment
 // in that run, then the Intestines and the Answer key. Built apart from the Phone page, so it never ships with the
 // Front desk.
@@ -13,15 +13,15 @@ import {
   chipText,
   clipShown,
   explanation,
+  heading,
   type LiveBar,
   type Moment,
   menu,
-  type Runs,
   recordingAt,
   sessionAt,
   untilTap,
 } from "./shown";
-import type { Language, WatchedClip, WatchedPhone } from "./watching_file";
+import type { Watched, WatchedClip, WatchedPhone } from "./watching_file";
 
 // The panels' one height: an iPhone 14 Pro's 852-point screen in its 10-point frame, or less when the window is short.
 const PANEL_HEIGHT = "min(872px, 80vh)";
@@ -35,15 +35,15 @@ const PANEL = {
 } as const;
 
 function Page() {
-  const [runs, setRuns] = useState<Runs | null>(null);
+  const [watched, setWatched] = useState<Watched | null>(null);
   const [chosen, setChosen] = useState<Choice | null>(null);
   useEffect(() => {
-    void fetch("/runs")
+    void fetch("/watched")
       .then((response) => response.json())
-      .then(setRuns);
+      .then(setWatched);
   }, []);
-  const { groups, notKept } = menu(runs);
-  // Every Test clip of both runs in one drop-down, each named with its language and its run's date and branch.
+  const groups = menu(watched);
+  // Every Test clip the side played in one drop-down, under its situation.
   const picker = (
     <select
       value={chosen?.value ?? ""}
@@ -70,29 +70,14 @@ function Page() {
   );
   return (
     <main style={{ fontFamily: "system-ui" }}>
-      {chosen === null ? (
-        <>
-          {picker}
-          {notKept.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </>
-      ) : (
-        <Watching key={chosen.value} language={chosen.language} watched={chosen.watched} picker={picker} />
-      )}
+      {/* Which run and which side, always in sight, so one is never taken for the other. */}
+      {watched !== null && <h1 style={{ fontSize: "1em", margin: "0 0 0.4em" }}>{heading(watched)}</h1>}
+      {chosen === null ? picker : <Watching key={chosen.value} watched={chosen.watched} picker={picker} />}
     </main>
   );
 }
 
-function Watching({
-  language,
-  watched,
-  picker,
-}: {
-  readonly language: Language;
-  readonly watched: WatchedClip;
-  readonly picker: ReactNode;
-}) {
+function Watching({ watched, picker }: { readonly watched: WatchedClip; readonly picker: ReactNode }) {
   // Phone 1 first. One audio player for every Phone, so its own volume, the one volume, carries across switches.
   const [chosen, setChosen] = useState(0);
   const phone = watched.phones[chosen] as WatchedPhone;
@@ -236,7 +221,7 @@ function Watching({
         <audio
           ref={audio}
           controls
-          src={`/recordings/${language}/${watched.name}/${phone.name}`}
+          src={`/recordings/${watched.name}/${phone.name}`}
           onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
         />
       </header>
@@ -345,7 +330,6 @@ function Watching({
               player.currentTime = Math.max(0, recordingAt(loaded.current, session));
             }
           }}
-          translated={language === "korean"}
         />
         <ResizeBar
           title="Drag to resize the Answer key"
@@ -438,7 +422,6 @@ function Intestines({
   pick,
   pause,
   seek,
-  translated,
 }: {
   readonly shown: ClipShown;
   readonly now: number;
@@ -447,7 +430,6 @@ function Intestines({
   readonly pick: (moment: Moment) => void;
   readonly pause: () => void;
   readonly seek: (session: number) => void;
-  readonly translated: boolean;
 }) {
   const lanes = useMemo(() => shown.lanes(phone), [shown, phone]);
   const [shownEitherSide, setShownEitherSide] = useState(SHOWN_EITHER_SIDE);
@@ -522,9 +504,9 @@ function Intestines({
               key={lane}
               style={{
                 position: "relative",
-                // A run read as heard has nothing to translate: its Translation lane is one thin row.
+                // A Hearing run is read as heard, so has nothing to translate: its Translation lane is one thin row.
                 height:
-                  lane === "Translation" && !translated
+                  lane === "Translation"
                     ? `${NAME_ROOM}em`
                     : `calc(${NAME_ROOM + 0.2}em + max(${ROW}em, ${(barRows + chipRows) * ROW}em + ${greyLines.length * (GREY_LINE + GREY_GAP)}px))`,
                 borderBottom: "1px solid #eee",
@@ -541,7 +523,7 @@ function Intestines({
                 }}
               >
                 {lane}
-                {lane === "Translation" && !translated && " · nothing to translate: this run is read as heard"}
+                {lane === "Translation" && " · nothing to translate: a Hearing run is read as heard"}
               </span>
               {bars.map(({ bar, row }, index) => {
                 const left = x(bar.start);

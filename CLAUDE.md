@@ -11,8 +11,7 @@
 ## Checks
 
 - On the Mac, run only the tests for what you touched and `scripts/check`.
-- If your change could move the Bench's score, score before you change anything, then after, and compare the two results files: `scripts/bench`, a Quick look, the only Bench run. Run `scripts/bench --translate` only when the change touches translation.
-- A pull request that may move a score shows its before and after for each Scenario.
+- If your change could move a Bench reading, run `scripts/bench` with a plan for what it might move. Use the Translation route only when the change touches translation.
 - Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills

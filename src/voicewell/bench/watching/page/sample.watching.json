@@ -1,11 +1,9 @@
 {
-  "started": "2026-12-08 09:30",
-  "branch": "sample",
-  "language": "korean",
-  "candidate": "sample-candidate",
+  "plan": "2026-12-08-0930-sample",
+  "started": "2026-12-08T09:30:00+00:00",
   "clips": [
     {
-      "scenario": "Two people talk",
+      "situation": "two-people",
       "name": "two-people-1",
       "phones": [
         {
@@ -323,7 +321,10 @@
           ]
         }
       ],
-      "measures": ["Words wrong: 10%", "Who said it wrong: 0%"],
+      "measures": [
+        "short reply: 2 turns, 1 wrong words of 4 said",
+        "short reply · tcpWER: share 0.25 (reported, no limit)"
+      ],
       "intestines": [
         {
           "lane": "Hearing",
@@ -415,5 +416,8 @@
         }
       ]
     }
-  ]
+  ],
+  "run": "2026-12-08-0930-sample",
+  "side": "before",
+  "kept_from": "2026-12-07-1800-sample"
 }

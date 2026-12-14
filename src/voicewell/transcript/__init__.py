@@ -28,7 +28,14 @@ from voicewell.transcript.word_scorer import (
     rows_of,
     spots_of,
 )
-from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
+from voicewell.transcript.word_statistics import (
+    BEAM,
+    KEPT_GUESSES,
+    WEIGHT,
+    WORD_BONUS,
+    WordStatistics,
+    remembering_decoding,
+)
 
 __all__ = [
     "TODAYS_DIALS",
@@ -38,6 +45,7 @@ __all__ = [
     "SavedLine",
     "Transcript",
     "TranscriptChange",
+    "remembering_decoding",
 ]
 
 # The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.

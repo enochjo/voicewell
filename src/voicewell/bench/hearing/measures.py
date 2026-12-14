@@ -1,0 +1,164 @@
+"""The Hearing route's Measures, each read from the turns of one row of a reading. A share is counted over everything in
+the row; where today's Measure takes the worst Phone, it does so within each clip's part of the row, those then added
+up across clips."""
+
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+
+import numpy as np
+
+from voicewell.bench.hearing.scoring import TurnScore
+from voicewell.bench.measure import Figures, Measure, typical_and_slowest
+
+# What the rest of the route reads; the plan check reads OFFERED.
+__all__ = ["OFFERED"]
+
+# A row's turns, clip by clip.
+type Row = Sequence[Sequence[TurnScore]]
+
+
+def _every_turn(row: Row) -> list[TurnScore]:
+    """The row's turns, from every clip."""
+    return [turn for clip in row for turn in clip]
+
+
+def _share(count: int, out_of: int, per: int = 1) -> float | None:
+    """`count` per `per` of `out_of`, rounded; none out of none is no figure."""
+    return round(per * count / out_of, 4) if out_of else None
+
+
+def _of_words_said(row: Row, count: Callable[[TurnScore], int]) -> Figures:
+    """`count`, added up over the row's turns, as a share of the words said in them."""
+    turns = _every_turn(row)
+    return {"share": _share(sum(count(turn) for turn in turns), sum(turn.words_said for turn in turns))}
+
+
+def _worst_phone(row: Row, count: Callable[[TurnScore], Mapping[str, int]]) -> int:
+    """`count` of the Phone with the most in each clip's part of the row, added up across clips."""
+    return sum(max(sum((Counter(count(turn)) for turn in clip), Counter[str]()).values(), default=0) for clip in row)
+
+
+def _erasure(row: Row) -> Figures:
+    """Erasure: the shown words of the row's lines a reader lost, the worst Phone's, for each word of its Saved
+    lines."""
+    return {
+        "per_saved_word": _share(
+            _worst_phone(row, lambda turn: turn.erased_words), sum(turn.saved_words for turn in _every_turn(row))
+        )
+    }
+
+
+def _extra(row: Row) -> Figures:
+    """extra: the row's words the Transcript holds that no one said, Overheard copies among them, over all the words
+    said in it."""
+    return _of_words_said(row, lambda turn: turn.extra_words)
+
+
+def _final(row: Row) -> Figures:
+    """Final: how long after the row's right words were said Phones showed them final, typical and slowest."""
+    return typical_and_slowest([seconds for turn in _every_turn(row) for seconds in turn.finals])
+
+
+def _first_shown(row: Row) -> Figures:
+    """First shown: how long after the row's right words were said Phones first showed them, typical and slowest."""
+    return typical_and_slowest([seconds for turn in _every_turn(row) for seconds in turn.firsts])
+
+
+def _guessing(row: Row) -> Figures:
+    """guessing: of the row's Guessed words, those right, the word said there by the person whose voice it shows in;
+    and the Guessed words wrong, misheard or extra, over all the words said in it."""
+    turns = _every_turn(row)
+    guessed = sum(turn.guessed_words for turn in turns)
+    right = sum(turn.guessed_right_words for turn in turns)
+    return {
+        "right_share": _share(right, guessed),
+        "wrong_share": _share(guessed - right, sum(turn.words_said for turn in turns)),
+    }
+
+
+def _misheard(row: Row) -> Figures:
+    """misheard: the row's said words the Transcript holds as another word, over all the words said in it; and of
+    those, the ones shown as heard, not guessed: a wrong word that looks sure."""
+    return {
+        "share": _of_words_said(row, lambda turn: turn.misheard_words)["share"],
+        "shown_as_heard_share": _of_words_said(row, lambda turn: turn.misheard_as_heard_words)["share"],
+    }
+
+
+def _missed(row: Row) -> Figures:
+    """missed: the row's said words the Transcript doesn't hold, over all the words said in it."""
+    return _of_words_said(row, lambda turn: turn.missed_words)
+
+
+def _overheard_copies(row: Row) -> Figures:
+    """Overheard copies: the row's extra words that copy a word said then, kept more than once by the Transcript, over
+    all the words said in it."""
+    return _of_words_said(row, lambda turn: turn.overheard_copy_words)
+
+
+def _renamings(row: Row) -> Figures:
+    """renamings: the row's Saved lines renamed by a join of two voices, per 100 Saved lines, and their words per 100
+    saved words; and how long from a renamed line's last word to its renaming, typical and slowest."""
+    turns = _every_turn(row)
+    waits = [waited for turn in turns for waited in turn.renaming_waits]
+    return {
+        "lines_per_100_lines": _share(
+            sum(len(turn.renamed_words) for turn in turns), sum(turn.saved_lines for turn in turns), 100
+        ),
+        "words_per_100_words": _share(
+            sum(sum(turn.renamed_words) for turn in turns), sum(turn.saved_words for turn in turns), 100
+        ),
+        "typical_s": round(float(np.median(waits)), 3) if waits else None,
+        "slowest_s": round(max(waits), 3) if waits else None,
+    }
+
+
+def _short_reply_credit(row: Row) -> Figures:
+    """short-reply credit: of the row's short replies with words, those with every word in their speaker's voice, right
+    or misheard."""
+    replies = [turn for turn in _every_turn(row) if turn.short_reply and turn.words_said]
+    return {"share": _share(sum(not turn.missed_words for turn in replies), len(replies))}
+
+
+def _tcpwer(row: Row) -> Figures:
+    """tcpWER: all the row's wrong words over all the words said in it."""
+    return _of_words_said(row, lambda turn: turn.wrong_words)
+
+
+def _voice_changes(row: Row) -> Figures:
+    """voice changes: the row's shown lines' voice changes, the worst Phone's, per 100 of its Saved lines; and the
+    longest from a line first shown to a voice change, on any Phone."""
+    turns = _every_turn(row)
+    waits = [waited for turn in turns for waited in turn.voice_change_waits]
+    return {
+        "per_100_lines": _share(
+            _worst_phone(row, lambda turn: turn.voice_changes), sum(turn.saved_lines for turn in turns), 100
+        ),
+        "last_s": round(max(waits), 3) if waits else None,
+    }
+
+
+def _wrong_person(row: Row) -> Figures:
+    """wrong person: the row's words wrong only as credited to the wrong person, over all the words said in it: tcpWER
+    less the wrong words were any word free to be any voice's (greedy tcORC-WER)."""
+    return _of_words_said(row, lambda turn: turn.wrong_words - turn.wrong_words_whoever_said_them)
+
+
+_MEASURES: tuple[Measure[Row], ...] = (
+    Measure("Erasure", _erasure, 0.2, lambda limit: f"under {limit:g}"),
+    Measure("extra", _extra),
+    Measure("Final", _final, 3.0, lambda limit: f"{limit:g} s or less, typical and slowest"),
+    Measure("First shown", _first_shown, 1.0, lambda limit: f"{limit:g} s or less, typical and slowest"),
+    Measure("guessing", _guessing),
+    Measure("misheard", _misheard),
+    Measure("missed", _missed),
+    Measure("Overheard copies", _overheard_copies),
+    Measure("renamings", _renamings),
+    Measure("short-reply credit", _short_reply_credit),
+    Measure("tcpWER", _tcpwer),
+    Measure("voice changes", _voice_changes),
+    Measure("wrong person", _wrong_person),
+)
+
+# Every Measure, by its name.
+OFFERED = {measure.name: measure for measure in _MEASURES}
