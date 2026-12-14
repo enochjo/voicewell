@@ -3,7 +3,17 @@
 
 import type { ShownWord } from "../../../../../../phone_page/src/phone_link";
 import { next, opened, type Screen, type Step } from "../../../../../../phone_page/src/pure_piece";
-import type { Moment as KeptMoment, Lane, Received, Watched, WatchedClip, WatchedPhone } from "./watching_file";
+import type {
+  Moment as KeptMoment,
+  Lane,
+  Received,
+  ScoredMeasure,
+  ScoredRow,
+  ShownFigure,
+  Watched,
+  WatchedClip,
+  WatchedPhone,
+} from "./watching_file";
 
 // A moment drawn in a lane: one the Bench side kept, or one of the Sent to Phone lane, drawn from what a Phone received.
 export type Moment = Omit<KeptMoment, "lane"> & { readonly lane: Lane | "Sent to Phone" };
@@ -41,11 +51,6 @@ export function recordingAt(phone: WatchedPhone, session: number): number {
 }
 export function sessionAt(phone: WatchedPhone, recording: number): number {
   return (recording - phone.recording_at_session_start) / phone.recording_seconds_per_session_second;
-}
-
-// The seconds from the session's moment `session` until `phone` tapped to record, or null once it had.
-export function untilTap(phone: WatchedPhone, session: number): number | null {
-  return recordingAt(phone, session) < 0 ? sessionAt(phone, 0) - session : null;
 }
 
 // The Answer key at the session's moment `session`, timed on the first Phone's Recording: each line, its True speaker and
@@ -363,9 +368,9 @@ export interface ClipShown {
   readonly screenAt: (phone: number, session: number) => Screen;
   // Each lane, top to bottom, as the Phone named `phone` is watched.
   readonly lanes: (phone: string) => readonly LaneShown[];
-  // The moment the lanes are drawn about at the session's moment `now`: at the Recording's end, when `now` is
-  // endless, the last moment kept.
-  readonly lanesAt: (now: number) => number;
+  // The session's end, the same whichever Phone is watched: the last moment any Phone received a message, such as the
+  // Voice names given at the end, or the Intestines kept one.
+  readonly end: number;
   // The moment a step of `by` lands on from the session's moment `now`, as the Phone named `phone` is watched: the
   // next or previous chip, or a bar's first moment, from `picked` if playback is still on it; undefined past the ends.
   readonly step: (phone: string, picked: Moment | null, now: number, by: 1 | -1) => Moment | undefined;
@@ -416,7 +421,11 @@ export function clipShown(clip: WatchedClip): ClipShown {
   return {
     screenAt: (phone, session) => screenAt(shown[phone] ?? [], session),
     lanes,
-    lanesAt: (now) => (Number.isFinite(now) ? now : Math.max(0, ...kept.map((moment) => moment.at))),
+    end: Math.max(
+      0,
+      ...kept.map(({ at }) => at),
+      ...clip.phones.flatMap(({ received }) => received.map(({ at }) => at)),
+    ),
     step: (phone, picked, now, by) => {
       const moments = steppable(phone);
       const index = picked !== null && Math.abs(picked.at - now) < 0.01 ? moments.indexOf(picked) : -1;
@@ -440,6 +449,92 @@ export function barAt(
   const words = bar.sends.findLast((send) => send.at <= at && send !== bar.ended) ?? bar.sends[0];
   const label = lane === "Hearing" ? `${bar.phone} heard: "${words?.label}"` : `${bar.phone} ${words?.label}`;
   return { done, shownNow, label };
+}
+
+// One Measure of a Test clip: what it means, its limit as said or null for none, and its figures in each row, headed by
+// the row's heading in row order, each marked if past that limit.
+export interface ScoreShown {
+  readonly measure: string;
+  readonly meaning: string;
+  readonly limit: string | null;
+  readonly byRow: readonly { readonly row: string; readonly figures: readonly ShownFigure[] }[];
+}
+
+// A Test clip's rows, the picked Moments' first, each with its heading and its words and turns counted; its headline,
+// the Measures shown first; and every Measure with all its figures.
+export function scoresShown(clip: WatchedClip): {
+  readonly rows: readonly { readonly name: string; readonly heading: string; readonly counted: string }[];
+  readonly headline: readonly ScoreShown[];
+  readonly every: readonly ScoreShown[];
+} {
+  const heading = (row: ScoredRow) => row.row.charAt(0).toUpperCase() + row.row.slice(1);
+  // Every row holds the same Measures in the same order.
+  const byMeasure = (of: (row: ScoredRow) => readonly ScoredMeasure[]) =>
+    of(clip.scores[0] as ScoredRow).map(({ name, meaning, limit }, index) => ({
+      measure: name,
+      meaning,
+      limit,
+      byRow: clip.scores.map((row) => ({ row: heading(row), figures: (of(row)[index] as ScoredMeasure).figures })),
+    }));
+  return {
+    rows: clip.scores.map((row) => ({
+      name: row.row,
+      heading: heading(row),
+      counted: `${row.wrong_words} wrong of ${row.words_said} words said, ${row.turns} turns`,
+    })),
+    headline: byMeasure((row) => row.headline),
+    every: byMeasure((row) => row.measures),
+  };
+}
+
+// The session's moment `seconds` as the player's clock shows it, in minutes and seconds, such as 1:05; 0:00 before the
+// session starts.
+export function clock(seconds: number): string {
+  const shown = Math.max(0, seconds);
+  return `${Math.floor(shown / 60)}:${String(Math.floor(shown % 60)).padStart(2, "0")}`;
+}
+
+// The time bar to the session's `end` at its moment `now`, `phone` watched: its length in seconds; the percentages
+// striped, before `phone`'s tap, and done by `now`; and what the stripes say, or null for none.
+export function sessionBar(
+  phone: WatchedPhone,
+  now: number,
+  end: number,
+): { readonly length: number; readonly tapShare: number; readonly nowShare: number; readonly silence: string | null } {
+  const tap = sessionAt(phone, 0);
+  const length = Math.max(end, 1);
+  const share = (at: number) => Math.max(0, Math.min(1, at / length)) * 100;
+  const silence =
+    share(tap) > 0
+      ? `No audio before ${clock(tap)}: ${phone.name} hadn't started recording` +
+        (now < tap ? ` · starts in ${Math.ceil(tap - now)} s` : "")
+      : null;
+  return { length, tapShare: share(tap), nowShare: share(now), silence };
+}
+
+// Time running on in silence, without a Recording: from the session's moment `from`, begun at the page's clock
+// `startedAt`, in milliseconds.
+export interface Silent {
+  readonly from: number;
+  readonly startedAt: number;
+}
+
+// Play pressed at the session's moment `at`, at the page's clock `ms`: time runs on from there, or from the session's
+// start once at its `end`.
+export function playFrom(at: number, end: number, ms: number): Silent {
+  return { from: at >= end ? 0 : at, startedAt: ms };
+}
+
+// The session's moment `silent` has reached at the page's clock `ms`: time runs at the Recording's own speed.
+export function silentAt(silent: Silent, ms: number): number {
+  return silent.from + (ms - silent.startedAt) / 1000;
+}
+
+// The second of `phone`'s Recording that plays the session's moment `session`, once `loaded`; null before its tap or
+// while it loads, when the page holds the moment and time runs on in silence.
+export function heardAt(phone: WatchedPhone, session: number, loaded: boolean): number | null {
+  const second = recordingAt(phone, session);
+  return loaded && second >= 0 ? second : null;
 }
 
 // What the panel's foot says of the moment `picked`, at the lanes' moment `at`.

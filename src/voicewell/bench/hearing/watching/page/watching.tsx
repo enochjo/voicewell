@@ -12,16 +12,21 @@ import {
   type ClipShown,
   chipText,
   clipShown,
+  clock,
   explanation,
   heading,
+  heardAt,
   type LiveBar,
   type Moment,
   menu,
-  recordingAt,
+  playFrom,
+  type Silent,
+  scoresShown,
   sessionAt,
-  untilTap,
+  sessionBar,
+  silentAt,
 } from "./shown";
-import type { Watched, WatchedClip, WatchedPhone } from "./watching_file";
+import type { ShownFigure, Watched, WatchedClip, WatchedPhone } from "./watching_file";
 
 // The panels' one height: an iPhone 14 Pro's 852-point screen in its 10-point frame, or less when the window is short.
 const PANEL_HEIGHT = "min(872px, 80vh)";
@@ -33,6 +38,24 @@ const PANEL = {
   borderRadius: "8px",
   padding: "0.6em",
 } as const;
+
+// Every control's one look, one height, so a row of them lines up.
+const CONTROL = {
+  height: 32,
+  boxSizing: "border-box",
+  border: "1px solid #d9d9de",
+  borderRadius: "8px",
+  background: "#fff",
+  fontSize: "14px",
+  padding: "0 10px",
+  whiteSpace: "nowrap",
+  display: "inline-flex",
+  alignItems: "center",
+  cursor: "pointer",
+} as const;
+
+// A cell of the playback row: one control tall, its contents centred on the row's line.
+const ON_THE_LINE = { height: CONTROL.height, display: "flex", alignItems: "center" } as const;
 
 function Page() {
   const [watched, setWatched] = useState<Watched | null>(null);
@@ -46,6 +69,8 @@ function Page() {
   // Every Test clip the side played in one drop-down, under its situation.
   const picker = (
     <select
+      aria-label="Clip"
+      style={{ ...CONTROL, minWidth: "14em" }}
       value={chosen?.value ?? ""}
       onChange={(event) => {
         const choice = groups.flatMap((group) => group.choices).find(({ value }) => value === event.target.value);
@@ -71,7 +96,9 @@ function Page() {
   return (
     <main style={{ fontFamily: "system-ui" }}>
       {/* Which run and which side, always in sight, so one is never taken for the other. */}
-      {watched !== null && <h1 style={{ fontSize: "1em", margin: "0 0 0.4em" }}>{heading(watched)}</h1>}
+      {watched !== null && (
+        <h1 style={{ fontSize: "0.75em", fontWeight: 400, color: "#888", margin: "0 0 0.6em" }}>{heading(watched)}</h1>
+      )}
       {chosen === null ? picker : <Watching key={chosen.value} watched={chosen.watched} picker={picker} />}
     </main>
   );
@@ -82,95 +109,101 @@ function Watching({ watched, picker }: { readonly watched: WatchedClip; readonly
   const [chosen, setChosen] = useState(0);
   const phone = watched.phones[chosen] as WatchedPhone;
   const shown = useMemo(() => clipShown(watched), [watched]);
+  const scores = useMemo(() => scoresShown(watched), [watched]);
   const audio = useRef<HTMLAudioElement>(null);
-  // The Phone whose Recording the player holds, so its time is read on that Phone's clock, which changes only once the
-  // new Recording is loaded; and the session's moment held while switching, or while it falls before that Recording.
-  const loaded = useRef(watched.phones[0] as WatchedPhone);
-  const held = useRef<number | null>(null);
+  // The Phone whose Recording the player holds, so its time is read on that Phone's clock; and whether the next
+  // Recording is still loading, when the player's time is no Phone's.
+  const loaded = useRef(phone);
+  const loading = useRef(true);
+  // The session's moment shown while the player can't give it: before the Phone's tap, or while a Recording loads. A
+  // clip opens at the session's start.
+  const held = useRef<number | null>(0);
+  // Set while time runs on without the Recording, before the tap or while one loads, from the moment play was pressed.
+  const silent = useRef<Silent | null>(null);
+  const [playing, setPlaying] = useState(false);
   // The session's moment shown, in seconds.
   const [moment, setMoment] = useState(0);
+  // At the Recording's end, the session's end, so the screen shows what arrived after it, such as the Voice names.
+  const now = () => {
+    const player = audio.current as HTMLAudioElement;
+    return held.current ?? (player.ended ? shown.end : sessionAt(loaded.current, player.currentTime));
+  };
+  const isPlaying = () => silent.current !== null || !(audio.current as HTMLAudioElement).paused;
+  const following = useRef({ now, isPlaying });
+  following.current = { now, isPlaying };
   useEffect(() => {
     let frame = requestAnimationFrame(function follow() {
-      const player = audio.current;
-      // At the Recording's end, the session's last screen, with what arrived after it, such as the Voice names the
-      // Bench gives at the clip's end.
-      const atEnd = player !== null && player.duration > 0 && player.currentTime >= player.duration;
-      setMoment(
-        held.current ?? (atEnd ? Number.POSITIVE_INFINITY : sessionAt(loaded.current, player?.currentTime ?? 0)),
-      );
+      const player = audio.current as HTMLAudioElement;
+      const running = silent.current;
+      if (running !== null) {
+        const at = silentAt(running, performance.now());
+        const second = heardAt(loaded.current, at, !loading.current);
+        if (second === null) {
+          held.current = at;
+        } else {
+          silent.current = null;
+          held.current = null;
+          player.currentTime = second;
+          void player.play();
+        }
+      }
+      setPlaying(following.current.isPlaying());
+      setMoment(following.current.now());
       frame = requestAnimationFrame(follow);
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-  // Switching keeps the session's moment: the new Phone's Recording starts where that moment falls on it, or, for a
-  // moment before its tap, stays at its start, paused, the moment held until it is played or moved.
-  const choose = (next: number) => {
-    const player = audio.current;
-    if (player === null || next === chosen) {
+  const pause = () => {
+    silent.current = null;
+    (audio.current as HTMLAudioElement).pause();
+  };
+  // Time runs on from the moment shown, or from the start once at the end; the Recording takes over where it holds it.
+  const play = () => {
+    silent.current = playFrom(now(), shown.end, performance.now());
+  };
+  const toggle = () => (isPlaying() ? pause() : play());
+  const toggled = useRef(toggle);
+  toggled.current = toggle;
+  // Paused at the session's moment `session`: its Recording's second, or, before its tap or while a Recording loads,
+  // the moment held until played or moved.
+  const seek = (session: number) => {
+    pause();
+    const second = heardAt(loaded.current, session, !loading.current);
+    if (second === null) {
+      held.current = session;
       return;
     }
-    const kept = held.current ?? sessionAt(loaded.current, player.currentTime);
-    held.current = kept;
-    const playing = !player.paused;
-    const phoneNext = watched.phones[next] as WatchedPhone;
-    player.addEventListener(
-      "loadedmetadata",
-      () => {
-        loaded.current = phoneNext;
-        const second = recordingAt(phoneNext, kept);
-        if (second < 0) {
-          const letGo = () => {
-            held.current = null;
-          };
-          player.addEventListener("play", letGo, { once: true });
-          player.addEventListener("seeking", letGo, { once: true });
-          return;
-        }
-        player.currentTime = second;
-        held.current = null;
-        if (playing) {
-          void player.play();
-        }
-      },
-      { once: true },
-    );
+    held.current = null;
+    (audio.current as HTMLAudioElement).currentTime = second;
+  };
+  // Switching keeps the session's moment, and keeps playing if it was, in silence until the new Phone's Recording
+  // loads and holds that moment.
+  const choose = (next: number) => {
+    const wasPlaying = isPlaying();
+    const from = now();
+    pause();
+    loading.current = true;
+    held.current = from;
+    if (wasPlaying) {
+      silent.current = { from, startedAt: performance.now() };
+    }
     setChosen(next);
+  };
+  // A Recording just loaded holds the moment shown, unless that falls before its tap or time runs on in silence.
+  const arrived = () => {
+    loaded.current = phone;
+    loading.current = false;
+    const second = heardAt(phone, held.current as number, true);
+    if (silent.current === null && second !== null) {
+      held.current = null;
+      (audio.current as HTMLAudioElement).currentTime = second;
+    }
   };
   // Widths dragged by the bars, in pixels; null until dragged, the page's own widths.
   const [phoneWidth, setPhoneWidth] = useState<number | null>(null);
   const [keyWidth, setKeyWidth] = useState<number | null>(null);
-  // The moment picked, explained in the Intestines; the Recording's speed; and its length, once loaded, for the slider.
+  // The moment picked, explained in the Intestines.
   const [picked, setPicked] = useState<Moment | null>(null);
-  const [speed, setSpeed] = useState(1);
-  const [duration, setDuration] = useState(0);
-  // Paused at the session's moment `session`: its Recording's second, or, before its tap, the start, the moment held
-  // until it is played or moved, as switching Phones does.
-  const seek = (session: number) => {
-    const player = audio.current;
-    if (player === null) {
-      return;
-    }
-    player.pause();
-    const second = recordingAt(loaded.current, session);
-    if (second >= 0) {
-      held.current = null;
-      player.currentTime = second;
-      return;
-    }
-    player.currentTime = 0;
-    player.addEventListener(
-      "seeked",
-      () => {
-        held.current = session;
-        const letGo = () => {
-          held.current = null;
-        };
-        player.addEventListener("play", letGo, { once: true });
-        player.addEventListener("seeking", letGo, { once: true });
-      },
-      { once: true },
-    );
-  };
   // The next or previous moment shown, paused there and picked.
   const step = (by: 1 | -1) => {
     const landing = shown.step(phone.name, picked, moment, by);
@@ -182,101 +215,18 @@ function Watching({ watched, picker }: { readonly watched: WatchedClip; readonly
   // The space bar plays and pauses, unless a drop-down or the player itself, which has its own, has the keyboard.
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      const player = audio.current;
-      if (
-        event.key !== " " ||
-        player === null ||
-        event.target instanceof HTMLSelectElement ||
-        event.target instanceof HTMLAudioElement
-      ) {
+      if (event.key !== " " || event.target instanceof HTMLSelectElement || event.target instanceof HTMLAudioElement) {
         return;
       }
       event.preventDefault();
-      if (player.paused) {
-        void player.play();
-      } else {
-        player.pause();
-      }
+      toggled.current();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
   }, []);
   const screen = shown.screenAt(chosen, moment);
-  const beforeTap = untilTap(phone, moment);
   return (
     <>
-      <header style={{ display: "flex", flexWrap: "wrap", gap: "0.6em 1.2em", alignItems: "center" }}>
-        {picker}
-        <label>
-          Phone{" "}
-          <select value={chosen} onChange={(event) => choose(Number(event.target.value))}>
-            {watched.phones.map((each, number) => (
-              <option key={each.name} value={number}>
-                {each.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {/* biome-ignore lint/a11y/useMediaCaption: the screen beside it is the captions. */}
-        <audio
-          ref={audio}
-          controls
-          src={`/recordings/${watched.name}/${phone.name}`}
-          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        />
-      </header>
-      <p style={{ fontSize: "0.8em", color: "#555", margin: "0.4em 0" }}>{watched.measures.join(" · ")}</p>
-      {/* Speed at normal pitch, which every panel follows, as it follows the Recording's time; a new Recording loads at
-          the default rate, so both are set. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4em", alignItems: "center", margin: "0.4em 0" }}>
-        {[0.25, 0.5, 1, 2].map((each) => (
-          <button
-            type="button"
-            key={each}
-            aria-pressed={each === speed}
-            onClick={() => {
-              const player = audio.current;
-              if (player !== null) {
-                player.defaultPlaybackRate = each;
-                player.playbackRate = each;
-              }
-              setSpeed(each);
-            }}
-            style={{ fontWeight: each === speed ? 700 : undefined, background: each === speed ? "#dde8ff" : undefined }}
-          >
-            {each}×
-          </button>
-        ))}
-        <button type="button" title="Previous moment" onClick={() => step(-1)}>
-          ◀ moment
-        </button>
-        <button type="button" title="Next moment" onClick={() => step(1)}>
-          moment ▶
-        </button>
-        <input
-          type="range"
-          aria-label="Time"
-          min={0}
-          max={duration}
-          step={0.01}
-          value={Number.isFinite(moment) ? Math.max(0, recordingAt(loaded.current, moment)) : duration}
-          onChange={(event) => {
-            if (audio.current !== null) {
-              audio.current.currentTime = Number(event.target.value);
-            }
-          }}
-          style={{ flex: 1, minWidth: "10em" }}
-        />
-        <span style={{ fontVariantNumeric: "tabular-nums" }}>
-          {(Number.isFinite(moment) ? moment : sessionAt(loaded.current, duration)).toFixed(2)} s
-        </span>
-      </div>
-      {beforeTap !== null ? (
-        <p role="status">
-          {phone.name} hadn't started recording yet at this moment; its Recording starts when it tapped, about{" "}
-          {Math.round(beforeTap)} seconds later.
-        </p>
-      ) : null}
       {/* Phone, Intestines, Answer key. The phone is as wide as its iPhone 14 Pro shape allows at the panels' height,
           and never wider than a quarter of the window, so it shrinks, keeping its shape, rather than push the others off.
           A bar between each two panels drags their widths; heights never change, and widths reset on reload. */}
@@ -284,12 +234,62 @@ function Watching({ watched, picker }: { readonly watched: WatchedClip; readonly
         style={{
           display: "grid",
           gridTemplateColumns: `${phoneWidth === null ? `min(413px, calc(${PANEL_HEIGHT} * 413 / 872), 25vw)` : `${phoneWidth}px`} 10px 1fr 10px ${keyWidth === null ? "28em" : `${keyWidth}px`}`,
-          gap: "0.4em",
+          gap: "1.4em 0.4em",
           alignItems: "start",
         }}
       >
+        {/* One line: the pickers over the Phone, and the whole player inside the Intestines' width; every control is one
+            height, so their centres and the bar's share that line. */}
+        <div style={{ ...ON_THE_LINE, gap: "0.6em" }}>
+          <span style={{ display: "flex", gap: "0.4em", alignItems: "center", color: "#666" }}>Clip {picker}</span>
+          <label style={{ display: "flex", gap: "0.4em", alignItems: "center", color: "#666", marginLeft: "0.6em" }}>
+            Phone
+            <select value={chosen} onChange={(event) => choose(Number(event.target.value))} style={CONTROL}>
+              {watched.phones.map((each, number) => (
+                <option key={each.name} value={number}>
+                  {each.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {/* biome-ignore lint/a11y/useMediaCaption: the screen beside it is the captions. */}
+        <audio
+          ref={audio}
+          src={`/recordings/${watched.name}/${phone.name}`}
+          onLoadedMetadata={arrived}
+          style={{ display: "none" }}
+        />
+        <div style={{ ...ON_THE_LINE, gridColumn: 3, gap: "0.6em", padding: "0 4%" }}>
+          <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: "#444" }}>
+            {clock(moment)} / {clock(shown.end)}
+          </span>
+          <button
+            type="button"
+            onClick={toggle}
+            title={playing ? "Pause" : "Play"}
+            style={{
+              ...CONTROL,
+              width: CONTROL.height,
+              padding: 0,
+              justifyContent: "center",
+              borderRadius: "50%",
+              background: "#222",
+              borderColor: "#222",
+            }}
+          >
+            <Icon shape={playing ? "pause" : "forward"} colour="#fff" />
+          </button>
+          <SessionBar phone={phone} now={moment} end={shown.end} seek={seek} />
+          <button type="button" title="Previous moment" onClick={() => step(-1)} style={CONTROL}>
+            <Icon shape="back" colour="#222" /> Previous
+          </button>
+          <button type="button" title="Next moment" onClick={() => step(1)} style={CONTROL}>
+            Next <Icon shape="forward" colour="#222" />
+          </button>
+        </div>
         {/* A container, so the text inside the phone scales with its width: 16px at its true 413px. */}
-        <section style={{ containerType: "inline-size" }}>
+        <section style={{ gridColumn: 1, containerType: "inline-size" }}>
           <div
             style={{
               border: "10px solid #222",
@@ -310,36 +310,156 @@ function Watching({ watched, picker }: { readonly watched: WatchedClip; readonly
           title="Drag to resize the Phone"
           from={(bar) => bar.previousElementSibling}
           resize={(width, bar) => {
-            const height = bar.nextElementSibling?.getBoundingClientRect().height ?? 872;
+            const height = bar.nextElementSibling?.firstElementChild?.getBoundingClientRect().height ?? 872;
             setPhoneWidth(Math.max(160, Math.min(413, (height * 413) / 872, width)));
           }}
         />
-        <Intestines
-          shown={shown}
-          now={moment}
-          phone={phone.name}
-          picked={picked}
-          pick={(each) => {
-            setPicked(each);
-            audio.current?.pause();
-          }}
-          pause={() => audio.current?.pause()}
-          seek={(session) => {
-            const player = audio.current;
-            if (player !== null) {
-              player.currentTime = Math.max(0, recordingAt(loaded.current, session));
-            }
-          }}
-        />
+        <div>
+          <Intestines
+            shown={shown}
+            now={moment}
+            phone={phone.name}
+            picked={picked}
+            pick={(each) => {
+              setPicked(each);
+              pause();
+            }}
+            seek={seek}
+          />
+          <EveryScore scores={scores} />
+        </div>
         <ResizeBar
           title="Drag to resize the Answer key"
           from={(bar) => bar.nextElementSibling}
           resize={(width) => setKeyWidth(Math.max(220, Math.min(900, width)))}
           leftwardGrows
         />
-        <AnswerKey {...answerKeyAt(watched, moment)} />
+        {/* On a short window the column scrolls rather than squeeze the Answer key out of sight. */}
+        <div style={{ height: PANEL_HEIGHT, display: "flex", flexDirection: "column", overflowY: "auto" }}>
+          <Headline scores={scores} />
+          <AnswerKey {...answerKeyAt(watched, moment)} />
+        </div>
       </div>
     </>
+  );
+}
+
+// One time bar over the whole session to its `end`, the same for every Phone, so a Phone that tapped late is watched
+// from the start; before `phone`'s tap the bar is striped and plays in silence.
+function SessionBar({
+  phone,
+  now,
+  end,
+  seek,
+}: {
+  readonly phone: WatchedPhone;
+  readonly now: number;
+  readonly end: number;
+  readonly seek: (session: number) => void;
+}) {
+  const { length, tapShare, nowShare, silence } = sessionBar(phone, now, end);
+  return (
+    <div style={{ flex: 1, minWidth: "4em", position: "relative", height: CONTROL.height }}>
+      <div
+        style={{
+          position: "absolute",
+          top: "50%",
+          left: 0,
+          right: 0,
+          height: "6px",
+          marginTop: "-3px",
+          borderRadius: "3px",
+          background: "#d0d0d0",
+          overflow: "hidden",
+        }}
+      >
+        {tapShare > 0 ? (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: `${tapShare}%`,
+              background: "repeating-linear-gradient(45deg, #d6d6d6 0 4px, #ececec 4px 8px)",
+            }}
+          />
+        ) : null}
+        <div
+          style={{
+            position: "absolute",
+            left: `${tapShare}%`,
+            top: 0,
+            bottom: 0,
+            width: `${Math.max(0, nowShare - tapShare)}%`,
+            background: "#555",
+          }}
+        />
+      </div>
+      {silence !== null ? (
+        <>
+          <div
+            style={{
+              position: "absolute",
+              left: `${tapShare}%`,
+              top: "50%",
+              height: "20px",
+              marginTop: "-10px",
+              width: "2px",
+              background: "#888",
+            }}
+          />
+          <span
+            style={{
+              position: "absolute",
+              top: "calc(100% + 2px)",
+              left: 0,
+              fontSize: "0.7em",
+              lineHeight: 1,
+              color: "#777",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {silence}
+          </span>
+        </>
+      ) : null}
+      <input
+        type="range"
+        aria-label="Time"
+        min={0}
+        max={length}
+        step={0.01}
+        value={Math.min(now, length)}
+        onChange={(event) => seek(Number(event.target.value))}
+        style={{ position: "absolute", inset: 0, width: "100%", margin: 0, opacity: 0, cursor: "pointer" }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: "50%",
+          marginTop: "-8px",
+          left: `calc(${nowShare}% - 8px)`,
+          width: "16px",
+          height: "16px",
+          borderRadius: "50%",
+          background: "#333",
+          pointerEvents: "none",
+        }}
+      />
+    </div>
+  );
+}
+
+// Play, Previous, Next and Pause drawn at one size, which text arrows aren't.
+function Icon({ shape, colour }: { readonly shape: "forward" | "back" | "pause"; readonly colour: string }) {
+  const drawn = {
+    forward: "M2 0 L10 5 L2 10 Z",
+    back: "M8 0 L0 5 L8 10 Z",
+    pause: "M1 0 H4 V10 H1 Z M6 0 H9 V10 H6 Z",
+  };
+  return (
+    <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
+      <path d={drawn[shape]} fill={colour} />
+    </svg>
   );
 }
 
@@ -420,7 +540,6 @@ function Intestines({
   phone,
   picked,
   pick,
-  pause,
   seek,
 }: {
   readonly shown: ClipShown;
@@ -428,7 +547,6 @@ function Intestines({
   readonly phone: string;
   readonly picked: Moment | null;
   readonly pick: (moment: Moment) => void;
-  readonly pause: () => void;
   readonly seek: (session: number) => void;
 }) {
   const lanes = useMemo(() => shown.lanes(phone), [shown, phone]);
@@ -443,22 +561,25 @@ function Intestines({
     if (box === null) {
       return;
     }
+    // The wheel scrolls; only a pinch, which arrives as a wheel with Ctrl held, zooms.
     const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) {
+        return;
+      }
       event.preventDefault();
       zoom(event.deltaY > 0 ? 1.15 : 0.87);
     };
     box.addEventListener("wheel", wheel, { passive: false });
     return () => box.removeEventListener("wheel", wheel);
   }, []);
-  const at = shown.lanesAt(now);
-  const x = (time: number) => 50 + ((time - at) / shownEitherSide) * 50;
+  const x = (time: number) => 50 + ((time - now) / shownEitherSide) * 50;
   return (
     <section style={{ ...PANEL, display: "flex", flexDirection: "column", padding: 0 }}>
       <div style={{ display: "flex", gap: "0.4em", alignItems: "center", padding: "0.3em", fontSize: "0.8em" }}>
-        <button type="button" title="Zoom in" onClick={() => zoom(0.5)}>
+        <button type="button" title="Zoom in" onClick={() => zoom(0.5)} style={{ ...CONTROL, height: 26 }}>
           +
         </button>
-        <button type="button" title="Zoom out" onClick={() => zoom(2)}>
+        <button type="button" title="Zoom out" onClick={() => zoom(2)} style={{ ...CONTROL, height: 26 }}>
           −
         </button>
         <span>showing {Math.round(shownEitherSide * 2)} s</span>
@@ -468,17 +589,14 @@ function Intestines({
         onPointerDown={(down) => {
           // A drag of more than 4px moves through time: a full width of drag is the seconds shown.
           const width = down.currentTarget.getBoundingClientRect().width;
-          const from = at;
+          const from = now;
           dragged.current = false;
           const move = (event: PointerEvent) => {
             const moved = event.clientX - down.clientX;
             if (!dragged.current && Math.abs(moved) <= 4) {
               return;
             }
-            if (!dragged.current) {
-              dragged.current = true;
-              pause();
-            }
+            dragged.current = true;
             seek(from - (moved / width) * 2 * shownEitherSide);
           };
           window.addEventListener("pointermove", move);
@@ -494,171 +612,267 @@ function Intestines({
           touchAction: "pan-y",
         }}
       >
-        <div
-          style={{ position: "absolute", top: 0, bottom: 0, left: "50%", width: "2px", background: "red", zIndex: 3 }}
-        />
-        {lanes.map(({ lane, chips, bars, barRows, chipRows, others, greyLines }) => {
-          const colour = COLOURS[lane];
-          return (
-            <div
-              key={lane}
-              style={{
-                position: "relative",
-                // A Hearing run is read as heard, so has nothing to translate: its Translation lane is one thin row.
-                height:
-                  lane === "Translation"
-                    ? `${NAME_ROOM}em`
-                    : `calc(${NAME_ROOM + 0.2}em + max(${ROW}em, ${(barRows + chipRows) * ROW}em + ${greyLines.length * (GREY_LINE + GREY_GAP)}px))`,
-                borderBottom: "1px solid #eee",
-              }}
-            >
-              <span
+        {/* As tall as every lane, so the red line runs through them all when scrolled. */}
+        <div style={{ position: "relative", minHeight: "100%" }}>
+          <div
+            style={{ position: "absolute", top: 0, bottom: 0, left: "50%", width: "2px", background: "red", zIndex: 3 }}
+          />
+          {lanes.map(({ lane, chips, bars, barRows, chipRows, others, greyLines }) => {
+            const colour = COLOURS[lane];
+            return (
+              <div
+                key={lane}
                 style={{
-                  position: "absolute",
-                  left: "0.3em",
-                  top: "0.2em",
-                  fontSize: "0.75em",
-                  fontWeight: 600,
-                  color: colour,
+                  position: "relative",
+                  // A Hearing run is read as heard, so has nothing to translate: its Translation lane is one thin row.
+                  height:
+                    lane === "Translation"
+                      ? `${NAME_ROOM}em`
+                      : `calc(${NAME_ROOM + 0.2}em + max(${ROW}em, ${(barRows + chipRows) * ROW}em + ${greyLines.length * (GREY_LINE + GREY_GAP)}px))`,
+                  borderBottom: "1px solid #eee",
                 }}
               >
-                {lane}
-                {lane === "Translation" && " · nothing to translate: a Hearing run is read as heard"}
-              </span>
-              {bars.map(({ bar, row }, index) => {
-                const left = x(bar.start);
-                const right = x(bar.end);
-                if (right < -5 || left > 105) {
-                  return null;
-                }
-                // Darker up to the now-line, pale after; its words and a click's explanation are the message sent by now.
-                const { done, shownNow, label } = barAt(lane, bar, at);
-                const isPicked = picked !== null && bar.sends.includes(picked);
-                return (
-                  <button
-                    type="button"
-                    key={`bar ${bar.start} ${index}`}
-                    onClick={() => {
-                      if (dragged.current) {
-                        return;
-                      }
-                      pick(shownNow);
-                    }}
-                    style={{
-                      position: "absolute",
-                      left: `${left}%`,
-                      width: `${right - left}%`,
-                      top: `${NAME_ROOM + row * ROW}em`,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      textAlign: "left",
-                      font: "inherit",
-                      fontSize: "0.72em",
-                      padding: "0.1em 0.3em",
-                      borderRadius: "4px",
-                      border: `1px solid ${isPicked ? PICKED : colour}`,
-                      background: isPicked ? PICKED : `linear-gradient(90deg, #ccc ${done}%, #f5f5f5 ${done}%)`,
-                      color: isPicked ? "#fff" : "#000",
-                      cursor: "pointer",
-                      zIndex: isPicked ? 4 : undefined,
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-              {chips.map(({ moment, row, next }, index) => {
-                const left = x(moment.at);
-                if (left < -30 || left > 110) {
-                  return null;
-                }
-                const isPicked = moment === picked;
-                return (
-                  <button
-                    type="button"
-                    key={`${moment.at} ${index}`}
-                    onClick={() => {
-                      if (dragged.current) {
-                        return;
-                      }
-                      pick(moment);
-                    }}
-                    style={{
-                      position: "absolute",
-                      left: `${left}%`,
-                      top: `${NAME_ROOM + (barRows + row) * ROW}em`,
-                      // Shortens its words rather than overlap the next moment in its row, but never out of sight, so
-                      // every moment a step lands on can be seen and clicked.
-                      maxWidth: next === undefined ? "14em" : `max(1em, min(14em, calc(${x(next) - left}% - 6px)))`,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      font: "inherit",
-                      fontSize: "0.72em",
-                      padding: "0.1em 0.3em",
-                      borderRadius: "4px",
-                      border: `1px solid ${isPicked ? PICKED : colour}`,
-                      background: isPicked ? PICKED : "#fff",
-                      color: isPicked ? "#fff" : "#000",
-                      opacity: isPicked ? 1 : moment.at > at ? 0.5 : 1,
-                      cursor: "pointer",
-                      zIndex: isPicked ? 4 : undefined,
-                    }}
-                  >
-                    {chipText(moment)}
-                  </button>
-                );
-              })}
-              {/* Other Phones' moments and bars: thin grey marks on their Phone's line, no words, a click still explaining one. */}
-              {others.map((other: LiveBar, index) => {
-                const left = x(other.start);
-                const right = x(other.end);
-                if (right < -5 || left > 105) {
-                  return null;
-                }
-                const { shownNow } = barAt(lane, other, at);
-                const isPicked = picked !== null && other.sends.includes(picked);
-                return (
-                  <button
-                    type="button"
-                    key={`other ${other.start} ${index}`}
-                    aria-label={chipText(shownNow)}
-                    title={chipText(shownNow)}
-                    onClick={() => {
-                      if (dragged.current) {
-                        return;
-                      }
-                      pick(shownNow);
-                    }}
-                    style={{
-                      position: "absolute",
-                      left: `${left}%`,
-                      width: `max(3px, ${right - left}%)`,
-                      top: `calc(${NAME_ROOM + (barRows + chipRows) * ROW + 0.1}em + ${greyLines.indexOf(other.phone) * (GREY_LINE + GREY_GAP)}px)`,
-                      height: `${GREY_LINE}px`,
-                      padding: 0,
-                      border: "none",
-                      borderRadius: "2px",
-                      background: isPicked ? PICKED : "#bbb",
-                      // Faded for the future, as chips are.
-                      opacity: isPicked ? 1 : other.start > at ? 0.25 : 0.6,
-                      cursor: "pointer",
-                      zIndex: isPicked ? 4 : undefined,
-                    }}
-                  />
-                );
-              })}
-            </div>
-          );
-        })}
+                <span
+                  style={{
+                    position: "absolute",
+                    left: "0.3em",
+                    top: "0.2em",
+                    fontSize: "0.75em",
+                    fontWeight: 600,
+                    color: colour,
+                  }}
+                >
+                  {lane}
+                  {lane === "Translation" && " · nothing to translate: a Hearing run is read as heard"}
+                </span>
+                {bars.map(({ bar, row }, index) => {
+                  const left = x(bar.start);
+                  const right = x(bar.end);
+                  if (right < -5 || left > 105) {
+                    return null;
+                  }
+                  // Darker up to the now-line, pale after; its words and a click's explanation are the message sent by now.
+                  const { done, shownNow, label } = barAt(lane, bar, now);
+                  const isPicked = picked !== null && bar.sends.includes(picked);
+                  return (
+                    <button
+                      type="button"
+                      key={`bar ${bar.start} ${index}`}
+                      onClick={() => {
+                        if (dragged.current) {
+                          return;
+                        }
+                        pick(shownNow);
+                      }}
+                      style={{
+                        position: "absolute",
+                        left: `${left}%`,
+                        width: `${right - left}%`,
+                        top: `${NAME_ROOM + row * ROW}em`,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        textAlign: "left",
+                        font: "inherit",
+                        fontSize: "0.72em",
+                        padding: "0.1em 0.3em",
+                        borderRadius: "4px",
+                        border: `1px solid ${isPicked ? PICKED : colour}`,
+                        background: isPicked ? PICKED : `linear-gradient(90deg, #ccc ${done}%, #f5f5f5 ${done}%)`,
+                        color: isPicked ? "#fff" : "#000",
+                        cursor: "pointer",
+                        zIndex: isPicked ? 4 : undefined,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+                {chips.map(({ moment, row, next }, index) => {
+                  const left = x(moment.at);
+                  if (left < -30 || left > 110) {
+                    return null;
+                  }
+                  const isPicked = moment === picked;
+                  return (
+                    <button
+                      type="button"
+                      key={`${moment.at} ${index}`}
+                      onClick={() => {
+                        if (dragged.current) {
+                          return;
+                        }
+                        pick(moment);
+                      }}
+                      style={{
+                        position: "absolute",
+                        left: `${left}%`,
+                        top: `${NAME_ROOM + (barRows + row) * ROW}em`,
+                        // Shortens its words rather than overlap the next moment in its row, but never out of sight, so
+                        // every moment a step lands on can be seen and clicked.
+                        maxWidth: next === undefined ? "14em" : `max(1em, min(14em, calc(${x(next) - left}% - 6px)))`,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        font: "inherit",
+                        fontSize: "0.72em",
+                        padding: "0.1em 0.3em",
+                        borderRadius: "4px",
+                        border: `1px solid ${isPicked ? PICKED : colour}`,
+                        background: isPicked ? PICKED : "#fff",
+                        color: isPicked ? "#fff" : "#000",
+                        opacity: isPicked ? 1 : moment.at > now ? 0.5 : 1,
+                        cursor: "pointer",
+                        zIndex: isPicked ? 4 : undefined,
+                      }}
+                    >
+                      {chipText(moment)}
+                    </button>
+                  );
+                })}
+                {/* Other Phones' moments and bars: thin grey marks on their Phone's line, no words, a click still explaining one. */}
+                {others.map((other: LiveBar, index) => {
+                  const left = x(other.start);
+                  const right = x(other.end);
+                  if (right < -5 || left > 105) {
+                    return null;
+                  }
+                  const { shownNow } = barAt(lane, other, now);
+                  const isPicked = picked !== null && other.sends.includes(picked);
+                  return (
+                    <button
+                      type="button"
+                      key={`other ${other.start} ${index}`}
+                      aria-label={chipText(shownNow)}
+                      title={chipText(shownNow)}
+                      onClick={() => {
+                        if (dragged.current) {
+                          return;
+                        }
+                        pick(shownNow);
+                      }}
+                      style={{
+                        position: "absolute",
+                        left: `${left}%`,
+                        width: `max(3px, ${right - left}%)`,
+                        top: `calc(${NAME_ROOM + (barRows + chipRows) * ROW + 0.1}em + ${greyLines.indexOf(other.phone) * (GREY_LINE + GREY_GAP)}px)`,
+                        height: `${GREY_LINE}px`,
+                        padding: 0,
+                        border: "none",
+                        borderRadius: "2px",
+                        background: isPicked ? PICKED : "#bbb",
+                        // Faded for the future, as chips are.
+                        opacity: isPicked ? 1 : other.start > now ? 0.25 : 0.6,
+                        cursor: "pointer",
+                        zIndex: isPicked ? 4 : undefined,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
       </div>
       <p
         style={{ margin: 0, padding: "0.5em", background: "#222", color: "#fff", fontSize: "0.85em", minHeight: "3em" }}
       >
-        {explanation(picked, at)}
+        {explanation(picked, now)}
       </p>
     </section>
+  );
+}
+
+// A clip's scores as Watching shows them.
+type Scores = ReturnType<typeof scoresShown>;
+
+// A Measure's figures, red where past its limit, each named when `named`.
+function Figures({ figures, named }: { readonly figures: readonly ShownFigure[]; readonly named: boolean }) {
+  return figures.map((each, index) => (
+    <span
+      key={each.name}
+      style={{ color: each.beyond ? "#c00" : undefined, fontWeight: each.beyond ? 600 : undefined }}
+    >
+      {index > 0 ? ", " : ""}
+      {named ? `${each.name} ${each.value}` : each.value}
+    </span>
+  ));
+}
+
+// The headline: one box per Measure shown first, by its first figure, a row a line, with what it means and its limit.
+function Headline({ scores }: { readonly scores: Scores }) {
+  const { name: tested } = scores.rows[0] as Scores["rows"][number];
+  return (
+    <div style={{ marginBottom: "0.4em" }}>
+      <p style={{ fontSize: "0.75em", color: "#555", margin: "0 0 0.3em" }}>
+        This clip's scores. The <b>{tested}</b> row is the turns this plan tests; any other row is the plain turns in
+        the same clip, for comparison. <span style={{ color: "#c00" }}>Red</span> is past its limit; "none" means
+        nothing reached the screen to time. Every figure is under All scores, below the Intestines.
+      </p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4em" }}>
+        {scores.headline.map((score) => (
+          <div key={score.measure} style={{ border: "1px solid #ddd", borderRadius: "8px", padding: "0.4em 0.6em" }}>
+            <div style={{ fontSize: "0.75em", color: "#666" }}>{score.measure}</div>
+            <div style={{ fontSize: "0.65em", color: "#888", marginBottom: "0.2em" }}>
+              {score.meaning} Limit: {score.limit ?? "none"}.
+            </div>
+            {score.byRow.map(({ row, figures }) => (
+              <div key={row} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85em" }}>
+                <span style={{ color: "#666" }}>{row}</span>
+                <b>
+                  <Figures figures={figures} named={false} />
+                </b>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Every score in a folded table: the words counted, then a Measure a line, a column per row of turns, then its limit.
+function EveryScore({ scores }: { readonly scores: Scores }) {
+  const cell = { padding: "0.25em 0.5em", borderBottom: "1px solid #eee", verticalAlign: "top" } as const;
+  return (
+    <details style={{ marginTop: "0.4em" }}>
+      <summary style={{ cursor: "pointer", fontSize: "0.85em" }}>All scores</summary>
+      <table style={{ borderCollapse: "collapse", fontSize: "0.8em", width: "100%" }}>
+        <thead>
+          <tr>
+            {["Measure", ...scores.rows.map(({ heading }) => heading), "Limit"].map((heading) => (
+              <th key={heading} style={{ ...cell, textAlign: "left" }}>
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style={cell}>Words</td>
+            {scores.rows.map(({ name, counted }) => (
+              <td key={name} style={cell}>
+                {counted}
+              </td>
+            ))}
+            <td style={cell} />
+          </tr>
+          {scores.every.map((score) => (
+            <tr key={score.measure}>
+              <td style={cell} title={score.meaning}>
+                {score.measure}
+              </td>
+              {score.byRow.map(({ row, figures }) => (
+                <td key={row} style={cell}>
+                  <Figures figures={figures} named />
+                </td>
+              ))}
+              <td style={{ ...cell, color: "#999" }}>{score.limit ?? "none"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 
@@ -671,7 +885,7 @@ function AnswerKey({ current, lines }: ReturnType<typeof answerKeyAt>) {
     marked.current?.scrollIntoView({ block: "nearest" });
   }, [current]);
   return (
-    <section style={PANEL}>
+    <section style={{ ...PANEL, height: "auto", flex: 1, minHeight: "12em" }}>
       <h3>Answer key</h3>
       <ol style={{ listStyle: "none", padding: 0 }}>
         {lines.map(({ start, speaker, said, begun, lit }, index) => (

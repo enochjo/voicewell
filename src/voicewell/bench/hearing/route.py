@@ -16,6 +16,7 @@ from voicewell.bench.hearing.watching.watching_file import (
     WATCHING_FILE,
     WatchedClip,
     WatchingFile,
+    watched_row,
     watched_clip,
     written,
 )
@@ -131,7 +132,7 @@ class Hearing:
             own = [_row(plan.picked_row, [[clip_score.turns[turn] for turn in sorted(turns)]], plan)]
             if plan.plain_beside:
                 own.append(_row(PLAIN_ROW, [_plain(clip, clip_score)], plan))
-            watched.append(replace(shown, measures=tuple(line for row in own for line in _said(row))))
+            watched.append(replace(shown, scores=tuple(watched_row(row, plan.measures, OFFERED) for row in own)))
         if plan.plain_beside:
             rows.append(_row(PLAIN_ROW, [_plain(clip, score) for clip, score, _ in scored], plan))
         results = {
@@ -155,24 +156,6 @@ class Hearing:
 
 def _plain(clip: TestClip, score: ClipScore) -> list[TurnScore]:
     return [score.turns[number] for number, labels in enumerate(labels_of(clip)) if PLAIN in labels]
-
-
-def _said(row: dict[str, Any]) -> list[str]:
-    """A row of one Test clip as Watching shows it: a line of its words, then a line for each Measure."""
-    lines = [f"{row['row']}: {row['turns']} turns, {row['wrong_words']} wrong words of {row['words_said']} said"]
-    for name, figures in row.items():
-        if isinstance(figures, dict):
-            shown = ", ".join(_figure(figure, value) for figure, value in figures.items() if figure != "limit")
-            lines.append(f"{row['row']} · {name}: {shown} ({figures['limit']})")
-    return lines
-
-
-def _figure(name: str, value: float | None) -> str:
-    """As `typical 1.7 s` for a figure in seconds, named `typical_s`; as `share 0.2` for another."""
-    if value is None:
-        return f"{name.removesuffix('_s').replace('_', ' ')} none"
-    seconds = name.endswith("_s")
-    return f"{name.removesuffix('_s').replace('_', ' ')} {round(value, 2):g}{' s' * seconds}"
 
 
 def _row(name: str, by_clip: Sequence[Sequence[TurnScore]], plan: BenchPlan) -> dict[str, Any]:

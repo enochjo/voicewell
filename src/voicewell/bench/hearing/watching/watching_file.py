@@ -1,20 +1,26 @@
 """The Watching file: one per played side of a Hearing reading, kept beside its results.json, which Watching shows. Its
-shape is defined here once; the Watching page's types are generated from it."""
+shape is defined here once, and which of a row's scores it shows first; the Watching page's types are generated from
+it, and the page only draws them."""
 
 import dataclasses
 import inspect
 import json
 import types
 import typing
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Literal, TypeAliasType
 
 from voicewell.bench.hearing.clip_set import TestClip
+from voicewell.bench.measure import Measure
+from voicewell.bench.plan import AskedMeasure
 from voicewell.bench.timed_turns import Turn
 from voicewell.played_table import Moment, PlayedTable, Received
 
 # The Watching file's name in a side's folder.
 WATCHING_FILE = "watching.json"
+# The Measures Watching shows first, in this order, each by its first figure, where the plan shows them.
+_HEADLINE = ("tcpWER", "First shown", "Final", "Erasure")
 # Which side of a reading a Watching file was played by: the code before the change, or after it.
 type Side = Literal["before", "after"]
 
@@ -41,16 +47,51 @@ class WatchedPhone(RecordingClock):
 
 
 @dataclass(frozen=True)
+class ShownFigure:
+    """One figure of a Measure as Watching shows it: its name, such as typical; its value with its unit, or none; and
+    whether it is beyond its Measure's limit."""
+
+    name: str
+    value: str
+    beyond: bool
+
+
+@dataclass(frozen=True)
+class ScoredMeasure:
+    """One Measure of a row: what it means, said plainly; its figures; and the limit beside them as said, or None for
+    none."""
+
+    name: str
+    meaning: str
+    figures: tuple[ShownFigure, ...]
+    limit: str | None
+
+
+@dataclass(frozen=True)
+class ScoredRow:
+    """One row of a Test clip's scores, the picked Moments or the plain turns beside them: its name, its turns, the
+    words said in them and how many came out wrong; its headline, the Measures Watching shows first, each by its first
+    figure; and every Measure the plan shows, the headline's first. Every row holds the same Measures in one order."""
+
+    row: str
+    turns: int
+    words_said: int
+    wrong_words: int
+    headline: tuple[ScoredMeasure, ...]
+    measures: tuple[ScoredMeasure, ...]
+
+
+@dataclass(frozen=True)
 class WatchedClip:
     """A Test clip as Watching shows it: its situation and name; each of its Phones, the first Phone first; its Answer
-    key, on the first Phone's clock; its Measures over its own turns, each said in a line; and its Intestines, each
-    moment on the session's clock, in the order said."""
+    key, on the first Phone's clock; its scores over its own turns, row by row; and its Intestines, each moment on the
+    session's clock, in the order said."""
 
     situation: str
     name: str
     phones: tuple[WatchedPhone, ...]
     answer_key: tuple[Turn, ...]
-    measures: tuple[str, ...]
+    scores: tuple[ScoredRow, ...]
     intestines: tuple[Moment, ...]
 
 
@@ -75,7 +116,7 @@ class Watched(WatchingFile):
 
 
 def watched_clip(clip: TestClip, played: PlayedTable) -> WatchedClip:
-    """`clip`, `played`, as Watching shows it, its Measures not yet said: what each of its Phones received, and its
+    """`clip`, `played`, as Watching shows it, its scores not yet given: what each of its Phones received, and its
     Intestines."""
     return WatchedClip(
         clip.situation,
@@ -94,6 +135,35 @@ def watched_clip(clip: TestClip, played: PlayedTable) -> WatchedClip:
         (),
         played.intestines,
     )
+
+
+def watched_row(
+    row: Mapping[str, Any], asked: Sequence[AskedMeasure], offered: Mapping[str, Measure[Any]]
+) -> ScoredRow:
+    """A row of a Test clip's results, as the Bench writes it, holding figures for each Measure `asked`, each one of
+    `offered`, as Watching shows it."""
+    measures = sorted(
+        (_scored_measure(row, each, offered[each.name]) for each in asked),
+        key=lambda measure: _HEADLINE.index(measure.name) if measure.name in _HEADLINE else len(_HEADLINE),
+    )
+    headline = tuple(replace(each, figures=each.figures[:1]) for each in measures if each.name in _HEADLINE)
+    return ScoredRow(row["row"], row["turns"], row["words_said"], row["wrong_words"], headline, tuple(measures))
+
+
+def _scored_measure(row: Mapping[str, Any], asked: AskedMeasure, measure: Measure[Any]) -> ScoredMeasure:
+    figures = {name: value for name, value in row[asked.name].items() if name != "limit"}
+    limit, beyond = measure.held_to(figures, asked.limit)
+    return ScoredMeasure(
+        asked.name, measure.meaning, tuple(_figure(name, value, beyond[name]) for name, value in figures.items()), limit
+    )
+
+
+def _figure(name: str, value: float | None, beyond: bool) -> ShownFigure:
+    """As typical, 1.7 s for a figure in seconds, named `typical_s`; as share, 0.2 for another."""
+    said = name.removesuffix("_s").replace("_", " ")
+    if value is None:
+        return ShownFigure(said, "none", beyond)
+    return ShownFigure(said, f"{round(value, 2):g}{' s' * name.endswith('_s')}", beyond)
 
 
 def written(watching: WatchingFile) -> str:
@@ -136,7 +206,7 @@ def _read(hint: Any, kept: Any) -> Any:
         return kept
     if hint is float and isinstance(kept, int | float):
         return float(kept)
-    if hint in (int, str) and type(kept) is hint:
+    if hint in (int, str, bool) and type(kept) is hint:
         return kept
     raise ValueError(f"{kept!r} is no {hint}")
 
@@ -179,7 +249,7 @@ def typescript() -> str:
             return " | ".join(named(arg) for arg in args)
         if origin is Literal:
             return " | ".join(json.dumps(arg) for arg in args)
-        simple = {float: "number", int: "number", str: "string", types.NoneType: "null"}
+        simple = {float: "number", int: "number", str: "string", bool: "boolean", types.NoneType: "null"}
         return simple[hint]
 
     named(Watched)

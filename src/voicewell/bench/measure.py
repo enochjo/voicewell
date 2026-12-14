@@ -15,10 +15,12 @@ _SLOWEST_PERCENTILE = 90
 
 @dataclass(frozen=True)
 class Measure[Of]:
-    """`figures` reads it from what a side played. `limit` is today's, in its own unit, which a plan may change; `said`
-    says a limit as the fact shown beside the figures. One with no limit is reported, no limit."""
+    """`meaning` says plainly what its figures tell. `figures` reads it from what a side played. `limit` is today's, in
+    its own unit, which a plan may change; `said` says a limit as the fact shown beside the figures. One with no limit
+    is reported, no limit."""
 
     name: str
+    meaning: str
     figures: Callable[[Of], Figures]
     limit: float | None = None
     said: Callable[[float], str] = str
@@ -27,10 +29,17 @@ class Measure[Of]:
         """Its figures read from `of`, with beside them the limit: `limit` where the plan gives one, else today's."""
         return {**self.figures(of), "limit": self.limit_said(limit)}
 
+    def held_to(self, figures: Figures, limit: float | None) -> tuple[str | None, dict[str, bool]]:
+        """The limit it is held to, `limit` where the plan gives one, else today's, as said, or None for none; and
+        whether each of `figures` is past it, never one that is none."""
+        held = self.limit if limit is None else limit
+        said = None if held is None else self.said(held)
+        return said, {name: held is not None and value is not None and value > held for name, value in figures.items()}
+
     def limit_said(self, limit: float | None) -> str:
         """The limit it is held to, as shown beside its figures: `limit` where the plan gives one, else today's."""
-        held = self.limit if limit is None else limit
-        return "reported, no limit" if held is None else self.said(held)
+        said, _ = self.held_to({}, limit)
+        return "reported, no limit" if said is None else said
 
 
 def typical_and_slowest(seconds: Sequence[float]) -> Figures:

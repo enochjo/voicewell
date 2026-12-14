@@ -321,9 +321,157 @@
           ]
         }
       ],
-      "measures": [
-        "short reply: 2 turns, 1 wrong words of 4 said",
-        "short reply · tcpWER: share 0.25 (reported, no limit)"
+      "scores": [
+        {
+          "row": "short reply",
+          "turns": 2,
+          "words_said": 4,
+          "wrong_words": 1,
+          "headline": [
+            {
+              "name": "tcpWER",
+              "meaning": "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0.25",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            },
+            {
+              "name": "First shown",
+              "meaning": "Typical wait from saying a word to its first appearing on the screen.",
+              "figures": [
+                {
+                  "name": "typical",
+                  "value": "0.8 s",
+                  "beyond": false
+                }
+              ],
+              "limit": "1 s or less, typical and slowest"
+            }
+          ],
+          "measures": [
+            {
+              "name": "tcpWER",
+              "meaning": "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0.25",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            },
+            {
+              "name": "First shown",
+              "meaning": "Typical wait from saying a word to its first appearing on the screen.",
+              "figures": [
+                {
+                  "name": "typical",
+                  "value": "0.8 s",
+                  "beyond": false
+                },
+                {
+                  "name": "slowest",
+                  "value": "1.2 s",
+                  "beyond": true
+                }
+              ],
+              "limit": "1 s or less, typical and slowest"
+            },
+            {
+              "name": "missed",
+              "meaning": "Words said that never reached the screen, for each word said.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            }
+          ]
+        },
+        {
+          "row": "plain turns",
+          "turns": 3,
+          "words_said": 10,
+          "wrong_words": 5,
+          "headline": [
+            {
+              "name": "tcpWER",
+              "meaning": "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0.5",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            },
+            {
+              "name": "First shown",
+              "meaning": "Typical wait from saying a word to its first appearing on the screen.",
+              "figures": [
+                {
+                  "name": "typical",
+                  "value": "1.4 s",
+                  "beyond": true
+                }
+              ],
+              "limit": "1 s or less, typical and slowest"
+            }
+          ],
+          "measures": [
+            {
+              "name": "tcpWER",
+              "meaning": "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0.5",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            },
+            {
+              "name": "First shown",
+              "meaning": "Typical wait from saying a word to its first appearing on the screen.",
+              "figures": [
+                {
+                  "name": "typical",
+                  "value": "1.4 s",
+                  "beyond": true
+                },
+                {
+                  "name": "slowest",
+                  "value": "2.1 s",
+                  "beyond": true
+                }
+              ],
+              "limit": "1 s or less, typical and slowest"
+            },
+            {
+              "name": "missed",
+              "meaning": "Words said that never reached the screen, for each word said.",
+              "figures": [
+                {
+                  "name": "share",
+                  "value": "0.1",
+                  "beyond": false
+                }
+              ],
+              "limit": null
+            }
+          ]
+        }
       ],
       "intestines": [
         {

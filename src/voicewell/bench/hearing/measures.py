@@ -145,19 +145,61 @@ def _wrong_person(row: Row) -> Figures:
 
 
 _MEASURES: tuple[Measure[Row], ...] = (
-    Measure("Erasure", _erasure, 0.2, lambda limit: f"under {limit:g}"),
-    Measure("extra", _extra),
-    Measure("Final", _final, 3.0, lambda limit: f"{limit:g} s or less, typical and slowest"),
-    Measure("First shown", _first_shown, 1.0, lambda limit: f"{limit:g} s or less, typical and slowest"),
-    Measure("guessing", _guessing),
-    Measure("misheard", _misheard),
-    Measure("missed", _missed),
-    Measure("Overheard copies", _overheard_copies),
-    Measure("renamings", _renamings),
-    Measure("short-reply credit", _short_reply_credit),
-    Measure("tcpWER", _tcpwer),
-    Measure("voice changes", _voice_changes),
-    Measure("wrong person", _wrong_person),
+    Measure(
+        "Erasure",
+        "Words shown and then taken back off the screen, for each word that stayed.",
+        _erasure,
+        0.2,
+        lambda limit: f"under {limit:g}",
+    ),
+    Measure("extra", "Words shown that no one said, for each word said.", _extra),
+    Measure(
+        "Final",
+        "Typical wait from saying a word until it stops changing on the screen.",
+        _final,
+        3.0,
+        lambda limit: f"{limit:g} s or less, typical and slowest",
+    ),
+    Measure(
+        "First shown",
+        "Typical wait from saying a word to its first appearing on the screen.",
+        _first_shown,
+        1.0,
+        lambda limit: f"{limit:g} s or less, typical and slowest",
+    ),
+    Measure(
+        "guessing", "Of the words the app guessed, how many were right; and wrong guesses per word said.", _guessing
+    ),
+    Measure("misheard", "Words said that were shown as another word, for each word said.", _misheard),
+    Measure("missed", "Words said that never reached the screen, for each word said.", _missed),
+    Measure(
+        "Overheard copies",
+        "Words shown twice because more than one Phone heard them, per word said.",
+        _overheard_copies,
+    ),
+    Measure(
+        "renamings",
+        "Saved lines renamed when two Temporary voices were found to be one person, per 100 Saved lines, and how long "
+        "that took.",
+        _renamings,
+    ),
+    Measure(
+        "short-reply credit",
+        'Short replies, like "yes", with every word shown in the right person\'s Temporary voice.',
+        _short_reply_credit,
+    ),
+    Measure(
+        "tcpWER",
+        "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.",
+        _tcpwer,
+    ),
+    Measure(
+        "voice changes",
+        "Saved lines that switched Temporary voice after being shown, per 100 Saved lines, and the longest wait for a "
+        "switch.",
+        _voice_changes,
+    ),
+    Measure("wrong person", "Words right but shown under the wrong person, for each word said.", _wrong_person),
 )
 
 # Every Measure, by its name.

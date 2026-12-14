@@ -52,6 +52,41 @@ export interface Turn {
   readonly words: readonly Word[];
 }
 
+/**
+ * One figure of a Measure as Watching shows it: its name, such as typical; its value with its unit, or none; and
+ * whether it is beyond its Measure's limit.
+ */
+export interface ShownFigure {
+  readonly name: string;
+  readonly value: string;
+  readonly beyond: boolean;
+}
+
+/**
+ * One Measure of a row: what it means, said plainly; its figures; and the limit beside them as said, or None for
+ * none.
+ */
+export interface ScoredMeasure {
+  readonly name: string;
+  readonly meaning: string;
+  readonly figures: readonly ShownFigure[];
+  readonly limit: string | null;
+}
+
+/**
+ * One row of a Test clip's scores, the picked Moments or the plain turns beside them: its name, its turns, the
+ * words said in them and how many came out wrong; its headline, the Measures Watching shows first, each by its first
+ * figure; and every Measure the plan shows, the headline's first. Every row holds the same Measures in one order.
+ */
+export interface ScoredRow {
+  readonly row: string;
+  readonly turns: number;
+  readonly words_said: number;
+  readonly wrong_words: number;
+  readonly headline: readonly ScoredMeasure[];
+  readonly measures: readonly ScoredMeasure[];
+}
+
 export type Lane = "Hearing" | "Who said it" | "Lines" | "Cleanup" | "Translation";
 
 /**
@@ -77,15 +112,15 @@ export interface Moment extends Saying {
 
 /**
  * A Test clip as Watching shows it: its situation and name; each of its Phones, the first Phone first; its Answer
- * key, on the first Phone's clock; its Measures over its own turns, each said in a line; and its Intestines, each
- * moment on the session's clock, in the order said.
+ * key, on the first Phone's clock; its scores over its own turns, row by row; and its Intestines, each moment on the
+ * session's clock, in the order said.
  */
 export interface WatchedClip {
   readonly situation: string;
   readonly name: string;
   readonly phones: readonly WatchedPhone[];
   readonly answer_key: readonly Turn[];
-  readonly measures: readonly string[];
+  readonly scores: readonly ScoredRow[];
   readonly intestines: readonly Moment[];
 }
 

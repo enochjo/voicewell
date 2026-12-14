@@ -13,7 +13,7 @@ export function SessionView({
   return (
     <>
       <style>{`@keyframes ${SPEAKING_CUE_PULSE} { 50% { opacity: 0.25; } }`}</style>
-      <ol>
+      <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
         {screen.bubbles.map((bubble) => {
           const beneath = wordsBeneath(bubble);
           const cue = speakingCue(bubble, reducedMotion);
@@ -21,7 +21,7 @@ export function SessionView({
             // A Bubble shows its words in the Reading language, then as heard the words that may still change, in grey,
             // or translated the Speaking cue while more may show, and any words heard behind its translation in small
             // text beneath; it shows no voice until its first Saved line.
-            <li key={bubble.id} style={bubbleLook(screen, bubble, reducedMotion)}>
+            <li key={bubble.id} style={{ ...BUBBLE, ...bubbleLook(screen, bubble, reducedMotion) }}>
               {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
               <Words words={bubble.translated} />
               {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
@@ -46,6 +46,14 @@ export function SessionView({
     </>
   );
 }
+
+// Each Bubble a grey rounded box with space between, like a message in a chat, so no number is needed to tell them apart.
+const BUBBLE = {
+  backgroundColor: "#f0f0f4",
+  borderRadius: "1em",
+  padding: "0.5em 0.75em",
+  marginBottom: "0.6em",
+} as const;
 
 // `words`, each followed by one space but the last: each Drowned word in grey, and each Guessed word in italics in
 // square brackets, never passing as heard (spec #709).
