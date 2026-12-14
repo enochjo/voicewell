@@ -9,7 +9,15 @@ from dataclasses import dataclass
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.translation.mistakes import Mistakes, Tally, heard
 from voicewell.bench.translation.stretches import Stretch
-from voicewell.bubbles import ANSWER_UNSEEN, TODAYS_BUBBLE_DIALS, TRANSLATION_ASKED, Bubbles, Speech
+from voicewell.bubbles import (
+    ANSWER_UNSEEN,
+    TODAYS_BUBBLE_DIALS,
+    TRANSLATION_ASKED,
+    BubbleGone,
+    BubbleNow,
+    Bubbles,
+    Speech,
+)
 from voicewell.bubbles.translator import (
     Guess,
     GuessToTranslate,
@@ -22,6 +30,7 @@ from voicewell.bubbles.translator import (
 )
 from voicewell.clock.stepped import SteppedClock
 from voicewell.intestines import Saying
+from voicewell.played_table import Received, bubble_sent
 
 # The one Reading language the Bench reads in.
 KOREAN = "kor_Hang"
@@ -60,12 +69,13 @@ class Screen:
 
 @dataclass(frozen=True)
 class Played:
-    """One stretch as played: each different screen, the last as it ended; its Translation asks, `unseen` those
-    answered but never shown, and what their answers cost, in US `cents`; and the mistakes made-up hearing made in
-    it."""
+    """One stretch as played: each different screen, the last as it ended, and every message its reader's Phone was
+    sent, `received` at the moment that screen showed; its Translation asks, `unseen` those answered but never shown,
+    and what their answers cost, in US `cents`; and the mistakes made-up hearing made in it."""
 
     stretch: Stretch
     screens: tuple[Screen, ...]
+    received: tuple[Received, ...]
     asks: int
     unseen: int
     cents: float
@@ -162,13 +172,16 @@ class _AsPlayed:
 
 async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, asking: asyncio.Semaphore) -> Played:
     clock = SteppedClock.moved_only_by_steps()
+    # Each Bubble changed since the screen was last looked at, sent to the reader's Phone as that screen shows.
+    changed_bubbles: list[BubbleNow | BubbleGone] = []
+    received: list[Received] = []
     counting = _Counting()
     as_played = _AsPlayed(translator, clock, asking)
     bubbles = Bubbles(
         as_played,
         clock,
         TODAYS_BUBBLE_DIALS,
-        lambda _language, _bubble: None,
+        lambda _language, bubble: changed_bubbles.append(bubble),
         counting,
         # Only Korean is read, so none of it is as heard.
         frozenset(),
@@ -187,6 +200,8 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
     screens = [Screen(now, ())]
 
     def seen() -> None:
+        received.extend(Received(now, bubble_sent(bubble)) for bubble in changed_bubbles)
+        changed_bubbles.clear()
         shown: list[ShownClause] = []
         for bubble in bubbles.shown_in(KOREAN):
             behind = iter(bubble.heard)
@@ -247,4 +262,4 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
             "all its words were heard, so the reading kept nothing."
         ) from None
     seen()
-    return Played(stretch, tuple(screens), counting.asks, counting.unseen, as_played.cents, tally)
+    return Played(stretch, tuple(screens), tuple(received), counting.asks, counting.unseen, as_played.cents, tally)

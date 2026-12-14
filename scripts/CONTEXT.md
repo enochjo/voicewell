@@ -14,7 +14,7 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | run one part's tests | `uv run pytest tests/<file>` |
 | read a Bench plan on the Bench | `scripts/bench <plan>` |
 | remake Recorded hearings of Test clips on rented GPUs, so the Bench can play them | `scripts/bench remake` |
-| watch one side of a Hearing run beside its Recordings | `scripts/bench watch <run> before\|after` |
+| watch both sides of a run, a Hearing one beside its Recordings | `scripts/bench watch <run>` |
 | have Opus label the Test meetings' turns by meaning, once per labelling version | `scripts/bench label` |
 | remake the scorers' learned numbers from the training examples (spec #709) | `scripts/fit-scorers` |
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |

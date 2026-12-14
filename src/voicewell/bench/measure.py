@@ -9,6 +9,8 @@ import numpy as np
 
 type Figures = dict[str, float | None]
 
+# How a Measure with no limit says so beside its figures.
+UNLIMITED = "reported, no limit"
 # The slowest one in ten.
 _SLOWEST_PERCENTILE = 90
 
@@ -17,13 +19,14 @@ _SLOWEST_PERCENTILE = 90
 class Measure[Of]:
     """`meaning` says plainly what its figures tell. `figures` reads it from what a side played. `limit` is today's, in
     its own unit, which a plan may change; `said` says a limit as the fact shown beside the figures. One with no limit
-    is reported, no limit."""
+    is reported, no limit. Its figures are better lower, as a limit is a most, but for those `higher_better` names."""
 
     name: str
     meaning: str
     figures: Callable[[Of], Figures]
     limit: float | None = None
     said: Callable[[float], str] = str
+    higher_better: tuple[str, ...] = ()
 
     def shown(self, of: Of, limit: float | None) -> dict[str, Any]:
         """Its figures read from `of`, with beside them the limit: `limit` where the plan gives one, else today's."""
@@ -39,7 +42,12 @@ class Measure[Of]:
     def limit_said(self, limit: float | None) -> str:
         """The limit it is held to, as shown beside its figures: `limit` where the plan gives one, else today's."""
         said, _ = self.held_to({}, limit)
-        return "reported, no limit" if said is None else said
+        return UNLIMITED if said is None else said
+
+
+def number_said(value: float | None) -> str:
+    """A figure's value as said beside its name, to two places, or none."""
+    return "none" if value is None else f"{round(value, 2):g}"
 
 
 def typical_and_slowest(seconds: Sequence[float]) -> Figures:

@@ -295,9 +295,10 @@ libraries = ["vitest"]
 path = "tests/watching.test.ts"
 title = "Watching"
 interface = [
-    "src/voicewell/bench/hearing/watching/page/shown",
-    "src/voicewell/bench/hearing/watching/page/watching_file",
-    "src/voicewell/bench/hearing/watching/page/sample.watching.json",
+    "src/voicewell/bench/watching/page/shown",
+    "src/voicewell/bench/watching/page/watching_file",
+    "src/voicewell/bench/watching/page/sample.watching.json",
+    "src/voicewell/bench/watching/page/sample.translation.watching.json",
 ]
 libraries = ["vitest"]
 
@@ -352,7 +353,6 @@ source_modules = [
     "voicewell.bench.*",
     "voicewell.bench.*.*",
     "voicewell.bench.*.*.adapter",
-    "voicewell.bench.hearing.watching.*",
 ]
 forbidden_modules = ["voicewell.**.fake"]
 as_packages = false
@@ -416,12 +416,13 @@ type = "layers"
 containers = ["voicewell.bench"]
 layers = [
     "command",
-    "reading | remaking | one_side",
+    # Watching shows a whole run, both its sides, whichever route played it.
+    "reading | remaking | one_side | watching",
     # A Translation reading's comparison marks each figure by reshuffling the route's stretches.
     "comparison",
     "hearing | translation",
-    # What every route offers a reading, whichever route it is.
-    "checkouts | route",
+    # What every route offers a reading, whichever route it is, and the Watching file each side keeps.
+    "checkouts | route | watching_file",
     "plan",
     "mac | measure | remembered | stopped | timed_turns",
 ]

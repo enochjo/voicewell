@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from voicewell.bench.measure import Figures, typical_and_slowest
+from voicewell.bench.watching_file import WatchedClause, WatchedStretch
 from voicewell.bench.translation.playing import Played, ShownClause
 from voicewell.bench.translation.remembered_scores import RememberedScores
 from voicewell.bench.translation.mistakes import Tally
@@ -156,6 +157,39 @@ def kept_stretches(plays: Sequence[Played], scoring: Scoring) -> list[dict[str, 
             }
         )
     return kept
+
+
+def watched_stretches(plays: Sequence[Played], kept: Sequence[dict[str, Any]]) -> tuple[WatchedStretch, ...]:
+    """Each of `plays` as Watching shows it, beside `kept`, its stretch as kept_stretches keeps it: each Clause first
+    shown, in the order its English was said, with the Lag and Meaning score kept, and what its reader was sent."""
+    return tuple(
+        WatchedStretch(
+            # Its meeting and from, alike on both sides; a whole second said without its ".0".
+            f"{stretch['meeting']} {repr(stretch['from_s']).removesuffix('.0')}",
+            stretch["meeting"],
+            stretch["from_s"],
+            stretch["to_s"],
+            tuple(stretch["moments"]),
+            tuple(
+                sorted(
+                    (
+                        WatchedClause(
+                            each["english"],
+                            each["korean"],
+                            round(clause.said_by, 3),
+                            at,
+                            each["lag_s"],
+                            each["meaning_score"],
+                        )
+                        for (clause, at), each in zip(_shown(play)[0].items(), stretch["first_shown"], strict=True)
+                    ),
+                    key=lambda clause: clause.said_s,
+                )
+            ),
+            play.received,
+        )
+        for play, stretch in zip(plays, kept, strict=True)
+    )
 
 
 def measured(stretches: Sequence[dict[str, Any]]) -> dict[str, Figures]:

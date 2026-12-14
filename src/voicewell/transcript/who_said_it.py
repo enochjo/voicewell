@@ -170,7 +170,7 @@ class WhoSaidIt:
                 f"speech and one spoken in the last {RECENT_SECONDS:g} s, at least the join dial {self._dial}"
             )
             self._recorder.said(
-                Saying("Cleanup", None, "voices joined", f"Voice {was} was joined into Voice {now}: {why}.")
+                Saying("Who said it", None, "voices joined", f"Voice {was} was joined into Voice {now}: {why}.")
             )
 
     def _ended(self, turn: Turn, phone: str) -> bool:

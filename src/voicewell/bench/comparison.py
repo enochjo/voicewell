@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from voicewell.bench.measure import number_said
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan
 from voicewell.bench.translation.noise import marked
 from voicewell.bench.translation.results import FIGURES_SAID, SAID_APART, asked, is_translation, played_from, scored
@@ -104,7 +105,7 @@ def said(
             )
         asks = asked(after)
         lines.append(
-            f"- After asked Haiku {asks.fresh} asks fresh, for ${_number(asks.dollars)}, and answered "
+            f"- After asked Haiku {asks.fresh} asks fresh, for ${number_said(asks.dollars)}, and answered "
             f"{asks.remembered} from remembered replies."
         )
         failed_before = asked(before).failed
@@ -152,7 +153,7 @@ def _translation_said(plan: BenchPlan, title: str, after: dict[str, Any], compar
     lines = [f"**{title}** ({counts}, every turn played around them scored)", ""]
     for figure, name, unit in FIGURES_SAID:
         mark = comparison["figures"].get(figure, {})
-        line = f"- {name}: {_number(mark.get('before'))}{unit} → {_number(mark.get('after'))}{unit}"
+        line = f"- {name}: {number_said(mark.get('before'))}{unit} → {number_said(mark.get('after'))}{unit}"
         if "range" in mark:
             low, high = mark["range"]
             where = "within" if mark["within_noise"] else "beyond"
@@ -165,7 +166,7 @@ def _translation_said(plan: BenchPlan, title: str, after: dict[str, Any], compar
 
 def _signed(value: float) -> str:
     """`value` as a change is said: with its sign, a minus being a true one, and none on zero."""
-    said = _number(abs(value))
+    said = number_said(abs(value))
     return said if said == "0" else f"{'+' if value > 0 else '−'}{said}"
 
 
@@ -217,7 +218,7 @@ def _marked(change: dict[str, Any] | None) -> str:
     where = "within" if change["within_noise"] else "beyond"
     if change["noise"] is None:
         return f" ({where} noise: before's runs disagreed on whether it had a value)"
-    return f" ({where} noise: before's runs were {_number(change['noise'])} apart)"
+    return f" ({where} noise: before's runs were {number_said(change['noise'])} apart)"
 
 
 def _headline(before: dict[str, Any], after: dict[str, Any], moved: dict[str, Any]) -> str:
@@ -226,10 +227,10 @@ def _headline(before: dict[str, Any], after: dict[str, Any], moved: dict[str, An
     if was is None or now is None or was == now:
         change = "unchanged"
     else:
-        change = f"{_number(abs(now - was))} {'fewer' if now < was else 'more'}"
-    sentence = f"{name}: {_number(was)} → {_number(now)} wrong words per 100 said, {change}"
+        change = f"{number_said(abs(now - was))} {'fewer' if now < was else 'more'}"
+    sentence = f"{name}: {number_said(was)} → {number_said(now)} wrong words per 100 said, {change}"
     timed = [
-        f"{measure} typical {_number(before[measure]['typical_s'])} → {_number(after[measure]['typical_s'])} s"
+        f"{measure} typical {number_said(before[measure]['typical_s'])} → {number_said(after[measure]['typical_s'])} s"
         for measure in _TIMED
         if measure in after
     ]
@@ -238,14 +239,14 @@ def _headline(before: dict[str, Any], after: dict[str, Any], moved: dict[str, An
 
 def _also_moved(comparison: dict[str, Any]) -> str:
     moved = [
-        f"{figure.replace('.', ' ').replace('_', ' ')} on {row['row']} {_number(change['before'])} → "
-        f"{_number(change['after'])}{_marked(change)}"
+        f"{figure.replace('.', ' ').replace('_', ' ')} on {row['row']} {number_said(change['before'])} → "
+        f"{number_said(change['after'])}{_marked(change)}"
         for row in comparison["rows"]
         for figure, change in row["moved"].items()
         if figure not in _HEADLINE and not any(figure == f"{measure}.typical_s" for measure in _TIMED)
     ]
     moved += [
-        f"{figure.replace('.', ' ').replace('_', ' ')} {_number(change['before'])} → {_number(change['after'])}"
+        f"{figure.replace('.', ' ').replace('_', ' ')} {number_said(change['before'])} → {number_said(change['after'])}"
         f"{_marked(change)}"
         for figure, change in comparison.get("whole_side", {}).items()
         if figure not in SAID_APART
@@ -258,7 +259,3 @@ def _also_moved(comparison: dict[str, Any]) -> str:
 
 def _per_100(row: dict[str, Any]) -> float | None:
     return 100 * row["wrong_words"] / row["words_said"] if row.get("words_said") else None
-
-
-def _number(value: float | None) -> str:
-    return "none" if value is None else f"{round(value, 2):g}"

@@ -22,6 +22,7 @@ from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell.bench.hearing.clip_set import TestClip
+from voicewell.bench.watching_file import SpeakerVoices, WrongWord
 from voicewell.phone_link import ShownWord
 from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, PlayedTable, Shown
 
@@ -77,11 +78,17 @@ class TurnScore:
 
 @dataclass(frozen=True)
 class ClipScore:
-    """One Test clip scored whole, and the same by Answer key turn, in its order: the turns add up to the whole."""
+    """One Test clip scored whole, and the same by Answer key turn, in its order: the turns add up to the whole. Its
+    said words shown wrong are each kept too, in the order said: as tcpWER counts them, missed or misheard, unless
+    counted right with words free to be any voice's, then shown as another person's; who is who, so counted; and
+    each Saved line's First shown waits, of its words shown right, by its place as saved."""
 
     words_said: int
     wrong_words: int
     turns: tuple[TurnScore, ...]
+    said_wrong: tuple[WrongWord, ...]
+    firsts_by_line: tuple[tuple[float, ...], ...]
+    who_is_who: tuple[SpeakerVoices, ...]
 
 
 @dataclass
@@ -115,10 +122,10 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     turns = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
     # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
+    said_words = [(number, turn.speaker, word) for number, turn in enumerate(turns) for word in turn.words]
     said = _segments(
-        _Spoken(turn.speaker, word.text, word.start_s, word.end_s, turn=number)
-        for number, turn in enumerate(turns)
-        for word in turn.words
+        _Spoken(speaker, word.text, word.start_s, word.end_s, turn=number, said_word=place)
+        for place, (number, speaker, word) in enumerate(said_words)
     )
     shown_at, final_at = _first_showings(played)
     # A Saved line's id is its place as saved.
@@ -149,10 +156,15 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         turn=None,
         line=None,
         guessed=False,
+        said_word=None,
     )
     counts = [_Counts() for _ in turns]
+    # Each said word tcpWER counts wrong, by its place among the words said and among its own parts once cleaned up.
+    wrong: dict[tuple[int, int], tuple[_Segment, _Segment | None]] = {}
+    parts: Counter[int] = Counter()
     # The turns each Saved line's matched words came from.
     matched: list[Counter[int]] = [Counter() for _ in played.saved]
+    firsts_by_line: list[list[float]] = [[] for _ in played.saved]
     aligned = _tcpwer_aligned(said, heard or [nothing_heard])
 
     def the_same_word_then(one: _Segment, other: _Segment) -> bool:
@@ -160,9 +172,17 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
             one["words"] == other["words"] and one["said"][0] < other["said"][1] and other["said"][0] < one["said"][1]
         )
 
+    def place(person: _Segment) -> tuple[int, int]:
+        """The said word `person`'s place among the words said and among its parts, aligned in the order said."""
+        said_word = person["said_word"]
+        assert said_word is not None, "every said word has its place"
+        parts[said_word] += 1
+        return said_word, parts[said_word] - 1
+
     for person, voice in aligned:
         if voice is None:
             assert person is not None, "an alignment pairs at least one word"
+            wrong[place(person)] = person, None
             turn = counts[_turn(person)]
             turn.words_said += 1
             turn.wrong_words += 1
@@ -180,6 +200,7 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
                 turn.overheard_copy_words += 1
             continue
         number = _turn(person)
+        part = place(person)
         turn = counts[number]
         turn.words_said += 1
         turn.guessed_words += voice["guessed"]
@@ -189,14 +210,17 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
         shown = voice["shown"]
         assert shown is not None, "every heard word was shown"
         if person["words"] != voice["words"]:
+            wrong[part] = person, voice
             turn.wrong_words += 1
             turn.misheard_words += 1
             turn.misheard_as_heard_words += not voice["guessed"]
         else:
             turn.guessed_right_words += voice["guessed"]
             turn.firsts.append(shown[0] - person["said"][1])
+            firsts_by_line[line].append(shown[0] - person["said"][1])
             turn.finals.append(shown[1] - person["said"][1])
-    for number in _tcorc_wrong_words(said, heard or [nothing_heard], clip):
+    wrong_whoever, right_whoever = _tcorc_aligned(said, heard or [nothing_heard], clip)
+    for number in wrong_whoever:
         counts[number].wrong_words_whoever_said_them += 1
     _sort_lines(played, clip, matched, counts)
     return ClipScore(
@@ -227,7 +251,43 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
             )
             for turn, counted in zip(turns, counts, strict=True)
         ),
+        tuple(_said_wrong(person, voice, right_whoever.get(part)) for part, (person, voice) in sorted(wrong.items())),
+        tuple(tuple(firsts) for firsts in firsts_by_line),
+        _who_is_who([speaker for _, speaker, _ in said_words], right_whoever),
     )
+
+
+def _who_is_who(speakers: Sequence[str], right: Mapping[tuple[int, int], str]) -> tuple[SpeakerVoices, ...]:
+    """Each of `speakers`, the speaker of each said word, matched to the voices `right` gives each said word's parts
+    shown right under: a voice is the speaker's most of whose words it showed, the first said on a tie."""
+    order = list(dict.fromkeys(speakers))
+    shown = Counter((speakers[said_word], voice) for (said_word, _), voice in right.items())
+    voices = {voice for _, voice in shown}
+    most = {voice: min(order, key=lambda speaker: (-shown[speaker, voice], order.index(speaker))) for voice in voices}
+    return tuple(
+        SpeakerVoices(
+            speaker,
+            tuple(
+                sorted(
+                    (voice for voice in voices if most[voice] == speaker),
+                    key=lambda voice: (-shown[speaker, voice], voice),
+                )
+            ),
+            sum(count for (whose, _), count in shown.items() if whose == speaker),
+        )
+        for speaker in order
+    )
+
+
+def _said_wrong(person: "_Segment", voice: "_Segment | None", whoever: str | None) -> WrongWord:
+    """The said word `person`, wrong as tcpWER aligned it to `voice`, and `whoever` the voice that showed it right with
+    words free to be any voice's, or None."""
+    start, end = person["said"]
+    if whoever is not None:
+        return WrongWord("wrong person", _turn(person), person["words"], start, end, person["words"], whoever)
+    if voice is None:
+        return WrongWord("missed", _turn(person), person["words"], start, end, "", None)
+    return WrongWord("misheard", _turn(person), person["words"], start, end, voice["words"], voice["speaker"])
 
 
 def _sort_lines(
@@ -536,7 +596,7 @@ def _words_of(line: LineSaved | LiveLine) -> tuple[ShownWord, ...]:
 def _tcpwer_aligned(said: list["_Segment"], heard: list["_Segment"]) -> list[tuple[Any, Any]]:
     """Each said word with the heard word tcpWER matched it to, either None when it found none, over every pair of a
     person and the voice paired with them."""
-    keys = ("start_time", "end_time", "words", "speaker", "said", "shown", "turn", "line", "guessed")
+    keys = ("start_time", "end_time", "words", "speaker", "said", "shown", "turn", "line", "guessed", "said_word")
     people, voices, _, _ = preprocess(
         SegLST(said),
         SegLST(heard),
@@ -588,10 +648,12 @@ def _aligned(said: SegLST, heard: SegLST) -> list[tuple[Any, Any]]:
     ]
 
 
-def _tcorc_wrong_words(said: list["_Segment"], heard: list["_Segment"], clip: TestClip) -> Iterator[int]:
-    """The turn of each wrong word greedy tcORC-WER counts for one session: each said word free to go to any voice, an
-    extra word to the turn nearest it in time."""
-    keys = ("words", "segment_index", "speaker", "start_time", "end_time", "said", "turn")
+def _tcorc_aligned(
+    said: list["_Segment"], heard: list["_Segment"], clip: TestClip
+) -> tuple[list[int], dict[tuple[int, int], str]]:
+    """Greedy tcORC-WER over one session, each said word free to go to any voice: the turn of each wrong word it counts,
+    an extra word's the turn nearest it in time; and the voice of each said word's part it counts right."""
+    keys = ("words", "segment_index", "speaker", "start_time", "end_time", "said", "turn", "said_word", "line")
     words, streams, _, _ = preprocess(
         SegLST(said),
         SegLST(heard),
@@ -610,14 +672,26 @@ def _tcorc_wrong_words(said: list["_Segment"], heard: list["_Segment"], clip: Te
     # Each said word's parts, timed, with its turn, and each voice's heard words, timed, with when each was said.
     # Zipped as MeetEval zips them, not strictly: an empty segment's words and times can differ in length.
     said_words = [
-        list(zip(word["words"], word["start_time"], word["end_time"], repeat(word["turn"]), strict=False))
+        [
+            (*timed, (word["said_word"], part))
+            for part, timed in enumerate(
+                zip(word["words"], word["start_time"], word["end_time"], repeat(word["turn"]), strict=False)
+            )
+        ]
         for word in words
     ]
     heard_words = [
         [
             timed
             for word in stream
-            for timed in zip(word["words"], word["start_time"], word["end_time"], repeat(word["said"]), strict=False)
+            for timed in zip(
+                word["words"],
+                word["start_time"],
+                word["end_time"],
+                repeat(word["said"]),
+                repeat(word["line"]),
+                strict=False,
+            )
         ]
         for stream in grouped.values()
     ]
@@ -626,7 +700,10 @@ def _tcorc_wrong_words(said: list["_Segment"], heard: list["_Segment"], clip: Te
         [[timed[:3] for timed in stream] for stream in heard_words],
         initial_assignment=initialize_assignment(words, grouped, initialization="tcp"),
     )
-    found = 0
+    wrong: list[int] = []
+    right: dict[tuple[int, int], str] = {}
+    # MeetEval numbers the voices, so each is named again by a Saved line of its.
+    voice_of = {word["line"]: word["speaker"] for word in heard}
     for number, stream in enumerate(heard_words):
         given = [timed for word, to in zip(said_words, assignment, strict=True) if to == number for timed in word]
         counted = time_constrained_levenshtein_distance_with_alignment(
@@ -637,12 +714,13 @@ def _tcorc_wrong_words(said: list["_Segment"], heard: list["_Segment"], clip: Te
         )
         for person, voice in counted["alignment"]:
             if person is None:
-                found += 1
-                yield _nearest_turn(stream[voice][3], clip)
+                wrong.append(_nearest_turn(stream[voice][3], clip))
             elif voice is None or given[person][0] != stream[voice][0]:
-                found += 1
-                yield given[person][3]
-    assert found == errors, "greedy tcORC-WER's alignments count its wrong words"
+                wrong.append(given[person][3])
+            else:
+                right[given[person][4]] = voice_of[stream[voice][4]]
+    assert len(wrong) == errors, "greedy tcORC-WER's alignments count its wrong words"
+    return wrong, right
 
 
 class _Spoken(NamedTuple):
@@ -654,12 +732,13 @@ class _Spoken(NamedTuple):
     turn: int | None = None
     line: int | None = None
     guessed: bool = False
+    said_word: int | None = None
 
 
 class _Segment(TypedDict):
     """One word as MeetEval takes it, in its own keys, and as it hands it back: `said` and `shown` keep when it was said
-    and first and finally shown, `turn` its Answer key turn or `line` its Saved line, and `guessed` whether it is a
-    Guessed word."""
+    and first and finally shown, `turn` its Answer key turn or `line` its Saved line, `guessed` whether it is a
+    Guessed word, and `said_word` a said word's place among them."""
 
     session_id: str
     speaker: str
@@ -671,6 +750,7 @@ class _Segment(TypedDict):
     turn: int | None
     line: int | None
     guessed: bool
+    said_word: int | None
 
 
 def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
@@ -686,6 +766,7 @@ def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
             turn=word.turn,
             line=word.line,
             guessed=word.guessed,
+            said_word=word.said_word,
         )
         for word in words
         if (cleaned := _clean_up(word.text))

@@ -12,19 +12,13 @@ from voicewell.bench.hearing.players import played_side_by_side
 from voicewell.bench.hearing.recorded_hearings import RecordedHearings
 from voicewell.bench.hearing.scoring import ClipScore, TurnScore, score
 from voicewell.bench.hearing.clip_set import TestClip, kept_test_clips
-from voicewell.bench.hearing.watching.watching_file import (
-    WATCHING_FILE,
-    WatchedClip,
-    WatchingFile,
-    watched_row,
-    watched_clip,
-    written,
-)
+from voicewell.bench.hearing.watching import watched_clip, watched_row
 from voicewell.bench.mac import Mac
 from voicewell.bench.remembered import Remembered
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan, Picked, PickedFrom
 from voicewell.bench.route import Expected, PlayedSide, playing_seconds
 from voicewell.bench.stopped import Stopped
+from voicewell.bench.watching_file import WATCHING_FILE, WatchedClip, WatchedHearingSide, written
 from voicewell.bubbles.translator import Translator
 from voicewell.group_voices import GroupVoices
 from voicewell.played_table import timed_on
@@ -120,7 +114,8 @@ class Hearing:
                 raise Stopped(
                     f"{name} has no Recorded hearing that replays for today's models; it needs hearing again."
                 )
-            return score(played, clip), watched_clip(clip, played)
+            scored = score(played, clip)
+            return scored, watched_clip(clip, played, scored.firsts_by_line, plan.measures, OFFERED)
 
         both = played_side_by_side([each.name for each in chosen], _AT_A_TIME, self.guesser, played)
         scored = [
@@ -132,7 +127,14 @@ class Hearing:
             own = [_row(plan.picked_row, [[clip_score.turns[turn] for turn in sorted(turns)]], plan)]
             if plan.plain_beside:
                 own.append(_row(PLAIN_ROW, [_plain(clip, clip_score)], plan))
-            watched.append(replace(shown, scores=tuple(watched_row(row, plan.measures, OFFERED) for row in own)))
+            watched.append(
+                replace(
+                    shown,
+                    scores=tuple(watched_row(row, plan.measures, OFFERED) for row in own),
+                    wrong_words=clip_score.said_wrong,
+                    who_is_who=clip_score.who_is_who,
+                )
+            )
         if plan.plain_beside:
             rows.append(_row(PLAIN_ROW, [_plain(clip, score) for clip, score, _ in scored], plan))
         results = {
@@ -147,7 +149,7 @@ class Hearing:
             ],
             "rows": rows,
         }
-        watching = WatchingFile(plan.name, started.isoformat(), tuple(watched))
+        watching = WatchedHearingSide(plan.name, started.isoformat(), tuple(watched))
         return PlayedSide(results, {WATCHING_FILE: written(watching)})
 
     def _clips(self, mac: Mac) -> dict[str, TestClip]:

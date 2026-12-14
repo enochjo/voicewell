@@ -94,6 +94,10 @@ _Avoid_: Voice (alone)
 How sure the app must be that new speech is the same person as a **Temporary voice** to credit it to that voice: 0.8.
 _Avoid_: Threshold, cutoff
 
+**Join**:
+The app deciding that two **Temporary voices** are one person, after which the second's lines show under the first.
+_Avoid_: Cleanup, merge
+
 **Remembered voice**:
 The voice of someone given a **Voice name** in a **Group**'s session, kept with that name and recognised in the Group's later sessions.
 _Avoid_: Person, known person
@@ -175,12 +179,16 @@ One turn of a **Test clip**'s **Answer key** or of a Test meeting's transcript, 
 _Avoid_: Ordinary turn, case, sample
 
 **Watching**:
-Showing what the **Phone page** showed during one **Test clip** of a Hearing run, in step with its audio, beside the **Answer key**, the clip's **Measures** and its **Intestines**.
+Showing one Bench run of either **Bench route**, before and after the change together, led by its **Flags**: each Flag where it happened, what the **Phone page** showed there after the change, and how the run's **Measures** moved. A Hearing run adds each **Test clip**'s audio, **Answer key**, when each line was said and first shown, which **Temporary voice** was which speaker, and the **Intestines**; a Translation run adds each stretch's **Clauses** with their **Lag** and **Meaning score**.
 _Avoid_: Replay, playback, viewer, demo
 
 **Intestines**:
-What happened inside the app during one **Test clip** of a Bench run, each at its instant: what was heard, words picked, voices credited and joined, lines cut, translations asked, and what each **Phone** was sent.
+What happened inside the app during one **Test clip** of a Hearing run, each at its instant: what was heard, words picked, voices credited and joined, lines cut, translations asked, and what each **Phone** was sent.
 _Avoid_: Trace, debug log, internals, developer view
+
+**Flag**:
+One thing a Bench run got wrong that a reader would notice, at one moment of a **Test clip** or Test meeting, such as a missed turn, one person shown as two voices, or a **Clause** left in English. Against the other side of the run, each is new, fixed or still there.
+_Avoid_: Problem, issue, slip, mistake
 
 **Measure**:
 One thing a **Bench route** scores. Hearing scores tcpWER and its parts, Overheard copies, **First shown** and Final, **Erasure**, voice changes, renamings, short-reply credit and guessing; Translation scores **Lag**, **Erasure** and the **Meaning score**.

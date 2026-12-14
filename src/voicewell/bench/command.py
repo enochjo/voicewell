@@ -1,6 +1,6 @@
 """The command scripts/bench, its outside services built from settings: `<plan>` reads one plan on the Mac, playing each
 side with `side`, `remake` rents GPUs to hear Test clips, `label` labels the Translation route's turns by meaning,
-and `watch <run> before|after` shows one side of a run."""
+and `watch <run>` shows both sides of a run."""
 
 import asyncio
 import logging
@@ -31,7 +31,7 @@ from voicewell.bench.translation import (
     label_meetings,
 )
 from voicewell.bench.translation.meaning_scorer.adapter import MetricX
-from voicewell.bench.hearing.watching import watching_page
+from voicewell.bench.watching import watching_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
 from voicewell.claude_code import ClaudeCode

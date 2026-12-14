@@ -1,22 +1,24 @@
-"""Keeps the Watching page's types of the Watching file generated from its one definition, never edited by hand.
-`write` regenerates them. `check` changes no file: it exits 1, printing what differs, when the types aren't exactly what
-`write` would make, or when the sample couldn't have been sent by Watching or lacks a kind of Phone
-message."""
+"""Keeps the Watching page's types of the Watching file, and the Flags' limits it colours by, generated from their one
+definition. `write` regenerates them. `check` changes no file: it exits 1, printing what differs, when they aren't
+exactly what `write` would make, when a sample of either route couldn't have been sent by Watching, or when the Hearing
+one lacks a kind of Phone message."""
 
 import difflib
 import sys
 import typing
 from pathlib import Path
 
-from voicewell.bench.hearing.watching.watching_file import Watched, read_watching, typescript
+from voicewell.bench.watching.flags import LIMITS
+from voicewell.bench.watching_file import WatchedHearingRun, WatchedTranslationRun, read_watching, typescript
 from voicewell.phone_link.messages import ToPhone
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = ROOT / "src/voicewell/bench/hearing/watching/page/watching_file.ts"
-SAMPLE = ROOT / "src/voicewell/bench/hearing/watching/page/sample.watching.json"
+GENERATED = ROOT / "src/voicewell/bench/watching/page/watching_file.ts"
+SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.watching.json"
+TRANSLATION_SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.translation.watching.json"
 WRITE_COMMAND = "uv run python scripts/watching_file_types.py write"
 HEADER = (
-    f"// Generated from voicewell.bench.hearing.watching.watching_file by `{WRITE_COMMAND}`.\n"
+    f"// Generated from voicewell.bench.watching_file by `{WRITE_COMMAND}`.\n"
     "// Not edited by hand: scripts/check fails when this differs from the Watching file's definition.\n\n"
 )
 
@@ -31,7 +33,8 @@ def kinds(message: typing.Any) -> set[str]:
 
 
 if __name__ == "__main__":
-    expected = HEADER + typescript()
+    limits = "".join(f"export const {name} = {limit:g};\n" for name, limit in LIMITS.items())
+    expected = f"{HEADER}{typescript()}\n// The Flags' limits, as Watching flags by them.\n{limits}"
     match sys.argv[1:]:
         case ["write"]:
             GENERATED.write_text(expected)
@@ -45,11 +48,12 @@ if __name__ == "__main__":
                 print(f"\n{name} differs from the Watching file's definition. Run {WRITE_COMMAND}")
                 sys.exit(1)
             try:
-                sample = read_watching(SAMPLE.read_text(), Watched)
+                sample = read_watching(SAMPLE.read_text(), WatchedHearingRun)
+                read_watching(TRANSLATION_SAMPLE.read_text(), WatchedTranslationRun)
             except ValueError as wrong:
-                sys.exit(f"{SAMPLE.relative_to(ROOT)} is nothing Watching could send: {wrong!r}")
+                sys.exit(f"A sample is nothing Watching could send of its route: {wrong!r}")
             # Watching's tests show a Sent to Phone row for each message in the sample, so it holds every kind.
-            sent = {got.message.kind for clip in sample.clips for phone in clip.phones for got in phone.received}
+            sent = {got.message.kind for clip in sample.after.clips for phone in clip.phones for got in phone.received}
             every = kinds(ToPhone)
             if every - sent:
                 sys.exit(f"{SAMPLE.relative_to(ROOT)} has no message of kind {', '.join(sorted(every - sent))}")

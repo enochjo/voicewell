@@ -16,9 +16,10 @@ from voicewell.bench.remembered import Remembered
 from voicewell.bench.plan import BenchPlan, Picked, PickedFrom
 from voicewell.bench.route import Expected, PlayedSide
 from voicewell.bench.stopped import Stopped
+from voicewell.bench.watching_file import WATCHING_FILE, WatchedTranslationSide, written
 from voicewell.bench.translation.labels import labels_of, meaning_labels
 from voicewell.bench.translation.meaning_scorer import MeaningScorer
-from voicewell.bench.translation.results import side_results
+from voicewell.bench.translation.results import side_results, stretches_of, watched_stretches
 from voicewell.bench.translation.mistakes import REAL_HEARING
 from voicewell.bench.translation.playing import played
 from voicewell.bench.translation.remembered_scores import RememberedScores
@@ -85,7 +86,11 @@ class Translation:
         asking = Replay(self.translator, self.sent, Remembered[str](mac.remembered_replies, "replies", "ask", "reply"))
         plays = played(played_from, asking, REAL_HEARING)
         scoring = RememberedScores(self.meaning_scorer, mac.remembered_scores)
-        return PlayedSide(side_results(plays, asking, scoring), {})
+        results = side_results(plays, asking, scoring)
+        watching = WatchedTranslationSide(
+            plan.name, started.isoformat(), watched_stretches(plays, stretches_of(results))
+        )
+        return PlayedSide(results, {WATCHING_FILE: written(watching)})
 
     def _stretches(self, chosen: Sequence[Picked], mac: Mac) -> list[Stretch]:
         names = tuple(name for name in self.meetings if name in {each.name for each in chosen})

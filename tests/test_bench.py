@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 import pytest
 import soundfile
+from starlette.testclient import TestClient
 
 # The Bench's interface offers its commands with their outside systems handed in (see `voicewell.bench`), so these
 # tests enter where scripts/bench does.
@@ -37,6 +38,7 @@ from voicewell.bench import (
     kept_test_clips,
     label_meetings,
     side,
+    watching_page,
 )
 from voicewell.bench.translation.meaning_scorer.fake import FakeMeaningScorer
 from voicewell.bubbles.translator.fake import FakeTranslator
@@ -182,10 +184,18 @@ def layout_of(made: HandMade) -> dict[str, Any]:
     }
 
 
-def heard(shelf: FakeHomeShelf, fingerprint: str, tmp_path: Path, hearings: dict[str, int]) -> None:
+def heard(
+    shelf: FakeHomeShelf,
+    fingerprint: str,
+    tmp_path: Path,
+    hearings: dict[str, int],
+    ann_heard: Mapping[int, Said | None] | None = None,
+    builds: tuple[str, str] = BUILDS,
+) -> None:
     """Keeps a Recorded hearing of each Test clip named in `hearings`, its so many exchanges heard as said by the
-    Listener's fake on a GPU, every word as loud as the next on its first Phone."""
-    kept = RecordedHearings(shelf, BUILDS)
+    Listener's fake, at `builds`, on a GPU, every word as loud as the next on its first Phone, but ann's line of each
+    exchange numbered in `ann_heard`, heard as given there or not at all."""
+    kept = RecordedHearings(shelf, builds)
     for clip in kept_test_clips(fingerprint, shelf, tmp_path / "a GPU"):
         if clip.name not in hearings:
             continue
@@ -193,10 +203,12 @@ def heard(shelf: FakeHomeShelf, fingerprint: str, tmp_path: Path, hearings: dict
         for number in range(hearings[clip.name]):
             start = number * EXCHANGE_SECONDS
             reply = start + len(PLAIN_WORDS) * WORD_SECONDS
-            script.append(Said("ann", start, " ".join(PLAIN_WORDS), heard_by={"phone-1": 0.1}))
+            ann = Said("ann", start, " ".join(PLAIN_WORDS), heard_by={"phone-1": 0.1})
+            if (instead := (ann_heard or {}).get(number, ann)) is not None:
+                script.append(instead)
             reply_said = SHORT_REPLIES_SAID[number % len(SHORT_REPLIES_SAID)]
             script.append(Said("bob", reply, reply_said, heard_by={"phone-1": 0.1}))
-        kept.hear(clip, FakeListener(script, BUILDS), A5000)
+        kept.hear(clip, FakeListener(script, builds), A5000)
 
 
 def a_plan(bench_folder: Path, settings: str, name: str = "2026-12-14-0930-short-replies") -> Path:
@@ -1296,3 +1308,688 @@ class TestThePickedSection:
             "- First shown: 2 s or less, typical and slowest\n"
             "- Erasure: under 0.2\n"
         )
+
+
+def a_kept_run(
+    runs: Path,
+    wrong_words: Mapping[str, Sequence[dict[str, Any]]],
+    who_is_who: Sequence[dict[str, Any]] = (),
+    lines: Mapping[str, Sequence[dict[str, Any]]] | None = None,
+) -> str:
+    """The name of a Hearing run kept in `runs` whose sides each played the Test clip "tiny-1", ann's three turns then
+    bob's, with the words `wrong_words` gives that side shown wrong, the lines `lines` gives it shown, and `who_is_who`,
+    as its Watching file keeps them."""
+    run = runs / "2026-12-14-0930-kept"
+    answer_key = [
+        {"speaker": "ann", "start_s": 0.0, "end_s": 1.5, "words": []},
+        {"speaker": "ann", "start_s": 3.0, "end_s": 4.5, "words": []},
+        {"speaker": "ann", "start_s": 6.0, "end_s": 7.5, "words": []},
+        {"speaker": "bob", "start_s": 7.5, "end_s": 8.0, "words": []},
+    ]
+    for played, wrong in wrong_words.items():
+        clip = {
+            "situation": "tiny",
+            "name": "tiny-1",
+            "phones": [],
+            "answer_key": answer_key,
+            "scores": [],
+            "wrong_words": list(wrong),
+            "lines": list((lines or {}).get(played, [])),
+            "who_is_who": list(who_is_who),
+            "intestines": [],
+        }
+        (run / played).mkdir(parents=True)
+        (run / played / "results.json").write_text(json.dumps({"route": "hearing", "rows": []}))
+        (run / played / "watching.json").write_text(
+            json.dumps({"layout": 6, "plan": "kept", "started": "2026-12-14T09:30:00", "clips": [clip]})
+        )
+    (run / "comparison.json").write_text(json.dumps({"before": {"kept_from": None}, "rows": []}))
+    return run.name
+
+
+def wrong(kind: str, turn: int, said: str, start_s: float, shown: str = "", voice: str | None = None) -> dict[str, Any]:
+    """A word said in `turn` from `start_s`, for half a second, that a side kept as shown wrong."""
+    return {
+        "kind": kind,
+        "turn": turn,
+        "said": said,
+        "start_s": start_s,
+        "end_s": start_s + 0.5,
+        "shown": shown,
+        "voice": voice,
+    }
+
+
+def line(voice: str, words: str, start_s: float, end_s: float) -> dict[str, Any]:
+    """A line a side kept as shown, heard from `start_s` to `end_s`, shown quickly."""
+    return {"voice": voice, "words": words, "start_s": start_s, "end_s": end_s, "first_shown_s": 0.5, "slow": False}
+
+
+class TestWatching:
+    def test_it_serves_a_hearing_run_both_its_sides_its_flags_and_its_recordings(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {99: None})
+        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        first = read(plan, shelf, made, tmp_path / "bench")
+        second = read(plan, shelf, made, tmp_path / "bench")
+        runs = tmp_path / "bench" / "runs"
+
+        fresh = TestClient(watching_page([first.name], runs)).get("/watched").json()
+        page = TestClient(watching_page([str(second)], runs))
+        watched = page.get("/watched").json()
+
+        assert (fresh["run"], fresh["kept_from"]) == (first.name, None)
+        assert (watched["run"], watched["kept_from"]) == (second.name, first.name)
+        for played in ("before", "after"):
+            (clip,) = watched[played]["clips"]
+            assert (clip["situation"], clip["name"]) == ("tiny", "tiny-1")
+            assert [phone["name"] for phone in clip["phones"]] == ["phone-1"]
+            assert [word["text"] for word in clip["answer_key"][0]["words"]] == ["apple", "banana", "cherry"]
+            assert [row["row"] for row in clip["scores"]] == ["short reply", "plain turns"]
+        # The last of ann's lines, never heard, is flagged on both sides, whether the before side played fresh or not.
+        for served in (fresh, watched):
+            assert served["flags"] == [
+                {
+                    "kind": "Missed words",
+                    "status": "still there",
+                    "place": "tiny-1",
+                    "from_s": 297.0,
+                    "to_s": 298.5,
+                    "said": "ann: apple banana cherry",
+                    "before": "",
+                    "after": "",
+                }
+            ]
+        recording = page.get("/recordings/tiny-1/phone-1")
+        assert recording.content == shelf.get(f"test-clip-sets/{made}/tiny-1/phone-1.flac")
+        assert page.get("/recordings/tiny-1/phone-9").status_code == 404
+
+    @pytest.mark.parametrize(
+        ("kept", "refusal"),
+        [
+            (
+                {"after": ("hearing", None)},
+                "The after side of 2026-12-14-0930-old was played by code older than this Watching page; read its plan again to watch it.",
+            ),
+            (
+                {"before": ("hearing", {"plan": "old", "started": "2026-12-01T09:30:00", "clips": []})},
+                "The before side of 2026-12-14-0930-old was played by code older than this Watching page; read its plan again to watch it.",
+            ),
+            (
+                {
+                    "before": (
+                        "hearing",
+                        {"layout": 5, "plan": "old", "started": "2026-12-01T09:30:00", "clips": [], "stretches": []},
+                    )
+                },
+                "The before side of 2026-12-14-0930-old was played by code older than this Watching page; read its plan again to watch it.",
+            ),
+            (
+                {"before": ("translation", None), "after": ("translation", None)},
+                "The before side of 2026-12-14-0930-old was played by code older than this Watching page; read its plan again to watch it.",
+            ),
+        ],
+    )
+    def test_it_refuses_in_one_line_a_run_older_than_watching(
+        self, tmp_path: Path, kept: dict[str, tuple[str, dict[str, Any] | None]], refusal: str
+    ) -> None:
+        run = tmp_path / "runs" / "2026-12-14-0930-old"
+        today = {"layout": 6, "plan": "old", "started": "2026-12-01T09:30:00", "clips": []}
+        for played in ("before", "after"):
+            route, watching = kept.get(played, ("hearing", today))
+            (run / played).mkdir(parents=True)
+            (run / played / "results.json").write_text(json.dumps({"route": route}))
+            if watching is not None:
+                (run / played / "watching.json").write_text(json.dumps(watching))
+
+        with pytest.raises(Stopped) as stopped:
+            watching_page([run.name], tmp_path / "runs")
+
+        assert str(stopped.value) == refusal
+
+    def test_it_refuses_in_one_line_a_run_stopped_before_its_comparison(self, tmp_path: Path) -> None:
+        run = a_kept_run(tmp_path / "runs", {"before": [], "after": []})
+        (tmp_path / "runs" / run / "comparison.json").unlink()
+
+        with pytest.raises(Stopped) as stopped:
+            watching_page([run], tmp_path / "runs")
+
+        assert str(stopped.value) == f"{run} stopped before comparing its sides, so there is nothing to watch."
+
+    def test_each_side_keeps_every_word_shown_wrong(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        # Words said once only, so where a word went wrong is plain, not shifted onto a like turn.
+        answer_key = turns_of(100)
+        for turn, words in ((20, "kiwi lemon mango"), (40, "nutmeg olive pepper"), (60, "quince radish sage")):
+            for word, text in zip(answer_key[turn]["words"], words.split(), strict=True):
+                word["text"] = text
+        made = a_test_clip_set(shelf, {"tiny-1": HandMade(answer_key)})
+        heard(
+            shelf,
+            made,
+            tmp_path,
+            {"tiny-1": 100},
+            {
+                10: None,
+                # Heard as said, but not as the Answer key has it.
+                20: Said("ann", 60.0, "nutmeg ollie pepper", heard_by={"phone-1": 0.1}),
+                30: Said("bob", 90.0, "quince radish sage", heard_by={"phone-1": 0.1}),
+            },
+        )
+        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        run = read(plan, shelf, made, tmp_path / "bench")
+
+        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+
+        for played in ("before", "after"):
+            (clip,) = watched[played]["clips"]
+            assert clip["wrong_words"] == [
+                {
+                    "kind": "missed",
+                    "turn": 20,
+                    "said": "kiwi",
+                    "start_s": 30.0,
+                    "end_s": 30.5,
+                    "shown": "",
+                    "voice": None,
+                },
+                {
+                    "kind": "missed",
+                    "turn": 20,
+                    "said": "lemon",
+                    "start_s": 30.5,
+                    "end_s": 31.0,
+                    "shown": "",
+                    "voice": None,
+                },
+                {
+                    "kind": "missed",
+                    "turn": 20,
+                    "said": "mango",
+                    "start_s": 31.0,
+                    "end_s": 31.5,
+                    "shown": "",
+                    "voice": None,
+                },
+                {
+                    "kind": "misheard",
+                    "turn": 40,
+                    "said": "olive",
+                    "start_s": 60.5,
+                    "end_s": 61.0,
+                    "shown": "ollie",
+                    "voice": "voice 1",
+                },
+                {
+                    "kind": "wrong person",
+                    "turn": 60,
+                    "said": "quince",
+                    "start_s": 90.0,
+                    "end_s": 90.5,
+                    "shown": "quince",
+                    "voice": "voice 2",
+                },
+                {
+                    "kind": "wrong person",
+                    "turn": 60,
+                    "said": "radish",
+                    "start_s": 90.5,
+                    "end_s": 91.0,
+                    "shown": "radish",
+                    "voice": "voice 2",
+                },
+                {
+                    "kind": "wrong person",
+                    "turn": 60,
+                    "said": "sage",
+                    "start_s": 91.0,
+                    "end_s": 91.5,
+                    "shown": "sage",
+                    "voice": "voice 2",
+                },
+            ]
+
+    @pytest.mark.parametrize(
+        ("measures", "slow"),
+        [("[tcpWER, First shown: 1.2]", (False, True, False)), ("[tcpWER]", (True, True, True))],
+    )
+    def test_a_line_shown_is_slow_only_past_first_shown_limit(
+        self, tmp_path: Path, measures: str, slow: tuple[bool, ...]
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {1: None})
+        plan = a_plan(tmp_path / "bench", f"route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: {measures}")
+        run = read(plan, shelf, made, tmp_path / "bench")
+
+        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+
+        # Ann's second line was never heard, so the third shown is bob's second reply.
+        for played in ("before", "after"):
+            (clip,) = watched[played]["clips"]
+            assert clip["lines"][:3] == [
+                {
+                    "voice": "voice 1",
+                    "words": "apple banana cherry",
+                    "start_s": 0.0,
+                    "end_s": 1.484375,
+                    "first_shown_s": 1.2,
+                    "slow": slow[0],
+                },
+                {
+                    "voice": "voice 2",
+                    "words": "yes",
+                    "start_s": 1.5,
+                    "end_s": 1.984375,
+                    "first_shown_s": 2.2,
+                    "slow": slow[1],
+                },
+                {
+                    "voice": "voice 2",
+                    "words": "no",
+                    "start_s": 4.5,
+                    "end_s": 4.984375,
+                    "first_shown_s": 1.2,
+                    "slow": slow[2],
+                },
+            ]
+
+    def test_each_side_keeps_which_voices_each_speaker_was_shown_as(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        # dan speaks once, after the last exchange, and is never heard; ann says one line's words once only, so where
+        # they went is plain.
+        answer_key = [*turns_of(100), said("dan", 300.0, 300.5)]
+        for word, text in zip(answer_key[60]["words"], ("quince", "radish", "sage"), strict=True):
+            word["text"] = text
+        made = a_test_clip_set(shelf, {"tiny-1": HandMade(answer_key)})
+        # That line is heard as a third voice's.
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {30: Said("carol", 90.0, "quince radish sage", {"phone-1": 0.1})})
+        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        run = read(plan, shelf, made, tmp_path / "bench")
+
+        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+
+        for played in ("before", "after"):
+            (clip,) = watched[played]["clips"]
+            assert clip["who_is_who"] == [
+                {"speaker": "ann", "voices": ["voice 1", "voice 3"], "words_shown": 300},
+                {"speaker": "bob", "voices": ["voice 2"], "words_shown": 100},
+                {"speaker": "dan", "voices": [], "words_shown": 0},
+            ]
+        assert [flag for flag in watched["flags"] if flag["kind"] == "Voice split"] == [
+            {
+                "kind": "Voice split",
+                "status": "still there",
+                "place": "tiny-1",
+                "from_s": 90.0,
+                "to_s": 91.5,
+                "said": "ann: quince radish sage",
+                "before": "voice 3: quince radish sage",
+                "after": "voice 3: quince radish sage",
+            }
+        ]
+
+    def test_it_serves_a_translation_run_its_clauses_and_what_its_reader_was_sent(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path)
+
+        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+
+        assert (watched["run"], watched["route"]) == (run.name, "translation")
+        for played in ("before", "after"):
+            assert len(watched[played]["stretches"]) == len(
+                json.loads((run / played / "results.json").read_text())["stretches"]
+            )
+        first = watched["after"]["stretches"][0]
+        assert (first["place"], first["meeting"], first["from_s"], first["to_s"], first["moments"]) == (
+            "EN2001a 0",
+            "EN2001a",
+            0.0,
+            4.0,
+            [1],
+        )
+        # Made-up hearing misheard A's "a0" as "elder" and missed B's "yes"; A's last word ended 1.5 s in, C's 4.5 s
+        # in, and each Clause showed 2.5 s after.
+        assert [
+            (c["english"], c["korean"], c["said_s"], c["shown_s"], c["lag_s"], c["meaning_score"])
+            for c in first["clauses"]
+        ] == [
+            ("apple banana elder", "[kor_Hang] APPLE BANANA ELDER", 1.5, 4.0, 2.5, 0.0),
+            ("dates elder c0", "[kor_Hang] DATES ELDER C0", 4.5, 7.0, 2.5, 0.0),
+        ]
+
+        # The reader sees the Speaking cue from when A's first words reach the Bubbles until A's Korean shows, the
+        # Bubble sent again at each beat its words change; then the same for C.
+        sent = [
+            (
+                got["at"],
+                got["message"]["id"],
+                " ".join(w["text"] for w in got["message"]["translated"]),
+                got["message"]["speaking"],
+            )
+            for got in first["received"]
+        ]
+        assert sent == [
+            (2.25, 0, "", True),
+            (2.75, 0, "", True),
+            (3.25, 0, "", True),
+            (3.75, 0, "", True),
+            (4.0, 0, "[kor_Hang] APPLE BANANA ELDER", False),
+            (5.25, 1, "", True),
+            (5.75, 1, "", True),
+            (6.25, 1, "", True),
+            (6.75, 1, "", True),
+            (7.0, 1, "[kor_Hang] DATES ELDER C0", False),
+        ]
+
+
+class TestHearingFlags:
+    def test_words_shown_wrong_make_one_flag_a_kind_a_turn(self, tmp_path: Path) -> None:
+        kept = [
+            wrong("missed", 0, "kiwi", 0.0),
+            wrong("missed", 0, "lemon", 0.5),
+            wrong("misheard", 1, "olive", 3.5, "ollie", "voice 1"),
+            wrong("missed", 1, "pepper", 4.0),
+            wrong("wrong person", 2, "quince", 6.0, "quince", "voice 2"),
+            wrong("wrong person", 2, "radish", 6.5, "radish", "voice 2"),
+        ]
+        run = a_kept_run(tmp_path / "runs", {"before": kept, "after": kept})
+
+        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+
+        assert watched["flags"] == [
+            {
+                "kind": "Missed words",
+                "status": "still there",
+                "place": "tiny-1",
+                "from_s": 0.0,
+                "to_s": 1.0,
+                "said": "ann: kiwi lemon",
+                "before": "",
+                "after": "",
+            },
+            {
+                "kind": "Misheard",
+                "status": "still there",
+                "place": "tiny-1",
+                "from_s": 3.5,
+                "to_s": 4.0,
+                "said": "ann: olive",
+                "before": "voice 1: ollie",
+                "after": "voice 1: ollie",
+            },
+            {
+                "kind": "Missed words",
+                "status": "still there",
+                "place": "tiny-1",
+                "from_s": 4.0,
+                "to_s": 4.5,
+                "said": "ann: pepper",
+                "before": "",
+                "after": "",
+            },
+            {
+                "kind": "Wrong person",
+                "status": "still there",
+                "place": "tiny-1",
+                "from_s": 6.0,
+                "to_s": 7.0,
+                "said": "ann: quince radish",
+                "before": "voice 2: quince radish",
+                "after": "voice 2: quince radish",
+            },
+        ]
+
+    def test_a_voice_split_is_a_word_shown_under_its_speakers_other_voice(self, tmp_path: Path) -> None:
+        kept = [
+            wrong("wrong person", 1, "olive", 3.5, "olive", "voice 3"),
+            wrong("wrong person", 2, "quince", 6.0, "quince", "voice 2"),
+            wrong("wrong person", 3, "yes", 7.5, "yes", "voice 3"),
+        ]
+        run = a_kept_run(
+            tmp_path / "runs",
+            {"before": kept, "after": kept},
+            [
+                {"speaker": "ann", "voices": ["voice 1", "voice 3"], "words_shown": 9},
+                {"speaker": "bob", "voices": ["voice 2"], "words_shown": 1},
+            ],
+        )
+
+        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+
+        assert [(flag["kind"], flag["said"], flag["after"]) for flag in watched["flags"]] == [
+            ("Voice split", "ann: olive", "voice 3: olive"),
+            ("Wrong person", "ann: quince", "voice 2: quince"),
+            ("Wrong person", "bob: yes", "voice 3: yes"),
+        ]
+
+    def test_a_flag_is_new_still_there_or_fixed_beside_what_each_side_showed_in_its_turn(self, tmp_path: Path) -> None:
+        run = a_kept_run(
+            tmp_path / "runs",
+            {
+                "before": [wrong("missed", 0, "kiwi", 0.0), wrong("misheard", 1, "olive", 3.5, "ollie", "voice 1")],
+                "after": [
+                    wrong("missed", 0, "lemon", 0.5),
+                    wrong("missed", 1, "olive", 3.5),
+                    wrong("wrong person", 3, "yes", 7.5, "yes", "voice 1"),
+                ],
+            },
+            lines={
+                "before": [
+                    line("voice 1", "lemon", 0.5, 1.0),
+                    line("voice 1", "ollie pepper", 3.5, 4.5),
+                    line("voice 2", "yes", 7.5, 8.0),
+                ],
+                "after": [
+                    line("voice 1", "kiwi", 0.0, 0.5),
+                    line("voice 1", "pepper", 4.0, 4.5),
+                    line("voice 1", "yes", 7.5, 8.0),
+                ],
+            },
+        )
+
+        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+
+        assert [
+            (flag["kind"], flag["status"], flag["from_s"], flag["before"], flag["after"]) for flag in watched["flags"]
+        ] == [
+            # A Flag on both sides stays still there though its words moved within the turn.
+            ("Missed words", "still there", 0.5, "", ""),
+            ("Missed words", "new", 3.5, "voice 1: ollie pepper", ""),
+            ("Misheard", "fixed", 3.5, "voice 1: ollie", "voice 1: pepper"),
+            ("Wrong person", "new", 7.5, "voice 2: yes", "voice 1: yes"),
+        ]
+
+
+def a_kept_translation_run(runs: Path, clauses: Mapping[str, Sequence[dict[str, Any]]]) -> str:
+    """The name of a Translation run kept in `runs` whose sides each played one stretch, EN2002a from 1530 s to 1550 s,
+    holding the Clauses `clauses` gives that side, as its Watching file keeps them."""
+    run = runs / "2026-12-14-0930-kept"
+    for played, kept in clauses.items():
+        stretch = {
+            "place": "EN2002a 1530",
+            "meeting": "EN2002a",
+            "from_s": 1530.0,
+            "to_s": 1550.0,
+            "moments": [510],
+            "clauses": list(kept),
+        }
+        (run / played).mkdir(parents=True)
+        (run / played / "results.json").write_text(json.dumps({"route": "translation", "stretches": []}))
+        (run / played / "watching.json").write_text(
+            json.dumps(
+                {
+                    "layout": 6,
+                    "plan": "kept",
+                    "started": "2026-12-14T09:30:00",
+                    "stretches": [stretch | {"received": []}],
+                }
+            )
+        )
+    (run / "comparison.json").write_text(json.dumps({"before": {"kept_from": None}, "figures": {}}))
+    return run.name
+
+
+def clause(
+    english: str, korean: str = "회의", said_s: float = 1.0, lag_s: float = 2.0, meaning_score: float = 0.0
+) -> dict[str, Any]:
+    """A Clause a side kept as first shown: by default in Korean, quick and keeping its meaning."""
+    return {
+        "english": english,
+        "korean": korean,
+        "said_s": said_s,
+        "shown_s": said_s + lag_s,
+        "lag_s": lag_s,
+        "meaning_score": meaning_score,
+    }
+
+
+class TestTranslationFlags:
+    def test_clauses_left_in_english_are_fixed_once_in_hangul(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        sides.after_in_hangul = True
+        plan = a_plan(tmp_path / "bench", TRANSLATION)
+        first = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        runs = tmp_path / "bench" / "runs"
+
+        fresh = TestClient(watching_page([first.name], runs)).get("/watched").json()
+        reused = TestClient(watching_page([second.name], runs)).get("/watched").json()
+
+        assert reused["kept_from"] == first.name
+        clauses = [c for s in fresh["before"]["stretches"] for c in s["clauses"]]
+        for served in (fresh, reused):
+            left = [flag for flag in served["flags"] if flag["kind"] == "Left in English"]
+            assert [(flag["status"], flag["said"]) for flag in left] == [("fixed", c["english"]) for c in clauses]
+            # Hangul holds none of the English words in capitals the fake Meaning scorer looks for.
+            assert {(flag["kind"], flag["status"]) for flag in served["flags"]} == {
+                ("Left in English", "fixed"),
+                ("Meaning strayed", "new"),
+            }
+            assert left[0] == {
+                "kind": "Left in English",
+                "status": "fixed",
+                "place": "EN2001a 0",
+                "from_s": 1.5,
+                "to_s": 4.0,
+                "said": "apple banana elder",
+                "before": "[kor_Hang] APPLE BANANA ELDER",
+                "after": fresh["after"]["stretches"][0]["clauses"][0]["korean"],
+            }
+
+    @pytest.mark.parametrize(
+        ("kept", "kinds"),
+        [
+            # A Haiku that explains writes more than three times as much Korean as English, and at least 30 letters.
+            (clause("hello", "가" * 30), []),
+            (clause("hello", "가" * 31), ["Haiku explained instead of translating"]),
+            (clause(" hello there ", "가" * 33), []),
+            (clause("hello there", "가" * 34), ["Haiku explained instead of translating"]),
+            (clause("…", "가" * 31), []),
+            # Korean mostly in Latin letters, past half its letters, was left in English.
+            (clause("ab", "a가. "), []),
+            (clause("ab", "ab가"), ["Left in English"]),
+            (clause("…", "…"), []),
+            (clause("hi", meaning_score=5.0), []),
+            (clause("hi", meaning_score=5.01), ["Meaning strayed"]),
+            (clause("hi", lag_s=5.0), []),
+            (clause("hi", lag_s=5.01), ["Slow to appear"]),
+            (
+                clause("hi", "hi " + "가" * 30, lag_s=9.0, meaning_score=9.0),
+                ["Haiku explained instead of translating", "Meaning strayed", "Slow to appear"],
+            ),
+        ],
+    )
+    def test_each_rule_flags_a_clause_only_past_its_limit(
+        self, tmp_path: Path, kept: dict[str, Any], kinds: list[str]
+    ) -> None:
+        run = a_kept_translation_run(tmp_path / "runs", {"before": [], "after": [kept]})
+
+        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+
+        assert [flag["kind"] for flag in watched["flags"]] == kinds
+        assert all(flag["status"] == "new" for flag in watched["flags"])
+
+    def test_a_flag_is_matched_by_kind_stretch_and_clause(self, tmp_path: Path) -> None:
+        run = a_kept_translation_run(
+            tmp_path / "runs",
+            {
+                "before": [
+                    clause("the meeting", "회의", 4.0, lag_s=12.5),
+                    clause("the meeting", "그 회의", 6.0),
+                    clause("to", "to", 7.0),
+                ],
+                "after": [
+                    clause("the meeting", "회의", 4.5, lag_s=6.0),
+                    clause("the meeting", "그 회의", 6.5, lag_s=8.0),
+                    clause("to", "에", 7.0, meaning_score=6.0),
+                ],
+            },
+        )
+
+        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+
+        assert [
+            (flag["kind"], flag["status"], flag["from_s"], flag["to_s"], flag["said"], flag["before"], flag["after"])
+            for flag in watched["flags"]
+        ] == [
+            ("Slow to appear", "still there", 4.5, 10.5, "the meeting", "회의", "회의"),
+            ("Slow to appear", "new", 6.5, 14.5, "the meeting", "그 회의", "그 회의"),
+            ("Left in English", "fixed", 7.0, 9.0, "to", "to", "에"),
+            ("Meaning strayed", "new", 7.0, 9.0, "to", "to", "에"),
+        ]
+        assert {flag["place"] for flag in watched["flags"]} == {"EN2002a 1530"}
+
+
+# The models' builds the working copy hears with in a test where the change is to them.
+NEW_BUILDS = ("speech model 2", "diarizer 1")
+
+
+class TestTheWholeRun:
+    def test_on_hearing_a_figure_is_better_toward_its_limit_and_worse_away(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        # Before the change, the models never hear two of ann's lines late on; after it, new ones never hear her second.
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {50: None, 60: None})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {1: None}, NEW_BUILDS)
+        (a_working_copy(tmp_path) / "models.txt").write_text("\n".join(NEW_BUILDS) + "\n")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown]",
+        )
+        run = read(plan, shelf, made, tmp_path / "bench")
+
+        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+
+        # As comparison.md says: plain turns' wrong words 2.02 → 1.01 per 100 said, First shown typical 1.2 → 1.7 s on
+        # short replies and 1.7 → 3.95 s on plain turns, and nothing else moved.
+        limit = "1 s or less, typical and slowest"
+        assert [tuple(mark.values()) for mark in watched["whole_run"]] == [
+            ("short reply", "tcpWER, share", "0", "0", "about the same", None),
+            ("short reply", "First shown, typical", "1.2 s", "1.7 s", "worse", limit),
+            ("short reply", "First shown, slowest", "2.2 s", "2.2 s", "about the same", limit),
+            ("plain turns", "tcpWER, share", "0.02", "0.01", "better", None),
+            ("plain turns", "First shown, typical", "1.7 s", "3.95 s", "worse", limit),
+            ("plain turns", "First shown, slowest", "4.7 s", "4.7 s", "about the same", limit),
+        ]
+
+    def test_on_translation_each_figure_is_marked_as_the_printed_comparison_marks_it(self, tmp_path: Path) -> None:
+        run = a_translation_reading(tmp_path, after_in_hangul=True)
+
+        marks = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()["whole_run"]
+
+        assert [(mark["row"], mark["name"], mark["moved"], mark["limit"]) for mark in marks] == [
+            (None, "Lag, typical", "about the same", None),
+            (None, "Lag, slowest 1 in 10", "about the same", None),
+            (None, "Erasure, characters taken back per 100 shown", "about the same", None),
+            (None, "Meaning score, as first shown", "worse", None),
+            (None, "Meaning score, as finally shown", "worse", None),
+        ]
+        lines = figure_lines(run)
+        for mark in marks:
+            assert (mark["before"].removesuffix(" s"), mark["after"].removesuffix(" s")) == (
+                lines[mark["name"]]["before"],
+                lines[mark["name"]]["after"],
+            )
+            assert (lines[mark["name"]]["mark"] == "beyond") == (mark["moved"] != "about the same")

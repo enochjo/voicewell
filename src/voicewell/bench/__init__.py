@@ -8,6 +8,7 @@ from voicewell.bench.mac import Mac
 from voicewell.bench.reading import bench
 from voicewell.bench.one_side import side
 from voicewell.bench.stopped import Stopped
+from voicewell.bench.watching import watching_page
 from voicewell.bench.translation import (
     Labelling,
     Translation,
@@ -29,4 +30,5 @@ __all__ = [
     "kept_test_clips",
     "label_meetings",
     "side",
+    "watching_page",
 ]

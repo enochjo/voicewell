@@ -168,7 +168,10 @@ _MEASURES: tuple[Measure[Row], ...] = (
         lambda limit: f"{limit:g} s or less, typical and slowest",
     ),
     Measure(
-        "guessing", "Of the words the app guessed, how many were right; and wrong guesses per word said.", _guessing
+        "guessing",
+        "Of the words the app guessed, how many were right; and wrong guesses per word said.",
+        _guessing,
+        higher_better=("right_share",),
     ),
     Measure("misheard", "Words said that were shown as another word, for each word said.", _misheard),
     Measure("missed", "Words said that never reached the screen, for each word said.", _missed),
@@ -187,6 +190,7 @@ _MEASURES: tuple[Measure[Row], ...] = (
         "short-reply credit",
         'Short replies, like "yes", with every word shown in the right person\'s Temporary voice.',
         _short_reply_credit,
+        higher_better=("share",),
     ),
     Measure(
         "tcpWER",

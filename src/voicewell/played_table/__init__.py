@@ -33,13 +33,14 @@ from voicewell.played_table.stand_in_phone import (
     SimulatedPhone,
     StandInPhones,
 )
-from voicewell.session_app import ENGLISH, LineRenamed, SessionApp
+from voicewell.session_app import ENGLISH, LineRenamed, SessionApp, bubble_sent
 from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
 __all__ = [
     "Bubble",
+    "bubble_sent",
     "TODAYS_BUBBLE_DIALS",
     "BubbleDials",
     "TODAYS_DIALS",

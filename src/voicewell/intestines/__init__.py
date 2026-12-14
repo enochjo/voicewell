@@ -8,7 +8,7 @@ from typing import Literal, Protocol
 __all__ = ["KEEPS_NOTHING", "Moment", "Recorder", "Saying"]
 
 # The lanes Watching draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
-type Lane = Literal["Hearing", "Who said it", "Lines", "Cleanup", "Translation"]
+type Lane = Literal["Hearing", "Who said it", "Lines", "Translation"]
 
 
 @dataclass(frozen=True)

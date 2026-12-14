@@ -39,7 +39,7 @@ from voicewell.phone_link import (
 )
 from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
 
-__all__ = ["ENGLISH", "LineRenamed", "SessionApp"]
+__all__ = ["ENGLISH", "LineRenamed", "SessionApp", "bubble_sent"]
 
 # The Spoken languages every session is held to today: English alone, as Voicewell is tuned for first.
 ENGLISH = frozenset({"eng_Latn"})
@@ -116,7 +116,7 @@ class SessionApp:
         self._phones[phone] = UNCHOSEN_READING_LANGUAGE
         self._reading_changed()
         for bubble in self._bubbles.shown_in(UNCHOSEN_READING_LANGUAGE):
-            phone.tell(_sent(bubble))
+            phone.tell(bubble_sent(bubble))
         return Admission.LET_IN
 
     def left(self, phone: Phone) -> None:
@@ -134,7 +134,7 @@ class SessionApp:
                 self._phones[phone] = language
                 self._reading_changed()
                 for bubble in self._bubbles.shown_in(language):
-                    phone.tell(_sent(bubble))
+                    phone.tell(bubble_sent(bubble))
 
     async def record(self, recording: Recording) -> None:
         """Keeps the PhoneJobs promise: every Recording is heard into the session's Transcript."""
@@ -275,7 +275,7 @@ class SessionApp:
     def _bubble_changed(self, language: str, bubble: BubbleNow | BubbleGone) -> None:
         for phone, reads_in in self._phones.items():
             if reads_in == language:
-                phone.tell(_sent(bubble))
+                phone.tell(bubble_sent(bubble))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -313,7 +313,7 @@ def _live_speech(live: LiveLineHeard) -> Speech:
     )
 
 
-def _sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
+def bubble_sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
     """`bubble`'s change as a Phone is sent it."""
     match bubble:
         case BubbleNow(id, voice, translated, spoken, heard, speaking):
