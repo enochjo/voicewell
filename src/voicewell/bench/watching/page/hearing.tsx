@@ -180,6 +180,7 @@ function HearingView({
   showing,
   flag,
   open,
+  choose,
   filter,
   title,
   player,
@@ -222,6 +223,7 @@ function HearingView({
           showing={showing}
           flag={flag}
           open={open}
+          choose={choose}
           more={[
             { key: "Clip scores", title: "This clip's scores", aside: "after", body: <ClipScores scores={scores} /> },
           ]}

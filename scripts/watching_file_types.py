@@ -1,7 +1,7 @@
 """Keeps the Watching page's types of the Watching file, and the Flags' limits it colours by, generated from their one
 definition. `write` regenerates them. `check` changes no file: it exits 1, printing what differs, when they aren't
-exactly what `write` would make, when a sample of either route couldn't have been sent by Watching, or when the Hearing
-one lacks a kind of Phone message."""
+exactly what `write` would make, when a sample of either route, or of a run of several languages, couldn't have been
+sent by Watching, or when the Hearing one lacks a kind of Phone message."""
 
 import difflib
 import sys
@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 GENERATED = ROOT / "src/voicewell/bench/watching/page/watching_file.ts"
 SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.watching.json"
 TRANSLATION_SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.translation.watching.json"
+# A Translation run of three languages, each said and read in the other two.
+LANGUAGES_SAMPLE = ROOT / "src/voicewell/bench/watching/page/sample.languages.watching.json"
 WRITE_COMMAND = "uv run python scripts/watching_file_types.py write"
 HEADER = (
     f"// Generated from voicewell.bench.watching_file by `{WRITE_COMMAND}`.\n"
@@ -50,6 +52,7 @@ if __name__ == "__main__":
             try:
                 sample = read_watching(SAMPLE.read_text(), WatchedHearingRun)
                 read_watching(TRANSLATION_SAMPLE.read_text(), WatchedTranslationRun)
+                read_watching(LANGUAGES_SAMPLE.read_text(), WatchedTranslationRun)
             except ValueError as wrong:
                 sys.exit(f"A sample is nothing Watching could send of its route: {wrong!r}")
             # Watching's tests show a Sent to Phone row for each message in the sample, so it holds every kind.

@@ -35,7 +35,7 @@ The one language a reader reads a session in, chosen on their **Phone** as "I sp
 _Avoid_: Target language, output language
 
 **Language pair**:
-The one spoken language and one **Reading language** a **Bench** run plays, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
+The one spoken language and one **Reading language** a **Bench** reading plays, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
 _Avoid_: Direction, language combination
 
 **Recording**:
@@ -171,7 +171,7 @@ A tool that plays a **Bench plan**'s **Moments** through the code before and aft
 _Avoid_: Test suite, gate
 
 **Bench plan**:
-A short note for one change: its **Bench route**, the labels its **Moments** carry and how many, and what it tests and why. On Hearing it also names the **Measures** to show and their limits.
+A short note for one change: its **Bench route**, its languages, the labels its **Moments** carry and how many, and what it tests and why. On Hearing it also names the **Measures** to show and their limits. Each **Language pair** it names (or, on Hearing, each table) is its own reading, with its own **Moments**, before and after; one run plays them all.
 _Avoid_: Saved plan, config, recipe
 
 **Bench route**:
@@ -183,7 +183,7 @@ One turn of a **Test clip**'s **Answer key** or of a Test meeting's transcript, 
 _Avoid_: Ordinary turn, case, sample
 
 **Watching**:
-Showing one Bench run of either **Bench route**, before and after the change together, led by its **Flags**: each Flag where it happened, what the **Phone page** showed there after the change, and how the run's **Measures** moved. A Hearing run adds each **Test clip**'s audio, **Answer key**, when each line was said and first shown, which **Temporary voice** was which speaker, and the **Intestines**; a Translation run adds each stretch's **Clauses** with their **Lag** and **Meaning score**.
+Showing one Bench run of either **Bench route**, before and after the change together, led by its **Flags**: each Flag where it happened, what the **Phone page** showed there after the change, and how the run's **Measures** moved. A Hearing run adds each **Test clip**'s audio, **Answer key**, when each line was said and first shown, which **Temporary voice** was which speaker, and the **Intestines**; a Translation run adds each stretch's **Clauses** as a grid, one column per language the run said or read and one row per Clause, each **Reading language**'s column showing what its reader saw with that **Language pair**'s **Lag** and **Meaning score**, and each reader's **Phone page** to pick between.
 _Avoid_: Replay, playback, viewer, demo
 
 **At panel**:
@@ -195,11 +195,11 @@ What happened inside the app during one **Test clip** of a Hearing run, each at 
 _Avoid_: Trace, debug log, internals, developer view
 
 **Flag**:
-One thing a Bench run got wrong that a reader would notice, at one moment of a **Test clip** or Test meeting, such as a missed turn, one person shown as two voices, or a **Clause** left in English. Against the other side of the run, each is new, fixed or still there.
+One thing a Bench run got wrong that a reader would notice, at one moment of a **Test clip** or Test meeting, such as a missed turn, one person shown as two voices, or a **Clause** left untranslated. Against the other side of the run, each is new, fixed or still there.
 _Avoid_: Problem, issue, slip, mistake
 
 **Measure**:
-One thing a **Bench route** scores. Hearing scores tcpWER and its parts, Overheard copies, **First shown** and Final, **Erasure**, voice changes, renamings, short-reply credit and guessing; Translation scores **Lag**, **Erasure** and the **Meaning score**.
+One thing a **Bench route** scores. Hearing scores its error rate, counted in words or in characters as the spoken language is scored, and its parts, Overheard copies, **First shown** and Final, **Erasure**, voice changes, renamings, short-reply credit and guessing; Translation scores **Lag**, **Erasure** and the **Meaning score**.
 _Avoid_: Metric, score type, stat
 
 **Lag**:
@@ -227,7 +227,7 @@ The fixed, stored **Test clips** the **Bench** plays, with their **Answer keys**
 _Avoid_: Corpus, fixtures
 
 **Hearings remaking**:
-Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench remake`.
+Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench remake <code>`.
 _Avoid_: Recording, hearing command
 
 **Answer key**:

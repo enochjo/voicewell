@@ -30,7 +30,6 @@ from voicewell.bubbles.translator import (
 )
 from voicewell.clock.stepped import SteppedClock
 from voicewell.intestines import Saying
-from voicewell.languages import BENCH_READING_LANGUAGE, speakable
 from voicewell.played_table import Received, bubble_sent
 
 # How often new words reach the Bubbles, in seconds of speech. Guessed: well inside a word.
@@ -48,12 +47,12 @@ _CLOSING_DOWN_SECONDS = 30
 
 @dataclass(frozen=True)
 class ShownClause:
-    """One Clause on a reader's screen: its `korean`, the `english` heard that it came from, when the last of those
+    """One Clause on a reader's screen: its text `read`, the words heard it came from, `said`, when the last of those
     words was said, `said_by`, in seconds of its stretch, and where its words are, `at`, by line heard and place there,
     which no other Clause of the stretch shares."""
 
-    korean: str
-    english: str
+    read: str
+    said: str
     said_by: float
     at: tuple[tuple[int, int], ...]
 
@@ -81,15 +80,19 @@ class Played:
     mistakes: Tally
 
 
-def played(stretches: Sequence[Stretch], translator: Translator, mistakes: Mistakes) -> list[Played]:
-    """Each of `stretches` played, all at once, with hearing's `mistakes`, by `translator`, its asks capped, each
-    stretch's clock still while one is out. Raises Stopped, naming what hung, when playing or closing down never ends."""
+def played(
+    stretches: Sequence[Stretch], spoken: str, reading: str, translator: Translator, mistakes: Mistakes
+) -> list[Played]:
+    """Each of `stretches`, said in `spoken`, played all at once into `reading` with hearing's `mistakes`, by
+    `translator`, its asks capped, each stretch's clock still while one is out. Raises Stopped, naming what hung."""
 
     async def all_played() -> list[Played]:
         asking = asyncio.Semaphore(ASKS_AT_ONCE)
         try:
             return list(
-                await asyncio.gather(*(_played(stretch, translator, mistakes, asking) for stretch in stretches))
+                await asyncio.gather(
+                    *(_played(stretch, spoken, reading, translator, mistakes, asking) for stretch in stretches)
+                )
             )
         finally:
             await _closed_down()
@@ -169,7 +172,9 @@ class _AsPlayed:
         return None
 
 
-async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, asking: asyncio.Semaphore) -> Played:
+async def _played(
+    stretch: Stretch, spoken: str, reading: str, translator: Translator, mistakes: Mistakes, asking: asyncio.Semaphore
+) -> Played:
     clock = SteppedClock.moved_only_by_steps()
     # Each Bubble changed since the screen was last looked at, sent to the reader's Phone as that screen shows.
     changed_bubbles: list[BubbleNow | BubbleGone] = []
@@ -182,11 +187,10 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
         TODAYS_BUBBLE_DIALS,
         lambda _language, bubble: changed_bubbles.append(bubble),
         counting,
-        # The material is spoken in the one speakable language, English, until it names its own Language pair.
-        frozenset(speakable()),
+        frozenset({spoken}),
         lambda _words: None,
     )
-    bubbles.read_in(frozenset({BENCH_READING_LANGUAGE}))
+    bubbles.read_in(frozenset({reading}))
     start = stretch.start_s
     lines, tally = heard(
         [stretch.meeting.turns[number] for number in stretch.played], mistakes, f"{stretch.meeting.name} {start}"
@@ -202,12 +206,12 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
         received.extend(Received(now, bubble_sent(bubble)) for bubble in changed_bubbles)
         changed_bubbles.clear()
         shown: list[ShownClause] = []
-        for bubble in bubbles.shown_in(BENCH_READING_LANGUAGE):
+        for bubble in bubbles.shown_in(reading):
             behind = iter(bubble.heard)
             for clause in bubble.clauses:
-                english = as_translated([next(behind) for _ in clause.at])
+                said = as_translated([next(behind) for _ in clause.at])
                 said_by = max(lines[line].words[place].end_s for line, place in clause.at) - start
-                shown.append(ShownClause(clause.text, english, said_by, clause.at))
+                shown.append(ShownClause(clause.text, said, said_by, clause.at))
         if tuple(shown) != screens[-1].clauses:
             screens.append(Screen(now, tuple(shown)))
 

@@ -2,8 +2,9 @@
 // filter and a title row with the Test clip or stretch picker head its columns: the left column's accordion of Flags,
 // the whole run and, on Hearing, the clip's scores; the real Phone page's screen in an iPhone 14 Pro's shape, fed each
 // message the Phone received at its moment in the after side; and a player bar over the route's own panel: on Hearing,
-// the timeline of what was said, shown and done inside, with the At panel beside it; on Translation, one row per
-// Clause. Built apart from the Phone page, so it never ships with the Front desk.
+// the timeline of what was said, shown and done inside, with the At panel beside it; on Translation, the language grid,
+// a column per language of the run and one row per Clause, with a reader picked under the phone. Built apart from the
+// Phone page, so it never ships with the Front desk.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EVERY_STATUS, StatusFilter, TitleRow, type Watch } from "./frame";
@@ -56,6 +57,7 @@ function Page() {
     showing,
     flag,
     open,
+    choose,
     filter: <StatusFilter counts={flagsShown(watched, showing).counts} showing={showing} setShowing={setShowing} />,
     title: (
       <TitleRow
@@ -69,8 +71,14 @@ function Page() {
   return (
     <main style={{ fontFamily: "system-ui" }}>
       {clip === undefined ? null : <HearingWatching key={clip.value} watched={clip.watched} {...watch} />}
-      {stretch === undefined ? null : (
-        <TranslationWatching key={stretch.value} place={stretch.value} stretch={stretch.watched} {...watch} />
+      {stretch === undefined || watched.route !== "translation" ? null : (
+        <TranslationWatching
+          key={stretch.value}
+          place={stretch.value}
+          stretch={stretch.watched}
+          translation={watched}
+          {...watch}
+        />
       )}
     </main>
   );

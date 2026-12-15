@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from voicewell import languages
 from voicewell.bench.hearing.guessing import GUESSES, guesses_asked
 from voicewell.bench.measure import number_said
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan
@@ -81,7 +82,7 @@ def said(
     if translation:
         lines = _translation_said(plan, title, after, comparison)
     else:
-        lines = _hearing_said(plan, title, before, after, comparison)
+        lines = _hearing_said(plan, title, before, after)
     lines.append(f"- {_also_moved(comparison)}")
     kept_from = comparison["before"]["kept_from"]
     where = f"- Before is commit {comparison['before']['commit'][:7]}; after is the working copy as it was."
@@ -126,18 +127,17 @@ def said(
     return "\n".join(lines) + "\n"
 
 
-def _hearing_said(
-    plan: BenchPlan, title: str, before: dict[str, Any], after: dict[str, Any], comparison: dict[str, Any]
-) -> list[str]:
-    """A Hearing reading's first lines: what it compared, then a sentence on each row's wrong words and timing."""
+def _hearing_said(plan: BenchPlan, title: str, before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """A Hearing reading's first lines: what it compared, then a sentence on each row's wrong words, or characters in
+    a language scored in them, and timing."""
     rows = {row["row"]: row for row in before["rows"]}
     picked, *plain = after["rows"]
     counts = [f"{len(after['test_clips'])} Test clip{'s' * (len(after['test_clips']) != 1)}"]
     counts.append(f"{picked['turns']} picked turns carrying {' + '.join(plan.labels)}")
     counts += [f"{row['turns']} plain turns" for row in plain]
     lines = [f"**{title}** ({', '.join(counts)})", ""]
-    moved = {row["row"]: row["moved"] for row in comparison["rows"]}
-    lines += [f"- {_headline(rows[row['row']], row, moved.get(row['row'], {}))}" for row in after["rows"]]
+    unit = languages.scoring_unit(plan.languages.spoken).value
+    lines += [f"- {_headline(rows[row['row']], row, unit)}" for row in after["rows"]]
     if not any(row["row"] in _PLAIN_ROWS for row in after["rows"]):
         lines.append(
             "- No plain turns were played beside the picked ones, so this reading can't show whether ordinary talk "
@@ -257,14 +257,15 @@ def _marked(change: dict[str, Any] | None) -> str:
     return f" ({where} noise: before's runs were {number_said(change['noise'])} apart)"
 
 
-def _headline(before: dict[str, Any], after: dict[str, Any], moved: dict[str, Any]) -> str:
+def _headline(before: dict[str, Any], after: dict[str, Any], unit: str) -> str:
+    """A row's wrong `unit`s, the words or characters its language is scored in, per 100 said, and its timing."""
     name = "Plain turns" if after["row"] in _PLAIN_ROWS else f"{after['row'].capitalize()} turns"
     was, now = (_per_100(row) for row in (before, after))
     if was is None or now is None or was == now:
         change = "unchanged"
     else:
         change = f"{number_said(abs(now - was))} {'fewer' if now < was else 'more'}"
-    sentence = f"{name}: {number_said(was)} → {number_said(now)} wrong words per 100 said, {change}"
+    sentence = f"{name}: {number_said(was)} → {number_said(now)} wrong {unit}s per 100 said, {change}"
     timed = [
         f"{measure} typical {number_said(before[measure]['typical_s'])} → {number_said(after[measure]['typical_s'])} s"
         for measure in _TIMED

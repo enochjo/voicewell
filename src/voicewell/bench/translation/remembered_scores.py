@@ -1,5 +1,5 @@
-"""Meaning scores remembered on the Mac, shared by every checkout, so a pair of English and the Korean shown for it is
-scored once by a given model, ever, and the model is loaded only when some pair is new to it."""
+"""Meaning scores remembered on the Mac, shared by every checkout, so a pair of what was said and the translation shown
+for it is scored once by a given model, ever, and the model is loaded only when some pair is new to it."""
 
 import json
 from collections.abc import Sequence
@@ -10,9 +10,10 @@ from voicewell.bench.translation.meaning_scorer import MeaningScorer
 
 
 class RememberedScores:
-    """`scorer`, its scores remembered in the file `file` by its model and the exact pair: each pair new to that model
-    is scored once, all new pairs in one ask, and the rest are answered from the scores kept. `fresh` and `remembered`
-    count the different pairs each way."""
+    """`scorer`, its scores remembered in the file `file` by its model and the exact pair, (said, translated), naming
+    no language as the model is told none, so pairs kept before languages were data are still found: each pair new to
+    that model is scored once, all new pairs in one ask, and the rest are answered from the scores kept. `fresh` and
+    `remembered` count the different pairs each way."""
 
     def __init__(self, scorer: MeaningScorer, file: Path) -> None:
         self._scorer = scorer

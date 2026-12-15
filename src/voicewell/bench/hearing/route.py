@@ -1,6 +1,8 @@
-"""The Hearing route: picking whole Test clips for a plan's Moments, playing each from its Recorded hearing through
+"""The Hearing route: picking whole Test clips said in the plan's language for its Moments, playing each from its Recorded hearing through
 this checkout's code, and scoring the picked Moments and the plain turns of the same clips as two rows."""
 
+import hashlib
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -14,6 +16,7 @@ from voicewell.bench.hearing.recorded_hearings import RecordedHearings
 from voicewell.bench.hearing.scoring import ClipScore, TurnScore, score
 from voicewell.bench.hearing.clip_set import TestClip, kept_test_clips
 from voicewell.bench.hearing.watching import watched_clip, watched_row
+from voicewell.bench.language_material import HEARD_BEFORE_NAMED, BenchMaterial
 from voicewell.bench.mac import Mac
 from voicewell.bench.remembered import Remembered, kept_replies
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan, Picked, PickedFrom
@@ -37,7 +40,8 @@ _ABOUT_30_S = 33
 
 @dataclass(frozen=True)
 class Hearing:
-    """The Hearing route, playing with: the Test clip set it picks from, the builds of today's models a Recorded
+    """The Hearing route, playing with: the Bench material, holding the Test clip set of each spoken language it
+    picks from, the builds of today's models a Recorded
     hearing must have been heard with to be played, and the translator guessing each "…" as the app does, its replies
     remembered on the Mac by each ask whole as `sent` says it."""
 
@@ -46,15 +50,15 @@ class Hearing:
     # A side replays its Test clips' Recorded hearings.
     replays_recordings: ClassVar[bool] = True
 
-    test_clip_set: str
+    material: BenchMaterial
     builds: tuple[str, ...]
     guesser: Translator
     sent: Callable[[Ask], str]
 
     def picked(self, plan: BenchPlan, mac: Mac) -> tuple[Picked, ...]:
         """The plan's own pick when it still fits; else whole Test clips with a Recorded hearing, most matching Moments
-        first, until they number the plan's `moments`. Raises Stopped when the Stock is short."""
-        clips = self._clips(mac).values()
+        first, until they number its `moments`. Raises Stopped when its language has no Test clips or Stock is short."""
+        clips = self._clips(plan, mac).values()
         matching = {clip.name: plan.carried_by(labels_of(clip)) for clip in clips}
         if (again := plan.picked_again(matching)) is not None:
             return again
@@ -73,7 +77,7 @@ class Hearing:
     def prepared(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> Expected:
         """Copies onto the Mac each picked Test clip's audio and every Recorded hearing of it it lacks, so playing them
         fetches nothing; and what playing them is expected to take, warning when over about 30 s."""
-        clips = self._clips(mac)
+        clips = self._clips(plan, mac)
         playing = [clips[each.name] for each in chosen]
         RecordedHearings(mac.shelf, self.builds).copied(playing, mac.recorded_hearings)
         audio = [clip.seconds() for clip in playing]
@@ -95,10 +99,10 @@ class Hearing:
         same each time."""
         return 1
 
-    def unheard(self, chosen: Sequence[Picked], mac: Mac) -> list[str]:
+    def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """Each picked Test clip with no Recorded hearing heard with this code's models, kept or copied onto the Mac;
         those kept but not yet copied are copied."""
-        clips = self._clips(mac)
+        clips = self._clips(plan, mac)
         playing = [clips[each.name] for each in chosen]
         copied = RecordedHearings(mac.shelf, self.builds).copied(playing, mac.recorded_hearings)
         return [clip.name for clip in playing if clip.name not in copied]
@@ -106,7 +110,7 @@ class Hearing:
     def played(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac, started: datetime) -> PlayedSide:
         """Each picked Test clip played whole from its Recorded hearing, Haiku's guesses remembered, and scored whole:
         results by clip and row, how Haiku was asked, and its Watching file beside. Raises Stopped if one won't replay."""
-        clips = self._clips(mac)
+        clips = self._clips(plan, mac)
         hearings = RecordedHearings(mac.shelf, self.builds)
         decoding = Remembered[bytes](mac.remembered_decoding, "decoded", "key", "words")
         # Kept beside Translation's replies, so before and after share them and the same ask gets the same answer.
@@ -115,7 +119,7 @@ class Hearing:
         def played(name: str, guesser: Translator) -> tuple[ClipScore, WatchedClip]:
             clip = clips[name]
             voices = GroupVoices.kept_in_memory()
-            with remembering_decoding(decoding):
+            with remembering_decoding(_DecodedAs(decoding, clip.spoken_languages)):
                 played = hearings.played_back(
                     clip, mac.recorded_hearings, voices, answered_after(GUESS_SECONDS, guesser)
                 )
@@ -123,7 +127,7 @@ class Hearing:
                 raise Stopped(
                     f"{name} has no Recorded hearing that replays for today's models; it needs hearing again."
                 )
-            scored = score(played, clip)
+            scored = score(played, clip, plan.languages.spoken)
             return scored, watched_clip(clip, played, scored.firsts_by_line, plan.measures, OFFERED)
 
         both = played_side_by_side([each.name for each in chosen], _AT_A_TIME, asking, played)
@@ -162,8 +166,9 @@ class Hearing:
         watching = WatchedHearingSide(plan.name, started.isoformat(), tuple(watched))
         return PlayedSide(results, {WATCHING_FILE: written(watching)})
 
-    def _clips(self, mac: Mac) -> dict[str, TestClip]:
-        return {clip.name: clip for clip in kept_test_clips(self.test_clip_set, mac.shelf, mac.local_copies)}
+    def _clips(self, plan: BenchPlan, mac: Mac) -> dict[str, TestClip]:
+        test_clip_set = self.material.test_clip_set(plan.languages.spoken)
+        return {clip.name: clip for clip in kept_test_clips(test_clip_set, mac.shelf, mac.local_copies)}
 
 
 def _plain(clip: TestClip, score: ClipScore) -> list[TurnScore]:
@@ -183,6 +188,27 @@ def _row(name: str, by_clip: Sequence[Sequence[TurnScore]], plan: BenchPlan) -> 
         "saved_characters": sum(turn.saved_characters for turn in turns),
     }
     return row | plan.measures_shown(OFFERED, by_clip)
+
+
+@dataclass(frozen=True)
+class _DecodedAs:
+    """Decoding remembered in `kept` by its key and the spoken languages the words were heard as, so a window heard as
+    another language is decoded again. Keys of what was heard before languages were named are kept as they were, so
+    what was remembered then is still found."""
+
+    kept: Remembered[bytes]
+    spoken_languages: tuple[str, ...]
+
+    def recall(self, key: str) -> bytes | None:
+        return self.kept.recall(self._key(key))
+
+    def keep(self, key: str, words: bytes) -> None:
+        self.kept.keep(self._key(key), words)
+
+    def _key(self, key: str) -> str:
+        if self.spoken_languages == HEARD_BEFORE_NAMED:
+            return key
+        return hashlib.sha256(json.dumps([key, sorted(self.spoken_languages)]).encode()).hexdigest()
 
 
 def _short(plan: BenchPlan, found: int, unheard: list[int]) -> str:

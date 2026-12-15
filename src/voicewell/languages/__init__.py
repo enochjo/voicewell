@@ -13,16 +13,17 @@ import regex
 from icu4py.breakers import WordBreaker
 
 __all__ = [
-    "BENCH_READING_LANGUAGE",
-    "BENCH_SPOKEN_LANGUAGE",
+    "ScoredIn",
     "device_tag",
+    "english_name",
     "has_word_list",
     "in_their_scripts",
+    "known",
     "language_of",
     "normal_length_ratio",
     "own_name",
     "readable",
-    "scoring_clean_up",
+    "scoring_unit",
     "scoring_units",
     "speakable",
     "visible_characters",
@@ -46,11 +47,12 @@ class _WordCut(Enum):
     DICTIONARY = auto()
 
 
-class _ScoredIn(Enum):
-    """The unit Hearing is scored in: words, as tcpWER counts, or visible characters, as tcpCER does."""
+class ScoredIn(Enum):
+    """The unit Hearing is scored in: words, as tcpWER counts, or visible characters, as tcpCER does; each by what one
+    of its units is, as the owner reads it."""
 
-    WORDS = auto()
-    CHARACTERS = auto()
+    WORDS = "word"
+    CHARACTERS = "character"
 
 
 class _CleanUp(Enum):
@@ -71,7 +73,7 @@ class _Language:
     scripts: tuple[str, ...]
     borrows: tuple[str, ...]
     word_cut: _WordCut
-    scored_in: _ScoredIn
+    scored_in: ScoredIn
     clean_up: _CleanUp
     # Visible characters it takes to say what English says in one, the median over NTREX-128's news sentences, which
     # are translated from English; None until measured.
@@ -87,7 +89,7 @@ class _Language:
 
 
 _SPACES, _CHARACTERS, _DICTIONARY = _WordCut.SPACES, _WordCut.CHARACTERS, _WordCut.DICTIONARY
-_IN_WORDS, _IN_CHARACTERS = _ScoredIn.WORDS, _ScoredIn.CHARACTERS
+_IN_WORDS, _IN_CHARACTERS = ScoredIn.WORDS, ScoredIn.CHARACTERS
 _ENGLISH, _SHARED = _CleanUp.ENGLISH, _CleanUp.SHARED
 _NOT_YET, _READABLE, _SPEAKABLE = _Offered.NOT_YET, _Offered.READABLE, _Offered.SPEAKABLE
 
@@ -338,10 +340,10 @@ _LANGUAGES = {
     )
 }
 
-# The Reading language the Bench's translation material is read in, until that material names its own Language pair.
-BENCH_READING_LANGUAGE = "kor_Hang"
-# The Spoken language the Bench's Test clips are in, until each clip names its own.
-BENCH_SPOKEN_LANGUAGE = "eng_Latn"
+
+def known(code: str) -> bool:
+    """Whether `code` is a language Voicewell knows, the one question asked of a code before it is trusted."""
+    return code in _LANGUAGES
 
 
 def readable() -> tuple[str, ...]:
@@ -357,6 +359,11 @@ def speakable() -> tuple[str, ...]:
 def device_tag(code: str) -> str:
     """The BCP 47 language subtag a browser gives a device set to the language, such as "ko"."""
     return _LANGUAGES[code].device_tag
+
+
+def english_name(code: str) -> str:
+    """The language's name in English, as the owner reads it, such as "Korean"."""
+    return _LANGUAGES[code].english_name
 
 
 def own_name(code: str) -> str:
@@ -483,15 +490,21 @@ _SPACE = regex.compile(r"\s")
 def scoring_units(text: str, code: str) -> list[str]:
     """`text`, written in the language of `code`, cleaned up and cut into the units Hearing is scored in."""
     language = _LANGUAGES[code]
-    cleaned = scoring_clean_up(text, code)
+    cleaned = _scoring_clean_up(text, code)
     match language.scored_in:
-        case _ScoredIn.WORDS:
+        case ScoredIn.WORDS:
             return cleaned.split()
-        case _ScoredIn.CHARACTERS:
+        case ScoredIn.CHARACTERS:
             return [piece for piece in _visible_characters(cleaned, language) if not piece.isspace()]
 
 
-def scoring_clean_up(text: str, code: str) -> str:
+def scoring_unit(code: str) -> ScoredIn:
+    """The unit Hearing is scored in in the language of `code`: words, so its error rate is tcpWER, or visible
+    characters, so it is tcpCER."""
+    return _LANGUAGES[code].scored_in
+
+
+def _scoring_clean_up(text: str, code: str) -> str:
     """`text`, written in the language of `code`, cleaned up as Hearing scores it: only what was said is left."""
     return _chime_8_clean_up()(text) if _LANGUAGES[code].clean_up is _CleanUp.ENGLISH else _shared_clean_up(text)
 

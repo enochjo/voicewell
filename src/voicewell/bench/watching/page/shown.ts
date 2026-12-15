@@ -3,10 +3,10 @@
 
 import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
 import {
+  type FirstSquare,
   type Flag,
   type Moment as KeptMoment,
   type Lane,
-  MEANING_STRAYED_PAST,
   type Received,
   type ScoredMeasure,
   type ScoredRow,
@@ -17,6 +17,7 @@ import {
   type WatchedClip,
   type WatchedPhone,
   type WatchedStretch,
+  type WatchedTranslationRun,
   type WholeRunMark,
   type WrongWord,
 } from "./watching_file";
@@ -48,14 +49,55 @@ export function heading(watched: Watched): string {
   return `Run ${watched.run}, before and after${kept}`;
 }
 
+// A language of the run, by its name in English, as every label on the page names it.
+function languageNamed(watched: Watched, code: string): string {
+  return watched.languages.find((language) => language.code === code)?.name ?? code;
+}
+
+// A reading of the run, said plainly, as the Bench names it: "English read in Korean", or the language heard alone.
+function readingNamed(watched: Watched, spoken: string, reading: string | null): string {
+  return reading === null
+    ? languageNamed(watched, spoken)
+    : `${languageNamed(watched, spoken)} read in ${languageNamed(watched, reading)}`;
+}
+
+// The title row's languages: with one spoken language, the run's languages said plainly, such as "Korean → English,
+// Spanish", or the language heard; with several, a chip naming each spoken one.
+export function runLanguages(watched: Watched): { readonly text: string | null; readonly chips: readonly string[] } {
+  const [spoken] = watched.spoken;
+  if (watched.spoken.length !== 1 || spoken === undefined) {
+    return { text: null, chips: watched.spoken.map((code) => languageNamed(watched, code)) };
+  }
+  const read = watched.languages.filter(({ code }) => code !== spoken).map(({ name }) => name);
+  return {
+    text: [languageNamed(watched, spoken), ...(read.length > 0 ? [read.join(", ")] : [])].join(" → "),
+    chips: [],
+  };
+}
+
+// The language grid's columns: one per language of the run, in its order, each by its code and heading. A run of one
+// spoken language heads them by what each did, "<Spoken> said" and "<Reading> on the phone"; a run of several, whose
+// columns are said in some rows and read in others, by each language's name alone.
+export function languageGrid(
+  run: WatchedTranslationRun,
+): readonly { readonly code: string; readonly heading: string }[] {
+  const one = run.spoken.length === 1;
+  return run.languages.map(({ code, name }) => ({
+    code,
+    heading: !one ? name : run.spoken.includes(code) ? `${name} said` : `${name} on the phone`,
+  }));
+}
+
 // Whether a Flag is on the after side alone, on both, or on the before side alone, in the order listed.
 export type Status = Flag["status"];
 const STATUSES: readonly Status[] = ["new", "still there", "fixed"];
 
-// A Flag as listed: when, at the moment of the clip or stretch it is in; where and when, said; and what was said
-// beside what the phone showed, the after side's or, for a Flag fixed, the before side's.
+// A Flag as listed: the group it is listed in, its Language pair on Translation or its kind on Hearing; when, at the
+// moment of the clip or stretch it is in; where and when, said; and what was said beside what the phone showed, the
+// after side's or, for a Flag fixed, the before side's.
 export interface ShownFlag {
   readonly flag: Flag;
+  readonly group: string;
   readonly at: number;
   readonly where: string;
   readonly text: string;
@@ -66,14 +108,15 @@ export interface ShownFlag {
 function listed(watched: Watched, flag: Flag): ShownFlag {
   const text = `${flag.said} → ${shownText((flag.status === "fixed" ? flag.before : flag.after) ?? "")}`;
   if (watched.route === "translation") {
+    const group = readingNamed(watched, flag.spoken, flag.reading);
     const stretch = [...watched.after.stretches, ...watched.before.stretches].find(
       ({ place }) => place === flag.place,
     ) as WatchedStretch;
-    return { flag, at: flag.to_s, where: `${stretch.meeting} · ${clock(stretch.from_s + flag.to_s)}`, text };
+    return { flag, group, at: flag.to_s, where: `${stretch.meeting} · ${clock(stretch.from_s + flag.to_s)}`, text };
   }
   const clip = [...watched.after.clips, ...watched.before.clips].find(({ name }) => name === flag.place);
   const at = sessionAt((clip as WatchedClip).phones[0] as WatchedPhone, flag.from_s);
-  return { flag, at, where: `${flag.place} · ${clock(at)}`, text };
+  return { flag, group: flag.kind, at, where: `${flag.place} · ${clock(at)}`, text };
 }
 
 // What a side showed in a Flag's place, said plainly.
@@ -82,14 +125,15 @@ function shownText(shown: string): string {
 }
 
 // The Flags column, the run's Flags with a status `showing`: the title bar's counts of every Flag by status; and one
-// group per kind, the worst first, most new then most in all, it alone open at first; new first within each, then by time.
+// group per Language pair on Translation, each Flag saying its kind, or per kind on Hearing, the worst first, most new
+// then most in all, it alone open at first; new first within each, then by time.
 export function flagsShown(
   watched: Watched,
   showing: ReadonlySet<Status>,
 ): {
   readonly counts: Readonly<Record<Status, number>>;
   readonly groups: readonly {
-    readonly kind: Flag["kind"];
+    readonly title: string;
     readonly newCount: number;
     readonly open: boolean;
     readonly flags: readonly ShownFlag[];
@@ -99,28 +143,29 @@ export function flagsShown(
   for (const flag of watched.flags) {
     counts[flag.status] += 1;
   }
-  const shown = watched.flags.filter((flag) => showing.has(flag.status));
-  const groups = [...new Set(shown.map((flag) => flag.kind))]
-    .map((kind) => {
+  const shown = watched.flags.filter((flag) => showing.has(flag.status)).map((flag) => listed(watched, flag));
+  const groups = [...new Set(shown.map(({ group }) => group))]
+    .map((title) => {
       const flags = shown
-        .filter((flag) => flag.kind === kind)
-        .map((flag) => listed(watched, flag))
+        .filter(({ group }) => group === title)
         .sort(
           (one, other) => STATUSES.indexOf(one.flag.status) - STATUSES.indexOf(other.flag.status) || one.at - other.at,
         );
-      return { kind, newCount: flags.filter(({ flag }) => flag.status === "new").length, flags };
+      return { title, newCount: flags.filter(({ flag }) => flag.status === "new").length, flags };
     })
     .sort((one, other) => other.newCount - one.newCount || other.flags.length - one.flags.length);
   return { counts, groups: groups.map((group, place) => ({ ...group, open: place === 0 })) };
 }
 
-// What each side showed in a Flag's place, before then after: on Hearing the line shown, on Translation the Korean.
-export function beforeAndAfter(flag: Flag, route: Watched["route"]): readonly (readonly [string, string])[] {
-  if (route === "translation") {
-    const korean = (side: string | null) => side ?? "no Clause said like it";
+// What each side showed in a Flag's place, before then after: on Hearing the line shown, on Translation the reading,
+// named by its Reading language.
+export function beforeAndAfter(flag: Flag, watched: Watched): readonly (readonly [string, string])[] {
+  if (flag.reading !== null) {
+    const reading = languageNamed(watched, flag.reading);
+    const read = (side: string | null) => side ?? "no Clause said like it";
     return [
-      ["Korean before", korean(flag.before)],
-      ["Korean after", korean(flag.after)],
+      [`${reading} before`, read(flag.before)],
+      [`${reading} after`, read(flag.after)],
     ];
   }
   const shown = (side: string | null) => (side === null ? "no such turn played" : shownText(side));
@@ -164,26 +209,135 @@ export function hop<Tick extends ShownFlag>(
   return by === 1 ? ticked.find(({ at }) => at > now) : ticked.findLast(({ at }) => at < now);
 }
 
-// The Whole run panel: its heading, how many figures got better, worse and stayed about the same, as the run's comparison
-// judged them; and the figures, a group for each row, or one with no row on a route with none.
+// The Whole run panel: its heading, how many figures got better, worse and stayed about the same, as each reading's
+// comparison judged them; and the figures, a group for each reading and row, in the order given, each reading named
+// only in a run of several, and the row none on a route with no rows.
 export function wholeRun(watched: Watched): {
   readonly heading: string;
-  readonly groups: readonly { readonly row: string | null; readonly marks: readonly WholeRunMark[] }[];
+  readonly groups: readonly {
+    readonly pair: string | null;
+    readonly row: string | null;
+    readonly marks: readonly WholeRunMark[];
+  }[];
 } {
   const marks = watched.whole_run;
   const counted = (moved: WholeRunMark["moved"]) => marks.filter((mark) => mark.moved === moved).length;
+  const readingOf = (mark: WholeRunMark) => readingNamed(watched, mark.spoken, mark.reading);
+  const several = new Set(marks.map(readingOf)).size > 1;
+  const keyOf = (mark: WholeRunMark) => JSON.stringify([readingOf(mark), mark.row]);
   return {
     heading: `${counted("better")} better · ${counted("worse")} worse · ${counted("about the same")} about the same`,
-    groups: [...new Set(marks.map((mark) => mark.row))].map((row) => ({
-      row,
-      marks: marks.filter((mark) => mark.row === row),
+    groups: [...new Map(marks.map((mark) => [keyOf(mark), mark])).entries()].map(([key, first]) => ({
+      pair: several ? readingOf(first) : null,
+      row: first.row,
+      marks: marks.filter((mark) => keyOf(mark) === key),
     })),
   };
 }
 
-// Who is who in a Test clip: every real speaker, in the order the page gives them colours; how many people there are,
-// and how many were not shown as one voice; and a line per speaker, most words shown first, with the voices they were
-// shown as, in number order, and whether that was one, a split, or none.
+// Each square's mark, as the grid and its key show it.
+export const SQUARE_SIGN: Readonly<Record<FirstSquare["moved"], string>> = {
+  worse: "▼",
+  better: "▲",
+  "about the same": "·",
+  "no limit yet": "?",
+  "not played": "–",
+};
+
+// A square of the first view's grid: its reading, and its mark with its count of new Flags beside it, if any.
+export interface GridSquare {
+  readonly square: FirstSquare;
+  readonly sign: string;
+}
+
+// A card of the first view: its reading; whether it got worse or better; its new Flags; and a line for each headline
+// figure that moved, named with its row on Hearing.
+export interface FirstCardShown {
+  readonly spoken: string;
+  readonly reading: string | null;
+  readonly name: string;
+  readonly moved: "worse" | "better";
+  readonly newFlags: number;
+  readonly lines: readonly {
+    readonly name: string;
+    readonly before: string;
+    readonly after: string;
+    readonly moved: WholeRunMark["moved"];
+  }[];
+}
+
+// What a run shows first, as the Bench judged it: its verdict, and whether anything got worse; its grid, on Translation
+// a row for each language said in and a column for each read in, a square where a pair was named, on Hearing a row per
+// table with no columns; a card for each reading that moved, worse first; the readings about the same, folded into one
+// line, or null for none; its notes; and the title of the fold holding every Measure.
+export function firstView(watched: Watched): {
+  readonly verdict: string;
+  readonly worse: boolean;
+  readonly grid: {
+    readonly columns: readonly string[];
+    readonly rows: readonly { readonly name: string; readonly squares: readonly (GridSquare | null)[] }[];
+  };
+  readonly cards: readonly FirstCardShown[];
+  readonly steady: { readonly title: string; readonly names: readonly string[] } | null;
+  readonly notes: readonly string[];
+  readonly everyMeasure: string;
+} {
+  const view = watched.first_view;
+  const shown = (square: FirstSquare): GridSquare => ({
+    square,
+    sign: SQUARE_SIGN[square.moved] + (square.new_flags > 0 ? String(square.new_flags) : ""),
+  });
+  const translation = view.read_in.length > 0;
+  const rows = translation
+    ? view.said_in.map((spoken) => ({
+        name: languageNamed(watched, spoken),
+        squares: view.read_in.map((reading) => {
+          const square = view.squares.find((each) => each.spoken === spoken && each.reading === reading);
+          return square === undefined ? null : shown(square);
+        }),
+      }))
+    : view.squares.map((square) => ({ name: square.name, squares: [shown(square)] }));
+  return {
+    verdict: view.verdict,
+    worse: view.squares.some(({ moved }) => moved === "worse"),
+    grid: { columns: view.read_in.map((code) => languageNamed(watched, code)), rows },
+    cards: view.cards.map((card) => ({
+      spoken: card.spoken,
+      reading: card.reading,
+      name: card.name,
+      moved: card.moved,
+      newFlags: card.new_flags,
+      lines: card.marks.map((mark) => ({
+        name: mark.row === null ? mark.name : `${mark.row}: ${mark.name}`,
+        before: mark.before,
+        after: mark.after,
+        moved: mark.moved,
+      })),
+    })),
+    steady: view.steady.length > 0 ? { title: `About the same in ${view.steady.length}`, names: view.steady } : null,
+    notes: view.notes,
+    everyMeasure: `Every Measure, every ${translation ? "Language pair" : "table"}`,
+  };
+}
+
+// Where a square or card of the first view goes: its reading's first Flag as listed, new first, in that Flag's place;
+// or, for a reading with no Flags, the first Test clip or stretch it played; null for a reading not played.
+export function pairGoesTo(
+  watched: Watched,
+  spoken: string,
+  reading: string | null,
+): { readonly place: string; readonly flag: ShownFlag | null } | null {
+  const [flag] = watched.flags
+    .filter((each) => each.spoken === spoken && each.reading === reading)
+    .map((each) => listed(watched, each))
+    .sort((one, other) => STATUSES.indexOf(one.flag.status) - STATUSES.indexOf(other.flag.status) || one.at - other.at);
+  if (flag !== undefined) {
+    return { place: flag.flag.place, flag };
+  }
+  const square = watched.first_view.squares.find((each) => each.spoken === spoken && each.reading === reading);
+  return square?.place == null ? null : { place: square.place, flag: null };
+}
+
 export function whoIsWho(clip: WatchedClip): {
   readonly speakers: readonly string[];
   readonly summary: string;
@@ -469,32 +623,43 @@ export const TOOK_TO_APPEAR_GUIDES = [QUICK, SLOW].map((seconds) => ({
 export type Judged = "green" | "amber" | "red";
 const judged = (value: number, green: number, amber: number): Judged =>
   value <= green ? "green" : value <= amber ? "amber" : "red";
-// The Meaning score of a Clause that kept its meaning, guessed; and the most of one a little off, past which it is
-// flagged as strayed: lower is better, about 0 to 25.
+// The Meaning score of a Clause that kept its meaning, guessed: lower is better, about 0 to 25. The most of one a
+// little off is its Language pair's limit, past which it is flagged as strayed.
 const MEANING_KEPT = 2;
-const MEANING_A_LITTLE_OFF = MEANING_STRAYED_PAST;
 const DRIFT_SAID: Readonly<Record<Judged, string>> = { green: "kept", amber: "a little off", red: "strayed" };
 
-// One Clause's row of the Translation panel at a moment: its English; its Korean; whether it was said by then, and
-// whether it is waiting, said but not yet on the phone; its "Took to appear" bar, as a percentage of the scale; its
-// wait said; and its Meaning score, judged in words and given.
-export interface ClauseRow {
-  readonly english: string;
-  readonly korean: string;
-  readonly said: boolean;
+// What one reader saw of a Clause, in its Reading language's column at a moment: the language and its text; whether
+// it is waiting, said but not yet on that reader's phone; its "Took to appear" bar, as a percentage of the scale; its
+// wait said; and its Meaning score, judged in words by its Language pair's limit and given.
+export interface ReadingCell {
+  readonly language: string;
+  readonly text: string;
   readonly waiting: boolean;
   readonly bar: { readonly width: number; readonly colour: Judged; readonly fades: boolean };
   readonly wait: { readonly text: string; readonly slow: boolean };
   readonly drift: { readonly words: string; readonly colour: Judged; readonly score: string };
 }
 
+// One Clause's row of the language grid at a moment: the column it was said in, its words as said, and when, said;
+// whether it was said by then; and a cell per column, null where it was said or where no reader read it.
+export interface ClauseRow {
+  readonly column: number;
+  readonly words: string;
+  readonly at: string;
+  readonly said: boolean;
+  readonly cells: readonly (ReadingCell | null)[];
+}
+
 // A Translation stretch as Watching shows it: worked out once, then asked at each moment, in seconds of the stretch.
 export interface StretchShown {
-  // The reader's screen at `at`.
-  readonly screenAt: (at: number) => Screen;
+  // Each of its readers' phones, said, in the order played: "<Reading> reader's phone" in a run of one spoken language,
+  // else "<Spoken> read in <Reading>".
+  readonly readers: readonly string[];
+  // The screen of the reader at `reader` in `readers`, the first unless given, at `at`.
+  readonly screenAt: (at: number, reader?: number) => Screen;
   // Each Clause's row at `at`, in the order said, and the row the now line is drawn under, -1 above them all.
   readonly rowsAt: (at: number) => { readonly rows: readonly ClauseRow[]; readonly nowAfter: number };
-  // The stretch's end, or the last moment its reader was sent a message, whichever is later.
+  // The stretch's end, or the last moment any reader was sent a message, whichever is later.
   readonly end: number;
   // When each Clause was said, in the order said, in seconds of the stretch.
   readonly saidAt: readonly number[];
@@ -503,33 +668,59 @@ export interface StretchShown {
 // The Phone's state a reader's Phone was let in with, so it shows the Bubbles it was sent.
 const LET_IN: Received = { at: Number.NEGATIVE_INFINITY, message: { kind: "guests_phone", audio_path: "/audio" } };
 
-export function stretchShown(stretch: WatchedStretch): StretchShown {
-  const shown = screens([LET_IN, ...stretch.received]);
+// A stretch of `run`, each reading judged by its Language pair's Meaning-strayed limit, none strayed while it has none.
+export function stretchShown(stretch: WatchedStretch, run: WatchedTranslationRun): StretchShown {
+  const columns = run.languages.map(({ code }) => code);
+  const limitOf = (spoken: string, reading: string) =>
+    run.pairs.find((pair) => pair.spoken === spoken && pair.reading === reading)?.meaning_strayed_past ??
+    Number.POSITIVE_INFINITY;
+  const shown = stretch.readers.map(({ received }) => screens([LET_IN, ...received]));
+  const one = run.spoken.length === 1;
   const rowsAt = (at: number) => {
     const rows = stretch.clauses.map((clause): ClauseRow => {
       const said = clause.said_s <= at;
-      const lag = clause.lag_s;
-      const drift = judged(clause.meaning_score, MEANING_KEPT, MEANING_A_LITTLE_OFF);
       return {
-        english: clause.english,
-        korean: clause.korean,
+        column: columns.indexOf(clause.spoken),
+        words: clause.said,
+        at: `${clause.said_s.toFixed(1)} s`,
         said,
-        waiting: said && at < clause.shown_s,
-        bar: {
-          width: (Math.min(lag, TOOK_TO_APPEAR_SCALE) / TOOK_TO_APPEAR_SCALE) * 100,
-          colour: judged(lag, QUICK, SLOW),
-          fades: lag > TOOK_TO_APPEAR_SCALE,
-        },
-        wait: { text: `${lag.toFixed(1)} s`, slow: lag > SLOW },
-        drift: { words: DRIFT_SAID[drift], colour: drift, score: clause.meaning_score.toFixed(1) },
+        cells: columns.map((code) => {
+          const reading = clause.readings.find(({ language }) => language === code);
+          if (code === clause.spoken || reading === undefined) {
+            return null;
+          }
+          const lag = reading.lag_s;
+          const drift = judged(reading.meaning_score, MEANING_KEPT, limitOf(clause.spoken, code));
+          return {
+            language: code,
+            text: reading.text,
+            waiting: said && at < reading.shown_s,
+            bar: {
+              width: (Math.min(lag, TOOK_TO_APPEAR_SCALE) / TOOK_TO_APPEAR_SCALE) * 100,
+              colour: judged(lag, QUICK, SLOW),
+              fades: lag > TOOK_TO_APPEAR_SCALE,
+            },
+            wait: { text: `${lag.toFixed(1)} s`, slow: lag > SLOW },
+            drift: { words: DRIFT_SAID[drift], colour: drift, score: reading.meaning_score.toFixed(1) },
+          };
+        }),
       };
     });
     return { rows, nowAfter: rows.findLastIndex((row) => row.said) };
   };
   return {
-    screenAt: (at) => screenAt(shown, at),
+    readers: stretch.readers.map(({ spoken, reading }) =>
+      one ? `${languageNamed(run, reading)} reader's phone` : readingNamed(run, spoken, reading),
+    ),
+    screenAt: (at, reader = 0) => {
+      const chosen = shown[reader] ?? shown[0];
+      return chosen === undefined ? screenAt(screens([LET_IN]), at) : screenAt(chosen, at);
+    },
     rowsAt,
-    end: Math.max(stretch.to_s - stretch.from_s, ...stretch.received.map(({ at }) => at)),
+    end: Math.max(
+      stretch.to_s - stretch.from_s,
+      ...stretch.readers.flatMap(({ received }) => received.map(({ at }) => at)),
+    ),
     saidAt: stretch.clauses.map(({ said_s }) => said_s),
   };
 }

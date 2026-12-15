@@ -1,6 +1,6 @@
-"""The meaning labels decided for the Test meetings' turns, kept in a small file in the repo: each meeting's turns
-carrying each label, numbered from 0 in the order begun, and the labelling version they were made at. It never holds
-AMI's words, which may not be kept in the repo."""
+"""The meaning labels decided for a spoken language's Test meetings' turns, kept in a small file of its Bench material:
+each meeting's turns carrying each label, numbered from 0 in the order begun, and the labelling version they were made
+at. It never holds the meetings' words, which may not be kept in the repo."""
 
 import json
 from dataclasses import dataclass
@@ -8,8 +8,6 @@ from pathlib import Path
 
 # Raised by hand whenever the meaning labels or Opus's instructions for them change: every meeting is labelled again.
 LABELLING_VERSION = 1
-# The file scripts/bench label keeps, read by every Translation reading of the code beside it.
-MEANING_LABELS = Path(__file__).parent / "meaning_labels.json"
 
 
 @dataclass(frozen=True)

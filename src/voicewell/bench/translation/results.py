@@ -11,13 +11,13 @@ import numpy as np
 
 from voicewell import languages
 from voicewell.bench.measure import Figures, typical_and_slowest
-from voicewell.bench.watching_file import WatchedClause, WatchedStretch
+from voicewell.bench.watching_file import WatchedClause, WatchedReader, WatchedReading, WatchedStretch
 from voicewell.bench.translation.playing import Played, ShownClause
 from voicewell.bench.translation.remembered_scores import RememberedScores
 from voicewell.bench.translation.mistakes import Tally
 from voicewell.bubbles.translator.replay import Replay
 
-# Lag: how long after its English was said each Clause first showed, typical and the slowest one in ten.
+# Lag: how long after its words were said each Clause first showed, typical and the slowest one in ten.
 LAG = "Lag"
 # Erasure: visible characters of the Reading language taken back from the screen per 100 shown, spaces left out.
 ERASURE = "Erasure"
@@ -42,7 +42,7 @@ SAID_APART = frozenset(
     | {f"{_HAIKU}.dollars", f"{_SCORES}.fresh", f"{_SCORES}.remembered"}
 )
 
-# Scores each (English, Korean) pair by meaning, in order.
+# Scores each pair of words said and the Clause read from them by meaning, in order.
 type Scoring = Callable[[Sequence[tuple[str, str]]], list[float]]
 
 
@@ -129,7 +129,7 @@ def kept_stretches(plays: Sequence[Played], scoring: Scoring) -> list[dict[str, 
     """Each of `plays` as its stretch is kept: where it was played from, and the raw values the Measures read, each
     Clause as first shown and as finally shown scored by `scoring`, asked once for all of them."""
     shown = [_shown(play) for play in plays]
-    pairs = [(clause.english, clause.korean) for first, final, _, _ in shown for clause in (*first, *final)]
+    pairs = [(clause.said, clause.read) for first, final, _, _ in shown for clause in (*first, *final)]
     scores = iter(scoring(pairs))
     kept = []
     for play, (first, final, characters, taken_back) in zip(plays, shown, strict=True):
@@ -142,15 +142,15 @@ def kept_stretches(plays: Sequence[Played], scoring: Scoring) -> list[dict[str, 
                 "moments": list(stretch.moments),
                 "first_shown": [
                     {
-                        "english": clause.english,
-                        "korean": clause.korean,
+                        "said": clause.said,
+                        "read": clause.read,
                         "lag_s": round(at - clause.said_by, 3),
                         "meaning_score": round(next(scores), 4),
                     }
                     for clause, at in first.items()
                 ],
                 "finally_shown": [
-                    {"english": clause.english, "korean": clause.korean, "meaning_score": round(next(scores), 4)}
+                    {"said": clause.said, "read": clause.read, "meaning_score": round(next(scores), 4)}
                     for clause in final
                 ],
                 "characters_shown": characters,
@@ -160,9 +160,11 @@ def kept_stretches(plays: Sequence[Played], scoring: Scoring) -> list[dict[str, 
     return kept
 
 
-def watched_stretches(plays: Sequence[Played], kept: Sequence[dict[str, Any]]) -> tuple[WatchedStretch, ...]:
-    """Each of `plays` as Watching shows it, beside `kept`, its stretch as kept_stretches keeps it: each Clause first
-    shown, in the order its English was said, with the Lag and Meaning score kept, and what its reader was sent."""
+def watched_stretches(
+    plays: Sequence[Played], kept: Sequence[dict[str, Any]], spoken: str, reading: str
+) -> tuple[WatchedStretch, ...]:
+    """Each of `plays`, of `spoken` read in `reading`, as Watching shows it beside `kept`, as kept_stretches keeps it:
+    each Clause first shown, in the order said, with its Lag and Meaning score, and what its reader was sent."""
     return tuple(
         WatchedStretch(
             # Its meeting and from, alike on both sides; a whole second said without its ".0".
@@ -175,19 +177,17 @@ def watched_stretches(plays: Sequence[Played], kept: Sequence[dict[str, Any]]) -
                 sorted(
                     (
                         WatchedClause(
-                            each["english"],
-                            each["korean"],
+                            spoken,
+                            each["said"],
                             round(clause.said_by, 3),
-                            at,
-                            each["lag_s"],
-                            each["meaning_score"],
+                            (WatchedReading(reading, each["read"], at, each["lag_s"], each["meaning_score"]),),
                         )
                         for (clause, at), each in zip(_shown(play)[0].items(), stretch["first_shown"], strict=True)
                     ),
                     key=lambda clause: clause.said_s,
                 )
             ),
-            play.received,
+            (WatchedReader(spoken, reading, play.received),),
         )
         for play, stretch in zip(plays, kept, strict=True)
     )
@@ -228,4 +228,4 @@ def _shown(play: Played) -> tuple[dict[ShownClause, float], tuple[ShownClause, .
 
 def _characters(clause: ShownClause) -> int:
     """The visible characters of `clause`'s translation."""
-    return languages.visible_characters(clause.korean)
+    return languages.visible_characters(clause.read)

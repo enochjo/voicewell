@@ -124,6 +124,14 @@ class TestScoringUnits:
             "រ",
         ]
 
+    def test_each_language_names_the_unit_its_hearing_is_scored_in(self) -> None:
+        assert [languages.scoring_unit(code) for code in ("eng_Latn", "spa_Latn", "rus_Cyrl")] == [
+            languages.ScoredIn.WORDS
+        ] * 3
+        assert [languages.scoring_unit(code) for code in ("kor_Hang", "zho_Hans", "jpn_Jpan", "khm_Khmr")] == [
+            languages.ScoredIn.CHARACTERS
+        ] * 4
+
 
 class TestVisibleCharacters:
     def test_visible_characters_count_what_a_reader_sees_in_any_language_without_spaces(self) -> None:

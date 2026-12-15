@@ -1,17 +1,28 @@
 {
-  "layout": 7,
+  "layout": 8,
   "run": "2026-12-08-0930-sample",
   "kept_from": "2026-12-07-1800-sample",
+  "languages": [
+    {
+      "code": "eng_Latn",
+      "name": "English"
+    }
+  ],
+  "spoken": ["eng_Latn"],
   "whole_run": [
     {
+      "spoken": "eng_Latn",
+      "reading": null,
       "row": "short reply",
       "name": "tcpWER, share",
       "before": "0.2",
       "after": "0.1",
-      "moved": "better",
+      "moved": "about the same",
       "limit": null
     },
     {
+      "spoken": "eng_Latn",
+      "reading": null,
       "row": "short reply",
       "name": "First shown, typical",
       "before": "0.8 s",
@@ -20,6 +31,8 @@
       "limit": "1 s or less, typical and slowest"
     },
     {
+      "spoken": "eng_Latn",
+      "reading": null,
       "row": "plain turns",
       "name": "tcpWER, share",
       "before": "0.3",
@@ -28,6 +41,8 @@
       "limit": null
     },
     {
+      "spoken": "eng_Latn",
+      "reading": null,
       "row": "plain turns",
       "name": "First shown, typical",
       "before": "0.7 s",
@@ -40,6 +55,8 @@
     {
       "kind": "Wrong person",
       "status": "new",
+      "spoken": "eng_Latn",
+      "reading": null,
       "place": "two-people-1",
       "from_s": 3.0,
       "to_s": 3.5,
@@ -50,6 +67,8 @@
     {
       "kind": "Missed words",
       "status": "still there",
+      "spoken": "eng_Latn",
+      "reading": null,
       "place": "two-people-1",
       "from_s": 3.5,
       "to_s": 4.0,
@@ -60,6 +79,8 @@
     {
       "kind": "Missed words",
       "status": "new",
+      "spoken": "eng_Latn",
+      "reading": null,
       "place": "two-people-1",
       "from_s": 7.0,
       "to_s": 7.5,
@@ -70,6 +91,8 @@
     {
       "kind": "Misheard",
       "status": "fixed",
+      "spoken": "eng_Latn",
+      "reading": null,
       "place": "two-people-1",
       "from_s": 7.0,
       "to_s": 7.5,
@@ -78,6 +101,44 @@
       "after": "voice 1: um"
     }
   ],
+  "first_view": {
+    "verdict": "Worse in 1 of 1 table",
+    "said_in": ["eng_Latn"],
+    "read_in": [],
+    "squares": [
+      {
+        "spoken": "eng_Latn",
+        "reading": null,
+        "name": "English",
+        "moved": "worse",
+        "new_flags": 2,
+        "place": "two-people-1"
+      }
+    ],
+    "cards": [
+      {
+        "spoken": "eng_Latn",
+        "reading": null,
+        "name": "English",
+        "moved": "worse",
+        "new_flags": 2,
+        "marks": [
+          {
+            "spoken": "eng_Latn",
+            "reading": null,
+            "row": "short reply",
+            "name": "First shown, typical",
+            "before": "0.8 s",
+            "after": "1.2 s",
+            "moved": "worse",
+            "limit": "1 s or less, typical and slowest"
+          }
+        ]
+      }
+    ],
+    "steady": [],
+    "notes": []
+  },
   "route": "hearing",
   "before": {
     "plan": "2026-12-08-0930-sample",

@@ -2,6 +2,7 @@
 // Watching sends the page, which scripts/check reads through the Watching file's one definition, so the Bench could have
 // sent it.
 import { describe, expect, test } from "vitest";
+import languagesSample from "../src/voicewell/bench/watching/page/sample.languages.watching.json";
 import translationSample from "../src/voicewell/bench/watching/page/sample.translation.watching.json";
 import sample from "../src/voicewell/bench/watching/page/sample.watching.json";
 import {
@@ -10,14 +11,19 @@ import {
   clipShown,
   clock,
   FIRST_ZOOM,
+  firstView,
   flagsShown,
   glideAt,
   heading,
   heardAt,
   hop,
+  languageGrid,
   menu,
+  pairGoesTo,
   playFrom,
+  type ReadingCell,
   recordingAt,
+  runLanguages,
   type ShownFlag,
   scoresShown,
   scrubbed,
@@ -39,6 +45,7 @@ import type {
   ShownLine,
   WatchedClip,
   WatchedHearingRun,
+  WatchedPair,
   WatchedPhone,
   WatchedStretch,
   WatchedTranslationRun,
@@ -315,6 +322,10 @@ describe("The title bar", () => {
     expect(heading({ ...run, kept_from: null })).toBe("Run 2026-12-08-0930-sample, before and after");
   });
 
+  test("names the language a Hearing run heard", () => {
+    expect(runLanguages(run)).toEqual({ text: "English", chips: [] });
+  });
+
   test("offers each Test clip the run played to just watch, under its situation, and nothing before the run arrives", () => {
     expect(menu(run).map(({ label, choices }) => [label, choices.map(({ value, text }) => [value, text])])).toEqual([
       ["two-people", [["two-people-1", "two-people-1"]]],
@@ -423,7 +434,7 @@ describe("The Flags", () => {
   test("they group by kind, the worst kind first and alone open, most new then most in all, new first in each", () => {
     const { groups } = flagsShown(run, EVERY_STATUS);
 
-    expect(groups.map(({ kind, open, flags }) => [kind, open, flags.map(({ flag }) => flag)])).toEqual([
+    expect(groups.map(({ title, open, flags }) => [title, open, flags.map(({ flag }) => flag)])).toEqual([
       ["Missed words", true, [missedHi, missedThere]],
       ["Wrong person", false, [wrongPerson]],
       ["Misheard", false, [misheardHi]],
@@ -434,7 +445,7 @@ describe("The Flags", () => {
   test("a count used as a filter lists only its Flags, the worst kind of them open, and leaves every count", () => {
     const fixed = flagsShown(run, new Set(["fixed"] as const));
 
-    expect(fixed.groups.map(({ kind, open, flags }) => [kind, open, flags.map(({ flag }) => flag)])).toEqual([
+    expect(fixed.groups.map(({ title, open, flags }) => [title, open, flags.map(({ flag }) => flag)])).toEqual([
       ["Misheard", true, [misheardHi]],
     ]);
     expect(fixed.counts).toEqual({ new: 2, "still there": 1, fixed: 1 });
@@ -452,15 +463,15 @@ describe("The Flags", () => {
   });
 
   test("an opened Flag says what each side showed in its place, before then after", () => {
-    expect(beforeAndAfter(wrongPerson, "hearing")).toEqual([
+    expect(beforeAndAfter(wrongPerson, run)).toEqual([
       ["Before the change", "voice 1: hello"],
       ["After the change", "voice 2: hello"],
     ]);
-    expect(beforeAndAfter(missedThere, "hearing")).toEqual([
+    expect(beforeAndAfter(missedThere, run)).toEqual([
       ["Before the change", "nothing"],
       ["After the change", "nothing"],
     ]);
-    expect(beforeAndAfter(misheardHi, "hearing")).toEqual([
+    expect(beforeAndAfter(misheardHi, run)).toEqual([
       ["Before the change", "voice 2: high"],
       ["After the change", "voice 1: um"],
     ]);
@@ -564,7 +575,7 @@ describe("The Translation phone", () => {
   // Each Bubble the reader's screen shows at the stretch's moment `at`: its words in Korean, and whether it shows the
   // Speaking cue.
   const bubblesAt = (at: number) => {
-    const screen = stretchShown(stretch).screenAt(at);
+    const screen = stretchShown(stretch, translationRun).screenAt(at);
     return screen.kind === "in_session"
       ? screen.bubbles.map((bubble) => [text(bubble.translated), bubble.speaking])
       : [];
@@ -586,20 +597,137 @@ describe("The Translation phone", () => {
   });
 
   test("plays to the stretch's end, or to the last message its reader was sent if later", () => {
-    expect(stretchShown(stretch).end).toBeCloseTo(19.06);
-    expect(stretchShown(translationRun.after.stretches[1] as WatchedStretch).end).toBe(10);
+    expect(stretchShown(stretch, translationRun).end).toBeCloseTo(19.06);
+    expect(stretchShown(translationRun.after.stretches[1] as WatchedStretch, translationRun).end).toBe(10);
+  });
+});
+
+describe("The language grid, on a one-pair run", () => {
+  test("heads its columns by what each language did, as today: said, then on the phone", () => {
+    expect(languageGrid(translationRun).map(({ code, heading }) => [code, heading])).toEqual([
+      ["eng_Latn", "English said"],
+      ["kor_Hang", "Korean on the phone"],
+    ]);
+  });
+
+  test("names its pair in the title row, with no chips", () => {
+    expect(runLanguages(translationRun)).toEqual({ text: "English → Korean", chips: [] });
+  });
+
+  test("puts each Clause's words in the column it was said in, its reading in the other", () => {
+    const [first] = stretchShown(stretch, translationRun).rowsAt(20).rows;
+    expect([first?.column, first?.words, first?.at, first?.cells.map((cell) => cell?.text ?? null)]).toEqual([
+      0,
+      "Was exercise in",
+      "1.0 s",
+      [null, "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
+    ]);
+  });
+
+  test("offers its one reader's phone, with no picker", () => {
+    expect(stretchShown(stretch, translationRun).readers).toEqual(["Korean reader's phone"]);
+  });
+
+  test("gives its whole-run figures with no pair named over them", () => {
+    expect(wholeRun(translationRun).groups.map(({ pair, row }) => [pair, row])).toEqual([[null, null]]);
+  });
+});
+
+// The three-language sample: Korean, English and Spanish, each said in a meeting of its own and read in the other two.
+// Read in Spanish, the stretch from KOR01's 1:00 got slow; EN2002a's "the meeting" was left untranslated and strayed.
+const three = languagesSample as unknown as WatchedTranslationRun;
+const korean = three.after.stretches[0] as WatchedStretch;
+const english = three.after.stretches[1] as WatchedStretch;
+
+describe("The language grid, on a run of three languages", () => {
+  test("has a column per language, headed by its name alone, as each is said in some rows and read in others", () => {
+    expect(languageGrid(three).map(({ code, heading }) => [code, heading])).toEqual([
+      ["kor_Hang", "Korean"],
+      ["eng_Latn", "English"],
+      ["spa_Latn", "Spanish"],
+    ]);
+  });
+
+  test("names each spoken language as a chip in the title row", () => {
+    expect(runLanguages(three)).toEqual({ text: null, chips: ["Korean", "English", "Spanish"] });
+  });
+
+  test("fills each Clause's row across the columns: the words where said, each reader's reading in its own", () => {
+    const rows = (watched: WatchedStretch) =>
+      stretchShown(watched, three)
+        .rowsAt(20)
+        .rows.map(({ column, words, cells }) => [column, words, cells.map((cell) => cell?.text ?? null)]);
+    expect(rows(korean)).toEqual([
+      [
+        0,
+        "이번 분기 예산부터 보죠",
+        [null, "Let's start with this quarter's budget", "Empecemos con el presupuesto de este trimestre"],
+      ],
+      [0, "네 좋습니다", [null, "Yes, sounds good", "Sí, de acuerdo"]],
+    ]);
+    expect(rows(english)[0]).toEqual([1, "the meeting", ["회의", null, "la meeting"]]);
+  });
+
+  test("judges each reading by its own pair's limit, a pair with none never strayed", () => {
+    const drift = (watched: WatchedStretch, column: number) =>
+      stretchShown(watched, three).rowsAt(20).rows[0]?.cells[column]?.drift.words;
+    // English → Spanish strays past 5; Korean → Spanish has no limit yet, so a 6 is only a little off.
+    expect(drift(english, 2)).toBe("strayed");
+    expect(drift(korean, 2)).toBe("a little off");
+  });
+
+  test("offers a phone for each reader of the stretch, picked beneath it, each showing only what its reader was sent", () => {
+    const shown = stretchShown(korean, three);
+    expect(shown.readers).toEqual(["Korean read in English", "Korean read in Spanish"]);
+    const bubbles = (reader: number) => {
+      const screen = shown.screenAt(8, reader);
+      return screen.kind === "in_session" ? screen.bubbles.map((bubble) => text(bubble.translated)) : [];
+    };
+    expect(bubbles(0)).toEqual(["Let's start with this quarter's budget", "Yes, sounds good"]);
+    expect(bubbles(1)).toEqual(["Empecemos con el presupuesto de este trimestre", "Sí, de acuerdo"]);
+  });
+
+  test("groups its Flags by Language pair, each Flag with its kind, the pair with most new first", () => {
+    const { groups } = flagsShown(three, EVERY_STATUS);
+    expect(groups.map(({ title, open, flags }) => [title, open, flags.map(({ flag }) => flag.kind)])).toEqual([
+      ["English read in Spanish", true, ["Left untranslated", "Meaning strayed"]],
+      ["Korean read in Spanish", false, ["Slow to appear"]],
+    ]);
+  });
+
+  test("an opened Flag says what its Reading language's reader saw, before then after", () => {
+    const strayedInSpanish = three.flags[2] as Flag;
+    expect(beforeAndAfter(strayedInSpanish, three)).toEqual([
+      ["Spanish before", "la reunión"],
+      ["Spanish after", "la meeting"],
+    ]);
+  });
+
+  test("gives its whole-run figures pair by pair, in the plan's order", () => {
+    const { heading, groups } = wholeRun(three);
+    expect(heading).toBe("1 better · 2 worse · 27 about the same");
+    expect(groups.map(({ pair, marks }) => [pair, marks.length])).toEqual([
+      ["Korean read in English", 5],
+      ["Korean read in Spanish", 5],
+      ["English read in Korean", 5],
+      ["English read in Spanish", 5],
+      ["Spanish read in Korean", 5],
+      ["Spanish read in English", 5],
+    ]);
   });
 });
 
 describe("The Translation panel", () => {
-  const rowsAt = (at: number) => stretchShown(stretch).rowsAt(at);
+  const rowsAt = (at: number) => stretchShown(stretch, translationRun).rowsAt(at);
+  // A row's Korean cell: the second column's, as English was said in the first.
+  const korean = (cells: readonly (ReadingCell | null)[]) => cells[1] as ReadingCell;
 
   test("has one row per Clause in the order said, each bar drawn from zero on a 10 s scale, the guides at 3 s and 5 s", () => {
     expect(TOOK_TO_APPEAR_GUIDES).toEqual([
       { seconds: 3, at: 30 },
       { seconds: 5, at: 50 },
     ]);
-    expect(rowsAt(20).rows.map(({ english, bar }) => [english, bar.width])).toEqual([
+    expect(rowsAt(20).rows.map(({ words, cells }) => [words, korean(cells).bar.width])).toEqual([
       ["Was exercise in", 24],
       ["to", 40],
       ["the meeting", 100],
@@ -608,7 +736,7 @@ describe("The Translation panel", () => {
   });
 
   test("colours a wait green to 3 s, amber to 5 s and red past, and fades only a bar over 10 s at its end", () => {
-    expect(rowsAt(20).rows.map(({ bar }) => [bar.colour, bar.fades])).toEqual([
+    expect(rowsAt(20).rows.map(({ cells }) => [korean(cells).bar.colour, korean(cells).bar.fades])).toEqual([
       ["green", false],
       ["amber", false],
       ["red", true],
@@ -617,7 +745,7 @@ describe("The Translation panel", () => {
   });
 
   test("says each wait in seconds, marking one over 5 s", () => {
-    expect(rowsAt(20).rows.map(({ wait }) => [wait.text, wait.slow])).toEqual([
+    expect(rowsAt(20).rows.map(({ cells }) => [korean(cells).wait.text, korean(cells).wait.slow])).toEqual([
       ["2.4 s", false],
       ["4.0 s", false],
       ["12.5 s", true],
@@ -626,13 +754,13 @@ describe("The Translation panel", () => {
   });
 
   test("marks a Clause said but not yet on the phone as waiting, and gives its Korean once it is", () => {
-    expect(rowsAt(5).rows.map(({ said, waiting }) => [said, waiting])).toEqual([
+    expect(rowsAt(5).rows.map(({ said, cells }) => [said, korean(cells).waiting])).toEqual([
       [true, false],
       [true, true],
       [true, true],
       [false, false],
     ]);
-    expect(rowsAt(6.5).rows[1]).toMatchObject({ korean: "to", waiting: false });
+    expect(rowsAt(6.5).rows[1]?.cells[1]).toMatchObject({ text: "to", waiting: false });
   });
 
   test("draws the now line under the last Clause said by the moment, above every row before any is said", () => {
@@ -643,12 +771,28 @@ describe("The Translation panel", () => {
   });
 
   test("reads each Meaning score in plain words, coloured, the score itself beside", () => {
-    expect(rowsAt(20).rows.map(({ drift }) => [drift.words, drift.colour, drift.score])).toEqual([
+    expect(
+      rowsAt(20).rows.map(({ cells }) => [
+        korean(cells).drift.words,
+        korean(cells).drift.colour,
+        korean(cells).drift.score,
+      ]),
+    ).toEqual([
       ["strayed", "red", "8.7"],
       ["kept", "green", "1.2"],
       ["a little off", "amber", "3.5"],
       ["kept", "green", "0.5"],
     ]);
+  });
+
+  test("reads a Meaning score as strayed only past its Language pair's limit, and never while it has none", () => {
+    const pair = translationRun.pairs[0] as WatchedPair;
+    const drifts = (limit: number | null) =>
+      stretchShown(stretch, { ...translationRun, pairs: [{ ...pair, meaning_strayed_past: limit }] })
+        .rowsAt(20)
+        .rows.map(({ cells }) => korean(cells).drift.words);
+    expect(drifts(9)).toEqual(["a little off", "kept", "a little off", "kept"]);
+    expect(drifts(null)).toEqual(["a little off", "kept", "a little off", "kept"]);
   });
 });
 
@@ -675,28 +819,32 @@ describe("Moving through the Clause panel", () => {
   });
 
   test("each stretch says when each of its Clauses was said", () => {
-    expect(stretchShown(stretch).saidAt).toEqual(stretch.clauses.map(({ said_s }) => said_s));
+    expect(stretchShown(stretch, translationRun).saidAt).toEqual(stretch.clauses.map(({ said_s }) => said_s));
   });
 });
 
 describe("The whole run, before → after", () => {
   test("its heading counts the figures that got better, worse and stayed about the same", () => {
-    expect(wholeRun(run).heading).toBe("1 better · 1 worse · 2 about the same");
+    expect(wholeRun(run).heading).toBe("0 better · 1 worse · 3 about the same");
   });
 
   test("its figures are grouped by row, in the order the comparison gives them", () => {
     expect(
-      wholeRun(run).groups.map((group) => [group.row, group.marks.map((mark) => `${mark.name} ${mark.moved}`)]),
+      wholeRun(run).groups.map((group) => [
+        group.pair,
+        group.row,
+        group.marks.map((mark) => `${mark.name} ${mark.moved}`),
+      ]),
     ).toEqual([
-      ["short reply", ["tcpWER, share better", "First shown, typical worse"]],
-      ["plain turns", ["tcpWER, share about the same", "First shown, typical about the same"]],
+      [null, "short reply", ["tcpWER, share about the same", "First shown, typical worse"]],
+      [null, "plain turns", ["tcpWER, share about the same", "First shown, typical about the same"]],
     ]);
   });
 });
 
 // The Translation sample's Flags: in the stretch from 25:30, "Was exercise in" explained, and its meaning strayed,
-// new; "to" left in English and the first "the meeting" slow, still there; in the stretch from 26:40, "yes" slow, fixed.
-const [explained, strayed, leftInEnglish, slowMeeting, slowYes] = translationRun.flags as [
+// new; "to" left untranslated and the first "the meeting" slow, still there; in the stretch from 26:40, "yes" slow, fixed.
+const [explained, strayed, leftUntranslated, slowMeeting, slowYes] = translationRun.flags as [
   Flag,
   Flag,
   Flag,
@@ -721,22 +869,28 @@ describe("The Flags, on a Translation run", () => {
         "EN2002a · 25:33",
         "Was exercise in → Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요",
       ],
+      ["Left untranslated", 6.5, "EN2002a · 25:36", "to → to"],
       ["Slow to appear", 16.5, "EN2002a · 25:46", "the meeting → 회의"],
       ["Slow to appear", 7, "EN2002a · 26:47", "yes → 네"],
-      ["Left in English", 6.5, "EN2002a · 25:36", "to → to"],
     ]);
   });
 
+  test("they group by Language pair, a one-pair run's all under its pair, new first, then by time", () => {
+    expect(
+      flagsShown(translationRun, EVERY_STATUS).groups.map(({ title, open, newCount }) => [title, open, newCount]),
+    ).toEqual([["English read in Korean", true, 2]]);
+  });
+
   test("an opened Flag says the Korean each side showed for its English, before then after, flagged on either side or not", () => {
-    expect(beforeAndAfter(explained, "translation")).toEqual([
+    expect(beforeAndAfter(explained, translationRun)).toEqual([
       ["Korean before", "운동하고 있었어"],
       ["Korean after", "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
     ]);
-    expect(beforeAndAfter(slowYes, "translation")).toEqual([
+    expect(beforeAndAfter(slowYes, translationRun)).toEqual([
       ["Korean before", "네"],
       ["Korean after", "네"],
     ]);
-    expect(beforeAndAfter({ ...strayed, before: null }, "translation")).toEqual([
+    expect(beforeAndAfter({ ...strayed, before: null }, translationRun)).toEqual([
       ["Korean before", "no Clause said like it"],
       ["Korean after", "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
     ]);
@@ -746,9 +900,125 @@ describe("The Flags, on a Translation run", () => {
     expect(ticks(translationRun, "EN2002a 1530.25", EVERY_STATUS, 20).map(({ share, flag }) => [share, flag])).toEqual([
       [17, explained],
       [17, strayed],
-      [32.5, leftInEnglish],
+      [32.5, leftUntranslated],
       [82.5, slowMeeting],
     ]);
     expect(ticks(translationRun, "EN2002a 1600", EVERY_STATUS, 10).map(({ flag }) => flag)).toEqual([slowYes]);
+  });
+});
+
+describe("The first view, on a one-pair run", () => {
+  const view = firstView(translationRun);
+
+  test("its verdict says nothing got worse, its one pair having only got better", () => {
+    expect([view.verdict, view.worse]).toEqual(["Nothing got worse", false]);
+  });
+
+  test("its grid is one square, English said and read in Korean, better, with its 2 new Flags", () => {
+    expect(view.grid.columns).toEqual(["Korean"]);
+    expect(view.grid.rows.map(({ name, squares }) => [name, squares.map((square) => square?.sign ?? null)])).toEqual([
+      ["English", ["▲2"]],
+    ]);
+  });
+
+  test("its one card shows only the headline Measure that moved, its new Flags and how to watch it", () => {
+    expect(view.cards).toEqual([
+      {
+        spoken: "eng_Latn",
+        reading: "kor_Hang",
+        name: "English read in Korean",
+        moved: "better",
+        newFlags: 2,
+        lines: [{ name: "Lag, typical", before: "3.13 s", after: "3.08 s", moved: "better" }],
+      },
+    ]);
+  });
+
+  test("with nothing steady and every limit set, it has no steady line and no notes", () => {
+    expect([view.steady, view.notes]).toEqual([null, []]);
+  });
+
+  test("every Measure of its pair is behind a fold", () => {
+    expect(view.everyMeasure).toBe("Every Measure, every Language pair");
+  });
+});
+
+describe("The first view, on a run of six Language pairs", () => {
+  const view = firstView(three);
+
+  test("its verdict counts the pairs that got worse out of every pair played", () => {
+    expect([view.verdict, view.worse]).toEqual(["Worse in 1 of 6 Language pairs", true]);
+  });
+
+  test("its grid has the languages said in down the side and read in along the top, none read in itself", () => {
+    expect(view.grid.columns).toEqual(["Korean", "English", "Spanish"]);
+    expect(view.grid.rows.map(({ name, squares }) => [name, squares.map((square) => square?.sign ?? null)])).toEqual([
+      ["Korean", [null, "▲", "?1"]],
+      ["English", ["·", null, "▼2"]],
+      ["Spanish", ["?", "?", null]],
+    ]);
+    expect(view.grid.rows[1]?.squares[2]?.square.moved).toBe("worse");
+  });
+
+  test("its cards are only the pairs that moved, worse first, each with only its headline Measures that moved", () => {
+    expect(view.cards.map(({ name, moved, newFlags, lines }) => [name, moved, newFlags, lines])).toEqual([
+      [
+        "English read in Spanish",
+        "worse",
+        2,
+        [{ name: "Meaning score, as finally shown", before: "0.85", after: "3.6", moved: "worse" }],
+      ],
+      [
+        "Korean read in English",
+        "better",
+        0,
+        [{ name: "Lag, typical", before: "2.3 s", after: "1.9 s", moved: "better" }],
+      ],
+    ]);
+  });
+
+  test("the pairs about the same fold into one line, those with no limit yet left to their note", () => {
+    expect(view.steady).toEqual({ title: "About the same in 1", names: ["English read in Korean"] });
+  });
+
+  test("a note names the pairs with no Meaning-strayed limit yet", () => {
+    expect(view.notes).toEqual([
+      "No Meaning-strayed limit yet for Korean read in English, Korean read in Spanish, Spanish read in Korean, " +
+        "Spanish read in English: their Meaning scores show, unflagged.",
+    ]);
+  });
+
+  test("a square or card goes to its pair's first new Flag, or for a pair with no Flags to the first stretch it read", () => {
+    const goes = (spoken: string, reading: string) => {
+      const to = pairGoesTo(three, spoken, reading);
+      return [to?.place, to?.flag?.flag.kind ?? null];
+    };
+    expect(goes("eng_Latn", "spa_Latn")).toEqual(["EN2002a 1530", "Left untranslated"]);
+    expect(goes("kor_Hang", "spa_Latn")).toEqual(["KOR01 60", "Slow to appear"]);
+    expect(goes("spa_Latn", "eng_Latn")).toEqual(["ES01 30", null]);
+  });
+});
+
+describe("The first view, on a Hearing run", () => {
+  const view = firstView(run);
+
+  test("its verdict counts tables, and its grid is one square per table", () => {
+    expect(view.verdict).toBe("Worse in 1 of 1 table");
+    expect(view.grid.columns).toEqual([]);
+    expect(view.grid.rows.map(({ name, squares }) => [name, squares.map((square) => square?.sign ?? null)])).toEqual([
+      ["English", ["▼2"]],
+    ]);
+  });
+
+  test("its card says each row's headline Measure that moved", () => {
+    expect(view.cards.flatMap(({ lines }) => lines.map(({ name, moved }) => [name, moved]))).toEqual([
+      ["short reply: First shown, typical", "worse"],
+    ]);
+    expect(view.everyMeasure).toBe("Every Measure, every table");
+  });
+
+  test("a square goes to its table's first new Flag, in its Test clip", () => {
+    const goes = pairGoesTo(run, "eng_Latn", null);
+    expect([goes?.place, goes?.flag?.flag.status]).toEqual(["two-people-1", "new"]);
   });
 });

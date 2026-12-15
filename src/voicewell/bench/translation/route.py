@@ -1,5 +1,5 @@
-"""The Translation route: picking Moments at random across the Test meetings, playing the stretches around them
-through Bubbles translated live, and scoring every turn played by rule and by the Meaning scorer, with no Opus and no
+"""The Translation route: picking Moments at random across the Test meetings said in the plan's spoken language,
+playing the stretches around them through Bubbles translated live into its Reading language, and scoring every turn played by rule and by the Meaning scorer, with no Opus and no
 judge. A plan sets nothing more than its labels and how many Moments: hearing's mistakes are made up at real hearing's
 rates, and every random choice starts from one fixed seed."""
 
@@ -8,9 +8,9 @@ import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import ClassVar
 
+from voicewell.bench.language_material import BenchMaterial
 from voicewell.bench.mac import Mac
 from voicewell.bench.remembered import kept_replies
 from voicewell.bench.plan import BenchPlan, Picked, PickedFrom
@@ -34,26 +34,27 @@ PICKING_SEED = 7
 
 @dataclass(frozen=True)
 class Translation:
-    """The Translation route, playing with: the Test meetings by AMI's names, the translator translating live as in a
-    session, its replies remembered on the Mac by each Translation ask whole as `sent` says it, the Meaning scorer, and
-    the meaning labels file."""
+    """The Translation route, playing with: the Bench material, holding each spoken language's Test meetings and
+    meaning labels, the translator translating live as in a session, its replies remembered on the Mac by each
+    Translation ask whole as `sent` says it, and the Meaning scorer."""
 
     name: ClassVar[str] = "translation"
     picked_from: ClassVar[PickedFrom] = PickedFrom("Meeting", "the order begun")
     # A side plays transcripts, never heard.
     replays_recordings: ClassVar[bool] = False
 
-    meetings: tuple[str, ...]
+    material: BenchMaterial
     translator: Translator
     sent: Callable[[Ask], str]
     meaning_scorer: MeaningScorer
-    labels_file: Path
 
     def picked(self, plan: BenchPlan, mac: Mac) -> tuple[Picked, ...]:
         """The plan's own pick when it still fits; else `moments` Moments picked at random, from the fixed seed, across
-        the Test meetings. Raises Stopped when the Stock is short."""
-        labelled = meaning_labels(self.labels_file, self.meetings, "nothing was picked")
-        meetings = read_meetings(mac.bench_folder, self.meetings)
+        its spoken language's Test meetings. Raises Stopped when it has no meetings or labels, or the Stock is short."""
+        spoken = plan.languages.spoken
+        names = self.material.test_meetings(spoken)
+        labelled = meaning_labels(self.material.labels_file(spoken), names, spoken, "nothing was picked")
+        meetings = read_meetings(mac.bench_folder, names)
         matching = {meeting.name: plan.carried_by(labels_of(meeting, labelled)) for meeting in meetings}
         if (again := plan.picked_again(matching)) is not None:
             return again
@@ -75,25 +76,30 @@ class Translation:
         """Once."""
         return 1
 
-    def unheard(self, chosen: Sequence[Picked], mac: Mac) -> list[str]:
+    def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """None: a meeting's words are played as transcribed, never heard."""
         return []
 
     def played(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac, started: datetime) -> PlayedSide:
         """The stretches around the picked Moments played, then each Clause scored: each Measure, beside each stretch's
         raw values. Raises Stopped, in one line, when the Meaning scorer can't be loaded or playing never ends."""
-        played_from = self._stretches(chosen, mac)
+        played_from = self._stretches(plan, chosen, mac)
         asking = Replay(self.translator, self.sent, kept_replies(mac.remembered_replies))
-        plays = played(played_from, asking, REAL_HEARING)
+        reading = plan.languages.reading
+        assert reading is not None, "a Translation plan names a Language pair"
+        plays = played(played_from, plan.languages.spoken, reading, asking, REAL_HEARING)
         scoring = RememberedScores(self.meaning_scorer, mac.remembered_scores)
         results = side_results(plays, asking, scoring)
         watching = WatchedTranslationSide(
-            plan.name, started.isoformat(), watched_stretches(plays, stretches_of(results))
+            plan.name,
+            started.isoformat(),
+            watched_stretches(plays, stretches_of(results), plan.languages.spoken, reading),
         )
         return PlayedSide(results, {WATCHING_FILE: written(watching)})
 
-    def _stretches(self, chosen: Sequence[Picked], mac: Mac) -> list[Stretch]:
-        names = tuple(name for name in self.meetings if name in {each.name for each in chosen})
+    def _stretches(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[Stretch]:
+        meetings_said = self.material.test_meetings(plan.languages.spoken)
+        names = tuple(name for name in meetings_said if name in {each.name for each in chosen})
         meetings = {meeting.name: meeting for meeting in read_meetings(mac.bench_folder, names)}
         return [stretch for each in chosen for stretch in stretches(meetings[each.name], each.turns)]
 

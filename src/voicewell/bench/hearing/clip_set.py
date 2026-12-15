@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
+from voicewell.bench.language_material import HEARD_BEFORE_NAMED
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.timed_turns import Turn, Word
 from voicewell.bubbles.translator import Translator
@@ -25,11 +26,6 @@ from voicewell.played_table import (
     SimulatedPhone,
     play_table,
 )
-
-# The set the Bench reads today, by the SHA-256 of its description: 210 Test clips, 30 of each of 7 situations.
-TEST_CLIP_SET = "6ba4805a70386db0cb8164eba6a462176ccb479951f2cb55b8c6495d9827d79a"
-# The set the learned scorers are fitted on, read the same way and never picked from: 15 of each of 4 situations.
-FITTING_CLIP_SET = "e04b98db5fbc05672c4b1b1e93f004f2cb5d1b0a227efd5e7634addba7551290"
 
 _SETS = "test-clip-sets/"
 _DESCRIPTION = "set.json"
@@ -84,12 +80,13 @@ class _Recording:
 class TestClip:
     """A Test clip of the set: the situation it was made in, its Answer key, its Phones, how far each person sits from
     their nearest Phone, its room, and a fingerprint of everything its Phones send but when, by which its Recorded
-    hearings are kept."""
+    hearings are kept, with the spoken languages its set was said in."""
 
     name: str
     situation: str
     answer_key: tuple[Turn, ...]
     audio: str
+    spoken_languages: tuple[str, ...]
     phones: tuple[KeptPhone, ...]
     nearest_phone_metres: tuple[tuple[str, float], ...]
     room: Room
@@ -158,10 +155,13 @@ def kept_test_clips(fingerprint: str, shelf: HomeShelf, local_copies: Path) -> t
     copy = local_copies / fingerprint
     _fetch_file(_DESCRIPTION, fingerprint, fingerprint, shelf, copy)
     described = json.loads((copy / _DESCRIPTION).read_bytes())
-    return tuple(_test_clip(clip, copy, shelf, fingerprint) for clip in described["test_clips"])
+    spoken = tuple(described.get("spoken_languages", HEARD_BEFORE_NAMED))
+    return tuple(_test_clip(clip, spoken, copy, shelf, fingerprint) for clip in described["test_clips"])
 
 
-def _test_clip(clip: dict[str, object], copy: Path, shelf: HomeShelf, fingerprint: str) -> TestClip:
+def _test_clip(
+    clip: dict[str, object], spoken: tuple[str, ...], copy: Path, shelf: HomeShelf, fingerprint: str
+) -> TestClip:
     kept_phones = clip["phones"]
     answer_key = clip["answer_key"]
     layout = clip["layout"]
@@ -191,7 +191,7 @@ def _test_clip(clip: dict[str, object], copy: Path, shelf: HomeShelf, fingerprin
     nearest = tuple((person["person"], float(person["nearest_phone_metres"])) for person in people)
     room = Room(len(people), float(layout["reverberation_seconds"]), len(layout["other_tables"]))
     return TestClip(
-        str(clip["name"]), str(clip["scenario"]), turns, audio, phones, nearest, room, copy, shelf, fingerprint
+        str(clip["name"]), str(clip["scenario"]), turns, audio, spoken, phones, nearest, room, copy, shelf, fingerprint
     )
 
 

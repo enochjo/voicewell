@@ -8,12 +8,16 @@ import {
   beforeAndAfter,
   type ColumnWidths,
   clock,
+  firstView,
   flagsShown,
   type Glide,
   glideAt,
   heading,
   hop,
+  pairGoesTo,
+  runLanguages,
   type ShownFlag,
+  SQUARE_SIGN,
   type Status,
   sessionBar,
   shareOf,
@@ -21,7 +25,7 @@ import {
   watchingColumns,
   wholeRun,
 } from "./shown";
-import type { Watched, WholeRunMark } from "./watching_file";
+import type { FirstSquare, Watched, WholeRunMark } from "./watching_file";
 
 // The page's one palette, whichever the route: ink, muted text and rules; good, so-so and bad, wherever something is
 // judged; grey for what holds still; the red of the now line; and the yellow of what is selected.
@@ -67,13 +71,14 @@ export const CONTROL = {
   cursor: "pointer",
 } as const;
 
-// What each route's view is handed: the run, the statuses shown, the Flag opened and asking to open one, and the
-// status filter and title row that head its columns.
+// What each route's view is handed: the run, the statuses shown, the Flag opened and asking to open one, asking to
+// watch a Test clip or stretch by its picker value, and the status filter and title row that head its columns.
 export interface Watch {
   readonly run: Watched;
   readonly showing: ReadonlySet<Status>;
   readonly flag: ShownFlag | null;
   readonly open: (flag: ShownFlag) => void;
+  readonly choose: (place: string) => void;
   readonly filter: ReactNode;
   readonly title: ReactNode;
 }
@@ -220,8 +225,9 @@ export function StatusFilter({
   );
 }
 
-// The title, saying the run's route, with the run under it, and the picker of its Test clips or stretches at the far
-// end, under their situation or Test meeting, `chosen` picked; picking asks to `choose`.
+// The title, saying the run's route, with the run under it; the run's languages, said plainly or a chip for each spoken
+// one; and the picker of its Test clips or stretches at the far end, under their situation or Test meeting, `chosen`
+// picked; picking asks to `choose`.
 export function TitleRow({
   run,
   groups,
@@ -234,6 +240,7 @@ export function TitleRow({
   readonly choose: (picked: string) => void;
 }) {
   const hearing = run.route === "hearing";
+  const languages = runLanguages(run);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 16, height: "100%", minWidth: 0 }}>
       <div style={{ minWidth: 0 }}>
@@ -246,6 +253,23 @@ export function TitleRow({
         </div>
       </div>
       <span style={{ flex: 1 }} />
+      <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: MUTED }}>
+        {languages.text}
+        {languages.chips.map((chip) => (
+          <span
+            key={chip}
+            style={{
+              border: `1px solid ${RULE}`,
+              borderRadius: 10,
+              padding: "1px 8px",
+              color: INK,
+              background: "#fff",
+            }}
+          >
+            {chip}
+          </span>
+        ))}
+      </span>
       <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: MUTED }}>
         {hearing ? "Test clip" : "Stretch"}
         <Dropdown label={hearing ? "Test clip" : "Stretch"} groups={groups} chosen={chosen} choose={choose} />
@@ -744,31 +768,43 @@ export function useGlide(now: number, playing: boolean, glideNext: { current: bo
   return shownAt.current;
 }
 
-// The left column as one accordion, whichever the route: each kind of Flag, the whole run, then the route's `more`,
-// each under the same kind of header, one open at a time filling the column, the rest stacked as headers. A Flag opened elsewhere opens its
-// kind and is scrolled to; the opened Flag shows what each side showed in its place.
+// The left column as one accordion, whichever the route: each group of Flags, by Language pair on Translation and by
+// kind on Hearing, the whole run, then the route's `more`, each under the same kind of header, one open at a time
+// filling the column, the rest stacked as headers. A Flag opened elsewhere opens its group and is scrolled to; the
+// opened Flag shows what each side showed in its place. On Translation each Flag says its kind.
 export function LeftColumn({
   run,
   showing,
   flag,
   open,
+  choose,
   more,
 }: {
   readonly run: Watched;
   readonly showing: ReadonlySet<Status>;
   readonly flag: ShownFlag | null;
   readonly open: (flag: ShownFlag) => void;
+  readonly choose: (place: string) => void;
   readonly more: readonly Section[];
 }) {
   const { groups } = flagsShown(run, showing);
   const whole = wholeRun(run);
-  const [unfolded, setUnfolded] = useState<string | null>(
-    () => flag?.flag.kind ?? groups.find((group) => group.open)?.kind ?? null,
-  );
-  // Each Flag opened, even one of the kind shut by hand, opens its kind.
+  const first = firstView(run);
+  // The run's first view is open at first, unless the page opens on a Flag.
+  const [unfolded, setUnfolded] = useState<string | null>(() => flag?.group ?? FIRST_VIEW);
+  // A square or card goes to its reading: its first Flag, new first, or with none its first Test clip or stretch.
+  const goTo = (spoken: string, reading: string | null) => {
+    const goes = pairGoesTo(run, spoken, reading);
+    if (goes?.flag != null) {
+      open(goes.flag);
+    } else if (goes != null) {
+      choose(goes.place);
+    }
+  };
+  // Each Flag opened, even one of a group shut by hand, opens its group.
   useEffect(() => {
     if (flag !== null) {
-      setUnfolded(flag.flag.kind);
+      setUnfolded(flag.group);
     }
   }, [flag]);
   const chosen = useRef<HTMLButtonElement>(null);
@@ -785,9 +821,43 @@ export function LeftColumn({
   }, [flag]);
   const quiet = (text: string) => <span style={{ color: MUTED, fontWeight: 400, fontSize: 12 }}>{text}</span>;
   const sections: readonly { key: string; title: string; aside: ReactNode; body: ReactNode }[] = [
-    ...groups.map(({ kind, newCount, flags }) => ({
-      key: kind,
-      title: kind,
+    {
+      key: FIRST_VIEW,
+      title: first.verdict,
+      aside: quiet("before → after"),
+      body: <FirstView first={first} goTo={goTo} />,
+    },
+    {
+      key: "Whole run",
+      title: first.everyMeasure,
+      aside: quiet(whole.heading),
+      body: (
+        <div style={{ padding: "6px 10px" }}>
+          {whole.groups.map(({ pair, row, marks }) => (
+            <div key={`${pair ?? ""} ${row ?? ""}`} style={{ marginBottom: 6 }}>
+              {pair === null && row === null ? null : (
+                <div style={{ fontSize: 11, color: STILL, marginTop: 4 }}>
+                  {[pair, row].filter((said) => said !== null).join(" · ")}
+                </div>
+              )}
+              {marks.map((mark) => (
+                <div
+                  key={mark.name}
+                  title={mark.limit === null ? "No limit" : `Limit: ${mark.limit}`}
+                  style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
+                >
+                  <span>{mark.name}</span>
+                  <Moved before={mark.before} after={mark.after} moved={mark.moved} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    ...groups.map(({ title, newCount, flags }) => ({
+      key: title,
+      title,
       aside: (
         <>
           {newCount > 0 ? (
@@ -832,10 +902,13 @@ export function LeftColumn({
             <div style={{ display: "flex", gap: 8, fontSize: 11 }}>
               <span style={{ color: colour, fontWeight: 700 }}>{shown.flag.status.toUpperCase()}</span>
               <span style={{ color: MUTED }}>{shown.where}</span>
+              {shown.group === shown.flag.kind ? null : (
+                <span style={{ color: INK, fontWeight: 600, marginLeft: "auto" }}>{shown.flag.kind}</span>
+              )}
             </div>
             <div style={{ opacity: shown.flag.status === "fixed" ? 0.75 : 1 }}>{shown.text}</div>
             {isChosen
-              ? beforeAndAfter(shown.flag, run.route).map(([side, text]) => (
+              ? beforeAndAfter(shown.flag, run).map(([side, text]) => (
                   <div key={side} style={{ fontSize: 12, marginTop: 3 }}>
                     <span style={{ color: MUTED }}>{side}: </span>
                     {text}
@@ -846,37 +919,6 @@ export function LeftColumn({
         );
       }),
     })),
-    {
-      key: "Whole run",
-      title: "Whole run",
-      aside: quiet("before → after"),
-      body: (
-        <div style={{ padding: "6px 10px" }}>
-          <div style={{ fontSize: 13, marginBottom: 4 }}>{whole.heading}</div>
-          {whole.groups.map(({ row, marks }) => (
-            <div key={row ?? ""} style={{ marginBottom: 6 }}>
-              {row === null ? null : <div style={{ fontSize: 11, color: STILL, marginTop: 4 }}>{row}</div>}
-              {marks.map((mark) => (
-                <div
-                  key={mark.name}
-                  title={mark.limit === null ? "No limit" : `Limit: ${mark.limit}`}
-                  style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
-                >
-                  <span>{mark.name}</span>
-                  <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-                    <span style={{ color: STILL }}>{mark.before} → </span>
-                    <b>{mark.after}</b>{" "}
-                    <span style={{ color: MOVED[mark.moved].colour, fontSize: "0.85em" }}>
-                      {MOVED[mark.moved].sign}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      ),
-    },
     ...more.map((section) => ({ ...section, aside: quiet(section.aside) })),
   ];
   return (
@@ -946,6 +988,194 @@ export function LeftColumn({
         );
       })}
     </section>
+  );
+}
+
+// The left column's first section's key: the run's first view.
+const FIRST_VIEW = "First view";
+
+// A figure's move, before → after, as the run's comparison judged it.
+function Moved({ before, after, moved }: { before: string; after: string; moved: WholeRunMark["moved"] }) {
+  return (
+    <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ color: STILL }}>{before} → </span>
+      <b>{after}</b> <span style={{ color: MOVED[moved].colour, fontSize: "0.85em" }}>{MOVED[moved].sign}</span>
+    </span>
+  );
+}
+
+// Each square's background in the grid, and its key's words.
+const SQUARE: Readonly<Record<FirstSquare["moved"], { readonly background: string; readonly said: string }>> = {
+  worse: { background: "#fbd5d5", said: "worse" },
+  better: { background: "#d3f0e0", said: "better" },
+  "about the same": { background: "#eceef2", said: "about the same" },
+  "no limit yet": {
+    background: "repeating-linear-gradient(45deg,#f3f4f6 0 3px,#e5e7eb 3px 6px)",
+    said: "no limit yet",
+  },
+  "not played": { background: "#fff", said: "not played" },
+};
+
+// The run's first view: the grid, always there and open at first but foldable; a card for each reading that moved;
+// those about the same folded into one line; and the notes. Its verdict is its section's title.
+function FirstView({
+  first,
+  goTo,
+}: {
+  readonly first: ReturnType<typeof firstView>;
+  readonly goTo: (spoken: string, reading: string | null) => void;
+}) {
+  const [gridShut, setGridShut] = useState(false);
+  const [steadyOpen, setSteadyOpen] = useState(false);
+  const fold = (open: boolean, title: string, toggle: () => void) => (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={toggle}
+      style={{
+        display: "flex",
+        gap: 6,
+        width: "100%",
+        padding: "5px 0",
+        border: "none",
+        background: "none",
+        font: "inherit",
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <span>{open ? "▾" : "▸"}</span>
+      <span>{title}</span>
+    </button>
+  );
+  const square = (shown: ReturnType<typeof firstView>["grid"]["rows"][number]["squares"][number], key: string) =>
+    shown === null ? (
+      <td key={key} style={{ background: "#fafbfc" }} />
+    ) : (
+      <td key={key} style={{ padding: 0 }}>
+        <button
+          type="button"
+          title={`${shown.square.name}: ${SQUARE[shown.square.moved].said}`}
+          onClick={() => goTo(shown.square.spoken, shown.square.reading)}
+          style={{
+            width: "100%",
+            minWidth: 34,
+            height: 28,
+            border: "none",
+            borderRadius: 4,
+            background: SQUARE[shown.square.moved].background,
+            font: "inherit",
+            fontSize: 13,
+            cursor: "pointer",
+            color: shown.square.moved === "worse" ? BAD : shown.square.moved === "better" ? GOOD : INK,
+          }}
+        >
+          {shown.sign}
+        </button>
+      </td>
+    );
+  return (
+    <div style={{ padding: "6px 10px", fontSize: 13 }}>
+      {fold(!gridShut, `Grid of every ${first.everyMeasure.replace("Every Measure, every ", "")}`, () =>
+        setGridShut(!gridShut),
+      )}
+      {gridShut ? null : (
+        <>
+          <table style={{ borderCollapse: "separate", borderSpacing: 3, fontSize: 12 }}>
+            {first.grid.columns.length > 0 ? (
+              <thead>
+                <tr>
+                  <th style={{ color: MUTED, fontWeight: 400, textAlign: "left" }}>said in ↓ read in →</th>
+                  {first.grid.columns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
+                </tr>
+              </thead>
+            ) : null}
+            <tbody>
+              {first.grid.rows.map(({ name, squares }) => (
+                <tr key={name}>
+                  <th style={{ textAlign: "left", fontWeight: 600 }}>{name}</th>
+                  {squares.map((shown, place) => square(shown, `${name} ${place}`))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 11, color: MUTED, margin: "4px 0 8px" }}>
+            {(Object.keys(SQUARE) as FirstSquare["moved"][]).map((moved) => (
+              <span key={moved}>
+                {SQUARE_SIGN[moved]} {SQUARE[moved].said}
+              </span>
+            ))}
+            <span>small number: new Flags</span>
+          </div>
+        </>
+      )}
+      {first.cards.map((card) => (
+        <div
+          key={card.name}
+          style={{
+            border: `1px solid ${RULE}`,
+            borderLeft: `4px solid ${card.moved === "worse" ? BAD : GOOD}`,
+            borderRadius: 6,
+            padding: "6px 8px",
+            margin: "6px 0",
+          }}
+        >
+          <div style={{ display: "flex", gap: 8, fontWeight: 700 }}>
+            <span style={{ flex: 1 }}>{card.name}</span>
+            {card.newFlags > 0 ? (
+              <span style={{ background: BAD, color: "#fff", borderRadius: 10, padding: "1px 7px", fontSize: 12 }}>
+                {card.newFlags} new Flag{card.newFlags === 1 ? "" : "s"}
+              </span>
+            ) : null}
+          </div>
+          {card.lines.map((line) => (
+            <div
+              key={line.name}
+              style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
+            >
+              <span>{line.name}</span>
+              <Moved before={line.before} after={line.after} moved={line.moved} />
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => goTo(card.spoken, card.reading)}
+            style={{
+              border: "none",
+              background: "none",
+              padding: 0,
+              color: "#2563eb",
+              font: "inherit",
+              fontSize: 12,
+              cursor: "pointer",
+            }}
+          >
+            Watch it ▸
+          </button>
+        </div>
+      ))}
+      {first.steady === null ? null : (
+        <>
+          {fold(steadyOpen, first.steady.title, () => setSteadyOpen(!steadyOpen))}
+          {steadyOpen
+            ? first.steady.names.map((name) => (
+                <div key={name} style={{ fontSize: 12, color: STILL, padding: "1px 0 1px 16px" }}>
+                  {name}
+                </div>
+              ))
+            : null}
+        </>
+      )}
+      {first.notes.map((note) => (
+        <div key={note} style={{ fontSize: 12, color: MUTED, marginTop: 6 }}>
+          {note}
+        </div>
+      ))}
+    </div>
   );
 }
 

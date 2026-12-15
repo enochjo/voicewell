@@ -2,14 +2,17 @@
 Test clip to keep one, copying them onto the Mac, and playing it back from the Mac's copy, free."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import UTC
 from pathlib import Path
 
+from voicewell.bench.language_material import HEARD_BEFORE_NAMED
 from voicewell.bench.hearing.clip_set import TestClip
 from voicewell.bubbles.translator import Translator
 from voicewell.candidates import TODAY
@@ -52,7 +55,7 @@ class RecordedHearings:
             # Neither guessing nor the Group's Remembered voices change anything Hearing asks.
             asyncio.run(clip.play(recording, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED))
         hearing = RecordedHearing(heard_with(recording.builds, TODAY.times_heard), clip.audio, recording.kept())
-        way = _way(hearing.audio, hearing.heard_with)
+        way = _way(clip, hearing.heard_with)
         name = f"{way}{_fingerprint([[beat.phone, beat.beat, beat.place] for beat in hearing.beats])}"
         if f"{name}{_HEARD_ON}" in self._shelf.names(way):
             return
@@ -64,7 +67,7 @@ class RecordedHearings:
         fetched."""
         kept = {name for name in self._shelf.names(_HEARINGS) if name.endswith(_HEARD_ON)}
         return frozenset(
-            clip.name for clip in clips if any(name.startswith(_way(clip.audio, self._heard_with)) for name in kept)
+            clip.name for clip in clips if any(name.startswith(_way(clip, self._heard_with)) for name in kept)
         )
 
     def copied(self, clips: Iterable[TestClip], on_the_mac: Path) -> frozenset[str]:
@@ -72,7 +75,7 @@ class RecordedHearings:
         copied before never fetched again; and the name of each of `clips` with one copied there."""
         clips = tuple(clips)
         for clip in clips:
-            way = _way(clip.audio, self._heard_with)
+            way = _way(clip, self._heard_with)
             for name, at in self._shelf.kept_at(way).items():
                 if not name.endswith(_HEARD_ON):
                     continue
@@ -82,7 +85,8 @@ class RecordedHearings:
                     _on_the_mac(on_the_mac, way)
                     / f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{kept.removeprefix(way)}{_HEARING}"
                 )
-                if copy.exists():
+                # One copied before is found by its name after when it was kept, which a hearing kept again changes.
+                if copy.exists() or any(copy.parent.glob(f"*-{kept.removeprefix(way)}{_HEARING}")):
                     continue
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 # Written whole under another name first, so readings copying at once, or a crash, leave no half file.
@@ -92,7 +96,7 @@ class RecordedHearings:
         return frozenset(
             clip.name
             for clip in clips
-            if any(_on_the_mac(on_the_mac, _way(clip.audio, self._heard_with)).glob(f"*{_HEARING}"))
+            if any(_on_the_mac(on_the_mac, _way(clip, self._heard_with)).glob(f"*{_HEARING}"))
         )
 
     def usable_of(self, clips: Iterable[TestClip], on_the_mac: Path) -> frozenset[str]:
@@ -117,7 +121,7 @@ class RecordedHearings:
     ) -> PlayedTable | None:
         """`clip` played back from the oldest hearing copied into `on_the_mac` that replays, so a reading plays the same
         Card's hearing as the readings before it, with each "…" guessed by `translator`; None when none replays."""
-        copies = _on_the_mac(on_the_mac, _way(clip.audio, self._heard_with))
+        copies = _on_the_mac(on_the_mac, _way(clip, self._heard_with))
         remembered = voices.remembered()
         for copy in sorted(copies.glob(f"*{_HEARING}")):
             replaying = Replay(RecordedHearing.read(copy.read_bytes()))
@@ -130,6 +134,41 @@ class RecordedHearings:
                     # A play that refused to replay names nobody for the Group's later sessions.
                     voices.keep(remembered)
         return None
+
+
+def filed_by_language(shelf: HomeShelf, on_the_mac: Path) -> tuple[int, int]:
+    """Files each Recorded hearing kept on `shelf` and copied in `on_the_mac` before filing by spoken language, in what
+    was heard then, by the same fingerprint; how many on each. Nothing is heard, nor one filed already touched."""
+    # The shelf can't delete, so those kept before stay there, unread; kept in the same order, as the oldest hearing
+    # that replays is played.
+    filed_as = _filed_as(HEARD_BEFORE_NAMED)
+    kept_at = shelf.kept_at(_HEARINGS)
+    before = [name for name in kept_at if name.endswith(_HEARD_ON) and name.count("/") == 3]
+    on_shelf = 0
+    for name in sorted(before, key=lambda name: kept_at[name]):
+        kept = name.removesuffix(_HEARD_ON)
+        filed = f"{_HEARINGS}{filed_as}/{kept.removeprefix(_HEARINGS)}"
+        if f"{filed}{_HEARD_ON}" in kept_at:
+            continue
+        # Its heard-on last, so filing cut short leaves no hearing that counts as kept.
+        shelf.put(f"{filed}{_HEARING}", shelf.get(f"{kept}{_HEARING}"))
+        shelf.put(f"{filed}{_HEARD_ON}", shelf.get(name))
+        on_shelf += 1
+    on_mac = 0
+    for audio in on_the_mac.iterdir() if on_the_mac.exists() else ():
+        if not re.fullmatch(r"[0-9a-f]{64}", audio.name):
+            continue
+        for copy in audio.glob(f"*/*{_HEARING}"):
+            moved = on_the_mac / filed_as / copy.relative_to(on_the_mac)
+            moved.parent.mkdir(parents=True, exist_ok=True)
+            copy.replace(moved)
+            on_mac += 1
+        for way in audio.iterdir():
+            with contextlib.suppress(OSError):
+                way.rmdir()
+        with contextlib.suppress(OSError):
+            audio.rmdir()
+    return on_shelf, on_mac
 
 
 class _NeverAsked:
@@ -149,9 +188,17 @@ class _NeverAsked:
 _NEVER_ASKED: Translator = _NeverAsked()
 
 
-def _way(audio: str, heard_with: HeardWith) -> str:
+def _way(clip: TestClip, heard_with: HeardWith) -> str:
+    """Filed first by the spoken languages `clip` was heard as, so the same audio heard as another language is another
+    hearing; the fingerprint after its audio is the one kept before hearings were filed by language."""
     # Holds the hearing format, so code keeping another format never reads or writes over these hearings.
-    return f"{_HEARINGS}{audio}/{_fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])}/"
+    way = _fingerprint([asdict(heard_with), RECORDED_HEARING_FORMAT])
+    return f"{_HEARINGS}{_filed_as(clip.spoken_languages)}/{clip.audio}/{way}/"
+
+
+def _filed_as(spoken_languages: Iterable[str]) -> str:
+    """The folder of hearings heard as `spoken_languages`, as a plan writes a set of them: "eng_Latn+kor_Hang"."""
+    return "+".join(sorted(spoken_languages))
 
 
 def _on_the_mac(on_the_mac: Path, way: str) -> Path:

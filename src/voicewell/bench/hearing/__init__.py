@@ -3,11 +3,9 @@ today, then sorted by Answer key turn. Its labels, Measures and dials are each o
 
 from voicewell.bench.hearing.route import Hearing
 from voicewell.bench.hearing.recorded_hearings import RecordedHearings
-from voicewell.bench.hearing.clip_set import FITTING_CLIP_SET, TEST_CLIP_SET, TestClip, kept_test_clips
+from voicewell.bench.hearing.clip_set import TestClip, kept_test_clips
 
 __all__ = [
-    "FITTING_CLIP_SET",
-    "TEST_CLIP_SET",
     "Hearing",
     "RecordedHearings",
     "TestClip",

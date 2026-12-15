@@ -18,7 +18,7 @@ def side(asked: Sequence[str], mac: Mac, routes: Sequence[Route]) -> None:
     match asked:
         case ["unheard", plan_file, answer]:
             plan = read_plan(Path(plan_file))
-            unheard = route_of(plan, routes).unheard(_picked(plan), mac)
+            unheard = route_of(plan, routes).unheard(plan, _picked(plan), mac)
             Path(answer).write_text(json.dumps(unheard))
         case ["play", plan_file, folder]:
             plan = read_plan(Path(plan_file))
@@ -26,7 +26,13 @@ def side(asked: Sequence[str], mac: Mac, routes: Sequence[Route]) -> None:
             started = mac.clock.now()
             played = route_of(plan, routes).played(plan, _picked(plan), mac, started)
             took = (mac.clock.now() - started).total_seconds()
-            kept = {"plan": plan.name, "route": plan.route, "started_at": started.isoformat(), "took_seconds": took}
+            kept = {
+                "plan": plan.name,
+                "route": plan.route,
+                "languages": str(plan.languages),
+                "started_at": started.isoformat(),
+                "took_seconds": took,
+            }
             Path(folder).mkdir(parents=True, exist_ok=True)
             (Path(folder) / "results.json").write_text(json.dumps({**kept, **played.results}, indent=1) + "\n")
             for name, text in played.beside.items():

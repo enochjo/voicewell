@@ -1,6 +1,7 @@
 """The command scripts/bench, its outside services built from settings: `<plan>` reads one plan on the Mac, playing each
-side with `side`, `remake` rents GPUs to hear Test clips, `label` labels the Translation route's turns by meaning,
-and `watch <run>` shows both sides of a run."""
+side with `side`, `remake <code>` rents GPUs to hear a spoken language's Test clips, `label <code>` labels the turns of
+its Test meetings by meaning, `watch <run>` shows both sides of a run, and `file-by-language` files what was kept
+before languages were data. Every language's test material is read from the Bench material."""
 
 import asyncio
 import logging
@@ -17,21 +18,18 @@ import uvicorn
 from starlette.types import ASGIApp
 
 from voicewell.bench.checkouts import Checkouts
+from voicewell.bench.filing import filed_by_language
 from voicewell.bench.remaking import GpuHearing, HomeShelfSettings, hear_on_gpus
-from voicewell.bench.hearing import FITTING_CLIP_SET, TEST_CLIP_SET, Hearing
+from voicewell import languages
+from voicewell.bench.hearing import Hearing
+from voicewell.bench.language_material import MATERIAL, BenchMaterial
 from voicewell.bench.mac import Mac
 from voicewell.bench.reading import bench
 from voicewell.bench.one_side import side
 from voicewell.bench.stopped import Stopped
-from voicewell.bench.translation import (
-    MEANING_LABELS,
-    TEST_MEETINGS,
-    Labelling,
-    Translation,
-    label_meetings,
-)
+from voicewell.bench.translation import Labelling, Translation, label_meetings
 from voicewell.bench.translation.meaning_scorer.adapter import MetricX
-from voicewell.bench.watching import watching_page
+from voicewell.bench.watching import first_view_said, watching_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
 from voicewell.claude_code import ClaudeCode
@@ -50,6 +48,7 @@ _REMAKE = "remake"
 _LABEL = "label"
 _SIDE = "side"
 _WATCH = "watch"
+_FILE = "file-by-language"
 # Real seconds the code before or after a change may take to play its side. Guessed: hours past the slowest side
 # expected.
 _SIDE_LIMIT_SECONDS = 3 * 3600
@@ -79,8 +78,8 @@ class _Renting:
 
 
 def main() -> None:
-    """scripts/bench <plan>, remake [every] [fitting], label and watch each print what they did or serve, and side,
-    which a reading runs, nothing; each exits 1 saying in one line why it couldn't."""
+    """scripts/bench <plan>, remake <code> [every] [fitting], label <code>, file-by-language and watch each print what they did or
+    serve, and side, which a reading runs, nothing; each exits 1 saying in one line why it couldn't."""
     log_to_output(logging.WARNING)
     asked = sys.argv[1:]
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchFolder)
@@ -88,30 +87,39 @@ def main() -> None:
     clock = SystemClock()
     mac = Mac(shelf, Path(folder.mac_bench_folder), clock)
     builds = GpuModels.builds_of(TODAY.speech_model)
+    material = BenchMaterial(MATERIAL)
     try:
         if asked[:1] == [_WATCH]:
-            _served(watching_page(asked[1:], mac.runs))
+            _served(watching_page(asked[1:], mac.runs, material))
+            return
+        if asked == [_FILE]:
+            print(filed_by_language(mac))
             return
         if asked[:1] == [_REMAKE]:
+            spoken = _spoken(asked[1:], _REMAKE)
             renting = read_settings(os.environ, _Renting)
             # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the models'
             # downloads read it by.
             secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
             runpod = Renting(RunPodAdapter(renting.runpod_api_key), clock)
-            gpus = GpuHearing(TEST_CLIP_SET, FITTING_CLIP_SET, builds, runpod, secrets, _THIS_CHECKOUT)
-            print(hear_on_gpus(asked[1:], mac, gpus))
+            test, fitting = material.test_clip_set(spoken), material.fitting_clip_set(spoken)
+            gpus = GpuHearing(test, fitting, builds, runpod, secrets, _THIS_CHECKOUT)
+            print(hear_on_gpus(asked[2:], mac, gpus))
             return
-        if asked == [_LABEL]:
+        if asked[:1] == [_LABEL]:
+            spoken = _spoken(asked[1:], _LABEL)
+            if len(asked) != 2:
+                raise Stopped("Give scripts/bench label one language's code and nothing more.")
             # Claude Code drops every API key it is handed, so Opus is asked only through the subscription.
             claude_code = ClaudeCode(CommandStarter(), os.environ)
-            print(label_meetings(mac, Labelling(TEST_MEETINGS, claude_code, MEANING_LABELS)))
+            print(label_meetings(mac, Labelling(spoken, claude_code, material)))
             return
         guessing = read_settings(os.environ, _Guessing)
         haiku = HaikuTranslator(guessing.anthropic_api_key, clock)
         # Haiku translates with the API key, as in a session; MetricX scores by meaning on the Mac.
         routes = (
-            Hearing(TEST_CLIP_SET, builds, haiku, haiku.sent),
-            Translation(TEST_MEETINGS, haiku, haiku.sent, MetricX(), MEANING_LABELS),
+            Hearing(material, builds, haiku, haiku.sent),
+            Translation(material, haiku, haiku.sent, MetricX()),
         )
         if asked[:1] == [_SIDE]:
             side(asked[1:], mac, routes)
@@ -121,9 +129,20 @@ def main() -> None:
         # After plays as a program of its own too, so it is held to the same time limit as before. The plan's path is
         # made whole because before plays from a checkout of its own, where a path from here would find nothing.
         folder_kept = bench(Path(asked[0]).resolve(), mac, routes, Checkouts(_THIS_CHECKOUT, _played_in))
+        # The run's first view, the same as Watching opens with.
+        print(first_view_said(folder_kept, material))
     except Stopped as stopped:
         sys.exit(str(stopped))
+    print(f"Watch it: scripts/bench watch {folder_kept.name}")
     print(f"The reading is kept in {folder_kept}.")
+
+
+def _spoken(asked: Sequence[str], command: str) -> str:
+    """The spoken language `asked` names first, by its code, for scripts/bench `command`. Raises Stopped, in one line,
+    when it names none Voicewell knows."""
+    if not asked or not languages.known(asked[0]):
+        raise Stopped(f"Give scripts/bench {command} the code of the spoken language whose Test material it is for.")
+    return asked[0]
 
 
 def _served(page: ASGIApp) -> None:

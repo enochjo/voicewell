@@ -16,7 +16,9 @@ from voicewell.played_table import Moment, Received
 # The Watching file's name in a side's folder.
 WATCHING_FILE = "watching.json"
 # Today's layout, written into every Watching file, so a file kept by older code is refused rather than read wrongly.
-_LAYOUT = 7
+_LAYOUT = 8
+# The layout before Watching files named their languages, still read, its words as of the run's one Language pair.
+_LAYOUT_NAMING_NO_LANGUAGES = 7
 
 
 @dataclass(frozen=True)
@@ -135,24 +137,44 @@ class WatchedClip:
 
 
 @dataclass(frozen=True)
-class WatchedClause:
-    """One Clause of a Translation stretch as first shown: the English heard that it came from; its Korean; when the
-    last of those words was said and when it first showed, in seconds of its stretch; and its Lag and Meaning score, as
-    its side's results keep them, rounded."""
+class WatchedReading:
+    """What one reader of a Clause was shown as it first showed: the Reading language, by its code; the text; when it
+    first showed, in seconds of its stretch; and its Lag and Meaning score, as its side's results keep them, rounded."""
 
-    english: str
-    korean: str
-    said_s: float
+    language: str
+    text: str
     shown_s: float
     lag_s: float
     meaning_score: float
 
 
 @dataclass(frozen=True)
+class WatchedClause:
+    """One Clause of a Translation stretch: the language it was said in, by its code; the words heard that it came
+    from, as said; when the last of them was said, in seconds of its stretch; and what each reader of another language
+    was shown for it, one reading per Reading language, in the run's order."""
+
+    spoken: str
+    said: str
+    said_s: float
+    readings: tuple[WatchedReading, ...]
+
+
+@dataclass(frozen=True)
+class WatchedReader:
+    """A reader's Phone in a Translation stretch: the Language pair it read, by its codes, and every message it was
+    sent, with when, in seconds of the stretch."""
+
+    spoken: str
+    reading: str
+    received: tuple[Received, ...]
+
+
+@dataclass(frozen=True)
 class WatchedStretch:
     """A Translation stretch as Watching shows it: its place, by the picker's value for it, and as its side's results
-    key it, its meeting, from and to, in seconds of the meeting, and its Moments' turns; each Clause first shown, in the
-    order said; and every message its reader's Phone was sent, with when, in seconds of the stretch."""
+    key it, its meeting, from and to, in seconds of the meeting, and its Moments' turns; each Clause, in the order said;
+    and each reader's Phone, one for each Language pair played over it."""
 
     place: str
     meeting: str
@@ -160,7 +182,7 @@ class WatchedStretch:
     to_s: float
     moments: tuple[int, ...]
     clauses: tuple[WatchedClause, ...]
-    received: tuple[Received, ...]
+    readers: tuple[WatchedReader, ...]
 
 
 @dataclass(frozen=True)
@@ -191,11 +213,13 @@ type WatchingFile = WatchedHearingSide | WatchedTranslationSide
 
 @dataclass(frozen=True)
 class WholeRunMark:
-    """How one figure of a whole run moved from before to after, as the run's comparison judges it: the row it is of,
-    or None for a route with no rows; its name as said, such as "First shown, typical"; its value on each side with its
-    unit, or none; whether it got better, worse or stayed about the same; and the limit it is held to as said, or None
-    for none."""
+    """How one figure of a whole run moved, as its reading's comparison judges it: its reading's spoken and Reading
+    languages' codes, the latter None on Hearing; its row, None on a route with none; its name, such as "First shown,
+    typical"; its value on each side with its unit, or none; better, worse or about the same; and its limit as said, or
+    None."""
 
+    spoken: str
+    reading: str | None
     row: str | None
     name: str
     before: str
@@ -211,7 +235,7 @@ type FlagKind = Literal[
     "Wrong person",
     "Voice split",
     "Haiku explained instead of translating",
-    "Left in English",
+    "Left untranslated",
     "Meaning strayed",
     "Slow to appear",
 ]
@@ -221,13 +245,15 @@ type FlagStatus = Literal["new", "still there", "fixed"]
 
 @dataclass(frozen=True)
 class Flag:
-    """One thing a run got wrong that a reader would notice: its kind; whether new, still there or fixed; its Test clip
-    or stretch, by picker value, and when on its clock, a Clause from said to first shown; what was really said, by
-    whom, or its English; and what each side showed in its place, flagged there or not, nothing for none, None for a
-    side that played no such turn or said no such Clause."""
+    """One thing a run got wrong that a reader would notice: its kind; new, still there or fixed; its reading's spoken
+    and Reading languages' codes, the latter None on Hearing; its Test clip or stretch, by picker value, and when on its
+    clock; what was really said, by whom on Hearing; and what each side showed in its place, flagged or not, nothing for
+    none, None for a side that played no such turn or said no such Clause."""
 
     kind: FlagKind
     status: FlagStatus
+    spoken: str
+    reading: str | None
     place: str
     from_s: float
     to_s: float
@@ -237,14 +263,75 @@ class Flag:
 
 
 @dataclass(frozen=True)
+class WatchedLanguage:
+    """A language of a run: its code, and its name in English, as Watching labels it."""
+
+    code: str
+    name: str
+
+
+# How a reading moved, as its square in the first view's grid says: by its three headline Measures, worse if any got
+# worse, else better if any got better; a Language pair with no Meaning-strayed limit yet that held steady, no limit yet.
+type SquareMoved = Literal["worse", "better", "about the same", "no limit yet", "not played"]
+
+
+@dataclass(frozen=True)
+class FirstSquare:
+    """One reading's square in the first view's grid: its spoken and Reading languages' codes, the latter None on
+    Hearing; its name, such as "English read in Korean"; how it moved; how many of its Flags are new; and the first
+    Test clip or stretch it played, by its picker value, None for a reading not played."""
+
+    spoken: str
+    reading: str | None
+    name: str
+    moved: SquareMoved
+    new_flags: int
+    place: str | None
+
+
+@dataclass(frozen=True)
+class FirstCard:
+    """A reading that moved, as the first view's card shows it: its languages and name, as its square has them;
+    whether it got worse or better; how many of its Flags are new; and only its headline figures that moved."""
+
+    spoken: str
+    reading: str | None
+    name: str
+    moved: Literal["worse", "better"]
+    new_flags: int
+    marks: tuple[WholeRunMark, ...]
+
+
+@dataclass(frozen=True)
+class FirstView:
+    """What a run shows first, in Watching and at the end of scripts/bench: its one-line verdict; its grid, the codes
+    of the languages said in down the side and those read in along the top, none on Hearing, whose squares are one per
+    table, and a square for each reading; a card for each reading that moved, worse first; the names of the readings
+    about the same; and plain notes on what wasn't played or has no limit yet."""
+
+    verdict: str
+    said_in: tuple[str, ...]
+    read_in: tuple[str, ...]
+    squares: tuple[FirstSquare, ...]
+    cards: tuple[FirstCard, ...]
+    steady: tuple[str, ...]
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class WatchedRun:
     """What Watching shows of a run, whichever route it read: the run folder's name; the run a reused before side was
-    first played in, or None; how each figure of the whole run moved; and the run's Flags, in the order they happened."""
+    first played in, or None; every language the run said or read, spoken ones first, in its plan's order; the codes of
+    those it said; how each figure of each reading moved; the run's Flags, each reading's in the order they happened,
+    its readings in its plan's order; and what it shows first."""
 
     run: str
     kept_from: str | None
+    languages: tuple[WatchedLanguage, ...]
+    spoken: tuple[str, ...]
     whole_run: tuple[WholeRunMark, ...]
     flags: tuple[Flag, ...]
+    first_view: FirstView
 
 
 @dataclass(frozen=True)
@@ -258,13 +345,25 @@ class WatchedHearingRun(WatchedRun):
 
 
 @dataclass(frozen=True)
+class WatchedPair:
+    """A Language pair a Translation run read, by its codes, and the Meaning score past which its Clauses strayed, None
+    while it has no limit yet."""
+
+    spoken: str
+    reading: str
+    meaning_strayed_past: float | None
+
+
+@dataclass(frozen=True)
 class WatchedTranslationRun(WatchedRun):
-    """A Translation run as Watching shows it, with the Watching file of each side, played by the code before the
-    change and after it."""
+    """A Translation run as Watching shows it, with every reading's Watching files joined into one of each side, played
+    by the code before the change and after it, a Clause said alike in several readings one Clause read by each; and
+    each Language pair it read, in its plan's order."""
 
     route: Literal["translation"]
     before: WatchedTranslationSide
     after: WatchedTranslationSide
+    pairs: tuple[WatchedPair, ...]
 
 
 # What Watching shows of a run, of the route it read.
@@ -290,6 +389,49 @@ def read_watching[T: (WatchedHearingSide, WatchedTranslationSide, WatchedHearing
     except (KeyError, TypeError) as wrong:
         raise ValueError(f"not a Watching file in today's layout: {wrong!r}") from wrong
     return watching
+
+
+def read_side[T: (WatchedHearingSide, WatchedTranslationSide)](
+    kept: str, as_: type[T], spoken: str, reading: str | None
+) -> T:
+    """A side's Watching file of `spoken` read in `reading`, None on Hearing, written today or before files named their
+    languages, as today's; fails with ValueError as `read_watching` does for any other."""
+    try:
+        read = json.loads(kept)
+        if read["layout"] == _LAYOUT_NAMING_NO_LANGUAGES:
+            read = {**read, "layout": _LAYOUT}
+            if as_ is WatchedTranslationSide and reading is not None:
+                read["stretches"] = [_stretch_naming_its_languages(each, spoken, reading) for each in read["stretches"]]
+    except (KeyError, TypeError) as wrong:
+        raise ValueError(f"not a Watching file in today's layout: {wrong!r}") from wrong
+    return read_watching(json.dumps(read), as_)
+
+
+def _stretch_naming_its_languages(stretch: dict[str, Any], spoken: str, reading: str) -> dict[str, Any]:
+    """A stretch kept by code before Watching files named their languages, its English said in `spoken` and its Korean
+    read in `reading`, as today's layout keeps it."""
+    received = stretch.pop("received")
+    return {
+        **stretch,
+        "clauses": [
+            {
+                "spoken": spoken,
+                "said": clause["english"],
+                "said_s": clause["said_s"],
+                "readings": [
+                    {
+                        "language": reading,
+                        "text": clause["korean"],
+                        "shown_s": clause["shown_s"],
+                        "lag_s": clause["lag_s"],
+                        "meaning_score": clause["meaning_score"],
+                    }
+                ],
+            }
+            for clause in stretch["clauses"]
+        ],
+        "readers": [{"spoken": spoken, "reading": reading, "received": received}],
+    }
 
 
 def _of_the_phone_link(hint: TypeAliasType) -> bool:

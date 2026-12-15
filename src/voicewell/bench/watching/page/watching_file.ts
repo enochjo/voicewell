@@ -4,12 +4,22 @@
 import type { ToPhone } from "../../../../../phone_page/src/phone_link";
 
 /**
- * How one figure of a whole run moved from before to after, as the run's comparison judges it: the row it is of,
- * or None for a route with no rows; its name as said, such as "First shown, typical"; its value on each side with its
- * unit, or none; whether it got better, worse or stayed about the same; and the limit it is held to as said, or None
- * for none.
+ * A language of a run: its code, and its name in English, as Watching labels it.
+ */
+export interface WatchedLanguage {
+  readonly code: string;
+  readonly name: string;
+}
+
+/**
+ * How one figure of a whole run moved, as its reading's comparison judges it: its reading's spoken and Reading
+ * languages' codes, the latter None on Hearing; its row, None on a route with none; its name, such as "First shown,
+ * typical"; its value on each side with its unit, or none; better, worse or about the same; and its limit as said, or
+ * None.
  */
 export interface WholeRunMark {
+  readonly spoken: string;
+  readonly reading: string | null;
   readonly row: string | null;
   readonly name: string;
   readonly before: string;
@@ -18,19 +28,21 @@ export interface WholeRunMark {
   readonly limit: string | null;
 }
 
-export type FlagKind = "Missed words" | "Misheard" | "Wrong person" | "Voice split" | "Haiku explained instead of translating" | "Left in English" | "Meaning strayed" | "Slow to appear";
+export type FlagKind = "Missed words" | "Misheard" | "Wrong person" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Meaning strayed" | "Slow to appear";
 
 export type FlagStatus = "new" | "still there" | "fixed";
 
 /**
- * One thing a run got wrong that a reader would notice: its kind; whether new, still there or fixed; its Test clip
- * or stretch, by picker value, and when on its clock, a Clause from said to first shown; what was really said, by
- * whom, or its English; and what each side showed in its place, flagged there or not, nothing for none, None for a
- * side that played no such turn or said no such Clause.
+ * One thing a run got wrong that a reader would notice: its kind; new, still there or fixed; its reading's spoken
+ * and Reading languages' codes, the latter None on Hearing; its Test clip or stretch, by picker value, and when on its
+ * clock; what was really said, by whom on Hearing; and what each side showed in its place, flagged or not, nothing for
+ * none, None for a side that played no such turn or said no such Clause.
  */
 export interface Flag {
   readonly kind: FlagKind;
   readonly status: FlagStatus;
+  readonly spoken: string;
+  readonly reading: string | null;
   readonly place: string;
   readonly from_s: number;
   readonly to_s: number;
@@ -39,15 +51,65 @@ export interface Flag {
   readonly after: string | null;
 }
 
+export type SquareMoved = "worse" | "better" | "about the same" | "no limit yet" | "not played";
+
+/**
+ * One reading's square in the first view's grid: its spoken and Reading languages' codes, the latter None on
+ * Hearing; its name, such as "English read in Korean"; how it moved; how many of its Flags are new; and the first
+ * Test clip or stretch it played, by its picker value, None for a reading not played.
+ */
+export interface FirstSquare {
+  readonly spoken: string;
+  readonly reading: string | null;
+  readonly name: string;
+  readonly moved: SquareMoved;
+  readonly new_flags: number;
+  readonly place: string | null;
+}
+
+/**
+ * A reading that moved, as the first view's card shows it: its languages and name, as its square has them;
+ * whether it got worse or better; how many of its Flags are new; and only its headline figures that moved.
+ */
+export interface FirstCard {
+  readonly spoken: string;
+  readonly reading: string | null;
+  readonly name: string;
+  readonly moved: "worse" | "better";
+  readonly new_flags: number;
+  readonly marks: readonly WholeRunMark[];
+}
+
+/**
+ * What a run shows first, in Watching and at the end of scripts/bench: its one-line verdict; its grid, the codes
+ * of the languages said in down the side and those read in along the top, none on Hearing, whose squares are one per
+ * table, and a square for each reading; a card for each reading that moved, worse first; the names of the readings
+ * about the same; and plain notes on what wasn't played or has no limit yet.
+ */
+export interface FirstView {
+  readonly verdict: string;
+  readonly said_in: readonly string[];
+  readonly read_in: readonly string[];
+  readonly squares: readonly FirstSquare[];
+  readonly cards: readonly FirstCard[];
+  readonly steady: readonly string[];
+  readonly notes: readonly string[];
+}
+
 /**
  * What Watching shows of a run, whichever route it read: the run folder's name; the run a reused before side was
- * first played in, or None; how each figure of the whole run moved; and the run's Flags, in the order they happened.
+ * first played in, or None; every language the run said or read, spoken ones first, in its plan's order; the codes of
+ * those it said; how each figure of each reading moved; the run's Flags, each reading's in the order they happened,
+ * its readings in its plan's order; and what it shows first.
  */
 export interface WatchedRun {
   readonly run: string;
   readonly kept_from: string | null;
+  readonly languages: readonly WatchedLanguage[];
+  readonly spoken: readonly string[];
   readonly whole_run: readonly WholeRunMark[];
   readonly flags: readonly Flag[];
+  readonly first_view: FirstView;
 }
 
 /**
@@ -253,23 +315,43 @@ export interface WatchedHearingRun extends WatchedRun {
 }
 
 /**
- * One Clause of a Translation stretch as first shown: the English heard that it came from; its Korean; when the
- * last of those words was said and when it first showed, in seconds of its stretch; and its Lag and Meaning score, as
- * its side's results keep them, rounded.
+ * What one reader of a Clause was shown as it first showed: the Reading language, by its code; the text; when it
+ * first showed, in seconds of its stretch; and its Lag and Meaning score, as its side's results keep them, rounded.
  */
-export interface WatchedClause {
-  readonly english: string;
-  readonly korean: string;
-  readonly said_s: number;
+export interface WatchedReading {
+  readonly language: string;
+  readonly text: string;
   readonly shown_s: number;
   readonly lag_s: number;
   readonly meaning_score: number;
 }
 
 /**
+ * One Clause of a Translation stretch: the language it was said in, by its code; the words heard that it came
+ * from, as said; when the last of them was said, in seconds of its stretch; and what each reader of another language
+ * was shown for it, one reading per Reading language, in the run's order.
+ */
+export interface WatchedClause {
+  readonly spoken: string;
+  readonly said: string;
+  readonly said_s: number;
+  readonly readings: readonly WatchedReading[];
+}
+
+/**
+ * A reader's Phone in a Translation stretch: the Language pair it read, by its codes, and every message it was
+ * sent, with when, in seconds of the stretch.
+ */
+export interface WatchedReader {
+  readonly spoken: string;
+  readonly reading: string;
+  readonly received: readonly Received[];
+}
+
+/**
  * A Translation stretch as Watching shows it: its place, by the picker's value for it, and as its side's results
- * key it, its meeting, from and to, in seconds of the meeting, and its Moments' turns; each Clause first shown, in the
- * order said; and every message its reader's Phone was sent, with when, in seconds of the stretch.
+ * key it, its meeting, from and to, in seconds of the meeting, and its Moments' turns; each Clause, in the order said;
+ * and each reader's Phone, one for each Language pair played over it.
  */
 export interface WatchedStretch {
   readonly place: string;
@@ -278,7 +360,7 @@ export interface WatchedStretch {
   readonly to_s: number;
   readonly moments: readonly number[];
   readonly clauses: readonly WatchedClause[];
-  readonly received: readonly Received[];
+  readonly readers: readonly WatchedReader[];
 }
 
 /**
@@ -289,17 +371,28 @@ export interface WatchedTranslationSide extends WatchedSide {
 }
 
 /**
- * A Translation run as Watching shows it, with the Watching file of each side, played by the code before the
- * change and after it.
+ * A Language pair a Translation run read, by its codes, and the Meaning score past which its Clauses strayed, None
+ * while it has no limit yet.
+ */
+export interface WatchedPair {
+  readonly spoken: string;
+  readonly reading: string;
+  readonly meaning_strayed_past: number | null;
+}
+
+/**
+ * A Translation run as Watching shows it, with every reading's Watching files joined into one of each side, played
+ * by the code before the change and after it, a Clause said alike in several readings one Clause read by each; and
+ * each Language pair it read, in its plan's order.
  */
 export interface WatchedTranslationRun extends WatchedRun {
   readonly route: "translation";
   readonly before: WatchedTranslationSide;
   readonly after: WatchedTranslationSide;
+  readonly pairs: readonly WatchedPair[];
 }
 
 export type Watched = WatchedHearingRun | WatchedTranslationRun;
 
 // The Flags' limits, as Watching flags by them.
-export const MEANING_STRAYED_PAST = 5;
 export const SLOW_TO_APPEAR_PAST_S = 5;

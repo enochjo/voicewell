@@ -9,15 +9,11 @@ from pathlib import Path
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.timed_turns import Turn, Word
 
-# The 35 AMI meetings the Test clips were made from; the Fitting clips' meetings are never read.
-TEST_MEETINGS = (
-    "EN2001a", "EN2002a", "EN2002b", "EN2003a", "EN2004a", "EN2005a", "EN2006a", "EN2009d",
-    "ES2002b", "ES2003b", "ES2004b", "ES2005b", "ES2006b", "ES2007c", "ES2008a", "ES2009c",
-    "ES2010c", "ES2011b", "ES2012b", "ES2013b", "ES2014b", "ES2015b", "ES2016b",
-    "IS1000b", "IS1001b", "IS1002b", "IS1003b", "IS1004b", "IS1005b", "IS1006b", "IS1007c", "IS1008b", "IS1009b",
-    "TS3003b", "TS3003c",
-)  # fmt: skip
-_ANNOTATIONS = Path("ami") / "ami_public_manual_1.6.2.zip"
+# Source audio and its transcripts are filed by the collection they come from, which may hold several languages.
+_AMI = Path("sources") / "ami"
+_ANNOTATIONS = _AMI / "ami_public_manual_1.6.2.zip"
+# Where the Mac kept AMI before sources were filed by collection.
+_AMI_BEFORE = Path("ami")
 _NITE = "{http://nite.sourceforge.net/}"
 
 
@@ -50,6 +46,17 @@ def read_meetings(bench_folder: Path, names: tuple[str, ...]) -> tuple[Meeting, 
             turns = [turn for speaker in speakers for turn in _turns(annotations, name, speaker)]
             meetings.append(Meeting(name, tuple(sorted(turns, key=lambda turn: (turn.start_s, turn.speaker)))))
     return tuple(meetings)
+
+
+def ami_filed_by_collection(bench_folder: Path) -> bool:
+    """Moves AMI's files in `bench_folder` from where the Mac kept them before sources were filed by collection, if
+    still there; whether any moved."""
+    before, filed = bench_folder / _AMI_BEFORE, bench_folder / _AMI
+    if not before.exists() or filed.exists():
+        return False
+    filed.parent.mkdir(parents=True, exist_ok=True)
+    before.rename(filed)
+    return True
 
 
 def _turns(annotations: zipfile.ZipFile, meeting: str, speaker: str) -> list[Turn]:

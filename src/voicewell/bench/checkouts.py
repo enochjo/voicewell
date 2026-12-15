@@ -39,6 +39,16 @@ class Checkouts:
             raise Stopped(f"Before and after are the same code, {commit[:7]}, so there is nothing to compare.")
         return commit
 
+    def holds(self, commit: str, file: Path) -> bool:
+        """Whether the code at `commit` holds `file`, a file of this checkout, where this checkout keeps it."""
+        kept_at = _git(file.parent, "rev-parse", "--show-prefix") + file.name
+        return (
+            subprocess.run(
+                ["git", "cat-file", "-e", f"{commit}:{kept_at}"], cwd=self.working_copy, capture_output=True
+            ).returncode
+            == 0
+        )
+
     def before_code(self, bench_folder: Path, commit: str) -> Path:
         """The Bench's own copy of the code at `commit`, made the first time and checked out again after, so the working
         copy is never touched. Ignored files there, such as its installed libraries, are kept."""

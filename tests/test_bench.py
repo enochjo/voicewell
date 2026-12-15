@@ -8,6 +8,7 @@ import io
 import json
 import zipfile
 import re
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from starlette.testclient import TestClient
 # The Bench's interface offers its commands with their outside systems handed in (see `voicewell.bench`), so these
 # tests enter where scripts/bench does.
 from voicewell.bench import (
+    BenchMaterial,
     Checkouts,
     GpuHearing,
     Hearing,
@@ -33,6 +35,8 @@ from voicewell.bench import (
     Stopped,
     Translation,
     bench,
+    filed_by_language,
+    first_view_said,
     hear_on_gpus,
     heard_on_the_gpu,
     kept_test_clips,
@@ -67,20 +71,23 @@ SHORT_REPLIES_SAID = ("yes", "no", "sure", "right", "okay")
 QUIET_AT_THE_END_SECONDS = 5.0
 
 
-def turns_of(exchanges: int) -> list[dict[str, Any]]:
-    """The Answer key of a tiny Test clip of `exchanges` exchanges, in the Test clip set's own form."""
+def turns_of(
+    exchanges: int, plain_words: Sequence[str] = PLAIN_WORDS, replies: Sequence[str] = SHORT_REPLIES_SAID
+) -> list[dict[str, Any]]:
+    """The Answer key of a tiny Test clip of `exchanges` exchanges, in the Test clip set's own form, said in
+    `plain_words` and `replies` of the same lengths as English's."""
     turns = []
     for number in range(exchanges):
         start = number * EXCHANGE_SECONDS
-        reply = start + len(PLAIN_WORDS) * WORD_SECONDS
+        reply = start + len(plain_words) * WORD_SECONDS
         plain = [
             {"text": word, "start_s": start + place * WORD_SECONDS, "end_s": start + (place + 1) * WORD_SECONDS}
-            for place, word in enumerate(PLAIN_WORDS)
+            for place, word in enumerate(plain_words)
         ]
         turns.append({"speaker": "ann", "start_s": start, "end_s": reply, "words": plain})
         short = [
             {
-                "text": SHORT_REPLIES_SAID[number % len(SHORT_REPLIES_SAID)],
+                "text": replies[number % len(replies)],
                 "start_s": reply,
                 "end_s": reply + WORD_SECONDS,
             }
@@ -114,12 +121,16 @@ def said(speaker: str, start: float, end: float, words: int = 1) -> dict[str, An
 
 
 def a_test_clip_set(
-    shelf: FakeHomeShelf, clips: Mapping[str, int | HandMade], joined_late: frozenset[str] = frozenset()
+    shelf: FakeHomeShelf,
+    clips: Mapping[str, int | HandMade],
+    joined_late: frozenset[str] = frozenset(),
+    spoken_languages: Sequence[str] | None = None,
 ) -> str:
     """The fingerprint of a Test clip set kept on `shelf` as the Bench's is, by name, each made in the situation its
     name starts with: each either made by hand, or a one-Phone Test clip of so many exchanges at a Typical table. Each
     Phone hears steady noise as loud as talk, so the Listener's fake hears its script; the same Phone audio at the
-    same place in another set. The Phone of each clip in `joined_late` joins 2 s in."""
+    same place in another set. The Phone of each clip in `joined_late` joins 2 s in. The set's record names its
+    `spoken_languages` when given, and names none, as sets made before they were named, when not."""
     kept: list[tuple[str, list[dict[str, Any]], dict[str, bytes], HandMade]] = []
     for name, asked in clips.items():
         made = HandMade(turns_of(asked)) if isinstance(asked, int) else asked
@@ -150,9 +161,11 @@ def a_test_clip_set(
                 made,
             )
         )
+    named = {} if spoken_languages is None else {"spoken_languages": list(spoken_languages)}
     description = json.dumps(
         {
             "format": "test clip set 3",
+            **named,
             "test_clips": [
                 {
                     "name": name,
@@ -194,10 +207,12 @@ def heard(
     hearings: dict[str, int],
     ann_heard: Mapping[int, Said | None] | None = None,
     builds: tuple[str, str] = BUILDS,
+    plain_words: Sequence[str] = PLAIN_WORDS,
+    replies: Sequence[str] = SHORT_REPLIES_SAID,
 ) -> None:
-    """Keeps a Recorded hearing of each Test clip named in `hearings`, its so many exchanges heard as said by the
-    Listener's fake, at `builds`, on a GPU, every word as loud as the next on its first Phone, but ann's line of each
-    exchange numbered in `ann_heard`, heard as given there or not at all."""
+    """Keeps a Recorded hearing of each Test clip named in `hearings`, its so many exchanges of `plain_words` and
+    `replies` heard as said by the Listener's fake, at `builds`, on a GPU, every word as loud as the next on its first
+    Phone, but ann's line of each exchange numbered in `ann_heard`, heard as given there or not at all."""
     kept = RecordedHearings(shelf, builds)
     for clip in kept_test_clips(fingerprint, shelf, tmp_path / "a GPU"):
         if clip.name not in hearings:
@@ -205,13 +220,34 @@ def heard(
         script = []
         for number in range(hearings[clip.name]):
             start = number * EXCHANGE_SECONDS
-            reply = start + len(PLAIN_WORDS) * WORD_SECONDS
-            ann = Said("ann", start, " ".join(PLAIN_WORDS), heard_by={"phone-1": 0.1})
+            reply = start + len(plain_words) * WORD_SECONDS
+            ann = Said("ann", start, " ".join(plain_words), heard_by={"phone-1": 0.1})
             if (instead := (ann_heard or {}).get(number, ann)) is not None:
                 script.append(instead)
-            reply_said = SHORT_REPLIES_SAID[number % len(SHORT_REPLIES_SAID)]
+            reply_said = replies[number % len(replies)]
             script.append(Said("bob", reply, reply_said, heard_by={"phone-1": 0.1}))
         kept.hear(clip, FakeListener(script, builds), A5000)
+
+
+def a_material(tmp_path: Path) -> BenchMaterial:
+    """The Bench material in the test's folder, made by hand: English said, with its Test meetings, kept labels and
+    Test clip set where a test made them, and English → Korean's Meaning-strayed limit of 5.0."""
+    folder = tmp_path / "material"
+    pair = folder / "eng_Latn-kor_Hang" / "pair.json"
+    pair.parent.mkdir(parents=True, exist_ok=True)
+    pair.write_text(json.dumps({"meaning_strayed": 5.0}))
+    # What runs played before plans named their languages.
+    (folder / "runs-naming-no-languages.json").write_text(
+        json.dumps({"translation": "eng_Latn → kor_Hang", "hearing": "eng_Latn"})
+    )
+    return BenchMaterial(folder)
+
+
+def spoken_material(tmp_path: Path, code: str, kind: str, kept: dict[str, Any]) -> None:
+    """Keeps `kept` as the spoken language `code`'s material of `kind`, "meetings" or "clips", in the test's folder."""
+    file = tmp_path / "material" / code / f"{kind}.json"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(kept))
 
 
 def a_plan(bench_folder: Path, settings: str, name: str = "2026-12-14-0930-short-replies") -> Path:
@@ -235,10 +271,21 @@ def git(checkout: Path, *arguments: str) -> str:
     ).stdout.strip()
 
 
-def committed(checkout: Path, code: str) -> str:
-    """Commits code.py saying `code` and models.txt naming BUILDS in `checkout`, and returns the commit."""
+# The file of the Bench material code holds once its plans name their languages.
+NAMING_NO_LANGUAGES = "src/voicewell/bench/material/runs-naming-no-languages.json"
+
+
+def committed(checkout: Path, code: str, names_languages: bool = True) -> str:
+    """Commits code.py saying `code` and models.txt naming BUILDS in `checkout`, as code whose plans name their
+    languages unless `names_languages` is False, and returns the commit."""
     (checkout / "code.py").write_text(f"{code}\n")
     (checkout / "models.txt").write_text("\n".join(BUILDS) + "\n")
+    naming = checkout / NAMING_NO_LANGUAGES
+    if names_languages:
+        naming.parent.mkdir(parents=True, exist_ok=True)
+        naming.write_text(json.dumps({"translation": "eng_Latn → kor_Hang", "hearing": "eng_Latn"}))
+    elif naming.exists():
+        naming.unlink()
     git(checkout, "add", "--all")
     git(checkout, "commit", "--quiet", "--message", code)
     return git(checkout, "rev-parse", "HEAD")
@@ -269,11 +316,10 @@ class Sides:
     fingerprint: str
     bench_folder: Path
     played: list[str] = field(default_factory=list)
-    # The Test meetings a Translation reading picks from; how long Haiku takes to answer, in seconds on the Mac's clock;
-    # whether the code after the change translates into Hangul, so its Korean no longer matches the English; what both
-    # sides write each letter as, if anything but itself; and the Meaning scorer standing in for
-    # MetricX; and how many asks each side's Haiku answers before failing every one.
-    meetings: tuple[str, ...] = ()
+    # How long Haiku takes to answer, in seconds on the Mac's clock; whether the code after the change translates into
+    # Hangul, so its Korean no longer matches the English; what both sides write each letter as, if anything but
+    # itself; and the Meaning scorer standing in for MetricX; and how many asks each side's Haiku answers before
+    # failing every one.
     haiku_seconds: float = 0.0
     after_in_hangul: bool = False
     each_letter_as: str | None = None
@@ -286,11 +332,20 @@ class Sides:
     # What guesses each "…" on a Hearing side, standing in for Haiku: one for the whole reading, so every side asks it.
     guesser: FakeTranslator | None = None
 
+    def __post_init__(self) -> None:
+        # English's Test clips are the set the test made.
+        spoken_material(self.bench_folder.parent, "eng_Latn", "clips", {"test": self.fingerprint, "fitting": None})
+
+    @property
+    def material(self) -> BenchMaterial:
+        """The Bench material the code of both sides reads: the test's own."""
+        return a_material(self.bench_folder.parent)
+
     def hearing(self, fingerprint: str, builds: tuple[str, ...]) -> Hearing:
         """The Hearing route as scripts/bench builds it, hearing with `builds`."""
         if self.guesser is None:
             self.guesser = FakeTranslator(self.clock, 0)
-        return Hearing(fingerprint, builds, self.guesser, self.guesser.sent)
+        return Hearing(self.material, builds, self.guesser, self.guesser.sent)
 
     def translation(self, clock: SteppedClock, checkout: Path | None = None) -> Translation:
         """The Translation route as scripts/bench builds it in `checkout`, Haiku translating on `clock`."""
@@ -299,13 +354,7 @@ class Sides:
             clock, self.haiku_seconds, in_hangul=after and self.after_in_hangul, each_letter_as=self.each_letter_as
         )
         haiku.answers_left = self.haiku_answers
-        return Translation(
-            self.meetings,
-            haiku,
-            haiku.sent,
-            self.meaning_scorer,
-            self.bench_folder.parent / MEANING_LABELS,
-        )
+        return Translation(self.material, haiku, haiku.sent, self.meaning_scorer)
 
     def __call__(self, checkout: Path, asked: Sequence[str]) -> None:
         self.played.append(asked[0])
@@ -314,17 +363,48 @@ class Sides:
         translation = self.translation(clock, checkout)
         assert isinstance(translation.translator, FakeTranslator)
         self.haiku.append(translation.translator)
+        if not (checkout / NAMING_NO_LANGUAGES).exists():
+            asked = self.as_older_code_reads(asked)
         side(
             asked,
             Mac(self.shelf, self.bench_folder, clock),
             (self.hearing(self.fingerprint, builds), translation),
         )
 
+    # The plans each side played by code older than plans naming their languages was handed, as it was handed them.
+    older_plans: list[str] = field(default_factory=list)
+
+    def as_older_code_reads(self, asked: Sequence[str]) -> list[str]:
+        """`asked`, of code older than plans naming their languages: which refuses a plan naming them, as it knew no
+        such setting, and plays any other as every run of its route played then, here by today's code told so."""
+        plan = Path(asked[1])
+        text = plan.read_text()
+        self.older_plans.append(text)
+        if re.search(r"^languages:", text, re.MULTILINE):
+            raise Stopped('A plan has no setting "languages".')
+        route = re.search(r"^route: (\w+)$", text, re.MULTILINE)
+        assert route is not None
+        then = json.loads((self.bench_folder.parent / "material" / "runs-naming-no-languages.json").read_text())
+        told = plan.parent / "told" / plan.name
+        told.parent.mkdir(exist_ok=True)
+        told.write_text(text.replace("---\n", f"---\nlanguages: {then[route.group(1)]}\n", 1))
+        return [asked[0], str(told), *asked[2:]]
+
 
 def read(plan: Path, shelf: FakeHomeShelf, fingerprint: str, bench_folder: Path, sides: Sides | None = None) -> Path:
+    """The folder of the one reading of `plan`'s run, as `read_run` reads it, holding its two sides."""
+    [reading] = [
+        folder for folder in read_run(plan, shelf, fingerprint, bench_folder, sides).iterdir() if folder.is_dir()
+    ]
+    return reading
+
+
+def read_run(
+    plan: Path, shelf: FakeHomeShelf, fingerprint: str, bench_folder: Path, sides: Sides | None = None
+) -> Path:
     """The run folder of a reading of `plan`, as scripts/bench reads it, on a Mac whose Bench folder is
     `bench_folder`, from the Test clip set `fingerprint` on `shelf`, asked from the working copy beside that folder,
-    its sides played by `sides`."""
+    its sides played by `sides`: a folder for each of its readings."""
     sides = sides or Sides(shelf, fingerprint, bench_folder)
     clock = sides.clock
     return bench(
@@ -346,32 +426,75 @@ class TestThePlanCheck:
         [
             ("route: hearng\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]", '"hearng" is no Bench route.'),
             (
-                "route: hearing\nlabels: [short replies]\nmoments: 100\nmeasures: [tcpWER]",
+                "route: hearing\nlanguages: eng_Latn\nlabels: [short replies]\nmoments: 100\nmeasures: [tcpWER]",
                 'The hearing route has no label "short replies".',
             ),
             (
-                "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [Understood at]",
+                "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [Understood at]",
                 'The hearing route scores no Measure "Understood at".',
             ),
             (
-                "route: translation\nlabels: [short reply]\nmoments: 100\ndials:\n  dropped: 0",
+                "route: translation\nlanguages: eng_Latn → kor_Hang\nlabels: [short reply]\nmoments: 100\ndials:\n  dropped: 0",
                 "The translation route takes no dials: its made-up hearing mistakes are fixed at real hearing's rates.",
             ),
             (
-                "route: translation\nlabels: [short reply]\nmoments: 100\nmeasures: [Translation asks]",
+                "route: translation\nlanguages: eng_Latn → kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [Translation asks]",
                 "The translation route takes no Measures: it shows every one it scores, with no limits.",
             ),
             (
-                "route: translation\nlabels: [plain]\nmoments: 100",
+                "route: translation\nlanguages: eng_Latn → kor_Hang\nlabels: [plain]\nmoments: 100",
                 'The translation route has no label "plain".',
             ),
             (
-                "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]\ndials:\n  dropped: 0.3",
+                "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]\ndials:\n  dropped: 0.3",
                 'The hearing route has no dial "dropped".',
             ),
             (
-                "route: hearing\nlabels: [short reply]\nmoments: 60\nmeasures: [tcpWER]",
+                "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 60\nmeasures: [tcpWER]",
                 "The plan asks for 60 Moments; a reading needs at least 100.",
+            ),
+            (
+                "route: translation\nlabels: [short reply]\nmoments: 100",
+                "The plan names no languages: give its Language pair, spoken → reading, on Translation, or its spoken "
+                "language on Hearing.",
+            ),
+            (
+                "route: hearing\nlanguages: eng_Latn → kor_Hang\nlabels: [short reply]\nmoments: 100",
+                "Hearing hears one spoken language, so its plan names it with no arrow.",
+            ),
+            (
+                "route: translation\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100",
+                "Translation reads a Language pair, so its plan names it as spoken → reading.",
+            ),
+            (
+                "route: translation\nlanguages: eng_Latn -> eng_Latn\nlabels: [short reply]\nmoments: 100",
+                "English → English is no Language pair: nothing would be translated.",
+            ),
+            (
+                "route: translation\nlanguages: xxx_Latn → kor_Hang\nlabels: [short reply]\nmoments: 100",
+                '"xxx_Latn" is no language Voicewell knows.',
+            ),
+            (
+                "route: translation\nlanguages: eng_Latn + kor_Hang + eng_Latn\nlabels: [short reply]\nmoments: 100",
+                "The plan's set of languages names one twice.",
+            ),
+            (
+                "route: translation\nlanguages: [eng_Latn → kor_Hang, eng_Latn -> kor_Hang]\nlabels: [short reply]\n"
+                "moments: 100",
+                "The plan's languages name one reading twice.",
+            ),
+            (
+                "route: translation\nlanguages: eng_Latn → kor_Hang + spa_Latn\nlabels: [short reply]\nmoments: 100",
+                "The plan's languages can't be read: give one pair or language, a list of them, or a set, such as "
+                "a + b + c.",
+            ),
+            (
+                "route: translation\nlanguages: [eng_Latn → kor_Hang, eng_Latn]\nlabels: [short reply]\nmoments: 100",
+                "Translation reads a Language pair, so its plan names it as spoken → reading.",
+            ),
+            (
+                "route: hearing\nlanguages: eng_Latn + kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+                "English + Korean has no Test clips yet.",
             ),
         ],
     )
@@ -395,7 +518,9 @@ def carrying(tmp_path: Path, labels: str, clips: Mapping[str, int | HandMade]) -
     check counts them when it refuses."""
     shelf = FakeHomeShelf(SteppedClock())
     made = a_test_clip_set(shelf, clips)
-    plan = a_plan(tmp_path / "bench", f"route: hearing\nlabels: [{labels}]\nmoments: 100\nmeasures: [tcpWER]")
+    plan = a_plan(
+        tmp_path / "bench", f"route: hearing\nlanguages: eng_Latn\nlabels: [{labels}]\nmoments: 100\nmeasures: [tcpWER]"
+    )
 
     with pytest.raises(Stopped) as stopped:
         read(plan, shelf, made, tmp_path / "bench")
@@ -590,16 +715,109 @@ class TestTheHearingCommand:
         assert runpod.started_with == {}
 
 
-# The meaning labels Opus decides, written by hand, and the file in the test's folder the labelling command keeps them in.
+class TestRecordedHearingsBySpokenLanguage:
+    def test_a_hearing_made_for_korean_is_not_found_for_the_same_audio_heard_as_english(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        # The same audio at the same place in both sets, one said in Korean, one in English.
+        korean = a_test_clip_set(shelf, {"tiny-1": 1}, spoken_languages=["kor_Hang"])
+        english = a_test_clip_set(shelf, {"tiny-1": 1}, spoken_languages=["eng_Latn"])
+        heard(shelf, korean, tmp_path, {"tiny-1": 1})
+
+        assert (usable(shelf, korean, tmp_path), usable(shelf, english, tmp_path)) == (["tiny-1"], [])
+
+    def test_a_set_whose_record_names_no_spoken_languages_is_heard_as_english(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        before = a_test_clip_set(shelf, {"tiny-1": 1})
+        named = a_test_clip_set(shelf, {"tiny-1": 1}, spoken_languages=["eng_Latn"])
+        heard(shelf, before, tmp_path, {"tiny-1": 1})
+
+        assert usable(shelf, named, tmp_path) == ["tiny-1"]
+
+
+def kept_before_filing_by_language(shelf: FakeHomeShelf, bench_folder: Path) -> None:
+    """Lays out every Recorded hearing on `shelf`, and each copy of one in `bench_folder`, as they were kept before
+    hearings were filed by their spoken language, each kept again in the order it was; and AMI's transcripts where the
+    Mac kept them before source audio was filed by collection."""
+    kept_at = shelf.kept_at("recorded-hearings/")
+    for name in sorted(kept_at, key=lambda name: kept_at[name]):
+        _, _, after = name.removeprefix("recorded-hearings/").partition("/")
+        shelf.put(f"recorded-hearings/{after}", shelf.files.pop(name))
+    copies = bench_folder / "recorded-hearings"
+    for language in list(copies.iterdir()) if copies.exists() else []:
+        for audio in list(language.iterdir()):
+            audio.rename(copies / audio.name)
+        language.rmdir()
+    if (bench_folder / "sources" / "ami").exists():
+        (bench_folder / "sources" / "ami").rename(bench_folder / "ami")
+
+
+class TestFilingHearingsByLanguage:
+    def test_english_hearings_kept_before_replay_after_filing_with_no_gpu_rented_and_nothing_fetched_again(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 1, "tiny-2": 1})
+        heard(shelf, made, tmp_path, {"tiny-1": 1, "tiny-2": 1})
+        assert usable(shelf, made, tmp_path) == ["tiny-1", "tiny-2"]
+        kept_before_filing_by_language(shelf, tmp_path / "bench")
+        copies_before = sorted(path.name for path in (tmp_path / "bench").rglob("*.json.gz"))
+
+        said = filed_by_language(a_mac(shelf, tmp_path))
+        runpod, gpus = gpus_hearing(tmp_path, shelf, made)
+
+        assert said == (
+            "Filed 2 Recorded hearings as English on the Home shelf, and 2 copies of them on the Mac, so they replay "
+            "as before; no GPU was rented."
+        )
+        assert hear_on_gpus([], a_mac(shelf, tmp_path), gpus).endswith("so no GPU was rented.")
+        assert runpod.started_with == {}
+        assert sorted(path.name for path in (tmp_path / "bench").rglob("*.json.gz")) == copies_before
+
+    def test_filing_again_changes_nothing(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 1})
+        heard(shelf, made, tmp_path, {"tiny-1": 1})
+        usable(shelf, made, tmp_path)
+        kept_before_filing_by_language(shelf, tmp_path / "bench")
+        filed_by_language(a_mac(shelf, tmp_path))
+        shelf_once = shelf.kept_at("")
+        mac_once = sorted(str(path.relative_to(tmp_path)) for path in (tmp_path / "bench").rglob("*"))
+
+        said = filed_by_language(a_mac(shelf, tmp_path))
+
+        assert said == "Every Recorded hearing was already filed by language; nothing changed."
+        assert (
+            shelf.kept_at(""),
+            sorted(str(path.relative_to(tmp_path)) for path in (tmp_path / "bench").rglob("*")),
+        ) == (
+            shelf_once,
+            mac_once,
+        )
+
+    def test_amis_transcripts_are_filed_under_their_collection(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        ami_transcripts(tmp_path / "bench", LABELLED_MEETINGS)
+        kept_before_filing_by_language(shelf, tmp_path / "bench")
+
+        filed_by_language(a_mac(shelf, tmp_path))
+
+        assert (tmp_path / "bench" / "sources" / "ami" / "ami_public_manual_1.6.2.zip").exists()
+        assert not (tmp_path / "bench" / "ami").exists()
+
+
+# The meaning labels Opus decides, written by hand, and the file in the test's folder the labelling command keeps
+# English's in.
 MEANING = ("name", "number", "question", "half sentence", "idiom", "points back", "turns on one word")
-MEANING_LABELS = "meaning-labels.json"
+MEANING_LABELS = "material/eng_Latn/labels.json"
 
 # A meeting's turn, as AMI keeps it: its speaker's letter, when it starts and ends, and its words, spread evenly.
 type AmiTurn = tuple[str, float, float, str]
 
 
 def ami_transcripts(bench_folder: Path, meetings: Mapping[str, Sequence[AmiTurn]]) -> None:
-    """A tiny copy of AMI's transcripts on the Mac, holding `meetings`, as AMI's own zip lays them out."""
+    """A tiny copy of AMI's transcripts on the Mac, holding `meetings`, as AMI's own zip lays them out, and English's
+    Test meetings in the Bench material beside the Mac's Bench folder: all of them."""
+    spoken_material(bench_folder.parent, "eng_Latn", "meetings", {"source": "ami", "test": list(meetings)})
     files: dict[str, str] = {}
     for meeting, turns in meetings.items():
         for letter in sorted({turn[0] for turn in turns}):
@@ -628,8 +846,8 @@ def ami_transcripts(bench_folder: Path, meetings: Mapping[str, Sequence[AmiTurn]
             root = '<nite:root xmlns:nite="http://nite.sourceforge.net/">'
             files[f"words/{meeting}.{letter}.words.xml"] = f"{root}{''.join(words)}</nite:root>"
             files[f"segments/{meeting}.{letter}.segments.xml"] = f"{root}{''.join(segments)}</nite:root>"
-    (bench_folder / "ami").mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(bench_folder / "ami" / "ami_public_manual_1.6.2.zip", "w") as kept:
+    (bench_folder / "sources" / "ami").mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(bench_folder / "sources" / "ami" / "ami_public_manual_1.6.2.zip", "w") as kept:
         for name, text in files.items():
             kept.writestr(name, text)
 
@@ -675,11 +893,13 @@ def labelled_by_opus(turn: dict[str, Any]) -> dict[str, Any]:
 
 
 def labelling(tmp_path: Path, opus: Opus, meetings: tuple[str, ...]) -> tuple[Labelling, FakeStarter]:
-    """The labelling command as scripts/bench label builds it, keeping its labels in the test's folder."""
+    """The labelling command as scripts/bench label eng_Latn builds it, English's Test meetings being `meetings`,
+    keeping its labels in the test's Bench material."""
+    spoken_material(tmp_path, "eng_Latn", "meetings", {"source": "ami", "test": list(meetings)})
     starter = FakeStarter()
     starter.answering = opus
     environment = {"ANTHROPIC_API_KEY": "the API key", "PATH": "/usr/bin"}
-    return Labelling(meetings, ClaudeCode(starter, environment), tmp_path / MEANING_LABELS), starter
+    return Labelling("eng_Latn", ClaudeCode(starter, environment), a_material(tmp_path)), starter
 
 
 def labelled(tmp_path: Path, meetings: tuple[str, ...]) -> None:
@@ -733,6 +953,10 @@ class TestTheMeaningLabels:
         forms = [each for each in starter.started if each.command[:2] == ("claude", "-p")]
         assert len(forms) == 2
         assert all("--json-schema" in each.command for each in forms)
+        # Opus is told the meeting's language by its name, and nothing of what it will be read in.
+        instructions = forms[0].command[forms[0].command.index("--system-prompt") + 1]
+        assert "a meeting held in English" in instructions
+        assert "Korean" not in instructions
         assert all("ANTHROPIC_API_KEY" not in each.environment for each in starter.started)
 
     def test_a_meeting_is_asked_in_runs_of_150_numbered_turns_in_order_each_with_the_5_turns_before_it(
@@ -810,19 +1034,20 @@ class TestTheMeaningLabels:
         [
             (
                 lambda kept: kept["meetings"].pop("IS1009b"),
-                "The meaning labels aren't made for IS1009b, so nothing was picked: make them with scripts/bench label.",
+                "The meaning labels aren't made for IS1009b, so nothing was picked: make them with scripts/bench label eng_Latn.",
             ),
             (
                 lambda kept: kept.update(version=2),
                 "The meaning labels were made at labelling version 2, not 1, so nothing was picked: make them again "
-                "with scripts/bench label.",
+                "with scripts/bench label eng_Latn.",
             ),
             (
                 lambda kept: [
                     kept["labels"].remove("idiom"),
                     *(each.pop("idiom") for each in kept["meetings"].values()),
                 ],
-                'The meaning labels hold no "idiom", so nothing was picked: make them again with scripts/bench label.',
+                'The meaning labels hold no "idiom", so nothing was picked: make them again with scripts/bench label '
+                "eng_Latn.",
             ),
         ],
     )
@@ -936,11 +1161,11 @@ def labelled_meetings(shelf: FakeHomeShelf, tmp_path: Path, meetings: Mapping[st
     """`meetings` kept on the Mac as AMI keeps them, their meaning labels made, and sides reading them."""
     ami_transcripts(tmp_path / "bench", meetings)
     labelled(tmp_path, tuple(meetings))
-    return Sides(shelf, "no test clip set", tmp_path / "bench", meetings=tuple(meetings))
+    return Sides(shelf, "no test clip set", tmp_path / "bench")
 
 
 # A Translation plan: its route, labels and how many Moments, and nothing else.
-TRANSLATION = "route: translation\nlabels: [short reply]\nmoments: 100"
+TRANSLATION = "route: translation\nlanguages: eng_Latn → kor_Hang\nlabels: [short reply]\nmoments: 100"
 
 
 def a_translation_reading(tmp_path: Path, **sides: Any) -> Path:
@@ -953,6 +1178,296 @@ def a_translation_reading(tmp_path: Path, **sides: Any) -> Path:
     return read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", played)
 
 
+class TestTheMaterial:
+    def test_a_translation_plan_whose_spoken_language_has_no_test_meetings_is_refused_in_one_sentence(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "kor_Hang → eng_Latn"))
+
+        with pytest.raises(Stopped) as stopped:
+            read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert str(stopped.value) == "Korean has no Test meetings yet."
+        assert "## Picked" not in plan.read_text()
+
+    def test_a_hearing_plan_whose_language_has_no_test_clips_is_refused_in_one_sentence(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100})
+        plan = a_plan(tmp_path / "bench", HEARING_PLAN.replace("eng_Latn", "kor_Hang"))
+
+        with pytest.raises(Stopped) as stopped:
+            read(plan, shelf, made, tmp_path / "bench")
+
+        assert str(stopped.value) == "Korean has no Test clips yet."
+
+    def test_a_pair_written_with_a_plain_arrow_reads_as_the_same_pair(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("→", "->"))
+
+        run = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert results_of(run)["languages"] == "eng_Latn → kor_Hang"
+
+    def test_an_old_run_naming_no_languages_is_watched_as_english_into_korean_by_its_meaning_strayed_limit(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_kept_translation_run(
+            tmp_path / "runs",
+            {"before": [], "after": [clause("hi", meaning_score=6.0), clause("so", meaning_score=8.0)]},
+            naming_its_languages=False,
+        )
+        material = a_material(tmp_path)
+        (tmp_path / "material" / "eng_Latn-kor_Hang" / "pair.json").write_text(json.dumps({"meaning_strayed": 7.0}))
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", material)).get("/watched").json()
+
+        assert [(flag["kind"], flag["said"]) for flag in watched["flags"]] == [("Meaning strayed", "so")]
+        assert watched["pairs"] == [{"spoken": "eng_Latn", "reading": "kor_Hang", "meaning_strayed_past": 7.0}]
+        assert [(language["code"], language["name"]) for language in watched["languages"]] == [
+            ("eng_Latn", "English"),
+            ("kor_Hang", "Korean"),
+        ]
+        (stretch,) = watched["after"]["stretches"]
+        assert [(c["spoken"], c["said"], [r["language"] for r in c["readings"]]) for c in stretch["clauses"]] == [
+            ("eng_Latn", "hi", ["kor_Hang"]),
+            ("eng_Latn", "so", ["kor_Hang"]),
+        ]
+        assert [(r["spoken"], r["reading"]) for r in stretch["readers"]] == [("eng_Latn", "kor_Hang")]
+
+    def test_an_old_hearing_run_is_watched_as_english_heard(self, tmp_path: Path) -> None:
+        run = a_kept_run(tmp_path / "runs", {"before": [], "after": [wrong("missed", 0, "kiwi", 0.0)]}, layout=7)
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
+
+        assert [(language["code"], language["name"]) for language in watched["languages"]] == [("eng_Latn", "English")]
+        assert watched["spoken"] == ["eng_Latn"]
+        assert [(flag["kind"], flag["spoken"], flag["reading"]) for flag in watched["flags"]] == [
+            ("Missed words", "eng_Latn", None)
+        ]
+        assert [clip["name"] for clip in watched["after"]["clips"]] == ["tiny-1"]
+
+
+def said_like_english(tmp_path: Path, *codes: str) -> None:
+    """Gives each of `codes` English's Test meetings and kept labels as its own, so each is spoken in a reading."""
+    english = tmp_path / "material" / "eng_Latn"
+    for code in codes:
+        shutil.copytree(english, tmp_path / "material" / code, dirs_exist_ok=True)
+
+
+def a_run_of(tmp_path: Path, languages: str, *spoken: str, **sides: Any) -> Path:
+    """The run folder of a Translation plan of `languages`, its every spoken language among `spoken` given English's
+    two meetings of 50 exchanges and their labels, its sides played as `sides` say."""
+    shelf = FakeHomeShelf(SteppedClock())
+    played = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+    said_like_english(tmp_path, *spoken)
+    for name, value in sides.items():
+        setattr(played, name, value)
+    plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", languages))
+    return read_run(plan, shelf, "no test clip set", tmp_path / "bench", played)
+
+
+class TestSeveralReadings:
+    def test_a_set_of_three_languages_plays_six_readings_each_in_its_own_folder_and_scored_on_its_own(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run_of(tmp_path, "eng_Latn + spa_Latn + fra_Latn", "spa_Latn", "fra_Latn")
+
+        folders = sorted(folder.name for folder in run.iterdir() if folder.is_dir())
+        assert folders == sorted(
+            [
+                "eng_Latn-spa_Latn",
+                "eng_Latn-fra_Latn",
+                "spa_Latn-eng_Latn",
+                "spa_Latn-fra_Latn",
+                "fra_Latn-eng_Latn",
+                "fra_Latn-spa_Latn",
+            ]
+        )
+        for folder in folders:
+            spoken, reading = folder.split("-")
+            for played in ("before", "after"):
+                results = json.loads((run / folder / played / "results.json").read_text())
+                assert results["languages"] == f"{spoken} → {reading}"
+                first = results["stretches"][0]["first_shown"][0]
+                # The translator's fake marks each Clause with the Reading language it wrote it in.
+                assert first["read"].startswith(f"[{reading}] ")
+            assert "Lag, typical" in (run / folder / "comparison.md").read_text()
+
+    def test_a_plan_with_readings_lacking_material_is_refused_whole_one_sentence_for_each_gap(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "eng_Latn + kor_Hang + khm_Khmr"))
+
+        with pytest.raises(Stopped) as stopped:
+            read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert str(stopped.value) == "Korean has no Test meetings yet. Khmer has no Test meetings yet."
+        assert "## Picked" not in plan.read_text()
+        assert sides.played == []
+        assert not (tmp_path / "bench" / "runs").exists()
+
+    def test_each_reading_picks_its_own_moments_under_its_languages_and_keeps_its_own_before(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        plan = a_plan(
+            tmp_path / "bench",
+            TRANSLATION.replace("eng_Latn → kor_Hang", "[eng_Latn → kor_Hang, eng_Latn -> spa_Latn]"),
+        )
+
+        first = read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        second = read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        section = plan.read_text().split("## Picked\n\n")[1]
+        korean = section.index("### eng_Latn → kor_Hang\n\n| Meeting | Turns | Labels |\n")
+        spanish = section.index("### eng_Latn → spa_Latn\n\n| Meeting | Turns | Labels |\n")
+        assert korean < spanish
+        # Each reading picks 100 Moments: every short reply of the two meetings.
+        assert section.count("| EN2001a | 2, 5, 8, ") == 2
+        # The first run played before and after of each reading; the second only after, each before kept.
+        assert sides.played == ["play"] * 6
+        for pair in ("eng_Latn-kor_Hang", "eng_Latn-spa_Latn"):
+            assert (second / pair / "before" / "results.json").read_text() == (
+                first / pair / "before" / "results.json"
+            ).read_text()
+            assert f"kept from run {first.name}," in (second / pair / "comparison.md").read_text()
+
+    def test_a_run_of_three_languages_is_watched_whole_each_clause_once_with_every_reader_beside_it(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run_of(tmp_path, "eng_Latn + spa_Latn + fra_Latn", "spa_Latn", "fra_Latn")
+
+        watched = (
+            TestClient(watching_page([run.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
+
+        assert watched["run"] == run.name
+        assert [(language["code"], language["name"]) for language in watched["languages"]] == [
+            ("eng_Latn", "English"),
+            ("spa_Latn", "Spanish"),
+            ("fra_Latn", "French"),
+        ]
+        assert watched["spoken"] == ["eng_Latn", "spa_Latn", "fra_Latn"]
+        every_pair = [
+            ("eng_Latn", "spa_Latn"),
+            ("eng_Latn", "fra_Latn"),
+            ("spa_Latn", "eng_Latn"),
+            ("spa_Latn", "fra_Latn"),
+            ("fra_Latn", "eng_Latn"),
+            ("fra_Latn", "spa_Latn"),
+        ]
+        assert [(pair["spoken"], pair["reading"], pair["meaning_strayed_past"]) for pair in watched["pairs"]] == [
+            (*pair, None) for pair in every_pair
+        ]
+        # Every language here is "said" from English's meetings, so each stretch holds each Clause once per language
+        # it was said in, read by the other two.
+        first = watched["after"]["stretches"][0]
+        assert [
+            (c["spoken"], c["said"], [(r["language"], r["text"]) for r in c["readings"]]) for c in first["clauses"][:3]
+        ] == [
+            (
+                "eng_Latn",
+                "apple banana elder",
+                [("spa_Latn", "[spa_Latn] APPLE BANANA ELDER"), ("fra_Latn", "[fra_Latn] APPLE BANANA ELDER")],
+            ),
+            (
+                "spa_Latn",
+                "apple banana elder",
+                [("eng_Latn", "[eng_Latn] APPLE BANANA ELDER"), ("fra_Latn", "[fra_Latn] APPLE BANANA ELDER")],
+            ),
+            (
+                "fra_Latn",
+                "apple banana elder",
+                [("eng_Latn", "[eng_Latn] APPLE BANANA ELDER"), ("spa_Latn", "[spa_Latn] APPLE BANANA ELDER")],
+            ),
+        ]
+        assert [(reader["spoken"], reader["reading"]) for reader in first["readers"]] == every_pair
+        assert len(watched["after"]["stretches"]) == len(
+            json.loads((run / "eng_Latn-spa_Latn" / "after" / "results.json").read_text())["stretches"]
+        )
+        # Each pair's figures and Flags are its own.
+        assert list(dict.fromkeys((mark["spoken"], mark["reading"]) for mark in watched["whole_run"])) == every_pair
+        assert [mark["name"] for mark in watched["whole_run"]][:5] == [
+            "Lag, typical",
+            "Lag, slowest 1 in 10",
+            "Erasure, characters taken back per 100 shown",
+            "Meaning score, as first shown",
+            "Meaning score, as finally shown",
+        ]
+        assert {(flag["spoken"], flag["reading"]) for flag in watched["flags"]} == set(every_pair)
+
+    def test_one_reading_of_a_run_can_still_be_watched_alone(self, tmp_path: Path) -> None:
+        run = a_run_of(tmp_path, "[eng_Latn → kor_Hang, spa_Latn → eng_Latn]", "spa_Latn")
+        runs = tmp_path / "bench" / "runs"
+
+        watched = (
+            TestClient(watching_page([f"{run.name}/spa_Latn-eng_Latn"], runs, a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
+
+        assert watched["run"] == run.name
+        assert watched["spoken"] == ["spa_Latn"]
+        clause = watched["after"]["stretches"][0]["clauses"][0]
+        assert clause["readings"][0]["text"].startswith("[eng_Latn] ")
+
+
+class TestBeforeCodeOlderThanLanguages:
+    """The code before a change may be older than plans naming their languages: it refuses a plan naming them, and
+    plays only what every run of its route played then."""
+
+    @staticmethod
+    def older_before(tmp_path: Path) -> None:
+        """The working copy, its branch split off a main older than plans naming their languages."""
+        folder = tmp_path / "working copy"
+        folder.mkdir()
+        git(folder, "init", "--quiet", "--initial-branch", "main")
+        (folder / ".gitignore").write_text(".venv/\n")
+        committed(folder, "before", names_languages=False)
+        git(folder, "switch", "--quiet", "--create", "try-it")
+        committed(folder, "after")
+
+    def test_before_is_handed_the_plan_without_its_languages_when_they_are_what_it_played(self, tmp_path: Path) -> None:
+        self.older_before(tmp_path)
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+
+        run = read(a_plan(tmp_path / "bench", TRANSLATION), shelf, "no test clip set", tmp_path / "bench", sides)
+
+        # Only before's code was older: it was handed the plan with no languages, and played what runs played then.
+        [handed] = sides.older_plans
+        assert "languages" not in handed
+        assert "route: translation" in handed
+        assert "| EN2001a | 2, 5, 8, " in handed
+        assert json.loads((run / "before" / "results.json").read_text())["Played"] == results_of(run)["Played"]
+
+    def test_a_pair_it_never_played_is_refused_in_one_sentence_before_anything_is_picked(self, tmp_path: Path) -> None:
+        self.older_before(tmp_path)
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        said_like_english(tmp_path, "kor_Hang")
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "eng_Latn + kor_Hang"))
+
+        with pytest.raises(Stopped) as stopped:
+            read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert str(stopped.value) == (
+            "The code before this change can't play Korean read in English, as it is older than plans naming their "
+            "languages and plays only English read in Korean."
+        )
+        assert "## Picked" not in plan.read_text()
+        assert sides.played == []
+
+
 class TestATranslationReading:
     def test_every_turn_played_is_scored_by_lag_erasure_and_meaning_score_kept_stretch_by_stretch(
         self, tmp_path: Path
@@ -963,18 +1478,14 @@ class TestATranslationReading:
         first = results["stretches"][0]
         assert where(first) == ("EN2001a", 0.0, 4.0, [1])
         # The turns around each Moment are scored too: A's before it and C's, begun before its Bubble closed.
-        said = {
-            word for stretch in results["stretches"] for c in stretch["first_shown"] for word in c["english"].split()
-        }
+        said = {word for stretch in results["stretches"] for c in stretch["first_shown"] for word in c["said"].split()}
         assert {"apple", "banana", "yes", "dates", "elder"} <= said
-        assert all(clause["korean"] == f"[kor_Hang] {clause['english'].upper()}" for clause in first["first_shown"])
+        assert all(clause["read"] == f"[kor_Hang] {clause['said'].upper()}" for clause in first["first_shown"])
         assert first["finally_shown"] == [
-            {key: clause[key] for key in ("english", "korean", "meaning_score")} for clause in first["first_shown"]
+            {key: clause[key] for key in ("said", "read", "meaning_score")} for clause in first["first_shown"]
         ]
         assert first["characters_taken_back"] == 0
-        assert first["characters_shown"] == sum(
-            len(clause["korean"].replace(" ", "")) for clause in first["first_shown"]
-        )
+        assert first["characters_shown"] == sum(len(clause["read"].replace(" ", "")) for clause in first["first_shown"])
         assert results["Erasure"] == {"per_100_characters": 0.0}
         assert results["Meaning score"] == {"first_shown": 0.0, "finally_shown": 0.0}
         # Each word is final 2.1 s after said, handed to the Bubbles at the next beat, 2.25 s, and the translator's
@@ -990,11 +1501,11 @@ class TestATranslationReading:
         run = a_translation_reading(tmp_path, each_letter_as=KHMER_LETTER)
 
         first = results_of(run)["stretches"][0]
-        assert "កុំ" in first["first_shown"][0]["korean"]
+        assert "កុំ" in first["first_shown"][0]["read"]
         # Each clause, as the translator's fake writes it before putting it into Khmer, has one visible character for
         # each of its characters but spaces.
         assert first["characters_shown"] == sum(
-            len(f"[kor_Hang] {clause['english'].upper()}".replace(" ", "")) for clause in first["first_shown"]
+            len(f"[kor_Hang] {clause['said'].upper()}".replace(" ", "")) for clause in first["first_shown"]
         )
 
     def test_lag_leaves_out_the_time_haiku_takes_to_answer(self, tmp_path: Path) -> None:
@@ -1063,7 +1574,7 @@ class TestMeaningScoresRemembered:
 
         before = json.loads((run / "before" / "results.json").read_text())
         pairs = {
-            (clause["english"], clause["korean"])
+            (clause["said"], clause["read"])
             for stretch in before["stretches"]
             for shown in ("first_shown", "finally_shown")
             for clause in stretch[shown]
@@ -1144,7 +1655,7 @@ class TestTranslationBeforeAndAfter:
         said = (second / "comparison.md").read_text()
         assert "with the same made-up mistakes" in said
         assert "random_seed" not in said
-        assert f"kept from run {first.name}," in said
+        assert f"kept from run {first.parent.name}," in said
         assert "played before fresh" not in said
         said_first = (first / "comparison.md").read_text()
         assert "kept from run" not in said_first
@@ -1226,7 +1737,10 @@ class TestTranslationBeforeAndAfter:
     def test_every_stretch_plays_at_once_never_with_more_than_100_asks_out_to_haiku(self, tmp_path: Path) -> None:
         shelf = FakeHomeShelf(SteppedClock())
         sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(100), "IS1009b": exchanges(100, 100)})
-        plan = a_plan(tmp_path / "bench", "route: translation\nlabels: [short reply]\nmoments: 200")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: translation\nlanguages: eng_Latn → kor_Hang\nlabels: [short reply]\nmoments: 200",
+        )
 
         read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
 
@@ -1339,7 +1853,7 @@ class TestThePickedSection:
         heard(shelf, made, tmp_path, {"tiny-1": 100})
         plan = a_plan(
             tmp_path / "bench",
-            "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown: 2, Erasure]",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown: 2, Erasure]",
         )
 
         read(plan, shelf, made, tmp_path / "bench")
@@ -1363,10 +1877,12 @@ def a_kept_run(
     wrong_words: Mapping[str, Sequence[dict[str, Any]]],
     who_is_who: Sequence[dict[str, Any]] = (),
     lines: Mapping[str, Sequence[dict[str, Any]]] | None = None,
+    language: str | None = None,
+    layout: int = 8,
 ) -> str:
     """The name of a Hearing run kept in `runs` whose sides each played the Test clip "tiny-1", ann's three turns then
-    bob's, with the words `wrong_words` gives that side shown wrong, the lines `lines` gives it shown, and `who_is_who`,
-    as its Watching file keeps them."""
+    bob's, said in `language`, or naming none, with the words `wrong_words` gives that side shown wrong, the lines
+    `lines` gives it shown, and `who_is_who`, as its Watching file in `layout` keeps them."""
     run = runs / "2026-12-14-0930-kept"
     answer_key = [
         {"speaker": "ann", "start_s": 0.0, "end_s": 1.5, "words": []},
@@ -1387,9 +1903,10 @@ def a_kept_run(
             "intestines": [],
         }
         (run / played).mkdir(parents=True)
-        (run / played / "results.json").write_text(json.dumps({"route": "hearing", "rows": []}))
+        results = {"route": "hearing", "rows": []} | ({} if language is None else {"languages": language})
+        (run / played / "results.json").write_text(json.dumps(results))
         (run / played / "watching.json").write_text(
-            json.dumps({"layout": 7, "plan": "kept", "started": "2026-12-14T09:30:00", "clips": [clip]})
+            json.dumps({"layout": layout, "plan": "kept", "started": "2026-12-14T09:30:00", "clips": [clip]})
         )
     (run / "comparison.json").write_text(json.dumps({"before": {"kept_from": None}, "rows": []}))
     return run.name
@@ -1418,17 +1935,20 @@ class TestWatching:
         shelf = FakeHomeShelf(SteppedClock())
         made = a_test_clip_set(shelf, {"tiny-1": 100})
         heard(shelf, made, tmp_path, {"tiny-1": 100}, {99: None})
-        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+        )
         first = read(plan, shelf, made, tmp_path / "bench")
         second = read(plan, shelf, made, tmp_path / "bench")
         runs = tmp_path / "bench" / "runs"
 
-        fresh = TestClient(watching_page([first.name], runs)).get("/watched").json()
-        page = TestClient(watching_page([str(second)], runs))
+        fresh = TestClient(watching_page([first.parent.name], runs, a_material(tmp_path))).get("/watched").json()
+        page = TestClient(watching_page([str(second)], runs, a_material(tmp_path)))
         watched = page.get("/watched").json()
 
-        assert (fresh["run"], fresh["kept_from"]) == (first.name, None)
-        assert (watched["run"], watched["kept_from"]) == (second.name, first.name)
+        assert (fresh["run"], fresh["kept_from"]) == (first.parent.name, None)
+        assert (watched["run"], watched["kept_from"]) == (second.parent.name, first.parent.name)
         for played in ("before", "after"):
             (clip,) = watched[played]["clips"]
             assert (clip["situation"], clip["name"]) == ("tiny", "tiny-1")
@@ -1441,6 +1961,8 @@ class TestWatching:
                 {
                     "kind": "Missed words",
                     "status": "still there",
+                    "spoken": "eng_Latn",
+                    "reading": None,
                     "place": "tiny-1",
                     "from_s": 297.0,
                     "to_s": 298.5,
@@ -1483,7 +2005,7 @@ class TestWatching:
         self, tmp_path: Path, kept: dict[str, tuple[str, dict[str, Any] | None]], refusal: str
     ) -> None:
         run = tmp_path / "runs" / "2026-12-14-0930-old"
-        today = {"layout": 7, "plan": "old", "started": "2026-12-01T09:30:00", "clips": []}
+        today = {"layout": 8, "plan": "old", "started": "2026-12-01T09:30:00", "clips": []}
         for played in ("before", "after"):
             route, watching = kept.get(played, ("hearing", today))
             (run / played).mkdir(parents=True)
@@ -1492,7 +2014,7 @@ class TestWatching:
                 (run / played / "watching.json").write_text(json.dumps(watching))
 
         with pytest.raises(Stopped) as stopped:
-            watching_page([run.name], tmp_path / "runs")
+            watching_page([run.name], tmp_path / "runs", a_material(tmp_path))
 
         assert str(stopped.value) == refusal
 
@@ -1501,7 +2023,7 @@ class TestWatching:
         (tmp_path / "runs" / run / "comparison.json").unlink()
 
         with pytest.raises(Stopped) as stopped:
-            watching_page([run], tmp_path / "runs")
+            watching_page([run], tmp_path / "runs", a_material(tmp_path))
 
         assert str(stopped.value) == f"{run} stopped before comparing its sides, so there is nothing to watch."
 
@@ -1525,10 +2047,17 @@ class TestWatching:
                 30: Said("bob", 90.0, "quince radish sage", heard_by={"phone-1": 0.1}),
             },
         )
-        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+        )
         run = read(plan, shelf, made, tmp_path / "bench")
 
-        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+        watched = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
 
         for played in ("before", "after"):
             (clip,) = watched[played]["clips"]
@@ -1608,10 +2137,17 @@ class TestWatching:
         shelf = FakeHomeShelf(SteppedClock())
         made = a_test_clip_set(shelf, {"tiny-1": 100})
         heard(shelf, made, tmp_path, {"tiny-1": 100}, {1: None})
-        plan = a_plan(tmp_path / "bench", f"route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: {measures}")
+        plan = a_plan(
+            tmp_path / "bench",
+            f"route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: {measures}",
+        )
         run = read(plan, shelf, made, tmp_path / "bench")
 
-        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+        watched = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
 
         # Ann's second line was never heard, so the third shown is bob's second reply.
         for played in ("before", "after"):
@@ -1653,10 +2189,17 @@ class TestWatching:
         made = a_test_clip_set(shelf, {"tiny-1": HandMade(answer_key)})
         # That line is heard as a third voice's.
         heard(shelf, made, tmp_path, {"tiny-1": 100}, {30: Said("carol", 90.0, "quince radish sage", {"phone-1": 0.1})})
-        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+        )
         run = read(plan, shelf, made, tmp_path / "bench")
 
-        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+        watched = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
 
         for played in ("before", "after"):
             (clip,) = watched[played]["clips"]
@@ -1669,6 +2212,8 @@ class TestWatching:
             {
                 "kind": "Voice split",
                 "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
                 "place": "tiny-1",
                 "from_s": 90.0,
                 "to_s": 91.5,
@@ -1681,9 +2226,13 @@ class TestWatching:
     def test_it_serves_a_translation_run_its_clauses_and_what_its_reader_was_sent(self, tmp_path: Path) -> None:
         run = a_translation_reading(tmp_path)
 
-        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+        watched = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
 
-        assert (watched["run"], watched["route"]) == (run.name, "translation")
+        assert (watched["run"], watched["route"]) == (run.parent.name, "translation")
         for played in ("before", "after"):
             assert len(watched[played]["stretches"]) == len(
                 json.loads((run / played / "results.json").read_text())["stretches"]
@@ -1699,12 +2248,20 @@ class TestWatching:
         # Made-up hearing misheard A's "a0" as "elder" and missed B's "yes"; A's last word ended 1.5 s in, C's 4.5 s
         # in, and each Clause showed 2.5 s after.
         assert [
-            (c["english"], c["korean"], c["said_s"], c["shown_s"], c["lag_s"], c["meaning_score"])
+            (c["spoken"], c["said"], c["said_s"], [tuple(reading.values()) for reading in c["readings"]])
             for c in first["clauses"]
         ] == [
-            ("apple banana elder", "[kor_Hang] APPLE BANANA ELDER", 1.5, 4.0, 2.5, 0.0),
-            ("dates elder c0", "[kor_Hang] DATES ELDER C0", 4.5, 7.0, 2.5, 0.0),
+            ("eng_Latn", "apple banana elder", 1.5, [("kor_Hang", "[kor_Hang] APPLE BANANA ELDER", 4.0, 2.5, 0.0)]),
+            ("eng_Latn", "dates elder c0", 4.5, [("kor_Hang", "[kor_Hang] DATES ELDER C0", 7.0, 2.5, 0.0)]),
         ]
+        assert [(language["code"], language["name"]) for language in watched["languages"]] == [
+            ("eng_Latn", "English"),
+            ("kor_Hang", "Korean"),
+        ]
+        assert watched["spoken"] == ["eng_Latn"]
+        assert watched["pairs"] == [{"spoken": "eng_Latn", "reading": "kor_Hang", "meaning_strayed_past": 5.0}]
+        ((reader, received),) = [((r["spoken"], r["reading"]), r["received"]) for r in first["readers"]]
+        assert reader == ("eng_Latn", "kor_Hang")
 
         # The reader sees the Speaking cue from when A's first words reach the Bubbles until A's Korean shows, the
         # Bubble sent again at each beat its words change; then the same for C.
@@ -1715,7 +2272,7 @@ class TestWatching:
                 " ".join(w["text"] for w in got["message"]["translated"]),
                 got["message"]["speaking"],
             )
-            for got in first["received"]
+            for got in received
         ]
         assert sent == [
             (2.25, 0, "", True),
@@ -1743,12 +2300,14 @@ class TestHearingFlags:
         ]
         run = a_kept_run(tmp_path / "runs", {"before": kept, "after": kept})
 
-        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
 
         assert watched["flags"] == [
             {
                 "kind": "Missed words",
                 "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
                 "place": "tiny-1",
                 "from_s": 0.0,
                 "to_s": 1.0,
@@ -1759,6 +2318,8 @@ class TestHearingFlags:
             {
                 "kind": "Misheard",
                 "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
                 "place": "tiny-1",
                 "from_s": 3.5,
                 "to_s": 4.0,
@@ -1769,6 +2330,8 @@ class TestHearingFlags:
             {
                 "kind": "Missed words",
                 "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
                 "place": "tiny-1",
                 "from_s": 4.0,
                 "to_s": 4.5,
@@ -1779,6 +2342,8 @@ class TestHearingFlags:
             {
                 "kind": "Wrong person",
                 "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
                 "place": "tiny-1",
                 "from_s": 6.0,
                 "to_s": 7.0,
@@ -1803,12 +2368,24 @@ class TestHearingFlags:
             ],
         )
 
-        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
 
         assert [(flag["kind"], flag["said"], flag["after"]) for flag in watched["flags"]] == [
             ("Voice split", "ann: olive", "voice 3: olive"),
             ("Wrong person", "ann: quince", "voice 2: quince"),
             ("Wrong person", "bob: yes", "voice 3: yes"),
+        ]
+
+    def test_words_of_a_language_scored_in_characters_are_said_as_written(self, tmp_path: Path) -> None:
+        kept = [wrong("misheard", 0, "이", 0.0, "이", "voice 2"), wrong("misheard", 0, "번", 0.5, "번", "voice 2")]
+        kept += [wrong("missed", 1, "회", 3.0), wrong("missed", 1, "의", 3.5)]
+        run = a_kept_run(tmp_path / "runs", {"before": [], "after": kept}, language="kor_Hang")
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
+
+        assert [(f["kind"], f["spoken"], f["said"], f["after"]) for f in watched["flags"]] == [
+            ("Misheard", "kor_Hang", "ann: 이번", "voice 2: 이번"),
+            ("Missed words", "kor_Hang", "ann: 회의", ""),
         ]
 
     def test_a_flag_is_new_still_there_or_fixed_beside_what_each_side_showed_in_its_turn(self, tmp_path: Path) -> None:
@@ -1836,7 +2413,7 @@ class TestHearingFlags:
             },
         )
 
-        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
 
         assert [
             (flag["kind"], flag["status"], flag["from_s"], flag["before"], flag["after"]) for flag in watched["flags"]
@@ -1849,10 +2426,17 @@ class TestHearingFlags:
         ]
 
 
-def a_kept_translation_run(runs: Path, clauses: Mapping[str, Sequence[dict[str, Any]]]) -> str:
+def a_kept_translation_run(
+    runs: Path,
+    clauses: Mapping[str, Sequence[dict[str, Any]]],
+    languages: str | None = None,
+    naming_its_languages: bool = True,
+) -> str:
     """The name of a Translation run kept in `runs` whose sides each played one stretch, EN2002a from 1530 s to 1550 s,
-    holding the Clauses `clauses` gives that side, as its Watching file keeps them."""
+    holding the Clauses `clauses` gives that side, in `languages`, or naming none, as English → Korean; its Watching
+    files as today's code keeps them, or as code before they named their languages kept them."""
     run = runs / "2026-12-14-0930-kept"
+    spoken, reading = (languages or "eng_Latn → kor_Hang").split(" → ")
     for played, kept in clauses.items():
         stretch = {
             "place": "EN2002a 1530",
@@ -1860,17 +2444,40 @@ def a_kept_translation_run(runs: Path, clauses: Mapping[str, Sequence[dict[str, 
             "from_s": 1530.0,
             "to_s": 1550.0,
             "moments": [510],
-            "clauses": list(kept),
         }
+        if naming_its_languages:
+            stretch |= {
+                "clauses": [
+                    {
+                        "spoken": spoken,
+                        "said": each["english"],
+                        "said_s": each["said_s"],
+                        "readings": [
+                            {
+                                "language": reading,
+                                "text": each["korean"],
+                                "shown_s": each["shown_s"],
+                                "lag_s": each["lag_s"],
+                                "meaning_score": each["meaning_score"],
+                            }
+                        ],
+                    }
+                    for each in kept
+                ],
+                "readers": [{"spoken": spoken, "reading": reading, "received": []}],
+            }
+        else:
+            stretch |= {"clauses": list(kept), "received": []}
         (run / played).mkdir(parents=True)
-        (run / played / "results.json").write_text(json.dumps({"route": "translation", "stretches": []}))
+        results = {"route": "translation", "stretches": []} | ({} if languages is None else {"languages": languages})
+        (run / played / "results.json").write_text(json.dumps(results))
         (run / played / "watching.json").write_text(
             json.dumps(
                 {
-                    "layout": 7,
+                    "layout": 8 if naming_its_languages else 7,
                     "plan": "kept",
                     "started": "2026-12-14T09:30:00",
-                    "stretches": [stretch | {"received": []}],
+                    "stretches": [stretch],
                 }
             )
         )
@@ -1881,7 +2488,8 @@ def a_kept_translation_run(runs: Path, clauses: Mapping[str, Sequence[dict[str, 
 def clause(
     english: str, korean: str = "회의", said_s: float = 1.0, lag_s: float = 2.0, meaning_score: float = 0.0
 ) -> dict[str, Any]:
-    """A Clause a side kept as first shown: by default in Korean, quick and keeping its meaning."""
+    """A Clause a side kept as first shown, as code before Watching files named their languages kept it: by default
+    read in Korean, quick and keeping its meaning."""
     return {
         "english": english,
         "korean": korean,
@@ -1893,7 +2501,7 @@ def clause(
 
 
 class TestTranslationFlags:
-    def test_clauses_left_in_english_are_fixed_once_in_hangul(self, tmp_path: Path) -> None:
+    def test_clauses_left_untranslated_are_fixed_once_in_hangul(self, tmp_path: Path) -> None:
         shelf = FakeHomeShelf(SteppedClock())
         sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
         sides.after_in_hangul = True
@@ -1902,49 +2510,57 @@ class TestTranslationFlags:
         second = read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
         runs = tmp_path / "bench" / "runs"
 
-        fresh = TestClient(watching_page([first.name], runs)).get("/watched").json()
-        reused = TestClient(watching_page([second.name], runs)).get("/watched").json()
+        fresh = TestClient(watching_page([first.parent.name], runs, a_material(tmp_path))).get("/watched").json()
+        reused = TestClient(watching_page([second.parent.name], runs, a_material(tmp_path))).get("/watched").json()
 
-        assert reused["kept_from"] == first.name
-        clauses = [c for s in fresh["before"]["stretches"] for c in s["clauses"]]
+        assert reused["kept_from"] == first.parent.name
         for served in (fresh, reused):
-            left = [flag for flag in served["flags"] if flag["kind"] == "Left in English"]
-            assert [(flag["status"], flag["said"]) for flag in left] == [("fixed", c["english"]) for c in clauses]
+            left = [flag for flag in served["flags"] if flag["kind"] == "Left untranslated"]
+            # The fake writes the English in capitals after a "[kor_Hang]" tag: copied, where its words outweigh the
+            # tag's letters, as in "[kor_Hang] APPLE BANANA ELDER" but not "[kor_Hang] YES".
+            assert {flag["status"] for flag in left} == {"fixed"}
+            assert "yes" not in {flag["said"] for flag in left}
             # Hangul holds none of the English words in capitals the fake Meaning scorer looks for.
             assert {(flag["kind"], flag["status"]) for flag in served["flags"]} == {
-                ("Left in English", "fixed"),
+                ("Left untranslated", "fixed"),
                 ("Meaning strayed", "new"),
             }
             assert left[0] == {
-                "kind": "Left in English",
+                "kind": "Left untranslated",
                 "status": "fixed",
+                "spoken": "eng_Latn",
+                "reading": "kor_Hang",
                 "place": "EN2001a 0",
                 "from_s": 1.5,
                 "to_s": 4.0,
                 "said": "apple banana elder",
                 "before": "[kor_Hang] APPLE BANANA ELDER",
-                "after": fresh["after"]["stretches"][0]["clauses"][0]["korean"],
+                "after": fresh["after"]["stretches"][0]["clauses"][0]["readings"][0]["text"],
             }
 
     @pytest.mark.parametrize(
         ("kept", "kinds"),
         [
-            # A Haiku that explains writes more than three times as much Korean as English, and at least 30 letters.
-            (clause("hello", "가" * 30), []),
-            (clause("hello", "가" * 31), ["Haiku explained instead of translating"]),
-            (clause(" hello there ", "가" * 33), []),
-            (clause("hello there", "가" * 34), ["Haiku explained instead of translating"]),
+            # A Haiku that explains writes more than six times its English → Korean's normal length of 0.49 Korean
+            # characters for each English one, and at least 24 characters, spaces never counted.
+            (clause("hello", "가" * 23), []),
+            (clause("hello", "가" * 24), ["Haiku explained instead of translating"]),
+            (clause(" hello there ", "가" * 29), []),
+            (clause("hello there", "가 " * 30), ["Haiku explained instead of translating"]),
             (clause("…", "가" * 31), []),
-            # Korean mostly in Latin letters, past half its letters, was left in English.
+            # Korean whose letters are mostly in words copied from the English was left untranslated.
             (clause("ab", "a가. "), []),
-            (clause("ab", "ab가"), ["Left in English"]),
+            (clause("ab", "ab가"), ["Left untranslated"]),
+            (clause("the Budget", "budget은 예산안입니다"), []),
+            (clause("the Budget", "budget은"), ["Left untranslated"]),
+            (clause("the plan", "plan B"), ["Left untranslated"]),
             (clause("…", "…"), []),
             (clause("hi", meaning_score=5.0), []),
             (clause("hi", meaning_score=5.01), ["Meaning strayed"]),
             (clause("hi", lag_s=5.0), []),
             (clause("hi", lag_s=5.01), ["Slow to appear"]),
             (
-                clause("hi", "hi " + "가" * 30, lag_s=9.0, meaning_score=9.0),
+                clause("hi", "hi " + "가" * 24, lag_s=9.0, meaning_score=9.0),
                 ["Haiku explained instead of translating", "Meaning strayed", "Slow to appear"],
             ),
         ],
@@ -1954,10 +2570,61 @@ class TestTranslationFlags:
     ) -> None:
         run = a_kept_translation_run(tmp_path / "runs", {"before": [], "after": [kept]})
 
-        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
 
         assert [flag["kind"] for flag in watched["flags"]] == kinds
         assert all(flag["status"] == "new" for flag in watched["flags"])
+
+    @pytest.mark.parametrize(
+        ("kept", "kinds"),
+        [
+            # English runs about twice as long as the Korean it translates, so this is an ordinary translation.
+            (clause("회의를 시작합시다", "Let's get this meeting started, shall we, everyone"), []),
+            # Past six times that, at 98 letters for these 8 Korean ones, Haiku explained.
+            (clause("회의를 시작합시다", "a" * 97), []),
+            (clause("회의를 시작합시다", "a " * 98), ["Haiku explained instead of translating"]),
+            # Korean copied into the English was left untranslated, whatever script it is in.
+            (clause("회의를 시작합시다", "회의를 시작합시다."), ["Left untranslated"]),
+            (clause("회의를 시작합시다", "Let's start 회의를"), []),
+            # No Meaning-strayed limit is kept for Korean → English yet, so no score is past it.
+            (clause("회의", "The meeting", meaning_score=25.0), []),
+        ],
+    )
+    def test_a_korean_into_english_clause_is_flagged_by_its_own_pair(
+        self, tmp_path: Path, kept: dict[str, Any], kinds: list[str]
+    ) -> None:
+        run = a_kept_translation_run(tmp_path / "runs", {"before": [], "after": [kept]}, "kor_Hang → eng_Latn")
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
+
+        assert [flag["kind"] for flag in watched["flags"]] == kinds
+
+    def test_a_pair_with_no_meaning_strayed_limit_reports_meaning_scores_and_flags_none_strayed(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_kept_translation_run(
+            tmp_path / "runs",
+            {"before": [], "after": [clause("hola", "hello", meaning_score=24.0)]},
+            "spa_Latn → eng_Latn",
+        )
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
+
+        assert watched["pairs"] == [{"spoken": "spa_Latn", "reading": "eng_Latn", "meaning_strayed_past": None}]
+        assert [
+            r["meaning_score"] for s in watched["after"]["stretches"] for c in s["clauses"] for r in c["readings"]
+        ] == [24.0]
+        assert watched["flags"] == []
+
+    def test_a_pair_with_no_normal_length_ratio_yet_flags_no_haiku_explaining(self, tmp_path: Path) -> None:
+        # French's length against English isn't measured yet, so even 200 letters for "bonjour" aren't judged.
+        run = a_kept_translation_run(
+            tmp_path / "runs", {"before": [], "after": [clause("bonjour", "a " * 200)]}, "fra_Latn → eng_Latn"
+        )
+
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
+
+        assert watched["flags"] == []
 
     def test_a_flag_is_matched_by_kind_stretch_and_clause(self, tmp_path: Path) -> None:
         run = a_kept_translation_run(
@@ -1976,7 +2643,7 @@ class TestTranslationFlags:
             },
         )
 
-        watched = TestClient(watching_page([run], tmp_path / "runs")).get("/watched").json()
+        watched = TestClient(watching_page([run], tmp_path / "runs", a_material(tmp_path))).get("/watched").json()
 
         assert [
             (flag["kind"], flag["status"], flag["from_s"], flag["to_s"], flag["said"], flag["before"], flag["after"])
@@ -1984,14 +2651,16 @@ class TestTranslationFlags:
         ] == [
             ("Slow to appear", "still there", 4.5, 10.5, "the meeting", "회의", "회의"),
             ("Slow to appear", "new", 6.5, 14.5, "the meeting", "그 회의", "그 회의"),
-            ("Left in English", "fixed", 7.0, 9.0, "to", "to", "에"),
+            ("Left untranslated", "fixed", 7.0, 9.0, "to", "to", "에"),
             ("Meaning strayed", "new", 7.0, 9.0, "to", "to", "에"),
         ]
         assert {flag["place"] for flag in watched["flags"]} == {"EN2002a 1530"}
 
 
 # The plan of a Hearing reading of short replies, scored by every Measure that times what was shown.
-HEARING_PLAN = "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown, Final]"
+HEARING_PLAN = (
+    "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown, Final]"
+)
 
 
 def a_mumbled_clip(shelf: FakeHomeShelf, tmp_path: Path) -> str:
@@ -2016,7 +2685,7 @@ class TestAHearingReading:
         shelf = FakeHomeShelf(SteppedClock())
         made = a_test_clip_set(shelf, {"tiny-1": 100})
         heard(shelf, made, tmp_path, {"tiny-1": 100})
-        plan = "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [Erasure]"
+        plan = "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [Erasure]"
 
         run = read(a_plan(tmp_path / "bench", plan), shelf, made, tmp_path / "bench")
 
@@ -2024,6 +2693,37 @@ class TestAHearingReading:
         # Each 5 replies in turn, "yes", "no", "sure", "right" and "okay", saved as said: 18 visible characters.
         assert short_replies["saved_characters"] == 20 * 18
         assert short_replies["Erasure"] == {"per_saved_character": 0.0, "limit": "under 0.2"}
+
+
+# A plain turn said in Korean, borrowing an English word, and Korean short replies.
+KOREAN_PLAIN_WORDS = ("이번", "quarter의", "예산은")
+KOREAN_REPLIES = ("네", "아니요", "좋아요", "맞아요", "그래요")
+
+
+class TestHearingScoredInCharacters:
+    def test_a_korean_reading_counts_wrong_characters_a_misheard_borrowed_word_once(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": HandMade(turns_of(100, KOREAN_PLAIN_WORDS, KOREAN_REPLIES))})
+        # Ann's 51st line heard with "quarter" as "kwarter": two letters wrong, but one borrowed word.
+        kwarter = Said("ann", 50 * EXCHANGE_SECONDS, "이번 kwarter의 예산은", heard_by={"phone-1": 0.1})
+        heard(
+            shelf,
+            made,
+            tmp_path,
+            {"tiny-1": 100},
+            {50: kwarter},
+            plain_words=KOREAN_PLAIN_WORDS,
+            replies=KOREAN_REPLIES,
+        )
+        spoken_material(tmp_path, "kor_Hang", "clips", {"test": made, "fitting": None})
+        plan = "route: hearing\nlanguages: kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]"
+
+        run = read(a_plan(tmp_path / "bench", plan), shelf, made, tmp_path / "bench")
+
+        plain = next(row for row in results_of(run)["rows"] if row["row"] == "plain turns")
+        # Each plain turn is 7 characters, "quarter" one of them: 이 번 quarter 의 예 산 은.
+        assert (plain["words_said"], plain["wrong_words"]) == (plain["turns"] * 7, 1)
+        assert "Plain turns: 0.14 → 0.14 wrong characters per 100 said" in (run / "comparison.md").read_text()
 
 
 class TestHearingGuessesRemembered:
@@ -2095,7 +2795,10 @@ class TestHearingComparisonSays:
         shelf = FakeHomeShelf(SteppedClock())
         made = a_test_clip_set(shelf, {"tiny-1": 100})
         heard(shelf, made, tmp_path, {"tiny-1": 100})
-        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+        )
 
         first = read(plan, shelf, made, tmp_path / "bench")
         # Before kept as code older than remembered guesses kept it: with no record of how it asked Haiku.
@@ -2120,7 +2823,9 @@ NEW_BUILDS = ("speech model 2", "diarizer 1")
 
 
 class TestTheWholeRun:
-    def test_on_hearing_a_figure_is_better_toward_its_limit_and_worse_away(self, tmp_path: Path) -> None:
+    def test_on_hearing_a_figure_with_a_limit_is_better_toward_it_and_worse_away_and_one_with_none_never_moves(
+        self, tmp_path: Path
+    ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
         made = a_test_clip_set(shelf, {"tiny-1": 100})
         # Before the change, the models never hear two of ann's lines late on; after it, new ones never hear her second.
@@ -2129,20 +2834,25 @@ class TestTheWholeRun:
         (a_working_copy(tmp_path) / "models.txt").write_text("\n".join(NEW_BUILDS) + "\n")
         plan = a_plan(
             tmp_path / "bench",
-            "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown]",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown]",
         )
         run = read(plan, shelf, made, tmp_path / "bench")
 
-        watched = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()
+        watched = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()
+        )
 
         # As comparison.md says: plain turns' wrong words 2.02 → 1.01 per 100 said, First shown typical 1.2 → 1.7 s on
-        # short replies and 1.7 → 3.95 s on plain turns, and nothing else moved.
+        # short replies and 1.7 → 3.95 s on plain turns, and nothing else moved. tcpWER has no limit, so it never moves.
         limit = "1 s or less, typical and slowest"
+        assert {(mark.pop("spoken"), mark.pop("reading")) for mark in watched["whole_run"]} == {("eng_Latn", None)}
         assert [tuple(mark.values()) for mark in watched["whole_run"]] == [
             ("short reply", "tcpWER, share", "0", "0", "about the same", None),
             ("short reply", "First shown, typical", "1.2 s", "1.7 s", "worse", limit),
             ("short reply", "First shown, slowest", "2.2 s", "2.2 s", "about the same", limit),
-            ("plain turns", "tcpWER, share", "0.02", "0.01", "better", None),
+            ("plain turns", "tcpWER, share", "0.02", "0.01", "about the same", None),
             ("plain turns", "First shown, typical", "1.7 s", "3.95 s", "worse", limit),
             ("plain turns", "First shown, slowest", "4.7 s", "4.7 s", "about the same", limit),
         ]
@@ -2150,7 +2860,11 @@ class TestTheWholeRun:
     def test_on_translation_each_figure_is_marked_as_the_printed_comparison_marks_it(self, tmp_path: Path) -> None:
         run = a_translation_reading(tmp_path, after_in_hangul=True)
 
-        marks = TestClient(watching_page([run.name], tmp_path / "bench" / "runs")).get("/watched").json()["whole_run"]
+        marks = (
+            TestClient(watching_page([run.parent.name], tmp_path / "bench" / "runs", a_material(tmp_path)))
+            .get("/watched")
+            .json()["whole_run"]
+        )
 
         assert [(mark["row"], mark["name"], mark["moved"], mark["limit"]) for mark in marks] == [
             (None, "Lag, typical", "about the same", None),
@@ -2166,3 +2880,181 @@ class TestTheWholeRun:
                 lines[mark["name"]]["after"],
             )
             assert (lines[mark["name"]]["mark"] == "beyond") == (mark["moved"] != "about the same")
+
+    def test_a_run_of_two_pairs_marks_each_figure_of_each_pair_as_its_own_comparison_marks_it(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run_of(tmp_path, "[eng_Latn → kor_Hang, spa_Latn → kor_Hang]", "spa_Latn", after_in_hangul=True)
+        runs = tmp_path / "bench" / "runs"
+
+        for pair in ("eng_Latn-kor_Hang", "spa_Latn-kor_Hang"):
+            marks = (
+                TestClient(watching_page([f"{run.name}/{pair}"], runs, a_material(tmp_path)))
+                .get("/watched")
+                .json()["whole_run"]
+            )
+
+            lines = figure_lines(run / pair)
+            assert [(mark["name"], mark["moved"]) for mark in marks] == [
+                ("Lag, typical", "about the same"),
+                ("Lag, slowest 1 in 10", "about the same"),
+                ("Erasure, characters taken back per 100 shown", "about the same"),
+                ("Meaning score, as first shown", "worse"),
+                ("Meaning score, as finally shown", "worse"),
+            ]
+            for mark in marks:
+                assert (mark["before"].removesuffix(" s"), mark["after"].removesuffix(" s")) == (
+                    lines[mark["name"]]["before"],
+                    lines[mark["name"]]["after"],
+                )
+
+
+# The first view's key to its grid, as the end-of-run message prints it under the grid.
+GRID_KEY = "  ▼ worse  ▲ better  · about the same  ? no limit yet  – not played  (a number: its new Flags)"
+
+
+def new_flags(run: Path, material: BenchMaterial, pair: tuple[str, str | None]) -> int:
+    """How many Flags of `pair` in `run` Watching lists as new."""
+    watched = TestClient(watching_page([str(run)], run.parent, material)).get("/watched").json()
+    return sum(flag["status"] == "new" and (flag["spoken"], flag["reading"]) == pair for flag in watched["flags"])
+
+
+class TestTheFirstView:
+    def test_a_one_pair_run_ends_with_its_verdict_a_one_square_grid_and_a_card_with_only_the_measure_that_moved(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_translation_reading(tmp_path, after_in_hangul=True).parent
+        material = a_material(tmp_path)
+        new = new_flags(run, material, ("eng_Latn", "kor_Hang"))
+        meaning = figure_lines(run / "eng_Latn-kor_Hang")["Meaning score, as finally shown"]
+
+        said = first_view_said(run, material)
+
+        assert new > 0
+        assert said.splitlines() == [
+            "Worse in 1 of 1 Language pair",
+            "           Korean",
+            f"  English  ▼{new}",
+            GRID_KEY,
+            f"Worse: English read in Korean, {new} new Flags",
+            f"  Meaning score, as finally shown: {meaning['before']} → {meaning['after']}",
+        ]
+
+    def test_adding_a_pair_adds_a_square_and_a_card_never_a_section(self, tmp_path: Path) -> None:
+        run = a_run_of(tmp_path, "[eng_Latn → kor_Hang, spa_Latn → kor_Hang]", "spa_Latn", after_in_hangul=True)
+        material = a_material(tmp_path)
+        english, spanish = (new_flags(run, material, (code, "kor_Hang")) for code in ("eng_Latn", "spa_Latn"))
+        meaning = {
+            code: figure_lines(run / f"{code}-kor_Hang")["Meaning score, as finally shown"]
+            for code in ("eng_Latn", "spa_Latn")
+        }
+
+        said = first_view_said(run, material)
+
+        # Spanish → Korean has no Meaning-strayed limit, so its worse Meaning scores raise no Flag.
+        assert (english > 0, spanish) == (True, 0)
+        assert said.splitlines() == [
+            "Worse in 2 of 2 Language pairs",
+            "           Korean",
+            f"  English  ▼{english}",
+            "  Spanish  ▼",
+            GRID_KEY,
+            f"Worse: English read in Korean, {english} new Flags",
+            f"  Meaning score, as finally shown: {meaning['eng_Latn']['before']} → {meaning['eng_Latn']['after']}",
+            "Worse: Spanish read in Korean",
+            f"  Meaning score, as finally shown: {meaning['spa_Latn']['before']} → {meaning['spa_Latn']['after']}",
+            "No Meaning-strayed limit yet for Spanish read in Korean: its Meaning scores show, unflagged.",
+        ]
+
+    def test_a_steady_set_of_three_languages_with_no_limit_yet_says_nothing_got_worse_and_counts_none_about_the_same(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run_of(tmp_path, "eng_Latn + spa_Latn + fra_Latn", "spa_Latn", "fra_Latn")
+
+        said = first_view_said(run, a_material(tmp_path))
+
+        assert said.splitlines() == [
+            "Nothing got worse",
+            "           English  Spanish  French",
+            "  English           ?        ?",
+            "  Spanish  ?                 ?",
+            "  French   ?        ?",
+            GRID_KEY,
+            "No Meaning-strayed limit yet for English read in Spanish, English read in French, Spanish read in English, "
+            "Spanish read in French, French read in English, French read in Spanish: their Meaning scores show, "
+            "unflagged.",
+        ]
+
+    def test_a_reading_the_plan_named_but_the_run_kept_none_of_is_noted_as_not_played_and_why(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run_of(tmp_path, "[eng_Latn → kor_Hang, spa_Latn → kor_Hang]", "spa_Latn")
+        shutil.rmtree(run / "spa_Latn-kor_Hang")
+        shutil.rmtree(tmp_path / "material" / "spa_Latn")
+
+        said = first_view_said(run, a_material(tmp_path))
+
+        assert said.splitlines() == [
+            "Nothing got worse",
+            "           Korean",
+            "  English  ·",
+            "  Spanish  –",
+            GRID_KEY,
+            "About the same in 1.",
+            "Spanish read in Korean: not played, no Test meetings yet",
+        ]
+
+    def test_on_hearing_the_grid_is_a_line_for_each_table_and_the_card_says_each_row_that_moved(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        # As the Whole run's Hearing test: First shown gets later on both rows, and plain turns' wrong words fewer.
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {50: None, 60: None})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {1: None}, NEW_BUILDS)
+        (a_working_copy(tmp_path) / "models.txt").write_text("\n".join(NEW_BUILDS) + "\n")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown]",
+        )
+        run = read(plan, shelf, made, tmp_path / "bench").parent
+        material = a_material(tmp_path)
+        new = new_flags(run, material, ("eng_Latn", None))
+
+        said = first_view_said(run, material)
+
+        flags = f", {new} new Flag{'s' * (new != 1)}" if new else ""
+        assert said.splitlines() == [
+            "Worse in 1 of 1 table",
+            f"  ▼{new or ''} English",
+            GRID_KEY,
+            f"Worse: English{flags}",
+            "  short reply: First shown, typical: 1.2 s → 1.7 s",
+            "  plain turns: First shown, typical: 1.7 s → 3.95 s",
+        ]
+
+    def test_a_hearing_table_whose_headline_measures_have_no_limit_has_no_limit_yet_even_where_they_moved(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        # As above, plain turns' wrong words get fewer; but tcpWER has no limit to judge that by.
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {50: None, 60: None})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {1: None}, NEW_BUILDS)
+        (a_working_copy(tmp_path) / "models.txt").write_text("\n".join(NEW_BUILDS) + "\n")
+        plan = a_plan(
+            tmp_path / "bench",
+            "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+        )
+        run = read(plan, shelf, made, tmp_path / "bench").parent
+        material = a_material(tmp_path)
+        new = new_flags(run, material, ("eng_Latn", None))
+
+        said = first_view_said(run, material)
+
+        assert said.splitlines() == [
+            "Nothing got worse",
+            f"  ?{new or ''} English",
+            GRID_KEY,
+            "No limit yet on the headline Measures of English: its figures show, unjudged.",
+        ]

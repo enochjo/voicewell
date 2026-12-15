@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Bench on the Mac: <plan> reads a plan; remake rents GPUs to hear Test clips; label has Opus label the Translation
-# meetings; watch <run> shows a run of either route.
+# The Bench on the Mac: <plan> reads a plan; remake <code> rents GPUs to hear a spoken language's Test clips; label
+# <code> has Opus label its Test meetings; watch <run> shows a run of either route.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh

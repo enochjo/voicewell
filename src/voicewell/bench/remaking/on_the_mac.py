@@ -47,12 +47,12 @@ _ENDING = timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class GpuHearing:
-    """What the remaking command hears and how: the Test clip set and the Fitting clip set, the builds of today's models
-    a Recorded hearing must have been heard with to count, Renting, the secrets only the GPU sees, and the checkout
-    whose code the GPU runs."""
+    """What the remaking command hears and how: a spoken language's Test clip set and its Fitting clip set, if any, the
+    builds of today's models a Recorded hearing must have been heard with to count, Renting, the secrets only the GPU
+    sees, and the checkout whose code the GPU runs."""
 
     test_clip_set: str
-    fitting_clip_set: str
+    fitting_clip_set: str | None
     builds: tuple[str, ...]
     renting: Renting
     gpu_secrets: Mapping[str, str]
@@ -68,6 +68,8 @@ def hear_on_gpus(asked: Sequence[str], mac: Mac, gpus: GpuHearing) -> str:
     test_clips = kept_test_clips(gpus.test_clip_set, mac.shelf, mac.local_copies)
     sets = [(gpus.test_clip_set, test_clips if _EVERY in asked else _first_of_each_situation(test_clips))]
     if _FITTING in asked:
+        if gpus.fitting_clip_set is None:
+            raise Stopped("This language has no Fitting clips yet, so nothing was rented.")
         sets.append((gpus.fitting_clip_set, kept_test_clips(gpus.fitting_clip_set, mac.shelf, mac.local_copies)))
     hearings = RecordedHearings(mac.shelf, gpus.builds)
     with mac.turn("the remaking command"):

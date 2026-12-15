@@ -103,15 +103,17 @@ _LABELS = (
 OFFERED = {label.name: label for label in _LABELS}
 
 
-def meaning_labels(file: Path, meetings: Sequence[str], so: str) -> KeptLabels:
-    """The meaning labels kept in `file`. Raises Stopped, saying that `so`, unless they were made at this labelling
-    version, for every meeting of `meetings`, with every meaning label."""
+def meaning_labels(file: Path, meetings: Sequence[str], spoken: str, so: str) -> KeptLabels:
+    """The meaning labels kept in `file` for the meetings said in `spoken`. Raises Stopped, saying that `so`, unless
+    they were made at this labelling version, for every meeting of `meetings`, with every meaning label."""
     kept = read_kept(file)
     unmade = [meeting for meeting in meetings if kept is None or meeting not in kept.meetings]
     if kept is None or unmade:
         first = unmade[0] if unmade else "any meeting"
-        raise Stopped(f"The meaning labels aren't made for {first}, so {so}: make them with scripts/bench label.")
-    again = f"so {so}: make them again with scripts/bench label."
+        raise Stopped(
+            f"The meaning labels aren't made for {first}, so {so}: make them with scripts/bench label {spoken}."
+        )
+    again = f"so {so}: make them again with scripts/bench label {spoken}."
     if kept.version != LABELLING_VERSION:
         raise Stopped(
             f"The meaning labels were made at labelling version {kept.version}, not {LABELLING_VERSION}, {again}"

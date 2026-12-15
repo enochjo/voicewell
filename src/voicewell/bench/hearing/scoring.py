@@ -37,7 +37,8 @@ type _LineKey = int
 
 @dataclass(frozen=True)
 class TurnScore:
-    """What scoring the whole clip found of one Answer key turn, its words counted after the clean-up. Words go to the
+    """What scoring the whole clip found of one Answer key turn, its words counted after the clean-up: a "word" is a
+    unit its language is scored in, a word, or a visible character with a borrowed word whole. Words go to the
     turn they were said in, or an extra word to the turn nearest it in time; a shown line to the turn most of its
     matched words came from, or else nearest it in time. Seconds are in no particular order."""
 
@@ -115,32 +116,38 @@ class _Counts:
     renaming_waits: list[float] = field(default_factory=list)
 
 
-def score(played: PlayedTable, clip: TestClip) -> ClipScore:
-    """`clip`, as `played`, read as heard, scored against its Answer key by one tcpWER alignment. A wrong word the
-    Transcript added goes to the turn nearest it in time. An Answer key with no words after the clean-up is a bug."""
+def score(played: PlayedTable, clip: TestClip, spoken: str) -> ClipScore:
+    """`clip`, said in `spoken`, as `played`, read as heard, scored by one tcpWER alignment (tcpCER in a language scored
+    in characters); an extra word goes to the nearest turn in time. An Answer key with no words left is a bug."""
     turns = clip.answer_key
     # Cleaned word by word, unlike CHiME-8's line by line, since both sides here time every word: each keeps its own
     # timing rather than one spread evenly over a line up to 20 s long. Only clean-ups that join words differ.
     said_words = [(number, turn.speaker, word) for number, turn in enumerate(turns) for word in turn.words]
     said = _segments(
-        _Spoken(speaker, word.text, word.start_s, word.end_s, turn=number, said_word=place)
-        for place, (number, speaker, word) in enumerate(said_words)
+        (
+            _Spoken(speaker, word.text, word.start_s, word.end_s, turn=number, said_word=place)
+            for place, (number, speaker, word) in enumerate(said_words)
+        ),
+        spoken,
     )
     shown_at, final_at = _first_showings(played)
     # A Saved line's id is its place as saved.
     in_order = sorted(enumerate(played.saved), key=lambda numbered: numbered[1].words[0].start)
     heard = _segments(
-        _Spoken(
-            f"voice {line.voice}",
-            word.text if word.kind != "drowned" else "",
-            word.start,
-            word.end,
-            (shown_at[number, place], final_at[number, place]),
-            line=number,
-            guessed=word.kind == "guessed",
-        )
-        for number, line in in_order
-        for place, word in enumerate(line.words)
+        (
+            _Spoken(
+                f"voice {line.voice}",
+                word.text if word.kind != "drowned" else "",
+                word.start,
+                word.end,
+                (shown_at[number, place], final_at[number, place]),
+                line=number,
+                guessed=word.kind == "guessed",
+            )
+            for number, line in in_order
+            for place, word in enumerate(line.words)
+        ),
+        spoken,
     )
     assert said, "an Answer key always has words"
     # MeetEval takes a session with no segment for a missing one, so a Transcript with no words is one empty segment.
@@ -166,9 +173,15 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
     firsts_by_line: list[list[float]] = [[] for _ in played.saved]
     aligned = _tcpwer_aligned(said, heard or [nothing_heard])
 
+    # A word as cleaned up holds one unit, or, in a language scored in characters, all its characters.
+    units_of = str.split if languages.scoring_unit(spoken) is languages.ScoredIn.CHARACTERS else lambda words: [words]
+
     def the_same_word_then(one: _Segment, other: _Segment) -> bool:
+        """Whether the scored unit `one` is in the word `other`, as cleaned up, and both were said at once."""
         return bool(
-            one["words"] == other["words"] and one["said"][0] < other["said"][1] and other["said"][0] < one["said"][1]
+            one["words"] in units_of(other["words"])
+            and one["said"][0] < other["said"][1]
+            and other["said"][0] < one["said"][1]
         )
 
     def place(person: _Segment) -> tuple[int, int]:
@@ -757,7 +770,8 @@ class _Segment(TypedDict):
     said_word: int | None
 
 
-def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
+def _segments(words: Iterable[_Spoken], spoken: str) -> list[_Segment]:
+    """Each of `words` with text left once cleaned up, its text the units `spoken` is scored in."""
     return [
         _Segment(
             session_id=_SESSION,
@@ -773,5 +787,6 @@ def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
             said_word=word.said_word,
         )
         for word in words
-        if (cleaned := languages.scoring_clean_up(word.text, languages.BENCH_SPOKEN_LANGUAGE))
+        # MeetEval scores space-separated words, so each scoring unit, a word or a character, is one of them.
+        if (cleaned := " ".join(languages.scoring_units(word.text, spoken)))
     ]

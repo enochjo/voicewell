@@ -322,6 +322,7 @@ interface = [
     "src/voicewell/bench/watching/page/watching_file",
     "src/voicewell/bench/watching/page/sample.watching.json",
     "src/voicewell/bench/watching/page/sample.translation.watching.json",
+    "src/voicewell/bench/watching/page/sample.languages.watching.json",
 ]
 libraries = ["vitest"]
 

@@ -1,5 +1,6 @@
-// Watching's Translation view: a stretch played on its own clock, the reader's phone, and the Clause panel, one row per
-// Clause under a now line, in the frame both routes share.
+// Watching's Translation view: a stretch played on its own clock, a reader's phone picked beneath it, and the Clause
+// panel, the language grid: a column per language of the run, one row per Clause under a now line, in the frame both
+// routes share.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AMBER,
@@ -25,7 +26,9 @@ import {
 import {
   clauseTrack,
   clock,
+  languageGrid,
   playFrom,
+  type ReadingCell,
   type ShownFlag,
   type Silent,
   type StretchShown,
@@ -34,18 +37,25 @@ import {
   TOOK_TO_APPEAR_GUIDES,
   ticks,
 } from "./shown";
-import type { WatchedStretch } from "./watching_file";
+import type { WatchedStretch, WatchedTranslationRun } from "./watching_file";
 
-// A Translation stretch, by its picker value `place`, in the same frame as Hearing: the reader's screen in the phone,
-// played on the stretch's own clock, as there is no audio, and the Clause panel beside it; the Flag opened moves time
-// to when its Clause first showed.
+// A stretch of the Translation run `translation`, by its picker value `place`, in the same frame as Hearing: a reader's
+// screen in the phone, picked beneath it when the stretch has several, played on the stretch's own clock, as there is
+// no audio, and the language grid beside it; the Flag opened moves time to when its Clause first showed.
 export function TranslationWatching({
   place,
   stretch,
+  translation,
   ...watch
-}: Watch & { readonly place: string; readonly stretch: WatchedStretch }) {
-  const { run, showing, flag, open } = watch;
-  const shown = useMemo(() => stretchShown(stretch), [stretch]);
+}: Watch & {
+  readonly place: string;
+  readonly stretch: WatchedStretch;
+  readonly translation: WatchedTranslationRun;
+}) {
+  const { run, showing, flag, open, choose } = watch;
+  const shown = useMemo(() => stretchShown(stretch, translation), [stretch, translation]);
+  // The reader whose phone is shown, by its place among the stretch's readers.
+  const [reader, setReader] = useState(0);
   // Set while time runs on, from the moment play was pressed.
   const [running, setRunning] = useState<Silent | null>(null);
   // The stretch's moment shown, in seconds.
@@ -78,14 +88,36 @@ export function TranslationWatching({
   const toggle = () => setRunning(running === null ? playFrom(moment, shown.end, performance.now()) : null);
   useSpaceBarToggles(toggle);
   useOpenedFlagMovesTime(flag, goTo);
-  const screen = shown.screenAt(moment);
+  const screen = shown.screenAt(moment, reader);
   return (
     <WatchingFrame
       filter={watch.filter}
       title={watch.title}
-      left={<LeftColumn run={run} showing={showing} flag={flag} open={open} more={[]} />}
-      underPhone={0}
-      phoneColumn={(width) => <Phone width={width} screen={screen} />}
+      left={<LeftColumn run={run} showing={showing} flag={flag} open={open} choose={choose} more={[]} />}
+      underPhone={READER_PICKER}
+      phoneColumn={(width) => (
+        <>
+          <Phone width={width} screen={screen} />
+          <div style={{ fontSize: 12, color: MUTED, textAlign: "center", height: READER_PICKER - 6 }}>
+            {shown.readers.length > 1 ? (
+              <select
+                aria-label="Reader's phone"
+                value={reader}
+                onChange={(event) => setReader(Number(event.target.value))}
+                style={{ font: "inherit" }}
+              >
+                {shown.readers.map((label, place) => (
+                  <option key={label} value={place}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              shown.readers[0]
+            )}
+          </div>
+        </>
+      )}
       main={
         <>
           <PlayerBar
@@ -96,6 +128,7 @@ export function TranslationWatching({
             before={null}
           />
           <ClausePanel
+            columns={languageGrid(translation)}
             shown={shown}
             now={moment}
             playing={running !== null}
@@ -112,18 +145,24 @@ export function TranslationWatching({
 
 // How a wait or a Meaning score judged at a glance is coloured.
 const JUDGED = { green: GOOD, amber: AMBER, red: BAD } as const;
-// The Clause panel's columns: English said, Took to appear, Lag, Korean on the phone, Meaning score.
-const CLAUSE_COLUMNS = "minmax(110px, 1fr) minmax(120px, 1.5fr) 52px minmax(140px, 1.5fr) 92px";
+// The room under the phone, in px, for the reader picker.
+const READER_PICKER = 34;
+// Each column of the language grid takes an even share, never narrower than a Clause's words can be read in.
+const gridColumns = (count: number) => Array.from({ length: count }, () => "minmax(150px, 1fr)").join(" ");
 const CLAUSE_CELL = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
 // A Clause's row's height, in px, each the same, so the now line moves through them evenly; and the room left of the
 // rows, in px, for the now line's time, so it never covers a Clause.
-const CLAUSE_ROW = 36;
+const CLAUSE_ROW = 46;
 const NOW_GUTTER = 76;
+// The "Took to appear" bar's width in a cell, in px.
+const BAR = 44;
 
-// The stretch's Clauses, one row each in the order said, at its moment `now` under a red line fixed in the panel's
-// middle: rows above it said, rows below not yet. The rows slide past the line as time runs on; dragging or scrolling
-// them asks to `scrub`, and a row clicked asks to `goTo` when it was said, the rows gliding there.
+// The stretch's Clauses, one row each in the order said, across the language grid's `columns`, at its moment `now`
+// under a red line fixed in the panel's middle: rows above it said, rows below not yet. The rows slide past the line as
+// time runs on; dragging or scrolling them asks to `scrub`, and a row clicked asks to `goTo` when it was said, the rows
+// gliding there.
 function ClausePanel({
+  columns,
   shown,
   now,
   playing,
@@ -132,6 +171,7 @@ function ClausePanel({
   glideNext,
   flag,
 }: {
+  readonly columns: readonly { readonly code: string; readonly heading: string }[];
   readonly shown: StretchShown;
   readonly now: number;
   readonly playing: boolean;
@@ -141,6 +181,7 @@ function ClausePanel({
   readonly flag: ShownFlag | null;
 }) {
   const { rows } = shown.rowsAt(now);
+  const template = gridColumns(columns.length);
   const track = useMemo(() => clauseTrack(shown.saidAt, shown.end, CLAUSE_ROW), [shown]);
   const view = useGlide(now, playing, glideNext);
   const box = useRef<HTMLDivElement>(null);
@@ -196,10 +237,13 @@ function ClausePanel({
           flexWrap: "wrap",
         }}
       >
-        <span>Click a row to go there · drag or scroll to move through the stretch</span>
+        <span>
+          One row per Clause, <b style={{ color: INK }}>bold</b> where it was said · click a row to go there · drag or
+          scroll to move through the stretch
+        </span>
         <span style={{ flex: 1 }} />
         <span>
-          <b style={{ color: INK }}>Bar</b> how long its Korean took to appear, dashed at 3 s and 5 s
+          <b style={{ color: INK }}>Bar</b> how long a reading took to appear, dashed at 3 s and 5 s
         </span>
         <span>
           <b style={{ color: INK }}>Badge</b> its Meaning score
@@ -208,7 +252,7 @@ function ClausePanel({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: CLAUSE_COLUMNS,
+          gridTemplateColumns: template,
           gap: 14,
           padding: `7px 14px 7px ${NOW_GUTTER}px`,
           borderBottom: `1px solid ${RULE}`,
@@ -216,11 +260,11 @@ function ClausePanel({
           flex: "none",
         }}
       >
-        <span style={columnHeading}>English said</span>
-        <span style={columnHeading}>Took to appear</span>
-        <span style={{ ...columnHeading, textAlign: "right" }}>Lag</span>
-        <span style={columnHeading}>Korean on the phone</span>
-        <span style={{ ...columnHeading, textAlign: "right" }}>Meaning score</span>
+        {columns.map(({ code, heading }) => (
+          <span key={code} style={columnHeading}>
+            {heading}
+          </span>
+        ))}
       </div>
       <div
         ref={box}
@@ -237,7 +281,7 @@ function ClausePanel({
           }}
         >
           {rows.map((row, index) => (
-            // Clauses repeat their English, and rows never move, so a row is known by its place.
+            // Clauses repeat their words, and rows never move, so a row is known by its place.
             <button
               type="button"
               key={index}
@@ -252,7 +296,7 @@ function ClausePanel({
               }}
               style={{
                 display: "grid",
-                gridTemplateColumns: CLAUSE_COLUMNS,
+                gridTemplateColumns: template,
                 gap: 14,
                 alignItems: "center",
                 width: "100%",
@@ -271,70 +315,18 @@ function ClausePanel({
                 opacity: row.said ? 1 : 0.38,
               }}
             >
-              <span style={CLAUSE_CELL} title={row.english}>
-                {row.english}
-              </span>
-              <span
-                style={{ position: "relative", height: 16, overflow: "hidden" }}
-                title={row.bar.fades ? `${row.wait.text}: off the end of the scale` : ""}
-              >
-                {TOOK_TO_APPEAR_GUIDES.map((guide) => (
-                  <span
-                    key={guide.seconds}
-                    style={{
-                      position: "absolute",
-                      left: `${guide.at}%`,
-                      top: 0,
-                      bottom: 0,
-                      borderLeft: "1px dashed #d8dce5",
-                    }}
-                  />
-                ))}
-                <span
-                  style={{
-                    position: "absolute",
-                    top: 4,
-                    left: 0,
-                    height: 8,
-                    width: `${row.bar.width}%`,
-                    borderRadius: row.bar.fades ? 0 : "0 4px 4px 0",
-                    background: row.bar.fades
-                      ? `linear-gradient(90deg, ${JUDGED.red} 85%, ${JUDGED.red}33)`
-                      : JUDGED[row.bar.colour],
-                  }}
-                />
-              </span>
-              <span
-                style={{
-                  textAlign: "right",
-                  whiteSpace: "nowrap",
-                  fontVariantNumeric: "tabular-nums",
-                  fontSize: 12,
-                  color: row.wait.slow ? JUDGED.red : STILL,
-                  fontWeight: row.wait.slow ? 700 : 400,
-                }}
-              >
-                {row.wait.text}
-              </span>
-              <span style={CLAUSE_CELL} title={row.waiting ? undefined : row.korean}>
-                {row.waiting ? <span style={{ color: STILL, letterSpacing: 3 }}>• • •</span> : row.korean}
-              </span>
-              <span style={{ textAlign: "right" }} title={`Meaning score ${row.drift.score}, lower is better`}>
-                <span
-                  style={{
-                    display: "inline-block",
-                    borderRadius: 10,
-                    padding: "1px 8px",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: JUDGED[row.drift.colour],
-                    background: `${JUDGED[row.drift.colour]}1f`,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {row.drift.words}
-                </span>
-              </span>
+              {row.cells.map((cell, column) =>
+                column === row.column ? (
+                  <span key={columns[column]?.code} style={{ ...CLAUSE_CELL, fontWeight: 650 }} title={row.words}>
+                    <span style={{ display: "block", color: STILL, fontWeight: 400, fontSize: 11 }}>{row.at}</span>
+                    {row.words}
+                  </span>
+                ) : cell === null ? (
+                  <span key={columns[column]?.code} />
+                ) : (
+                  <Reading key={columns[column]?.code} cell={cell} />
+                ),
+              )}
             </button>
           ))}
         </div>
@@ -369,5 +361,72 @@ function ClausePanel({
         </div>
       </div>
     </section>
+  );
+}
+
+// What one reader saw of a Clause: its "Took to appear" bar, its wait and its Meaning score over its reading, or a
+// waiting mark while it is said but not yet on that reader's phone.
+function Reading({ cell }: { readonly cell: ReadingCell }) {
+  return (
+    <span style={{ minWidth: 0 }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
+        <span
+          style={{ position: "relative", width: BAR, height: 8, flex: "none", overflow: "hidden" }}
+          title={cell.bar.fades ? `${cell.wait.text}: off the end of the scale` : ""}
+        >
+          {TOOK_TO_APPEAR_GUIDES.map((guide) => (
+            <span
+              key={guide.seconds}
+              style={{
+                position: "absolute",
+                left: `${guide.at}%`,
+                top: 0,
+                bottom: 0,
+                borderLeft: "1px dashed #d8dce5",
+              }}
+            />
+          ))}
+          <span
+            style={{
+              position: "absolute",
+              top: 1,
+              left: 0,
+              height: 6,
+              width: `${cell.bar.width}%`,
+              borderRadius: cell.bar.fades ? 0 : "0 3px 3px 0",
+              background: cell.bar.fades
+                ? `linear-gradient(90deg, ${JUDGED.red} 85%, ${JUDGED.red}33)`
+                : JUDGED[cell.bar.colour],
+            }}
+          />
+        </span>
+        <span
+          style={{
+            whiteSpace: "nowrap",
+            fontVariantNumeric: "tabular-nums",
+            color: cell.wait.slow ? JUDGED.red : STILL,
+            fontWeight: cell.wait.slow ? 700 : 400,
+          }}
+        >
+          +{cell.wait.text}
+        </span>
+        <span
+          title={`Meaning score ${cell.drift.score}, lower is better`}
+          style={{
+            borderRadius: 10,
+            padding: "0 7px",
+            fontWeight: 600,
+            color: JUDGED[cell.drift.colour],
+            background: `${JUDGED[cell.drift.colour]}1f`,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {cell.drift.words}
+        </span>
+      </span>
+      <span style={{ ...CLAUSE_CELL, display: "block" }} title={cell.waiting ? undefined : cell.text}>
+        {cell.waiting ? <span style={{ color: STILL, letterSpacing: 3 }}>• • •</span> : cell.text}
+      </span>
+    </span>
   );
 }

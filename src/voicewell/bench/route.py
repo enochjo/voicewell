@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, ClassVar, Protocol
 
+from voicewell.bench.language_material import BenchMaterial
 from voicewell.bench.mac import Mac
 from voicewell.bench.plan import BenchPlan, Picked, PickedFrom
 
@@ -35,6 +36,11 @@ class Route(Protocol):
     picked_from: ClassVar[PickedFrom]
     replays_recordings: ClassVar[bool]
 
+    @property
+    def material(self) -> BenchMaterial:
+        """The Bench material it plays from."""
+        ...
+
     def picked(self, plan: BenchPlan, mac: Mac) -> tuple[Picked, ...]:
         """The plan's own pick when it still fits, else a new one. Raises Stopped when the Stock is short."""
         ...
@@ -48,7 +54,7 @@ class Route(Protocol):
         """How many times the code before the change plays the plan, each afresh."""
         ...
 
-    def unheard(self, chosen: Sequence[Picked], mac: Mac) -> list[str]:
+    def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """Each Test clip or meeting of `chosen` this code can't play until it is heard again."""
         ...
 
