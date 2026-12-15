@@ -60,6 +60,18 @@ _Avoid_: Join link, guest link
 The secret that lets the owner's **Phone** start a session at the **Front desk** until sign-in exists.
 _Avoid_: Password, admin key, login
 
+**Host pass**:
+The secret that lets the starting **Phone** into its session as **Host**, once.
+_Avoid_: Host token, admin link
+
+**Host mark**:
+What the starting **Phone** keeps so it gets back in as **Host** after a reload. It works only for that session and never leaves that Phone.
+_Avoid_: Host cookie, Host token
+
+**Shared secret**:
+The secret the **Front desk** and one session's GPU share, so each knows the other is real. It is new for each session and dies with it.
+_Avoid_: Boot token, API key
+
 **Session app**:
 The app a session runs in, on the GPU rented for it.
 _Avoid_: Server, backend
