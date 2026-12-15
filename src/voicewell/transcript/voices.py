@@ -2,6 +2,7 @@
 the Group's Remembered voices, in one place."""
 
 import collections
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -33,8 +34,10 @@ type _Vector = npt.NDArray[np.float64]
 
 @dataclass(frozen=True)
 class RememberedVoice:
-    """One person the session's Group remembers: their Voice name, and the Voiceprint pooled from their speech."""
+    """One person the session's Group remembers, by the voice's own permanent `id`: their Voice name, and the
+    Voiceprint pooled from their speech."""
 
+    id: str
     name: str
     voiceprint: Voiceprint
 
@@ -42,8 +45,8 @@ class RememberedVoice:
 class TemporaryVoices:
     """The Temporary voices made so far, numbered from 1 in the order made. One Voice name is one person: names that
     differ only in capitals and end spaces are one, and a name given to two voices joins them, however unalike. A voice
-    with no name may be recognised by sound as one of `remembered`. A name once kept stays kept; a voice recognised and
-    then given another name leaves its Remembered voice as it was."""
+    with no name may be recognised by sound as one of `remembered`. A voice renamed takes its Remembered voice with it,
+    the same voice under the new name, unless the new name has one already."""
 
     def __init__(self, remembered: Sequence[RememberedVoice]) -> None:
         # Each named voice's Voice name, as last given, in the order first named.
@@ -57,6 +60,8 @@ class TemporaryVoices:
         self._changed: set[int] = set()
         # The Group's Remembered voices as they are to be kept, by their names as compared.
         self._kept = {_compared(voice.name): voice for voice in remembered}
+        # The named voices whose Remembered voice was forgotten elsewhere, kept again only once a person names them.
+        self._unkept: set[int] = set()
         # Each voice made and not joined into another, with its finished turns pooled.
         self._voices: dict[int, _Voice] = {}
         self._made = 0
@@ -152,13 +157,36 @@ class TemporaryVoices:
             if other != voice:
                 joins.append((*self._joined(voice, other), None))
                 voice = joins[-1][1]
-        if voice in self._recognised and _compared(self._names[voice]) != _compared(name):
-            # A correction: the voice was never the person first matched, so their Remembered voice is left as it was.
-            was = _compared(self._names[voice])
-            self._kept[was] = self._remembered[was]
+        was = _compared(self._names.get(voice, name))
+        if was != _compared(name) and (renamed := self._kept.pop(was, None)):
+            # A name put right: the same Remembered voice, unless the new name has one.
+            self._kept.setdefault(_compared(name), _renamed(renamed, name))
+            if (given := self._remembered.pop(was, None)) is not None:
+                self._remembered.setdefault(_compared(name), _renamed(given, name))
         self._names[voice] = name.strip()
         self._recognised.discard(voice)
+        self._unkept.discard(voice)
         return joins
+
+    def changed_elsewhere(self, voice_id: str, voice: RememberedVoice | None) -> None:
+        """Follows a change made elsewhere to the Remembered voice whose id is `voice_id`: forgotten if `voice` is None,
+        so no longer recognised or kept, or else now `voice`, its voices taking its name."""
+        was = next((name for name, kept in self._kept.items() if kept.id == voice_id), None)
+        if was is None:
+            # This session no longer keeps it, so has nothing to follow.
+            return
+        del self._kept[was]
+        given = self._remembered.pop(was, None)
+        holding = [number for number, name in self._names.items() if _compared(name) == was]
+        if voice is None:
+            self._recognised.difference_update(holding)
+            self._unkept.update(holding)
+            return
+        self._kept[_compared(voice.name)] = voice
+        if given is not None:
+            self._remembered[_compared(voice.name)] = voice
+        for number in holding:
+            self._names[number] = voice.name
 
     def recognise(self) -> list[tuple[int, str, float]]:
         """Names each voice with no name as the Remembered voice it is likeliest, at the Recognising line, each name on
@@ -192,10 +220,10 @@ class TemporaryVoices:
 
     def remembered(self) -> tuple[RememberedVoice, ...]:
         """The Group's Remembered voices to keep now: those given at the start, in order, each refreshed by its voice,
-        then each new name a person gave. A name given up in the session stays as last kept."""
+        then each new name a person gave."""
         for voice, name in self._names.items():
             summed = self._voices[voice].summed
-            if summed is None:
+            if summed is None or voice in self._unkept:
                 continue
             pooled = summed / np.linalg.norm(summed)
             given = self._remembered.get(_compared(name))
@@ -208,7 +236,10 @@ class TemporaryVoices:
                 # Half from the start-of-session copy at every keep, so refreshes don't compound in a session.
                 start = np.array(given.voiceprint.values)
                 pooled = (start / np.linalg.norm(start) + pooled) / 2
-            self._kept[_compared(name)] = RememberedVoice(name, Voiceprint(tuple(pooled.tolist())))
+            kept = self._kept.get(_compared(name))
+            # A Remembered voice keeps its id for good; a new one gets one never given before.
+            voice_id = uuid.uuid4().hex if kept is None else kept.id
+            self._kept[_compared(name)] = RememberedVoice(voice_id, name, Voiceprint(tuple(pooled.tolist())))
         return tuple(self._kept.values())
 
     def _joined(self, one: int, other: int) -> tuple[int, int]:
@@ -222,7 +253,10 @@ class TemporaryVoices:
             self._names[into] = name
             if joined in self._recognised:
                 self._recognised.add(into)
+            if joined in self._unkept:
+                self._unkept.add(into)
         self._recognised.discard(joined)
+        self._unkept.discard(joined)
         return joined, into
 
 
@@ -281,6 +315,11 @@ class _Sum:
     def plus(self, values: np.ndarray, count: int) -> "_Sum":
         """This sum with `values`, a sum of `count` voiceprints, added."""
         return _Sum(values.copy() if not self.count else self.values + values, self.count + count)
+
+
+def _renamed(voice: RememberedVoice, name: str) -> RememberedVoice:
+    """The Remembered voice `voice`, the same voice by its id, under the Voice name `name`."""
+    return RememberedVoice(voice.id, name.strip(), voice.voiceprint)
 
 
 def _compared(name: str) -> str:

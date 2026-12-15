@@ -25,22 +25,26 @@ KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigr
   TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token
   ANTHROPIC_API_KEY:anthropic-api-key)
 
-# The RunPod secrets every session's GPU reads, so no key travels in a rental request: each Front desk setting that names
-# one, then, after its colon, the secret's name, which is also the name of the Keychain key it holds.
+# The RunPod secrets a session's GPU reads, so no key travels in a rental: each Front desk setting naming one, then the
+# secret's name, its Keychain key's with - as _, the only names RunPod fills in (docs.runpod.io/pods/templates/secrets).
 # shellcheck disable=SC2034 # read by the scripts that source this
-RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic-api-key SESSION_KEY_ID_RUNPOD_SECRET:tigris-session-key-id
-  SESSION_KEY_SECRET_RUNPOD_SECRET:tigris-session-secret TUNNEL_TOKEN_RUNPOD_SECRET:voicewell-tunnel-token)
+RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key SESSION_KEY_ID_RUNPOD_SECRET:tigris_session_key_id
+  SESSION_KEY_SECRET_RUNPOD_SECRET:tigris_session_secret TUNNEL_TOKEN_RUNPOD_SECRET:voicewell_tunnel_token)
+
+# runpod_secret_key NAME prints the Keychain key the RunPod secret NAME holds.
+runpod_secret_key() { key "${1//_/-}"; }
 
 # runpod_secret_about NAME prints the description the RunPod secret NAME is given: a short one-way fingerprint of the
 # Keychain key it holds, as a RunPod secret can't be read back.
 runpod_secret_about() {
-  printf "Voicewell: the Keychain's %s, fingerprint %s" "$1" "$(printf '%s' "$(key "$1")" | shasum -a 256 | cut -c1-12)"
+  printf "Voicewell: the Keychain's %s, fingerprint %s" "${1//_/-}" \
+    "$(printf '%s' "$(runpod_secret_key "$1")" | shasum -a 256 | cut -c1-12)"
 }
 
 # runpod_secret_current NAME HELD tells whether HELD, as runpod_secrets_held prints it, has the RunPod secret NAME
-# holding the Keychain's key NAME.
+# holding its Keychain key.
 runpod_secret_current() {
-  [[ -n "$(key "$1")" ]] && awk -F'\t' -v n="$1" -v about="$(runpod_secret_about "$1")" '$2 == n && $3 == about {f=1} END {exit !f}' <<< "$2"
+  [[ -n "$(runpod_secret_key "$1")" ]] && awk -F'\t' -v n="$1" -v about="$(runpod_secret_about "$1")" '$2 == n && $3 == about {f=1} END {exit !f}' <<< "$2"
 }
 
 # runpod_graphql BODY sends RunPod's GraphQL API the request BODY, a JSON object, and prints its answer.

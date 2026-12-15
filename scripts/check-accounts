@@ -7,7 +7,7 @@ set -uo pipefail
 source "$(dirname "$0")/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare tunnel session-address runpod runpod-secrets anthropic claude-code
-  hugging-face google tigris session-key stripe aihub)
+  hugging-face google tigris session-key shelf stripe aihub)
 HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
@@ -238,6 +238,12 @@ check_session_key() {
   elif [[ "$bench_read $bench_list" != "403 403" ]]; then
     bad "Session key" "it reaches bench/, which it mustn't: make a new one with scripts/set-up-accounts"
   else ok "Session key" "it reads and writes under voices/ and is refused at bench/"; fi
+}
+
+# scripts/shelf is the one way to touch the Groups' Remembered voices, so it must be able to list them.
+check_shelf() {
+  if "$ACCOUNTS_REPO/scripts/shelf" list >/dev/null 2>&1; then ok Shelf "scripts/shelf lists the Groups"
+  else bad Shelf "scripts/shelf list fails: run it to see why, then scripts/set-up-accounts"; fi
 }
 
 check_stripe() {

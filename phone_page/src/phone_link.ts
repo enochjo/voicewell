@@ -194,8 +194,21 @@ export interface SessionLanguages {
   readonly yours: boolean;
 }
 
+/**
+ * Tells the Host's Phone that its Group's Remembered voices couldn't be read, so no one will be recognised or
+ * remembered this session.
+ */
+export interface VoicesNotRead {
+  readonly kind: "voices_not_read";
+}
+
+/** Tells a Phone that its session has ended, for everyone: nothing more is shown of it. */
+export interface SessionEnded {
+  readonly kind: "session_ended";
+}
+
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | SessionEnded;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -213,6 +226,8 @@ const toPhoneFields = {
   bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no", not_translated: "yes or no" },
   bubble_ended: { id: "whole number" },
   session_languages: { spoken: "strings", here: "whole number", change: "session change", language: "string or none", yours: "yes or no" },
+  voices_not_read: {},
+  session_ended: {},
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
@@ -300,8 +315,16 @@ export interface ReadingLanguageChosen {
   readonly language: string;
 }
 
+/**
+ * Asks the session, on the Host's Phone's text connection, to end for everyone, as the Host confirmed. From a
+ * Guest's Phone it ends nothing.
+ */
+export interface EndSession {
+  readonly kind: "end_session";
+}
+
 /** Every message a Phone sends on its text connection. */
-export type FromPhoneOnText = NameVoice | ReadingLanguageChosen;
+export type FromPhoneOnText = NameVoice | ReadingLanguageChosen | EndSession;
 
 /** Every Reading language a Phone may choose, by its code, with its name in its own script. */
 export const readingLanguages = {
@@ -481,35 +504,30 @@ export interface PhonePageAsk<Answer extends { readonly kind: string }> {
 /** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */
 export const ownerPassHeader = "Owner-Pass";
 
+/** The header a Phone asking how its start is going carries its mark in. */
+export const markHeader = "Start-Mark";
+
 /** The status the Front desk answers a Phone page ask it doesn't let in with. */
 export const notLetInStatus = 401;
 
 /**
- * What sends the Host's Phone into a session: where it connects, the Session address, and the Host pass it
- * arrives with.
+ * That the session is starting or live, with the `mark` the Phone keeps to follow its start and get in: the Host
+ * mark on the Phone that started it, and on any other a mark that lets it in as a Guest.
  */
-export interface WayIn {
-  readonly kind: "way_in";
-  readonly session_address: string;
-  readonly host_pass: string;
-}
-
-/** That a session couldn't start, with `why` in words for the Host. No GPU was left running. */
-export interface StartFailed {
-  readonly kind: "start_failed";
-  readonly why: string;
+export interface Starting {
+  readonly kind: "starting";
+  readonly mark: string;
 }
 
 /** Every answer to the Phone page ask start_session. */
-export type SessionStart = WayIn | StartFailed;
+export type SessionStart = Starting;
 
 /** The Phone page ask start_session, answered with a SessionStart. */
 export const startSession = {
   method: "POST",
   path: "/sessions",
   answers: {
-    way_in: { session_address: "string", host_pass: "string" },
-    start_failed: { why: "string" },
+    starting: { mark: "string" },
   },
 } as const satisfies PhonePageAsk<SessionStart>;
 
@@ -519,4 +537,70 @@ export const startSession = {
  */
 export function readSessionStart(answer: string): SessionStart | undefined {
   return readNamed<SessionStart>(answer, startSession.answers);
+}
+
+/** That the session's GPU isn't running yet. */
+export interface GettingAGpu {
+  readonly kind: "getting_a_gpu";
+}
+
+/** That the session's GPU is running, and the session on it isn't ready yet. */
+export interface SettingUp {
+  readonly kind: "setting_up";
+}
+
+/**
+ * What sends the Host's Phone into its session: where it connects, the Session address, and the Host pass it
+ * arrives with, which works once.
+ */
+export interface WayIn {
+  readonly kind: "way_in";
+  readonly session_address: string;
+  readonly host_pass: string;
+}
+
+/**
+ * What sends a Guest's Phone into the session: where it connects, the Session address, and the session's invite
+ * it arrives with.
+ */
+export interface GuestWayIn {
+  readonly kind: "guest_way_in";
+  readonly session_address: string;
+  readonly invite: string;
+}
+
+/** That a session couldn't start, with `why` in words for the Host. No GPU was left running. */
+export interface StartFailed {
+  readonly kind: "start_failed";
+  readonly why: string;
+}
+
+/** That the mark asked with is for no session starting or live now, as once its session has ended. */
+export interface SessionGone {
+  readonly kind: "session_gone";
+}
+
+/** Every answer to the Phone page ask start_progress. */
+export type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed | SessionGone;
+
+/** The Phone page ask start_progress, answered with a StartProgress. */
+export const startProgress = {
+  method: "POST",
+  path: "/sessions/progress",
+  answers: {
+    getting_a_gpu: {},
+    setting_up: {},
+    way_in: { session_address: "string", host_pass: "string" },
+    guest_way_in: { session_address: "string", invite: "string" },
+    start_failed: { why: "string" },
+    session_gone: {},
+  },
+} as const satisfies PhonePageAsk<StartProgress>;
+
+/**
+ * `answer`, the text the Front desk answered startProgress with, as the StartProgress it is, or undefined when it is none
+ * of the ask's answers, field for field.
+ */
+export function readStartProgress(answer: string): StartProgress | undefined {
+  return readNamed<StartProgress>(answer, startProgress.answers);
 }

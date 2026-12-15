@@ -1,5 +1,6 @@
 // What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Bench's Watching page draws it as the Phone page did.
+import type { KeyboardEvent } from "react";
 import type { ShownWord } from "./phone_link";
 import {
   bubbleLook,
@@ -12,12 +13,15 @@ import {
   wordsBeneath,
 } from "./pure_piece";
 
+/** The feed of `screen`; each Bubble tapped is handed to `tapped` by its id, or to none, on a page that only shows. */
 export function SessionView({
   screen,
   reducedMotion,
+  tapped,
 }: {
   readonly screen: Extract<Screen, { readonly kind: "in_session" }>;
   readonly reducedMotion: boolean;
+  readonly tapped: ((bubble: number) => void) | null;
 }) {
   return (
     <>
@@ -40,7 +44,11 @@ export function SessionView({
             // A Bubble shows its words in the Reading language, then as heard the words that may still change, in grey,
             // or translated the Speaking cue while more may show, and any words heard behind its translation in small
             // text beneath; it shows no voice until its first Saved line.
-            <li key={bubble.id} style={{ ...BUBBLE, ...bubbleLook(screen, bubble, reducedMotion) }}>
+            <li
+              key={bubble.id}
+              style={{ ...BUBBLE, ...bubbleLook(screen, bubble, reducedMotion) }}
+              {...(tapped === null ? {} : tappable(() => tapped(bubble.id)))}
+            >
               {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
               <Words words={bubble.translated} />
               {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
@@ -67,6 +75,20 @@ export function SessionView({
   );
 }
 
+// What makes a Bubble tappable, by touch or from a keyboard, doing `tap`.
+function tappable(tap: () => void) {
+  return {
+    role: "button",
+    tabIndex: 0,
+    onClick: tap,
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") {
+        tap();
+      }
+    },
+  } as const;
+}
+
 // Each Bubble a grey rounded box with space between, like a message in a chat, so no number is needed to tell them apart.
 const BUBBLE = {
   backgroundColor: "#f0f0f4",
@@ -85,7 +107,7 @@ const NOTE = {
 
 // `words`, each followed by one space but the last: each Drowned word in grey, and each Guessed word in italics in
 // square brackets, never passing as heard (spec #709).
-function Words({ words }: { readonly words: readonly ShownWord[] }) {
+export function Words({ words }: { readonly words: readonly ShownWord[] }) {
   return words.map((word, place) => (
     <span key={place}>
       {place === 0 ? "" : " "}

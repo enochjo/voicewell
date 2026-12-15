@@ -1,6 +1,9 @@
-"""Renting: starting a session's GPU on RunPod and bringing the Host's Phone into its session, and renting a
-Bench remake's GPU, each GPU on a Card the Card rule allows."""
+"""Renting: starting a session's GPU on RunPod and bringing Phones into its session, and renting a Bench remake's GPU,
+each GPU on a Card the Card rule allows."""
 
+import asyncio
+import hmac
+import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -8,22 +11,36 @@ from decimal import Decimal
 from typing import Any
 
 from voicewell.clock import Clock
-from voicewell.phone_link import SessionStart, StartFailed, WayIn
-from voicewell.renting.front_desk_asks import HOST_PASS_ASK, HostPassAnswer
+from voicewell.phone_link import (
+    GettingAGpu,
+    GuestWayIn,
+    SessionGone,
+    SessionStart,
+    SettingUp,
+    StartFailed,
+    Starting,
+    StartProgress,
+    WayIn,
+)
+from voicewell.renting.front_desk_asks import HOST_PASS_ASK, INVITE_ASK, HostPassAnswer, InviteAnswer, carries
 from voicewell.renting.card import Card
 from voicewell.renting.gpus import gpus_command
-from voicewell.renting.runpod import SESSION, BenchJob, GpuState, Refused, RunPod
-from voicewell.renting.session_gpus import SessionGpus
+from voicewell.renting.runpod import SESSION, BenchJob, GpuState, Refused, RentedFor, RentedGpu, RunPod
+from voicewell.renting.session_gpus import CODE_PATH, SessionGpus
 
 __all__ = [
+    "CODE_PATH",
     "HOST_PASS_ASK",
     "SESSION",
     "BenchJob",
     "Card",
     "GpuState",
     "HostPassAnswer",
+    "INVITE_ASK",
+    "InviteAnswer",
     "LONGEST_RUN",
     "Refused",
+    "RentedFor",
     "Renting",
     "Sessions",
     "gpus_command",
@@ -37,10 +54,30 @@ MAKER = "NVIDIA"
 # no meeting runs near it, and a runaway GPU costs about $2 at most. A change to it is a reviewed code change.
 LONGEST_RUN = timedelta(hours=2)
 
+
 # Over twice the slowest whole start measured, about 4 minutes (docs/research/gpu-start-times.md).
 START_LIMIT = timedelta(minutes=10)
-# How often a starting GPU is asked for a Host pass; asking every 10 s added up to 10 s to a start (same note).
-ASK_EVERY = timedelta(seconds=2)
+# The permanent id of the one Group every session is held for until Groups exist.
+GROUP = "trial"
+
+
+@dataclass
+class _OnItsGpu:
+    """A session started on the GPU named `gpu`, holding `shared_secret`, with its `invite` once it is ready."""
+
+    gpu: str
+    shared_secret: str
+    invite: str | None = None
+
+
+@dataclass
+class _Note:
+    """The Front desk's note of the one session started last: the Host mark kept by the Phone that started it, the
+    mark that lets any other Phone that starts it meanwhile in as a Guest's, and where its start got to."""
+
+    host_mark: str
+    guest_mark: str
+    start: _OnItsGpu | StartFailed
 
 
 @dataclass(frozen=True)
@@ -54,35 +91,120 @@ class Sessions:
 
 class Renting:
     """Rents GPUs on RunPod for sessions and Bench jobs, each on the cheapest free Card the Card rule allows. RunPod
-    itself stops each once the longest run has passed since it was rented. Without `sessions`, as for the Bench,
-    sessions can't start, and no GPU is rented for one."""
+    itself stops each once the longest run has passed since it was rented. At most one session starts or runs at once,
+    noted in memory alone. Without `sessions`, as for the Bench, sessions can't start, and no GPU is rented for one."""
 
     def __init__(self, runpod: RunPod, clock: Clock, sessions: Sessions | None = None) -> None:
         self._runpod = runpod
         self._clock = clock
         self._sessions = sessions
+        # Held while a start decides whether to rent, so two at once never rent two GPUs.
+        self._starting = asyncio.Lock()
+        self._note: _Note | None = None
+        self._giving_up: asyncio.Task[None] | None = None
 
     async def start_session(self) -> SessionStart:
-        """Starts a GPU for a new session and answers with the Host's Phone's way into it. Answers StartFailed, saying
-        why, when sessions can't start, no Card is free or the session isn't ready in time, leaving no GPU running."""
-        sessions = self._sessions
-        if sessions is None or sessions.gpus is None:
+        """Answers at once with the mark the Phone keeps to follow the start: joining as a Guest the session starting or
+        live, or else starting a new one, first ending any session's GPU left stopped."""
+        async with self._starting:
+            note = self._note
+            if note is not None and await self._live_or_starting(note) is not None:
+                return Starting(note.guest_mark)
+            for left in await self._runpod.rented():
+                if left.rented_for == SESSION and left.state == GpuState.STOPPED:
+                    await self._runpod.end(left.gpu)
+            note = _Note(secrets.token_urlsafe(32), secrets.token_urlsafe(32), await self._started_on_a_gpu())
+            # The start before, if any, is over: its GPU is gone or stopped.
+            if self._giving_up is not None:
+                self._giving_up.cancel()
+            self._note = note
+            if isinstance(note.start, _OnItsGpu):
+                self._giving_up = asyncio.create_task(self._given_up_unless_ready(note, note.start))
+            return Starting(note.host_mark)
+
+    async def start_progress(self, mark: str) -> StartProgress:
+        """How the start of the session started last is going, for the Phone keeping `mark`: its way in once the
+        session is ready, as the Host's for the Host mark. SessionGone for any other mark, or once its GPU is gone."""
+        note = self._note
+        if note is None or not any(hmac.compare_digest(mark, kept) for kept in (note.host_mark, note.guest_mark)):
+            return SessionGone()
+        if self._giving_up is not None and self._giving_up.done():
+            # Watching the start failed, as when RunPod couldn't end its GPU: asking how it went fails with it.
+            self._giving_up.result()
+        if isinstance(note.start, StartFailed):
+            return note.start
+        gpu = await self._live_or_starting(note)
+        if gpu is None:
+            return SessionGone()
+        sessions = self._sessions_gpus()
+        if note.start.invite is None and gpu.state != GpuState.RUNNING:
+            return GettingAGpu()
+        invite = await self._ready(note.start)
+        if invite is None:
+            return SettingUp()
+        if mark == note.guest_mark:
+            return GuestWayIn(sessions.session_address, invite)
+        answer = await sessions.ask(HOST_PASS_ASK, note.start.shared_secret)
+        # The Host's Phone connects at the Session address, where every session's GPU is reached.
+        return SettingUp() if answer is None else WayIn(sessions.session_address, answer.host_pass)
+
+    async def _started_on_a_gpu(self) -> _OnItsGpu | StartFailed:
+        """A new session's GPU on the cheapest free Card, with its Session app starting, or why there is none."""
+        if self._sessions is None or self._sessions.gpus is None:
             return StartFailed("Sessions can't start yet. Please try again later.")
-        session_gpus = sessions.gpus
+        session_gpus = self._sessions.gpus
+        shared_secret = secrets.token_hex(32)
         gpu = await self._rent_on_the_cheapest_free_card(
-            sessions.memory_gb, lambda card: self._runpod.rent(card, SESSION, self._stop_at())
+            self._sessions.memory_gb,
+            lambda card: session_gpus.start(card, GROUP, shared_secret, self._stop_at()),
         )
         if gpu is None:
             return StartFailed("No GPU is free right now.")
-        way_in = None
-        try:
-            await session_gpus.start(gpu)
-            way_in = await self._way_in_once_ready(session_gpus, gpu)
-        finally:
-            if way_in is None:
-                # A failed or cancelled start never leaves a GPU billing.
-                await self._runpod.end(gpu)
-        return way_in or StartFailed("The session's GPU didn't get ready in time. Please try again.")
+        return _OnItsGpu(gpu, shared_secret)
+
+    async def carries_the_live_shared_secret(self, headers: Mapping[str, str]) -> bool:
+        """Whether an ask that arrived with `headers` carries the Shared secret of the session starting or live."""
+        note = self._note
+        return (
+            note is not None
+            and isinstance(note.start, _OnItsGpu)
+            and carries(note.start.shared_secret, headers)
+            and await self._live_or_starting(note) is not None
+        )
+
+    async def _given_up_unless_ready(self, note: _Note, started: _OnItsGpu) -> None:
+        """Ends the GPU of the session `note` is of, `started`, unless it is ready once the start limit has passed
+        since it was rented, so it bills no more, and notes the start failed."""
+        await self._clock.sleep(START_LIMIT.total_seconds())
+        if await self._ready(started) is None:
+            await self._runpod.end(started.gpu)
+            note.start = StartFailed(f"The GPU didn't get ready in {START_LIMIT // timedelta(minutes=1)} minutes.")
+
+    async def _ready(self, started: _OnItsGpu) -> str | None:
+        """The invite of the session `started`, once it is ready, asking its GPU until it first answers."""
+        if started.invite is None:
+            answer = await self._sessions_gpus().ask(INVITE_ASK, started.shared_secret)
+            started.invite = None if answer is None else answer.invite
+        return started.invite
+
+    async def _live_or_starting(self, note: _Note) -> RentedGpu | None:
+        """The GPU of the session `note` is of while it is starting or live: rented, and not stopped."""
+        if isinstance(note.start, StartFailed):
+            return None
+        gpu = note.start.gpu
+        return next(
+            (
+                rented
+                for rented in await self._runpod.rented()
+                if rented.gpu == gpu and rented.state != GpuState.STOPPED
+            ),
+            None,
+        )
+
+    def _sessions_gpus(self) -> SessionGpus:
+        # Only a session started on a GPU is asked anything, and none starts without Session GPUs.
+        assert self._sessions is not None and self._sessions.gpus is not None
+        return self._sessions.gpus
 
     async def rent_bench_job(
         self,
@@ -135,12 +257,3 @@ class Renting:
         across a restart of the Front desk."""
         # Each session runs on a GPU of its own.
         return any(gpu.rented_for == SESSION and gpu.state != GpuState.STOPPED for gpu in await self._runpod.rented())
-
-    async def _way_in_once_ready(self, session_gpus: SessionGpus, gpu: str) -> WayIn | None:
-        deadline = self._clock.now() + START_LIMIT
-        while (answer := await session_gpus.ask(HOST_PASS_ASK, gpu)) is None:
-            if self._clock.now() >= deadline:
-                return None
-            await self._clock.sleep(ASK_EVERY.total_seconds())
-        # The Host's Phone connects at the Session address, where every session's GPU is reached.
-        return WayIn(session_gpus.session_address, answer.host_pass)

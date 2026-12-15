@@ -3,7 +3,7 @@ get."""
 
 import hmac
 import typing
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeAliasType
 
@@ -21,8 +21,8 @@ class Ask[Jobs, Answer]:
 
     # Where the ask is made, under the asked program's address.
     path: str
-    # Answers the ask from the jobs handed to its end, with one of the ask's answers.
-    answered_by: Callable[[Jobs], Awaitable[Answer]]
+    # Answers the ask, given the headers it arrived with, from the jobs handed to its end, with one of its answers.
+    answered_by: Callable[[Jobs, Mapping[str, str]], Awaitable[Answer]]
 
     @property
     def method(self) -> Literal["POST"]:
@@ -61,7 +61,7 @@ def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable
         async def answer(request: Request) -> Response:
             if not let_in(request):
                 return Response(status_code=NOT_LET_IN_STATUS)
-            return JSONResponse(as_sent(await ask.answered_by(jobs)))
+            return JSONResponse(as_sent(await ask.answered_by(jobs, request.headers)))
 
         return Route(ask.path, answer, methods=[ask.method])
 
@@ -69,13 +69,50 @@ def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable
 
 
 @dataclass(frozen=True)
+class Starting:
+    """That the session is starting or live, with the `mark` the Phone keeps to follow its start and get in: the Host
+    mark on the Phone that started it, and on any other a mark that lets it in as a Guest."""
+
+    mark: str
+    kind: Literal["starting"] = "starting"
+
+
+# Every answer to starting a session.
+type SessionStart = Starting
+
+
+@dataclass(frozen=True)
+class GettingAGpu:
+    """That the session's GPU isn't running yet."""
+
+    kind: Literal["getting_a_gpu"] = "getting_a_gpu"
+
+
+@dataclass(frozen=True)
+class SettingUp:
+    """That the session's GPU is running, and the session on it isn't ready yet."""
+
+    kind: Literal["setting_up"] = "setting_up"
+
+
+@dataclass(frozen=True)
 class WayIn:
-    """What sends the Host's Phone into a session: where it connects, the Session address, and the Host pass it
-    arrives with."""
+    """What sends the Host's Phone into its session: where it connects, the Session address, and the Host pass it
+    arrives with, which works once."""
 
     session_address: str
     host_pass: str
     kind: Literal["way_in"] = "way_in"
+
+
+@dataclass(frozen=True)
+class GuestWayIn:
+    """What sends a Guest's Phone into the session: where it connects, the Session address, and the session's invite
+    it arrives with."""
+
+    session_address: str
+    invite: str
+    kind: Literal["guest_way_in"] = "guest_way_in"
 
 
 @dataclass(frozen=True)
@@ -86,8 +123,15 @@ class StartFailed:
     kind: Literal["start_failed"] = "start_failed"
 
 
-# Every answer to starting a session: the Host's way in, or that it couldn't start.
-type SessionStart = WayIn | StartFailed
+@dataclass(frozen=True)
+class SessionGone:
+    """That the mark asked with is for no session starting or live now, as once its session has ended."""
+
+    kind: Literal["session_gone"] = "session_gone"
+
+
+# Every answer to how a start is going: on its way, the Phone's way in once ready, or that it won't be.
+type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed | SessionGone
 
 
 @dataclass(frozen=True)
@@ -112,7 +156,11 @@ class FrontDeskJobs(Protocol):
     """The jobs that answer the Front desk's asks, one per ask."""
 
     async def start_session(self) -> SessionStart:
-        """Starts a session and answers with the Host's way in, or that it couldn't start."""
+        """Starts a session, or joins the one starting or live, and answers at once with the mark the Phone keeps."""
+        ...
+
+    async def start_progress(self, mark: str) -> StartProgress:
+        """How the start of the session `mark` is for is going, or the Phone's way in once it is ready."""
         ...
 
     async def any_session_live_or_starting(self) -> bool:
@@ -124,18 +172,29 @@ class FrontDeskJobs(Protocol):
 type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
 
 
-async def _start_session(jobs: FrontDeskJobs) -> SessionStart:
+# The header a Phone asking how its start is going carries its mark in.
+MARK_HEADER = "Start-Mark"
+
+
+async def _start_session(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> SessionStart:
     return await jobs.start_session()
 
 
-# Starting a session, for the Host's Phone: answered with the Host's way in, or that the session couldn't start.
+async def _start_progress(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> StartProgress:
+    return await jobs.start_progress(headers.get(MARK_HEADER, ""))
+
+
+# Starting a session: answered at once with the mark the Phone keeps to follow the start.
 START_SESSION: PhonePageAsk[SessionStart] = Ask("/sessions", _start_session)
 
+# How a start is going, asked with the Phone's mark, until it answers with the Phone's way in or that it won't come.
+START_PROGRESS: PhonePageAsk[StartProgress] = Ask("/sessions/progress", _start_progress)
+
 # Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half.
-PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION,)
+PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION, START_PROGRESS)
 
 
-async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs) -> DeployGateAnswer:
+async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> DeployGateAnswer:
     return SessionLiveOrStarting() if await jobs.any_session_live_or_starting() else NoSessionLiveOrStarting()
 
 
@@ -149,19 +208,19 @@ OWNER_PASS_HEADER = "Owner-Pass"
 
 
 def _anyone(request: Request) -> bool:
-    # The deploy gate is asked from GitHub, which holds no Owner pass.
+    # The deploy gate is asked from GitHub, which holds no Owner pass, and a start's progress answers only its mark.
     return True
 
 
 def answering_at_the_front_desk(jobs: FrontDeskJobs, owner_pass: str) -> list[BaseRoute]:
-    """The routes of every Phone page ask and the deploy gate. Until sign-in exists, a Phone page ask is let in only
-    when it carries `owner_pass`, the Owner pass; the deploy gate lets everyone in."""
+    """The routes of every Phone page ask and the deploy gate. Until sign-in exists, starting a session is let in only
+    when it carries `owner_pass`, the Owner pass; asking how a start is going and the deploy gate let everyone in."""
 
     def carries_the_owner_pass(request: Request) -> bool:
         # Compared in constant time, as the Shared secret is, so it can't be guessed a character at a time.
         return hmac.compare_digest(request.headers.get(OWNER_PASS_HEADER, "").encode(), owner_pass.encode())
 
     return [
-        *answering(PHONE_PAGE_ASKS, jobs, carries_the_owner_pass),
-        *answering((DEPLOY_GATE,), jobs, _anyone),
+        *answering((START_SESSION,), jobs, carries_the_owner_pass),
+        *answering((START_PROGRESS, DEPLOY_GATE), jobs, _anyone),
     ]

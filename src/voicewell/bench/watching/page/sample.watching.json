@@ -811,6 +811,12 @@
               {
                 "at": 0.1,
                 "message": {
+                  "kind": "voices_not_read"
+                }
+              },
+              {
+                "at": 0.1,
+                "message": {
                   "kind": "session_languages",
                   "spoken": ["eng_Latn"],
                   "here": 1,
@@ -1088,6 +1094,12 @@
                 "message": {
                   "kind": "live_line_ended",
                   "id": 3
+                }
+              },
+              {
+                "at": 7.0,
+                "message": {
+                  "kind": "session_ended"
                 }
               }
             ]

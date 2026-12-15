@@ -6,6 +6,7 @@
 
 ## Accounts
 
+- Look at or forget the Groups' Remembered voices on the Home shelf only with `scripts/shelf`.
 - Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
 
 ## Checks

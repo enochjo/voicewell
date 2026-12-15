@@ -285,7 +285,7 @@ def _fetch_file(name: str, sha256: str, fingerprint: str, shelf: HomeShelf, copy
     file = copy / name
     if file.exists():
         return
-    content = shelf.get(f"{_SETS}{fingerprint}/{name}")
+    content = shelf.get(f"{_SETS}{fingerprint}/{name}").content
     if hashlib.sha256(content).hexdigest() != sha256:
         raise Stopped(f"{name} came back from the Home shelf changed, so nothing was played; run the Bench again.")
     file.parent.mkdir(parents=True, exist_ok=True)

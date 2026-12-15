@@ -36,7 +36,7 @@ from voicewell.claude_code import ClaudeCode
 from voicewell.claude_code.adapter import CommandStarter
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.adapter import GpuModels
-from voicewell.home_shelf.adapter import TigrisHomeShelf
+from voicewell.home_shelf.adapter import BENCH_FOLDER, TigrisHomeShelf
 from voicewell.renting import Renting
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
@@ -83,7 +83,7 @@ def main() -> None:
     log_to_output(logging.WARNING)
     asked = sys.argv[1:]
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchFolder)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
+    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCH_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     clock = SystemClock()
     mac = Mac(shelf, Path(folder.mac_bench_folder), clock)
     builds = GpuModels.builds_of(TODAY.speech_model)

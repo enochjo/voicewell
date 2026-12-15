@@ -117,15 +117,16 @@ class VoiceName:
 class TranscriptChange:
     """What the Transcript changed at one beat, when a Phone was heard to the end, or when a voice was named. Each Saved
     line is saved once, replacing its Live line, and never changes after but for its voice. `live` holds each Live line
-    that opened or changed, by id; `ended`, each that ended with no Saved line. `remembered` is the Group's whole set of
-    Remembered voices to keep, or None if unchanged."""
+    that opened or changed, by id; `ended`, each that ended with no Saved line. `remembered` holds each of the Group's
+    Remembered voices to keep that is new or changed; `forgotten`, the id of each to forget."""
 
     saved: tuple[SavedLine, ...]
     live: tuple[LiveLineHeard, ...]
     ended: tuple[int, ...]
     voices_changed: tuple[VoiceChange, ...]
     names: tuple[VoiceName, ...]
-    remembered: tuple[RememberedVoice, ...] | None
+    remembered: tuple[RememberedVoice, ...]
+    forgotten: tuple[str, ...]
 
 
 class Transcript:
@@ -150,7 +151,7 @@ class Transcript:
         self._who = WhoSaidIt(remembered, recorder, self._phones)
         # What was last given, so each change gives only what changed.
         self._names_given: dict[int, str] = {}
-        self._remembered_given = remembered
+        self._remembered_given = {voice.id: voice for voice in remembered}
         # Each open line, by its Temporary voice.
         self._lines: dict[int, _Line] = {}
         # Each Live line with no word final yet, by the Temporary voice it is of, or by the turn it is of while that
@@ -246,6 +247,16 @@ class Transcript:
         voices_changed: list[VoiceChange] = []
         self._who.name(voice, name, self._on_join(saved, ended, voices_changed))
         return self._change(saved, ended, voices_changed)
+
+    def changed_elsewhere(self, voice_id: str, voice: RememberedVoice | None) -> TranscriptChange:
+        """Follows a change made elsewhere to the Group's Remembered voice whose id is `voice_id`, now `voice`, or
+        forgotten if None, and answers with what it changed here: never that change itself."""
+        self._who.changed_elsewhere(voice_id, voice)
+        if voice is None:
+            self._remembered_given.pop(voice_id, None)
+        else:
+            self._remembered_given[voice_id] = voice
+        return self._change([], [])
 
     def _picked(self, beat: Beat) -> tuple[list["_Final"], dict["int | Turn", list[Word]]]:
         """What is shown at `beat`: each word final now, with its voice, in the order said, and each row's words that
@@ -460,8 +471,8 @@ class Transcript:
         names = self._who.names()
         renamed = [VoiceName(voice, name) for voice, name in names.items() if self._names_given.get(voice) != name]
         self._names_given = names
-        remembered = self._who.remembered()
-        kept = None if remembered == self._remembered_given else remembered
+        remembered = {voice.id: voice for voice in self._who.remembered()}
+        given = self._remembered_given
         self._remembered_given = remembered
         return TranscriptChange(
             tuple(sorted(saved, key=lambda line: line.words[0].start)),
@@ -469,7 +480,8 @@ class Transcript:
             tuple(ended),
             tuple(voices_changed),
             tuple(renamed),
-            kept,
+            tuple(voice for voice_id, voice in remembered.items() if given.get(voice_id) != voice),
+            tuple(voice_id for voice_id in given if voice_id not in remembered),
         )
 
     def _number_of(self, voice: int) -> int:

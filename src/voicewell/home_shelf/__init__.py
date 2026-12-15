@@ -1,10 +1,20 @@
 """The Home shelf's port: the one way files are kept between machines and sessions, by the Bench and by
 Group voices, so it sits below both. Its adapter and its fake sit beside it."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
 __all__ = ["HomeShelf"]
+
+
+@dataclass(frozen=True)
+class Kept:
+    """A file as it was kept: its `content`, and the `version` naming that one keep of it, which a change made only if
+    the file is unchanged since read names."""
+
+    content: bytes
+    version: str
 
 
 class HomeShelf(Protocol):
@@ -15,12 +25,25 @@ class HomeShelf(Protocol):
         """Keeps `content` under `name`, replacing whatever was kept there."""
         ...
 
+    def create(self, name: str, content: bytes) -> str | None:
+        """Keeps `content` under `name` only if nothing is kept there: the new keep's version, or None if refused."""
+        ...
+
+    def replace(self, name: str, content: bytes, version: str) -> str | None:
+        """Keeps `content` under `name` only if the keep `version` is still there: the new keep's version, or None if
+        refused, as when someone else changed or deleted the file since."""
+        ...
+
+    def delete(self, name: str, version: str) -> None:
+        """Deletes the file under `name` only if the keep `version` is still there, else leaves the file as it is."""
+        ...
+
     def names(self, folder: str) -> list[str]:
         """The name of every file kept in `folder`, a path of folders ending in `/`, or in the folders inside it, in
         no particular order; none when nothing is kept there."""
         ...
 
-    def get(self, name: str) -> bytes:
+    def get(self, name: str) -> Kept:
         """What is kept under `name`. Asking for a name nothing is kept under is a bug, and stops the program."""
         ...
 

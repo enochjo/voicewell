@@ -4,6 +4,7 @@ import dataclasses
 import sys
 import typing
 from collections.abc import Mapping
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 if typing.TYPE_CHECKING:
@@ -23,8 +24,8 @@ def read_settings[A: DataclassInstance, B: DataclassInstance, C: DataclassInstan
     environment: Mapping[str, str], a: type[A], b: type[B], c: type[C], /
 ) -> tuple[A, B, C]: ...
 def read_settings(environment: Mapping[str, str], *kinds: type[typing.Any]) -> typing.Any:
-    """Each of `kinds`, its fields read from `environment` by their names in capitals, as `str` or `Decimal`; a tuple
-    for more than one. Any missing, empty or not a number stops the program at once, naming each but never a value."""
+    """Each of `kinds`, its fields read from `environment` by their names in capitals, as `str`, `Decimal` or `datetime`;
+    a tuple for more than one. Any missing, empty or unreadable stops the program at once, naming each but no value."""
     problems: list[str] = []
     read = [_read(kind, environment, problems) for kind in kinds]
     if problems:
@@ -35,7 +36,12 @@ def read_settings(environment: Mapping[str, str], *kinds: type[typing.Any]) -> t
 def as_environment(settings: "DataclassInstance") -> dict[str, str]:
     """`settings` as environment variables, each by its field's name in capitals, such as for a program another one
     starts."""
-    return {field.name.upper(): str(getattr(settings, field.name)) for field in dataclasses.fields(settings)}
+    return {field.name.upper(): _as_text(getattr(settings, field.name)) for field in dataclasses.fields(settings)}
+
+
+def _as_text(value: object) -> str:
+    """`value` as `read_settings` reads it back."""
+    return value.isoformat() if isinstance(value, datetime) else str(value)
 
 
 def _read(kind: type[typing.Any], environment: Mapping[str, str], problems: list[str]) -> typing.Any:
@@ -51,6 +57,12 @@ def _read(kind: type[typing.Any], environment: Mapping[str, str], problems: list
             continue
         if types[field.name] is str:
             values[field.name] = text
+            continue
+        if types[field.name] is datetime:
+            try:
+                values[field.name] = datetime.fromisoformat(text)
+            except ValueError:
+                problems.append(f"{name} isn't a time")
             continue
         assert types[field.name] is Decimal, f"a setting can't be of type {types[field.name]}"
         try:

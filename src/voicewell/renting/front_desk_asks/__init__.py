@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     import httpx2
     from _typeshed import DataclassInstance
 
-__all__ = ["HOST_PASS_ASK", "FrontDeskAsk", "HostPassAnswer"]
+__all__ = ["HOST_PASS_ASK", "INVITE_ASK", "FrontDeskAsk", "HostPassAnswer", "InviteAnswer", "carries"]
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +31,10 @@ class SessionJobs(Protocol):
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass, which works once."""
+        ...
+
+    async def give_invite(self) -> str:
+        """The session's invite, which lets any Phone in as a Guest's."""
         ...
 
 
@@ -82,12 +86,27 @@ class HostPassAnswer:
     kind: Literal["host_pass"] = "host_pass"
 
 
-async def _give_host_pass(jobs: SessionJobs) -> HostPassAnswer:
+async def _give_host_pass(jobs: SessionJobs, headers: Mapping[str, str]) -> HostPassAnswer:
     return HostPassAnswer(await jobs.give_host_pass())
+
+
+@dataclass(frozen=True)
+class InviteAnswer:
+    """The answer to the invite ask: the session's invite, which lets any Phone in as a Guest's."""
+
+    invite: str
+    kind: Literal["invite"] = "invite"
+
+
+async def _give_invite(jobs: SessionJobs, headers: Mapping[str, str]) -> InviteAnswer:
+    return InviteAnswer(await jobs.give_invite())
 
 
 # The ask for a Host pass, to send the Host's Phone into the session.
 HOST_PASS_ASK = FrontDeskAsk("/front-desk/host-pass", _give_host_pass)
 
+# The ask for the session's invite, to send a Guest's Phone in. The first answer to it shows the session is ready.
+INVITE_ASK = FrontDeskAsk("/front-desk/invite", _give_invite)
+
 # Every Front desk ask, in the order defined, each answered by the GPU end.
-FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK,)
+FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK, INVITE_ASK)

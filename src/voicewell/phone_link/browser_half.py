@@ -7,7 +7,13 @@ import json
 import typing
 from typing import Any, TypeAliasType
 
-from voicewell.phone_link.asks import NOT_LET_IN_STATUS, OWNER_PASS_HEADER, PHONE_PAGE_ASKS, PhonePageAsk
+from voicewell.phone_link.asks import (
+    MARK_HEADER,
+    NOT_LET_IN_STATUS,
+    OWNER_PASS_HEADER,
+    PHONE_PAGE_ASKS,
+    PhonePageAsk,
+)
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
 from voicewell.phone_link.what_shows import bubbles_shown
@@ -94,6 +100,9 @@ def browser_half() -> str:
     parts.append(
         "/** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */\n"
         f"export const ownerPassHeader = {json.dumps(OWNER_PASS_HEADER)};\n"
+        "\n"
+        "/** The header a Phone asking how its start is going carries its mark in. */\n"
+        f"export const markHeader = {json.dumps(MARK_HEADER)};\n"
         "\n"
         "/** The status the Front desk answers a Phone page ask it doesn't let in with. */\n"
         f"export const notLetInStatus = {NOT_LET_IN_STATUS};\n"

@@ -140,6 +140,10 @@ class WhoSaidIt:
         """Each numbered voice's Voice name, by its number."""
         return {self._numbers[voice]: name for voice, name in self._voices.named().items() if voice in self._numbers}
 
+    def changed_elsewhere(self, voice_id: str, voice: RememberedVoice | None) -> None:
+        """Follows a change made elsewhere to the Remembered voice whose id is `voice_id`: now `voice`, or forgotten."""
+        self._voices.changed_elsewhere(voice_id, voice)
+
     def remembered(self) -> tuple[RememberedVoice, ...]:
         """The session's Group's Remembered voices as they are to be kept now."""
         return self._voices.remembered()

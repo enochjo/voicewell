@@ -29,7 +29,7 @@ from voicewell.bench.remaking import HomeShelfSettings
 from voicewell.bench.timed_turns import Turn, Word
 from voicewell.bench.translation.transcripts import aihub_turn
 from voicewell.home_shelf import HomeShelf
-from voicewell.home_shelf.adapter import TigrisHomeShelf
+from voicewell.home_shelf.adapter import BENCH_FOLDER, TigrisHomeShelf
 from voicewell.played_table import SimulatedPhone
 from voicewell.settings import read_settings
 
@@ -191,7 +191,7 @@ def main() -> None:
     """Makes the set, keeps it, records its fingerprint and prints it."""
     bench_folder = Path(sys.argv[1])
     home = read_settings(os.environ, HomeShelfSettings)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, home.tigris_home_key_id, home.tigris_home_secret)
+    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCH_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     (kept,) = sorted((bench_folder / SOURCE).glob("*.zip"))
     debates, stretches = read_debates(kept)
     print(f"{len(stretches)} one-person stretches of {STRETCH_SECONDS:.0f} s or more in {len(debates)} debates.")

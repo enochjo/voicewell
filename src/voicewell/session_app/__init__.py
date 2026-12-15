@@ -2,10 +2,12 @@
 the Mac or a played table, puts it together through its constructor; it offers its jobs to them, and through them to
 the Front desk asks' GPU end and the Phone link. It knows neither the Front desk asks nor the Shared secret."""
 
+import asyncio
 import dataclasses
 import math
 import secrets
 from collections.abc import Iterable
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from voicewell import group_voices, languages, transcript
@@ -23,6 +25,7 @@ from voicewell.phone_link import (
     Bubble,
     BubbleEnded,
     Corrected,
+    EndSession,
     FromPhoneOnText,
     GuestsPhone,
     HostsPhone,
@@ -34,10 +37,12 @@ from voicewell.phone_link import (
     ReadingLanguageChosen,
     Recording,
     SessionChange,
+    SessionEnded,
     SessionLanguages,
     ShownWord,
     VoiceChanged,
     VoiceNamed,
+    VoicesNotRead,
 )
 from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
 
@@ -45,6 +50,10 @@ __all__ = ["LineRenamed", "SessionApp", "bubble_sent"]
 
 # A Bubble's voice while it shows none, before its first Saved line.
 _NO_VOICE = 0
+
+# How long before RunPod stops a session's GPU the session ends itself, so it ends cleanly, its last voices saved:
+# 1 h 55 min from the rental, for RunPod's 2-hour stop. Guessed.
+ENDS_BEFORE_STOP = timedelta(minutes=5)
 
 
 class SessionApp:
@@ -64,11 +73,19 @@ class SessionApp:
         translator: Translator,
         recorder: Recorder,
     ) -> None:
+        self._clock = clock
+        # Set once the Host's Phone asks to end the session.
+        self._end_asked = asyncio.Event()
         self._unused_host_passes: set[str] = set()
+        # Every Phone let in as the Host's that hasn't left, the only ones that may end the session.
+        self._hosts: set[Phone] = set()
         # One invite for the whole session, so every Phone the Host shares it with gets in.
         self._invite = secrets.token_urlsafe(16)
         self._voices = voices
-        remembered = tuple(transcript.RememberedVoice(voice.name, voice.voiceprint) for voice in voices.remembered())
+        read = voices.read(self._changed_elsewhere)
+        # Told the Host's Phone, as it is let in.
+        self._voices_not_read = read is None
+        remembered = tuple(transcript.RememberedVoice(voice.id, voice.name, voice.voiceprint) for voice in read or ())
         self._speakable = speakable
         # The languages its Phones speak, of those it may hear: none until a Phone chooses one.
         self._spoken: frozenset[str] = frozenset()
@@ -105,13 +122,20 @@ class SessionApp:
         self._unused_host_passes.add(host_pass)
         return host_pass
 
+    async def give_invite(self) -> str:
+        """The session's invite: every Phone that arrives with it is let in as a Guest's Phone."""
+        return self._invite
+
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Keeps the PhoneJobs promise: an unused Host pass lets in the Host's Phone, the session's invite a Guest's,
         and any other arrival is refused. A Phone let in is told all shown so far, its Bubbles once it chooses."""
         match arrival:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
                 self._unused_host_passes.remove(host_pass)
+                self._hosts.add(phone)
                 phone.tell(HostsPhone(self._invite, phone.audio_path))
+                if self._voices_not_read:
+                    phone.tell(VoicesNotRead())
             case ArrivalWithInvite(invite) if invite == self._invite:
                 phone.tell(GuestsPhone(phone.audio_path))
             case _:
@@ -128,14 +152,19 @@ class SessionApp:
         """Keeps the PhoneJobs promise: the Phone is no longer kept, nor the language it spoke."""
         spoke = self._phones.pop(phone)
         self._passed_over.pop(phone, None)
+        self._hosts.discard(phone)
         self._languages_changed(phone, "left", spoke)
 
     def heard_from(self, phone: Phone, message: FromPhoneOnText) -> None:
-        """Keeps the PhoneJobs promise: a voice's naming goes to the Transcript; a Phone reads in the language it chose,
-        sent every Bubble in it so far on its first choice, and on a change only those begun from then on."""
+        """Keeps the PhoneJobs promise: a voice's naming goes to the Transcript; only the Host's Phone ends the session;
+        a Phone reads in the language it chose, sent all its Bubbles so far on a first choice, on a change new ones."""
         match message:
             case NameVoice(voice, name):
                 self._changed(self._transcript.name(voice, name))
+            case EndSession():
+                # A Guest's Phone can't end the session for everyone, so its ask is dropped.
+                if phone in self._hosts:
+                    self._end_asked.set()
             case ReadingLanguageChosen(language):
                 spoke = self._phones[phone]
                 self._phones[phone] = language
@@ -145,6 +174,11 @@ class SessionApp:
                         phone.tell(bubble_sent(bubble))
                 elif spoke != language:
                     self._passed_over[phone] = frozenset(bubble.id for bubble in self._bubbles.shown_in(language))
+
+    def _changed_elsewhere(self, voice_id: str, voice: group_voices.RememberedVoice | None) -> None:
+        """Follows a Remembered voice's change made elsewhere, found as this session saved it."""
+        followed = None if voice is None else transcript.RememberedVoice(voice.id, voice.name, voice.voiceprint)
+        self._changed(self._transcript.changed_elsewhere(voice_id, followed))
 
     async def record(self, recording: Recording) -> None:
         """Keeps the PhoneJobs promise: every Recording is heard into the session's Transcript."""
@@ -171,6 +205,28 @@ class SessionApp:
         # What is told each Phone is only on its way: it is sent before this returns.
         for phone in list(self._phones):
             await phone.told_all()
+
+    async def ended(self, stop_at: datetime) -> None:
+        """Returns once the session has ended, when the Host's Phone asks or ENDS_BEFORE_STOP before `stop_at`, when
+        RunPod stops its GPU, and never otherwise, each Phone told so and every Remembered voice saved. Call it once."""
+
+        async def run_out() -> None:
+            await self._clock.sleep((stop_at - ENDS_BEFORE_STOP - self._clock.now()).total_seconds())
+            self._end_asked.set()
+
+        async with asyncio.TaskGroup() as running:
+            running_out = running.create_task(run_out())
+            await self._end_asked.wait()
+            running_out.cancel()
+        for phone in self._phones:
+            phone.tell(SessionEnded())
+        await self._voices.saved()
+        await self._told_all()
+
+    async def voices_saved(self) -> None:
+        """Returns once every change to the Group's Remembered voices so far is saved, or failed to save and was
+        logged."""
+        await self._voices.saved()
 
     def saved(self) -> tuple[SavedLine, ...]:
         """Every Saved line so far, as the Transcript saved it, in the order saved, in the voice it has now: each
@@ -218,8 +274,10 @@ class SessionApp:
         for named in change.names:
             self._names[named.voice] = named.name
             told.append(VoiceNamed(named.voice, named.name))
-        if change.remembered is not None:
-            self._voices.keep(group_voices.RememberedVoice(voice.name, voice.voiceprint) for voice in change.remembered)
+        for voice in change.remembered:
+            self._voices.keep(group_voices.RememberedVoice(voice.id, voice.name, voice.voiceprint))
+        for forgotten in change.forgotten:
+            self._voices.forget(forgotten)
         self._lines.extend(change.saved)
         for live in change.live:
             self._live[live.id] = LiveLine(

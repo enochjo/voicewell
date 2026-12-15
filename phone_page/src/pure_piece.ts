@@ -15,17 +15,19 @@ import {
   type FromPhone,
   type FromPhoneOnText,
   heard,
+  markHeader,
   notLetInStatus,
   ownerPassHeader,
   type PhoneRecorder,
   readingLanguageDeviceTags,
   readingLanguages,
   readSessionStart,
+  readStartProgress,
   readToPhone,
   readToRecorder,
   type SessionLanguages,
-  type SessionStart,
   type ShownWord,
+  type StartProgress,
   type ToPhone,
   type ToRecorder,
   tapToRecord,
@@ -43,25 +45,46 @@ export type Screen =
   | { readonly kind: "start"; readonly speaks: string | null }
   // A session is starting, the Host speaking `speaks`, and the page waits for the Front desk's answer.
   | { readonly kind: "starting"; readonly speaks: string }
+  // The session the page keeps `mark` for is starting or live, and the page asks the Front desk how it is going until
+  // it is sent in, speaking `speaks`; it shows the start-up bar from the first answer, at `stage`, else none yet.
+  | {
+      readonly kind: "starting_up";
+      readonly speaks: string | null;
+      readonly mark: string;
+      readonly stage: StartUpStage | null;
+    }
   // The page has opened its Phone connection to the session at `sessionAddress` and waits to be told it is ready.
   // It shows the same as starting. The Host chose `speaks` before starting; a Guest's page starts in it, its device's
-  // language, or in none.
-  | { readonly kind: "joining"; readonly sessionAddress: string; readonly speaks: string | null }
+  // language, or in none. A page sent in by the Front desk keeps the `mark` it was sent in for; one opened from an
+  // Invite link keeps none.
+  | {
+      readonly kind: "joining";
+      readonly sessionAddress: string;
+      readonly speaks: string | null;
+      readonly mark: string | null;
+    }
   // The session couldn't start: `why`, in words for the Host, and a way to start again, still speaking `speaks`.
   | { readonly kind: "start_failed"; readonly why: string; readonly speaks: string | null }
   // One of the page's Phone connections closed: `why`, in words for the person, and a way to start a session. It shows
   // the same as start_failed.
   | { readonly kind: "session_lost"; readonly why: string; readonly speaks: string | null }
+  // The session has ended for everyone, and shows nothing more of it. The Host's page, which `hosted` it, offers to
+  // start another, speaking `speaks`; a Guest's offers nothing.
+  | { readonly kind: "session_ended"; readonly speaks: string | null; readonly hosted: boolean }
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. Until it has `joined`, a
   // Guest's page shows the "I speak" grid and Join. It shows the `bubbles` it was sent, as the Phone link shows them,
-  // and the `notes` of each change of the Spoken languages among them, beside its recorder's part, each voice by the
+  // and its feed's `notes` among them, beside its recorder's part, each voice by the
   // Voice name last told it, in `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the
   // last 2 seconds is `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the
-  // `corrections` it was told of so far. Its header shows the Reading language it `speaks`, the session's `spoken`
-  // languages, and how many Phones are `here`.
+  // `corrections` it was told of so far. It keeps the Reading language it `speaks`, the session's `spoken` languages,
+  // and how many Phones are `here`, which its `menu` shows, closed or open at one of its panels. The Host's page is `hosting` the session at its Session address, which
+  // lets in a Guest's Phone with its invite; a Guest's page hosts nothing. While someone names a voice, the Bubble they
+  // tapped is `naming`, grown into the naming card as it was when tapped; else it is null. Once Copy link has copied
+  // the Invite link, `linkCopied` holds for a moment.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
+      readonly hosting: { readonly sessionAddress: string; readonly invite: string } | null;
       readonly bubbles: readonly Bubble[];
       readonly names: ReadonlyMap<number, string>;
       readonly highlightedBubbles: ReadonlyMap<number, number>;
@@ -72,9 +95,29 @@ export type Screen =
       readonly spoken: readonly string[];
       readonly here: number;
       readonly notes: readonly Note[];
+      readonly naming: Bubble | null;
+      readonly mark: string | null;
+      readonly menu: Menu;
+      readonly linkCopied: boolean;
     };
 
-/** A note in the feed of a change of the Spoken languages: its `text`, shown after each Bubble up to the id `after`. */
+/** How far a start has got: the GPU isn't running yet, or its session has been setting up since the page's clock read
+ * `since`, in seconds. */
+export type StartUpStage = { readonly kind: "getting_a_gpu" } | { readonly kind: "setting_up"; readonly since: number };
+
+/**
+ * The menu, as shown: only its button, "closed"; grown into its panel of `items`; or at one item's own panel, Invite
+ * people, I speak, or End session, which asks the Host to confirm.
+ */
+export type Menu = "closed" | "items" | "invite_people" | "i_speak" | "end_session";
+
+/** One item the menu's panel offers; the Host's offers Invite people and End session too. */
+export type MenuItem = "invite_people" | "i_speak" | "mic" | "end_session";
+
+/**
+ * A note in the feed, of a change of the Spoken languages or that the Group's voices couldn't be read: its `text`,
+ * shown after each Bubble up to the id `after`.
+ */
 export interface Note {
   readonly after: number;
   readonly text: string;
@@ -93,7 +136,7 @@ export type RecorderPart =
 export type Happening =
   // The person tapped to start a session, on a page keeping `ownerPass`, the Owner pass, or null when it keeps none.
   | { readonly kind: "start_tapped"; readonly ownerPass: string | null }
-  // The person chose "I speak `language`", one of the Reading languages by its code, on the grid or in the header.
+  // The person chose "I speak `language`", one of the Reading languages by its code, on the grid or in the menu.
   | { readonly kind: "speaks_chosen"; readonly language: string }
   // A Guest tapped to join, speaking the language chosen.
   | { readonly kind: "join_tapped" }
@@ -101,6 +144,11 @@ export type Happening =
   | { readonly kind: "front_desk_answered"; readonly status: number; readonly text: string }
   // The page's ask to start a session got no answer, such as when the Phone lost its connection.
   | { readonly kind: "front_desk_unreached" }
+  // The Front desk answered the page's ask of how its start is going with `text`, as received, when the page's own
+  // clock read `at`.
+  | { readonly kind: "progress_answered"; readonly text: string; readonly at: number }
+  // The page's ask of how its start is going got no answer.
+  | { readonly kind: "progress_unreached" }
   // `text` arrived on the page's text connection, as received.
   | { readonly kind: "message_arrived"; readonly text: string }
   // The person tapped to record.
@@ -117,7 +165,27 @@ export type Happening =
   // The open Phone connection `connection` closed, as the Phone link names it, after an error too.
   | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs }
   // The highlight of the Bubbles the correction numbered `correction` changed has shown for its time.
-  | { readonly kind: "highlight_over"; readonly correction: number };
+  | { readonly kind: "highlight_over"; readonly correction: number }
+  // The person tapped the Bubble numbered `bubble`, one the page shows.
+  | { readonly kind: "bubble_tapped"; readonly bubble: number }
+  // The person tapped Save on the naming card, with `name` typed in its text box, as typed.
+  | { readonly kind: "name_saved"; readonly name: string }
+  // The person closed the naming card without saving, tapping beside it.
+  | { readonly kind: "naming_closed" }
+  // The person tapped the menu button, ≡ while closed and × while open.
+  | { readonly kind: "menu_tapped" }
+  // The person tapped `item` on the menu's panel, one it offers.
+  | { readonly kind: "menu_item_tapped"; readonly item: MenuItem }
+  // The person tapped back, from one item's own panel to the menu's panel.
+  | { readonly kind: "menu_back_tapped" }
+  // The Host confirmed, on End session's own panel, that the session ends for everyone.
+  | { readonly kind: "end_confirmed" }
+  // The Host tapped Copy link, to copy the Invite link, `link`.
+  | { readonly kind: "copy_link_tapped"; readonly link: string }
+  // The Invite link was copied.
+  | { readonly kind: "link_copied" }
+  // Copied has shown for its time.
+  | { readonly kind: "copied_over" };
 
 /** Something the page does. */
 export type Effect =
@@ -126,6 +194,12 @@ export type Effect =
   // Ask the Front desk to start a session, where the Phone link's startSession says, with `headers`; its answer comes
   // back as front_desk_answered, or front_desk_unreached.
   | { readonly kind: "start_session"; readonly headers: Readonly<Record<string, string>> }
+  // Keep `mark`, the mark that gets this Phone back into the session it started or joined, in the browser's own
+  // storage, in place of any kept before.
+  | { readonly kind: "keep_mark"; readonly mark: string }
+  // After `after` seconds, ask the Front desk how the start is going, where the Phone link's startProgress says, with
+  // `headers`; its answer comes back as progress_answered, or progress_unreached.
+  | { readonly kind: "ask_progress"; readonly after: number; readonly headers: Readonly<Record<string, string>> }
   // Open the Phone connection `connection` at `address`; each message on it comes back as message_arrived, and its
   // close as connection_closed.
   | { readonly kind: "connect"; readonly connection: "text"; readonly address: string }
@@ -151,7 +225,11 @@ export type Effect =
   // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
   | { readonly kind: "let_go"; readonly connection: Connection }
   // After `seconds`, come back as highlight_over for the correction numbered `correction`.
-  | { readonly kind: "highlight_for"; readonly seconds: number; readonly correction: number };
+  | { readonly kind: "highlight_for"; readonly seconds: number; readonly correction: number }
+  // Copy `text` for pasting anywhere; once copied, come back as link_copied. A page that may not copy does nothing.
+  | { readonly kind: "copy"; readonly text: string }
+  // After `seconds`, come back as copied_over.
+  | { readonly kind: "copied_for"; readonly seconds: number };
 
 /** What the page shows next, and what it does, in this order. */
 export interface Step {
@@ -161,16 +239,21 @@ export interface Step {
 
 /**
  * What the page shows and does when it opens at `pageAddress`, its whole address at the Front desk, on a device set to
- * `deviceLanguages`, as the browser gives them, most preferred first. Opened from an Invite link, which carries the
- * Session address and the session's invite, it joins that session as a Guest's Phone; opened any other way, it offers
- * to start a session. Either way it starts in the device's first language a Phone reads in, or in none. Opened with
- * the Owner pass after #, as `#owner=…`, which the browser never sends on, it keeps the pass and takes it out of the
- * address bar.
+ * `deviceLanguages`, as the browser gives them, most preferred first, keeping `keptMark`, or null for none. Opened from
+ * an Invite link, which carries the Session address and the session's invite after #, which the browser never sends
+ * on, it joins that session as a Guest's Phone; keeping a mark, it asks the Front desk to get back into its session;
+ * else it offers to start a session. Either way it starts in the device's first language a Phone reads in, or in
+ * none. Opened with the Owner pass after #, as `#owner=…`, it keeps the pass and takes it out of the address bar.
  */
-export function opened(pageAddress: string, deviceLanguages: readonly string[] = []): Step {
+export function opened(
+  pageAddress: string,
+  deviceLanguages: readonly string[] = [],
+  keptMark: string | null = null,
+): Step {
   const address = new URL(pageAddress);
   const speaks = readableOf(deviceLanguages);
-  const ownerPass = new URLSearchParams(address.hash.slice(1)).get("owner");
+  const hidden = new URLSearchParams(address.hash.slice(1));
+  const ownerPass = hidden.get("owner");
   if (ownerPass !== null) {
     address.hash = "";
     return {
@@ -178,12 +261,48 @@ export function opened(pageAddress: string, deviceLanguages: readonly string[] =
       effects: [{ kind: "keep_owner_pass", ownerPass, address: address.toString() }],
     };
   }
-  const sessionAddress = address.searchParams.get("session_address");
-  const invite = address.searchParams.get("invite");
-  if (sessionAddress === null || invite === null) {
-    return { screen: { kind: "start", speaks }, effects: [] };
+  const sessionAddress = hidden.get(SESSION_ADDRESS);
+  const invite = hidden.get(INVITE);
+  if (sessionAddress !== null && invite !== null) {
+    return join(sessionAddress, { invite }, speaks, null);
   }
-  return join(sessionAddress, { invite }, speaks);
+  if (keptMark !== null) {
+    return startingUp(speaks, keptMark, 0);
+  }
+  return { screen: { kind: "start", speaks }, effects: [] };
+}
+
+// The page asks how the start it keeps `mark` for is going in `after` seconds, showing no start-up bar until answered.
+function startingUp(speaks: string | null, mark: string, after: number): Step {
+  return { screen: { kind: "starting_up", speaks, mark, stage: null }, effects: [askingProgress(mark, after)] };
+}
+
+function askingProgress(mark: string, after: number): Effect {
+  return { kind: "ask_progress", after, headers: { [markHeader]: mark } };
+}
+
+// The names an Invite link gives, in its hidden part, the Session address and the session's invite by.
+const SESSION_ADDRESS = "session_address";
+const INVITE = "invite";
+
+/**
+ * The Invite link the Host's page shows as its first Bubble, for the Phone page opened at `pageAddress`: any Phone
+ * that opens it joins the session as a Guest's Phone. Null on a Guest's page, which shows no invite.
+ */
+export function inviteShown(
+  screen: Extract<Screen, { readonly kind: "in_session" }>,
+  pageAddress: string,
+): string | null {
+  if (screen.hosting === null) {
+    return null;
+  }
+  const link = new URL(pageAddress);
+  link.search = "";
+  link.hash = new URLSearchParams({
+    [SESSION_ADDRESS]: screen.hosting.sessionAddress,
+    [INVITE]: screen.hosting.invite,
+  }).toString();
+  return link.toString();
 }
 
 // The code of the first of `deviceLanguages`, BCP 47 tags such as "ko-KR", that a Phone reads in, or null for none.
@@ -226,11 +345,20 @@ export function next(screen: Screen, happening: Happening): Step {
       }
       // An answer the page can't read, such as an error page from on the way, is taken as no answer.
       const answer = readSessionStart(happening.text);
-      return answer === undefined ? failed(unreached, screen.speaks) : afterStarting(answer, screen.speaks);
+      return answer === undefined ? failed(unreached, screen.speaks) : afterStarting(answer.mark, screen.speaks);
     }
     case "front_desk_unreached":
       assertShowing(screen, "starting");
       return failed(unreached, screen.speaks);
+    case "progress_answered": {
+      assertShowing(screen, "starting_up");
+      const answer = readStartProgress(happening.text);
+      // One the page can't read, such as an error page from on the way, is asked again, as is one never answered.
+      return answer === undefined ? askedAgain(screen) : afterProgress(screen, answer, happening.at);
+    }
+    case "progress_unreached":
+      assertShowing(screen, "starting_up");
+      return askedAgain(screen);
     case "speaks_chosen":
       return afterChoosing(screen, happening.language);
     case "join_tapped":
@@ -245,10 +373,7 @@ export function next(screen: Screen, happening: Happening): Step {
     }
     case "record_tapped":
       assertRecorder(screen, "ready");
-      return {
-        screen: { ...screen, recorder: { kind: "record_starting" } },
-        effects: [{ kind: "record", connection: "audio", mic: rawMic, address: screen.audioAddress }],
-      };
+      return startRecording(screen);
     case "recorder_started": {
       if (movedOnSinceItsSessionWasLost(screen)) {
         return { screen, effects: [{ kind: "let_go", connection: "audio" }] };
@@ -297,7 +422,166 @@ export function next(screen: Screen, happening: Happening): Step {
       );
       return { screen: { ...screen, highlightedBubbles }, effects: [] };
     }
+    case "bubble_tapped": {
+      assertShowing(screen, "in_session");
+      // A Bubble with no voice yet has no one to name.
+      const naming = screen.bubbles.find((bubble) => bubble.id === happening.bubble && bubble.voice !== 0);
+      return naming === undefined ? unchanged(screen) : { screen: { ...screen, naming }, effects: [] };
+    }
+    case "name_saved": {
+      assertShowing(screen, "in_session");
+      if (screen.naming === null) {
+        throw new Error("The page got a name saved while showing no naming card");
+      }
+      const name = happening.name.trim();
+      if (name === "") {
+        return unchanged(screen);
+      }
+      // The name shows once the session tells every Phone, this one too.
+      return {
+        screen: { ...screen, naming: null },
+        effects: [
+          {
+            kind: "tell_session",
+            connection: "text",
+            message: { kind: "name_voice", voice: screen.naming.voice, name },
+          },
+        ],
+      };
+    }
+    case "naming_closed":
+      assertShowing(screen, "in_session");
+      return { screen: { ...screen, naming: null }, effects: [] };
+    case "menu_tapped":
+      assertShowing(screen, "in_session");
+      return { screen: { ...screen, menu: screen.menu === "closed" ? "items" : "closed" }, effects: [] };
+    case "menu_item_tapped":
+      assertShowing(screen, "in_session");
+      return afterMenuItem(screen, happening.item);
+    case "menu_back_tapped":
+      assertShowing(screen, "in_session");
+      return { screen: { ...screen, menu: "items" }, effects: [] };
+    // The page shows the session has ended once the session tells every Phone, this one too.
+    case "end_confirmed":
+      assertShowing(screen, "in_session");
+      return {
+        screen: { ...screen, menu: "closed" },
+        effects: [{ kind: "tell_session", connection: "text", message: { kind: "end_session" } }],
+      };
+    case "copy_link_tapped":
+      assertShowing(screen, "in_session");
+      return { screen, effects: [{ kind: "copy", text: happening.link }] };
+    case "link_copied":
+      // The session may have ended since.
+      if (screen.kind !== "in_session") {
+        return unchanged(screen);
+      }
+      return { screen: { ...screen, linkCopied: true }, effects: [{ kind: "copied_for", seconds: 2 }] };
+    case "copied_over":
+      if (screen.kind !== "in_session") {
+        return unchanged(screen);
+      }
+      return { screen: { ...screen, linkCopied: false }, effects: [] };
   }
+}
+
+/** What Copy link on `screen` says: that it copied, for a moment once it has. */
+export function copyLinkLabel(screen: Extract<Screen, { readonly kind: "in_session" }>): "Copy link" | "Copied" {
+  return screen.linkCopied ? "Copied" : "Copy link";
+}
+
+/** What the page shows where the Group's name will go: sessions belong to no named Group yet. */
+export const GROUP_NAME = "Voicewell";
+
+/** The title of the menu open on `screen`: the Group's name over its items, or the open item's own. */
+export function menuTitle(screen: Extract<Screen, { readonly kind: "in_session" }>): string {
+  switch (screen.menu) {
+    case "closed":
+      return "";
+    case "items":
+      return GROUP_NAME;
+    case "invite_people":
+      return "Invite people";
+    case "i_speak":
+      return "I speak";
+    case "end_session":
+      return "End the session for everyone?";
+  }
+}
+
+/** The words of the invite the Host's page shows as its first Bubble, around the Invite link's QR code. */
+export const INVITE_BUBBLE = {
+  title: "Invite the room",
+  hint: "Scan with a phone camera, or",
+  note: "Only you see this",
+} as const;
+
+/**
+ * Each item the menu's panel on `screen` offers, in order, with its label, what it is set to, if anything, and its
+ * `look`: an item that opens a panel of its own, one switched on and off in place, or the one that ends the session.
+ */
+export function menuItems(screen: Extract<Screen, { readonly kind: "in_session" }>): readonly {
+  readonly item: MenuItem;
+  readonly label: string;
+  readonly value: string | null;
+  readonly look: "opens" | "switches" | "ends";
+}[] {
+  const everyones = [
+    {
+      item: "i_speak",
+      label: "I speak",
+      value: screen.speaks === null ? null : nameOf(screen.speaks),
+      look: "opens",
+    },
+    { item: "mic", label: "Mic", value: screen.recorder.kind === "recording" ? "On" : "Off", look: "switches" },
+  ] as const;
+  const hosts = [{ item: "invite_people", label: "Invite people", value: null, look: "opens" }] as const;
+  const hostsLast = [{ item: "end_session", label: "End session", value: null, look: "ends" }] as const;
+  return screen.hosting === null ? everyones : [...hosts, ...everyones, ...hostsLast];
+}
+
+// The person tapped `item` on the menu's panel on `screen`: Invite people, I speak and End session open their own
+// panels, and Mic turns recording on, or off, letting go of the mic. A tap while the mic is still opening waits for it.
+function afterMenuItem(screen: Extract<Screen, { readonly kind: "in_session" }>, item: MenuItem): Step {
+  switch (item) {
+    case "invite_people":
+    case "i_speak":
+    case "end_session":
+      return { screen: { ...screen, menu: item }, effects: [] };
+    case "mic":
+      switch (screen.recorder.kind) {
+        case "ready":
+          return startRecording(screen);
+        case "record_starting":
+          return unchanged(screen);
+        case "recording":
+          return {
+            screen: { ...screen, recorder: { kind: "ready" } },
+            effects: [{ kind: "let_go", connection: "audio" }],
+          };
+      }
+  }
+}
+
+// Asking for the mic and the audio connection, on `screen`, ready to record.
+function startRecording(screen: Extract<Screen, { readonly kind: "in_session" }>): Step {
+  return {
+    screen: { ...screen, recorder: { kind: "record_starting" } },
+    effects: [{ kind: "record", connection: "audio", mic: rawMic, address: screen.audioAddress }],
+  };
+}
+
+/**
+ * What the naming card on `screen` shows: who said the Bubble tapped, as its Bubbles show them, and its words in the
+ * Reading language, those that may still change too; null while no one is naming a voice.
+ */
+export function namingCard(
+  screen: Extract<Screen, { readonly kind: "in_session" }>,
+): { readonly who: string; readonly said: readonly ShownWord[] } | null {
+  if (screen.naming === null) {
+    return null;
+  }
+  return { who: voiceShown(screen, screen.naming.voice), said: [...screen.naming.translated, ...screen.naming.spoken] };
 }
 
 /**
@@ -359,7 +643,9 @@ export function voiceShown(screen: Extract<Screen, { readonly kind: "in_session"
 function movedOnSinceItsSessionWasLost(screen: Screen): boolean {
   switch (screen.kind) {
     case "session_lost":
+    case "session_ended":
     case "starting":
+    case "starting_up":
     case "start_failed":
     case "joining":
       return true;
@@ -393,12 +679,15 @@ function afterChoosing(screen: Screen, language: string): Step {
       if (!screen.joined) {
         return { screen: { ...screen, speaks: language }, effects: [] };
       }
+      // Chosen on the menu's I speak panel, which goes back to the menu's panel to show it.
       return {
-        screen: { ...screen, speaks: language },
+        screen: { ...screen, speaks: language, menu: "items" },
         effects: [speaking(language)],
       };
     case "starting":
+    case "starting_up":
     case "joining":
+    case "session_ended":
       throw new Error(`The page got a choice of language while showing ${screen.kind}`);
   }
 }
@@ -409,20 +698,16 @@ function speaking(language: string): Effect {
 }
 
 /**
- * The header `screen` shows beneath its Group's name and "I speak": the language tag, "Transcribing" in the one Spoken
- * language to its reader, else "Translating" between each language involved, the Spoken ones and the reader's; and how
- * many Phones are here.
+ * The line the menu's panel on `screen` shows about the session: "Transcribing" in the one Spoken language to its
+ * reader, else "Translating" between each language involved, the Spoken ones and the reader's; then how many are here.
  */
-export function headerShown(screen: Extract<Screen, { readonly kind: "in_session" }>): {
-  readonly tag: string;
-  readonly here: string;
-} {
+export function aboutSession(screen: Extract<Screen, { readonly kind: "in_session" }>): string {
   const involved = [...new Set([...screen.spoken, ...(screen.speaks === null ? [] : [screen.speaks])])];
   const transcribing = screen.spoken.length === 0 || (screen.spoken.length === 1 && involved.length === 1);
   const tag = transcribing
     ? ["Transcribing", ...screen.spoken.map(nameOf)].join(" · ")
     : `Translating · ${involved.map(nameOf).join(" ⇄ ")}`;
-  return { tag, here: `${screen.here} here` };
+  return `${tag} · ${screen.here} here`;
 }
 
 /** What `screen`'s feed shows, in order: each Bubble, and each note after the Bubbles before it. */
@@ -516,22 +801,31 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
   const lost = { kind: "session_lost", why: lostBecause[closed], speaks } as const;
   switch (screen.kind) {
     case "joining":
-      return closedWithoutRecording(screen.kind, lost, connection);
-    case "in_session":
-      if (screen.recorder.kind !== "recording") {
-        return closedWithoutRecording(screen.recorder.kind, lost, connection);
+    case "in_session": {
+      const recording = screen.kind === "in_session" && screen.recorder.kind === "recording";
+      if (connection === "audio" && !recording) {
+        throw new Error(`The page's audio connection closed while showing ${screen.kind} without recording`);
       }
-      return {
-        screen: lost,
-        effects: [
-          { kind: "let_go", connection: "text" },
-          { kind: "let_go", connection: "audio" },
-        ],
-      };
+      const lettingGo: Effect[] = recording
+        ? [
+            { kind: "let_go", connection: "text" },
+            { kind: "let_go", connection: "audio" },
+          ]
+        : [{ kind: "let_go", connection: "text" }];
+      // A dropped page keeping a mark gets back in through the Front desk, after a pause, so a session it can't reach
+      // isn't asked for without one.
+      if (closed === "DROPPED" && screen.mark !== null) {
+        const back = startingUp(speaks, screen.mark, 2);
+        return { screen: back.screen, effects: [...lettingGo, ...back.effects] };
+      }
+      return { screen: lost, effects: lettingGo };
+    }
     case "start":
     case "starting":
+    case "starting_up":
     case "start_failed":
     case "session_lost":
+    case "session_ended":
       throw new Error(`The page's ${connection} connection closed while showing ${screen.kind}`);
   }
 }
@@ -541,8 +835,6 @@ function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): 
 // ends.
 function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
-    // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
-    // screen.
     // The Host's page chose what it speaks before starting, so tells the session at once and is in; a Guest's page
     // shows the "I speak" grid and Join first.
     case "hosts_phone":
@@ -553,6 +845,8 @@ function afterTold(screen: Screen, message: ToPhone): Step {
         screen: {
           kind: "in_session",
           audioAddress: connectionAddress(screen.sessionAddress, message.audio_path),
+          hosting:
+            message.kind === "hosts_phone" ? { sessionAddress: screen.sessionAddress, invite: message.invite } : null,
           bubbles: [],
           names: new Map(),
           highlightedBubbles: new Map(),
@@ -563,6 +857,10 @@ function afterTold(screen: Screen, message: ToPhone): Step {
           spoken: [],
           here: 0,
           notes: [],
+          naming: null,
+          mark: screen.mark,
+          menu: "closed",
+          linkCopied: false,
         },
         effects: joined && screen.speaks !== null ? [speaking(screen.speaks)] : [],
       };
@@ -594,20 +892,34 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "voice_named":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, names: new Map(screen.names).set(message.voice, message.name) }, effects: [] };
+    // Told the Host's Phone alone, as it is let in.
+    case "voices_not_read": {
+      assertShowing(screen, "in_session");
+      const after = Math.max(-1, ...screen.bubbles.map((bubble) => bubble.id));
+      const text = "Voices couldn't be loaded, so no one will be recognised or remembered this time";
+      return { screen: { ...screen, notes: [...screen.notes, { after, text }] }, effects: [] };
+    }
     // In the Phone's Reading language, as heard or translated.
     case "bubble":
     case "bubble_ended":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, bubbles: bubblesShown([...screen.bubbles, message]) }, effects: [] };
+    // Nothing more comes of the session, so the page lets go of it, and of the mic.
+    case "session_ended": {
+      assertShowing(screen, "in_session");
+      const lettingGo: Effect[] =
+        screen.recorder.kind === "recording"
+          ? [
+              { kind: "let_go", connection: "text" },
+              { kind: "let_go", connection: "audio" },
+            ]
+          : [{ kind: "let_go", connection: "text" }];
+      return {
+        screen: { kind: "session_ended", speaks: screen.speaks, hosted: screen.hosting !== null },
+        effects: lettingGo,
+      };
+    }
   }
-}
-
-// The text connection closed, as `lost` says, while the page showed `shown` and held no audio connection.
-function closedWithoutRecording(shown: string, lost: Screen, connection: Connection): Step {
-  if (connection === "audio") {
-    throw new Error(`The page's audio connection closed while showing ${shown}`);
-  }
-  return { screen: lost, effects: [{ kind: "let_go", connection: "text" }] };
 }
 
 function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Step {
@@ -621,18 +933,72 @@ function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Ste
   }
 }
 
-function afterStarting(answer: SessionStart, speaks: string): Step {
+// The Front desk began the start, or the session already starting or live, for the Phone keeping `mark`.
+function afterStarting(mark: string, speaks: string): Step {
+  const asking = startingUp(speaks, mark, 0);
+  return { screen: asking.screen, effects: [{ kind: "keep_mark", mark }, ...asking.effects] };
+}
+
+// The Front desk told the page how its start is going, `answer`, when the page's own clock read `at`.
+function afterProgress(screen: StartingUp, answer: StartProgress, at: number): Step {
   switch (answer.kind) {
+    case "getting_a_gpu":
+      return askedAgain({ ...screen, stage: { kind: "getting_a_gpu" } });
+    case "setting_up":
+      return askedAgain({
+        ...screen,
+        stage: screen.stage?.kind === "setting_up" ? screen.stage : { kind: "setting_up", since: at },
+      });
     case "way_in":
-      return join(answer.session_address, { host_pass: answer.host_pass }, speaks);
+      return join(answer.session_address, { host_pass: answer.host_pass }, screen.speaks, screen.mark);
+    case "guest_way_in":
+      return join(answer.session_address, { invite: answer.invite }, screen.speaks, screen.mark);
     case "start_failed":
-      return failed(answer.why, speaks);
+      return failed(answer.why, screen.speaks);
+    // Its session has ended since, so the page offers to start one.
+    case "session_gone":
+      return { screen: { kind: "start", speaks: screen.speaks }, effects: [] };
   }
 }
 
-function join(sessionAddress: string, arrival: Arrival, speaks: string | null): Step {
+type StartingUp = Extract<Screen, { readonly kind: "starting_up" }>;
+
+// The page asks again how its start is going in 2 seconds, still showing `screen`.
+function askedAgain(screen: StartingUp): Step {
+  return { screen, effects: [askingProgress(screen.mark, 2)] };
+}
+
+// About how long a session takes to set up once its GPU runs, in seconds (spec #930); guessed, until a real start is
+// timed. The bar holds at FILLED_AT_MOST past it.
+const SETTING_UP_SECONDS = 120;
+const FILLED_AT_MOST = 0.95;
+
+/**
+ * The start-up bar `screen` shows when the page's own clock reads `at`: what it says and how much of it is filled,
+ * from 0 to 1, or null before the Front desk has said how the start is going.
+ */
+export function startUpBar(
+  screen: StartingUp,
+  at: number,
+): { readonly label: "Getting a GPU" | "Setting up"; readonly filled: number } | null {
+  switch (screen.stage?.kind) {
+    case undefined:
+      return null;
+    case "getting_a_gpu":
+      return { label: "Getting a GPU", filled: 0 };
+    case "setting_up":
+      return { label: "Setting up", filled: Math.min((at - screen.stage.since) / SETTING_UP_SECONDS, FILLED_AT_MOST) };
+  }
+}
+
+/** What the button that starts a session says on `screen`: Try again once a start has failed. */
+export function startLabel(screen: Screen): "Start session" | "Try again" {
+  return screen.kind === "start_failed" ? "Try again" : "Start session";
+}
+
+function join(sessionAddress: string, arrival: Arrival, speaks: string | null, mark: string | null): Step {
   return {
-    screen: { kind: "joining", sessionAddress, speaks },
+    screen: { kind: "joining", sessionAddress, speaks, mark },
     effects: [
       { kind: "connect", connection: "text", address: connectionAddress(sessionAddress, arrivalPath(arrival)) },
     ],
@@ -671,7 +1037,7 @@ function assertShowing<Kind extends Screen["kind"]>(
 
 // A Phone page opened from an Invite link, so the first message it receives that lets a Phone in takes it into the
 // session. Never reached: a page made from what it was sent only shows.
-const NEVER_REACHED = "http://nowhere/?session_address=http%3A%2F%2Fsession&invite=nowhere";
+const NEVER_REACHED = "http://nowhere/#session_address=http%3A%2F%2Fsession&invite=nowhere";
 
 // The message that lets a Guest's Phone in, for a page let in before what it was sent.
 const LET_IN: ToPhone = { kind: "guests_phone", audio_path: "/audio" };

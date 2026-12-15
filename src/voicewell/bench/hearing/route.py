@@ -35,7 +35,6 @@ from voicewell.bench.stopped import Stopped
 from voicewell.bench.watching_file import WATCHING_FILE, WatchedClip, WatchedHearingSide, written
 from voicewell.bubbles.translator import Ask, Translator
 from voicewell.bubbles.translator.replay import Replay
-from voicewell.group_voices import GroupVoices
 from voicewell.played_table import answered_after
 from voicewell.transcript import remembering_decoding
 
@@ -129,12 +128,11 @@ class Hearing:
 
         def played(name: str, guesser: Translator) -> tuple[ClipScore, WatchedClip, tuple[int, int]]:
             clip = clips[name]
-            voices = GroupVoices.kept_in_memory()
             # Guesses are turned into words with the plan's Spoken languages, remembered apart from those of any other.
             decoded = _DecodedAs(decoding, spoken)
             with remembering_decoding(decoded):
                 played = hearings.played_back(
-                    clip, mac.recorded_hearings, voices, answered_after(GUESS_SECONDS, guesser), spoken
+                    clip, mac.recorded_hearings, answered_after(GUESS_SECONDS, guesser), spoken
                 )
             if played is None:
                 raise Stopped(

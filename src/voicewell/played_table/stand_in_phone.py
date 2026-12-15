@@ -25,6 +25,7 @@ from voicewell.phone_link.messages import (
     Bubble,
     BubbleEnded,
     Corrected,
+    EndSession,
     FromPhone,
     FromPhoneOnText,
     GuestsPhone,
@@ -35,12 +36,14 @@ from voicewell.phone_link.messages import (
     NameVoice,
     PhoneState,
     ReadingLanguageChosen,
+    SessionEnded,
     SessionLanguages,
     TimingCheck,
     ToPhone,
     ToRecorder,
     VoiceChanged,
     VoiceNamed,
+    VoicesNotRead,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite, named_audio_path
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -344,7 +347,9 @@ class StandInPhone:
                 | Corrected
                 | Bubble
                 | BubbleEnded
-                | SessionLanguages,
+                | SessionLanguages
+                | VoicesNotRead
+                | SessionEnded,
             )
             for message in told
         ), f"the session told a Phone its state again: {told}"
@@ -353,7 +358,9 @@ class StandInPhone:
         lines_told = [
             message
             for message in told
-            if not isinstance(message, VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages)
+            if not isinstance(
+                message, VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | SessionEnded
+            )
         ]
         lines = lines_shown([*last.lines, *typing.cast(list[LineSent], lines_told)])
         names = {**last.names, **{named.voice: named.name for named in told if isinstance(named, VoiceNamed)}}
@@ -419,6 +426,12 @@ class StandInPhone:
         """Asks the session, as a person at the Phone would, to give the voice numbered `voice` the Voice name `name`,
         and returns once the session has dealt with it."""
         await self._text.send(NameVoice(voice, name))
+        await self._text.settled()
+
+    async def end_session(self) -> None:
+        """Asks the session to end for everyone, as a person at the Phone confirming End would, and returns once the
+        session has dealt with it."""
+        await self._text.send(EndSession())
         await self._text.settled()
 
     async def _answer(self, check: TimingCheck, at: float) -> None:
@@ -582,6 +595,8 @@ class SimulatedPhone:
     seed: int = 0
     # Each a moment, a voice's number and a Voice name it asks the session to give, at its first send from then.
     names_voices: tuple[tuple[float, int, str], ...] = ()
+    # It asks the session to end for everyone at its first send from then, after any names it gives then.
+    ends_session_at: float | None = None
     # The language its reader says "I speak" as soon as it is let in, as the Phone page does, so reads in: by default
     # the first a session may hear, as for a phone whose device is in it; with none, it never chooses.
     reads_in: str | None = languages.speakable()[0]
@@ -652,6 +667,8 @@ class _Playing(StandInPhone):
         self._answers: list[tuple[float, TimingCheck, float]] = []
         # Each voice it is still to ask to name, from when, in the order asked.
         self._to_name = sorted(simulated.names_voices)
+        # When it is still to ask the session to end, or None once it has, or never will.
+        self._to_end = simulated.ends_session_at
         # Each language its reader is still to say it speaks, from when, in order.
         self._to_speak = sorted(simulated.speaks_from)
 
@@ -673,6 +690,9 @@ class _Playing(StandInPhone):
         while self._to_name and self._to_name[0][0] <= sent_at:
             _, voice, name = self._to_name.pop(0)
             await self.name_voice(voice, name)
+        if self._to_end is not None and self._to_end <= sent_at:
+            self._to_end = None
+            await self.end_session()
         while self._to_speak and self._to_speak[0][0] <= sent_at:
             _, language = self._to_speak.pop(0)
             await self.speak(language)

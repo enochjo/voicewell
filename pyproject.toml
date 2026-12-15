@@ -13,6 +13,7 @@ session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
 bench = "voicewell.bench.command:main"
 gpus = "voicewell.startups.gpus:main"
+shelf = "voicewell.startups.shelf:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -51,6 +52,8 @@ session = [
     "fasttext-turbo==0.1.1",
     # Asks Claude Haiku for each Bubble's translation, through Anthropic's API.
     "httpx2==2.16.2",
+    # Keeps the Group's Remembered voices on the Home shelf, on Tigris, which speaks Amazon S3's language.
+    "boto3==1.44.13",
 ]
 dev = [
     "ruff==0.17.6",

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lists and forgets the Groups' Remembered voices on the Home shelf, the one way to touch them, run on the Mac;
+# scripts/shelf --help says how. It asks before forgetting anything.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
+
+TIGRIS_HOME_BUCKET="$(key tigris-home-bucket || true)" TIGRIS_SESSION_KEY_ID="$(key tigris-session-key-id || true)" \
+  TIGRIS_SESSION_SECRET="$(key tigris-session-secret || true)" exec uv run --locked shelf "$@"

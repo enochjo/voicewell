@@ -10,7 +10,6 @@ from typing import Any
 from voicewell.clock import Clock
 from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
-    BenchJob,
     GpuState,
     Refused,
     RentedFor,
@@ -30,15 +29,13 @@ class StartUp:
 
 @dataclass
 class _Gpu:
-    """One GPU the fake has rented: on which Card, with what name on RunPod, marking whom it is for, when, when RunPod
-    is to stop it, if ever, whether RunPod deletes it once its program ends, its state, and, once it has ended, how many
-    GPUs had ended before it."""
+    """One GPU on the fake: on which Card, with what name on RunPod, marking whom it is for, when it was rented, when
+    RunPod is to stop it, if ever, its state, and, once it has ended, how many GPUs had ended before it."""
 
     card: Card
     runpod_name: str
     rented_at: datetime
     stop_at: datetime | None
-    deleted_on_exit: bool = False
     state: GpuState = GpuState.RUNNING
     ended_after: int | None = None
 
@@ -46,8 +43,8 @@ class _Gpu:
 class FakeRunPod:
     """A RunPod for tests, on `clock`, offering the Cards it is given, with any number of each free unless told
     otherwise, and renting at once. It names its GPUs gpu-1, gpu-2 and so on, in the order rented, and lists each as
-    running until told otherwise or `clock` reaches its stop. A GPU rented to run a start-up command boots only when
-    told, and is ended once its start-up ends."""
+    running until told otherwise or `clock` reaches its stop. A GPU it rents boots only when told, and is ended once its
+    start-up ends."""
 
     def __init__(self, cards: list[Card], clock: Clock) -> None:
         self._cards = cards
@@ -73,12 +70,12 @@ class FakeRunPod:
         return {name: self._gpus[name].card for _, name in ended}
 
     def boots_as(self, start_up: Callable[[Mapping[str, str]], None]) -> None:
-        """From now on, a GPU rented to run a start-up command runs it, when it boots, as `start_up`, in this process,
+        """From now on, a GPU rented runs its start-up command, when it boots, as `start_up`, in this process,
         given the command's environment and RUNPOD_POD_ID, the GPU's name, as RunPod gives every GPU."""
         self._start_up = start_up
 
     def boot(self) -> None:
-        """Boots, in turn, every running GPU rented to run a start-up command that hasn't yet booted, then ends it. A
+        """Boots, in turn, every running GPU rented that hasn't yet booted, then ends it. A
         start-up that fails prints its failure, as on a GPU, and its GPU is ended all the same."""
         for gpu, start_up in self.started_with.items():
             if gpu in self.running and gpu not in self._booted:
@@ -90,12 +87,12 @@ class FakeRunPod:
                 self.exits(gpu)
 
     def exits(self, gpu: str) -> None:
-        """The program on the GPU named `gpu` ends: RunPod deletes the GPU if it was rented to run a start-up command
+        """The program on the GPU named `gpu` ends: RunPod deletes the GPU if the app rented it
         and not yet stopped at its stop, and otherwise leaves it rented, as a stop never deletes a GPU."""
         rented = self._gpus[gpu]
         if rented.stop_at is not None and self.clock.now() >= rented.stop_at:
             return
-        if rented.deleted_on_exit:
+        if gpu in self.started_with:
             self._ended(gpu)
 
     def has_free(self, card: Card, gpus: int) -> None:
@@ -116,18 +113,6 @@ class FakeRunPod:
     def stops_at(self) -> dict[str, datetime]:
         return {name: stop_at for name, gpu in self._gpus.items() if (stop_at := gpu.stop_at) is not None}
 
-    async def rent(self, card: Card, rented_for: RentedFor, stop_at: datetime) -> str | None:
-        return self._rent(card, rented_for, stop_at)
-
-    def _rent(
-        self, card: Card, rented_for: RentedFor, stop_at: datetime, *, deleted_on_exit: bool = False
-    ) -> str | None:
-        if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
-            return None
-        gpu = next(self._names)
-        self._gpus[gpu] = _Gpu(card, rental_name(rented_for), self.clock.now(), stop_at, deleted_on_exit)
-        return gpu
-
     def has_state(self, gpu: str, state: GpuState) -> None:
         """From now on, the GPU named `gpu` is listed in `state`."""
         self._gpus[gpu].state = state
@@ -140,18 +125,22 @@ class FakeRunPod:
     async def rent_to_run(
         self,
         card: Card,
-        job: BenchJob,
+        rented_for: RentedFor,
         command: str,
         environment: Mapping[str, str],
         stop_at: datetime,
         show: Callable[[Mapping[str, Any]], None],
     ) -> str | None:
         start_up = StartUp(command, dict(environment))
-        show({"name": rental_name(job), "gpu": {"id": card.name}, "cmd": [command], "env": dict(start_up.environment)})
+        name = rental_name(rented_for)
+        show({"name": name, "gpu": {"id": card.name}, "cmd": [command], "env": dict(start_up.environment)})
         if self._refuses is not None:
             raise Refused(self._refuses)
-        if (gpu := self._rent(card, job, stop_at, deleted_on_exit=True)) is not None:
-            self.started_with[gpu] = start_up
+        if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
+            return None
+        gpu = next(self._names)
+        self._gpus[gpu] = _Gpu(card, name, self.clock.now(), stop_at)
+        self.started_with[gpu] = start_up
         return gpu
 
     async def rented(self) -> list[RentedGpu]:

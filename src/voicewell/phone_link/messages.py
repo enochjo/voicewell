@@ -152,6 +152,21 @@ class SessionLanguages:
     kind: Literal["session_languages"] = "session_languages"
 
 
+@dataclass(frozen=True)
+class VoicesNotRead:
+    """Tells the Host's Phone that its Group's Remembered voices couldn't be read, so no one will be recognised or
+    remembered this session."""
+
+    kind: Literal["voices_not_read"] = "voices_not_read"
+
+
+@dataclass(frozen=True)
+class SessionEnded:
+    """Tells a Phone that its session has ended, for everyone: nothing more is shown of it."""
+
+    kind: Literal["session_ended"] = "session_ended"
+
+
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, then any of the
 # others, each as it happens.
 type ToPhone = (
@@ -165,6 +180,8 @@ type ToPhone = (
     | Bubble
     | BubbleEnded
     | SessionLanguages
+    | VoicesNotRead
+    | SessionEnded
 )
 
 
@@ -240,6 +257,14 @@ class ReadingLanguageChosen:
     kind: Literal["reading_language_chosen"] = "reading_language_chosen"
 
 
+@dataclass(frozen=True)
+class EndSession:
+    """Asks the session, on the Host's Phone's text connection, to end for everyone, as the Host confirmed. From a
+    Guest's Phone it ends nothing."""
+
+    kind: Literal["end_session"] = "end_session"
+
+
 # Every message a Phone sends on its text connection, at any time once it is let in, each handed to the Session app
 # with the Phone that sent it.
-type FromPhoneOnText = NameVoice | ReadingLanguageChosen
+type FromPhoneOnText = NameVoice | ReadingLanguageChosen | EndSession

@@ -4,7 +4,8 @@ as Phones join. Everything heard enters by playing a table of Simulated Phones."
 
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 import httpx2
 import pytest
@@ -12,7 +13,7 @@ from starlette.applications import Starlette
 
 from voicewell.bubbles.translator.fake import FakeTranslator, said_in
 from voicewell.clock.stepped import SteppedClock
-from voicewell.group_voices import GroupVoices
+from voicewell.group_voices import GroupVoices, RememberedVoice
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.phone_link import (
@@ -22,8 +23,11 @@ from voicewell.phone_link import (
     Close,
     GuestsPhone,
     HostsPhone,
+    SessionEnded,
     SessionLanguages,
     ShownWord,
+    VoiceNamed,
+    VoicesNotRead,
 )
 from voicewell.played_table import (
     TODAYS_BUBBLE_DIALS,
@@ -34,12 +38,13 @@ from voicewell.played_table import (
     ClosedBySession,
     LineSaved,
     PlayedTable,
+    Received,
     SimulatedPhone,
     StandInPhones,
     play_table,
 )
-from voicewell.renting import HOST_PASS_ASK, HostPassAnswer
-from voicewell.startups.session_gpu import session_gpu
+from voicewell.renting import HOST_PASS_ASK, INVITE_ASK, HostPassAnswer
+from voicewell.startups.session_gpu import SessionGpu, session_gpu
 
 SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
@@ -67,12 +72,14 @@ def play(
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
     speakable: frozenset[str] = ENGLISH,
+    names_at_the_end: Callable[[PlayedTable], Mapping[int, str]] = lambda _: {},
 ) -> PlayedTable:
     """A session that may hear spoken the languages `speakable`, English alone unless given, with Stand-in Phones
     playing each of `phones` at the table, by name, the first being the Host's Phone and the rest Guests' Phones, from
     the session's start until `seconds` after it, the Listener's fake hearing as `script` says, failing at the beat
     `fails_at_beat` if given; of the Group whose voices are `voices`, or of a Group that remembers nobody; the
-    translator's fake answering each translation at once; its Transcript made by today's Dials."""
+    translator's fake answering each translation at once; its Transcript made by today's Dials. Once all is heard,
+    the Host's Phone gives the Voice names `names_at_the_end` gives, none unless given."""
     played, _ = play_translating(
         script,
         phones,
@@ -80,6 +87,7 @@ def play(
         fails_at_beat=fails_at_beat,
         voices=voices,
         speakable=speakable,
+        names_at_the_end=names_at_the_end,
     )
     return played
 
@@ -94,6 +102,7 @@ def play_translating(
     voices: GroupVoices | None = None,
     dials: Dials = TODAYS_DIALS,
     speakable: frozenset[str] = ENGLISH,
+    names_at_the_end: Callable[[PlayedTable], Mapping[int, str]] = lambda _: {},
 ) -> tuple[PlayedTable, FakeTranslator]:
     """A session played as `play` plays it, that may hear `speakable` spoken, its Transcript made by `dials`, today's
     unless given, and its Bubbles by today's Bubble dials, with the translator's fake answering each translation
@@ -115,7 +124,7 @@ def play_translating(
             seconds,
             group,
             translator,
-            lambda _: {},
+            names_at_the_end,
             speakable,
             dials,
             bubble_dials=TODAYS_BUBBLE_DIALS,
@@ -197,39 +206,58 @@ def text(words: Sequence[ShownWord]) -> str:
     return " ".join(f"[{word.text}]" if word.kind == "guessed" else word.text for word in words)
 
 
-def a_session(clock: SteppedClock) -> Starlette:
-    """A session's web interface, as its startup puts it together, hearing through the Listener's fake, which hears
-    nothing, on the stepped clock `clock`."""
+def a_session(clock: SteppedClock, stop_at: datetime | None = None) -> SessionGpu:
+    """A session, as its startup puts it together, hearing through the Listener's fake, which hears
+    nothing, on the stepped clock `clock`, its GPU stopped by RunPod at `stop_at`, unless given a while off."""
     return session_gpu(
         SHARED_SECRET,
         FakeListener([], BUILDS),
         clock,
         GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group"),
         FakeTranslator(clock, delay=0),
+        stop_at or a_while_off(clock),
     )
 
 
+def a_while_off(clock: SteppedClock) -> datetime:
+    """A time long after `clock`'s now, past any test's end."""
+    return clock.now() + timedelta(days=1)
+
+
 class TestJoining:
-    def test_the_hosts_phone_is_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in(self) -> None:
+    def test_the_hosts_phone_and_the_front_desk_are_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in(
+        self,
+    ) -> None:
         async def joining() -> None:
             clock = SteppedClock()
-            session = a_session(clock)
+            session = a_session(clock).web_interface
             async with StandInPhones(session, clock, clock.now()) as phones:
                 hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
                 assert isinstance(hosts_phone.told, HostsPhone)
                 assert hosts_phone.told == HostsPhone(hosts_phone.told.invite, hosts_phone.told.audio_path)
+                front_desks = await INVITE_ASK.make(
+                    "https://session.voicewell.test", SHARED_SECRET, httpx2.ASGITransport(app=session)
+                )
+                assert front_desks is not None
+                assert front_desks.invite == hosts_phone.told.invite
 
                 guests_phone = await phones.arrive(ArrivalWithInvite(hosts_phone.told.invite))
                 assert guests_phone.told == GuestsPhone(guests_phone.told.audio_path)
 
         asyncio.run(joining())
 
-    def test_a_phone_that_arrives_with_another_invite_is_refused(self) -> None:
+    def test_a_phone_without_this_sessions_invite_or_a_host_pass_it_gave_is_refused(self) -> None:
         async def joining() -> None:
             clock = SteppedClock()
-            session = a_session(clock)
+            earlier = a_session(clock).web_interface
+            async with StandInPhones(earlier, clock, clock.now()) as phones:
+                earlier_host = await phones.arrive(ArrivalWithHostPass(await a_host_pass(earlier)))
+                assert isinstance(earlier_host.told, HostsPhone)
+                earlier_invite = earlier_host.told.invite
+            session = a_session(clock).web_interface
             async with StandInPhones(session, clock, clock.now()) as phones:
-                assert await closed_with(phones, ArrivalWithInvite("another-invite")) is Close.NOT_LET_IN
+                assert await closed_with(phones, ArrivalWithInvite(earlier_invite)) is Close.NOT_LET_IN
+                assert await closed_with(phones, ArrivalWithHostPass("a-made-up-host-pass")) is Close.NOT_LET_IN
 
         asyncio.run(joining())
 
@@ -855,7 +883,7 @@ class TestOnePhoneCantBreakASession:
 
 
 class TestNamingVoices:
-    def test_a_voice_one_phone_names_shows_its_name_on_every_phone_and_is_kept_for_the_group_at_once(self) -> None:
+    def test_a_voice_a_guest_names_shows_its_name_on_every_phone_and_is_kept_for_the_group_at_once(self) -> None:
         script = [
             Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1}),
             Said("Bob", 4.0, "yes please", heard_by={"host": 0.1, "guest": 0.1}),
@@ -875,18 +903,242 @@ class TestNamingVoices:
         )
 
         assert {name: played.shown[name][-1].names for name in phones} == {"host": {1: "Ann"}, "guest": {1: "Ann"}}
-        assert [voice.name for voice in GroupVoices.on_the_home_shelf(shelf, "our group").remembered()] == ["Ann"]
+        assert names_remembered(shelf) == ["Ann"]
+
+    def test_renaming_a_voice_leaves_one_remembered_voice_under_the_new_name(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
+        ]
+        # Ann's name is mistyped, then put right.
+        phone = SimulatedPhone(sound_at(script, "host"), names_voices=((8.0, 1, "Anm"), (10.0, 1, "Ann")))
+        shelf = FakeHomeShelf(SteppedClock())
+
+        play(script, {"host": phone}, seconds=14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
+
+        assert names_remembered(shelf) == ["Ann"]
+
+    def test_renaming_a_voice_recognised_from_an_earlier_session_leaves_one_remembered_voice_under_the_new_name(
+        self,
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        a_group_that_named_ann(shelf, typed="Anm")
+        script = ann_unsure_then_sure()
+
+        def put_right(played: PlayedTable) -> dict[int, str]:
+            # Ann's voice, recognised under the name mistyped last session, is renamed.
+            return {voice: "Ann" for voice, name in played.shown["host"][-1].names.items() if name == "Anm"}
+
+        played = play(
+            script,
+            at_anns_table(script),
+            ANNS_SECONDS,
+            voices=GroupVoices.on_the_home_shelf(shelf, "our group"),
+            names_at_the_end=put_right,
+        )
+
+        assert "Anm" in played.shown["host"][-1].names.values()
+        assert names_remembered(shelf) == ["Ann"]
+
+    def test_a_voice_forgotten_on_the_shelf_during_a_session_isnt_brought_back_by_naming_someone_after_it(
+        self,
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        a_group_that_named_ann(shelf)
+        script = [Said("Bob", 1.0, "shall we start", heard_by={"host": 0.1})]
+
+        def forgotten_then_named(_: PlayedTable) -> dict[int, str]:
+            # While the session runs, Ann is forgotten on the shelf; then Bob's voice is named after her.
+            shelf.files.clear()
+            return {1: "Ann"}
+
+        played = play(
+            script,
+            {"host": SimulatedPhone(sound_at(script, "host"))},
+            seconds=6,
+            voices=GroupVoices.on_the_home_shelf(shelf, "our group"),
+            names_at_the_end=forgotten_then_named,
+        )
+
+        assert played.received["host"][-1].message == VoiceNamed(1, "Ann")
+        assert names_remembered(shelf) == []
+
+    def test_a_voice_renamed_on_the_shelf_during_a_session_takes_its_new_name_there_too(self) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        a_group_that_named_ann(shelf)
+        script = ann_unsure_then_sure()
+
+        async def renamed() -> None:
+            # While the session runs, someone else renames Ann's voice.
+            others = GroupVoices.on_the_home_shelf(shelf, "our group")
+            (ann,) = others.read(lambda *_: None) or ()
+            others.keep(RememberedVoice(ann.id, "Anne", ann.voiceprint))
+            await others.saved()
+
+        received, _ = played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, renamed))
+
+        names = {each.voice: each.name for each in told(received["host"]) if isinstance(each, VoiceNamed)}
+        assert set(names.values()) == {"Anne"}
+        assert names_remembered(shelf) == ["Anne"]
+
+    def test_a_voice_forgotten_on_the_shelf_during_a_session_stays_forgotten_while_its_speaker_talks_on(self) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        a_group_that_named_ann(shelf)
+        script = ann_unsure_then_sure()
+
+        async def forgotten() -> None:
+            # While the session runs, someone else forgets Ann's voice.
+            shelf.files.clear()
+
+        played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, forgotten))
+
+        assert names_remembered(shelf) == []
+
+    def test_when_the_groups_voices_cant_be_read_the_session_runs_and_the_host_is_told(self) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        shelf.unreachable = True
+        script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1})]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), names_voices=((5.0, 1, "Ann"),)),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=8, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
+
+        told = {name: [each.message for each in played.received[name]] for name in phones}
+        assert VoicesNotRead() in told["host"]
+        assert VoicesNotRead() not in told["guest"]
+        assert {name: played.shown[name][-1].names for name in phones} == {"host": {1: "Ann"}, "guest": {1: "Ann"}}
+        assert shown_by(played, "guest") == [(1, "shall we start")]
 
 
-def a_group_that_named_ann() -> GroupVoices:
-    """A Group whose last session, where Ann talked and then Bob, named Ann's voice and left Bob's unnamed."""
+def played_to(
+    script: Sequence[Said],
+    phones: Mapping[str, SimulatedPhone],
+    seconds: float,
+    shelf: FakeHomeShelf,
+    elsewhere: tuple[float, Callable[[], Awaitable[None]]] | None = None,
+) -> tuple[dict[str, tuple[Received, ...]], bool]:
+    """A session put together by its startup, of the Group "our group" whose voices are on `shelf`, with Stand-in Phones
+    playing each of `phones` at the table, by name, the first being the Host's Phone, for `seconds` from its start, the
+    Listener's fake hearing as `script` says, and at the time `elsewhere` gives, what it gives done meanwhile: every
+    message each Phone was sent, by name, and whether it had ended."""
+
+    async def playing() -> tuple[dict[str, tuple[Received, ...]], bool]:
+        clock = SteppedClock.moved_only_by_steps()
+        voices = GroupVoices.on_the_home_shelf(shelf, "our group")
+        session = session_gpu(
+            SHARED_SECRET, FakeListener(script, BUILDS), clock, voices, FakeTranslator(clock, 0), a_while_off(clock)
+        )
+        ended = asyncio.ensure_future(session.ended())
+        async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:
+            table = await stand_ins.seat_simulated(await a_host_pass(session.web_interface), phones)
+            if elsewhere is not None:
+                at, done_meanwhile = elsewhere
+                await table.play_until(at)
+                await done_meanwhile()
+            await table.play_until(seconds)
+            await voices.saved()
+            received = dict(zip(phones, table.received, strict=True))
+        done = ended.done()
+        ended.cancel()
+        return received, done
+
+    return asyncio.run(playing())
+
+
+def told(received: Sequence[Received]) -> list[object]:
+    """Each message in `received`, in the order it arrived."""
+    return [each.message for each in received]
+
+
+class TestEndingASession:
+    def test_the_hosts_end_tells_every_phone_the_session_has_ended_and_ends_it_once_the_last_name_given_is_saved(
+        self,
+    ) -> None:
+        script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1})]
+        # The Host names Ann's voice, then at once ends the session, while the Home shelf is slow to save.
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), names_voices=((8.0, 1, "Ann"),), ends_session_at=8.0),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+        shelf = FakeHomeShelf(SteppedClock())
+        shelf.hold()
+
+        async def ending() -> tuple[bool, dict[str, tuple[Received, ...]]]:
+            clock = SteppedClock.moved_only_by_steps()
+            voices = GroupVoices.on_the_home_shelf(shelf, "our group")
+            session = session_gpu(
+                SHARED_SECRET, FakeListener(script, BUILDS), clock, voices, FakeTranslator(clock, 0), a_while_off(clock)
+            )
+            ended = asyncio.ensure_future(session.ended())
+            async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:
+                table = await stand_ins.seat_simulated(await a_host_pass(session.web_interface), phones)
+                try:
+                    await table.play_until(10)
+                    ended_while_saving = ended.done()
+                finally:
+                    shelf.release()
+                await ended
+                return ended_while_saving, dict(zip(phones, table.received, strict=True))
+
+        ended_while_saving, received = asyncio.run(ending())
+
+        assert not ended_while_saving
+        assert {name: told(each).count(SessionEnded()) for name, each in received.items()} == {"host": 1, "guest": 1}
+        assert names_remembered(shelf) == ["Ann"]
+
+    def test_a_guest_cant_end_a_session(self) -> None:
+        script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1})]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), ends_session_at=4.0),
+        }
+
+        received, ended = played_to(script, phones, 8, FakeHomeShelf(SteppedClock()))
+
+        assert not ended
+        assert all(SessionEnded() not in told(each) for each in received.values())
+
+    def test_a_session_ends_itself_at_1_h_55_min_from_its_gpus_rental_5_min_before_runpod_stops_it(self) -> None:
+        async def running() -> tuple[bool, list[object], list[object]]:
+            clock = SteppedClock.moved_only_by_steps()
+            # Its GPU was rented 3 minutes before the session started, so RunPod stops it 1 h 57 min from the start.
+            session = a_session(clock, stop_at=clock.now() + timedelta(hours=1, minutes=57))
+            ended = asyncio.ensure_future(session.ended())
+            async with StandInPhones(session.web_interface, clock, clock.now()) as phones:
+                host = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session.web_interface)))
+                assert isinstance(host.told, HostsPhone)
+                guest = await phones.arrive(ArrivalWithInvite(host.told.invite))
+                await clock.step(1 * 60 * 60 + 51 * 60 + 59)
+                ended_early = ended.done() or SessionEnded() in told(host.received)
+                await clock.step(1)
+                await ended
+                return ended_early, told(host.received), told(guest.received)
+
+        ended_early, hosts, guests = asyncio.run(running())
+
+        assert not ended_early
+        assert hosts[-1] == guests[-1] == SessionEnded()
+
+
+def names_remembered(shelf: FakeHomeShelf, group: str = "our group") -> list[str]:
+    """The Voice name of each Remembered voice the Group named `group` has on `shelf`, in alphabetical order."""
+    voices = GroupVoices.on_the_home_shelf(shelf, group).read(lambda *_: None)
+    assert voices is not None
+    return sorted(voice.name for voice in voices)
+
+
+def a_group_that_named_ann(shelf: FakeHomeShelf | None = None, typed: str = "Ann") -> GroupVoices:
+    """A Group, its voices on `shelf` or on a shelf of its own, whose last session, where Ann talked and then Bob,
+    named Ann's voice `typed`, "Ann" unless given, and left Bob's unnamed."""
     script = [
         Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
         Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
         Said("Ann", 7.0, "first we book the hall", heard_by={"host": 0.1}),
     ]
-    voices = GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "our group")
-    phone = SimulatedPhone(sound_at(script, "host"), names_voices=((12.0, 1, "Ann"),))
+    voices = GroupVoices.on_the_home_shelf(shelf or FakeHomeShelf(SteppedClock()), "our group")
+    phone = SimulatedPhone(sound_at(script, "host"), names_voices=((12.0, 1, typed),))
     play(script, {"host": phone}, seconds=16, voices=voices)
     return voices
 

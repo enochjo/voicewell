@@ -1295,7 +1295,7 @@ export function Phone({ width, screen }: { readonly width: number; readonly scre
           }}
         />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "15cqw 4cqw 6cqw", fontSize: "4.3cqw" }}>
-          {screen.kind === "in_session" ? <SessionView screen={screen} reducedMotion={false} /> : null}
+          {screen.kind === "in_session" ? <SessionView screen={screen} reducedMotion={false} tapped={null} /> : null}
         </div>
       </div>
     </div>

@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from voicewell.renting.card import Card
 
-__all__ = ["SESSION", "BenchJob", "GpuState", "NotVoicewells", "Refused", "RentedGpu", "RunPod", "Session"]
+__all__ = ["SESSION", "BenchJob", "GpuState", "NotVoicewells", "Refused", "RentedFor", "RentedGpu", "RunPod", "Session"]
 
 
 @dataclass(frozen=True)
@@ -94,22 +94,17 @@ class RunPod(Protocol):
         """Every Card RunPod offers now, with its price, in no particular order."""
         ...
 
-    async def rent(self, card: Card, rented_for: RentedFor, stop_at: datetime) -> str | None:
-        """Starts one GPU on `card` and returns its name, never used before, or None, renting nothing, if none is free.
-        RunPod stops it at `stop_at`, usually within 90 s, whatever the app does; stopped, it bills no compute."""
-        ...
-
     async def rent_to_run(
         self,
         card: Card,
-        job: BenchJob,
+        rented_for: RentedFor,
         command: str,
         environment: Mapping[str, str],
         stop_at: datetime,
         show: Callable[[Mapping[str, Any]], None],
     ) -> str | None:
-        """Rents a GPU for `job`, returning its name or None, that runs `command` with `environment` set as it boots and
-        is deleted when it ends. `show` gets the request first. Raises Refused, renting nothing, if RunPod refuses."""
+        """A new GPU on `card` for `rented_for`, or None if none is free, running `command` with `environment`, deleted
+        when it ends and stopped by RunPod at `stop_at`. `show` gets the request first. Raises Refused if RunPod does."""
         ...
 
     async def rented(self) -> list[RentedGpu]:

@@ -18,15 +18,8 @@ hear_the_clips() (
   set -e
   cd "$(mktemp -d)"
   on_the_shelf -o code.tar.gz | tar xz
-  local uv_version=0.13.10 # pinned, so a new uv release can't change how a GPU installs
-  curl -LsSf "https://astral.sh/uv/$uv_version/install.sh" | sh > /dev/null
-  export PATH="$HOME/.local/bin:$PATH"
-  # The Bench's command module reaches every adapter, so the Front desk's group comes too. --no-deps: the export
-  # already pins every library, and resolving again would ask chime-utils for tools the lock file leaves out.
-  uv export --locked --quiet --no-default-groups --group session --group torch-cuda --group bench --group front-desk \
-    --no-hashes --no-emit-project -o requirements.txt
-  uv pip install --system --break-system-packages --python "$(command -v python3)" --index-strategy unsafe-best-match \
-    --extra-index-url https://download.pytorch.org/whl/cu128 --no-deps -r requirements.txt
+  # The Bench's command module reaches every adapter, so the Front desk's group comes too.
+  bash src/voicewell/renting/install_on_a_gpu.sh --group session --group torch-cuda --group bench --group front-desk
   echo "Installed in $SECONDS s; hearing the Test clips."
   # Hearing stops starting clips in time by itself; should one hang, it is stopped at VOICEWELL_HEARING_ENDS_BY all the
   # same, so the script ends, and RunPod deletes the GPU, before RunPod's 2-hour stop would leave it only stopped.

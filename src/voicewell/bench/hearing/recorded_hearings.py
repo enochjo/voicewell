@@ -24,7 +24,6 @@ from voicewell.hearing import (
     Listener,
     RecordedHearing,
     RecordingListener,
-    Refused,
     Replay,
     Replayed,
     heard_with,
@@ -93,7 +92,7 @@ class RecordedHearings:
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 # Written whole under another name first, so readings copying at once, or a crash, leave no half file.
                 copying = copy.with_name(f"{copy.name}.copying-{os.getpid()}")
-                copying.write_bytes(self._shelf.get(f"{kept}{_HEARING}"))
+                copying.write_bytes(self._shelf.get(f"{kept}{_HEARING}").content)
                 copying.rename(copy)
         return frozenset(
             clip.name
@@ -110,34 +109,25 @@ class RecordedHearings:
         return frozenset(
             clip.name
             for clip in clips
-            if clip.name in copied
-            and self.played_back(
-                clip, on_the_mac, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED, clip.spoken_languages
-            )
+            if clip.name in copied and self.played_back(clip, on_the_mac, lambda _: _NEVER_ASKED, clip.spoken_languages)
         )
 
     def played_back(
         self,
         clip: TestClip,
         on_the_mac: Path,
-        voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
         spoken: tuple[str, ...],
     ) -> PlayedTable | None:
-        """`clip` played back from the oldest hearing copied into `on_the_mac` that replays, each "…" guessed by
-        `translator`, heard with the Spoken languages `spoken`, which no hearing depends on; None for none."""
+        """`clip` played back, by a Group remembering nobody, from the oldest hearing copied into `on_the_mac` that
+        replays, each "…" guessed by `translator`, with the Spoken languages `spoken`; None for none."""
         copies = _on_the_mac(on_the_mac, _way(clip, self._heard_with))
-        remembered = voices.remembered()
         for copy in sorted(copies.glob(f"*{_HEARING}")):
             replaying = Replay(RecordedHearing.read(copy.read_bytes()))
             with hearing_times(TODAY.times_heard):
-                played = asyncio.run(clip.play(replaying, voices, translator, spoken))
-            match replaying.outcome():
-                case Replayed():
-                    return played
-                case Refused():
-                    # A play that refused to replay names nobody for the Group's later sessions.
-                    voices.keep(remembered)
+                played = asyncio.run(clip.play(replaying, GroupVoices.kept_in_memory(), translator, spoken))
+            if isinstance(replaying.outcome(), Replayed):
+                return played
         return None
 
 
@@ -156,8 +146,8 @@ def filed_by_language(shelf: HomeShelf, on_the_mac: Path) -> tuple[int, int]:
         if f"{filed}{_HEARD_ON}" in kept_at:
             continue
         # Its heard-on last, so filing cut short leaves no hearing that counts as kept.
-        shelf.put(f"{filed}{_HEARING}", shelf.get(f"{kept}{_HEARING}"))
-        shelf.put(f"{filed}{_HEARD_ON}", shelf.get(name))
+        shelf.put(f"{filed}{_HEARING}", shelf.get(f"{kept}{_HEARING}").content)
+        shelf.put(f"{filed}{_HEARD_ON}", shelf.get(name).content)
         on_shelf += 1
     on_mac = 0
     for audio in on_the_mac.iterdir() if on_the_mac.exists() else ():

@@ -65,7 +65,7 @@ The secret that lets the starting **Phone** into its session as **Host**, once.
 _Avoid_: Host token, admin link
 
 **Host mark**:
-What the starting **Phone** keeps so it gets back in as **Host** after a reload. It works only for that session and never leaves that Phone.
+What the starting **Phone** keeps so it gets back in as **Host** after a reload. It is sent only to the **Front desk**, to get back in as **Host**, and works only for that session. It is never shared or put in a link.
 _Avoid_: Host cookie, Host token
 
 **Shared secret**:

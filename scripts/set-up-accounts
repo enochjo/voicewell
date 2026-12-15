@@ -240,7 +240,7 @@ put_runpod_secrets() {
     while read -r id; do
       runpod_graphql "$(jq -nc --arg id "$id" '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
     done < <(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
-    body=$(jq -nc --arg name "$name" --arg value "$(key "$name")" \
+    body=$(jq -nc --arg name "$name" --arg value "$(runpod_secret_key "$name")" \
       --arg about "$(runpod_secret_about "$name")" \
       '{query: "mutation($i: SecretCreateInput!) { secretCreate(input: $i) { id } }",
         variables: {i: {name: $name, value: $value, description: $about}}}')
@@ -387,6 +387,11 @@ if works aihub; then
 else
   say "AI Hub, run by Korea's NIA, gives out the Korean meeting recordings the Bench tests Korean with. It's free."
   say "Its key lets the Bench fetch more of them; it can't change or pay for anything."
+fi
+# Only the Bench's Korean recordings need AI Hub, so a session can be set up without it.
+if ! works aihub && ! confirm "Set up AI Hub now? Only the Bench's Korean recordings need it."; then
+  note "Skipped AI Hub. Run scripts/set-up-accounts again to add it; check-accounts reports it missing until then."
+elif ! works aihub; then
   open_url "https://www.aihub.or.kr"
   step "Sign up or log in. Then AI 데이터 찾기 (Find AI data), AI 허브 오픈 API (Open API): issue a key and copy it."
   paste_key aihub-api-key "Paste the key (hidden):"
@@ -515,9 +520,13 @@ fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
-# Not secret, but staged beside the rest: where Phones reach a session, and the names of the RunPod secrets it reads.
-{ printf 'SESSION_ADDRESS=https://%s\n' "$SESSION_HOST"; printf '%s\n' "${RUNPOD_SECRETS[@]/:/=}"; } \
-  | stage_setting "SESSION_ADDRESS and the RunPod secrets' names"
+# Not secret, but staged beside the rest: where Phones reach a session, where its GPU reaches the Front desk, the Home
+# shelf's bucket that keeps its voices, and the names of the RunPod secrets it reads.
+{
+  printf 'SESSION_ADDRESS=https://%s\nFRONT_DESK_ADDRESS=https://%s\n' "$SESSION_HOST" "$DOMAIN"
+  printf 'TIGRIS_HOME_BUCKET=%s\n' "$(setting TIGRIS_HOME_BUCKET)"
+  printf '%s\n' "${RUNPOD_SECRETS[@]/:/=}"
+} | stage_setting "SESSION_ADDRESS, FRONT_DESK_ADDRESS, TIGRIS_HOME_BUCKET and the RunPod secrets' names"
 if ! grep -qx OWNER_PASS <<< "$held" || confirm "Change the Owner pass? Every phone holding the old one is locked out."; then
   say "The Owner pass lets your phone start sessions until sign-in exists; nobody else can start one."
   to_keychain voicewell-owner-pass "$(openssl rand -hex 16)"

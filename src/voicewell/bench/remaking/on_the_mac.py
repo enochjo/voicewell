@@ -2,9 +2,7 @@
 before its 2-hour stop, and renting those GPUs with this checkout's code."""
 
 import asyncio
-import io
 import math
-import tarfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -17,6 +15,7 @@ from voicewell.bench.mac import Mac
 from voicewell.bench.stopped import Stopped
 from voicewell.candidates import TODAY
 from voicewell.renting import LONGEST_RUN, BenchJob, Card, Refused, Renting
+from voicewell.renting.code import packed_code
 
 START_UP = (Path(__file__).parent / "job.sh").read_text()
 # The GPU's name on RunPod, after Voicewell's mark for a Bench job: a label, not a setting.
@@ -85,7 +84,7 @@ def hear_on_gpus(asked: Sequence[str], mac: Mac, gpus: GpuHearing) -> str:
     folder = (
         f"{_RENTALS}/{mac.new_folder(mac.bench_folder / _RENTALS, mac.clock.now().strftime('%Y-%m-%d-%H%M%S')).name}/"
     )
-    mac.shelf.put(f"{folder}{_CODE}", _packed(gpus.checkout))
+    mac.shelf.put(f"{folder}{_CODE}", packed_code(gpus.checkout))
     rented: list[tuple[Card, int]] = []
     for number, share in enumerate(_shares(to_hear), start=1):
         ends_by = mac.clock.now() + LONGEST_RUN - _ENDING
@@ -155,16 +154,3 @@ def _said(rented: Sequence[tuple[Card, int]], folder: str) -> str:
 
 def _clips(count: int) -> str:
     return f"{count} clip{'s' * (count != 1)}"
-
-
-def _packed(checkout: Path) -> bytes:
-    """What the GPU runs, the checkout's project files and code, as one .tar.gz for it to fetch."""
-    files = [checkout / "pyproject.toml", checkout / "uv.lock"]
-    files += sorted(
-        path for path in (checkout / "src").rglob("*") if path.is_file() and "__pycache__" not in path.parts
-    )
-    archive = io.BytesIO()
-    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
-        for path in files:
-            tar.add(path, arcname=str(path.relative_to(checkout)))
-    return archive.getvalue()

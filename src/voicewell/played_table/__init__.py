@@ -117,6 +117,7 @@ async def play_table(
         as_heard = frozenset(name for name, phone in phones.items() if phone.reads_in in speakable)
         played = PlayedTable(session.saved(), closed, shown, received, session.renamed(), tuple(kept.moments), as_heard)
         await table.name_voices(names_at_the_end(played))
+        await session.voices_saved()
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
 
 

@@ -1440,6 +1440,7 @@ front-desk = [
     { name = "uvicorn" },
 ]
 session = [
+    { name = "boto3" },
     { name = "fasttext-turbo" },
     { name = "httpx2" },
     { name = "kenlm" },
@@ -1498,6 +1499,7 @@ front-desk = [
     { name = "uvicorn", specifier = "==0.54.0" },
 ]
 session = [
+    { name = "boto3", specifier = "==1.44.13" },
     { name = "fasttext-turbo", specifier = "==0.1.1" },
     { name = "httpx2", specifier = "==2.16.2" },
     { name = "kenlm", specifier = "==0.3.0" },
