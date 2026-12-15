@@ -1,13 +1,12 @@
 // Watching's data half: what Watching shows of a run, and of a saved Test clip at a moment, with no drawing in it, so it
 // can be tested without a browser.
 
-import { next, opened, type Screen, type Step } from "../../../../../phone_page/src/pure_piece";
+import { type Screen, screensShown } from "../../../../../phone_page/src/shown_elsewhere";
 import {
   type FirstSquare,
   type Flag,
   type Moment as KeptMoment,
   type Lane,
-  type Received,
   type ScoredMeasure,
   type ScoredRow,
   type ShownFigure,
@@ -418,54 +417,6 @@ export function sessionAt(phone: WatchedPhone, recording: number): number {
   return (recording - phone.recording_at_session_start) / phone.recording_seconds_per_session_second;
 }
 
-// A Phone page opened from an Invite link, so the first message it received, its state, lets it into the session.
-const JOINING = "http://watching/?session_address=http%3A%2F%2Fsession&invite=watching";
-
-// Every screen the Phone page showed, from when, in order, each message and each highlight's end at its own moment, so
-// dragging to any moment shows the screen exactly as it was then, no message fed twice or skipped.
-function screens(received: readonly Received[]): { readonly at: number; readonly screen: Screen }[] {
-  let screen = opened(JOINING).screen;
-  const shown = [{ at: Number.NEGATIVE_INFINITY, screen }];
-  const highlightsEnding: { at: number; correction: number }[] = [];
-  const take = (at: number, step: Step) => {
-    screen = step.screen;
-    for (const effect of step.effects) {
-      if (effect.kind === "highlight_for") {
-        highlightsEnding.push({ at: at + effect.seconds, correction: effect.correction });
-      }
-    }
-    shown.push({ at, screen });
-  };
-  const endHighlightsUntil = (until: number) => {
-    highlightsEnding.sort((one, other) => one.at - other.at);
-    for (let ending = highlightsEnding[0]; ending !== undefined && ending.at <= until; ending = highlightsEnding[0]) {
-      highlightsEnding.shift();
-      take(ending.at, next(screen, { kind: "highlight_over", correction: ending.correction }));
-    }
-  };
-  for (const { at, message } of received) {
-    endHighlightsUntil(at);
-    take(at, next(screen, { kind: "message_arrived", text: JSON.stringify(message) }));
-  }
-  endHighlightsUntil(Number.POSITIVE_INFINITY);
-  return shown;
-}
-
-// The screen shown at `at`: the last that began by then.
-function screenAt(shown: readonly { readonly at: number; readonly screen: Screen }[], at: number): Screen {
-  let low = 0;
-  let high = shown.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if ((shown[middle]?.at ?? 0) <= at) {
-      low = middle;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return (shown[low] as { readonly screen: Screen }).screen;
-}
-
 // A Test clip as Watching shows it: worked out once, then asked at each moment.
 export interface ClipShown {
   // The Phone page's screen of the Phone numbered `phone`, Phone 1 first, at the session's moment `session`.
@@ -489,9 +440,10 @@ export function clipShown(clip: WatchedClip): ClipShown {
     timelines.set(phone, made);
     return made;
   };
-  const shown = clip.phones.map((phone) => screens(phone.received));
+  const shown = clip.phones.map((phone) => screensShown(phone.received, false));
+  const nothingSent = screensShown([], false);
   return {
-    screenAt: (phone, session) => screenAt(shown[phone] ?? [], session),
+    screenAt: (phone, session) => (shown[phone] ?? nothingSent)(session),
     timeline,
     at: (phone, at) => atPanelOf(timeline(phone), insideOf(clip, phone), at),
     toAnswerKey: (session) => onAnswerKey(clip, session),
@@ -665,16 +617,14 @@ export interface StretchShown {
   readonly saidAt: readonly number[];
 }
 
-// The Phone's state a reader's Phone was let in with, so it shows the Bubbles it was sent.
-const LET_IN: Received = { at: Number.NEGATIVE_INFINITY, message: { kind: "guests_phone", audio_path: "/audio" } };
-
 // A stretch of `run`, each reading judged by its Language pair's Meaning-strayed limit, none strayed while it has none.
 export function stretchShown(stretch: WatchedStretch, run: WatchedTranslationRun): StretchShown {
   const columns = run.languages.map(({ code }) => code);
   const limitOf = (spoken: string, reading: string) =>
     run.pairs.find((pair) => pair.spoken === spoken && pair.reading === reading)?.meaning_strayed_past ??
     Number.POSITIVE_INFINITY;
-  const shown = stretch.readers.map(({ received }) => screens([LET_IN, ...received]));
+  const shown = stretch.readers.map(({ received }) => screensShown(received, true));
+  const nothingSent = screensShown([], true);
   const one = run.spoken.length === 1;
   const rowsAt = (at: number) => {
     const rows = stretch.clauses.map((clause): ClauseRow => {
@@ -713,8 +663,8 @@ export function stretchShown(stretch: WatchedStretch, run: WatchedTranslationRun
       one ? `${languageNamed(run, reading)} reader's phone` : readingNamed(run, spoken, reading),
     ),
     screenAt: (at, reader = 0) => {
-      const chosen = shown[reader] ?? shown[0];
-      return chosen === undefined ? screenAt(screens([LET_IN]), at) : screenAt(chosen, at);
+      const chosen = shown[reader] ?? shown[0] ?? nothingSent;
+      return chosen(at);
     },
     rowsAt,
     end: Math.max(

@@ -668,3 +668,61 @@ function assertShowing<Kind extends Screen["kind"]>(
     throw new Error(`The page got a happening for ${kind} while showing ${screen.kind}`);
   }
 }
+
+// A Phone page opened from an Invite link, so the first message it receives that lets a Phone in takes it into the
+// session. Never reached: a page made from what it was sent only shows.
+const NEVER_REACHED = "http://nowhere/?session_address=http%3A%2F%2Fsession&invite=nowhere";
+
+// The message that lets a Guest's Phone in, for a page let in before what it was sent.
+const LET_IN: ToPhone = { kind: "guests_phone", audio_path: "/audio" };
+
+/**
+ * Every screen a Phone page showed, from `received`, each message it was sent and the second it arrived, in order:
+ * the screen shown at any second, exactly as it was then, each message and each highlight's end taken at its own
+ * second, none twice or skipped. A page `alreadyLetIn` is shown let in as a Guest's from the start, before its first
+ * message; any other is shown joining until a message lets it in.
+ */
+export function screensShown(
+  received: readonly { readonly at: number; readonly message: ToPhone }[],
+  alreadyLetIn: boolean,
+): (at: number) => Screen {
+  const messages = alreadyLetIn ? [{ at: Number.NEGATIVE_INFINITY, message: LET_IN }, ...received] : received;
+  let screen = opened(NEVER_REACHED).screen;
+  const shown = [{ at: Number.NEGATIVE_INFINITY, screen }];
+  const highlightsEnding: { at: number; correction: number }[] = [];
+  const take = (at: number, step: Step) => {
+    screen = step.screen;
+    for (const effect of step.effects) {
+      if (effect.kind === "highlight_for") {
+        highlightsEnding.push({ at: at + effect.seconds, correction: effect.correction });
+      }
+    }
+    shown.push({ at, screen });
+  };
+  const endHighlightsUntil = (until: number) => {
+    highlightsEnding.sort((one, other) => one.at - other.at);
+    for (let ending = highlightsEnding[0]; ending !== undefined && ending.at <= until; ending = highlightsEnding[0]) {
+      highlightsEnding.shift();
+      take(ending.at, next(screen, { kind: "highlight_over", correction: ending.correction }));
+    }
+  };
+  for (const { at, message } of messages) {
+    endHighlightsUntil(at);
+    take(at, next(screen, { kind: "message_arrived", text: JSON.stringify(message) }));
+  }
+  endHighlightsUntil(Number.POSITIVE_INFINITY);
+  // The screen shown at `at`: the last that began by then, found by halving.
+  return (at) => {
+    let low = 0;
+    let high = shown.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if ((shown[middle]?.at ?? 0) <= at) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return (shown[low] as { readonly screen: Screen }).screen;
+  };
+}

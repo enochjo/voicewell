@@ -2,8 +2,7 @@
 // accordion, the phone, the player bar and the handles between columns; and the pieces both routes' panels move time
 // with. Each route's view fills the frame with its own panel.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Screen } from "../../../../../phone_page/src/pure_piece";
-import { SessionView } from "../../../../../phone_page/src/session_view";
+import { type Screen, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
 import {
   beforeAndAfter,
   type ColumnWidths,

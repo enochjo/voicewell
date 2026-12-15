@@ -8,6 +8,7 @@ import {
   opened,
   type Screen,
   type Step,
+  screensShown,
   speakingCue,
 } from "../phone_page/src/pure_piece";
 
@@ -366,3 +367,35 @@ function feedOf(screen: Screen): string[] {
   }
   return feedShown(screen).map((item) => (item.kind === "note" ? item.text : text(item.bubble.translated)));
 }
+
+describe("Every screen a Phone page showed", () => {
+  // A Bubble of `words`, numbered `id`, as a Phone is sent it.
+  const bubble = (id: number, words: string) =>
+    ({
+      kind: "bubble",
+      id,
+      voice: 1,
+      translated: [{ text: words, kind: "heard" }],
+      spoken: [],
+      heard: [{ text: words, kind: "heard" }],
+      speaking: false,
+      not_translated: false,
+    }) as const;
+
+  test("a page let in by its first message shows a corrected Bubble highlighted for its 2 seconds, and then not", () => {
+    const shownAt = screensShown(
+      [
+        { at: 0, message: { kind: "guests_phone", audio_path: "/audio" } },
+        { at: 1, message: bubble(0, "좋은") },
+        { at: 3, message: { kind: "corrected", lines: [], bubbles: [0] } },
+      ],
+      false,
+    );
+    const highlighted = (at: number) => {
+      const screen = shownAt(at);
+      return screen.kind === "in_session" ? [...screen.highlightedBubbles.keys()] : null;
+    };
+
+    expect([2.9, 3, 4.9, 5].map(highlighted)).toEqual([[], [0], [0], []]);
+  });
+});

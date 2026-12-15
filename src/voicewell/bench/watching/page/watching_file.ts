@@ -1,7 +1,7 @@
 // Generated from voicewell.bench.watching_file by `uv run python scripts/watching_file_types.py write`.
 // Not edited by hand: scripts/check fails when this differs from the Watching file's definition.
 
-import type { ToPhone } from "../../../../../phone_page/src/phone_link";
+import type { ToPhone } from "../../../../../phone_page/src/shown_elsewhere";
 
 /**
  * A language of a run: its code, and its name in English, as Watching labels it.

@@ -486,8 +486,8 @@ def _read(hint: Any, kept: Any) -> Any:
     raise ValueError(f"{kept!r} is no {hint}")
 
 
-# Where the Phone link's browser half sits, from the Watching page.
-_PHONE_LINK = "../../../../../phone_page/src/phone_link"
+# The Phone page's one doorway for another page that shows it, from the Watching page.
+_PHONE_PAGE_SHOWN_ELSEWHERE = "../../../../../phone_page/src/shown_elsewhere"
 
 
 def typescript() -> str:
@@ -528,7 +528,7 @@ def typescript() -> str:
         return simple[hint]
 
     named(Watched)
-    return f'import type {{ ToPhone }} from "{_PHONE_LINK}";\n\n' + "\n".join(defined.values())
+    return f'import type {{ ToPhone }} from "{_PHONE_PAGE_SHOWN_ELSEWHERE}";\n\n' + "\n".join(defined.values())
 
 
 def _doc_comment(definition: type) -> str:
