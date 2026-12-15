@@ -278,6 +278,25 @@ class TestTheTranscript:
 
         assert transcript == [(1, "shall we start"), (2, "yes please"), (1, "first the hall"), (2, "it is booked")]
 
+    def test_who_said_it_says_each_credit_with_its_turns_span_and_voice_as_data_none_for_a_new_voice(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=12)
+
+        # Ann's and Bob's first turns each start a new voice; Ann's second is credited to hers, numbered by then.
+        credits = [
+            (moment.credited.start, moment.credited.end, moment.credited.voice)
+            for moment in played.intestines
+            if moment.lane == "Who said it" and moment.credited is not None
+        ]
+        assert credits == [(1.0, 1.44, None), (4.0, 5.0, None), (7.0, 7.2, "Voice 1")]
+        # Every other moment, of Who said it or any lane, carries no credit.
+        assert sum(moment.credited is not None for moment in played.intestines) == len(credits)
+
     def test_a_word_misheard_by_one_phone_but_heard_right_by_the_others_shows_right(self) -> None:
         # Ann sits by the Host's Phone, which hears her loudest but mishears "simple"; the two Guests' Phones hear her
         # less loudly, and right.

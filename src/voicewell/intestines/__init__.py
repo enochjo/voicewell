@@ -5,24 +5,35 @@ Watching; a real session's startup hands in KEEPS_NOTHING."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-__all__ = ["KEEPS_NOTHING", "Moment", "Recorder", "Saying"]
+__all__ = ["KEEPS_NOTHING", "CreditedTurn", "Moment", "Recorder", "Saying"]
 
 # The lanes Watching draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
 type Lane = Literal["Hearing", "Who said it", "Lines", "Translation"]
 
 
 @dataclass(frozen=True)
+class CreditedTurn:
+    """A turn credited to a voice: from `start` to `end` seconds on the session's clock, to `voice` as Phones call it
+    then, such as "Voice 2", or None for a new voice."""
+
+    start: float
+    end: float
+    voice: str | None
+
+
+@dataclass(frozen=True)
 class Saying:
     """What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
     session; `label` a few words, `explanation` what happened and why, in plain words, with any score that decided it
-    beside the line it was held to; and, for a Hearing moment of words heard, the Live line they fed, `live_line`, else
-    None."""
+    beside the line it was held to; for a Hearing moment of words heard, the Live line they fed, `live_line`; and, for
+    a Who said it moment crediting a turn, the turn and its voice, `credited`; each else None."""
 
     lane: Lane
     phone: str | None
     label: str
     explanation: str
     live_line: int | None = None
+    credited: CreditedTurn | None = None
 
 
 @dataclass(frozen=True)

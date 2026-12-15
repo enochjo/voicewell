@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 import numpy as np
 
 from voicewell.hearing import Heard
-from voicewell.intestines import Recorder, Saying
+from voicewell.intestines import CreditedTurn, Recorder, Saying
 from voicewell.transcript.learned_numbers import JOIN_DIAL, SPEAKER_SCORER, VOICE_VS_VOICE
 from voicewell.transcript.speaker_scorer import (
     RECENT_SECONDS,
@@ -209,7 +209,8 @@ class WhoSaidIt:
         return f"Voice {self._numbers[voice]}" if voice in self._numbers else f"Temporary voice {voice}"
 
     def _said_credited(self, turn: TurnHeard, voice: int, chances: list[float | None], *, new: bool) -> None:
-        to = "a new voice" if new else self._called(voice)
+        credited = CreditedTurn(turn.start, turn.end, None if new else self._called(voice))
+        to = credited.voice or "a new voice"
         unshown = ", a voice no Phone shows yet," if not new and voice not in self._numbers else ""
         likeliest = [
             f"{chance:.2f} likely the same person as {against}"
@@ -229,6 +230,7 @@ class WhoSaidIt:
                 turn.phone,
                 f"credited to {to}",
                 f"The turn from {turn.start:.1f} s to {turn.end:.1f} s was credited to {to}{unshown}: {why}.",
+                credited=credited,
             )
         )
 

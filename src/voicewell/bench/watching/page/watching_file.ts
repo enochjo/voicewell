@@ -186,10 +186,20 @@ export interface SpeakerVoices {
 export type Lane = "Hearing" | "Who said it" | "Lines" | "Translation";
 
 /**
+ * A turn credited to a voice: from `start` to `end` seconds on the session's clock, to `voice` as Phones call it
+ * then, such as "Voice 2", or None for a new voice.
+ */
+export interface CreditedTurn {
+  readonly start: number;
+  readonly end: number;
+  readonly voice: string | null;
+}
+
+/**
  * What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
  * session; `label` a few words, `explanation` what happened and why, in plain words, with any score that decided it
- * beside the line it was held to; and, for a Hearing moment of words heard, the Live line they fed, `live_line`, else
- * None.
+ * beside the line it was held to; for a Hearing moment of words heard, the Live line they fed, `live_line`; and, for
+ * a Who said it moment crediting a turn, the turn and its voice, `credited`; each else None.
  */
 export interface Saying {
   readonly lane: Lane;
@@ -197,6 +207,7 @@ export interface Saying {
   readonly label: string;
   readonly explanation: string;
   readonly live_line: number | null;
+  readonly credited: CreditedTurn | null;
 }
 
 /**

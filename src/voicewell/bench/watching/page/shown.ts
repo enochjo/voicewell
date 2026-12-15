@@ -716,12 +716,6 @@ function insideOf(clip: WatchedClip, phone: string): readonly { readonly moment:
     .map((moment) => ({ moment, at: onAnswerKey(clip, moment.at) }));
 }
 
-// The turn a Who said it moment credits, on the Answer key's clock, as Who said it says it, else none.
-function creditedTurn(clip: WatchedClip, moment: KeptMoment): { readonly from: number; readonly to: number } | null {
-  const turn = /^The turn from ([\d.]+) s to ([\d.]+) s was credited/.exec(moment.explanation);
-  return turn === null ? null : { from: onAnswerKey(clip, Number(turn[1])), to: onAnswerKey(clip, Number(turn[2])) };
-}
-
 function hearingTimelineOf(clip: WatchedClip, phone: string): HearingTimeline {
   const inside = insideOf(clip, phone);
   const lines = new Map<number, (typeof inside)[number][]>();
@@ -780,12 +774,11 @@ function hearingTimelineOf(clip: WatchedClip, phone: string): HearingTimeline {
     ),
     credits: layered(
       inside.flatMap(({ moment, at }) => {
-        const turn = moment.lane === "Who said it" ? creditedTurn(clip, moment) : null;
-        if (turn === null) {
+        if (moment.credited === null) {
           return [];
         }
-        const to = moment.label.replace(/^credited to /, "");
-        const voice = to === "a new voice" ? null : to;
+        const { start, end, voice } = moment.credited;
+        const turn = { from: onAnswerKey(clip, start), to: onAnswerKey(clip, end) };
         const speaker = voice === null ? undefined : speakerOf(clip, voice);
         return [
           {

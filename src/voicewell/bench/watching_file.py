@@ -16,7 +16,7 @@ from voicewell.played_table import Moment, Received
 # The Watching file's name in a side's folder.
 WATCHING_FILE = "watching.json"
 # Today's layout, written into every Watching file, so a file kept by older code is refused rather than read wrongly.
-_LAYOUT = 6
+_LAYOUT = 7
 
 
 @dataclass(frozen=True)

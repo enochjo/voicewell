@@ -1,5 +1,5 @@
 {
-  "layout": 6,
+  "layout": 7,
   "run": "2026-12-08-0930-sample",
   "kept_from": "2026-12-07-1800-sample",
   "whole_run": [
@@ -611,6 +611,7 @@
             "label": "hello",
             "explanation": "Heard hello.",
             "live_line": 1,
+            "credited": null,
             "at": 1.2
           },
           {
@@ -619,6 +620,7 @@
             "label": "hello there",
             "explanation": "Heard hello there.",
             "live_line": 1,
+            "credited": null,
             "at": 1.6
           },
           {
@@ -627,6 +629,7 @@
             "label": "turn found",
             "explanation": "A turn.",
             "live_line": null,
+            "credited": null,
             "at": 2.0
           },
           {
@@ -635,6 +638,7 @@
             "label": "Voice 2",
             "explanation": "Credited.",
             "live_line": null,
+            "credited": null,
             "at": 2.1
           },
           {
@@ -643,6 +647,7 @@
             "label": "joined",
             "explanation": "Joined.",
             "live_line": null,
+            "credited": null,
             "at": 2.2
           },
           {
@@ -651,6 +656,7 @@
             "label": "recognised",
             "explanation": "Known.",
             "live_line": null,
+            "credited": null,
             "at": 2.3
           },
           {
@@ -659,6 +665,7 @@
             "label": "turn found",
             "explanation": "Later.",
             "live_line": null,
+            "credited": null,
             "at": 20.0
           },
           {
@@ -667,6 +674,7 @@
             "label": "line cut",
             "explanation": "Cut.",
             "live_line": null,
+            "credited": null,
             "at": 2.4
           },
           {
@@ -675,6 +683,7 @@
             "label": "hi",
             "explanation": "Heard hi.",
             "live_line": 3,
+            "credited": null,
             "at": 4.8
           },
           {
@@ -683,6 +692,7 @@
             "label": "voices joined",
             "explanation": "Voice 3 was joined into Voice 2: both were given one Voice name.",
             "live_line": null,
+            "credited": null,
             "at": 4.9
           },
           {
@@ -691,6 +701,7 @@
             "label": "asked",
             "explanation": "Asked.",
             "live_line": null,
+            "credited": null,
             "at": 7.5
           }
         ]
@@ -1238,6 +1249,7 @@
             "label": "hello",
             "explanation": "Heard hello.",
             "live_line": 1,
+            "credited": null,
             "at": 1.2
           },
           {
@@ -1246,6 +1258,7 @@
             "label": "hello there",
             "explanation": "Heard hello there.",
             "live_line": 1,
+            "credited": null,
             "at": 1.6
           },
           {
@@ -1254,6 +1267,7 @@
             "label": "turn found",
             "explanation": "A turn.",
             "live_line": null,
+            "credited": null,
             "at": 2.0
           },
           {
@@ -1262,6 +1276,7 @@
             "label": "Voice 2",
             "explanation": "Credited.",
             "live_line": null,
+            "credited": null,
             "at": 2.1
           },
           {
@@ -1270,6 +1285,7 @@
             "label": "joined",
             "explanation": "Joined.",
             "live_line": null,
+            "credited": null,
             "at": 2.2
           },
           {
@@ -1278,6 +1294,7 @@
             "label": "recognised",
             "explanation": "Known.",
             "live_line": null,
+            "credited": null,
             "at": 2.3
           },
           {
@@ -1286,6 +1303,7 @@
             "label": "turn found",
             "explanation": "Later.",
             "live_line": null,
+            "credited": null,
             "at": 20.0
           },
           {
@@ -1294,6 +1312,7 @@
             "label": "line cut",
             "explanation": "Cut.",
             "live_line": null,
+            "credited": null,
             "at": 2.4
           },
           {
@@ -1302,6 +1321,7 @@
             "label": "hi",
             "explanation": "Heard hi.",
             "live_line": 3,
+            "credited": null,
             "at": 4.8
           },
           {
@@ -1310,6 +1330,7 @@
             "label": "voices joined",
             "explanation": "Voice 3 was joined into Voice 2: both were given one Voice name.",
             "live_line": null,
+            "credited": null,
             "at": 4.9
           },
           {
@@ -1318,6 +1339,7 @@
             "label": "asked",
             "explanation": "Asked.",
             "live_line": null,
+            "credited": null,
             "at": 7.5
           }
         ]

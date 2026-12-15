@@ -1341,7 +1341,7 @@ def a_kept_run(
         (run / played).mkdir(parents=True)
         (run / played / "results.json").write_text(json.dumps({"route": "hearing", "rows": []}))
         (run / played / "watching.json").write_text(
-            json.dumps({"layout": 6, "plan": "kept", "started": "2026-12-14T09:30:00", "clips": [clip]})
+            json.dumps({"layout": 7, "plan": "kept", "started": "2026-12-14T09:30:00", "clips": [clip]})
         )
     (run / "comparison.json").write_text(json.dumps({"before": {"kept_from": None}, "rows": []}))
     return run.name
@@ -1420,7 +1420,7 @@ class TestWatching:
                 {
                     "before": (
                         "hearing",
-                        {"layout": 5, "plan": "old", "started": "2026-12-01T09:30:00", "clips": [], "stretches": []},
+                        {"layout": 6, "plan": "old", "started": "2026-12-01T09:30:00", "clips": [], "stretches": []},
                     )
                 },
                 "The before side of 2026-12-14-0930-old was played by code older than this Watching page; read its plan again to watch it.",
@@ -1435,7 +1435,7 @@ class TestWatching:
         self, tmp_path: Path, kept: dict[str, tuple[str, dict[str, Any] | None]], refusal: str
     ) -> None:
         run = tmp_path / "runs" / "2026-12-14-0930-old"
-        today = {"layout": 6, "plan": "old", "started": "2026-12-01T09:30:00", "clips": []}
+        today = {"layout": 7, "plan": "old", "started": "2026-12-01T09:30:00", "clips": []}
         for played in ("before", "after"):
             route, watching = kept.get(played, ("hearing", today))
             (run / played).mkdir(parents=True)
@@ -1819,7 +1819,7 @@ def a_kept_translation_run(runs: Path, clauses: Mapping[str, Sequence[dict[str, 
         (run / played / "watching.json").write_text(
             json.dumps(
                 {
-                    "layout": 6,
+                    "layout": 7,
                     "plan": "kept",
                     "started": "2026-12-14T09:30:00",
                     "stretches": [stretch | {"received": []}],

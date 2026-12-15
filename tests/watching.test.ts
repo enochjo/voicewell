@@ -165,27 +165,34 @@ describe("The Hearing timeline", () => {
   });
 
   test("its Who said it row spans each turn credited to a voice, unsettled for a voice no one is yet, marked when given to someone else's voice", () => {
-    const credit = (at: number, voice: string, from: number, to: number, phone = "Phone 1"): Moment => ({
-      at,
-      lane: "Who said it",
-      phone,
-      label: `credited to ${voice}`,
-      explanation: `The turn from ${from.toFixed(1)} s to ${to.toFixed(1)} s was credited to ${voice}: 0.91 likely the same person.`,
-      live_line: null,
-    });
-    const credited = {
-      ...clip,
-      intestines: [
-        ...clip.intestines,
-        credit(2.5, "Voice 2", 1, 2),
-        credit(6, "a new voice", 5, 5.5),
-        credit(6.1, "Temporary voice 3", 5, 5.5),
-        credit(6.2, "Voice 2", 5, 5.5),
-        credit(6.3, "Voice 2", 5, 5.5, "Phone 2"),
-      ],
-    };
-    expect(
-      clipShown(credited)
+    // A credit as Who said it says it: its turn and voice as data; its label and explanation, for people, worded
+    // as `say` words them.
+    const credit =
+      (say: (voice: string | null, start: number, end: number) => { label: string; explanation: string }) =>
+      (at: number, voice: string | null, start: number, end: number, phone = "Phone 1"): Moment => ({
+        at,
+        lane: "Who said it",
+        phone,
+        ...say(voice, start, end),
+        live_line: null,
+        credited: { start, end, voice },
+      });
+    const creditsShown = (
+      say: (voice: string | null, start: number, end: number) => { label: string; explanation: string },
+    ) => {
+      const said = credit(say);
+      const credited = {
+        ...clip,
+        intestines: [
+          ...clip.intestines,
+          said(2.5, "Voice 2", 1, 2),
+          said(6, null, 5, 5.5),
+          said(6.1, "Temporary voice 3", 5, 5.5),
+          said(6.2, "Voice 2", 5, 5.5),
+          said(6.3, "Voice 2", 5, 5.5, "Phone 2"),
+        ],
+      };
+      return clipShown(credited)
         .timeline("Phone 1")
         .credits.blocks.map(({ voice, speaker, from, to, goTo, unsettled, givenToOther }) => [
           voice,
@@ -195,13 +202,21 @@ describe("The Hearing timeline", () => {
           goTo,
           unsettled,
           givenToOther,
-        ]),
-    ).toEqual([
+        ]);
+    };
+    const asToday = (voice: string | null, start: number, end: number) => ({
+      label: `credited to ${voice ?? "a new voice"}`,
+      explanation: `The turn from ${start.toFixed(1)} s to ${end.toFixed(1)} s was credited to ${voice ?? "a new voice"}: 0.91 likely the same person.`,
+    });
+    const reworded = () => ({ label: "who it was", explanation: "Somebody, sometime, for some reason." });
+    const expected = [
       ["V2", "A", 3, 4, 4.5, false, false],
       ["new voice", undefined, 7, 7.5, 8, true, false],
       ["T3", undefined, 7, 7.5, 8.1, true, false],
       ["V2", "A", 7, 7.5, 8.2, false, true],
-    ]);
+    ];
+    expect(creditsShown(asToday)).toEqual(expected);
+    expect(creditsShown(reworded)).toEqual(expected);
   });
 });
 
