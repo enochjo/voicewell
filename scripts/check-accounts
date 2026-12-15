@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Proves every outside account Voicewell needs is ready, by one cheap real call to each; exits 1 if any isn't. It
-# changes nothing, spends nothing and never prints a key. `scripts/check-accounts runpod` checks only that one.
+# spends nothing, never prints a key and changes nothing but one file of its own, written under voices/ and removed. `scripts/check-accounts runpod` checks only that one.
 # shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic claude-code hugging-face google tigris stripe aihub)
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel session-address runpod runpod-secrets anthropic claude-code
+  hugging-face google tigris session-key stripe aihub)
 HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
@@ -15,6 +16,11 @@ ok()  { printf '✅ %-16s %s\n' "$1" "$2"; }
 bad() { printf '❌ %-16s %s\n' "$1" "$2"; failed=1; }
 # The HTTP status of a GET whose one secret header comes on stdin, so no key reaches the process list.
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$@"; }
+# session_key_status CURL ARGS... prints the HTTP status of a Tigris request signed with the Session key.
+session_key_status() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 'aws:amz:auto:s3' -K - "$@" \
+    <<< "user = \"$(key tigris-session-key-id):$(key tigris-session-secret)\""
+}
 need() { [[ -n "$(key "$2")" ]] || { bad "$1" "no '$2' in the Keychain: run scripts/set-up-accounts"; return 1; }; }
 
 check_github() {
@@ -56,12 +62,10 @@ check_domain() {
 }
 
 check_cloudflare() {
-  local token zone
+  local zone
   need Cloudflare cloudflare-api-token || return 0
-  token=$(key cloudflare-api-token)
   zone=$(cloudflare_zone)
-  if [[ -n "$zone" ]] && [[ "$(status "https://api.cloudflare.com/client/v4/zones/$zone/dns_records?per_page=1" \
-      <<< "authorization: Bearer $token")" == 200 ]]; then
+  if [[ -n "$zone" ]] && [[ "$(cloudflare "zones/$zone/dns_records?per_page=1" -o /dev/null -w '%{http_code}')" == 200 ]]; then
     ok Cloudflare "the token can read $DOMAIN's DNS"
   else
     bad Cloudflare "the token can't read $DOMAIN's DNS: make it again with scripts/set-up-accounts"
@@ -74,15 +78,31 @@ check_tunnel() {
     bad Tunnel "can't be checked until the Cloudflare token is saved"; return 0
   fi
   need Tunnel voicewell-tunnel-token || return 0
-  # A tunnel token is base64 JSON naming its account (a) and tunnel (t).
-  read -r account tunnel < <(key voicewell-tunnel-token | base64 -d 2>/dev/null \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["a"], d["t"])' 2>/dev/null)
-  if [[ -n "${tunnel:-}" ]] && [[ "$(status "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel/$tunnel" \
-      <<< "authorization: Bearer $(key cloudflare-api-token)")" == 200 ]]; then
+  read -r account tunnel < <(tunnel_ids)
+  if [[ -n "${tunnel:-}" ]] && [[ "$(cloudflare "accounts/$account/cfd_tunnel/$tunnel" -o /dev/null -w '%{http_code}')" == 200 ]]; then
     ok Tunnel "the tunnel exists in the Cloudflare account"
   else
     bad Tunnel "Cloudflare doesn't know the saved tunnel, or the token can't read tunnels: make them with scripts/set-up-accounts"
   fi
+}
+
+# Phones reach the Session app at the Session address: the tunnel sends it to the app's port, and the domain's DNS sends
+# it into the tunnel.
+check_session_address() {
+  local account tunnel route record
+  read -r account tunnel < <(tunnel_ids)
+  if [[ -z "${tunnel:-}" || -z "$(key cloudflare-api-token)" ]]; then
+    bad "Session address" "can't be checked until the tunnel's token and the Cloudflare token are saved"; return 0
+  fi
+  route=$(cloudflare "accounts/$account/cfd_tunnel/$tunnel/configurations" \
+    | jq -r --arg host "$SESSION_HOST" '.result.config.ingress[]? | select(.hostname == $host) | .service' | head -1)
+  record=$(cloudflare "zones/$(cloudflare_zone)/dns_records?type=CNAME&name=$SESSION_HOST" \
+    | jq -r '.result[0] | "\(.content) \(.proxied)"' 2>/dev/null)
+  if [[ "$route" != "$SESSION_APP_URL" ]]; then
+    bad "Session address" "the tunnel sends $SESSION_HOST to ${route:-nowhere}, not $SESSION_APP_URL: run scripts/set-up-accounts"
+  elif [[ "$record" != "$tunnel.cfargotunnel.com true" ]]; then
+    bad "Session address" "$SESSION_HOST's DNS doesn't lead into the tunnel: run scripts/set-up-accounts"
+  else ok "Session address" "the tunnel sends $SESSION_HOST to the Session app, on $SESSION_APP_URL"; fi
 }
 
 check_runpod() {
@@ -92,6 +112,23 @@ check_runpod() {
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
     ok Runpod "the key has All access, so it can run commands on a GPU"
   else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/set-up-accounts"; fi
+}
+
+# A RunPod secret's value can't be read back, which is expected; checks each holds the Keychain's key all the same.
+check_runpod_secrets() {
+  local held pair name stale=() missing=()
+  need "Runpod secrets" runpod-api-key || return 0
+  held=$(runpod_secrets_held)
+  for pair in "${RUNPOD_SECRETS[@]}"; do
+    name=${pair#*:}
+    if ! cut -f2 <<< "$held" | grep -qx "$name"; then missing+=("$name")
+    elif ! runpod_secret_current "$name" "$held"; then
+      stale+=("$name")
+    fi
+  done
+  if (( ${#missing[@]} )); then bad "Runpod secrets" "RunPod lacks ${missing[*]}: run scripts/set-up-accounts"
+  elif (( ${#stale[@]} )); then bad "Runpod secrets" "${stale[*]} no longer match the Keychain: run scripts/set-up-accounts"
+  else ok "Runpod secrets" "RunPod holds the session's ${#RUNPOD_SECRETS[@]} keys by name, each the Keychain's own"; fi
 }
 
 check_anthropic() {
@@ -181,6 +218,26 @@ check_tigris() {
       <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\"")" == 200 ]]; then
     ok Tigris "the key can read the bucket"
   else bad Tigris "Tigris refuses the key for the bucket: make one with scripts/set-up-accounts"; fi
+}
+
+# The Session key, which every session's GPU holds, can reach the Groups' Remembered voices under voices/ and nothing
+# else. A refusal of a file that doesn't exist shows the key can't even tell what is there.
+check_session_key() {
+  local bucket put got listed removed bench_read bench_list
+  need "Session key" tigris-home-bucket && need "Session key" tigris-session-key-id \
+    && need "Session key" tigris-session-secret || return 0
+  bucket="$TIGRIS/$(key tigris-home-bucket)"
+  put=$(session_key_status -X PUT --data-binary 'scripts/check-accounts' "$bucket/voices/check-accounts")
+  got=$(session_key_status "$bucket/voices/check-accounts")
+  listed=$(session_key_status "$bucket?list-type=2&prefix=voices/&max-keys=1")
+  removed=$(session_key_status -X DELETE "$bucket/voices/check-accounts")
+  bench_read=$(session_key_status "$bucket/bench/check-accounts")
+  bench_list=$(session_key_status "$bucket?list-type=2&prefix=bench/&max-keys=1")
+  if [[ "$put $got $listed $removed" != "200 200 200 204" ]]; then
+    bad "Session key" "it can't write, read, list and remove under voices/: run scripts/set-up-accounts"
+  elif [[ "$bench_read $bench_list" != "403 403" ]]; then
+    bad "Session key" "it reaches bench/, which it mustn't: make a new one with scripts/set-up-accounts"
+  else ok "Session key" "it reads and writes under voices/ and is refused at bench/"; fi
 }
 
 check_stripe() {

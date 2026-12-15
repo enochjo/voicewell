@@ -40,6 +40,14 @@ class FrontDeskSettings:
     runpod_api_key: str
     # The Owner pass: until sign-in exists, only a start of a session carrying it is let in.
     owner_pass: str
+    # The one fixed Session address, such as https://session.voicewell.stream, where Phones reach every session.
+    session_address: str
+    # The names of the RunPod secrets a session's GPU reads its keys from, so no key travels in a rental request: the
+    # Anthropic key, the Session key's id and secret, and the tunnel's token.
+    anthropic_key_runpod_secret: str
+    session_key_id_runpod_secret: str
+    session_key_secret_runpod_secret: str
+    tunnel_token_runpod_secret: str
 
 
 def front_desk(renting: Renting, phone_page_files: Path, owner_pass: str) -> Starlette:

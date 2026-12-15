@@ -72,6 +72,14 @@ _Avoid_: Host cookie, Host token
 The secret the **Front desk** and one session's GPU share, so each knows the other is real. It is new for each session and dies with it.
 _Avoid_: Boot token, API key
 
+**Session address**:
+The one fixed web address, session.voicewell.stream, where every **Phone** reaches the session running now. A tunnel carries it to the session's GPU.
+_Avoid_: GPU address, session URL
+
+**Session key**:
+The Tigris key every session's GPU holds. It reaches only the **Remembered voices** of all **Groups** on the **Home shelf**, never the **Bench**'s files or the logs.
+_Avoid_: GPU key, voices key
+
 **Session app**:
 The app a session runs in, on the GPU rented for it.
 _Avoid_: Server, backend

@@ -178,28 +178,92 @@ stage_setting() {
   printf '  %s✓ staged%s %s on the Front desk\n' "$GREEN" "$RESET" "$1"
 }
 
+# put_dns_record TYPE NAME CONTENT PROXIED sets NAME's DNS record of TYPE to CONTENT, proxied by Cloudflare or not.
+put_dns_record() {
+  local zone record body
+  zone=$(cloudflare_zone)
+  record=$(cloudflare "zones/$zone/dns_records?type=$1&name=$2" | jq -r '.result[0].id // empty')
+  # Cloudflare sets a proxied record's TTL itself, which 1 asks for.
+  body=$(jq -nc --arg type "$1" --arg name "$2" --arg content "$3" --argjson proxied "$4" \
+    '{type: $type, name: $name, content: $content, proxied: $proxied, ttl: (if $proxied then 1 else 60 end)}')
+  if [[ -n "$record" ]]; then
+    cloudflare "zones/$zone/dns_records/$record" -f -X PUT -H 'content-type: application/json' --data "$body" >/dev/null
+  else cloudflare "zones/$zone/dns_records" -f -X POST -H 'content-type: application/json' --data "$body" >/dev/null; fi
+}
+
 # point_domain TYPE ADDRESS sets the domain's own DNS record of TYPE to ADDRESS, unproxied, as Fly's certificate needs.
 point_domain() {
-  local token zone record body
-  token=$(key cloudflare-api-token)
-  zone=$(cloudflare_zone)
-  record=$(curl -s --max-time 15 -H @- "https://api.cloudflare.com/client/v4/zones/$zone/dns_records?type=$1&name=$DOMAIN" \
-    <<< "authorization: Bearer $token" | jq -r '.result[0].id // empty')
-  body=$(jq -nc --arg type "$1" --arg name "$DOMAIN" --arg content "$2" \
-    '{type: $type, name: $name, content: $content, proxied: false, ttl: 60}')
-  if [[ -n "$record" ]]; then
-    curl -sf --max-time 15 -X PUT -H @- -H 'content-type: application/json' --data "$body" \
-      "https://api.cloudflare.com/client/v4/zones/$zone/dns_records/$record" <<< "authorization: Bearer $token" >/dev/null
-  else
-    curl -sf --max-time 15 -X POST -H @- -H 'content-type: application/json' --data "$body" \
-      "https://api.cloudflare.com/client/v4/zones/$zone/dns_records" <<< "authorization: Bearer $token" >/dev/null
-  fi
+  put_dns_record "$1" "$DOMAIN" "$2" false
   printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
+}
+
+# tigris_iam CURL ARGS... asks Tigris's IAM API with the Bench's whole-bucket key, which made the Session key and so may
+# replace it, and prints the answer.
+tigris_iam() {
+  curl -s --max-time 20 --aws-sigv4 'aws:amz:auto:iam' -K - -X POST https://iam.storage.dev/ \
+    --data-urlencode Version=2010-05-08 "$@" <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\""
+}
+# xml_value NAME prints the first value of the element NAME in the XML on stdin.
+xml_value() { python3 -c 'import re,sys; m=re.search(r"<%s>([^<]*)</" % sys.argv[1], sys.stdin.read()); print(m and m[1] or "")' "$1"; }
+
+# make_session_key makes the Session key, saved as tigris-session-key-id and -secret, and deletes the one it replaces.
+make_session_key() {
+  local bucket policy arn made id old
+  bucket=$(key tigris-home-bucket)
+  # Its scope withholds every default power, so its policy alone grants it any. Tigris reads ListBucket on voices/* as
+  # listing only under voices/, as check-accounts proves; AWS would need a prefix condition, which Tigris lacks.
+  policy=$(jq -nc --arg voices "arn:aws:s3:::$bucket/voices/*" '{Version: "2012-10-17", Statement: [{Effect: "Allow",
+    Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"], Resource: [$voices]}]}')
+  arn=$(tigris_iam --data-urlencode Action=ListPolicies | python3 -c 'import re,sys
+print(next(iter(re.findall(r"<Arn>([^<]*policy/voicewell-session)</Arn>", sys.stdin.read())), ""))')
+  [[ -n "$arn" ]] || arn=$(tigris_iam --data-urlencode Action=CreatePolicy --data-urlencode PolicyName=voicewell-session \
+    --data-urlencode "PolicyDocument=$policy" | xml_value Arn)
+  made=$(tigris_iam -H 'X-Tigris-Access-Key-Scope: no_default_allow' --data-urlencode Action=CreateAccessKey \
+    --data-urlencode UserName=voicewell-session)
+  id=$(xml_value AccessKeyId <<< "$made")
+  if [[ -z "$arn" || -z "$id" ]]; then warn "Tigris wouldn't make the Session key or its policy."; return 1; fi
+  tigris_iam --data-urlencode Action=AttachUserPolicy --data-urlencode "UserName=$id" --data-urlencode "PolicyArn=$arn" >/dev/null
+  old=$(key tigris-session-key-id || true)
+  to_keychain tigris-session-key-id "$id"
+  to_keychain tigris-session-secret "$(xml_value SecretAccessKey <<< "$made")"
+  [[ -z "$old" ]] || tigris_iam --data-urlencode Action=DeleteAccessKey --data-urlencode "AccessKeyId=$old" >/dev/null
+}
+
+# put_runpod_secrets gives RunPod each session secret the Keychain holds and RunPod lacks or holds stale, replacing a
+# stale one, as RunPod can't change a secret's value.
+put_runpod_secrets() {
+  local held pair name id body
+  held=$(runpod_secrets_held)
+  for pair in "${RUNPOD_SECRETS[@]}"; do
+    name=${pair#*:}
+    if runpod_secret_current "$name" "$held"; then continue; fi
+    while read -r id; do
+      runpod_graphql "$(jq -nc --arg id "$id" '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
+    done < <(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
+    body=$(jq -nc --arg name "$name" --arg value "$(key "$name")" \
+      --arg about "$(runpod_secret_about "$name")" \
+      '{query: "mutation($i: SecretCreateInput!) { secretCreate(input: $i) { id } }",
+        variables: {i: {name: $name, value: $value, description: $about}}}')
+    runpod_graphql "$body" | jq -e '.data.secretCreate.id' >/dev/null \
+      && printf '  %s✓ saved%s %s as a RunPod secret\n' "$GREEN" "$RESET" "$name"
+  done
+}
+
+# route_session_address sends the Session address through the tunnel to the Session app, and the address's DNS into
+# the tunnel.
+route_session_address() {
+  local account tunnel body
+  read -r account tunnel < <(tunnel_ids)
+  body=$(jq -nc --arg host "$SESSION_HOST" --arg app "$SESSION_APP_URL" \
+    '{config: {ingress: [{hostname: $host, service: $app}, {service: "http_status:404"}]}}')
+  cloudflare "accounts/$account/cfd_tunnel/$tunnel/configurations" -X PUT -H 'content-type: application/json' \
+    --data "$body" >/dev/null
+  put_dns_record CNAME "$SESSION_HOST" "$tunnel.cfargotunnel.com" true
 }
 
 run_wizard() {
 
-TOTAL_STAGES=12
+TOTAL_STAGES=15
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -288,8 +352,8 @@ else
   step "Name: voicewell-session. Save tunnel."
   step "Under Install and run a connector, copy any of the commands shown: each ends with the tunnel's token."
   paste_tunnel_token
-  step "Next. Public hostname: subdomain session, domain voicewell.stream, service HTTP, URL localhost:8080."
-  step "Save the tunnel. No connector shows as running until a session's GPU starts; that is expected."
+  step "Save the tunnel, skipping any route or public hostname: a later stage adds it."
+  note "No connector shows as running until a session's GPU starts; that is expected."
   pause "Press Enter once the tunnel is saved"
   until works tunnel; do
     warn "Cloudflare doesn't know that tunnel, or the Cloudflare token lacks Cloudflare Tunnel Edit. If the token"
@@ -405,6 +469,44 @@ else
 fi
 pause
 
+stage "Tigris: the Session key, which reaches only the Groups' voices"
+if works session-key; then
+  say "The Session key is already saved, reaches voices/ and is refused at bench/. Nothing to do here."
+  note "If it may have leaked, a new one replaces it and the old one stops working at once:"
+  note "a session running now could no longer save its voices, so do it when none is."
+  if confirm "Make a new Session key?"; then make_session_key; fi
+else
+  say "Every session's GPU holds this key. It reads and writes the Groups' Remembered voices, under voices/, and nothing"
+  say "else on the Home shelf. Making it needs nothing from you."
+  make_session_key
+  if works session-key; then printf '  %s✓ the Session key reaches voices/ and only voices/%s\n' "$GREEN" "$RESET"
+  else warn "The Session key doesn't work as it should: scripts/check-accounts session-key says why."; fi
+fi
+pause
+
+stage "Cloudflare: the Session address, through the tunnel"
+if works session-address; then
+  say "The tunnel already sends $SESSION_HOST to the Session app. Nothing to do here."
+else
+  say "Phones reach every session at $SESSION_HOST. The tunnel sends it to the Session app on the GPU."
+  route_session_address
+  if works session-address; then printf '  %s✓ %s leads to the Session app%s\n' "$GREEN" "$SESSION_HOST" "$RESET"
+  else warn "Cloudflare didn't take the route: scripts/check-accounts session-address says why."; fi
+fi
+pause
+
+stage "RunPod: the keys each session's GPU reads, as RunPod secrets"
+if works runpod-secrets; then
+  say "RunPod already holds every session key, each matching the Keychain. Nothing to do here."
+else
+  say "A session's GPU reads the Anthropic key, the Session key and the tunnel's token from RunPod secrets, so no key"
+  say "travels with a rental. RunPod never shows a secret again, even to you, which is expected."
+  put_runpod_secrets
+  if works runpod-secrets; then printf '  %s✓ RunPod holds every session key%s\n' "$GREEN" "$RESET"
+  else warn "RunPod didn't take every secret: scripts/check-accounts runpod-secrets says why."; fi
+fi
+pause
+
 stage "Fly: the Front desk's settings, and GitHub's key to deploy it"
 say "The Front desk's settings and secrets live on Fly; GitHub holds only a key that deploys it."
 say "Run this stage again whenever a setting or the RunPod key changes."
@@ -413,6 +515,9 @@ fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
+# Not secret, but staged beside the rest: where Phones reach a session, and the names of the RunPod secrets it reads.
+{ printf 'SESSION_ADDRESS=https://%s\n' "$SESSION_HOST"; printf '%s\n' "${RUNPOD_SECRETS[@]/:/=}"; } \
+  | stage_setting "SESSION_ADDRESS and the RunPod secrets' names"
 if ! grep -qx OWNER_PASS <<< "$held" || confirm "Change the Owner pass? Every phone holding the old one is locked out."; then
   say "The Owner pass lets your phone start sessions until sign-in exists; nobody else can start one."
   to_keychain voicewell-owner-pass "$(openssl rand -hex 16)"
