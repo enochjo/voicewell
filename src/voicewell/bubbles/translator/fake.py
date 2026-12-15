@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Iterable
 
 from voicewell.bubbles.translator import (
+    Ask,
     Clause,
     Guess,
     GuessToTranslate,
@@ -35,11 +36,12 @@ class FakeTranslator:
         self._clock = clock
         self._delay = delay
         self._in_hangul = in_hangul
-        # A test may make it fail every answer, stop after some answers, guess nothing was said, write each "…" some
-        # other number of times, say clauses again, fail to put a guess into a Reading language, or leave clauses untagged.
+        # A test may make it fail, stop after some answers, guess nothing said or each guess unlike and slower than the
+        # last, write each "…" otherwise, say clauses again, fail to put guesses into words, or leave clauses untagged.
         self.fails = False
         self.answers_left: int | None = None
         self.guesses_nothing = False
+        self.fickle = False
         self.each_drowned_word_written = 1
         self.translates_guesses = True
         self.repeats = False
@@ -78,10 +80,10 @@ class FakeTranslator:
         )
         return Translation(clauses, CENTS_AN_ANSWER)
 
-    def sent(self, asked: ToTranslate) -> str:
-        """The Translation ask `asked` whole, as the adapter's `sent` gives it: every knob changing how the fake answers,
-        standing for Haiku's model and instructions, and every word asked."""
-        rule = (self._in_hangul, self.each_drowned_word_written, self.repeats, self.untagged)
+    def sent(self, asked: Ask) -> str:
+        """The ask `asked` whole, as the adapter's `sent` gives it: every knob changing how the fake answers, standing
+        for Haiku's model and instructions, and every word asked."""
+        rule = (self._in_hangul, self.each_drowned_word_written, self.repeats, self.untagged, self.guesses_nothing)
         return f"{rule!r} {asked!r}"
 
     def _written(self, answer: str) -> str:
@@ -94,12 +96,14 @@ class FakeTranslator:
 
     async def guess(self, asked: ToGuess) -> Guess | None:
         self.guessed.append(asked)
-        await self._clock.sleep(self._delay)
+        # A fickle fake's nth guess takes n seconds more, and ends each word it guesses with n.
+        fickle = len(self.guessed) if self.fickle else 0
+        await self._clock.sleep(self._delay + fickle)
         if self.fails:
             return None
         return Guess(
             tuple(
-                None if self.guesses_nothing or not word.heard else word.heard[0][0]
+                None if self.guesses_nothing or not word.heard else f"{word.heard[0][0]}{fickle or ''}"
                 for word in asked.speech
                 if isinstance(word, DrownedWord) and word.guess is None
             ),

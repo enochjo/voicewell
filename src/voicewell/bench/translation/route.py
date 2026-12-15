@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from voicewell.bench.mac import Mac
-from voicewell.bench.remembered import Remembered
+from voicewell.bench.remembered import kept_replies
 from voicewell.bench.plan import BenchPlan, Picked, PickedFrom
 from voicewell.bench.route import Expected, PlayedSide
 from voicewell.bench.stopped import Stopped
@@ -25,7 +25,7 @@ from voicewell.bench.translation.playing import played
 from voicewell.bench.translation.remembered_scores import RememberedScores
 from voicewell.bench.translation.stretches import Stretch, stretches
 from voicewell.bench.translation.transcripts import read_meetings
-from voicewell.bubbles.translator import ToTranslate, Translator
+from voicewell.bubbles.translator import Ask, Translator
 from voicewell.bubbles.translator.replay import Replay
 
 # What Moments are picked by, so every reading of a plan picks the same.
@@ -45,7 +45,7 @@ class Translation:
 
     meetings: tuple[str, ...]
     translator: Translator
-    sent: Callable[[ToTranslate], str]
+    sent: Callable[[Ask], str]
     meaning_scorer: MeaningScorer
     labels_file: Path
 
@@ -83,7 +83,7 @@ class Translation:
         """The stretches around the picked Moments played, then each Clause scored: each Measure, beside each stretch's
         raw values. Raises Stopped, in one line, when the Meaning scorer can't be loaded or playing never ends."""
         played_from = self._stretches(chosen, mac)
-        asking = Replay(self.translator, self.sent, Remembered[str](mac.remembered_replies, "replies", "ask", "reply"))
+        asking = Replay(self.translator, self.sent, kept_replies(mac.remembered_replies))
         plays = played(played_from, asking, REAL_HEARING)
         scoring = RememberedScores(self.meaning_scorer, mac.remembered_scores)
         results = side_results(plays, asking, scoring)

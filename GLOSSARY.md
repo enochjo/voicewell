@@ -141,7 +141,7 @@ A place where a word was said but none heard there is likely, such as when someo
 _Avoid_: Gap (alone), unknown word, garbled word
 
 **Guessed word**:
-A word Haiku puts in place of a **Drowned word** from what was said around it, shown in square brackets, such as "[hall]".
+A word Haiku puts in place of a **Drowned word** from what was said around it, shown in square brackets, such as "[hall]". On the **Bench**'s Hearing route a guess, like a **Translation ask**, is fresh or remembered, and arrives one fixed wait after it is asked for.
 _Avoid_: Filled-in word, inferred word, correction
 
 **Transcript**:

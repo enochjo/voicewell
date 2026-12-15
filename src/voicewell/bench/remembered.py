@@ -11,6 +11,11 @@ from typing import cast
 _WAIT_SECONDS = 60
 
 
+def kept_replies(file: Path) -> "Remembered[str]":
+    """Haiku's replies kept in `file`, each by its whole ask, for every route that asks Haiku."""
+    return Remembered[str](file, "replies", "ask", "reply")
+
+
 class Remembered[V]:
     """Values kept in the file `file`, in its `table`, each by its key in the column `key` and kept in the column
     `value`: a key's value, once kept, is the value it gives back."""

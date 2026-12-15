@@ -32,6 +32,9 @@ UNSURE = 0.5
 # How much less likely, as a log score, the speech model finds every guess over a word its Phone mishears, so that a
 # Phone that hears the word right is the more confident on it.
 MISHEARD = 1.0
+# How much less likely, as a log score, the speech model finds every guess over a word of a mumbled line: barely sure of
+# any, so today's word scorer shows "…" there.
+MUMBLED = 4.0
 # The chance the scripted Diarizer gives each speaker at a frame where two or more talk at once: above even, short of
 # sure, as the real Diarizer is less sure of two people at once. Chosen, not measured.
 TALKING_AT_ONCE = 0.6
@@ -66,7 +69,7 @@ class Said:
     """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard only
     by the Phones in `heard_by` at the loudness given. `misheard_by` is a Phone's likelier spelling, far likelier unless
     `unsure`; a `voice_unsure` line's voiceprints sound unsure; `murmured_over` is the chance the Diarizer gives each
-    other speaker of its Phone of talking too."""
+    other speaker of its Phone of talking too; a `mumbled` line's words the speech model is barely sure of."""
 
     speaker: str
     at: float
@@ -76,6 +79,7 @@ class Said:
     unsure: bool = False
     voice_unsure: bool = False
     murmured_over: float = 0.0
+    mumbled: bool = False
 
     @property
     def end(self) -> float:
@@ -252,7 +256,7 @@ class _ScriptedModels:
             for number, spelt in enumerate(spellings):
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    doubt = MISHEARD if misheard and spelt[0] != spelt[-1] else 0.0
+                    doubt = (MISHEARD if misheard and spelt[0] != spelt[-1] else 0.0) + MUMBLED * said.mumbled
                     words.append((said.heard_by[window.phone], start, spelt, said.unsure, doubt))
         moments: list[tuple[Guess, ...]] = []
         for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):

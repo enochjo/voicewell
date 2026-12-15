@@ -5,10 +5,11 @@ translations, with no Replay, as its answers don't depend on the code."""
 import json
 import re
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, assert_never
 
 from voicewell.anthropic import Anthropic, as_sent
 from voicewell.bubbles.translator import (
+    Ask,
     Clause,
     Guess,
     GuessToTranslate,
@@ -128,21 +129,22 @@ class HaikuTranslator:
         read = await self._form_filled(request, lambda form: tuple(_clause(clause) for clause in form["clauses"]))
         return None if read is None else Translation(*read)
 
-    def sent(self, asked: ToTranslate) -> str:
-        """The Translation ask `asked` whole, as Haiku is sent it: its model, its instructions and every word, so two
-        asks giving the same are the same ask."""
-        return json.dumps(as_sent(_translation_request(asked)), ensure_ascii=False, sort_keys=True)
+    def sent(self, asked: Ask) -> str:
+        """The ask `asked` whole, a Translation ask, a guess or a guess to put into words, as Haiku is sent it: its
+        model, its instructions and every word, so two asks giving the same are the same ask."""
+        match asked:
+            case ToTranslate():
+                request = _translation_request(asked)
+            case ToGuess():
+                request = _guess_request(asked)
+            case GuessToTranslate():
+                request = _guess_in_words_request(asked)
+            case _:
+                assert_never(asked)
+        return json.dumps(as_sent(request), ensure_ascii=False, sort_keys=True)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
-        request = {
-            "max_tokens": MOST_TOKENS,
-            # Thinking off: as good in the prototype, at half the cost and twice the speed of thinking.
-            "thinking": {"type": "disabled"},
-            "system": _GUESSING_INSTRUCTIONS,
-            "messages": [{"role": "user", "content": _to_guess_in_words(asked)}],
-            "tools": [GUESSES],
-            "tool_choice": {"type": "tool", "name": GUESSES["name"]},
-        }
+        request = _guess_request(asked)
         gaps = sum(isinstance(word, DrownedWord) and word.guess is None for word in asked.speech)
 
         def words(form: dict[str, Any]) -> tuple[str | None, ...]:
@@ -153,15 +155,7 @@ class HaikuTranslator:
         return None if read is None else Guess(*read)
 
     async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        request = {
-            "max_tokens": MOST_GUESS_TOKENS,
-            "thinking": {"type": "disabled"},
-            "system": _guess_in_words_instructions(asked.reading_language),
-            "messages": [{"role": "user", "content": _guess_to_translate_in_words(asked)}],
-            "tools": [GUESS_IN_WORDS],
-            "tool_choice": {"type": "tool", "name": GUESS_IN_WORDS["name"]},
-        }
-        read = await self._form_filled(request, lambda form: _guessed_word(form["word"]))
+        read = await self._form_filled(_guess_in_words_request(asked), lambda form: _guessed_word(form["word"]))
         if read is None or (word := read[0]) is None:
             return None
         return TranslatedGuess(word, read[1])
@@ -203,6 +197,29 @@ class OpusTranslator:
     async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
         # As for a guess: the Answer key has no "…" to guess.
         return None
+
+
+def _guess_request(asked: ToGuess) -> dict[str, object]:
+    return {
+        "max_tokens": MOST_TOKENS,
+        # Thinking off: as good in the prototype, at half the cost and twice the speed of thinking.
+        "thinking": {"type": "disabled"},
+        "system": _GUESSING_INSTRUCTIONS,
+        "messages": [{"role": "user", "content": _to_guess_in_words(asked)}],
+        "tools": [GUESSES],
+        "tool_choice": {"type": "tool", "name": GUESSES["name"]},
+    }
+
+
+def _guess_in_words_request(asked: GuessToTranslate) -> dict[str, object]:
+    return {
+        "max_tokens": MOST_GUESS_TOKENS,
+        "thinking": {"type": "disabled"},
+        "system": _guess_in_words_instructions(asked.reading_language),
+        "messages": [{"role": "user", "content": _guess_to_translate_in_words(asked)}],
+        "tools": [GUESS_IN_WORDS],
+        "tool_choice": {"type": "tool", "name": GUESS_IN_WORDS["name"]},
+    }
 
 
 def _translation_request(asked: ToTranslate) -> dict[str, object]:

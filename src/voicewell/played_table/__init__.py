@@ -57,8 +57,8 @@ __all__ = [
     "Shown",
     "SimulatedPhone",
     "StandInPhones",
+    "answered_after",
     "play_table",
-    "timed_on",
 ]
 
 
@@ -137,36 +137,33 @@ class _Keeping:
         self.moments.append(Moment(**vars(saying), at=at))
 
 
-def timed_on(clock: Clock, translator: Translator) -> Callable[[SteppedClock], Translator]:
-    """`translator`, which runs on `clock`, such as the Mac's, made for a played table's session clock: each answer
-    arrives as long after it was asked for, on that clock, as it took on `clock`, as in a real session."""
-    return lambda session_clock: _TimedOn(clock, translator, session_clock)
+def answered_after(seconds: float, translator: Translator) -> Callable[[SteppedClock], Translator]:
+    """`translator` made for a played table's session clock: each answer arrives `seconds` after it was asked for, on
+    that clock, however long `translator` took, so a table plays the same each time its answers are the same."""
+    return lambda session_clock: _AnsweredAfter(seconds, translator, session_clock)
 
 
-class _TimedOn:
-    """A Translator answering as `translator` answers, each answer as long after it was asked for on `session_clock`
-    as it took on `clock`."""
+class _AnsweredAfter:
+    """A Translator answering as `translator` answers, each answer `seconds` after it was asked for on
+    `session_clock`."""
 
-    def __init__(self, clock: Clock, translator: Translator, session_clock: SteppedClock) -> None:
-        self._clock = clock
+    def __init__(self, seconds: float, translator: Translator, session_clock: SteppedClock) -> None:
+        self._seconds = seconds
         self._translator = translator
         self._session_clock = session_clock
 
     async def translate(self, asked: ToTranslate) -> Translation | None:
-        started = self._clock.now()
         answer = await self._session_clock.paused_while(self._translator.translate(asked))
         # The session's clock still reads when the translation was asked for, so it answers as long after that.
-        await self._session_clock.sleep((self._clock.now() - started).total_seconds())
+        await self._session_clock.sleep(self._seconds)
         return answer
 
     async def guess(self, asked: ToGuess) -> Guess | None:
-        started = self._clock.now()
         answer = await self._session_clock.paused_while(self._translator.guess(asked))
-        await self._session_clock.sleep((self._clock.now() - started).total_seconds())
+        await self._session_clock.sleep(self._seconds)
         return answer
 
     async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        started = self._clock.now()
         answer = await self._session_clock.paused_while(self._translator.translate_guess(asked))
-        await self._session_clock.sleep((self._clock.now() - started).total_seconds())
+        await self._session_clock.sleep(self._seconds)
         return answer

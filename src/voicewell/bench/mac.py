@@ -38,7 +38,7 @@ class Mac:
 
     @property
     def remembered_replies(self) -> Path:
-        """The file the Mac remembers Haiku's replies to Translation asks in."""
+        """The file the Mac remembers Haiku's replies in: to Translation asks, guesses and guesses put into words."""
         return self.bench_folder / "remembered-replies.sqlite"
 
     @property

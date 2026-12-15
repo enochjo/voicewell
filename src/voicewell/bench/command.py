@@ -110,7 +110,7 @@ def main() -> None:
         haiku = HaikuTranslator(guessing.anthropic_api_key, clock)
         # Haiku translates with the API key, as in a session; MetricX scores by meaning on the Mac.
         routes = (
-            Hearing(TEST_CLIP_SET, builds, haiku),
+            Hearing(TEST_CLIP_SET, builds, haiku, haiku.sent),
             Translation(TEST_MEETINGS, haiku, haiku.sent, MetricX(), MEANING_LABELS),
         )
         if asked[:1] == [_SIDE]:

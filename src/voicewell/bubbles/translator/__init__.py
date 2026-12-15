@@ -8,6 +8,7 @@ from typing import Protocol
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
 __all__ = [
+    "Ask",
     "Clause",
     "Guess",
     "GuessToTranslate",
@@ -127,6 +128,10 @@ class TranslatedGuess:
 
     word: str
     cents: float
+
+
+# Every kind of ask a translator answers.
+type Ask = ToTranslate | ToGuess | GuessToTranslate
 
 
 class Translator(Protocol):

@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from voicewell.bench.hearing.guessing import GUESSES, guesses_asked
 from voicewell.bench.measure import number_said
 from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan
 from voicewell.bench.translation.noise import marked
@@ -88,7 +89,7 @@ def said(
         where += f" The before side was kept from run {kept_from}, which played the same turns on that commit."
     lines.append(where)
     if not translation:
-        lines.append("- Recordings were replayed on both sides, so every difference comes from the code.")
+        lines += _hearing_guesses_said(before, after)
     else:
         lines.append(
             "- The transcripts' words were played on both sides with the same made-up mistakes, so a difference comes "
@@ -145,6 +146,40 @@ def _hearing_said(
     return lines
 
 
+def _hearing_guesses_said(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """Where a Hearing reading's differences come from: the code alone when both sides remembered Haiku's guesses and
+    gave each the same fixed wait; then how many guesses were asked fresh and remembered, when any were fresh."""
+    was, now = guesses_asked(before), guesses_asked(after)
+    assert now is not None, "after runs this code, which remembers its guesses"
+    wait = f"each arriving {number_said(now.wait_s)} s after it was asked for"
+    if was is None:
+        lines = [
+            f"- Recordings were replayed on both sides. After's guesses were remembered, {wait}, but before's code "
+            "asked Haiku live, with its real wait, so a difference may come from Haiku rather than the code."
+        ]
+    elif was.wait_s != now.wait_s:
+        lines = [
+            f"- Recordings were replayed on both sides and Haiku's guesses remembered, but before gave each answer "
+            f"{number_said(was.wait_s)} s and after {number_said(now.wait_s)} s, so a difference may come from that "
+            "wait rather than the code."
+        ]
+    else:
+        lines = [
+            f"- Recordings were replayed on both sides, and Haiku's guesses were remembered, {wait} on both, so every "
+            "difference comes from the code."
+        ]
+    if (was is not None and was.fresh) or now.fresh:
+        of_before = "" if was is None else f"{was.fresh} fresh for before, answering {was.remembered} from memory, and "
+        lines.append(
+            f"- Haiku was asked {of_before}{now.fresh} fresh for after, answering {now.remembered} from remembered "
+            "replies."
+        )
+    if (was is not None and was.failed) or now.failed:
+        of_before = "" if was is None else f"{was.failed} of before's fresh asks and "
+        lines.append(f'- Haiku gave no reply to {of_before}{now.failed} of after\'s; those "…" stayed unguessed.')
+    return lines
+
+
 def _translation_said(plan: BenchPlan, title: str, after: dict[str, Any], comparison: dict[str, Any]) -> list[str]:
     """A Translation reading's first lines: what it played, then a line on each figure, before → after with the change,
     marked within or beyond noise beside the range chance alone gives."""
@@ -182,8 +217,9 @@ def _figures(results: dict[str, Any]) -> dict[str, Any]:
 
 
 def _whole_side(results: dict[str, Any]) -> dict[str, Any]:
-    """Figures of the whole side, as the Translation route keeps beside its rows."""
-    return {name: value for name, value in results.items() if isinstance(value, dict)}
+    """Figures of the whole side, as the Translation route keeps beside its rows; how a Hearing side asked Haiku is no
+    figure."""
+    return {name: value for name, value in results.items() if isinstance(value, dict) and name != GUESSES}
 
 
 def _moved(befores: Sequence[dict[str, Any]], after: dict[str, Any]) -> dict[str, dict[str, Any]]:

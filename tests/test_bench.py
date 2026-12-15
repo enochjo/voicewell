@@ -278,6 +278,14 @@ class Sides:
     haiku: list[FakeTranslator] = field(default_factory=list)
     # The Mac's one clock, which the reading and both its sides read.
     clock: SteppedClock = field(default_factory=SteppedClock)
+    # What guesses each "…" on a Hearing side, standing in for Haiku: one for the whole reading, so every side asks it.
+    guesser: FakeTranslator | None = None
+
+    def hearing(self, fingerprint: str, builds: tuple[str, ...]) -> Hearing:
+        """The Hearing route as scripts/bench builds it, hearing with `builds`."""
+        if self.guesser is None:
+            self.guesser = FakeTranslator(self.clock, 0)
+        return Hearing(fingerprint, builds, self.guesser, self.guesser.sent)
 
     def translation(self, clock: SteppedClock, checkout: Path | None = None) -> Translation:
         """The Translation route as scripts/bench builds it in `checkout`, Haiku translating on `clock`."""
@@ -302,7 +310,7 @@ class Sides:
         side(
             asked,
             Mac(self.shelf, self.bench_folder, clock),
-            (Hearing(self.fingerprint, builds, FakeTranslator(clock, 0)), translation),
+            (self.hearing(self.fingerprint, builds), translation),
         )
 
 
@@ -315,7 +323,7 @@ def read(plan: Path, shelf: FakeHomeShelf, fingerprint: str, bench_folder: Path,
     return bench(
         plan,
         Mac(shelf, bench_folder, clock),
-        (Hearing(fingerprint, BUILDS, FakeTranslator(clock, 0)), sides.translation(clock)),
+        (sides.hearing(fingerprint, BUILDS), sides.translation(clock)),
         Checkouts(a_working_copy(bench_folder.parent), sides),
     )
 
@@ -1940,6 +1948,114 @@ class TestTranslationFlags:
             ("Meaning strayed", "new", 7.0, 9.0, "to", "to", "에"),
         ]
         assert {flag["place"] for flag in watched["flags"]} == {"EN2002a 1530"}
+
+
+# The plan of a Hearing reading of short replies, scored by every Measure that times what was shown.
+HEARING_PLAN = "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER, First shown, Final]"
+
+
+def a_mumbled_clip(shelf: FakeHomeShelf, tmp_path: Path) -> str:
+    """The fingerprint of a Test clip set of one Test clip of 100 exchanges, heard with ann's first line mumbled, so it
+    shows "…" and is guessed."""
+    made = a_test_clip_set(shelf, {"tiny-1": 100})
+    mumbled = Said("ann", 0.0, " ".join(PLAIN_WORDS), heard_by={"phone-1": 0.1}, mumbled=True)
+    heard(shelf, made, tmp_path, {"tiny-1": 100}, {0: mumbled})
+    return made
+
+
+def watched_moments(side: Path, label: str) -> list[float]:
+    """When each moment labelled `label` happened in a side's one Test clip, in seconds on the session's clock."""
+    (clip,) = json.loads((side / "watching.json").read_text())["clips"]
+    return [moment["at"] for moment in clip["intestines"] if moment["label"] == label]
+
+
+class TestHearingGuessesRemembered:
+    def test_a_hearing_reading_reads_the_same_each_time_though_haiku_answers_otherwise_and_slower_each_time(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_mumbled_clip(shelf, tmp_path)
+        sides = Sides(shelf, made, tmp_path / "bench")
+        guesser = sides.hearing(made, BUILDS).guesser
+        assert isinstance(guesser, FakeTranslator)
+        guesser.fickle = True
+
+        run = read(a_plan(tmp_path / "bench", HEARING_PLAN), shelf, made, tmp_path / "bench", sides)
+
+        # Before asked the one guess fresh; after, the same ask, was answered from what before was told.
+        assert len(guesser.guessed) == 1
+        guessed = {
+            side: json.loads((run / side / "results.json").read_text())["Haiku guesses"] for side in ("before", "after")
+        }
+        assert [(each["fresh"], each["remembered"]) for each in guessed.values()] == [(1, 0), (0, 1)]
+        comparison = json.loads((run / "comparison.json").read_text())
+        assert (comparison["rows"], comparison["test_clips"], comparison["whole_side"]) == ([], [], {})
+        assert "No other figure moved." in (run / "comparison.md").read_text()
+
+    def test_a_fresh_guess_and_a_remembered_one_each_arrive_the_fixed_wait_after_being_asked_for(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_mumbled_clip(shelf, tmp_path)
+        sides = Sides(shelf, made, tmp_path / "bench")
+        guesser = sides.hearing(made, BUILDS).guesser
+        assert isinstance(guesser, FakeTranslator)
+        guesser.fickle = True
+
+        run = read(a_plan(tmp_path / "bench", HEARING_PLAN), shelf, made, tmp_path / "bench", sides)
+
+        for played in ("before", "after"):
+            (asked,) = watched_moments(run / played, "guess asked")
+            (answered,) = watched_moments(run / played, "guessed")
+            assert answered - asked == pytest.approx(2.0)
+
+    def test_an_ask_given_no_reply_is_not_kept_so_is_asked_again_next_time(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_mumbled_clip(shelf, tmp_path)
+        sides = Sides(shelf, made, tmp_path / "bench")
+        guesser = sides.hearing(made, BUILDS).guesser
+        assert isinstance(guesser, FakeTranslator)
+        guesser.fails = True
+
+        run = read(a_plan(tmp_path / "bench", HEARING_PLAN), shelf, made, tmp_path / "bench", sides)
+
+        # Before's ask got no reply, so after asked it again.
+        assert len(guesser.guessed) == 2
+        guessed = [
+            json.loads((run / side / "results.json").read_text())["Haiku guesses"] for side in ("before", "after")
+        ]
+        assert [(each["fresh"], each["remembered"], each["failed"]) for each in guessed] == [(1, 0, 1), (1, 0, 1)]
+        assert (
+            "- Haiku gave no reply to 1 of before's fresh asks and 1 of after's; those \"…\" stayed unguessed."
+            in (run / "comparison.md").read_text()
+        )
+
+
+class TestHearingComparisonSays:
+    def test_every_difference_comes_from_the_code_only_when_both_sides_remembered_guesses_with_a_fixed_wait(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100})
+        plan = a_plan(tmp_path / "bench", "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]")
+
+        first = read(plan, shelf, made, tmp_path / "bench")
+        # Before kept as code older than remembered guesses kept it: with no record of how it asked Haiku.
+        (kept,) = (tmp_path / "bench" / "before-sides").glob("*/before/results.json")
+        kept.write_text(json.dumps({k: v for k, v in json.loads(kept.read_text()).items() if k != "Haiku guesses"}))
+        second = read(plan, shelf, made, tmp_path / "bench")
+
+        wait = "each arriving 2 s after it was asked for"
+        assert (
+            f"- Recordings were replayed on both sides, and Haiku's guesses were remembered, {wait} on both, so every "
+            "difference comes from the code.\n"
+        ) in (first / "comparison.md").read_text()
+        assert (
+            f"- Recordings were replayed on both sides. After's guesses were remembered, {wait}, but before's code "
+            "asked Haiku live, with its real wait, so a difference may come from Haiku rather than the code.\n"
+        ) in (second / "comparison.md").read_text()
+        assert "Haiku guesses" not in (second / "comparison.json").read_text()
 
 
 # The models' builds the working copy hears with in a test where the change is to them.
