@@ -15,7 +15,7 @@ from voicewell.bench.mac import Mac
 from voicewell.bench.translation.kept_labels import LABELLING_VERSION, KeptLabels, keep, read_kept
 from voicewell.bench.translation.labels import what_meaning_labels_mark
 from voicewell.bench.translation.opus_forms import OpusForms
-from voicewell.bench.translation.transcripts import Meeting, read_meetings
+from voicewell.bench.translation.transcripts import Meeting, read_meetings, written
 from voicewell.claude_code import ClaudeCode
 
 # Turns labelled in one form: enough that Opus sees how talk runs on, few enough to weigh each. Guessed.
@@ -43,7 +43,11 @@ def label_meetings(mac: Mac, labelling: Labelling) -> str:
     kept = read_kept(labels_file)
     if kept is None or kept.version != LABELLING_VERSION:
         kept = KeptLabels(LABELLING_VERSION, frozenset(decides), {})
-    to_label = [meeting for meeting in read_meetings(mac.bench_folder, meetings) if meeting.name not in kept.meetings]
+    to_label = [
+        meeting
+        for meeting in read_meetings(mac.bench_folder, meetings.source, meetings.spoken, meetings.names)
+        if meeting.name not in kept.meetings
+    ]
     if not to_label:
         return "Every meeting already has its meaning labels, so Opus wasn't asked."
     asking = OpusForms(labelling.claude_code)
@@ -85,9 +89,10 @@ async def _run_labelled(
     """The meaning labels each of `run`'s turns carries. Raises Stopped when a form never comes whole."""
     turns = meeting.turns
     before = [
-        {"speaker": turn.speaker, "said": turn.said} for turn in turns[max(0, run.start - _TURNS_BEFORE) : run.start]
+        {"speaker": turn.speaker, "said": written(turn)}
+        for turn in turns[max(0, run.start - _TURNS_BEFORE) : run.start]
     ]
-    to_label = [{"turn": number, "speaker": turns[number].speaker, "said": turns[number].said} for number in run]
+    to_label = [{"turn": number, "speaker": turns[number].speaker, "said": written(turns[number])} for number in run]
     instructions = _LABELLING.format(spoken=languages.english_name(spoken)) + "".join(
         f"- {label}: {said}\n" for label, said in sorted(decides.items())
     )

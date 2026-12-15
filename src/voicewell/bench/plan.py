@@ -32,6 +32,8 @@ _LIMITS_NOTE = "Each Measure shown, and the limit beside it:"
 _READ_IN = frozenset({"translation"})
 # Between the codes of a mixed table, as its reading's folder and its material's are named.
 _TABLE = "+"
+# Between the code and the name of a mixed table's Test clip.
+_CLIP_OF = ":"
 # Between a Language pair's spoken language and its Reading language, as a plan may write it.
 _ARROW = re.compile(r"\s*(?:→|->)\s*")
 _UNREADABLE = (
@@ -67,8 +69,18 @@ class Languages:
     def __str__(self) -> str:
         """As a plan writes it: "<spoken> → <reading>" by their codes, or on a route that hears the table's alone, a
         mixed table's as a set, "<code> + <code>"."""
-        spoken = " + ".join(_codes_of(self.spoken))
+        spoken = " + ".join(self.codes)
         return spoken if self.reading is None else f"{spoken} → {self.reading}"
+
+    @property
+    def codes(self) -> list[str]:
+        """The codes of its spoken language, or of each language of its mixed table."""
+        return self.spoken.split(_TABLE)
+
+    @property
+    def mixed(self) -> bool:
+        """Whether it is a mixed table: several languages heard at one table."""
+        return len(self.codes) > 1
 
     @property
     def folder(self) -> str:
@@ -85,12 +97,23 @@ class Languages:
 
 def spoken_said(spoken: str) -> str:
     """The spoken language of `spoken`, or a mixed table's, by English names: "English", or "English + Korean"."""
-    return " + ".join(languages_known.english_name(code) for code in _codes_of(spoken))
+    return " + ".join(languages_known.english_name(code) for code in Languages(spoken, None).codes)
 
 
-def _codes_of(spoken: str) -> list[str]:
-    """The codes of the spoken language, or mixed table, `spoken`."""
-    return spoken.split(_TABLE)
+def table_clip_named(code: str, name: str) -> str:
+    """The name a mixed table plays the Test clip `name` of its language `code` by, as two sets may name clips alike."""
+    return f"{code}{_CLIP_OF}{name}"
+
+
+def clip_said_in(name: str, played: Languages) -> str:
+    """The language the Test clip named `name`, played by a table of `played`, was said in."""
+    return name.split(_CLIP_OF)[0] if played.mixed else played.spoken
+
+
+def row_named(row: dict[str, Any]) -> str:
+    """A Hearing results row's name; a mixed table's names its language after, as in "plain turns, Korean"."""
+    language = row.get("language")
+    return row["row"] if language is None else f"{row['row']}, {languages_known.english_name(language)}"
 
 
 def languages_of(written: Any, route: str) -> Languages:

@@ -5,7 +5,7 @@ import json
 import os
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +14,15 @@ import soundfile
 from voicewell.bench.language_material import HEARD_BEFORE_NAMED
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.timed_turns import Turn, Word
-from voicewell.bubbles.translator import Translator
+from voicewell.bubbles.translator import (
+    Guess,
+    GuessToTranslate,
+    ToGuess,
+    ToTranslate,
+    TranslatedGuess,
+    Translation,
+    Translator,
+)
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
@@ -30,6 +38,10 @@ from voicewell.played_table import (
 _SETS = "test-clip-sets/"
 _DESCRIPTION = "set.json"
 _PHONE_RATE = 48_000
+# The name of each silent reader a table plays beside its Phones, before the language they speak; and how long after
+# the table's end it would tap in.
+_READER = "reader-"
+_NEVER_TAPS_SECONDS = 3600.0
 # The speech model's word timing is a little off the Answer key's; guessed, not measured.
 _NEAR_SECONDS = 0.5
 
@@ -99,18 +111,32 @@ class TestClip:
         listener: Listener,
         voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
+        spoken: tuple[str, ...],
     ) -> PlayedTable:
-        """The table its Phones make as composed, fetching its audio first if this Mac has no copy, read as heard with
-        the Group's Remembered voices. At its end each voice is named after whoever said most of its words."""
-        phones = {kept.name: _plays_as(kept, _Recording(self.recording_of(kept))) for kept in self.phones}
-        return await play_table(
+        """The table its Phones make as composed, fetching its audio if this Mac has none, with the Group's Remembered
+        voices and the Spoken languages `spoken`; each voice is named at its end after who said most of it."""
+        # Its Phones' readers speak its own language; a silent reader joins for each other Spoken language, as the
+        # Spoken languages are those the table's readers speak. Left out of what it played, as no Phone of the clip.
+        own = self.spoken_languages[0]
+        phones = {kept.name: _plays_as(kept, _Recording(self.recording_of(kept)), own) for kept in self.phones}
+        seconds = self.seconds()
+        readers = {f"{_READER}{code}": _silent_reader(code, seconds) for code in spoken if code != own}
+        played = await play_table(
             listener,
-            phones,
-            self.seconds(),
+            phones | readers,
+            seconds,
             voices,
-            translator,
+            lambda clock: _Untranslated(translator(clock)),
             self._names_at_the_end,
+            frozenset(spoken),
             bubble_dials=TODAYS_BUBBLE_DIALS,
+        )
+        return replace(
+            played,
+            closed={name: closed for name, closed in played.closed.items() if name in phones},
+            shown={name: shown for name, shown in played.shown.items() if name in phones},
+            received={name: received for name, received in played.received.items() if name in phones},
+            as_heard=played.as_heard & frozenset(phones),
         )
 
     def seconds(self) -> float:
@@ -149,6 +175,23 @@ class TestClip:
         return who
 
 
+class _Untranslated:
+    """`translator` guessing each "…", but translating nothing, as Hearing reads what was heard, never a translation,
+    while a table of several Spoken languages asks for them."""
+
+    def __init__(self, translator: Translator) -> None:
+        self._translator = translator
+
+    async def translate(self, asked: ToTranslate) -> Translation | None:
+        return None
+
+    async def guess(self, asked: ToGuess) -> Guess | None:
+        return await self._translator.guess(asked)
+
+    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+        return None
+
+
 def kept_test_clips(fingerprint: str, shelf: HomeShelf, local_copies: Path) -> tuple[TestClip, ...]:
     """Every Test clip of the set `fingerprint` kept on `shelf`, in the set's order, copied to `local_copies` as each
     is played."""
@@ -181,13 +224,20 @@ def _test_clip(
         )
         for phone in kept_phones
     )
+    people = layout["people"]
+    speaks = {person["person"]: _language_of(person, spoken) for person in people}
     turns = tuple(
-        Turn(turn["speaker"], turn["start_s"], turn["end_s"], tuple(Word(**word) for word in turn["words"]))
+        Turn(
+            turn["speaker"],
+            turn["start_s"],
+            turn["end_s"],
+            tuple(Word(**word) for word in turn["words"]),
+            speaks.get(turn["speaker"]) or _language_of({}, spoken),
+        )
         for turn in answer_key
     )
     sent = [[phone.sha256, [list(span) for span in phone.missing]] for phone in phones]
     audio = hashlib.sha256(json.dumps(sent).encode()).hexdigest()
-    people = layout["people"]
     nearest = tuple((person["person"], float(person["nearest_phone_metres"])) for person in people)
     room = Room(len(people), float(layout["reverberation_seconds"]), len(layout["other_tables"]))
     return TestClip(
@@ -195,7 +245,17 @@ def _test_clip(
     )
 
 
-def _plays_as(phone: KeptPhone, recording: _Recording) -> SimulatedPhone:
+def _language_of(person: dict[str, object], spoken: tuple[str, ...]) -> str:
+    """The language a person at a Test clip's table speaks: their own, as the set keeps it, else the one its set was
+    said in, as every speaker of a set made before speakers' languages were kept speaks."""
+    language = person.get("language")
+    if isinstance(language, str):
+        return language
+    assert len(spoken) == 1, "a Test clip set said in several languages keeps each speaker's"
+    return spoken[0]
+
+
+def _plays_as(phone: KeptPhone, recording: _Recording, reads_in: str) -> SimulatedPhone:
     return SimulatedPhone(
         recording,
         _PHONE_RATE,
@@ -205,6 +265,18 @@ def _plays_as(phone: KeptPhone, recording: _Recording) -> SimulatedPhone:
         missing=phone.missing,
         round_trips=phone.round_trips,
         seed=phone.seed,
+        reads_in=reads_in,
+    )
+
+
+def _silent_reader(code: str, seconds: float) -> SimulatedPhone:
+    """A Phone whose reader speaks `code`, let in at the start, that never taps in before the table's end at `seconds`,
+    so sends no audio."""
+    return SimulatedPhone(
+        lambda _first, moments: np.zeros(len(moments), dtype=np.int16),
+        _PHONE_RATE,
+        taps_at_own_clock=seconds + _NEVER_TAPS_SECONDS,
+        reads_in=code,
     )
 
 

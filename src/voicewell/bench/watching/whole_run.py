@@ -6,7 +6,7 @@ from typing import Any, Literal
 from voicewell.bench.hearing.measures import OFFERED
 from voicewell.bench.hearing.watching import figure_said
 from voicewell.bench.measure import UNLIMITED, number_said
-from voicewell.bench.plan import Languages
+from voicewell.bench.plan import Languages, row_named
 from voicewell.bench.translation.results import FIGURES_SAID, is_translation
 from voicewell.bench.watching_file import WholeRunMark
 
@@ -23,9 +23,10 @@ def whole_run(
             _translation_mark(pair, name, unit, comparison["figures"].get(figure, {}))
             for figure, name, unit in FIGURES_SAID
         )
-    rows = {row["row"]: row for row in before["rows"]}
+    # A first reading's before has no rows.
+    rows = {row_named(row): row for row in before.get("rows", [])}
     return tuple(
-        _hearing_mark(pair, row["row"], measure, figure, rows[row["row"]][measure], figures)
+        _hearing_mark(pair, row_named(row), measure, figure, rows.get(row_named(row), {}).get(measure, {}), figures)
         for row in after["rows"]
         for measure, figures in row.items()
         if isinstance(figures, dict)

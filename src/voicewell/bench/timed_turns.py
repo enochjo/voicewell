@@ -19,12 +19,14 @@ class Word:
 
 @dataclass(frozen=True)
 class Turn:
-    """One turn, in seconds from the start of what it was said in."""
+    """One turn, in seconds from the start of what it was said in, by `speaker`, in their language `language`, a
+    language code such as "eng_Latn"."""
 
     speaker: str
     start_s: float
     end_s: float
     words: tuple[Word, ...]
+    language: str
 
     @property
     def said(self) -> str:

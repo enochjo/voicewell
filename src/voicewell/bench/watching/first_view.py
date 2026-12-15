@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from voicewell import languages
+from voicewell.bench.comparison import FIRST_READING
 from voicewell.bench.plan import Languages
 from voicewell.bench.translation.results import ERASURE, FIGURES_SAID, LAG, MEANING_SCORE
 from voicewell.bench.watching_file import FirstCard, FirstSquare, FirstView, Flag, SquareMoved, WholeRunMark
@@ -34,14 +35,16 @@ _GRID_KEY = "  ▼ worse  ▲ better  · about the same  ? no limit yet  – not
 @dataclass(frozen=True)
 class Played:
     """A reading of a run as played: its languages; how each of its figures moved; its Flags; the first Test clip or
-    stretch it played, by its picker value; and, on Translation, whether its pair has a Meaning-strayed limit yet. A
-    Hearing reading has a limit while any of its headline figures is held to one."""
+    stretch it played, by its picker value; on Translation, whether its pair has a Meaning-strayed limit yet; and
+    whether it was a first reading, with nothing before. A Hearing reading has a limit while any of its headline figures
+    is held to one."""
 
     languages: Languages
     marks: tuple[WholeRunMark, ...]
     flags: tuple[Flag, ...]
     place: str
     meaning_strayed_limit: bool
+    first: bool
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,8 @@ def first_view(played: Sequence[Played], not_played: Sequence[NotPlayed] = ()) -
     no_limit: list[str] = []
     for reading in played:
         name = reading.languages.said
-        new = sum(flag.status == "new" for flag in reading.flags)
+        # A first reading's Flags are new only against nothing, so none is counted new.
+        new = 0 if reading.first else sum(flag.status == "new" for flag in reading.flags)
         headline = [mark for mark in reading.marks if _is_headline(mark)]
         moved = [mark for mark in headline if mark.moved != "about the same"]
         limited = (
@@ -99,7 +103,8 @@ def first_view(played: Sequence[Played], not_played: Sequence[NotPlayed] = ()) -
     worse = sum(square.moved == "worse" for square in squares)
     noun = ("Language pair", "Language pairs") if translation else ("table", "tables")
     total = len(played)
-    notes = [f"{each.languages.said}: not played{', ' + each.why if each.why else ''}" for each in not_played]
+    notes = [f"{reading.languages.said}: {FIRST_READING}" for reading in played if reading.first]
+    notes += [f"{each.languages.said}: not played{', ' + each.why if each.why else ''}" for each in not_played]
     if no_limit:
         its = "its" if len(no_limit) == 1 else "their"
         notes.append(

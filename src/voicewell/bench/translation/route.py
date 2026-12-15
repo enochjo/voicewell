@@ -52,9 +52,9 @@ class Translation:
         """The plan's own pick when it still fits; else `moments` Moments picked at random, from the fixed seed, across
         its spoken language's Test meetings. Raises Stopped when it has no meetings or labels, or the Stock is short."""
         spoken = plan.languages.spoken
-        names = self.material.test_meetings(spoken)
-        labelled = meaning_labels(self.material.labels_file(spoken), names, spoken, "nothing was picked")
-        meetings = read_meetings(mac.bench_folder, names)
+        said = self.material.test_meetings(spoken)
+        labelled = meaning_labels(self.material.labels_file(spoken), said.names, spoken, "nothing was picked")
+        meetings = read_meetings(mac.bench_folder, said.source, said.spoken, said.names)
         matching = {meeting.name: plan.carried_by(labels_of(meeting, labelled)) for meeting in meetings}
         if (again := plan.picked_again(matching)) is not None:
             return again
@@ -99,8 +99,11 @@ class Translation:
 
     def _stretches(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[Stretch]:
         meetings_said = self.material.test_meetings(plan.languages.spoken)
-        names = tuple(name for name in meetings_said if name in {each.name for each in chosen})
-        meetings = {meeting.name: meeting for meeting in read_meetings(mac.bench_folder, names)}
+        names = tuple(name for name in meetings_said.names if name in {each.name for each in chosen})
+        meetings = {
+            meeting.name: meeting
+            for meeting in read_meetings(mac.bench_folder, meetings_said.source, meetings_said.spoken, names)
+        }
         return [stretch for each in chosen for stretch in stretches(meetings[each.name], each.turns)]
 
 

@@ -4,7 +4,7 @@ apart from the Phone page, so it never ships with the Front desk."""
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +14,8 @@ from starlette.responses import FileResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from voicewell import languages
 from voicewell.bench.language_material import BenchMaterial
-from voicewell.bench.plan import Languages, read_readings
+from voicewell.bench.plan import Languages, read_readings, spoken_said
 from voicewell.bench.stopped import Stopped
 from voicewell.bench.watching.first_view import NotPlayed, Played, first_view, said
 from voicewell.bench.watching.flags import flagged
@@ -117,7 +116,8 @@ def _readings(run: Path, material: BenchMaterial) -> tuple[list[Path], str, tupl
 @dataclass(frozen=True)
 class _Reading:
     """One reading of a run as Watching shows it: its languages, its sides' Watching files, its Flags, how each of its
-    figures moved, the run its before side was first played in, and its Meaning-strayed limit."""
+    figures moved, the run its before side was first played in, its Meaning-strayed limit, and whether it was a
+    `first` reading, its before side empty as the code before couldn't play it."""
 
     languages: Languages
     before: WatchingFile
@@ -126,6 +126,7 @@ class _Reading:
     whole_run: tuple[WholeRunMark, ...]
     kept_from: str | None
     meaning_strayed_past: float | None
+    first: bool
 
 
 def _watched(readings: Sequence[Path], name: str, material: BenchMaterial, not_played: Sequence[NotPlayed]) -> Watched:
@@ -135,7 +136,9 @@ def _watched(readings: Sequence[Path], name: str, material: BenchMaterial, not_p
     spoken = tuple(dict.fromkeys(reading.languages.spoken for reading in shown))
     read_in = [reading.languages.reading for reading in shown if reading.languages.reading is not None]
     run_languages = tuple(
-        WatchedLanguage(code, languages.english_name(code)) for code in dict.fromkeys([*spoken, *read_in])
+        # A mixed table is named as the plan writes it, "English + Korean".
+        WatchedLanguage(code, spoken_said(code))
+        for code in dict.fromkeys([*spoken, *read_in])
     )
     flags = tuple(flag for reading in shown for flag in reading.flags)
     marks = tuple(mark for reading in shown for mark in reading.whole_run)
@@ -149,6 +152,7 @@ def _watched(readings: Sequence[Path], name: str, material: BenchMaterial, not_p
                 reading.flags,
                 _first_place(reading.after),
                 reading.meaning_strayed_past is not None,
+                reading.first,
             )
             for reading in shown
         ],
@@ -178,16 +182,26 @@ def _watched(readings: Sequence[Path], name: str, material: BenchMaterial, not_p
 
 
 def _reading(run: Path, material: BenchMaterial) -> _Reading:
-    """What Watching shows of the reading in `run`, raising Stopped, in one line, for one it can't show."""
-    before, after = _results(run, "before"), _results(run, "after")
+    """What Watching shows of the reading in `run`, raising Stopped, in one line, for one it can't show. A first
+    reading's before side is empty."""
+    # A first reading's comparison says so, but a run stopped before comparing keeps none, so its sides are read first.
+    first = not (run / "before").is_dir()
+    after = _results(run, "after")
+    before = {} if first else _results(run, "before")
     pair = material.languages_of_run(after["route"], after.get("languages"))
     played_before: WatchingFile
     played_after: WatchingFile
+    # Before first, as a run older than this page is refused for its before side.
     if after["route"] == "hearing":
-        played_before, played_after = (_side(run, side, WatchedHearingSide, pair) for side in ("before", "after"))
+        hearing_before = None if first else _side(run, "before", WatchedHearingSide, pair)
+        hearing_after = _side(run, "after", WatchedHearingSide, pair)
+        played_before, played_after = hearing_before or replace(hearing_after, clips=()), hearing_after
         limit = None
     else:
-        played_before, played_after = (_side(run, side, WatchedTranslationSide, pair) for side in ("before", "after"))
+        translation_before = None if first else _side(run, "before", WatchedTranslationSide, pair)
+        translation_after = _side(run, "after", WatchedTranslationSide, pair)
+        played_before = translation_before or replace(translation_after, stretches=())
+        played_after = translation_after
         limit = material.meaning_strayed_past(pair)
     compared = _comparison(run)
     return _Reading(
@@ -198,6 +212,7 @@ def _reading(run: Path, material: BenchMaterial) -> _Reading:
         whole_run(pair, before, after, compared),
         compared["before"]["kept_from"],
         limit,
+        first,
     )
 
 

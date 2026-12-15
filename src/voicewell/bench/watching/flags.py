@@ -9,7 +9,8 @@ from dataclasses import dataclass
 import regex
 
 from voicewell import languages
-from voicewell.bench.plan import Languages
+from voicewell.bench.hearing.wrong_language import given_languages
+from voicewell.bench.plan import Languages, clip_said_in
 from voicewell.bench.watching_file import (
     Flag,
     FlagKind,
@@ -25,7 +26,7 @@ from voicewell.bench.watching_file import (
 
 # Each kind of word shown wrong, as its Flags are named, in the order Flags at one moment are listed.
 _HEARING_KINDS: dict[str, FlagKind] = {"missed": "Missed words", "misheard": "Misheard", "wrong person": "Wrong person"}
-_KINDS: list[FlagKind] = [*_HEARING_KINDS.values(), "Voice split"]
+_KINDS: list[FlagKind] = [*_HEARING_KINDS.values(), "Voice split", "Wrong language"]
 
 # A reading past this many times its pair's normal length, and past the fewest visible characters, is Haiku explaining.
 # The first prototype's 3× and 30 letters for English → Korean: alike on every such Clause kept by 2026-12-15.
@@ -166,7 +167,8 @@ def _found(side: WatchingFile, pair: Languages, rules: dict[FlagKind, _Rule]) ->
     """A side's Flags of `pair` by their keys, a Translation side's by `rules`."""
     match side:
         case WatchedHearingSide():
-            yield from _hearing(side, pair.spoken)
+            yield from _hearing(side, pair)
+            yield from _wrong_language(side)
         case WatchedTranslationSide():
             yield from _translation(side, pair, rules)
 
@@ -192,12 +194,14 @@ def _lines_over(clip: WatchedClip, start_s: float, end_s: float) -> str:
     )
 
 
-def _hearing(side: WatchedHearingSide, spoken: str) -> Iterator[tuple[_Key, _Found]]:
+def _hearing(side: WatchedHearingSide, played: Languages) -> Iterator[tuple[_Key, _Found]]:
     """A Hearing side's Flags, each by its Test clip, kind and Answer key turn: one for each kind of word shown wrong in
     a turn, a word shown as another person's counted a Voice split when that voice is one of its speaker's two or more."""
-    # Words of a language scored in characters are its characters, written with no space between.
-    apart = "" if languages.scoring_unit(spoken) is languages.ScoredIn.CHARACTERS else " "
     for clip in side.clips:
+        # Words of a language scored in characters are its characters, written with no space between; a mixed
+        # table's clip is scored in its own language.
+        scored_in = languages.scoring_unit(clip_said_in(clip.name, played))
+        apart = "" if scored_in is languages.ScoredIn.CHARACTERS else " "
         split = {(whose.speaker, voice) for whose in clip.who_is_who if len(whose.voices) > 1 for voice in whose.voices}
         found: dict[tuple[int, FlagKind], list[WrongWord]] = {}
         for word in clip.wrong_words:
@@ -213,6 +217,31 @@ def _hearing(side: WatchedHearingSide, spoken: str) -> Iterator[tuple[_Key, _Fou
                     _shown(said, apart),
                 ),
             )
+
+
+def _wrong_language(side: WatchedHearingSide) -> Iterator[tuple[_Key, _Found]]:
+    """A Hearing side's Wrong language Flags, each by its Test clip and Answer key turn: one for each turn a Bubble said
+    in was given a language other than its speaker's, by the Answer key."""
+    for clip in side.clips:
+        wrong = {
+            given.turn: given.language for given in given_languages(clip.answer_key, clip.intestines) if given.wrong
+        }
+        for number, language in sorted(wrong.items()):
+            turn = clip.answer_key[number]
+            yield (
+                (clip.name, "Wrong language", number),
+                _Found(
+                    turn.start_s,
+                    turn.end_s,
+                    f"{turn.speaker}, in {_language_said(turn.language)}: {turn.said}",
+                    f"in {_language_said(language)}: {_lines_over(clip, turn.start_s, turn.end_s)}",
+                ),
+            )
+
+
+def _language_said(code: str | None) -> str:
+    """A language as a Flag names it: its English name, or "no language spoken here" for a language no Phone spoke."""
+    return "no language spoken here" if code is None else languages.english_name(code)
 
 
 def _shown(words: Sequence[WrongWord], apart: str) -> str:

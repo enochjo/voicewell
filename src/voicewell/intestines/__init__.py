@@ -5,7 +5,7 @@ Watching; a real session's startup hands in KEEPS_NOTHING."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-__all__ = ["KEEPS_NOTHING", "CreditedTurn", "Moment", "Recorder", "Saying"]
+__all__ = ["KEEPS_NOTHING", "BubbleLanguage", "CreditedTurn", "Moment", "Recorder", "Saying"]
 
 # The lanes Watching draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
 type Lane = Literal["Hearing", "Who said it", "Lines", "Translation"]
@@ -22,11 +22,22 @@ class CreditedTurn:
 
 
 @dataclass(frozen=True)
+class BubbleLanguage:
+    """A Bubble's language as newly told or kept: the Bubble, by its first Live line's id; its speech then, from `start`
+    to `end` seconds on the session's clock; and its language's code, or None for one no Phone speaks."""
+
+    line: int
+    start: float
+    end: float
+    language: str | None
+
+
+@dataclass(frozen=True)
 class Saying:
     """What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
-    session; `label` a few words, `explanation` what happened and why, in plain words, with any score that decided it
-    beside the line it was held to; for a Hearing moment of words heard, the Live line they fed, `live_line`; and, for
-    a Who said it moment crediting a turn, the turn and its voice, `credited`; each else None."""
+    session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
+    its line; the Live line words heard fed, `live_line`; a turn credited, `credited`; and a Bubble's language told,
+    `bubble_language`; each else None."""
 
     lane: Lane
     phone: str | None
@@ -34,6 +45,7 @@ class Saying:
     explanation: str
     live_line: int | None = None
     credited: CreditedTurn | None = None
+    bubble_language: BubbleLanguage | None = None
 
 
 @dataclass(frozen=True)

@@ -28,7 +28,7 @@ export interface WholeRunMark {
   readonly limit: string | null;
 }
 
-export type FlagKind = "Missed words" | "Misheard" | "Wrong person" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Meaning strayed" | "Slow to appear";
+export type FlagKind = "Missed words" | "Misheard" | "Wrong person" | "Voice split" | "Wrong language" | "Haiku explained instead of translating" | "Left untranslated" | "Meaning strayed" | "Slow to appear";
 
 export type FlagStatus = "new" | "still there" | "fixed";
 
@@ -160,13 +160,15 @@ export interface Word {
 }
 
 /**
- * One turn, in seconds from the start of what it was said in.
+ * One turn, in seconds from the start of what it was said in, by `speaker`, in their language `language`, a
+ * language code such as "eng_Latn".
  */
 export interface Turn {
   readonly speaker: string;
   readonly start_s: number;
   readonly end_s: number;
   readonly words: readonly Word[];
+  readonly language: string;
 }
 
 /**
@@ -258,10 +260,21 @@ export interface CreditedTurn {
 }
 
 /**
+ * A Bubble's language as newly told or kept: the Bubble, by its first Live line's id; its speech then, from `start`
+ * to `end` seconds on the session's clock; and its language's code, or None for one no Phone speaks.
+ */
+export interface BubbleLanguage {
+  readonly line: number;
+  readonly start: number;
+  readonly end: number;
+  readonly language: string | null;
+}
+
+/**
  * What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
- * session; `label` a few words, `explanation` what happened and why, in plain words, with any score that decided it
- * beside the line it was held to; for a Hearing moment of words heard, the Live line they fed, `live_line`; and, for
- * a Who said it moment crediting a turn, the turn and its voice, `credited`; each else None.
+ * session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
+ * its line; the Live line words heard fed, `live_line`; a turn credited, `credited`; and a Bubble's language told,
+ * `bubble_language`; each else None.
  */
 export interface Saying {
   readonly lane: Lane;
@@ -270,6 +283,7 @@ export interface Saying {
   readonly explanation: string;
   readonly live_line: number | null;
   readonly credited: CreditedTurn | null;
+  readonly bubble_language: BubbleLanguage | null;
 }
 
 /**

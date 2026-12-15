@@ -469,7 +469,7 @@ containers = ["voicewell.bench.hearing"]
 layers = [
     "route",
     "labels | measures | dials",
-    "scoring | recorded_hearings | players | watching",
+    "scoring | recorded_hearings | players | watching | wrong_language",
     "clip_set",
 ]
 

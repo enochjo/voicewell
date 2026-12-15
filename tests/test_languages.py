@@ -19,7 +19,7 @@ def phone_reading_languages() -> dict[str, str]:
 
 
 class TestWhichLanguages:
-    def test_the_phone_offers_every_readable_language_by_its_own_name_and_only_english_is_speakable(self) -> None:
+    def test_the_phone_offers_every_readable_language_by_its_own_name_and_english_and_korean_speakable(self) -> None:
         assert phone_reading_languages() == {code: languages.own_name(code) for code in languages.readable()}
         assert list(languages.readable()) == [
             "eng_Latn",
@@ -38,7 +38,7 @@ class TestWhichLanguages:
             "swh_Latn",
             "yor_Latn",
         ]
-        assert languages.speakable() == ("eng_Latn",)
+        assert languages.speakable() == ("eng_Latn", "kor_Hang")
         assert set(languages.speakable()) <= set(languages.readable())
 
 

@@ -1,7 +1,7 @@
 """A Bench reading: a plan in, checked and picked, each of its readings, one for each Language pair or table it names,
 played by the code before the change and then after it, all inside one turn of the Mac, and kept as a run folder
 sharing the plan's name, holding a folder for each reading with its two sides and their comparison. Before is played
-once for a commit and what a reading asks, and kept, so later readings of it play only after."""
+once for a commit and what a reading asks, and kept; a first reading, which the code before can't play, plays after."""
 
 import contextlib
 import hashlib
@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from voicewell.bench.checkouts import Checkouts
-from voicewell.bench.comparison import compared, said
-from voicewell.bench.language_material import NAMING_NO_LANGUAGES
+from voicewell.bench.comparison import FIRST_READING, compared, said
+from voicewell.bench.language_material import MATERIAL, NAMING_NO_LANGUAGES, BenchMaterial
 from voicewell.bench.mac import Mac
-from voicewell.bench.plan import BenchPlan, Picked, picked_written, read_readings
+from voicewell.bench.plan import BenchPlan, Languages, Picked, clip_said_in, picked_written, read_readings
 from voicewell.bench.route import Route, route_of
 from voicewell.bench.stopped import Stopped
 
@@ -32,12 +32,19 @@ _KEPT_FROM = "run"
 @dataclass(frozen=True)
 class _Reading:
     """One reading as it is played: its plan, `reading`; the plans of it alone each side plays, `after` by the working
-    copy and `before` by the code before the change; and `kept_before`, where its before side is kept for reuse."""
+    copy and `before` by the code before the change; `kept_before`, where its before side is kept for reuse; and
+    whether it is a `first` reading, which the code before can't play, so after plays alone."""
 
     reading: BenchPlan
     after: Path
     before: Path
     kept_before: Path
+    first: bool
+
+    @property
+    def needs_before_code(self) -> bool:
+        """Whether its before side must be played by the code before the change, being neither kept nor absent."""
+        return not self.first and not self.kept_before.exists()
 
 
 def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkouts) -> Path:
@@ -51,8 +58,9 @@ def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkou
     route = route_of(readings[0], routes)
     # Code older than plans naming their languages refuses a plan naming them.
     names_languages = checkouts.holds(commit, NAMING_NO_LANGUAGES)
-    if not names_languages:
-        _stop_if_older_code_cant_play(readings, route)
+    first = _first_readings(readings, route, checkouts, commit, names_languages)
+    for languages in first:
+        print(f"{languages.said}: {FIRST_READING}", flush=True)
     chosen = _picked(readings, route, mac)
     # Made ready before the turn, so the Bench's own time to play counts only playing.
     expected = [route.prepared(reading, picked, mac) for reading, picked in zip(readings, chosen, strict=True)]
@@ -62,13 +70,16 @@ def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkou
     readied = mac.clock.now() - started
     plan = readings[0]
     with mac.turn(plan.name), tempfile.TemporaryDirectory() as scratch:
-        playing = [_alone(reading, Path(scratch), names_languages, mac, commit) for reading in readings]
+        playing = [
+            _alone(reading, Path(scratch), names_languages, mac, commit, reading.languages in first)
+            for reading in readings
+        ]
         before_code = None
-        if not all(each.kept_before.exists() for each in playing):
+        if any(each.needs_before_code for each in playing):
             before_code = checkouts.before_code(mac.bench_folder, commit)
         if route.replays_recordings:
             for each in playing:
-                befores = {} if before_code is None or each.kept_before.exists() else {_BEFORE: before_code}
+                befores = {_BEFORE: before_code} if before_code is not None and each.needs_before_code else {}
                 _stop_if_unheard(each, checkouts, befores)
         folder = mac.new_folder(mac.runs, plan.name)
         with _kept_only_if_whole(folder):
@@ -98,20 +109,22 @@ def _picked(readings: Sequence[BenchPlan], route: Route, mac: Mac) -> list[tuple
     return chosen
 
 
-def _stop_if_older_code_cant_play(readings: Sequence[BenchPlan], route: Route) -> None:
-    """Raises Stopped, in one sentence, if the code before the change, older than plans naming their languages, can't
-    play a reading: it plays only what every run of its route played then."""
-    then = route.material.played_before_named(route.name)
-    if unplayable := [reading.languages for reading in readings if reading.languages != then]:
-        raise Stopped(
-            f"The code before this change can't play {', '.join(each.said for each in unplayable)}, as it is older "
-            f"than plans naming their languages and plays only {then.said}."
-        )
+def _first_readings(
+    readings: Sequence[BenchPlan], route: Route, checkouts: Checkouts, commit: str, names_languages: bool
+) -> list[Languages]:
+    """The languages of each of `readings` the code at `commit` can't play, so a first reading: code older than plans
+    naming their languages plays only what its route's runs played then; later code, what its own material holds."""
+    if not names_languages:
+        then = route.material.played_before_named(route.name)
+        return [reading.languages for reading in readings if reading.languages != then]
+    with tempfile.TemporaryDirectory() as scratch:
+        material = BenchMaterial(checkouts.folder_at(commit, MATERIAL, Path(scratch)))
+        return [reading.languages for reading in readings if material.lacking(reading.languages) is not None]
 
 
-def _alone(reading: BenchPlan, scratch: Path, names_languages: bool, mac: Mac, commit: str) -> _Reading:
+def _alone(reading: BenchPlan, scratch: Path, names_languages: bool, mac: Mac, commit: str, first: bool) -> _Reading:
     """`reading` ready to play: a plan of it alone kept in `scratch` for each side, named as the plan is, before's
-    leaving out its languages unless its code `names_languages`."""
+    leaving out its languages unless its code `names_languages`; a `first` reading's before never played."""
     after = scratch / reading.languages.folder / reading.file.name
     after.parent.mkdir(parents=True)
     after.write_text(reading.alone())
@@ -120,27 +133,27 @@ def _alone(reading: BenchPlan, scratch: Path, names_languages: bool, mac: Mac, c
         before = scratch / reading.languages.folder / _BEFORE / reading.file.name
         before.parent.mkdir()
         before.write_text(reading.alone_naming_no_languages())
-    return _Reading(reading, after, before, mac.bench_folder / _KEPT_BEFORE_SIDES / _key(reading, commit))
+    return _Reading(reading, after, before, mac.bench_folder / _KEPT_BEFORE_SIDES / _key(reading, commit), first)
 
 
 def _played(
     playing: _Reading, route: Route, mac: Mac, checkouts: Checkouts, before_code: Path | None, folder: Path
 ) -> tuple[str | None, float | None]:
-    """Plays `playing` into `folder`, before (kept, or played by `before_code`) then after; returns the run before was
-    kept from, or how long playing it fresh took, the other None."""
+    """Plays `playing` into `folder`, before (kept, or played by `before_code`, or not at all on a first reading) then
+    after; returns the run before was kept from, or how long playing it fresh took, the other None."""
     reading, kept_before = playing.reading, playing.kept_before
-    if kept_before.exists():
-        shutil.copytree(kept_before / _BEFORE, folder / _BEFORE)
-        kept_from: str | None = (kept_before / _KEPT_FROM).read_text()
-        before_took = None
-    else:
+    kept_from: str | None = None
+    before_took: float | None = None
+    if playing.needs_before_code:
         assert before_code is not None, "before's code is checked out whenever a reading has no kept before"
-        kept_from = None
         # Before's own time is said apart, as only after's counts toward the minute.
         before_began = mac.clock.now()
         for side in _befores(reading, route):
             checkouts.plays(before_code, ["play", str(playing.before), str(folder / side)])
         before_took = (mac.clock.now() - before_began).total_seconds()
+    elif not playing.first:
+        shutil.copytree(kept_before / _BEFORE, folder / _BEFORE)
+        kept_from = (kept_before / _KEPT_FROM).read_text()
     checkouts.plays(checkouts.working_copy, ["play", str(playing.after), str(folder / _AFTER)])
     if before_took is not None:
         _keep_before(folder, kept_before)
@@ -161,13 +174,14 @@ def _compared(
     took: float,
     folder: Path,
 ) -> None:
-    """Keeps in `folder` the comparison of `reading`'s sides played there, for agents and for the owner."""
+    """Keeps in `folder` the comparison of `reading`'s sides played there, for agents and for the owner: of after alone
+    on a first reading."""
     befores = [side for side in _befores(reading, route) if (folder / side).is_dir()]
     results = {side: json.loads((folder / side / _RESULTS).read_text()) for side in (*befores, _AFTER)}
     after = results.pop(_AFTER)
     comparison = compared(results, after, commit, kept_from, before_took)
     (folder / "comparison.json").write_text(json.dumps(comparison, indent=1) + "\n")
-    (folder / "comparison.md").write_text(said(reading, results[_BEFORE], after, comparison, took))
+    (folder / "comparison.md").write_text(said(reading, results.get(_BEFORE, {}), after, comparison, took))
 
 
 def _keep_before(folder: Path, kept: Path) -> None:
@@ -195,12 +209,17 @@ def _stop_if_unheard(playing: _Reading, checkouts: Checkouts, befores: dict[str,
                 lacking[side] = unheard
     if not lacking:
         return
-    clips = len({clip for unheard in lacking.values() for clip in unheard})
+    unheard = {clip for unheard in lacking.values() for clip in unheard}
+    clips = len(unheard)
     them = "them" if clips > 1 else "it"
+    # A mixed table's clips are each heard as their own language's, so remade by its own command.
+    played = playing.reading.languages
+    remakes = " and ".join(
+        f"scripts/bench remake {code}" for code in sorted({clip_said_in(clip, played) for clip in unheard})
+    )
     raise Stopped(
         f"{clips} picked Test clip{'s have' if clips > 1 else ' has'} no Recorded hearing heard with the "
-        f"{' or '.join(lacking)} code's models, so nothing played: hear {them} first with scripts/bench remake "
-        f"{playing.reading.languages.spoken}."
+        f"{' or '.join(lacking)} code's models, so nothing played: hear {them} first with {remakes}."
     )
 
 

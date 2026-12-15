@@ -183,6 +183,7 @@ describe("The Hearing timeline", () => {
         ...say(voice, start, end),
         live_line: null,
         credited: { start, end, voice },
+        bubble_language: null,
       });
     const creditsShown = (
       say: (voice: string | null, start: number, end: number) => { label: string; explanation: string },

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Makes the Test clip set of AI Hub 464's debates on the Mac, keeps it on the Home shelf and records its
+# fingerprint in their language's Bench material. Run by hand; it rents nothing. Then scripts/bench remake <code> hears it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
+TIGRIS_HOME_BUCKET=$(key tigris-home-bucket) TIGRIS_HOME_KEY_ID=$(key tigris-home-key-id) \
+  TIGRIS_HOME_SECRET=$(key tigris-home-secret) \
+  exec uv run --locked python scripts/make_test_clips.py \
+  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/bench"

@@ -16,9 +16,15 @@ from voicewell.played_table import Moment, Received
 # The Watching file's name in a side's folder.
 WATCHING_FILE = "watching.json"
 # Today's layout, written into every Watching file, so a file kept by older code is refused rather than read wrongly.
-_LAYOUT = 8
+_LAYOUT = 10
 # The layout before Watching files named their languages, still read, its words as of the run's one Language pair.
 _LAYOUT_NAMING_NO_LANGUAGES = 7
+# The layout before Hearing's Answer keys named each speaker's language and its Intestines each Bubble's, still read,
+# every speaker's language its run's one spoken language, and no Bubble's language told.
+_LAYOUT_NAMING_NO_SPEAKERS_LANGUAGES = 8
+# The layout before readings kept a judgement since dropped, still read, its shape today's; today's own files that kept
+# it are read without it.
+_LAYOUT_SHAPED_AS_TODAYS = 9
 
 
 @dataclass(frozen=True)
@@ -234,6 +240,7 @@ type FlagKind = Literal[
     "Misheard",
     "Wrong person",
     "Voice split",
+    "Wrong language",
     "Haiku explained instead of translating",
     "Left untranslated",
     "Meaning strayed",
@@ -394,17 +401,33 @@ def read_watching[T: (WatchedHearingSide, WatchedTranslationSide, WatchedHearing
 def read_side[T: (WatchedHearingSide, WatchedTranslationSide)](
     kept: str, as_: type[T], spoken: str, reading: str | None
 ) -> T:
-    """A side's Watching file of `spoken` read in `reading`, None on Hearing, written today or before files named their
-    languages, as today's; fails with ValueError as `read_watching` does for any other."""
+    """A side's Watching file of `spoken` read in `reading`, None on Hearing, written today or in an older layout still
+    read, as today's; fails with ValueError as `read_watching` does for any other."""
     try:
         read = json.loads(kept)
-        if read["layout"] == _LAYOUT_NAMING_NO_LANGUAGES:
-            read = {**read, "layout": _LAYOUT}
-            if as_ is WatchedTranslationSide and reading is not None:
+        if read["layout"] in (
+            _LAYOUT_NAMING_NO_LANGUAGES,
+            _LAYOUT_NAMING_NO_SPEAKERS_LANGUAGES,
+            _LAYOUT_SHAPED_AS_TODAYS,
+        ):
+            if read["layout"] == _LAYOUT_NAMING_NO_LANGUAGES and as_ is WatchedTranslationSide and reading is not None:
                 read["stretches"] = [_stretch_naming_its_languages(each, spoken, reading) for each in read["stretches"]]
+            if read["layout"] != _LAYOUT_SHAPED_AS_TODAYS and as_ is WatchedHearingSide:
+                read["clips"] = [_clip_naming_speakers_languages(each, spoken) for each in read["clips"]]
+            read = {**read, "layout": _LAYOUT}
     except (KeyError, TypeError) as wrong:
         raise ValueError(f"not a Watching file in today's layout: {wrong!r}") from wrong
     return read_watching(json.dumps(read), as_)
+
+
+def _clip_naming_speakers_languages(clip: dict[str, Any], spoken: str) -> dict[str, Any]:
+    """A Test clip kept by code before Answer keys named each speaker's language, said in `spoken`, as today's layout
+    keeps it: every speaker speaking `spoken`, and no Bubble's language told in its Intestines."""
+    return {
+        **clip,
+        "answer_key": [{**turn, "language": spoken} for turn in clip["answer_key"]],
+        "intestines": [{**moment, "bubble_language": None} for moment in clip["intestines"]],
+    }
 
 
 def _stretch_naming_its_languages(stretch: dict[str, Any], spoken: str, reading: str) -> dict[str, Any]:

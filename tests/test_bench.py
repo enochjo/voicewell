@@ -236,6 +236,8 @@ def a_material(tmp_path: Path) -> BenchMaterial:
     pair = folder / "eng_Latn-kor_Hang" / "pair.json"
     pair.parent.mkdir(parents=True, exist_ok=True)
     pair.write_text(json.dumps({"meaning_strayed": 5.0}))
+    # How a mixed table is played.
+    (folder / "tables.json").write_text(json.dumps({"hearing": "each language's own Test clips"}))
     # What runs played before plans named their languages.
     (folder / "runs-naming-no-languages.json").write_text(
         json.dumps({"translation": "eng_Latn → kor_Hang", "hearing": "eng_Latn"})
@@ -271,15 +273,27 @@ def git(checkout: Path, *arguments: str) -> str:
     ).stdout.strip()
 
 
-# The file of the Bench material code holds once its plans name their languages.
-NAMING_NO_LANGUAGES = "src/voicewell/bench/material/runs-naming-no-languages.json"
+# The Bench material, as code keeps it; and the file of it code holds once its plans name their languages.
+MATERIAL = "src/voicewell/bench/material"
+NAMING_NO_LANGUAGES = f"{MATERIAL}/runs-naming-no-languages.json"
+# Every spoken language these tests play, each of which committed code has Test meetings and clips of unless told not.
+SPOKEN_IN_TESTS = ("eng_Latn", "kor_Hang", "spa_Latn", "fra_Latn", "khm_Khmr")
 
 
-def committed(checkout: Path, code: str, names_languages: bool = True) -> str:
+def committed(checkout: Path, code: str, names_languages: bool = True, lacking: Sequence[str] = ()) -> str:
     """Commits code.py saying `code` and models.txt naming BUILDS in `checkout`, as code whose plans name their
-    languages unless `names_languages` is False, and returns the commit."""
+    languages unless `names_languages` is False, with Bench material for every language these tests play and for mixed
+    tables but those `lacking`, and returns the commit. Its sides play the test's own material whatever the code's holds."""
     (checkout / "code.py").write_text(f"{code}\n")
     (checkout / "models.txt").write_text("\n".join(BUILDS) + "\n")
+    shutil.rmtree(checkout / MATERIAL, ignore_errors=True)
+    for spoken in SPOKEN_IN_TESTS:
+        if spoken not in lacking:
+            (checkout / MATERIAL / spoken).mkdir(parents=True)
+            (checkout / MATERIAL / spoken / "clips.json").write_text(json.dumps({"test": "the test's"}))
+            (checkout / MATERIAL / spoken / "meetings.json").write_text(json.dumps({"test": ["the test's"]}))
+    if "tables" not in lacking:
+        (checkout / MATERIAL / "tables.json").write_text(json.dumps({"hearing": "each language's own Test clips"}))
     naming = checkout / NAMING_NO_LANGUAGES
     if names_languages:
         naming.parent.mkdir(parents=True, exist_ok=True)
@@ -291,16 +305,16 @@ def committed(checkout: Path, code: str, names_languages: bool = True) -> str:
     return git(checkout, "rev-parse", "HEAD")
 
 
-def a_working_copy(tmp_path: Path) -> Path:
+def a_working_copy(tmp_path: Path, before_lacking: Sequence[str] = ()) -> Path:
     """The working copy in the test's folder, made the first time it is asked for: on the branch "try-it", whose one
-    commit, "after", split off main's "before". Each commit's code.py says which code it is, and its models.txt the
-    builds of the models it hears with."""
+    commit, "after", split off main's "before", whose Bench material lacks each language of `before_lacking`. Each
+    commit's code.py says which code it is, and its models.txt the builds of the models it hears with."""
     folder = tmp_path / "working copy"
     if not folder.exists():
         folder.mkdir()
         git(folder, "init", "--quiet", "--initial-branch", "main")
         (folder / ".gitignore").write_text(".venv/\n")
-        committed(folder, "before")
+        committed(folder, "before", lacking=before_lacking)
         git(folder, "switch", "--quiet", "--create", "try-it")
         committed(folder, "after")
     return folder
@@ -493,8 +507,8 @@ class TestThePlanCheck:
                 "Translation reads a Language pair, so its plan names it as spoken → reading.",
             ),
             (
-                "route: hearing\nlanguages: eng_Latn + kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
-                "English + Korean has no Test clips yet.",
+                "route: hearing\nlanguages: kor_Hang + spa_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]",
+                "Korean + Spanish has no Test clips yet.",
             ),
         ],
     )
@@ -502,7 +516,7 @@ class TestThePlanCheck:
         self, tmp_path: Path, settings: str, refusal: str
     ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
-        made = a_test_clip_set(shelf, {"tiny-1": 2})
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
         plan = a_plan(tmp_path / "bench", settings)
 
         with pytest.raises(Stopped) as stopped:
@@ -888,7 +902,7 @@ class Opus:
 def labelled_by_opus(turn: dict[str, Any]) -> dict[str, Any]:
     return {
         "turn": turn["turn"],
-        "labels": [label for label in MEANING if label.replace(" ", "-") in turn["said"].split()],
+        "labels": [label for label in MEANING if label.replace(" ", "-") in turn["said"].rstrip(".?").split()],
     }
 
 
@@ -975,15 +989,16 @@ class TestTheMeaningLabels:
             list(range(300, 402)),
         ]
         second = next(asked for asked in opus.asked if asked["turns"][0]["turn"] == 150)
-        # Turns 145 to 149: exchange 48's B and C, then exchange 49's A, B and C.
+        # Turns 145 to 149: exchange 48's B and C, then exchange 49's A, B and C, each as AMI wrote it, punctuation
+        # kept.
         assert second["before"] == [
-            {"speaker": "B", "said": "yes"},
-            {"speaker": "C", "said": "dates elder c48"},
-            {"speaker": "A", "said": "apple banana a49"},
-            {"speaker": "B", "said": "yes"},
-            {"speaker": "C", "said": "dates elder c49"},
+            {"speaker": "B", "said": "yes."},
+            {"speaker": "C", "said": "dates elder c48."},
+            {"speaker": "A", "said": "apple banana a49."},
+            {"speaker": "B", "said": "yes."},
+            {"speaker": "C", "said": "dates elder c49."},
         ]
-        assert second["turns"][0] == {"turn": 150, "speaker": "A", "said": "apple banana a50"}
+        assert second["turns"][0] == {"turn": 150, "speaker": "A", "said": "apple banana a50."}
         assert opus.asked[0]["before"] == []
 
     @pytest.mark.parametrize(
@@ -1251,6 +1266,98 @@ class TestTheMaterial:
         assert [clip["name"] for clip in watched["after"]["clips"]] == ["tiny-1"]
 
 
+# A turn of an AI Hub debate, as its labelling JSON keeps it: its speaker's id, when it starts and ends, and its form,
+# the transcriber's own notation in it.
+type AiHubTurn = tuple[str, float, float, str]
+
+
+def aihub_transcripts(bench_folder: Path, meetings: Mapping[str, Sequence[AiHubTurn]]) -> None:
+    """A tiny copy of AI Hub's sample of meeting speech (dataset 464) on the Mac, holding `meetings` as its zip lays
+    them out, its folder names in Korean, and Korean's Test meetings in the Bench material: all of them."""
+    spoken_material(bench_folder.parent, "kor_Hang", "meetings", {"source": "aihub-464", "test": list(meetings)})
+    kept = bench_folder / "sources" / "aihub-464" / "New_Sample.zip"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(kept, "w") as sample:
+        for meeting, turns in meetings.items():
+            utterances = [
+                {"id": f"{meeting}.1.1.{number}", "start": f"{start:.3f}", "end": f"{end:.3f}", "speaker_id": speaker}
+                | {"speaker_role": "토론자", "form": form, "original_form": form}
+                for number, (speaker, start, end, form) in enumerate(turns, start=1)
+            ]
+            labelling = {"metadata": {"title": meeting}, "speaker": [], "utterance": utterances}
+            sample.writestr(
+                f"라벨링데이터/TL1/공중파방송/의료/{meeting}.json", json.dumps(labelling, ensure_ascii=False)
+            )
+            sample.writestr(f"원천데이터/TS1/공중파방송/의료/{meeting}.wav", b"")
+
+
+# A Korean debate's turns, each in AI Hub's notation: a figure said in words then written in figures, a borrowed word
+# said in Hangul then written in Latin letters, filler words drawn out with a tilde, a range written with one, music
+# tagged, speech no one could make out, a speaker no one knew, and a set phrase marked as an idiom on its written side.
+AIHUB_DEBATE: list[AiHubTurn] = [
+    ("DG0001", 0.0, 70.7, "(())"),
+    ("DG0003", 70.7, 76.9, "어~ 보험료가 (십 점 이 퍼센트나)/(10.2퍼센트나) 올랐습니다."),
+    ("?", 76.9, 79.0, "(엘에스디 와)/(lsd와) 같은 /(bgm) 약물 (())"),
+    ("DG0002", 79.0, 82.5, "그~ (이삼 년)/(2~3년) 전부터 그랬죠?"),
+    ("DG0003", 82.5, 86.0, "(토론은 여기에서 마무리하도록 하겠습니다)/(idiom)"),
+]
+
+
+class TestKoreanTestMeetings:
+    def test_opus_labels_ai_hubs_turns_on_their_written_side_punctuation_kept_and_noise_left_out(
+        self, tmp_path: Path
+    ) -> None:
+        aihub_transcripts(tmp_path / "bench", {"DGBAH21000195": AIHUB_DEBATE})
+        opus = Opus()
+        starter = FakeStarter()
+        starter.answering = opus
+        asking = Labelling("kor_Hang", ClaudeCode(starter, {"PATH": "/usr/bin"}), a_material(tmp_path))
+
+        said = label_meetings(a_mac(FakeHomeShelf(SteppedClock()), tmp_path), asking)
+
+        [asked] = opus.asked
+        assert asked["turns"] == [
+            {"turn": 0, "speaker": "DG0003", "said": "어 보험료가 10.2퍼센트나 올랐습니다."},
+            {"turn": 1, "speaker": "?", "said": "lsd와 같은 약물"},
+            {"turn": 2, "speaker": "DG0002", "said": "그 2~3년 전부터 그랬죠?"},
+            {"turn": 3, "speaker": "DG0003", "said": "토론은 여기에서 마무리하도록 하겠습니다"},
+        ]
+        assert said.startswith("Made the meaning labels for 1 meeting")
+        assert list(json.loads((tmp_path / "material" / "kor_Hang" / "labels.json").read_text())["meetings"]) == [
+            "DGBAH21000195"
+        ]
+
+    def test_a_korean_into_english_reading_plays_ai_hubs_written_side_heard_without_punctuation(
+        self, tmp_path: Path
+    ) -> None:
+        # 120 exchanges: a figure said in words, written in figures, then a short reply drawn out with a tilde.
+        debate: list[AiHubTurn] = []
+        for number in range(120):
+            debate.append(
+                ("DG0001", 6.0 * number, 6.0 * number + 3.0, "(십 점 이 퍼센트나)/(10.2퍼센트나) 올랐습니다.")
+            )
+            debate.append(("DG0002", 6.0 * number + 4.0, 6.0 * number + 4.5, "네~"))
+        aihub_transcripts(tmp_path / "bench", {"DGBAH21000195": debate})
+        starter = FakeStarter()
+        starter.answering = Opus()
+        shelf = FakeHomeShelf(SteppedClock())
+        label_meetings(
+            a_mac(shelf, tmp_path),
+            Labelling("kor_Hang", ClaudeCode(starter, {"PATH": "/usr/bin"}), a_material(tmp_path)),
+        )
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "kor_Hang → eng_Latn"))
+
+        run = read(
+            plan, shelf, "no test clip set", tmp_path / "bench", Sides(shelf, "no test clip set", tmp_path / "bench")
+        )
+
+        clauses = [clause for stretch in results_of(run)["stretches"] for clause in stretch["first_shown"]]
+        said = {word for clause in clauses for word in clause["said"].split()}
+        # Made-up hearing hears the words as the speech model would write them: no punctuation, but for "…".
+        assert {"10.2퍼센트나", "올랐습니다", "네"} <= said <= {"10.2퍼센트나", "올랐습니다", "네", "…"}
+        assert all(clause["read"].startswith("[eng_Latn] ") for clause in clauses)
+
+
 def said_like_english(tmp_path: Path, *codes: str) -> None:
     """Gives each of `codes` English's Test meetings and kept labels as its own, so each is spoken in a reading."""
     english = tmp_path / "material" / "eng_Latn"
@@ -1450,22 +1557,77 @@ class TestBeforeCodeOlderThanLanguages:
         assert "| EN2001a | 2, 5, 8, " in handed
         assert json.loads((run / "before" / "results.json").read_text())["Played"] == results_of(run)["Played"]
 
-    def test_a_pair_it_never_played_is_refused_in_one_sentence_before_anything_is_picked(self, tmp_path: Path) -> None:
+    def test_a_pair_it_never_played_is_a_first_reading_played_after_alone(self, tmp_path: Path) -> None:
         self.older_before(tmp_path)
         shelf = FakeHomeShelf(SteppedClock())
         sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
         said_like_english(tmp_path, "kor_Hang")
         plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "eng_Latn + kor_Hang"))
 
-        with pytest.raises(Stopped) as stopped:
-            read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+        run = read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
 
-        assert str(stopped.value) == (
-            "The code before this change can't play Korean read in English, as it is older than plans naming their "
-            "languages and plays only English read in Korean."
+        # Before played what runs played then, English read in Korean, and nothing of Korean read in English.
+        assert (run / "eng_Latn-kor_Hang" / "before").is_dir()
+        assert not (run / "kor_Hang-eng_Latn" / "before").exists()
+        [handed] = sides.older_plans
+        assert "languages" not in handed
+
+
+class TestAFirstReading:
+    """A reading the code before a change can't play, its language having no material there, plays after alone, saying
+    it has nothing before to compare; any other reading of the plan still plays both sides."""
+
+    def test_a_language_with_no_material_before_the_change_plays_after_alone_and_says_so(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": HandMade(turns_of(100, KOREAN_PLAIN_WORDS, KOREAN_REPLIES))})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, plain_words=KOREAN_PLAIN_WORDS, replies=KOREAN_REPLIES)
+        spoken_material(tmp_path, "kor_Hang", "clips", {"test": made, "fitting": None})
+        a_working_copy(tmp_path, before_lacking=["kor_Hang"])
+        sides = Sides(shelf, made, tmp_path / "bench")
+        plan = "route: hearing\nlanguages: kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]"
+
+        run = read(a_plan(tmp_path / "bench", plan), shelf, made, tmp_path / "bench", sides)
+
+        assert sorted(kept.name for kept in run.iterdir()) == ["after", "comparison.json", "comparison.md"]
+        assert sides.played == ["unheard", "play"]
+        assert not (tmp_path / "bench" / "before-code").exists()
+        comparison = json.loads((run / "comparison.json").read_text())
+        assert comparison["before"]["first_reading"] is True
+        said = (run / "comparison.md").read_text()
+        assert "- Plain turns: 0 wrong characters per 100 said." in said
+        assert re.search(
+            r"- This is a first reading: the code before this change, commit \w{7}, can't play Korean, so only after "
+            r"played, with nothing before to compare\.",
+            said,
         )
-        assert "## Picked" not in plan.read_text()
-        assert sides.played == []
+        first = "Korean: a first reading, with nothing before to compare."
+        assert first in capsys.readouterr().out
+        assert first in first_view_said(run.parent, a_material(tmp_path))
+
+    def test_a_plan_plays_before_for_each_reading_before_can_play_and_after_alone_for_the_rest(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, {"EN2001a": exchanges(50), "IS1009b": exchanges(50)})
+        said_like_english(tmp_path, "kor_Hang")
+        a_working_copy(tmp_path, before_lacking=["kor_Hang"])
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("eng_Latn → kor_Hang", "eng_Latn + kor_Hang"))
+
+        run = read_run(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert (run / "eng_Latn-kor_Hang" / "before" / "results.json").is_file()
+        assert not (run / "kor_Hang-eng_Latn" / "before").exists()
+        assert "Lag, typical: 2.5 s → 2.5 s" in (run / "eng_Latn-kor_Hang" / "comparison.md").read_text()
+        first = (run / "kor_Hang-eng_Latn" / "comparison.md").read_text()
+        assert "- Lag, typical: 2.5 s." in first
+        assert "This is a first reading" in first
+        with TestClient(watching_page([str(run)], tmp_path / "bench" / "runs", a_material(tmp_path))) as page:
+            watched = page.get("/watched").json()
+        assert (
+            "Korean read in English: a first reading, with nothing before to compare." in watched["first_view"]["notes"]
+        )
 
 
 class TestATranslationReading:
@@ -2724,6 +2886,180 @@ class TestHearingScoredInCharacters:
         # Each plain turn is 7 characters, "quarter" one of them: 이 번 quarter 의 예 산 은.
         assert (plain["words_said"], plain["wrong_words"]) == (plain["turns"] * 7, 1)
         assert "Plain turns: 0.14 → 0.14 wrong characters per 100 said" in (run / "comparison.md").read_text()
+
+
+# A Hearing plan of English and Korean at one table, scored by tcpWER alone.
+MIXED_PLAN = "route: hearing\nlanguages: eng_Latn + kor_Hang\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]"
+
+
+def a_mixed_table(shelf: FakeHomeShelf, tmp_path: Path, english_heard: Mapping[int, Said | None] | None = None) -> str:
+    """English's Test clip set, of one clip of 100 exchanges, its ann's lines heard as `english_heard` says, and
+    Korean's of one of 100 Korean exchanges, each heard, kept in the test's Bench material; English's fingerprint."""
+    english = a_test_clip_set(shelf, {"tiny-1": 100})
+    heard(shelf, english, tmp_path, {"tiny-1": 100}, english_heard)
+    korean = a_test_clip_set(
+        shelf, {"tiny-1": HandMade(turns_of(100, KOREAN_PLAIN_WORDS, KOREAN_REPLIES))}, spoken_languages=["kor_Hang"]
+    )
+    heard(shelf, korean, tmp_path, {"tiny-1": 100}, plain_words=KOREAN_PLAIN_WORDS, replies=KOREAN_REPLIES)
+    spoken_material(tmp_path, "kor_Hang", "clips", {"test": korean, "fitting": None})
+    return english
+
+
+# Ann's 41st line says a Korean word the speech model barely hears, spelling it in Latin letters a little likelier.
+KOREAN_WORD_HEARD_IN_LATIN = {
+    40: Said(
+        "ann",
+        40 * EXCHANGE_SECONDS,
+        "apple 바나나 cherry",
+        heard_by={"phone-1": 0.1},
+        misheard_by={"phone-1": "apple ban cherry"},
+        unsure=True,
+        mumbled=True,
+    )
+}
+# Hangul, the script Korean is written in.
+HANGUL = re.compile(r"[\uac00-\ud7a3]")
+
+
+def decoded(run: Path, side: str) -> dict[str, int]:
+    """How many of `side`'s windows were decoded fresh and how many taken from those the Mac remembers."""
+    return dict(json.loads((run / side / "results.json").read_text())["Decoding"])
+
+
+class TestAMixedTable:
+    """A Hearing plan naming a set of languages replays each one's own Test clips with all of them its Spoken
+    languages, giving each language its own error rate."""
+
+    def test_a_korean_word_dropped_when_english_alone_is_kept_and_each_language_has_its_own_error_rate(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        english = a_mixed_table(shelf, tmp_path, KOREAN_WORD_HEARD_IN_LATIN)
+        alone_plan = HEARING_PLAN.replace("[tcpWER, First shown, Final]", "[tcpWER]")
+
+        alone = read(
+            a_plan(tmp_path / "bench", alone_plan, "2026-12-14-0930-alone"), shelf, english, tmp_path / "bench"
+        )
+        mixed = read(
+            a_plan(tmp_path / "bench", MIXED_PLAN, "2026-12-14-0931-mixed"), shelf, english, tmp_path / "bench"
+        )
+
+        def line_at_120_s(run: Path, clip: str) -> str:
+            [played] = [
+                each
+                for each in json.loads((run / "after" / "watching.json").read_text())["clips"]
+                if each["name"] == clip
+            ]
+            [line] = [line["words"] for line in played["lines"] if line["start_s"] == 120.0]
+            return str(line)
+
+        assert line_at_120_s(alone, "tiny-1") == "apple ban cherry"
+        assert HANGUL.search(line_at_120_s(mixed, "eng_Latn:tiny-1"))
+        rows = [(row["row"], row["language"]) for row in results_of(mixed)["rows"]]
+        assert rows == [
+            ("short reply", "eng_Latn"),
+            ("plain turns", "eng_Latn"),
+            ("short reply", "kor_Hang"),
+            ("plain turns", "kor_Hang"),
+        ]
+        assert "English + Korean" in first_view_said(mixed.parent, a_material(tmp_path))
+        said = (mixed / "comparison.md").read_text()
+        assert re.search(r"- Plain turns in English: [\d.]+ → [\d.]+ wrong words per 100 said", said)
+        assert re.search(r"- Plain turns in Korean: [\d.]+ → [\d.]+ wrong characters per 100 said", said)
+
+    def test_it_plays_from_the_clips_recorded_hearings_hearing_nothing_anew(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        english = a_mixed_table(shelf, tmp_path)
+        hearings = shelf.names("recorded-hearings/")
+
+        run = read(a_plan(tmp_path / "bench", MIXED_PLAN), shelf, english, tmp_path / "bench")
+
+        assert {clip["name"] for clip in results_of(run)["test_clips"]} == {"eng_Latn:tiny-1", "kor_Hang:tiny-1"}
+        assert shelf.names("recorded-hearings/") == hearings
+
+    def test_a_language_with_no_test_clips_yet_is_heard_as_spoken_and_said_unplayed(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        english = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, english, tmp_path, {"tiny-1": 100})
+
+        run = read(a_plan(tmp_path / "bench", MIXED_PLAN), shelf, english, tmp_path / "bench")
+
+        assert {row["language"] for row in results_of(run)["rows"]} == {"eng_Latn"}
+        assert (
+            "- Korean had no Test clips yet, so none were played, though it was a Spoken language of every Test clip "
+            "played."
+        ) in (run / "comparison.md").read_text()
+
+    def test_its_decodings_are_remembered_apart_from_those_of_one_language(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        english = a_mixed_table(shelf, tmp_path)
+        alone_plan = HEARING_PLAN.replace("[tcpWER, First shown, Final]", "[tcpWER]")
+        read(a_plan(tmp_path / "bench", alone_plan, "2026-12-14-0930-alone"), shelf, english, tmp_path / "bench")
+        read(
+            a_plan(tmp_path / "bench", alone_plan.replace("eng_Latn", "kor_Hang"), "2026-12-14-0931-korean"),
+            shelf,
+            english,
+            tmp_path / "bench",
+        )
+
+        run = read(a_plan(tmp_path / "bench", MIXED_PLAN, "2026-12-14-0932-mixed"), shelf, english, tmp_path / "bench")
+
+        # Before decoded the mixed table afresh, neither language's own decodings used; after found them remembered.
+        assert decoded(run, "before")["fresh"] > 0
+        assert decoded(run, "after") == {"fresh": 0, "remembered": sum(decoded(run, "before").values())}
+
+    def test_its_decodings_are_shared_by_a_plan_naming_its_languages_in_another_order(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        english = a_mixed_table(shelf, tmp_path)
+        reordered = MIXED_PLAN.replace("eng_Latn + kor_Hang", "kor_Hang + eng_Latn")
+        read(a_plan(tmp_path / "bench", reordered, "2026-12-14-0930-korean-first"), shelf, english, tmp_path / "bench")
+
+        run = read(
+            a_plan(tmp_path / "bench", MIXED_PLAN, "2026-12-14-0931-english-first"), shelf, english, tmp_path / "bench"
+        )
+
+        assert decoded(run, "before")["fresh"] == 0 < decoded(run, "before")["remembered"]
+
+
+class TestWrongLanguage:
+    def test_a_bubble_given_a_language_other_than_its_speakers_is_flagged_and_counted_in_the_runs_details(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        # Ann's 51st line heard as noise written in Hangul, which no one at an English table speaks; every other line
+        # is heard in English, as said.
+        noise = Said("ann", 50 * EXCHANGE_SECONDS, "사과 바나나 체리", heard_by={"phone-1": 0.1})
+        heard(shelf, made, tmp_path, {"tiny-1": 100}, {50: noise})
+        plan = "route: hearing\nlanguages: eng_Latn\nlabels: [short reply]\nmoments: 100\nmeasures: [tcpWER]"
+
+        run = read(a_plan(tmp_path / "bench", plan), shelf, made, tmp_path / "bench")
+
+        watched = TestClient(watching_page([str(run)], tmp_path / "bench" / "runs", a_material(tmp_path)))
+        served = watched.get("/watched").json()
+        # A set kept before speakers' languages were, said in English, is every speaker's.
+        (clip,) = served["after"]["clips"]
+        assert {(turn["speaker"], turn["language"]) for turn in clip["answer_key"]} == {
+            ("ann", "eng_Latn"),
+            ("bob", "eng_Latn"),
+        }
+        assert [flag for flag in served["flags"] if flag["kind"] == "Wrong language"] == [
+            {
+                "kind": "Wrong language",
+                "status": "still there",
+                "spoken": "eng_Latn",
+                "reading": None,
+                "place": "tiny-1",
+                "from_s": 150.0,
+                "to_s": 151.5,
+                "said": "ann, in English: apple banana cherry",
+                "before": "in no language spoken here: voice 1: 사과 바나나 체리",
+                "after": "in no language spoken here: voice 1: 사과 바나나 체리",
+            }
+        ]
+        # How often it happened is in the run's details, never in its first view.
+        assert results_of(run)["wrong_language"] == {"bubbles": 200, "given_wrong": 1}
+        assert "- Wrong language: 1 of 200 Bubbles → 1 of 200." in (run / "comparison.md").read_text()
 
 
 class TestHearingGuessesRemembered:

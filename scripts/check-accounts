@@ -6,7 +6,7 @@ set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic claude-code hugging-face google tigris stripe)
+ACCOUNTS=(github fly front-desk domain cloudflare tunnel runpod anthropic claude-code hugging-face google tigris stripe aihub)
 HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
@@ -148,6 +148,17 @@ check_hugging_face() {
   if [[ "$(status https://huggingface.co/api/whoami-v2 <<< "authorization: Bearer $(key huggingface-token)")" == 200 ]]; then
     ok "Hugging Face" "the token is accepted"
   else bad "Hugging Face" "Hugging Face refuses the token: make one with scripts/set-up-accounts"; fi
+}
+
+# AI Hub's key-check address, which aihubshell names: it answers {"msg":"login fail","code":401} to a wrong key.
+check_aihub() {
+  local said
+  need "AI Hub" aihub-api-key || return 0
+  said=$(curl -s --max-time 15 -X POST -H @- https://api.aihub.or.kr/api/keyValidate.do \
+    <<< "apikey: $(key aihub-api-key)")
+  if [[ -z "$said" ]]; then bad "AI Hub" "AI Hub didn't answer"
+  elif grep -q 'login fail' <<< "$said"; then bad "AI Hub" "AI Hub refuses the key: save one with scripts/set-up-accounts"
+  else ok "AI Hub" "the key is accepted"; fi
 }
 
 check_google() {

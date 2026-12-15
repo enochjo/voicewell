@@ -53,7 +53,9 @@ class RecordedHearings:
         recording = RecordingListener(listener)
         with hearing_times(TODAY.times_heard):
             # Neither guessing nor the Group's Remembered voices change anything Hearing asks.
-            asyncio.run(clip.play(recording, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED))
+            asyncio.run(
+                clip.play(recording, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED, clip.spoken_languages)
+            )
         hearing = RecordedHearing(heard_with(recording.builds, TODAY.times_heard), clip.audio, recording.kept())
         way = _way(clip, hearing.heard_with)
         name = f"{way}{_fingerprint([[beat.phone, beat.beat, beat.place] for beat in hearing.beats])}"
@@ -109,7 +111,9 @@ class RecordedHearings:
             clip.name
             for clip in clips
             if clip.name in copied
-            and self.played_back(clip, on_the_mac, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED)
+            and self.played_back(
+                clip, on_the_mac, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED, clip.spoken_languages
+            )
         )
 
     def played_back(
@@ -118,15 +122,16 @@ class RecordedHearings:
         on_the_mac: Path,
         voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
+        spoken: tuple[str, ...],
     ) -> PlayedTable | None:
-        """`clip` played back from the oldest hearing copied into `on_the_mac` that replays, so a reading plays the same
-        Card's hearing as the readings before it, with each "…" guessed by `translator`; None when none replays."""
+        """`clip` played back from the oldest hearing copied into `on_the_mac` that replays, each "…" guessed by
+        `translator`, heard with the Spoken languages `spoken`, which no hearing depends on; None for none."""
         copies = _on_the_mac(on_the_mac, _way(clip, self._heard_with))
         remembered = voices.remembered()
         for copy in sorted(copies.glob(f"*{_HEARING}")):
             replaying = Replay(RecordedHearing.read(copy.read_bytes()))
             with hearing_times(TODAY.times_heard):
-                played = asyncio.run(clip.play(replaying, voices, translator))
+                played = asyncio.run(clip.play(replaying, voices, translator, spoken))
             match replaying.outcome():
                 case Replayed():
                     return played

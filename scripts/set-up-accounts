@@ -317,6 +317,23 @@ else
 fi
 pause
 
+stage "AI Hub: a key to Korea's free speech data"
+if works aihub; then
+  say "AI Hub's key is already saved and works. Nothing to do here."
+else
+  say "AI Hub, run by Korea's NIA, gives out the Korean meeting recordings the Bench tests Korean with. It's free."
+  say "Its key lets the Bench fetch more of them; it can't change or pay for anything."
+  open_url "https://www.aihub.or.kr"
+  step "Sign up or log in. Then AI 데이터 찾기 (Find AI data), AI 허브 오픈 API (Open API): issue a key and copy it."
+  paste_key aihub-api-key "Paste the key (hidden):"
+  until works aihub; do
+    warn "AI Hub refuses that key. Copy it again."
+    paste_key aihub-api-key "Paste the key (hidden):"
+  done
+  printf '  %s✓ AI Hub accepts the key%s\n' "$GREEN" "$RESET"
+fi
+pause
+
 stage "Anthropic: a key that reaches Claude"
 if works anthropic; then
   say "Anthropic's key is already saved and works. Nothing to do here."

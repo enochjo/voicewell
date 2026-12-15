@@ -18,6 +18,9 @@ _MEETINGS = "meetings.json"
 _LABELS = "labels.json"
 # Its Test and Fitting clip sets, by fingerprint.
 _CLIPS = "clips.json"
+# What a mixed table plays on each route that hears one: on Hearing, each of its languages' own Test clips, heard with
+# every one of them on. Code whose material lacks it plays no mixed table.
+_TABLES = "tables.json"
 # A Language pair's Meaning-strayed limit, null until the owner accepts one from its results.
 _PAIR = "pair.json"
 # By route, what every run played before plans named their languages; on Hearing, also what every clip set, Recorded
@@ -28,6 +31,17 @@ NAMING_NO_LANGUAGES = MATERIAL / _RUNS_NAMING_NONE
 # What a spoken language lacks to be played, as notes and refusals say it.
 _NO_TEST_MEETINGS = "no Test meetings yet"
 _NO_TEST_CLIPS = "no Test clips yet"
+_NO_TABLES = "no way to play a mixed table yet"
+
+
+@dataclass(frozen=True)
+class TestMeetings:
+    """A spoken language's Test meetings: the collection they come from, such as "ami", the language they are said in,
+    and their names in it."""
+
+    source: str
+    spoken: str
+    names: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -36,31 +50,56 @@ class BenchMaterial:
 
     folder: Path
 
-    def test_meetings(self, spoken: str) -> tuple[str, ...]:
-        """The names of the Test meetings said in `spoken`, in their collection. Raises Stopped, in one sentence, when
-        it has none."""
-        meetings = tuple(self._read(spoken, _MEETINGS).get("test") or ())
+    def test_meetings(self, spoken: str) -> "TestMeetings":
+        """The Test meetings said in `spoken`. Raises Stopped, in one sentence, when it has none."""
+        kept = self._read(spoken, _MEETINGS)
+        meetings = tuple(kept.get("test") or ())
         if not meetings:
             raise Stopped(f"{spoken_said(spoken)} has {_NO_TEST_MEETINGS}.")
-        return meetings
+        return TestMeetings(str(kept["source"]), spoken, meetings)
+
+    def said_in(self, source: str) -> str:
+        """The spoken language whose Test meetings come from the collection `source`, such as "aihub-464"."""
+        (spoken,) = [
+            folder.name
+            for folder in sorted(self.folder.iterdir())
+            if (folder / _MEETINGS).exists() and self._read(folder.name, _MEETINGS).get("source") == source
+        ]
+        return spoken
 
     def labels_file(self, spoken: str) -> Path:
         """The file `spoken`'s kept meaning labels are kept in, whether made yet or not."""
         return self.folder / spoken / _LABELS
 
     def test_clip_set(self, spoken: str) -> str:
-        """The fingerprint of the Test clip set of `spoken`, a spoken language or mixed table. Raises Stopped, in one
-        sentence, when it has none."""
+        """The fingerprint of the Test clip set of `spoken`, a spoken language. Raises Stopped, in one sentence, when it
+        has none."""
         fingerprint = self._read(spoken, _CLIPS).get("test")
         if not fingerprint:
             raise Stopped(f"{spoken_said(spoken)} has {_NO_TEST_CLIPS}.")
         return str(fingerprint)
 
+    def test_clip_sets(self, played: Languages) -> dict[str, str]:
+        """The fingerprint of each Test clip set a table of `played` plays, by code: each of a mixed table's languages
+        with any. Raises Stopped, in one sentence, when none has any, or this material plays no mixed table."""
+        if not played.mixed:
+            return {played.spoken: self.test_clip_set(played.spoken)}
+        if not self._read_file(self.folder / _TABLES).get("hearing"):
+            raise Stopped(f"{spoken_said(played.spoken)} can't be played: there is {_NO_TABLES}.")
+        sets = {
+            code: str(fingerprint) for code in played.codes if (fingerprint := self._read(code, _CLIPS).get("test"))
+        }
+        if not sets:
+            raise Stopped(f"{spoken_said(played.spoken)} has {_NO_TEST_CLIPS}.")
+        return sets
+
     def lacking(self, played: Languages) -> str | None:
         """What it lacks to play a reading of `played`, said short, such as "no Test meetings yet"; None for nothing:
-        a Language pair reads its spoken language's Test meetings, a table hears its Test clips."""
+        a Language pair reads its spoken language's Test meetings, a table hears any of its languages' Test clips."""
         if played.reading is None:
-            return None if self._read(played.spoken, _CLIPS).get("test") else _NO_TEST_CLIPS
+            if played.mixed and not self._read_file(self.folder / _TABLES).get("hearing"):
+                return _NO_TABLES
+            return None if any(self._read(code, _CLIPS).get("test") for code in played.codes) else _NO_TEST_CLIPS
         return None if self._read(played.spoken, _MEETINGS).get("test") else _NO_TEST_MEETINGS
 
     def fitting_clip_set(self, spoken: str) -> str | None:

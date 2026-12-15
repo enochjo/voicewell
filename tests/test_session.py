@@ -916,7 +916,9 @@ class TestBubbles:
         played, _ = play_translating(script, phones, seconds=12)
 
         # The first answer's one clause ends no sentence while Ann may still be talking, so no reader ever sees it.
-        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        said = [
+            moment.label for moment in played.intestines if moment.lane == "Translation" and not moment.bubble_language
+        ]
         assert said == ["asked", "answered", "answer unseen", "asked", "answered"]
 
     def test_a_waiting_clause_is_not_released_by_someone_else_starting_to_talk(self) -> None:
@@ -1047,7 +1049,9 @@ class TestSlowTranslations:
         # Nothing half-done ever shows: the Speaking cue, until her Bubble's one ask, once it is done, gives no answer.
         assert reader_showings(played, "host") == [[], ["• • •"], [""]]
         assert asked_about(played) == ["good morning everyone"]
-        said = [moment.label for moment in played.intestines if moment.lane == "Translation"]
+        said = [
+            moment.label for moment in played.intestines if moment.lane == "Translation" and not moment.bubble_language
+        ]
         assert said == ["asked", "no answer"]
 
 

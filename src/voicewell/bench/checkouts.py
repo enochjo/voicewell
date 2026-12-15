@@ -1,8 +1,10 @@
 """The code before a change and after it: "before" is where the working copy's branch split off main, or main's last
 commit on main, and "after" is the working copy as it is, unsaved edits included."""
 
+import io
 import os
 import subprocess
+import tarfile
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -48,6 +50,21 @@ class Checkouts:
             ).returncode
             == 0
         )
+
+    def folder_at(self, commit: str, folder: Path, into: Path) -> Path:
+        """`folder`, a folder of this checkout, as the code at `commit` holds it, copied into `into`; where it would be
+        if `commit` holds none of it."""
+        kept_at = _git(folder, "rev-parse", "--show-prefix").rstrip("/")
+        archived = subprocess.run(
+            ["git", "archive", "--format=tar", commit, "--", kept_at],
+            cwd=self.working_copy,
+            capture_output=True,
+        )
+        # Git refuses to archive a folder the commit doesn't hold, which then holds nothing.
+        if archived.returncode == 0:
+            with tarfile.open(fileobj=io.BytesIO(archived.stdout)) as archive:
+                archive.extractall(into, filter="data")
+        return into / kept_at
 
     def before_code(self, bench_folder: Path, commit: str) -> Path:
         """The Bench's own copy of the code at `commit`, made the first time and checked out again after, so the working

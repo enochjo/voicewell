@@ -1,5 +1,5 @@
 {
-  "layout": 8,
+  "layout": 10,
   "run": "2026-12-08-0930-sample",
   "kept_from": "2026-12-07-1800-sample",
   "languages": [
@@ -452,7 +452,8 @@
                 "start_s": 3.5,
                 "end_s": 4.0
               }
-            ]
+            ],
+            "language": "eng_Latn"
           },
           {
             "speaker": "B",
@@ -464,7 +465,8 @@
                 "start_s": 7.0,
                 "end_s": 7.5
               }
-            ]
+            ],
+            "language": "eng_Latn"
           }
         ],
         "scores": [
@@ -677,7 +679,8 @@
             "explanation": "Heard hello.",
             "live_line": 1,
             "credited": null,
-            "at": 1.2
+            "at": 1.2,
+            "bubble_language": null
           },
           {
             "lane": "Hearing",
@@ -686,7 +689,8 @@
             "explanation": "Heard hello there.",
             "live_line": 1,
             "credited": null,
-            "at": 1.6
+            "at": 1.6,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -695,7 +699,8 @@
             "explanation": "A turn.",
             "live_line": null,
             "credited": null,
-            "at": 2.0
+            "at": 2.0,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -704,7 +709,8 @@
             "explanation": "Credited.",
             "live_line": null,
             "credited": null,
-            "at": 2.1
+            "at": 2.1,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -713,7 +719,8 @@
             "explanation": "Joined.",
             "live_line": null,
             "credited": null,
-            "at": 2.2
+            "at": 2.2,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -722,7 +729,8 @@
             "explanation": "Known.",
             "live_line": null,
             "credited": null,
-            "at": 2.3
+            "at": 2.3,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -731,7 +739,8 @@
             "explanation": "Later.",
             "live_line": null,
             "credited": null,
-            "at": 20.0
+            "at": 20.0,
+            "bubble_language": null
           },
           {
             "lane": "Lines",
@@ -740,7 +749,8 @@
             "explanation": "Cut.",
             "live_line": null,
             "credited": null,
-            "at": 2.4
+            "at": 2.4,
+            "bubble_language": null
           },
           {
             "lane": "Hearing",
@@ -749,7 +759,8 @@
             "explanation": "Heard hi.",
             "live_line": 3,
             "credited": null,
-            "at": 4.8
+            "at": 4.8,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -758,7 +769,8 @@
             "explanation": "Voice 3 was joined into Voice 2: both were given one Voice name.",
             "live_line": null,
             "credited": null,
-            "at": 4.9
+            "at": 4.9,
+            "bubble_language": null
           },
           {
             "lane": "Translation",
@@ -767,7 +779,8 @@
             "explanation": "Asked.",
             "live_line": null,
             "credited": null,
-            "at": 7.5
+            "at": 7.5,
+            "bubble_language": null
           }
         ]
       }
@@ -1096,7 +1109,8 @@
                 "start_s": 3.5,
                 "end_s": 4.0
               }
-            ]
+            ],
+            "language": "eng_Latn"
           },
           {
             "speaker": "B",
@@ -1108,7 +1122,8 @@
                 "start_s": 7.0,
                 "end_s": 7.5
               }
-            ]
+            ],
+            "language": "eng_Latn"
           }
         ],
         "scores": [
@@ -1330,7 +1345,8 @@
             "explanation": "Heard hello.",
             "live_line": 1,
             "credited": null,
-            "at": 1.2
+            "at": 1.2,
+            "bubble_language": null
           },
           {
             "lane": "Hearing",
@@ -1339,7 +1355,8 @@
             "explanation": "Heard hello there.",
             "live_line": 1,
             "credited": null,
-            "at": 1.6
+            "at": 1.6,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1348,7 +1365,8 @@
             "explanation": "A turn.",
             "live_line": null,
             "credited": null,
-            "at": 2.0
+            "at": 2.0,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1357,7 +1375,8 @@
             "explanation": "Credited.",
             "live_line": null,
             "credited": null,
-            "at": 2.1
+            "at": 2.1,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1366,7 +1385,8 @@
             "explanation": "Joined.",
             "live_line": null,
             "credited": null,
-            "at": 2.2
+            "at": 2.2,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1375,7 +1395,8 @@
             "explanation": "Known.",
             "live_line": null,
             "credited": null,
-            "at": 2.3
+            "at": 2.3,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1384,7 +1405,8 @@
             "explanation": "Later.",
             "live_line": null,
             "credited": null,
-            "at": 20.0
+            "at": 20.0,
+            "bubble_language": null
           },
           {
             "lane": "Lines",
@@ -1393,7 +1415,8 @@
             "explanation": "Cut.",
             "live_line": null,
             "credited": null,
-            "at": 2.4
+            "at": 2.4,
+            "bubble_language": null
           },
           {
             "lane": "Hearing",
@@ -1402,7 +1425,8 @@
             "explanation": "Heard hi.",
             "live_line": 3,
             "credited": null,
-            "at": 4.8
+            "at": 4.8,
+            "bubble_language": null
           },
           {
             "lane": "Who said it",
@@ -1411,7 +1435,8 @@
             "explanation": "Voice 3 was joined into Voice 2: both were given one Voice name.",
             "live_line": null,
             "credited": null,
-            "at": 4.9
+            "at": 4.9,
+            "bubble_language": null
           },
           {
             "lane": "Translation",
@@ -1420,7 +1445,8 @@
             "explanation": "Asked.",
             "live_line": null,
             "credited": null,
-            "at": 7.5
+            "at": 7.5,
+            "bubble_language": null
           }
         ]
       }

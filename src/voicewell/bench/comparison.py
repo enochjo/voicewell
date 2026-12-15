@@ -1,7 +1,7 @@
 """The comparison of a reading's two sides: for agents, only what moved, pointing at both results files; for the owner,
 about six plain sentences, each with its before → after number: on Hearing always saying what happened to plain turns,
 on Translation each figure's own line, marked within or beyond noise, with how long the reading took and what the
-route can't see. Where Hearing's before played more than once, changes are marked against their gap."""
+route can't see. Changes are marked against the gap of several befores; a first reading, with none, says after's."""
 
 import re
 from collections.abc import Mapping, Sequence
@@ -9,8 +9,10 @@ from typing import Any
 
 from voicewell import languages
 from voicewell.bench.hearing.guessing import GUESSES, guesses_asked
+from voicewell.bench.hearing.route import DECODING
+from voicewell.bench.hearing.wrong_language import WRONG_LANGUAGE, wrong_language_said
 from voicewell.bench.measure import number_said
-from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan
+from voicewell.bench.plan import PLAIN, PLAIN_ROW, BenchPlan, row_named
 from voicewell.bench.translation.noise import marked
 from voicewell.bench.translation.results import FIGURES_SAID, SAID_APART, asked, is_translation, played_from, scored
 
@@ -28,6 +30,8 @@ _TIMED = ("First shown", "Final")
 # More moved figures than this are left to comparison.json, so the sentence stays short.
 _MOST_SAID = 4
 _TITLE = re.compile(r"^# (.+)$", re.MULTILINE)
+# What a first reading is, after a reading's name, as the Bench says it while playing and its first view notes it.
+FIRST_READING = "a first reading, with nothing before to compare."
 
 
 def compared(
@@ -37,11 +41,28 @@ def compared(
     kept_from: str | None,
     played_fresh_seconds: float | None,
 ) -> dict[str, Any]:
-    """Every figure differing between the first of `befores` (each before side's results by its folder) and `after`,
-    by row and Test clip, marked against the gap between several befores; with where before came from, and when."""
+    """Every figure differing between the first of `befores` (each before side's results by its folder, none on a first
+    reading) and `after`, by row and Test clip, marked against several befores' gap; with where before came from."""
+    if not befores:
+        first: dict[str, Any] = {
+            "before": {
+                "commit": commit,
+                "first_reading": True,
+                "results": None,
+                "kept_from": None,
+                "played_fresh_seconds": None,
+            },
+            "after": {"results": "after/results.json"},
+            "rows": [],
+            "test_clips": [],
+            "whole_side": {},
+        }
+        if is_translation(after):
+            first["figures"] = marked({"stretches": []}, after)
+        return first
     played = list(befores.values())
     before = played[0]
-    rows = [{row["row"]: _figures(row) for row in results.get("rows", [])} for results in played]
+    rows = [{row_named(row): _figures(row) for row in results.get("rows", [])} for results in played]
     clips = {clip["name"]: clip for clip in before.get("test_clips", [])}
     side_figures = [_figures(_whole_side(results)) for results in played]
     comparison: dict[str, Any] = {
@@ -53,9 +74,9 @@ def compared(
         },
         "after": {"results": "after/results.json"},
         "rows": [
-            {"row": row["row"], "moved": moved}
+            {"row": row_named(row), "moved": moved}
             for row in after.get("rows", [])
-            if (moved := _moved([each.get(row["row"], {}) for each in rows], _figures(row)))
+            if (moved := _moved([each.get(row_named(row), {}) for each in rows], _figures(row)))
         ],
         "test_clips": [
             {"name": clip["name"], "moved": moved}
@@ -79,22 +100,33 @@ def said(
     titled = _TITLE.search(plan.file.read_text())
     title = titled.group(1) if titled else plan.name
     translation = is_translation(after)
+    first = bool(comparison["before"].get("first_reading"))
     if translation:
         lines = _translation_said(plan, title, after, comparison)
     else:
         lines = _hearing_said(plan, title, before, after)
-    lines.append(f"- {_also_moved(comparison)}")
-    kept_from = comparison["before"]["kept_from"]
-    where = f"- Before is commit {comparison['before']['commit'][:7]}; after is the working copy as it was."
-    if kept_from is not None:
-        where += f" The before side was kept from run {kept_from}, which played the same turns on that commit."
-    lines.append(where)
+    if first:
+        lines.append(
+            f"- This is a first reading: the code before this change, commit {comparison['before']['commit'][:7]}, "
+            f"can't play {plan.languages.said}, so only after played, with nothing before to compare."
+        )
+    else:
+        lines.append(f"- {_also_moved(comparison)}")
+        kept_from = comparison["before"]["kept_from"]
+        where = f"- Before is commit {comparison['before']['commit'][:7]}; after is the working copy as it was."
+        if kept_from is not None:
+            where += f" The before side was kept from run {kept_from}, which played the same turns on that commit."
+        lines.append(where)
     if not translation:
         lines += _hearing_guesses_said(before, after)
+        if (wrong_language := wrong_language_said(before, after)) is not None:
+            lines.append(wrong_language)
     else:
         lines.append(
-            "- The transcripts' words were played on both sides with the same made-up mistakes, so a difference comes "
-            "from the code, or from Haiku answering a little differently each time."
+            "- The transcripts' words were played with made-up hearing mistakes, as real hearing makes them."
+            if first
+            else "- The transcripts' words were played on both sides with the same made-up mistakes, so a difference "
+            "comes from the code, or from Haiku answering a little differently each time."
         )
         lines.append(
             f"- The reading took {round(took_seconds):d} s, {round(after['took_seconds']):d} s of it playing and "
@@ -110,7 +142,7 @@ def said(
             f"- After asked Haiku {asks.fresh} asks fresh, for ${number_said(asks.dollars)}, and answered "
             f"{asks.remembered} from remembered replies."
         )
-        failed_before = asked(before).failed
+        failed_before = asked(before).failed if before else None
         if failed_before or asks.failed:
             of_before = "" if failed_before is None else f"{failed_before} of before's fresh asks and "
             lines.append(
@@ -130,14 +162,26 @@ def said(
 def _hearing_said(plan: BenchPlan, title: str, before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """A Hearing reading's first lines: what it compared, then a sentence on each row's wrong words, or characters in
     a language scored in them, and timing."""
-    rows = {row["row"]: row for row in before["rows"]}
-    picked, *plain = after["rows"]
+    rows = {row_named(row): row for row in before.get("rows", [])}
+    picked = [row for row in after["rows"] if row["row"] not in _PLAIN_ROWS or plan.labels == (PLAIN,)]
+    plain = [row for row in after["rows"] if row not in picked]
     counts = [f"{len(after['test_clips'])} Test clip{'s' * (len(after['test_clips']) != 1)}"]
-    counts.append(f"{picked['turns']} picked turns carrying {' + '.join(plan.labels)}")
-    counts += [f"{row['turns']} plain turns" for row in plain]
+    counts.append(f"{sum(row['turns'] for row in picked)} picked turns carrying {' + '.join(plan.labels)}")
+    if plain:
+        counts.append(f"{sum(row['turns'] for row in plain)} plain turns")
     lines = [f"**{title}** ({', '.join(counts)})", ""]
-    unit = languages.scoring_unit(plan.languages.spoken).value
-    lines += [f"- {_headline(rows[row['row']], row, unit)}" for row in after["rows"]]
+    # Each row in the unit its own language is scored in, a mixed table's rows each language's own.
+    lines += [
+        f"- {_headline(rows.get(row_named(row)), row, languages.scoring_unit(row.get('language', plan.languages.spoken)).value)}"
+        for row in after["rows"]
+    ]
+    # A mixed table's language with no Test clips yet is only heard as spoken; its rows say which played.
+    played_in = {row.get("language") for row in after["rows"]}
+    if unplayed := [code for code in plan.languages.codes if None not in played_in and code not in played_in]:
+        lines.append(
+            f"- {' and '.join(languages.english_name(code) for code in unplayed)} had no Test clips yet, so none were "
+            "played, though it was a Spoken language of every Test clip played."
+        )
     if not any(row["row"] in _PLAIN_ROWS for row in after["rows"]):
         lines.append(
             "- No plain turns were played beside the picked ones, so this reading can't show whether ordinary talk "
@@ -148,11 +192,13 @@ def _hearing_said(plan: BenchPlan, title: str, before: dict[str, Any], after: di
 
 def _hearing_guesses_said(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """Where a Hearing reading's differences come from: the code alone when both sides remembered Haiku's guesses and
-    gave each the same fixed wait; then how many guesses were asked fresh and remembered, when any were fresh."""
+    gave each the same fixed wait, or after's alone with no `before`; then how many guesses were asked fresh."""
     was, now = guesses_asked(before), guesses_asked(after)
     assert now is not None, "after runs this code, which remembers its guesses"
     wait = f"each arriving {number_said(now.wait_s)} s after it was asked for"
-    if was is None:
+    if not before:
+        lines = [f"- Recordings were replayed, and Haiku's guesses were remembered, {wait}."]
+    elif was is None:
         lines = [
             f"- Recordings were replayed on both sides. After's guesses were remembered, {wait}, but before's code "
             "asked Haiku live, with its real wait, so a difference may come from Haiku rather than the code."
@@ -186,9 +232,12 @@ def _translation_said(plan: BenchPlan, title: str, after: dict[str, Any], compar
     meetings, moments = played_from(after)
     counts = f"{meetings} meeting{'s' * (meetings != 1)}, {moments} Moments carrying {' + '.join(plan.labels)}"
     lines = [f"**{title}** ({counts}, every turn played around them scored)", ""]
+    first = bool(comparison["before"].get("first_reading"))
     for figure, name, unit in FIGURES_SAID:
         mark = comparison["figures"].get(figure, {})
-        line = f"- {name}: {number_said(mark.get('before'))}{unit} → {number_said(mark.get('after'))}{unit}"
+        line = f"- {name}: {number_said(mark.get('after'))}{unit}"
+        if not first:
+            line = f"- {name}: {number_said(mark.get('before'))}{unit} → {number_said(mark.get('after'))}{unit}"
         if "range" in mark:
             low, high = mark["range"]
             where = "within" if mark["within_noise"] else "beyond"
@@ -217,9 +266,13 @@ def _figures(results: dict[str, Any]) -> dict[str, Any]:
 
 
 def _whole_side(results: dict[str, Any]) -> dict[str, Any]:
-    """Figures of the whole side, as the Translation route keeps beside its rows; how a Hearing side asked Haiku is no
-    figure."""
-    return {name: value for name, value in results.items() if isinstance(value, dict) and name != GUESSES}
+    """Figures of the whole side, as the Translation route keeps beside its rows; how a Hearing side asked Haiku, how
+    often its Bubbles were given a wrong language, said on lines of their own, and how it decoded are no figures."""
+    return {
+        name: value
+        for name, value in results.items()
+        if isinstance(value, dict) and name not in (GUESSES, WRONG_LANGUAGE, DECODING)
+    }
 
 
 def _moved(befores: Sequence[dict[str, Any]], after: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -257,9 +310,18 @@ def _marked(change: dict[str, Any] | None) -> str:
     return f" ({where} noise: before's runs were {number_said(change['noise'])} apart)"
 
 
-def _headline(before: dict[str, Any], after: dict[str, Any], unit: str) -> str:
-    """A row's wrong `unit`s, the words or characters its language is scored in, per 100 said, and its timing."""
+def _headline(before: dict[str, Any] | None, after: dict[str, Any], unit: str) -> str:
+    """A row's wrong `unit`s, the words or characters its language is scored in, per 100 said, and its timing: after's
+    alone on a first reading, with no row `before`."""
     name = "Plain turns" if after["row"] in _PLAIN_ROWS else f"{after['row'].capitalize()} turns"
+    if (language := after.get("language")) is not None:
+        name += f" in {languages.english_name(language)}"
+    if before is None:
+        timed = [
+            f"{measure} typical {number_said(after[measure]['typical_s'])} s" for measure in _TIMED if measure in after
+        ]
+        sentence = f"{name}: {number_said(_per_100(after))} wrong {unit}s per 100 said"
+        return f"{sentence}{'; ' if timed else ''}{', '.join(timed)}."
     was, now = (_per_100(row) for row in (before, after))
     if was is None or now is None or was == now:
         change = "unchanged"

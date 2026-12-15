@@ -174,6 +174,14 @@ _Avoid_: Test suite, gate
 A short note for one change: its **Bench route**, its languages, the labels its **Moments** carry and how many, and what it tests and why. On Hearing it also names the **Measures** to show and their limits. Each **Language pair** it names (or, on Hearing, each table) is its own reading, with its own **Moments**, before and after; one run plays them all.
 _Avoid_: Saved plan, config, recipe
 
+**First reading**:
+A reading the code before a change can't play, as its languages have no Bench material there: only after plays, and the reading says there was nothing before to compare.
+_Avoid_: Baseline run, after-only run
+
+**Mixed table**:
+A Hearing reading of a set of languages, such as English + Korean: each language's own **Test clips** replayed with every language of the set as Spoken languages, scored with one error rate per language. It needs no new audio and no GPU.
+_Avoid_: Mixed clips, combined reading
+
 **Bench route**:
 One of the **Bench**'s two ways of playing: Hearing replays **Test clips**; Translation plays stretches of the Test meetings' transcripts.
 _Avoid_: Mode, track, pipeline
@@ -231,7 +239,7 @@ Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts
 _Avoid_: Recording, hearing command
 
 **Answer key**:
-What was really said in a **Test clip**, by whom and when, word by word.
+What was really said in a **Test clip**, by whom, in their language, and when, word by word.
 _Avoid_:
 
 **Recorded hearing**:

@@ -31,7 +31,7 @@ from voicewell.bubbles.translator import (
 from voicewell import languages
 from voicewell.clock import Clock
 from voicewell.hearing import DROWNED_WORD, DrownedWord
-from voicewell.intestines import Recorder, Saying
+from voicewell.intestines import BubbleLanguage, Recorder, Saying
 
 __all__ = [
     "ANSWER_UNSEEN",
@@ -347,22 +347,26 @@ class _Kept:
 
 class _BubbleLanguages:
     """The one language each Bubble is in, the same for every Reading language's copy of it, each copy known by its
-    Live lines. A Bubble not yet told has none; once told, it is told again from its words until it is kept."""
+    Live lines. A Bubble not yet told has none; once told, it is told again from its words until it is kept. Each time
+    a Bubble's language is newly told, or kept, it is said to `recorder`."""
 
-    def __init__(self, spoken: frozenset[str]) -> None:
+    def __init__(self, spoken: frozenset[str], recorder: Recorder) -> None:
         # The session's Spoken languages, which later speech is told among.
         self.spoken = spoken
         # Each Live line's Bubble's language, by the line's id.
         self._by_line: dict[int, _Told | _Kept] = {}
+        self._recorder = recorder
 
     def of(self, bubble: "_Bubble", last: str | None) -> str | None:
         """The language `bubble` is in, told from its words now unless it is kept; `last` is its voice's last Bubble's,
         which a tie goes to."""
-        told = self._now(bubble)
+        was = told = self._now(bubble)
         if not isinstance(told, _Kept):
             told = _Told(languages.language_of(as_translated(bubble.words), self.spoken, last))
         for line in bubble.lines:
             self._by_line[line] = told
+        if was is None or was.language != told.language:
+            self._said(bubble, told)
         return told.language
 
     def told(self, bubble: "_Bubble") -> str | None:
@@ -372,9 +376,34 @@ class _BubbleLanguages:
 
     def keep(self, bubble: "_Bubble", last: str | None) -> None:
         """`bubble` keeps the language it is in now, as `of` tells it, whatever is said in it later."""
+        was = self._now(bubble)
         kept = _Kept(self.of(bubble, last))
         for line in bubble.lines:
             self._by_line[line] = kept
+        if not isinstance(was, _Kept):
+            self._said(bubble, kept)
+
+    def _said(self, bubble: "_Bubble", told: _Told | _Kept) -> None:
+        # Said by its first Live line, which every Reading language's copy of it shares.
+        if not self._recorder.keeps or not bubble.lines:
+            return
+        words = as_translated(bubble.words)
+        name = "a language no Phone speaks" if told.language is None else languages.english_name(told.language)
+        how = "kept" if isinstance(told, _Kept) else "told"
+        self._recorder.said(
+            Saying(
+                "Translation",
+                None,
+                f"language {how}",
+                f'The Bubble "{words}" was {how} to be in {name}.',
+                bubble_language=BubbleLanguage(
+                    next(iter(bubble.lines)),
+                    min(speech.said_at for speech in bubble.lines.values()),
+                    bubble.ends_at,
+                    told.language,
+                ),
+            )
+        )
 
     def _now(self, bubble: "_Bubble") -> _Told | _Kept | None:
         # Kept by any of its lines, else told by its first told one, else not told.
@@ -911,7 +940,7 @@ class Bubbles:
             recorder,
             self._out,
             itertools.count(),
-            _BubbleLanguages(spoken_languages),
+            _BubbleLanguages(spoken_languages, recorder),
         )
         self._told_guessed = guessed
         self._guessing = _Guessing(translator, clock, recorder, self._out, self._guessed)
