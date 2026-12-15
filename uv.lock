@@ -312,20 +312,6 @@ wheels = [
 ]
 
 [[package]]
-name = "icu4py"
-version = "1.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/36/8a64fd99cae5404f7e7eae79515a8fe99dbeae5076d43b0b20b56f2e1a74/icu4py-1.2.0.tar.gz", hash = "sha256:80f09b57ef22acd568e3a619afb4ea5528d05a634749012c8e8e2deef95b3a07", size = 13949, upload-time = "2026-10-20T22:25:12.847Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/88/20299d65bd642ea440f2f05adbb28f828902146b31a8f0aab023b818e6dc/icu4py-1.2.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:55f54529ef50d6e4820295d7ffa5f5cda4f8ecbf701ed78b987e2f04a74929e7", size = 15477623, upload-time = "2026-10-20T22:22:43.477Z" },
-    { url = "https://files.pythonhosted.org/packages/a7/07/e8c076c5d6e5c5ad694e8a0ba46f1e6b0434f5ad4733a2c12cbdbc7803e7/icu4py-1.2.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1c522d83a223c1f29a1bc08c7fb73ba12f2069c09deaf6b7b5971a42fb3a114b", size = 15950854, upload-time = "2026-10-20T22:22:49.439Z" },
-    { url = "https://files.pythonhosted.org/packages/b9/ef/bc86380400475215cbf7e3b3387a91a577fb46e3026951f46202d3218c99/icu4py-1.2.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:a7cdde7b2d23f70af614971e3228bfb7d98b5db75c8f3cb2f2f0cff0fd70a801", size = 17001591, upload-time = "2026-10-20T22:22:56.867Z" },
-]
-
-[[package]]
 name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -1449,7 +1435,6 @@ dev = [
 ]
 front-desk = [
     { name = "httpx2" },
-    { name = "icu4py" },
     { name = "regex" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -1457,7 +1442,6 @@ front-desk = [
 session = [
     { name = "fasttext-turbo" },
     { name = "httpx2" },
-    { name = "icu4py" },
     { name = "kenlm" },
     { name = "numpy" },
     { name = "pyctcdecode" },
@@ -1509,7 +1493,6 @@ dev = [
 ]
 front-desk = [
     { name = "httpx2", specifier = "==2.16.2" },
-    { name = "icu4py", specifier = "==1.2.0" },
     { name = "regex", specifier = "==2026.11.25" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.54.0" },
@@ -1517,7 +1500,6 @@ front-desk = [
 session = [
     { name = "fasttext-turbo", specifier = "==0.1.1" },
     { name = "httpx2", specifier = "==2.16.2" },
-    { name = "icu4py", specifier = "==1.2.0" },
     { name = "kenlm", specifier = "==0.3.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "pyctcdecode", specifier = "==0.5.0" },

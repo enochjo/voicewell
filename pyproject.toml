@@ -27,9 +27,8 @@ front-desk = [
     "starlette==1.10.0",
     "httpx2==2.16.2",
     "uvicorn==0.54.0",
-    # The languages every program names: Unicode's scripts, and ICU's cut of a language with no spaces into words.
+    # Knows which of Unicode's scripts each letter is in, for the languages every program names.
     "regex==2026.11.25",
-    "icu4py==1.2.0",
 ]
 session = [
     # The session's web interface: the Front desk asks and the Phone connections, served with WebSocket support.
@@ -41,7 +40,6 @@ session = [
     "transformers==5.24.1",
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
-    "icu4py==1.2.0",
     # Decodes the speech model's kept guesses with word statistics, on the session's CPU. It caps NumPy
     # below 2, which it runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
     "pyctcdecode==0.5.0",

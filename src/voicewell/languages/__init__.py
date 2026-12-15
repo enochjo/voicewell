@@ -1,6 +1,6 @@
 """Every language Voicewell knows, each asked about by its code, such as "kor_Hang": its names, whether a Phone may read
-or speak it, how its text is cut into words and scored, and how long it runs against another. Only codes travel;
-nothing else in Voicewell names a language. An unknown code is a mistake in the caller and stops the program."""
+or speak it, how its text is scored, and how long it runs against another. Only codes travel; nothing else in Voicewell
+names a language. An unknown code is a mistake in the caller and stops the program."""
 
 import unicodedata
 from collections.abc import Callable
@@ -10,7 +10,6 @@ from functools import cache
 from typing import Any
 
 import regex
-from icu4py.breakers import WordBreaker
 
 __all__ = [
     "ScoredIn",
@@ -38,14 +37,6 @@ class _Offered(Enum):
     SPEAKABLE = auto()
 
 
-class _WordCut(Enum):
-    """How the Transcript cuts the language's text into words."""
-
-    SPACES = auto()
-    CHARACTERS = auto()
-    DICTIONARY = auto()
-
-
 class ScoredIn(Enum):
     """The unit Hearing is scored in: words, as tcpWER counts, or visible characters, as tcpCER does; each by what one
     of its units is, as the owner reads it."""
@@ -71,7 +62,6 @@ class _Language:
     # languages' words in ("AI" in Korean) without them saying anything of the language.
     scripts: tuple[str, ...]
     borrows: tuple[str, ...]
-    word_cut: _WordCut
     scored_in: ScoredIn
     clean_up: _CleanUp
     # Visible characters it takes to say what English says in one, the median over NTREX-128's news sentences, which
@@ -87,7 +77,6 @@ class _Language:
     word_list: bool = False
 
 
-_SPACES, _CHARACTERS, _DICTIONARY = _WordCut.SPACES, _WordCut.CHARACTERS, _WordCut.DICTIONARY
 _IN_WORDS, _IN_CHARACTERS = ScoredIn.WORDS, ScoredIn.CHARACTERS
 _ENGLISH, _SHARED = _CleanUp.ENGLISH, _CleanUp.SHARED
 _NOT_YET, _READABLE, _SPEAKABLE = _Offered.NOT_YET, _Offered.READABLE, _Offered.SPEAKABLE
@@ -103,7 +92,6 @@ _LANGUAGES = {
             english_name="English",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_ENGLISH,
             length_vs_english=1.0,
@@ -118,7 +106,6 @@ _LANGUAGES = {
             english_name="Spanish",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=1.15,
@@ -132,7 +119,6 @@ _LANGUAGES = {
             english_name="Portuguese",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -146,7 +132,6 @@ _LANGUAGES = {
             english_name="Italian",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -160,7 +145,6 @@ _LANGUAGES = {
             english_name="French",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -174,7 +158,6 @@ _LANGUAGES = {
             english_name="Indonesian",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -188,7 +171,6 @@ _LANGUAGES = {
             english_name="German",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -202,7 +184,6 @@ _LANGUAGES = {
             english_name="Arabic",
             scripts=("Arab",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -216,7 +197,6 @@ _LANGUAGES = {
             english_name="Chinese",
             scripts=("Hani",),
             borrows=("Latn",),
-            word_cut=_CHARACTERS,
             scored_in=_IN_CHARACTERS,
             clean_up=_SHARED,
             length_vs_english=0.40,
@@ -230,7 +210,6 @@ _LANGUAGES = {
             english_name="Korean",
             scripts=("Hang",),
             borrows=("Latn",),
-            word_cut=_SPACES,
             scored_in=_IN_CHARACTERS,
             clean_up=_SHARED,
             length_vs_english=0.49,
@@ -244,7 +223,6 @@ _LANGUAGES = {
             english_name="Japanese",
             scripts=("Hira", "Kana", "Hani"),
             borrows=("Latn",),
-            word_cut=_CHARACTERS,
             scored_in=_IN_CHARACTERS,
             clean_up=_SHARED,
             length_vs_english=0.54,
@@ -258,7 +236,6 @@ _LANGUAGES = {
             english_name="Hindi",
             scripts=("Deva",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -272,7 +249,6 @@ _LANGUAGES = {
             english_name="Bengali",
             scripts=("Beng",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -286,7 +262,6 @@ _LANGUAGES = {
             english_name="Swahili",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -300,7 +275,6 @@ _LANGUAGES = {
             english_name="Yoruba",
             scripts=("Latn",),
             borrows=(),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=None,
@@ -314,7 +288,6 @@ _LANGUAGES = {
             english_name="Russian",
             scripts=("Cyrl",),
             borrows=("Latn",),
-            word_cut=_SPACES,
             scored_in=_IN_WORDS,
             clean_up=_SHARED,
             length_vs_english=1.14,
@@ -328,7 +301,6 @@ _LANGUAGES = {
             english_name="Khmer",
             scripts=("Khmr",),
             borrows=(),
-            word_cut=_DICTIONARY,
             scored_in=_IN_CHARACTERS,
             clean_up=_SHARED,
             length_vs_english=0.73,
@@ -449,23 +421,6 @@ def normal_length_ratio(spoken: str, reading: str) -> float | None:
     until both languages' lengths are measured."""
     spoken_length, reading_length = _LANGUAGES[spoken].length_vs_english, _LANGUAGES[reading].length_vs_english
     return None if spoken_length is None or reading_length is None else reading_length / spoken_length
-
-
-def words(text: str, code: str) -> list[str]:
-    """`text`, written in the language of `code`, cut into its words, leaving out what lies between them."""
-    language = _LANGUAGES[code]
-    match language.word_cut:
-        case _WordCut.SPACES:
-            return text.split()
-        case _WordCut.CHARACTERS:
-            return [piece for piece in _visible_characters(text, language) if _HAS_A_LETTER.search(piece)]
-        case _WordCut.DICTIONARY:
-            # ICU picks its dictionary by the text's script, so the language's own code is locale enough.
-            return [piece for piece in WordBreaker(text, code.partition("_")[0]) if _HAS_A_LETTER.search(piece)]
-
-
-# A piece of text that holds a letter or a number, unlike a space or punctuation.
-_HAS_A_LETTER = regex.compile(r"[\p{L}\p{N}]")
 
 
 def _visible_characters(text: str, language: _Language) -> list[str]:
