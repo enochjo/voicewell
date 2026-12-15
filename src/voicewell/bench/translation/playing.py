@@ -30,10 +30,9 @@ from voicewell.bubbles.translator import (
 )
 from voicewell.clock.stepped import SteppedClock
 from voicewell.intestines import Saying
+from voicewell.languages import BENCH_READING_LANGUAGE, speakable
 from voicewell.played_table import Received, bubble_sent
 
-# The one Reading language the Bench reads in.
-KOREAN = "kor_Hang"
 # How often new words reach the Bubbles, in seconds of speech. Guessed: well inside a word.
 _BEAT_SECONDS = 0.25
 # The most Translation asks out to the translator at once, every stretch playing at once on its own clock: well under
@@ -183,11 +182,11 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
         TODAYS_BUBBLE_DIALS,
         lambda _language, bubble: changed_bubbles.append(bubble),
         counting,
-        # Only Korean is read, so none of it is as heard.
-        frozenset(),
+        # The material is spoken in the one speakable language, English, until it names its own Language pair.
+        frozenset(speakable()),
         lambda _words: None,
     )
-    bubbles.read_in(frozenset({KOREAN}))
+    bubbles.read_in(frozenset({BENCH_READING_LANGUAGE}))
     start = stretch.start_s
     lines, tally = heard(
         [stretch.meeting.turns[number] for number in stretch.played], mistakes, f"{stretch.meeting.name} {start}"
@@ -203,7 +202,7 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
         received.extend(Received(now, bubble_sent(bubble)) for bubble in changed_bubbles)
         changed_bubbles.clear()
         shown: list[ShownClause] = []
-        for bubble in bubbles.shown_in(KOREAN):
+        for bubble in bubbles.shown_in(BENCH_READING_LANGUAGE):
             behind = iter(bubble.heard)
             for clause in bubble.clauses:
                 english = as_translated([next(behind) for _ in clause.at])
@@ -238,6 +237,7 @@ async def _played(stretch: Stretch, translator: Translator, mistakes: Mistakes, 
                         final=finals,
                         saved=saved,
                         ends_at=(line.words[showing - 1].end_s if showing else line.said_at) - start,
+                        final_spans=tuple((word.start_s - start, word.end_s - start) for word in line.words[:finals]),
                     )
                 )
                 handed[number] = None if saved else (showing, finals)

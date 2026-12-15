@@ -58,10 +58,12 @@ REAL_HEARING = Mistakes(
 
 @dataclass(frozen=True)
 class HeardWord:
-    """A word as made-up hearing shows it: `first` until final, then `final`; each at its delay after `end_s`."""
+    """A word as made-up hearing shows it: `first` until final, then `final`; each at its delay after `end_s`. It was
+    said from `start_s`."""
 
     first: SaidWord
     final: SaidWord
+    start_s: float
     end_s: float
 
 
@@ -188,7 +190,7 @@ def heard(turns: Sequence[Turn], mistakes: Mistakes, stretch: str) -> tuple[tupl
                 voice = turn.speaker
             if not pieces or pieces[-1][0] != voice:
                 pieces.append((voice, [], word.start_s))
-            pieces[-1][1].append(HeardWord(first, final, word.end_s))
+            pieces[-1][1].append(HeardWord(first, final, word.start_s, word.end_s))
         lines += [HeardLine(voice, said_at, tuple(words)) for voice, words, said_at in pieces]
     return tuple(lines), tally
 

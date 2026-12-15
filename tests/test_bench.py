@@ -54,6 +54,9 @@ from voicewell.renting.runpod.fake import FakeRunPod
 BUILDS = ("speech model 1", "diarizer 1")
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA")
 
+# One Khmer letter, ក, with a vowel sign below and a sign above stacked on it: one character to a reader.
+KHMER_LETTER = "\u1780\u17bb\u17c6"
+
 # Each exchange of a tiny Test clip lasts 3 seconds: ann's plain turn of three words, then bob's one-word short reply,
 # then a second of quiet.
 EXCHANGE_SECONDS = 3.0
@@ -267,11 +270,13 @@ class Sides:
     bench_folder: Path
     played: list[str] = field(default_factory=list)
     # The Test meetings a Translation reading picks from; how long Haiku takes to answer, in seconds on the Mac's clock;
-    # whether the code after the change translates into Hangul, so its Korean no longer matches the English; and the
-    # Meaning scorer standing in for MetricX; and how many asks each side's Haiku answers before failing every one.
+    # whether the code after the change translates into Hangul, so its Korean no longer matches the English; what both
+    # sides write each letter as, if anything but itself; and the Meaning scorer standing in for
+    # MetricX; and how many asks each side's Haiku answers before failing every one.
     meetings: tuple[str, ...] = ()
     haiku_seconds: float = 0.0
     after_in_hangul: bool = False
+    each_letter_as: str | None = None
     haiku_answers: int | None = None
     meaning_scorer: FakeMeaningScorer = field(default_factory=FakeMeaningScorer)
     # Each Translation side played's translator, standing in for Haiku, in the order played.
@@ -290,7 +295,9 @@ class Sides:
     def translation(self, clock: SteppedClock, checkout: Path | None = None) -> Translation:
         """The Translation route as scripts/bench builds it in `checkout`, Haiku translating on `clock`."""
         after = checkout is not None and (checkout / "code.py").read_text() == "after\n"
-        haiku = FakeTranslator(clock, self.haiku_seconds, in_hangul=after and self.after_in_hangul)
+        haiku = FakeTranslator(
+            clock, self.haiku_seconds, in_hangul=after and self.after_in_hangul, each_letter_as=self.each_letter_as
+        )
         haiku.answers_left = self.haiku_answers
         return Translation(
             self.meetings,
@@ -863,6 +870,25 @@ class TestTheMeaningLabels:
 
         assert str(stopped.value) == refusal
 
+    def test_a_turn_is_long_past_12_s_of_speech_whatever_its_words(self, tmp_path: Path) -> None:
+        # Each A's slow turn of a few words lasts over 12 s; B's quick turn of 40 words lasts 10 s, and C's 12 s exactly,
+        # so only A's are long.
+        meetings: dict[str, list[AmiTurn]] = {
+            "EN2001a": [("A", 0.0, 13.0, "well I think"), ("B", 14.0, 24.0, " ".join(["yes"] * 40))],
+            "IS1009b": [("A", 0.0, 12.5, "the remote control"), ("C", 13.0, 25.0, "so")],
+        }
+        shelf = FakeHomeShelf(SteppedClock())
+        sides = labelled_meetings(shelf, tmp_path, meetings)
+        plan = a_plan(tmp_path / "bench", TRANSLATION.replace("[short reply]", "[long turn]"))
+
+        with pytest.raises(Stopped) as stopped:
+            read(plan, shelf, "no test clip set", tmp_path / "bench", sides)
+
+        assert str(stopped.value) == (
+            "Only 2 Moments in the 2 Test meetings carry long turn, short of 100; at that rate 100 would take 100 Test "
+            "meetings."
+        )
+
 
 class TestMakingByOpus:
     """Making by Opus, shown through the labelling command."""
@@ -956,6 +982,20 @@ class TestATranslationReading:
         assert results["Lag"] == {"typical_s": 2.5, "slowest_s": 2.5}
         assert results["Translation asks"]["asks"] > 0
         assert results["Played"] == {"seconds": 400.0}
+
+    def test_erasure_counts_visible_characters_so_a_khmer_letter_with_stacked_signs_counts_once(
+        self, tmp_path: Path
+    ) -> None:
+        # Haiku writes each letter as កុំ: one letter, with a vowel sign below and a sign above, three code points.
+        run = a_translation_reading(tmp_path, each_letter_as=KHMER_LETTER)
+
+        first = results_of(run)["stretches"][0]
+        assert "កុំ" in first["first_shown"][0]["korean"]
+        # Each clause, as the translator's fake writes it before putting it into Khmer, has one visible character for
+        # each of its characters but spaces.
+        assert first["characters_shown"] == sum(
+            len(f"[kor_Hang] {clause['english'].upper()}".replace(" ", "")) for clause in first["first_shown"]
+        )
 
     def test_lag_leaves_out_the_time_haiku_takes_to_answer(self, tmp_path: Path) -> None:
         run = a_translation_reading(tmp_path, haiku_seconds=5.0)
@@ -1967,6 +2007,23 @@ def watched_moments(side: Path, label: str) -> list[float]:
     """When each moment labelled `label` happened in a side's one Test clip, in seconds on the session's clock."""
     (clip,) = json.loads((side / "watching.json").read_text())["clips"]
     return [moment["at"] for moment in clip["intestines"] if moment["label"] == label]
+
+
+class TestAHearingReading:
+    def test_erasure_counts_visible_characters_taken_back_for_each_saved_one_as_translations_does(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        made = a_test_clip_set(shelf, {"tiny-1": 100})
+        heard(shelf, made, tmp_path, {"tiny-1": 100})
+        plan = "route: hearing\nlabels: [short reply]\nmoments: 100\nmeasures: [Erasure]"
+
+        run = read(a_plan(tmp_path / "bench", plan), shelf, made, tmp_path / "bench")
+
+        short_replies = next(row for row in results_of(run)["rows"] if row["row"] == "short reply")
+        # Each 5 replies in turn, "yes", "no", "sure", "right" and "okay", saved as said: 18 visible characters.
+        assert short_replies["saved_characters"] == 20 * 18
+        assert short_replies["Erasure"] == {"per_saved_character": 0.0, "limit": "under 0.2"}
 
 
 class TestHearingGuessesRemembered:

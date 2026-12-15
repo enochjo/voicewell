@@ -16,6 +16,7 @@ from typing import TypeAliasType
 import numpy as np
 from starlette.types import ASGIApp, Message
 
+from voicewell import languages
 from voicewell.clock.stepped import SteppedClock
 from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, ClosedAs, closed_as
@@ -34,10 +35,10 @@ from voicewell.phone_link.messages import (
     NameVoice,
     PhoneState,
     ReadingLanguageChosen,
+    SessionLanguages,
     TimingCheck,
     ToPhone,
     ToRecorder,
-    UNCHOSEN_READING_LANGUAGE,
     VoiceChanged,
     VoiceNamed,
 )
@@ -335,14 +336,24 @@ class StandInPhone:
         assert all(
             isinstance(
                 message,
-                LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded,
+                LineSaved
+                | LiveLine
+                | LiveLineEnded
+                | VoiceChanged
+                | VoiceNamed
+                | Corrected
+                | Bubble
+                | BubbleEnded
+                | SessionLanguages,
             )
             for message in told
         ), f"the session told a Phone its state again: {told}"
         self._received.extend(Received(self._now(), typing.cast(ToPhone, message)) for message in told)
         last = self._shown[-1]
         lines_told = [
-            message for message in told if not isinstance(message, VoiceNamed | Corrected | Bubble | BubbleEnded)
+            message
+            for message in told
+            if not isinstance(message, VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages)
         ]
         lines = lines_shown([*last.lines, *typing.cast(list[LineSent], lines_told)])
         names = {**last.names, **{named.voice: named.name for named in told if isinstance(named, VoiceNamed)}}
@@ -397,6 +408,12 @@ class StandInPhone:
         Missing audio is, and never arrive."""
         assert self._recorder is not None, "a Stand-in Phone recorded before it tapped to record"
         self._recorder, _ = self._recorder.heard(count)
+
+    async def speak(self, language: str) -> None:
+        """Tells the session its reader says "I speak `language`", returning once dealt with; as the page does, it
+        keeps the Bubbles it shows."""
+        await self._text.send(ReadingLanguageChosen(language))
+        await self._text.settled()
 
     async def name_voice(self, voice: int, name: str) -> None:
         """Asks the session, as a person at the Phone would, to give the voice numbered `voice` the Voice name `name`,
@@ -565,14 +582,11 @@ class SimulatedPhone:
     seed: int = 0
     # Each a moment, a voice's number and a Voice name it asks the session to give, at its first send from then.
     names_voices: tuple[tuple[float, int, str], ...] = ()
-    # The Reading language its reader chooses as soon as it is let in; with none, it never chooses, so reads English.
-    reads_in: str | None = None
-
-    @property
-    def reading_language(self) -> str:
-        """The Reading language its reader reads in: `reads_in`, or, with none, English, as a Phone reads until it
-        chooses."""
-        return self.reads_in or UNCHOSEN_READING_LANGUAGE
+    # The language its reader says "I speak" as soon as it is let in, as the Phone page does, so reads in: by default
+    # the first a session may hear, as for a phone whose device is in it; with none, it never chooses.
+    reads_in: str | None = languages.speakable()[0]
+    # Each a moment and a language its reader then says "I speak" instead, at its first send from then.
+    speaks_from: tuple[tuple[float, str], ...] = ()
 
     def clock[T: (float, np.ndarray)](self, t: T) -> T:
         """What its own clock reads at moment `t`, or at each of several."""
@@ -638,6 +652,8 @@ class _Playing(StandInPhone):
         self._answers: list[tuple[float, TimingCheck, float]] = []
         # Each voice it is still to ask to name, from when, in the order asked.
         self._to_name = sorted(simulated.names_voices)
+        # Each language its reader is still to say it speaks, from when, in order.
+        self._to_speak = sorted(simulated.speaks_from)
 
     def _quiet(self, sent_at: float) -> bool:
         return self.left or any(start < sent_at < end for start, end in self._simulated.stalls)
@@ -657,6 +673,9 @@ class _Playing(StandInPhone):
         while self._to_name and self._to_name[0][0] <= sent_at:
             _, voice, name = self._to_name.pop(0)
             await self.name_voice(voice, name)
+        while self._to_speak and self._to_speak[0][0] <= sent_at:
+            _, language = self._to_speak.pop(0)
+            await self.speak(language)
         if heard < 0:
             if phone.sends_before_its_tap and heard > self._sent:
                 await self._send_out_of_turn(AudioFrame(0, self._heard(self._sent, heard)))

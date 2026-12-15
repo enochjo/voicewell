@@ -18,9 +18,7 @@ from meeteval.wer.matching.greedy_combination_matching import (
 from meeteval.wer.preprocess import preprocess
 from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_distance
 
-# CHiME-8's own clean-up, from chime-utils pinned at commit 1528824 (pyproject.toml).
-from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
-
+from voicewell import languages
 from voicewell.bench.hearing.clip_set import TestClip
 from voicewell.bench.watching_file import SpeakerVoices, WrongWord
 from voicewell.phone_link import ShownWord
@@ -32,8 +30,6 @@ _COLLAR_SECONDS = 5.0
 
 # MeetEval scores sessions; each Test clip is scored alone, as one.
 _SESSION = "test clip"
-
-_clean_up = EnglishTextNormalizer()
 
 # A line a Phone was sent, by the id of its Live line, as Bubbles hold each line: a Saved line is its Live line's.
 type _LineKey = int
@@ -63,11 +59,13 @@ class TurnScore:
     finals: tuple[float, ...]
     guessed_words: int
     guessed_right_words: int
-    # The Saved lines sorted to it, and their words.
+    # The Saved lines sorted to it, their words and their visible characters.
     saved_lines: int
     saved_words: int
-    # By Phone, the shown words its reader lost, and the shown lines' voice changes, of the lines sorted to it.
-    erased_words: Mapping[str, int]
+    saved_characters: int
+    # By Phone, the visible characters of the shown words its reader lost, and the shown lines' voice changes, of the
+    # lines sorted to it.
+    erased_characters: Mapping[str, int]
     voice_changes: Mapping[str, int]
     # From each of its lines first shown on a Phone to that line's voice changes there.
     voice_change_waits: tuple[float, ...]
@@ -109,7 +107,8 @@ class _Counts:
     guessed_right_words: int = 0
     saved_lines: int = 0
     saved_words: int = 0
-    erased_words: Counter[str] = field(default_factory=Counter)
+    saved_characters: int = 0
+    erased_characters: Counter[str] = field(default_factory=Counter)
     voice_changes: Counter[str] = field(default_factory=Counter)
     voice_change_waits: list[float] = field(default_factory=list)
     renamed_words: list[int] = field(default_factory=list)
@@ -243,7 +242,8 @@ def score(played: PlayedTable, clip: TestClip) -> ClipScore:
                 guessed_right_words=counted.guessed_right_words,
                 saved_lines=counted.saved_lines,
                 saved_words=counted.saved_words,
-                erased_words=dict(counted.erased_words),
+                saved_characters=counted.saved_characters,
+                erased_characters=dict(counted.erased_characters),
                 voice_changes=dict(counted.voice_changes),
                 voice_change_waits=tuple(counted.voice_change_waits),
                 renamed_words=tuple(counted.renamed_words),
@@ -293,7 +293,8 @@ def _said_wrong(person: "_Segment", voice: "_Segment | None", whoever: str | Non
 def _sort_lines(
     played: PlayedTable, clip: TestClip, matched: Sequence[Counter[int]], counts: Sequence[_Counts]
 ) -> None:
-    """Counts each shown line's Saved words, erased words, voice changes and renamings to the turn it is sorted to."""
+    """Counts each shown line's Saved words and characters, erased characters, voice changes and renamings to the turn
+    it is sorted to."""
     turn_of_saved = [
         min(found, key=lambda turn: (-found[turn], turn))
         if found
@@ -304,6 +305,9 @@ def _sort_lines(
     for number, line in enumerate(played.saved):
         counts[turn_of_saved[number]].saved_lines += 1
         counts[turn_of_saved[number]].saved_words += len(line.words)
+        counts[turn_of_saved[number]].saved_characters += sum(
+            languages.visible_characters(word.text) for word in line.words
+        )
     for renamed in played.renamed:
         turn = counts[turn_of_saved[saved_of[renamed.line.live_line]]]
         turn.renamed_words.append(len(renamed.line.words))
@@ -320,8 +324,8 @@ def _sort_lines(
         for key, at in said_at.items()
     }
     for phone, record in played.shown.items():
-        for key in _erased_by_line(played, phone):
-            counts[turn_of_line[key]].erased_words[phone] += 1
+        for word, key in _erased_by_line(played, phone):
+            counts[turn_of_line[key]].erased_characters[phone] += languages.visible_characters(word.text)
         for changed, waited in _voice_changes(record):
             turn = counts[turn_of_saved[changed]]
             turn.voice_changes[phone] += 1
@@ -358,8 +362,8 @@ def _voice_changes(record: Sequence[Shown]) -> Iterator[tuple[int, float]]:
                 yield line.id, showing.at - first_at[line.id]
 
 
-def _erased_by_line(played: PlayedTable, phone: str) -> list[_LineKey]:
-    """Each shown word the reader of the Phone named `phone` lost, by its line: from one showing to the next, those
+def _erased_by_line(played: PlayedTable, phone: str) -> list[tuple[ShownWord, _LineKey]]:
+    """Each shown word the reader of the Phone named `phone` lost, with its line: from one showing to the next, those
     left out of the most words kept in order."""
     read = _read_bubbles(played, phone) if phone in played.as_heard else _read_lines(played, phone)
     return [lost for before, now in itertools.pairwise(read) for lost in _lost(before, now)]
@@ -391,9 +395,9 @@ def _read_bubbles(played: PlayedTable, phone: str) -> Iterator[_Read]:
         yield tuple(read)
 
 
-def _lost(before: _Read, now: _Read) -> list[_LineKey]:
-    """The lines of the words of `before` left out of the longest run kept in order in `now`, counting a "…" that
-    gave way to its Guessed word as kept."""
+def _lost(before: _Read, now: _Read) -> list[tuple[ShownWord, _LineKey]]:
+    """The words of `before`, each with its line, left out of the longest run kept in order in `now`, counting a "…"
+    that gave way to its Guessed word as kept."""
     start = 0
     while start < min(len(before), len(now)) and _kept(before[start][0], now[start][0]):
         start += 1
@@ -420,7 +424,7 @@ def _lost(before: _Read, now: _Read) -> list[_LineKey]:
         elif column < len(other) and most[row][column + 1] >= most[row + 1][column]:
             column += 1
         else:
-            lost.append(one[row][1])
+            lost.append(one[row])
             row += 1
     return lost
 
@@ -769,5 +773,5 @@ def _segments(words: Iterable[_Spoken]) -> list[_Segment]:
             said_word=word.said_word,
         )
         for word in words
-        if (cleaned := _clean_up(word.text))
+        if (cleaned := languages.scoring_clean_up(word.text, languages.BENCH_SPOKEN_LANGUAGE))
     ]

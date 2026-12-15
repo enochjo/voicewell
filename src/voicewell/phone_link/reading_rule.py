@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeAliasType
 
-from voicewell.phone_link.messages import ShownWord
+from voicewell.phone_link.messages import SessionChange, ShownWord
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -61,6 +61,10 @@ def _shown_word(value: object) -> bool:
 SHOWN_WORD_KINDS: tuple[str, ...] = typing.get_args(typing.get_type_hints(ShownWord)["kind"])
 
 
+# Every change a Phone may make to the session's languages.
+SESSION_CHANGES: tuple[str, ...] = typing.get_args(SessionChange.__value__)
+
+
 def _whole(value: object) -> bool:
     return isinstance(value, float) and value.is_integer()
 
@@ -76,9 +80,30 @@ FIELD_TYPES: Mapping[object, FieldType] = {
         lambda value: tuple(ShownWord(**one) for one in value),
     ),
     str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
+    str | None: FieldType(
+        "string or none",
+        "string | null",
+        lambda value: value is None or isinstance(value, str),
+        'field === null || typeof field === "string"',
+        lambda value: value,
+    ),
+    SessionChange: FieldType(
+        "session change",
+        " | ".join(json.dumps(change) for change in SESSION_CHANGES),
+        lambda value: value in SESSION_CHANGES,
+        " || ".join(f"field === {json.dumps(change)}" for change in SESSION_CHANGES),
+        str,
+    ),
     float: FieldType("number", "number", lambda value: isinstance(value, float), 'typeof field === "number"', float),
     int: FieldType("whole number", "number", _whole, "Number.isInteger(field)", int),
     bool: FieldType("yes or no", "boolean", lambda value: isinstance(value, bool), 'typeof field === "boolean"', bool),
+    tuple[str, ...]: FieldType(
+        "strings",
+        "readonly string[]",
+        lambda value: isinstance(value, list) and all(isinstance(one, str) for one in value),
+        'Array.isArray(field) && field.every((one) => typeof one === "string")',
+        tuple,
+    ),
     tuple[int, ...]: FieldType(
         "whole numbers",
         "readonly number[]",

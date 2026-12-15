@@ -1,7 +1,16 @@
-// What the Phone page shows of a session, its Bubbles, drawn from the screen the pure piece gives. The Phone page draws
+// What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Bench's Watching page draws it as the Phone page did.
 import type { ShownWord } from "./phone_link";
-import { bubbleLook, type Screen, SPEAKING_CUE_PULSE, speakingCue, voiceShown, wordsBeneath } from "./pure_piece";
+import {
+  bubbleLook,
+  feedShown,
+  notTranslatedMark,
+  type Screen,
+  SPEAKING_CUE_PULSE,
+  speakingCue,
+  voiceShown,
+  wordsBeneath,
+} from "./pure_piece";
 
 export function SessionView({
   screen,
@@ -14,9 +23,19 @@ export function SessionView({
     <>
       <style>{`@keyframes ${SPEAKING_CUE_PULSE} { 50% { opacity: 0.25; } }`}</style>
       <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
-        {screen.bubbles.map((bubble) => {
+        {feedShown(screen).map((item, place) => {
+          if (item.kind === "note") {
+            // A change of the session's languages, small and centred between the Bubbles.
+            return (
+              <li key={`note-${place}`} style={NOTE}>
+                {item.text}
+              </li>
+            );
+          }
+          const bubble = item.bubble;
           const beneath = wordsBeneath(bubble);
           const cue = speakingCue(bubble, reducedMotion);
+          const mark = notTranslatedMark(bubble);
           return (
             // A Bubble shows its words in the Reading language, then as heard the words that may still change, in grey,
             // or translated the Speaking cue while more may show, and any words heard behind its translation in small
@@ -39,6 +58,7 @@ export function SessionView({
                   <Words words={beneath} />
                 </div>
               )}
+              {mark === null ? null : <div style={{ fontSize: "0.75em", color: "#9a5b00" }}>{mark}</div>}
             </li>
           );
         })}
@@ -53,6 +73,14 @@ const BUBBLE = {
   borderRadius: "1em",
   padding: "0.5em 0.75em",
   marginBottom: "0.6em",
+} as const;
+
+// A note in the feed, a small grey pill between the Bubbles.
+const NOTE = {
+  textAlign: "center",
+  fontSize: "0.75em",
+  color: "#4a4d57",
+  margin: "0.4em 0 0.8em",
 } as const;
 
 // `words`, each followed by one space but the last: each Drowned word in grey, and each Guessed word in italics in

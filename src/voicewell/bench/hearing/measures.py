@@ -39,11 +39,12 @@ def _worst_phone(row: Row, count: Callable[[TurnScore], Mapping[str, int]]) -> i
 
 
 def _erasure(row: Row) -> Figures:
-    """Erasure: the shown words of the row's lines a reader lost, the worst Phone's, for each word of its Saved
-    lines."""
+    """Erasure: the visible characters of the shown words of the row's lines a reader lost, the worst Phone's, for each
+    visible character of its Saved lines."""
     return {
-        "per_saved_word": _share(
-            _worst_phone(row, lambda turn: turn.erased_words), sum(turn.saved_words for turn in _every_turn(row))
+        "per_saved_character": _share(
+            _worst_phone(row, lambda turn: turn.erased_characters),
+            sum(turn.saved_characters for turn in _every_turn(row)),
         )
     }
 
@@ -147,7 +148,7 @@ def _wrong_person(row: Row) -> Figures:
 _MEASURES: tuple[Measure[Row], ...] = (
     Measure(
         "Erasure",
-        "Words shown and then taken back off the screen, for each word that stayed.",
+        "Characters shown and then taken back off the screen, for each character that stayed.",
         _erasure,
         0.2,
         lambda limit: f"under {limit:g}",

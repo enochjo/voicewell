@@ -180,6 +180,7 @@ def _row(name: str, by_clip: Sequence[Sequence[TurnScore]], plan: BenchPlan) -> 
         "wrong_words": sum(turn.wrong_words for turn in turns),
         "saved_lines": sum(turn.saved_lines for turn in turns),
         "saved_words": sum(turn.saved_words for turn in turns),
+        "saved_characters": sum(turn.saved_characters for turn in turns),
     }
     return row | plan.measures_shown(OFFERED, by_clip)
 

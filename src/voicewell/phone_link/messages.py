@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from voicewell import languages
+
 
 @dataclass(frozen=True)
 class HostsPhone:
@@ -110,8 +112,8 @@ class Corrected:
 class Bubble:
     """Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
     voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
-    then the Speaking cue while `speaking`; and beneath, the words `heard` its translation is of, so a reader can check
-    it. A Bubble sent again with the same id replaces the one shown."""
+    then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and beneath, the
+    words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown."""
 
     id: int
     voice: int
@@ -119,6 +121,7 @@ class Bubble:
     spoken: tuple[ShownWord, ...]
     heard: tuple[ShownWord, ...]
     speaking: bool
+    not_translated: bool
     kind: Literal["bubble"] = "bubble"
 
 
@@ -130,10 +133,38 @@ class BubbleEnded:
     kind: Literal["bubble_ended"] = "bubble_ended"
 
 
+# How a Phone changed the session's languages: "joined", let in or choosing what it speaks for the first time; "left";
+# or "changed" what it speaks.
+type SessionChange = Literal["joined", "left", "changed"]
+
+
+@dataclass(frozen=True)
+class SessionLanguages:
+    """Tells a Phone the session's Spoken languages, `spoken`, in READING_LANGUAGES' order, and how many Phones are
+    `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
+    yet to choose; `yours`, whether it is this Phone."""
+
+    spoken: tuple[str, ...]
+    here: int
+    change: SessionChange
+    language: str | None
+    yours: bool
+    kind: Literal["session_languages"] = "session_languages"
+
+
 # Every message the Session app sends a Phone on its text connection: its state, once, as it is let in, then any of the
 # others, each as it happens.
 type ToPhone = (
-    PhoneState | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded
+    PhoneState
+    | LineSaved
+    | LiveLine
+    | LiveLineEnded
+    | VoiceChanged
+    | VoiceNamed
+    | Corrected
+    | Bubble
+    | BubbleEnded
+    | SessionLanguages
 )
 
 
@@ -191,36 +222,19 @@ class NameVoice:
     kind: Literal["name_voice"] = "name_voice"
 
 
-# Every Reading language a Phone may choose, by its language and script codes, with its name in its own script:
-# English, the spoken language, and those the translator is published as translating well.
-READING_LANGUAGES: Mapping[str, str] = {
-    "eng_Latn": "English",
-    "spa_Latn": "Español",
-    "por_Latn": "Português",
-    "ita_Latn": "Italiano",
-    "fra_Latn": "Français",
-    "ind_Latn": "Bahasa Indonesia",
-    "deu_Latn": "Deutsch",
-    "arb_Arab": "العربية",
-    "zho_Hans": "中文",
-    "kor_Hang": "한국어",
-    "jpn_Jpan": "日本語",
-    "hin_Deva": "हिन्दी",
-    "ben_Beng": "বাংলা",
-    "swh_Latn": "Kiswahili",
-    "yor_Latn": "Yorùbá",
-}
+# Every Reading language a Phone may choose, by its code, with its name in its own script, in the order it is offered.
+READING_LANGUAGES: Mapping[str, str] = {code: languages.own_name(code) for code in languages.readable()}
 
-
-# The Reading language of a Phone that hasn't chosen one: English.
-UNCHOSEN_READING_LANGUAGE = "eng_Latn"
+# The BCP 47 language subtag a browser gives a device set to each of READING_LANGUAGES, by its code, so a Phone starts
+# in its device's language.
+READING_LANGUAGE_DEVICE_TAGS: Mapping[str, str] = {code: languages.device_tag(code) for code in languages.readable()}
 
 
 @dataclass(frozen=True)
 class ReadingLanguageChosen:
-    """Tells the session, on a Phone's text connection, that its reader reads in `language`, one of
-    READING_LANGUAGES by its code, from now on; one naming any other is no message. A Phone that hasn't chosen reads
-    UNCHOSEN_READING_LANGUAGE."""
+    """Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
+    READING_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
+    any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing."""
 
     language: str
     kind: Literal["reading_language_chosen"] = "reading_language_chosen"

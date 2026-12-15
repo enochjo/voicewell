@@ -87,9 +87,10 @@ class DecodedWord(NamedTuple):
 
 
 class WordStatistics:
-    """Turns what a Grid run heard into words: the word list weighs `weight` against the speech model, each word earns
-    `word_bonus`, the `kept_guesses` likeliest guesses at each stretch are kept, and `beam` candidate texts. The word
-    list is read once a program, taking a second or two, after fetching it unless this machine already has it."""
+    """Turns what a Grid run heard into words: the word list, where one is leant on, weighs `weight` against the speech
+    model, each word earning `word_bonus`; the `kept_guesses` likeliest guesses at each stretch are kept, and `beam`
+    candidate texts. The word list is read once a program, taking a second or two, after fetching it unless this machine
+    already has it."""
 
     def __init__(self, weight: float, word_bonus: float, kept_guesses: int, beam: int) -> None:
         self._word_list = _word_list(weight, word_bonus)
@@ -98,37 +99,37 @@ class WordStatistics:
         self._kept_guesses = kept_guesses
         self._beam = beam
 
-    def words(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
-        """The words heard over `window`, from its likeliest guesses for which `allowed` holds; a stretch with none is
-        heard as nothing. The top text's words come first, in order, then runner-up words not already given there."""
+    def words(
+        self, window: Sequence[Guesses], preferred: Callable[[str], bool], with_word_list: bool
+    ) -> list[DecodedWord]:
+        """The words heard over `window`, from each stretch's guesses `preferred` holds for and its top guess, leaning on
+        the word list only `with_word_list`: the top text's words first, in order, then runner-ups not given there."""
+        guesses = [_read(stretch, preferred) for stretch in window]
         remembered = _remembered
         if remembered is None:
-            return self._decoded(window, allowed)
-        # Only the allowed guesses are read, so they and the dials are all a decoding depends on besides its code.
+            return self._decoded(window, guesses, with_word_list)
+        # Only the guesses read, the dials and whether the word list is leant on are all a decoding depends on besides
+        # its code.
         read = [
-            [
-                float(stretch.start),
-                float(stretch.end),
-                [[guess.spelling, float(guess.score)] for guess in stretch.likeliest if allowed(guess.spelling)],
-            ]
-            for stretch in window
+            [float(stretch.start), float(stretch.end), [[spelling, float(score)] for spelling, score in read]]
+            for stretch, read in zip(window, guesses, strict=True)
         ]
-        dials = [self._weight, self._word_bonus, self._kept_guesses, self._beam]
+        dials = [self._weight, self._word_bonus, self._kept_guesses, self._beam, with_word_list]
         key = hashlib.sha256(json.dumps([_decoding(), dials, read]).encode()).hexdigest()
         if (kept := remembered.recall(key)) is not None:
             return [DecodedWord(*word) for word in json.loads(kept)]
-        words = self._decoded(window, allowed)
+        words = self._decoded(window, guesses, with_word_list)
         remembered.keep(key, json.dumps(words).encode())
         return words
 
-    def _decoded(self, window: Sequence[Guesses], allowed: Callable[[str], bool]) -> list[DecodedWord]:
+    def _decoded(
+        self, window: Sequence[Guesses], guesses: Sequence[Sequence[tuple[str, float]]], with_word_list: bool
+    ) -> list[DecodedWord]:
         labels = ["", " "]
         rows: list[dict[int, float]] = []
-        for stretch in window:
+        for read in guesses:
             row: dict[int, float] = {}
-            for spelling, score in [guess for guess in stretch.likeliest if allowed(guess.spelling)][
-                : self._kept_guesses
-            ]:
+            for spelling, score in read[: self._kept_guesses]:
                 if spelling not in labels:
                     labels.append(spelling)
                 row[labels.index(spelling)] = score
@@ -140,7 +141,7 @@ class WordStatistics:
         for number, row in enumerate(rows):
             for label, score in row.items():
                 scores[number, label] = score
-        decoder = BeamSearchDecoderCTC(Alphabet(labels, False), self._word_list)
+        decoder = BeamSearchDecoderCTC(Alphabet(labels, False), self._word_list if with_word_list else None)
         try:
             texts = decoder.decode_beams(scores, beam_width=self._beam)
         finally:
@@ -161,23 +162,26 @@ class WordStatistics:
                 ):
                     continue
                 given.append((word, first, after))
-                sureness = _word_sureness(word, window[first:after], allowed)
+                sureness = _word_sureness(word, guesses[first:after])
                 words.append(DecodedWord(word, window[first].start, window[after - 1].end, rank == 0, sureness))
         return words
 
 
-def _word_sureness(word: str, stretches: Sequence[Guesses], allowed: Callable[[str], bool]) -> float:
-    """How sure the speech model was of `word` over `stretches`, the chance a stretch its allowed guesses there had, on
+def _read(stretch: Guesses, preferred: Callable[[str], bool]) -> list[tuple[str, float]]:
+    """The guesses at `stretch` the decoder reads, likeliest first: those `preferred` holds for, and its top guess though
+    it doesn't, so speech in an unexpected script is kept rather than heard as nothing."""
+    return [guess for rank, guess in enumerate(stretch.likeliest) if not rank or preferred(guess.spelling)]
+
+
+def _word_sureness(word: str, stretches: Sequence[Sequence[tuple[str, float]]]) -> float:
+    """How sure the speech model was of `word` over `stretches`, the chance a stretch its guesses read there had, on
     average in log score. The word scorer learned from it, so a change to how it is worked out moves the Bench."""
     its = []
-    for stretch in stretches:
-        guesses = [guess for guess in stretch.likeliest if allowed(guess.spelling)]
+    for guesses in stretches:
         # shortcut: `word`'s own guess at a stretch is taken as its likeliest one spelling a part of it or a word
         # break, as the decoder's path isn't given back.
         its.append(
-            max(
-                (guess.score for guess in guesses if guess.spelling in word or guess.spelling == " "), default=-math.inf
-            )
+            max((score for spelling, score in guesses if spelling in word or spelling == " "), default=-math.inf)
         )
     return math.exp(sum(its) / len(its))
 

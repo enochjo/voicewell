@@ -136,6 +136,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 0,
                   "voice": 0,
                   "translated": [
@@ -251,6 +252,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 0,
                   "voice": 1,
                   "translated": [
@@ -285,6 +287,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 1,
                   "voice": 1,
                   "translated": [
@@ -344,6 +347,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 2,
                   "voice": 0,
                   "translated": [
@@ -731,6 +735,17 @@
                 }
               },
               {
+                "at": 0.1,
+                "message": {
+                  "kind": "session_languages",
+                  "spoken": ["eng_Latn"],
+                  "here": 1,
+                  "change": "joined",
+                  "language": "eng_Latn",
+                  "yours": true
+                }
+              },
+              {
                 "at": 1.0,
                 "message": {
                   "kind": "live_line",
@@ -765,6 +780,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 0,
                   "voice": 0,
                   "translated": [
@@ -880,6 +896,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 0,
                   "voice": 1,
                   "translated": [
@@ -914,6 +931,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 1,
                   "voice": 1,
                   "translated": [
@@ -973,6 +991,7 @@
                 "message": {
                   "kind": "bubble",
                   "speaking": false,
+                  "not_translated": false,
                   "id": 2,
                   "voice": 0,
                   "translated": [

@@ -24,15 +24,18 @@ function isShownWord(word: unknown): boolean {
 }
 
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "shown words" | "string" | "number" | "whole number" | "yes or no" | "whole numbers";
+export type FieldType = "shown words" | "string" | "string or none" | "session change" | "number" | "whole number" | "yes or no" | "strings" | "whole numbers";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
   "shown words": (field) => Array.isArray(field) && field.every(isShownWord),
   "string": (field) => typeof field === "string",
+  "string or none": (field) => field === null || typeof field === "string",
+  "session change": (field) => field === "joined" || field === "left" || field === "changed",
   "number": (field) => typeof field === "number",
   "whole number": (field) => Number.isInteger(field),
   "yes or no": (field) => typeof field === "boolean",
+  "strings": (field) => Array.isArray(field) && field.every((one) => typeof one === "string"),
   "whole numbers": (field) => Array.isArray(field) && field.every(Number.isInteger),
 };
 
@@ -157,8 +160,8 @@ export interface Corrected {
 /**
  * Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
  * voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
- * then the Speaking cue while `speaking`; and beneath, the words `heard` its translation is of, so a reader can check
- * it. A Bubble sent again with the same id replaces the one shown.
+ * then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and beneath, the
+ * words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown.
  */
 export interface Bubble {
   readonly kind: "bubble";
@@ -168,6 +171,7 @@ export interface Bubble {
   readonly spoken: readonly ShownWord[];
   readonly heard: readonly ShownWord[];
   readonly speaking: boolean;
+  readonly not_translated: boolean;
 }
 
 /** Tells a Phone that the Bubble `id` shows no more, as every word it showed was taken back. */
@@ -176,8 +180,22 @@ export interface BubbleEnded {
   readonly id: number;
 }
 
+/**
+ * Tells a Phone the session's Spoken languages, `spoken`, in READING_LANGUAGES' order, and how many Phones are
+ * `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
+ * yet to choose; `yours`, whether it is this Phone.
+ */
+export interface SessionLanguages {
+  readonly kind: "session_languages";
+  readonly spoken: readonly string[];
+  readonly here: number;
+  readonly change: "joined" | "left" | "changed";
+  readonly language: string | null;
+  readonly yours: boolean;
+}
+
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -192,8 +210,9 @@ const toPhoneFields = {
   voice_changed: { was: "whole number", voice: "whole number" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
-  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no" },
+  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no", not_translated: "yes or no" },
   bubble_ended: { id: "whole number" },
+  session_languages: { spoken: "strings", here: "whole number", change: "session change", language: "string or none", yours: "yes or no" },
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
 };
@@ -272,9 +291,9 @@ export interface NameVoice {
 }
 
 /**
- * Tells the session, on a Phone's text connection, that its reader reads in `language`, one of
- * READING_LANGUAGES by its code, from now on; one naming any other is no message. A Phone that hasn't chosen reads
- * UNCHOSEN_READING_LANGUAGE.
+ * Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
+ * READING_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
+ * any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing.
  */
 export interface ReadingLanguageChosen {
   readonly kind: "reading_language_chosen";
@@ -301,6 +320,25 @@ export const readingLanguages = {
   ben_Beng: "বাংলা",
   swh_Latn: "Kiswahili",
   yor_Latn: "Yorùbá",
+} as const;
+
+/** The BCP 47 language subtag a browser gives a device set to each Reading language, by its code. */
+export const readingLanguageDeviceTags = {
+  eng_Latn: "en",
+  spa_Latn: "es",
+  por_Latn: "pt",
+  ita_Latn: "it",
+  fra_Latn: "fr",
+  ind_Latn: "id",
+  deu_Latn: "de",
+  arb_Arab: "ar",
+  zho_Hans: "zh",
+  kor_Hang: "ko",
+  jpn_Jpan: "ja",
+  hin_Deva: "hi",
+  ben_Beng: "bn",
+  swh_Latn: "sw",
+  yor_Latn: "yo",
 } as const;
 
 /**

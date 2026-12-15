@@ -27,12 +27,16 @@ A named set of people who usually meet together, shared by the **Accounts** invi
 _Avoid_: Team, room, workspace
 
 **Spoken languages**:
-The languages the **Host** says will be spoken in a session.
+The languages the **Phones** in a session say they speak. They change as a **Phone** joins, leaves or changes its "I speak", and only speech after the change follows them.
 _Avoid_:
 
 **Reading language**:
-The one language a reader reads a session in, chosen on their **Phone**. One other than the spoken language is read as a translation.
+The one language a reader reads a session in, chosen on their **Phone** as "I speak". Speech in it is shown as heard; speech in any other language is translated into it, except speech in a language no one chose to speak, which is shown as heard.
 _Avoid_: Target language, output language
+
+**Language pair**:
+The one spoken language and one **Reading language** a **Bench** run plays, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
+_Avoid_: Direction, language combination
 
 **Recording**:
 Everything one **Phone** hears in a session, kept as one audio file.
@@ -117,7 +121,7 @@ When a word first appears to a reader, before it may change.
 _Avoid_: First guess, partial latency
 
 **Erasure**:
-How much of what a reader saw was then taken off their screen. Hearing counts it as a share of the final words; Translation as characters per 100 shown.
+How much of what a reader saw was then taken off their screen, counted in visible characters, spaces left out, whatever the **Reading language**: a letter with signs stacked on it counts once. Hearing gives it as a share of the characters of the **Saved lines**; Translation per 100 shown.
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
@@ -125,7 +129,7 @@ One stretch of one person's speech, cut at a pause, a change of speaker or the l
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one **Temporary voice**'s speech until that voice pauses, in the reader's own language. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
+What a reader sees of one **Temporary voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's own language. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
 _Avoid_: Reader view, reading, message, card
 
 **Clause**:

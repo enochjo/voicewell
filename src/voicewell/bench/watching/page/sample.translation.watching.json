@@ -151,6 +151,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -163,6 +164,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -197,6 +199,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -209,6 +212,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -221,6 +225,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -243,6 +248,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -273,6 +279,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -299,6 +306,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }
@@ -330,6 +338,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -352,6 +361,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }
@@ -383,6 +393,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -405,6 +416,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }
@@ -466,6 +478,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -478,6 +491,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -552,6 +566,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -564,6 +579,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -576,6 +592,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -598,6 +615,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -628,6 +646,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -654,6 +673,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }
@@ -685,6 +705,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -707,6 +728,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }
@@ -738,6 +760,7 @@
               "spoken": [],
               "heard": [],
               "speaking": true,
+              "not_translated": false,
               "kind": "bubble"
             }
           },
@@ -760,6 +783,7 @@
                 }
               ],
               "speaking": false,
+              "not_translated": false,
               "kind": "bubble"
             }
           }

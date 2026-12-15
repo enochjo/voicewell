@@ -9,7 +9,7 @@ from datetime import datetime
 
 from starlette.applications import Starlette
 
-from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, reads_as_heard
+from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials
 from voicewell.bubbles.translator import (
     Guess,
     GuessToTranslate,
@@ -33,7 +33,8 @@ from voicewell.played_table.stand_in_phone import (
     SimulatedPhone,
     StandInPhones,
 )
-from voicewell.session_app import ENGLISH, LineRenamed, SessionApp, bubble_sent
+from voicewell import languages
+from voicewell.session_app import LineRenamed, SessionApp, bubble_sent
 from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
@@ -80,7 +81,8 @@ class PlayedTable:
     renamed: tuple[LineRenamed, ...]
     # Every key moment of its Intestines, in the order said.
     intestines: tuple[Moment, ...]
-    # Each Phone that read a Spoken language, so showed its Bubbles as heard.
+    # Each Phone that spoke a language the session may hear, a Spoken language once it chose, so showed the Bubbles in
+    # it as heard.
     as_heard: frozenset[str]
 
 
@@ -91,18 +93,18 @@ async def play_table(
     voices: GroupVoices,
     translator: Callable[[SteppedClock], Translator],
     names_at_the_end: Callable[["PlayedTable"], Mapping[int, str]],
-    spoken_languages: frozenset[str] = ENGLISH,
+    speakable: frozenset[str] = frozenset(languages.speakable()),
     dials: Dials = TODAYS_DIALS,
     *,
     bubble_dials: BubbleDials,
 ) -> PlayedTable:
-    """Plays `phones`, the first the Host's, each Recording heard by its Phone's name, for `seconds` of a session and
-    until all is heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
+    """Plays `phones`, the first the Host's, each Recording heard by its Phone's name, for `seconds` of a session that
+    may hear `speakable` spoken, by default every speakable language, and until all is heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays.
     clock = SteppedClock.moved_only_by_steps()
     started = clock.now()
     kept = _Keeping(clock, started)
-    session = SessionApp(listener, clock, voices, spoken_languages, dials, bubble_dials, translator(clock), kept)
+    session = SessionApp(listener, clock, voices, speakable, dials, bubble_dials, translator(clock), kept)
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
         await table.play_until(seconds)
@@ -113,9 +115,7 @@ async def play_table(
         closed = dict(zip(phones, table.closed, strict=True))
         shown = dict(zip(phones, table.shown, strict=True))
         received = dict(zip(phones, table.received, strict=True))
-        as_heard = frozenset(
-            name for name, phone in phones.items() if reads_as_heard(phone.reading_language, spoken_languages)
-        )
+        as_heard = frozenset(name for name, phone in phones.items() if phone.reads_in in speakable)
         played = PlayedTable(session.saved(), closed, shown, received, session.renamed(), tuple(kept.moments), as_heard)
         await table.name_voices(names_at_the_end(played))
         return replace(played, received=dict(zip(phones, table.received, strict=True)))

@@ -13,13 +13,17 @@ import {
   type ClosedAs,
   connectionAddress,
   type FromPhone,
+  type FromPhoneOnText,
   heard,
   notLetInStatus,
   ownerPassHeader,
   type PhoneRecorder,
+  readingLanguageDeviceTags,
+  readingLanguages,
   readSessionStart,
   readToPhone,
   readToRecorder,
+  type SessionLanguages,
   type SessionStart,
   type ShownWord,
   type ToPhone,
@@ -35,23 +39,26 @@ export type Connection = "text" | "audio";
  * kept apart from the recorder's part, so the Bubbles stay shown whatever the recorder does.
  */
 export type Screen =
-  // A way to start a session.
-  | { readonly kind: "start" }
-  // A session is starting, and the page waits for the Front desk's answer.
-  | { readonly kind: "starting" }
+  // A way to start a session: the "I speak" grid, with the Reading language `speaks` chosen, or none yet, and Start.
+  | { readonly kind: "start"; readonly speaks: string | null }
+  // A session is starting, the Host speaking `speaks`, and the page waits for the Front desk's answer.
+  | { readonly kind: "starting"; readonly speaks: string }
   // The page has opened its Phone connection to the session at `sessionAddress` and waits to be told it is ready.
-  // It shows the same as starting.
-  | { readonly kind: "joining"; readonly sessionAddress: string }
-  // The session couldn't start: `why`, in words for the Host, and a way to start again.
-  | { readonly kind: "start_failed"; readonly why: string }
+  // It shows the same as starting. The Host chose `speaks` before starting; a Guest's page starts in it, its device's
+  // language, or in none.
+  | { readonly kind: "joining"; readonly sessionAddress: string; readonly speaks: string | null }
+  // The session couldn't start: `why`, in words for the Host, and a way to start again, still speaking `speaks`.
+  | { readonly kind: "start_failed"; readonly why: string; readonly speaks: string | null }
   // One of the page's Phone connections closed: `why`, in words for the person, and a way to start a session. It shows
   // the same as start_failed.
-  | { readonly kind: "session_lost"; readonly why: string }
-  // The page is in the session, where the Phone's audio connection opens at `audioAddress`. It shows the `bubbles` it
-  // was sent, as the Phone link shows them, beside its recorder's part, each voice by the Voice name last told it, in
-  // `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the last 2 seconds is
-  // `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the `corrections` it
-  // was told of so far.
+  | { readonly kind: "session_lost"; readonly why: string; readonly speaks: string | null }
+  // The page is in the session, where the Phone's audio connection opens at `audioAddress`. Until it has `joined`, a
+  // Guest's page shows the "I speak" grid and Join. It shows the `bubbles` it was sent, as the Phone link shows them,
+  // and the `notes` of each change of the Spoken languages among them, beside its recorder's part, each voice by the
+  // Voice name last told it, in `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the
+  // last 2 seconds is `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the
+  // `corrections` it was told of so far. Its header shows the Reading language it `speaks`, the session's `spoken`
+  // languages, and how many Phones are `here`.
   | {
       readonly kind: "in_session";
       readonly audioAddress: string;
@@ -60,7 +67,18 @@ export type Screen =
       readonly highlightedBubbles: ReadonlyMap<number, number>;
       readonly corrections: number;
       readonly recorder: RecorderPart;
+      readonly speaks: string | null;
+      readonly joined: boolean;
+      readonly spoken: readonly string[];
+      readonly here: number;
+      readonly notes: readonly Note[];
     };
+
+/** A note in the feed of a change of the Spoken languages: its `text`, shown after each Bubble up to the id `after`. */
+export interface Note {
+  readonly after: number;
+  readonly text: string;
+}
 
 /** The recorder's part of the page in a session. */
 export type RecorderPart =
@@ -75,6 +93,10 @@ export type RecorderPart =
 export type Happening =
   // The person tapped to start a session, on a page keeping `ownerPass`, the Owner pass, or null when it keeps none.
   | { readonly kind: "start_tapped"; readonly ownerPass: string | null }
+  // The person chose "I speak `language`", one of the Reading languages by its code, on the grid or in the header.
+  | { readonly kind: "speaks_chosen"; readonly language: string }
+  // A Guest tapped to join, speaking the language chosen.
+  | { readonly kind: "join_tapped" }
   // The Front desk answered the page's ask to start a session with `status` and `text`, as received.
   | { readonly kind: "front_desk_answered"; readonly status: number; readonly text: string }
   // The page's ask to start a session got no answer, such as when the Phone lost its connection.
@@ -122,6 +144,7 @@ export type Effect =
   | { readonly kind: "keep_recording"; readonly connection: "audio" }
   // Send `message` as text on the Phone connection `connection`.
   | { readonly kind: "tell_session"; readonly connection: "audio"; readonly message: FromPhone }
+  | { readonly kind: "tell_session"; readonly connection: "text"; readonly message: FromPhoneOnText }
   // Send `frame`, one stretch of the Recording as the Phone link's audioFrame makes it, as one binary message on the
   // Phone connection `connection`.
   | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
@@ -137,27 +160,42 @@ export interface Step {
 }
 
 /**
- * What the page shows and does when it opens at `pageAddress`, its whole address at the Front desk. Opened from an
- * Invite link, which carries the Session address and the session's invite, it joins that session as a Guest's Phone;
- * opened any other way, it offers to start a session. Opened with the Owner pass after #, as `#owner=…`, which the
- * browser never sends on, it keeps the pass and takes it out of the address bar.
+ * What the page shows and does when it opens at `pageAddress`, its whole address at the Front desk, on a device set to
+ * `deviceLanguages`, as the browser gives them, most preferred first. Opened from an Invite link, which carries the
+ * Session address and the session's invite, it joins that session as a Guest's Phone; opened any other way, it offers
+ * to start a session. Either way it starts in the device's first language a Phone reads in, or in none. Opened with
+ * the Owner pass after #, as `#owner=…`, which the browser never sends on, it keeps the pass and takes it out of the
+ * address bar.
  */
-export function opened(pageAddress: string): Step {
+export function opened(pageAddress: string, deviceLanguages: readonly string[] = []): Step {
   const address = new URL(pageAddress);
+  const speaks = readableOf(deviceLanguages);
   const ownerPass = new URLSearchParams(address.hash.slice(1)).get("owner");
   if (ownerPass !== null) {
     address.hash = "";
     return {
-      screen: { kind: "start" },
+      screen: { kind: "start", speaks },
       effects: [{ kind: "keep_owner_pass", ownerPass, address: address.toString() }],
     };
   }
   const sessionAddress = address.searchParams.get("session_address");
   const invite = address.searchParams.get("invite");
   if (sessionAddress === null || invite === null) {
-    return { screen: { kind: "start" }, effects: [] };
+    return { screen: { kind: "start", speaks }, effects: [] };
   }
-  return join(sessionAddress, { invite });
+  return join(sessionAddress, { invite }, speaks);
+}
+
+// The code of the first of `deviceLanguages`, BCP 47 tags such as "ko-KR", that a Phone reads in, or null for none.
+function readableOf(deviceLanguages: readonly string[]): string | null {
+  for (const tag of deviceLanguages) {
+    const language = tag.split("-")[0]?.toLowerCase();
+    const found = Object.entries(readingLanguageDeviceTags).find(([, deviceTag]) => deviceTag === language);
+    if (found !== undefined) {
+      return found[0];
+    }
+  }
+  return null;
 }
 
 /**
@@ -168,8 +206,12 @@ export function opened(pageAddress: string): Step {
 export function next(screen: Screen, happening: Happening): Step {
   switch (happening.kind) {
     case "start_tapped":
+      if (!("speaks" in screen) || screen.speaks === null) {
+        // Start shows only once a language is chosen.
+        return unchanged(screen);
+      }
       return {
-        screen: { kind: "starting" },
+        screen: { kind: "starting", speaks: screen.speaks },
         effects: [
           {
             kind: "start_session",
@@ -178,15 +220,25 @@ export function next(screen: Screen, happening: Happening): Step {
         ],
       };
     case "front_desk_answered": {
+      assertShowing(screen, "starting");
       if (happening.status === notLetInStatus) {
-        return notLetIn;
+        return failed(notLetIn, screen.speaks);
       }
       // An answer the page can't read, such as an error page from on the way, is taken as no answer.
       const answer = readSessionStart(happening.text);
-      return answer === undefined ? unreached : afterStarting(answer);
+      return answer === undefined ? failed(unreached, screen.speaks) : afterStarting(answer, screen.speaks);
     }
     case "front_desk_unreached":
-      return unreached;
+      assertShowing(screen, "starting");
+      return failed(unreached, screen.speaks);
+    case "speaks_chosen":
+      return afterChoosing(screen, happening.language);
+    case "join_tapped":
+      assertShowing(screen, "in_session");
+      if (screen.speaks === null) {
+        return unchanged(screen);
+      }
+      return { screen: { ...screen, joined: true }, effects: [speaking(screen.speaks)] };
     case "message_arrived": {
       const message = readToPhone(happening.text);
       return message === undefined ? unchanged(screen) : afterTold(screen, message);
@@ -318,17 +370,133 @@ function movedOnSinceItsSessionWasLost(screen: Screen): boolean {
   }
 }
 
-// What the page shows when its ask to start a session got no answer it could read.
-const unreached: Step = {
-  screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again." },
-  effects: [],
-};
+// Why the page shows its ask to start a session failed, when it got no answer it could read.
+const unreached = "Voicewell couldn't be reached. Please try again.";
 
-// What the page shows when the Front desk doesn't let its ask to start a session in, as without the Owner pass.
-const notLetIn: Step = {
-  screen: { kind: "start_failed", why: "Sessions can only be started by invitation for now." },
-  effects: [],
-};
+// Why, when the Front desk doesn't let its ask to start a session in, as without the Owner pass.
+const notLetIn = "Sessions can only be started by invitation for now.";
+
+// The page shows its ask to start a session failed, for `why`, still speaking `speaks`.
+function failed(why: string, speaks: string | null): Step {
+  return { screen: { kind: "start_failed", why, speaks }, effects: [] };
+}
+
+// The person chose "I speak `language`" while the page shows `screen`. In a session it has joined, the session is told;
+// the Bubbles it shows stay as they were, and only speech from then on comes in `language`.
+function afterChoosing(screen: Screen, language: string): Step {
+  switch (screen.kind) {
+    case "start":
+    case "start_failed":
+    case "session_lost":
+      return { screen: { ...screen, speaks: language }, effects: [] };
+    case "in_session":
+      if (!screen.joined) {
+        return { screen: { ...screen, speaks: language }, effects: [] };
+      }
+      return {
+        screen: { ...screen, speaks: language },
+        effects: [speaking(language)],
+      };
+    case "starting":
+    case "joining":
+      throw new Error(`The page got a choice of language while showing ${screen.kind}`);
+  }
+}
+
+// Telling the session the page's reader speaks `language`.
+function speaking(language: string): Effect {
+  return { kind: "tell_session", connection: "text", message: { kind: "reading_language_chosen", language } };
+}
+
+/**
+ * The header `screen` shows beneath its Group's name and "I speak": the language tag, "Transcribing" in the one Spoken
+ * language to its reader, else "Translating" between each language involved, the Spoken ones and the reader's; and how
+ * many Phones are here.
+ */
+export function headerShown(screen: Extract<Screen, { readonly kind: "in_session" }>): {
+  readonly tag: string;
+  readonly here: string;
+} {
+  const involved = [...new Set([...screen.spoken, ...(screen.speaks === null ? [] : [screen.speaks])])];
+  const transcribing = screen.spoken.length === 0 || (screen.spoken.length === 1 && involved.length === 1);
+  const tag = transcribing
+    ? ["Transcribing", ...screen.spoken.map(nameOf)].join(" · ")
+    : `Translating · ${involved.map(nameOf).join(" ⇄ ")}`;
+  return { tag, here: `${screen.here} here` };
+}
+
+/** What `screen`'s feed shows, in order: each Bubble, and each note after the Bubbles before it. */
+export function feedShown(
+  screen: Extract<Screen, { readonly kind: "in_session" }>,
+): readonly (
+  | { readonly kind: "bubble"; readonly bubble: Bubble }
+  | { readonly kind: "note"; readonly text: string }
+)[] {
+  const feed: (
+    | { readonly kind: "bubble"; readonly bubble: Bubble }
+    | { readonly kind: "note"; readonly text: string }
+  )[] = [];
+  let notes = 0;
+  for (const bubble of screen.bubbles) {
+    for (; notes < screen.notes.length && (screen.notes[notes] as Note).after < bubble.id; notes += 1) {
+      feed.push({ kind: "note", text: (screen.notes[notes] as Note).text });
+    }
+    feed.push({ kind: "bubble", bubble });
+  }
+  for (const note of screen.notes.slice(notes)) {
+    feed.push({ kind: "note", text: note.text });
+  }
+  return feed;
+}
+
+/** The mark `bubble` shows when no Phone speaks its language, so it shows as heard, untranslated; else null. */
+export function notTranslatedMark(bubble: Bubble): string | null {
+  return bubble.not_translated ? "Another language · not translated" : null;
+}
+
+/** The name a reader sees of the Reading language `code`, in its own script. */
+export function nameOf(code: string): string {
+  return readingLanguages[code as keyof typeof readingLanguages] ?? code;
+}
+
+// The session's languages, as `message` tells them, on `screen`; a change of its Spoken languages, once it has joined,
+// is noted in its feed, unless the session had none before, as the Host's first choice.
+function afterLanguagesTold(screen: Extract<Screen, { readonly kind: "in_session" }>, message: SessionLanguages): Step {
+  const spoken = message.spoken;
+  const speaks = screen.speaks ?? (screen.joined ? null : (spoken[0] ?? null));
+  const before = screen.spoken;
+  const changed = spoken.length !== before.length || spoken.some((language) => !before.includes(language));
+  const noted = screen.joined && changed && before.length > 0;
+  const after = Math.max(-1, ...screen.bubbles.map((bubble) => bubble.id));
+  const notes = noted ? [...screen.notes, { after, text: noteOf(before, message) }] : screen.notes;
+  return { screen: { ...screen, speaks, spoken, here: message.here, notes }, effects: [] };
+}
+
+// The note of the change `message` tells, the session having spoken `before`: who changed, then what is translated now.
+function noteOf(before: readonly string[], message: SessionLanguages): string {
+  const name = message.language === null ? "" : nameOf(message.language);
+  const who = message.yours ? "You" : "Someone";
+  const why =
+    message.change === "left"
+      ? `${who} left${name === "" ? "" : `, who spoke ${name}`}`
+      : message.change === "changed"
+        ? `${who} now ${message.yours ? "speak" : "speaks"} ${name}`
+        : `${who} joined, speaking ${name}`;
+  const added = message.spoken.filter((language) => !before.includes(language)).map(nameOf);
+  const gone = before.filter((language) => !message.spoken.includes(language)).map(nameOf);
+  const parts = [why];
+  if (message.spoken.length === 1) {
+    parts.push(`now transcribing ${nameOf(message.spoken[0] as string)}`);
+  } else {
+    if (added.length > 0) {
+      parts.push(`now translating ${added.join(", ")}`);
+    }
+    if (gone.length > 0) {
+      parts.push(`${gone.join(", ")} no longer translated`);
+    }
+  }
+  return parts.join(" · ");
+}
 
 // The mic with the browser's own clean-up switched off, and no rate asked, so it records at the phone's own.
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
@@ -344,7 +512,8 @@ const lostBecause: { readonly [Closed in ClosedAs]: string } = {
 // every connection it holds and the mic. A Recording started while it was let go is let go of as it starts. The text
 // connection is open from joining on, and the audio connection only while recording.
 function afterClosed(screen: Screen, connection: Connection, closed: ClosedAs): Step {
-  const lost = { kind: "session_lost", why: lostBecause[closed] } as const;
+  const speaks = "speaks" in screen ? screen.speaks : null;
+  const lost = { kind: "session_lost", why: lostBecause[closed], speaks } as const;
   switch (screen.kind) {
     case "joining":
       return closedWithoutRecording(screen.kind, lost, connection);
@@ -374,9 +543,12 @@ function afterTold(screen: Screen, message: ToPhone): Step {
   switch (message.kind) {
     // The Host's page shows nothing new with the invite yet; sharing the Invite link comes with the Host's session
     // screen.
+    // The Host's page chose what it speaks before starting, so tells the session at once and is in; a Guest's page
+    // shows the "I speak" grid and Join first.
     case "hosts_phone":
-    case "guests_phone":
+    case "guests_phone": {
       assertShowing(screen, "joining");
+      const joined = message.kind === "hosts_phone" && screen.speaks !== null;
       return {
         screen: {
           kind: "in_session",
@@ -386,9 +558,18 @@ function afterTold(screen: Screen, message: ToPhone): Step {
           highlightedBubbles: new Map(),
           corrections: 0,
           recorder: { kind: "ready" },
+          speaks: screen.speaks,
+          joined,
+          spoken: [],
+          here: 0,
+          notes: [],
         },
-        effects: [],
+        effects: joined && screen.speaks !== null ? [speaking(screen.speaks)] : [],
       };
+    }
+    case "session_languages":
+      assertShowing(screen, "in_session");
+      return afterLanguagesTold(screen, message);
     // The page shows Bubbles alone, which the session sends again as their lines change.
     case "line_saved":
     case "live_line":
@@ -413,7 +594,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "voice_named":
       assertShowing(screen, "in_session");
       return { screen: { ...screen, names: new Map(screen.names).set(message.voice, message.name) }, effects: [] };
-    // In the Phone's Reading language, as heard or translated; the page offers no choice of it yet (spec #470).
+    // In the Phone's Reading language, as heard or translated.
     case "bubble":
     case "bubble_ended":
       assertShowing(screen, "in_session");
@@ -440,18 +621,18 @@ function afterRecorderTold(screen: Screen, message: ToRecorder, at: number): Ste
   }
 }
 
-function afterStarting(answer: SessionStart): Step {
+function afterStarting(answer: SessionStart, speaks: string): Step {
   switch (answer.kind) {
     case "way_in":
-      return join(answer.session_address, { host_pass: answer.host_pass });
+      return join(answer.session_address, { host_pass: answer.host_pass }, speaks);
     case "start_failed":
-      return { screen: { kind: "start_failed", why: answer.why }, effects: [] };
+      return failed(answer.why, speaks);
   }
 }
 
-function join(sessionAddress: string, arrival: Arrival): Step {
+function join(sessionAddress: string, arrival: Arrival, speaks: string | null): Step {
   return {
-    screen: { kind: "joining", sessionAddress },
+    screen: { kind: "joining", sessionAddress, speaks },
     effects: [
       { kind: "connect", connection: "text", address: connectionAddress(sessionAddress, arrivalPath(arrival)) },
     ],

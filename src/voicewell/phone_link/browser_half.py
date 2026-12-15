@@ -12,6 +12,7 @@ from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import DROPPED, Close
 from voicewell.phone_link.what_shows import bubbles_shown
 from voicewell.phone_link.messages import (
+    READING_LANGUAGE_DEVICE_TAGS,
     READING_LANGUAGES,
     Bubble,
     BubbleEnded,
@@ -53,6 +54,11 @@ def browser_half() -> str:
     parts.append(
         "/** Every Reading language a Phone may choose, by its code, with its name in its own script. */\n"
         f"export const readingLanguages = {{\n{languages}}} as const;\n"
+    )
+    tags = "".join(f"  {code}: {json.dumps(tag)},\n" for code, tag in READING_LANGUAGE_DEVICE_TAGS.items())
+    parts.append(
+        "/** The BCP 47 language subtag a browser gives a device set to each Reading language, by its code. */\n"
+        f"export const readingLanguageDeviceTags = {{\n{tags}}} as const;\n"
     )
     parts.append(_audio_frame())
     parts.append(_phone_recorder())
@@ -275,8 +281,9 @@ def _bubbles_shown() -> str:
     def words(text: str) -> tuple[ShownWord, ...]:
         return tuple(ShownWord(word, "heard") for word in text.split())
 
-    first, other = Bubble(0, 0, (), words("good"), (), False), Bubble(1, 2, words("네"), (), words("yes"), False)
-    again = Bubble(0, 1, words("좋은 아침"), (), words("good morning"), True)
+    first = Bubble(0, 0, (), words("good"), (), False, False)
+    other = Bubble(1, 2, words("네"), (), words("yes"), False, False)
+    again = Bubble(0, 1, words("좋은 아침"), (), words("good morning"), True, False)
     assert bubbles_shown([first, other, again]) == (again, other), "the browser half replaces Bubbles another way"
     assert bubbles_shown([first, other, again, BubbleEnded(0)]) == (other,), "the browser half ends Bubbles another way"
     bubble, ended = Bubble.__name__, BubbleEnded.__name__

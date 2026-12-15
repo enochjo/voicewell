@@ -27,6 +27,9 @@ front-desk = [
     "starlette==1.10.0",
     "httpx2==2.16.2",
     "uvicorn==0.54.0",
+    # The languages every program names: Unicode's scripts, and ICU's cut of a language with no spaces into words.
+    "regex==2026.11.25",
+    "icu4py==1.2.0",
 ]
 session = [
     # The session's web interface: the Front desk asks and the Phone connections, served with WebSocket support.
@@ -38,6 +41,7 @@ session = [
     "transformers==5.24.1",
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
+    "icu4py==1.2.0",
     # Decodes the speech model's kept guesses with word statistics, on the session's CPU. It caps NumPy
     # below 2, which it runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
     "pyctcdecode==0.5.0",
@@ -45,6 +49,8 @@ session = [
     "kenlm==0.3.0",
     # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
+    # Runs GlotLID, which tells apart Spoken languages sharing a script by their heard words, on the session's CPU.
+    "fasttext-turbo==0.1.1",
     # Asks Claude Haiku for each Bubble's translation, through Anthropic's API.
     "httpx2==2.16.2",
 ]
@@ -207,9 +213,19 @@ files = ["src", "scripts", "tests"]
 
 # torchaudio ships no type information; Hearing's converter is its one user. Nor do the Bench's room
 # simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list, nor
-# CHiME-8's text clean-up.
+# CHiME-8's text clean-up, nor fastText, which runs GlotLID.
 [[tool.mypy.overrides]]
-module = ["torchaudio", "torchaudio.*", "pyroomacoustics", "soundfile", "meeteval", "meeteval.*", "kenlm", "chime_utils.*"]
+module = [
+    "torchaudio",
+    "torchaudio.*",
+    "pyroomacoustics",
+    "soundfile",
+    "meeteval",
+    "meeteval.*",
+    "kenlm",
+    "chime_utils.*",
+    "fasttext",
+]
 ignore_missing_imports = true
 
 # The test seams, the one place they are listed (CODING_STANDARDS.md, Tests): each seam's one test file,
@@ -274,6 +290,13 @@ interface = [
 path = "tests/test_anthropic.py"
 title = "Asking Anthropic"
 interface = ["voicewell.anthropic", "voicewell.clock.stepped"]
+
+# The languages table, asked its questions with real text in each language: the one place languages differ, so the
+# one seam every language varies across.
+[[tool.voicewell.test-seams]]
+path = "tests/test_languages.py"
+title = "The languages"
+interface = ["voicewell.languages"]
 
 # The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
 # GitHub faked by a fake gh. Its test imports nothing from Voicewell.
@@ -387,7 +410,7 @@ layers = [
     # The Intestines' port, which the Transcript and the rest say each key moment to (spec #625).
     # The Candidate builds are plain names and numbers, kept outside Hearing so the Front desk reads today's build
     # without loading torch.
-    "(clock) | (settings) | (intestines) | (candidates)",
+    "(clock) | (settings) | (intestines) | (candidates) | (languages)",
 ]
 
 # The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the

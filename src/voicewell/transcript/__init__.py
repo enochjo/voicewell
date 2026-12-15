@@ -1,14 +1,13 @@
 """The Transcript: a session's Saved lines in order, each credited to a Temporary voice, made from what Hearing hears
-at each beat. What each person said is picked from every Phone's words, written only in the Spoken languages'
-scripts."""
+at each beat. What each person said is picked from every Phone's words, written in the Spoken languages' own scripts
+and those they borrow where the speech model heard any, else in its likeliest."""
 
 import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-import regex
-
+from voicewell import languages
 from voicewell.hearing import Beat, DrownedWord, Heard, HeardBeat, MissingAudio
 from voicewell.intestines import Recorder, Saying
 from voicewell.transcript.learned_numbers import WORD_SCORER
@@ -47,15 +46,6 @@ __all__ = [
     "TranscriptChange",
     "remembering_decoding",
 ]
-
-# The ISO 15924 codes that name a mix of scripts, such as Japanese's, each with the Unicode scripts it mixes.
-UNICODE_SCRIPTS_OF_MIXES = {
-    "Jpan": ("Hani", "Hira", "Kana"),
-    "Kore": ("Hang", "Hani"),
-    "Hans": ("Hani",),
-    "Hant": ("Hani",),
-    "Hrkt": ("Hira", "Kana"),
-}
 
 # A Saved line is cut where its speech pauses this long, in seconds. An untuned starting value
 # (docs/research/picking-settings.md: a line closes 0.7 s into a pause).
@@ -151,14 +141,7 @@ class Transcript:
         remembered: tuple[RememberedVoice, ...],
         recorder: Recorder,
     ) -> None:
-        # Unicode's Common and Inherited scripts hold what every script shares: word breaks, digits, punctuation.
-        scripts = ["Zyyy", "Zinh"]
-        for language in spoken_languages:
-            script = language.rpartition("_")[2]
-            scripts.extend(UNICODE_SCRIPTS_OF_MIXES.get(script, (script,)))
-        self._written_in_spoken_scripts = regex.compile(
-            "[" + "".join(rf"\p{{sc={script}}}" for script in scripts) + "]*"
-        )
+        self._spoken_languages = spoken_languages
         self._recorder = recorder
         self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
         self._word_scorer = dials.word_scorer
@@ -250,6 +233,10 @@ class Transcript:
         if keeps:
             self._said_heard(beat, fed, saved)
         return self._change(saved, ended, voices_changed)
+
+    def hear_in(self, spoken_languages: frozenset[str]) -> None:
+        """From the next beat on, the session's Spoken languages are `spoken_languages`; words already heard stay."""
+        self._spoken_languages = spoken_languages
 
     def name(self, voice: int, name: str) -> TranscriptChange:
         """Gives the Temporary voice numbered `voice` the Voice name `name`, and answers with what it changed. A number
@@ -495,15 +482,20 @@ class Transcript:
         return self._phones.setdefault(name, Phone())
 
     def _words(self, heard: Heard, beat: Beat) -> list[HeardWord]:
-        """The words `heard`'s Phone heard in its Grid run at `beat`, in the Spoken languages' scripts: its top text's
-        and the runner-ups'."""
+        """The words `heard`'s Phone heard in its Grid run at `beat`, in the Spoken languages' scripts where it heard any,
+        else in its likeliest: its top text's and the runner-ups'."""
         return [
             HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.top, word.sureness)
-            for word in self._word_statistics.words(heard.guesses, self._in_spoken_scripts)
+            for word in self._word_statistics.words(heard.guesses, self._in_spoken_scripts, self._with_word_list())
         ]
 
     def _in_spoken_scripts(self, spelling: str) -> bool:
-        return self._written_in_spoken_scripts.fullmatch(spelling) is not None
+        return languages.in_their_scripts(spelling, self._spoken_languages)
+
+    def _with_word_list(self) -> bool:
+        """Whether decoding leans on the word list: only where every Spoken language has one, as a list of one
+        language's words would push the others' words out."""
+        return bool(self._spoken_languages) and all(map(languages.has_word_list, self._spoken_languages))
 
     def _save_where(self, cut: Callable[["_Line"], bool], why: Callable[["_Line"], str]) -> list[SavedLine]:
         """Saves every open line `cut` holds true for, and gives them; `why` says why a line was cut, asked only if the

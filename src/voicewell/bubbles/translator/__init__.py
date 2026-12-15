@@ -46,11 +46,13 @@ class MeetingLine:
 
 @dataclass(frozen=True)
 class ToTranslate:
-    """One voice's speech, to translate into `reading_language`, an ISO 639-3 and ISO 15924 code such as "kor_Hang",
-    keeping each Drowned word in its place. More of it may follow unless `finished`. `meeting` is the meeting around
-    it, oldest first, this voice's speech before it included."""
+    """One voice's speech, each word one of the speech model's timed words, said in `spoken_language`, to translate
+    into `reading_language`, each an ISO 639-3 and ISO 15924 code such as "kor_Hang", keeping each Drowned word in its
+    place. More of it may follow unless `finished`. `meeting` is the meeting around it, oldest first, this voice's
+    speech before it included."""
 
     speech: tuple[SaidWord, ...]
+    spoken_language: str
     reading_language: str
     meeting: tuple[MeetingLine, ...]
     finished: bool

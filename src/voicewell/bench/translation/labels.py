@@ -32,12 +32,15 @@ class MeaningLabel:
     decides: str
 
 
-_MOST_WORDS_OF_A_SHORT_TURN = 30
+# The most seconds a turn not long lasts: the 30 English words it once counted, in seconds, as languages share meaning
+# per second (branch research/scoring-across-languages).
+_LONGEST_SHORT_TURN_SECONDS = 12.0
 
 
 def _long_turn(meeting: Meeting, number: int) -> bool:
-    """long turn: a turn of over 30 words."""
-    return len(meeting.turns[number].words) > _MOST_WORDS_OF_A_SHORT_TURN
+    """long turn: a turn lasting over 12 s, whatever its words."""
+    turn = meeting.turns[number]
+    return turn.end_s - turn.start_s > _LONGEST_SHORT_TURN_SECONDS
 
 
 def _short_reply(meeting: Meeting, number: int) -> bool:

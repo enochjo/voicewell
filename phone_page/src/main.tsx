@@ -3,11 +3,13 @@
 // sends what the pure piece gives as it is.
 /// <reference types="vite/client" />
 import { createRoot } from "react-dom/client";
-import { closedAs, startSession } from "./phone_link";
+import { closedAs, readingLanguages, startSession } from "./phone_link";
 import {
   type Connection,
   type Effect,
   type Happening,
+  headerShown,
+  nameOf,
   next,
   opened,
   type RecorderPart,
@@ -207,18 +209,13 @@ function record(connection: Connection, { mic, audio, recorder, socket }: OpenRe
   happen({ kind: "recorder_started", rate: audio.sampleRate, at: pageClock() });
 }
 
+// Sessions belong to no named Group yet, so the page shows the app's name where the Group's name will go.
+const GROUP_NAME = "Voicewell";
+
 function Page({ screen }: { readonly screen: Screen }) {
-  const startButton = (
-    <button
-      type="button"
-      onClick={() => happen({ kind: "start_tapped", ownerPass: localStorage.getItem(ownerPassKey) })}
-    >
-      Start a session
-    </button>
-  );
   switch (screen.kind) {
     case "start":
-      return <main>{startButton}</main>;
+      return <Choosing title="Start a session" speaks={screen.speaks} action={startAction} />;
     case "starting":
     case "joining":
       return (
@@ -228,20 +225,121 @@ function Page({ screen }: { readonly screen: Screen }) {
       );
     case "start_failed":
     case "session_lost":
-      return (
-        <main>
-          <p role="alert">{screen.why}</p>
-          {startButton}
-        </main>
-      );
+      return <Choosing title="Start a session" speaks={screen.speaks} action={startAction} why={screen.why} />;
     case "in_session":
+      if (!screen.joined) {
+        return (
+          <Choosing
+            title="You're invited"
+            speaks={screen.speaks}
+            action={{ label: "Join", happening: () => ({ kind: "join_tapped" }) }}
+          />
+        );
+      }
       return (
         <main>
+          <Header screen={screen} />
           <Recorder part={screen.recorder} />
           <SessionView screen={screen} reducedMotion={reducedMotion.matches} />
         </main>
       );
   }
+}
+
+interface Action {
+  readonly label: string;
+  readonly happening: () => Happening;
+}
+
+const startAction: Action = {
+  label: "Start session",
+  happening: () => ({ kind: "start_tapped", ownerPass: localStorage.getItem(ownerPassKey) }),
+};
+
+// Every Reading language a reader may say they speak, in the order offered, each with its name in its own script.
+const speakChoices = Object.keys(readingLanguages).map((code) => ({ code, name: nameOf(code) }));
+
+// The start and join screens: the Group's name, the "I speak" grid of every Reading language, and Start or Join, which
+// shows once a language is chosen.
+function Choosing({
+  title,
+  speaks,
+  action,
+  why,
+}: {
+  readonly title: string;
+  readonly speaks: string | null;
+  readonly action: Action;
+  readonly why?: string;
+}) {
+  return (
+    <main style={{ display: "flex", flexDirection: "column", gap: "0.8em", padding: "1em" }}>
+      <h1 style={{ fontSize: "1.4em", margin: 0 }}>{title}</h1>
+      <p style={{ margin: 0, opacity: 0.6 }}>{GROUP_NAME}</p>
+      {why === undefined ? null : <p role="alert">{why}</p>}
+      <p style={{ margin: 0, fontWeight: 600, fontSize: "0.8em", textTransform: "uppercase" }}>I speak</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5em" }}>
+        {speakChoices.map(({ code, name }) => (
+          <button
+            key={code}
+            type="button"
+            aria-pressed={code === speaks}
+            onClick={() => happen({ kind: "speaks_chosen", language: code })}
+            style={{
+              padding: "0.6em",
+              borderRadius: "0.8em",
+              textAlign: "left",
+              border: code === speaks ? "2px solid #4f46e5" : "1px solid #e7e8ec",
+              background: code === speaks ? "#eef0ff" : "#fff",
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <button type="button" disabled={speaks === null} onClick={() => happen(action.happening())}>
+        {action.label}
+      </button>
+    </main>
+  );
+}
+
+// The compact header at the top: the recording light, the Group's name and "I speak ▾" on one line; the language tag
+// and how many are here on the second.
+function Header({ screen }: { readonly screen: Extract<Screen, { readonly kind: "in_session" }> }) {
+  const { tag, here } = headerShown(screen);
+  return (
+    <header style={{ padding: "0.3em 0 0.5em", borderBottom: "1px solid #e7e8ec", marginBottom: "0.6em" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5em" }}>
+        <strong style={{ display: "flex", alignItems: "center", gap: "0.4em" }}>
+          {screen.recorder.kind === "recording" ? (
+            <span
+              title="Recording on this phone"
+              style={{ width: "0.5em", height: "0.5em", borderRadius: "50%", background: "#ef4444" }}
+            />
+          ) : null}
+          {GROUP_NAME}
+        </strong>
+        <label style={{ fontSize: "0.8em" }}>
+          I speak{" "}
+          <select
+            value={screen.speaks ?? ""}
+            onChange={(event) => happen({ kind: "speaks_chosen", language: event.target.value })}
+          >
+            {speakChoices.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75em", opacity: 0.7 }}>
+        <span>{tag}</span>
+        <span>{here}</span>
+      </div>
+    </header>
+  );
 }
 
 function Recorder({ part }: { readonly part: RecorderPart }) {
@@ -255,13 +353,14 @@ function Recorder({ part }: { readonly part: RecorderPart }) {
           </button>
         </>
       );
+    // The header's recording light shows the Phone records.
     case "record_starting":
     case "recording":
-      return <p role="status">Recording.</p>;
+      return null;
   }
 }
 
-take(opened(window.location.href));
+take(opened(window.location.href, navigator.languages));
 
 // The page's own clock, in seconds: one that never goes back, read the same way for every message the page sends.
 function pageClock(): number {

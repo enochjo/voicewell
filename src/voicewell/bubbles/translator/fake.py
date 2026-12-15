@@ -2,6 +2,7 @@
 plainly not a translation, so no test leans on answers like a real translator's."""
 
 import asyncio
+import re
 from collections.abc import Iterable
 
 from voicewell.bubbles.translator import (
@@ -28,21 +29,25 @@ _CLAUSE_ENDS = (",", ".", "?", "!")
 
 class FakeTranslator:
     """A Translator answering one clause per comma or sentence end in capitals tagged with the Reading language,
-    "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`; guessing the likeliest heard; a guess in a Reading language
-    as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are below; `asked` and `guessed` hold
-    every translation and guess asked of it, in order, and `most_at_once` the most translations it was asked at once."""
+    "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`, each letter as `each_letter_as` if given; guessing the likeliest
+    heard; a guess in a Reading language as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are
+    below; `asked` and `guessed` hold every ask of it, in order, and `most_at_once` the most translations at once."""
 
-    def __init__(self, clock: Clock, delay: float, *, in_hangul: bool = False) -> None:
+    def __init__(
+        self, clock: Clock, delay: float, *, in_hangul: bool = False, each_letter_as: str | None = None
+    ) -> None:
         self._clock = clock
         self._delay = delay
         self._in_hangul = in_hangul
-        # A test may make it fail, stop after some answers, guess nothing said or each guess unlike and slower than the
-        # last, write each "…" otherwise, say clauses again, fail to put guesses into words, or leave clauses untagged.
+        self._each_letter_as = each_letter_as
+        # A test may make it fail, stop after answers, guess nothing said or each guess unlike and slower than the last,
+        # write each "…" otherwise or unspaced, say clauses again, fail to put guesses into words, or leave clauses bare.
         self.fails = False
         self.answers_left: int | None = None
         self.guesses_nothing = False
         self.fickle = False
         self.each_drowned_word_written = 1
+        self.drowned_words_unspaced = False
         self.translates_guesses = True
         self.repeats = False
         self.untagged = False
@@ -75,18 +80,32 @@ class FakeTranslator:
         starts = [0] * len(ends) if self.repeats else [0, *ends]
         tag = [] if self.untagged else [f"[{asked.reading_language}]"]
         clauses = tuple(
-            Clause(end, self._written(" ".join([*tag, " ".join(written[start:end]).upper()])))
+            Clause(end, self._unspaced(self._written(" ".join([*tag, " ".join(written[start:end]).upper()]))))
             for start, end in zip(starts, ends, strict=False)
         )
         return Translation(clauses, CENTS_AN_ANSWER)
 
+    def _unspaced(self, answer: str) -> str:
+        return re.sub(rf"\s*{DROWNED_WORD}\s*", DROWNED_WORD, answer) if self.drowned_words_unspaced else answer
+
     def sent(self, asked: Ask) -> str:
         """The ask `asked` whole, as the adapter's `sent` gives it: every knob changing how the fake answers, standing
         for Haiku's model and instructions, and every word asked."""
-        rule = (self._in_hangul, self.each_drowned_word_written, self.repeats, self.untagged, self.guesses_nothing)
+        rule = (
+            self._in_hangul,
+            self._each_letter_as,
+            self.each_drowned_word_written,
+            self.drowned_words_unspaced,
+            self.repeats,
+            self.untagged,
+            self.guesses_nothing,
+        )
         return f"{rule!r} {asked!r}"
 
     def _written(self, answer: str) -> str:
+        if self._each_letter_as is not None:
+            written = self._each_letter_as
+            return "".join(written if letter.isascii() and letter.isalpha() else letter for letter in answer)
         if not self._in_hangul:
             return answer
         return "".join(

@@ -22,7 +22,6 @@ from voicewell.hearing.listener.fake import FakeListener
 from voicewell.renting import Card, Renting, Sessions
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.front_desk_asks import FrontDeskAsk
-from voicewell.session_app import ENGLISH
 from voicewell.startups import log_to_output
 from voicewell.startups.front_desk import PHONE_PAGE_FILES, front_desk
 from voicewell.startups.session_gpu import session_gpu
@@ -77,14 +76,13 @@ class SessionsOnTheMac:
 
     async def start(self, gpu: str) -> None:
         self._shared_secrets[gpu] = secrets.token_hex(32)
-        # A session on the Mac never listens, so never translates, and is held to English.
+        # A session on the Mac never listens, so never translates.
         clock = SystemClock()
         self._newest = session_gpu(
             self._shared_secrets[gpu],
             FakeListener([], ("the Listener's fake",)),
             clock,
             self._voices,
-            ENGLISH,
             FakeTranslator(clock, delay=0),
         )
 

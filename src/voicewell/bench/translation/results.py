@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from voicewell import languages
 from voicewell.bench.measure import Figures, typical_and_slowest
 from voicewell.bench.watching_file import WatchedClause, WatchedStretch
 from voicewell.bench.translation.playing import Played, ShownClause
@@ -18,7 +19,7 @@ from voicewell.bubbles.translator.replay import Replay
 
 # Lag: how long after its English was said each Clause first showed, typical and the slowest one in ten.
 LAG = "Lag"
-# Erasure: characters of Korean taken back from the screen per 100 shown.
+# Erasure: visible characters of the Reading language taken back from the screen per 100 shown, spaces left out.
 ERASURE = "Erasure"
 # The Meaning score: the mean error by meaning of the Clauses as first shown, and as finally shown.
 MEANING_SCORE = "Meaning score"
@@ -211,7 +212,7 @@ def _mean(clauses: Sequence[dict[str, Any]]) -> float | None:
 
 def _shown(play: Played) -> tuple[dict[ShownClause, float], tuple[ShownClause, ...], int, int]:
     """Of one stretch's screens: each Clause first shown, with when, in seconds of the stretch; the Clauses as finally
-    shown; and the characters of Korean shown and taken back."""
+    shown; and the visible characters of the Reading language shown and taken back."""
     first: dict[ShownClause, float] = {}
     showing: set[ShownClause] = set()
     shown = taken_back = 0
@@ -226,4 +227,5 @@ def _shown(play: Played) -> tuple[dict[ShownClause, float], tuple[ShownClause, .
 
 
 def _characters(clause: ShownClause) -> int:
-    return len(clause.korean.replace(" ", ""))
+    """The visible characters of `clause`'s translation."""
+    return languages.visible_characters(clause.korean)

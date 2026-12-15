@@ -16,6 +16,7 @@ from voicewell.bubbles.translator import (
     Translation,
     Translator,
 )
+from voicewell import languages
 from voicewell.clock import Clock
 from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
@@ -24,7 +25,7 @@ from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.intestines import KEEPS_NOTHING
 from voicewell.phone_link import phone_connections
 from voicewell.renting.front_desk_asks.gpu_end import gpu_end
-from voicewell.session_app import ENGLISH, SessionApp
+from voicewell.session_app import SessionApp
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 from voicewell.transcript import TODAYS_DIALS
@@ -43,19 +44,19 @@ def session_gpu(
     listener: Listener,
     clock: Clock,
     voices: GroupVoices,
-    spoken_languages: frozenset[str],
     translator: Translator,
 ) -> Starlette:
-    """The web interface, at its Session address, of a new session, its clock started from `clock` now. It answers
-    only the Front desk asks that carry `shared_secret`, and serves Phone connections."""
+    """The web interface, at its Session address, of a new session hearing the speakable languages its Phones speak,
+    its clock started from `clock` now. It answers only Front desk asks carrying `shared_secret`, and Phones."""
+    speakable = frozenset(languages.speakable())
     session = SessionApp(
-        listener, clock, voices, spoken_languages, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator, KEEPS_NOTHING
+        listener, clock, voices, speakable, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator, KEEPS_NOTHING
     )
     return Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)])
 
 
 def main() -> None:
-    """Serves the session on port 8080, held to English, first stopping with each missing or wrong setting named. Stops
+    """Serves the session on port 8080, first stopping with each missing or wrong setting named. Stops
     before serving, saying why, when the machine has no working GPU."""
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
@@ -67,7 +68,6 @@ def main() -> None:
         GpuListener(GpuModels()),
         clock,
         GroupVoices.kept_in_memory(),
-        ENGLISH,
         _NoTranslator(),
     )
     # Reached through the GPU's tunnel.
