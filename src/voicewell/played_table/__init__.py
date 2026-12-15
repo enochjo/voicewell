@@ -43,7 +43,6 @@ __all__ = [
     "Bubble",
     "bubble_sent",
     "TODAYS_BUBBLE_DIALS",
-    "BubbleDials",
     "TODAYS_DIALS",
     "Dials",
     "ClosedAs",

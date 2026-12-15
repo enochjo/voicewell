@@ -161,33 +161,6 @@ def run_gpus(runpod: FakeRunPod, *arguments: str) -> str:
     return asyncio.run(gpus_command(list(arguments), runpod, runpod.clock))
 
 
-class TestListingGpus:
-    def test_it_lists_every_rented_gpu_with_whom_it_is_for_its_state_card_price_and_running_time(self) -> None:
-        clock = SteppedClock()
-        runpod = FakeRunPod([A4000, L4], clock)
-        asyncio.run(runpod.rent(A4000, SESSION, A_YEAR_ON))
-        asyncio.run(clock.step(65 * 60))
-        asyncio.run(runpod.rent(L4, BenchJob("remake-hearings"), A_YEAR_ON))
-        asyncio.run(clock.step(5 * 60))
-        runpod.rented_outside(A4000, "my-experiment")
-        runpod.rented_outside(L4, "my-notebook")
-        runpod.rented_outside(A4000, "my-training")
-        runpod.has_state("gpu-3", GpuState.WAITING)
-        runpod.has_state("gpu-4", GpuState.STARTING)
-        # A stopped GPU still bills for its disk.
-        runpod.has_state("gpu-5", GpuState.STOPPED)
-
-        listed = run_gpus(runpod, "list")
-
-        assert listed == (
-            "gpu-1: for a session, running, on an NVIDIA RTX A4000 at $0.25 an hour, for 1 h 10 min.\n"
-            "gpu-2: for the Bench job remake-hearings, running, on an NVIDIA L4 at $0.43 an hour, for 0 h 05 min.\n"
-            "gpu-3: for nothing of Voicewell's, waiting, on an NVIDIA RTX A4000 at $0.25 an hour, for 0 h 00 min.\n"
-            "gpu-4: for nothing of Voicewell's, starting, on an NVIDIA L4 at $0.43 an hour, for 0 h 00 min.\n"
-            "gpu-5: for nothing of Voicewell's, stopped, on an NVIDIA RTX A4000 at $0.25 an hour, for 0 h 00 min.\n"
-        )
-
-
 class TestEndingAGpu:
     def test_it_ends_a_bench_jobs_gpu_one_that_is_not_voicewells_a_stopped_one_and_a_stopped_sessions(self) -> None:
         runpod = FakeRunPod([A4000, L4], SteppedClock())

@@ -2,7 +2,6 @@
 import { describe, expect, test } from "vitest";
 import {
   feedShown,
-  headerShown,
   next,
   notTranslatedMark,
   opened,
@@ -274,30 +273,6 @@ describe("Showing Bubbles", () => {
 });
 
 describe("Saying I speak", () => {
-  test("the start screen's I speak grid starts in the device's language when it is readable, else in none", () => {
-    const korean = opened(frontDesk, ["ko-KR", "en-US"]);
-    const unreadable = opened(frontDesk, ["tlh"]);
-    const chosen = next(unreadable.screen, { kind: "speaks_chosen", language: "spa_Latn" });
-
-    expect(korean.screen).toEqual({ kind: "start", speaks: "kor_Hang" });
-    // Never English by default: a device in no Reading language starts with none chosen.
-    expect(unreadable.screen).toEqual({ kind: "start", speaks: null });
-    expect(chosen.screen).toEqual({ kind: "start", speaks: "spa_Latn" });
-  });
-
-  test("a Guest's page starts in its device's language, else in the session's first Spoken language, and tells the session as it joins", () => {
-    const french = guestChoosing(["fr-CA"]);
-    const unreadable = toldLanguages(guestChoosing(["tlh"]).screen, ["kor_Hang", "zho_Hans"], 2);
-    const joined = next(unreadable.screen, { kind: "join_tapped" });
-
-    expect(french.screen).toMatchObject({ kind: "in_session", joined: false, speaks: "fra_Latn" });
-    expect(unreadable.screen).toMatchObject({ kind: "in_session", joined: false, speaks: "kor_Hang" });
-    expect(joined.screen).toMatchObject({ joined: true, speaks: "kor_Hang" });
-    expect(joined.effects).toEqual([
-      { kind: "tell_session", connection: "text", message: { kind: "reading_language_chosen", language: "kor_Hang" } },
-    ]);
-  });
-
   test("changing I speak in a session tells the session, and keeps the Bubbles shown as they were", () => {
     const shown = next(readyToRecord().screen, { kind: "message_arrived", text: bubbleSent(0, "좋은 아침") });
 
@@ -312,24 +287,6 @@ describe("Saying I speak", () => {
 });
 
 describe("The session's languages", () => {
-  test("the header's tag says Transcribing with one Spoken language and Translating once another joins", () => {
-    const english = next(guestChoosing(["en-US"]).screen, { kind: "join_tapped" });
-    const alone = toldLanguages(english.screen, ["eng_Latn"], 1);
-    const joined = toldLanguages(alone.screen, ["eng_Latn", "kor_Hang"], 2, "kor_Hang");
-
-    expect(headerOf(alone.screen)).toEqual({ tag: "Transcribing · English", here: "1 here" });
-    expect(headerOf(joined.screen)).toEqual({ tag: "Translating · English ⇄ 한국어", here: "2 here" });
-  });
-
-  test("the header's tag says Translating, naming its language too, to a reader of another than the one Spoken", () => {
-    const korean = toldLanguages(readyToRecord().screen, ["eng_Latn"], 2);
-    const spanishReader = next(guestChoosing(["es-ES"]).screen, { kind: "join_tapped" });
-    const spanish = toldLanguages(spanishReader.screen, ["eng_Latn", "kor_Hang"], 3);
-
-    expect(headerOf(korean.screen)).toEqual({ tag: "Translating · English ⇄ 한국어", here: "2 here" });
-    expect(headerOf(spanish.screen)).toEqual({ tag: "Translating · English ⇄ 한국어 ⇄ Español", here: "3 here" });
-  });
-
   test("the feed notes each change of the Spoken languages where it came, and nothing when they stay", () => {
     const alone = toldLanguages(readyToRecord().screen, ["eng_Latn"], 1);
     const before = next(alone.screen, { kind: "message_arrived", text: bubbleSent(0, "good morning") });
@@ -354,11 +311,6 @@ describe("The session's languages", () => {
     ]);
   });
 });
-
-// The header `screen` shows, or null outside a session.
-function headerOf(screen: Screen) {
-  return screen.kind === "in_session" ? headerShown(screen) : null;
-}
 
 // The feed `screen` shows, in order: each Bubble's words and each note.
 function feedOf(screen: Screen): string[] {

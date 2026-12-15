@@ -19,9 +19,9 @@ from pathlib import Path
 from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
 from taking_turns import taking_turns
 
-# The Slow line, in seconds: the slowest of three runs on GitHub (141.4 s, 177.8 s, 175.8 s) plus 25%, rounded up to a
-# minute (#159). Raised only by the owner, with a new ADR.
-SLOW_LINE_SECONDS = 4 * 60
+# The Slow line, in seconds: the owner's limit of 30 s for the Tests on the Mac, doubled because GitHub's machines run
+# them slower. Raised only by the owner, with a new ADR.
+SLOW_LINE_SECONDS = 60
 # A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
 # Stopping a test runner takes seconds, so one still going half a minute after Ctrl-C is stuck in stopping too.

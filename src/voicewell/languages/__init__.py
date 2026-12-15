@@ -27,7 +27,6 @@ __all__ = [
     "scoring_units",
     "speakable",
     "visible_characters",
-    "words",
 ]
 
 

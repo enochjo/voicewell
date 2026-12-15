@@ -159,7 +159,7 @@ Every rule the code must pass without running a test. They take seconds and run 
 _Avoid_: Fast checks, quick checks, pre-push checks, smoke test
 
 **Tests**:
-Every kept test, run together as one timed run. They take minutes and pass or fail a change.
+Every kept test, run together as one timed run. They take under half a minute and pass or fail a change.
 _Avoid_: Full checks, CI, the suite
 
 **Slow line**:

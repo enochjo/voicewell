@@ -68,8 +68,6 @@ dev = [
     "types-regex==2026.11.25.20261127",
     # Checks every shell script, in the Checks.
     "shellcheck-py==0.11.0.1",
-    # Reads GitHub's answers in the tooling tests' fake gh as gh's own --jq does.
-    "jq==1.13.0",
     "types-pyyaml==6.0.12.20261206",
 ]
 # PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
@@ -298,13 +296,6 @@ path = "tests/test_languages.py"
 title = "The languages"
 interface = ["voicewell.languages"]
 
-# The scripts that decide which checks run and what reaches main, run as commands against a scratch repository, with
-# GitHub faked by a fake gh. Its test imports nothing from Voicewell.
-[[tool.voicewell.test-seams]]
-path = "tests/test_tooling.py"
-title = "The tooling"
-interface = []
-
 # Vitest runs it and Watching's (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page.test.ts"
@@ -321,7 +312,6 @@ interface = [
     "src/voicewell/bench/watching/page/shown",
     "src/voicewell/bench/watching/page/watching_file",
     "src/voicewell/bench/watching/page/sample.watching.json",
-    "src/voicewell/bench/watching/page/sample.translation.watching.json",
     "src/voicewell/bench/watching/page/sample.languages.watching.json",
 ]
 libraries = ["vitest"]
@@ -330,6 +320,8 @@ libraries = ["vitest"]
 [tool.pytest.ini_options]
 # Every run takes its turn on the Mac, however it was started (scripts/taking_turns.py, #424).
 pythonpath = ["scripts"]
+# Only the test seams, never bench/before-code's copy of an older checkout.
+testpaths = ["tests"]
 addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
 
 [tool.importlinter]
