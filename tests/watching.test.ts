@@ -5,36 +5,38 @@ import { describe, expect, test } from "vitest";
 import translationSample from "../src/voicewell/bench/watching/page/sample.translation.watching.json";
 import sample from "../src/voicewell/bench/watching/page/sample.watching.json";
 import {
+  beforeAndAfter,
+  clauseTrack,
   clipShown,
   clock,
-  flagCard,
+  FIRST_ZOOM,
   flagsShown,
-  happenedAround,
+  glideAt,
   heading,
   heardAt,
-  hearingTimeline,
   hop,
-  layout,
   menu,
-  pickerPrompt,
   playFrom,
   recordingAt,
-  routesPlayed,
   type ShownFlag,
   scoresShown,
+  scrubbed,
   sessionBar,
   silentAt,
   stretchMenu,
   stretchShown,
   TOOK_TO_APPEAR_GUIDES,
-  tickHovered,
   ticks,
-  timelineView,
+  timelineFrame,
+  watchingColumns,
   whoIsWho,
   wholeRun,
+  ZOOMS,
 } from "../src/voicewell/bench/watching/page/shown";
 import type {
   Flag,
+  Moment,
+  ShownLine,
   WatchedClip,
   WatchedHearingRun,
   WatchedPhone,
@@ -87,99 +89,206 @@ describe("The Phone's screen", () => {
   });
 });
 
-// The lane named `lane`, as the Phone named `phone` is watched.
-function laneOf(lane: string, phone = "Phone 1") {
-  const shown = clipShown(clip)
-    .lanes(phone)
-    .find((each) => each.lane === lane);
-  if (shown === undefined) {
-    throw new Error(`no lane ${lane}`);
-  }
-  return shown;
-}
+describe("The Hearing timeline", () => {
+  // On the Answer key's clock, Phone 1's Recording, 2 s ahead of the session's: A says "hello there" 3 s to 4 s, "hello"
+  // shown under voice 2 and "there" missed; B says "hi" 7 s to 7.5 s, missed.
+  const timeline = clipShown(clip).timeline("Phone 1");
 
-describe("The Sent to Phone lane", () => {
-  test("shows every message each Phone received, of every kind, once, at the moment it arrived", () => {
-    for (const phone of clip.phones) {
-      const lane = laneOf("Sent to Phone", phone.name);
-      const rows = [...lane.chips.map(({ moment }) => moment), ...lane.bars.flatMap(({ bar }) => bar.sends)];
-      expect(rows.every((row) => row.phone === phone.name)).toBe(true);
-      expect(rows.map((row) => row.at).sort((one, other) => one - other)).toEqual(phone.received.map(({ at }) => at));
-    }
+  test("its Said row is the Answer key, each word marked missed, misheard or given to the wrong person", () => {
+    expect(
+      timeline.said.blocks.map(({ speaker, from, to, words }) => [
+        speaker,
+        from,
+        to,
+        words.map(({ text, fate, told }) => [text, fate, told]),
+      ]),
+    ).toEqual([
+      [
+        "A",
+        3,
+        4,
+        [
+          ["hello", "wrong person", "shown as voice 2's"],
+          ["there", "missed", "missed"],
+        ],
+      ],
+      ["B", 7, 7.5, [["hi", "missed", "missed"]]],
+    ]);
   });
-});
 
-describe("The Intestines lanes", () => {
-  test("have no Cleanup lane: a Join shows in Who said it as a voices joined mark", () => {
+  test("its On the phone row places each line when it appeared, says it late when slow, and marks a voice given to someone else's words", () => {
+    // Voice 2 is A's, so a line of it while B speaks is B's words under A's voice.
+    const given = { ...clip, lines: [...clip.lines, { ...(clip.lines[0] as ShownLine), start_s: 7, end_s: 7.5 }] };
+    expect(
+      clipShown(given)
+        .timeline("Phone 1")
+        .shown.blocks.map(({ voice, speaker, words, from, to, late, givenToOther }) => [
+          voice,
+          speaker,
+          words,
+          from,
+          to,
+          late,
+          givenToOther,
+        ]),
+    ).toEqual([
+      ["V2", "A", "hello", 4, 4.5, null, false],
+      ["V1", undefined, "um", 8.6, 9, "1.4 s late", false],
+      ["V2", "A", "hello", 8, 8.5, null, true],
+    ]);
+  });
+
+  test("a row takes as many layers as its blocks overlap, each block the first layer free when it starts", () => {
+    const overlapping = {
+      ...clip,
+      lines: [...clip.lines, { ...(clip.lines[0] as ShownLine), start_s: 3.2, end_s: 3.4 }],
+    };
+    const row = clipShown(overlapping).timeline("Phone 1").shown;
+    expect(row.blocks.map(({ from, layer }) => [from, layer])).toEqual([
+      [4, 0],
+      [8.6, 0],
+      [4.2, 1],
+    ]);
+    expect(row.layers).toBe(2);
+    expect(timeline.said.layers).toBe(1);
+  });
+
+  test("its Heard row is each Live line the watched Phone heard, from its first words to its last, saying its last", () => {
+    expect(timeline.heard.blocks.map(({ key, from, to, words }) => [key, from, to, words])).toEqual([
+      ["heard 1", 3.2, 3.6, "hello there"],
+    ]);
     expect(
       clipShown(clip)
-        .lanes("Phone 1")
-        .map(({ lane }) => lane),
-    ).toEqual(["Hearing", "Who said it", "Lines", "Translation", "Sent to Phone"]);
+        .timeline("Phone 2")
+        .heard.blocks.map(({ from, words }) => [from, words]),
+    ).toEqual([[6.8, "hi"]]);
+  });
+
+  test("its Who said it row spans each turn credited to a voice, unsettled for a voice no one is yet, marked when given to someone else's voice", () => {
+    const credit = (at: number, voice: string, from: number, to: number, phone = "Phone 1"): Moment => ({
+      at,
+      lane: "Who said it",
+      phone,
+      label: `credited to ${voice}`,
+      explanation: `The turn from ${from.toFixed(1)} s to ${to.toFixed(1)} s was credited to ${voice}: 0.91 likely the same person.`,
+      live_line: null,
+    });
+    const credited = {
+      ...clip,
+      intestines: [
+        ...clip.intestines,
+        credit(2.5, "Voice 2", 1, 2),
+        credit(6, "a new voice", 5, 5.5),
+        credit(6.1, "Temporary voice 3", 5, 5.5),
+        credit(6.2, "Voice 2", 5, 5.5),
+        credit(6.3, "Voice 2", 5, 5.5, "Phone 2"),
+      ],
+    };
     expect(
-      laneOf("Who said it")
-        .chips.filter(({ joined }) => joined)
-        .map(({ moment }) => [moment.at, moment.label]),
-    ).toEqual([[4.9, "voices joined"]]);
+      clipShown(credited)
+        .timeline("Phone 1")
+        .credits.blocks.map(({ voice, speaker, from, to, goTo, unsettled, givenToOther }) => [
+          voice,
+          speaker,
+          from,
+          to,
+          goTo,
+          unsettled,
+          givenToOther,
+        ]),
+    ).toEqual([
+      ["V2", "A", 3, 4, 4.5, false, false],
+      ["new voice", undefined, 7, 7.5, 8, true, false],
+      ["T3", undefined, 7, 7.5, 8.1, true, false],
+      ["V2", "A", 7, 7.5, 8.2, false, true],
+    ]);
   });
 });
 
-describe("What happened around the playhead", () => {
-  test("is the three Intestines moments nearest it of the Phone watched or the whole session, in the order they happened", () => {
-    const around = happenedAround(clip, "Phone 1", 6);
-    expect(around.heading).toBe("What happened around 0:06");
-    expect(around.moments.map(({ at, label }) => [at, label])).toEqual([
-      [2.3, "recognised"],
-      [2.4, "line cut"],
-      [4.9, "voices joined"],
-    ]);
-    expect(happenedAround(clip, "Phone 2", 6).moments.map(({ at }) => at)).toEqual([2.3, 4.9, 7.5]);
+describe("Moving through the Hearing timeline", () => {
+  // Its row labels take 112 px at its left; the rest, 680 px here, shows time about the red line in its middle.
+  test("the red line stays in the middle, time drawn about it at the zoom's px a second, about 20 s across at first", () => {
+    const frame = timelineFrame(10, 792, ZOOMS[FIRST_ZOOM] as number);
+    expect([frame.x(10), frame.x(12), frame.x(8)]).toEqual([452, 520, 384]);
+    expect(frame.across).toBe(20);
+    expect(frame.marks).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
+  });
+
+  test("only what falls in sight is drawn, never behind the row labels", () => {
+    const frame = timelineFrame(15, 792, 34);
+    expect(frame.seen({ from: 14, to: 16 })).toBe(true);
+    expect(frame.seen({ from: 0, to: 0.5 })).toBe(false);
+    expect(frame.seen({ from: 31, to: 32 })).toBe(false);
+  });
+
+  test("dragging scrubs time, a drag right going back, never before the start", () => {
+    expect(scrubbed(10, 68, 34)).toBe(8);
+    expect(scrubbed(10, -34, 34)).toBe(11);
+    expect(scrubbed(1, 340, 34)).toBe(0);
+  });
+
+  test("a click's jump glides there in a fifth of a second, fast at first and easing in", () => {
+    const glide = { from: 2, to: 10, startedAt: 1000 };
+    expect(glideAt(glide, 1000)).toEqual({ at: 2, done: false });
+    expect(glideAt(glide, 1100)).toEqual({ at: 9, done: false });
+    expect(glideAt(glide, 1200)).toEqual({ at: 10, done: true });
+    expect(glideAt(glide, 1500)).toEqual({ at: 10, done: true });
   });
 });
 
-describe("The Hearing timeline", () => {
-  // On the Answer key's clock, Phone 1's Recording: "hello there" said 3 s to 4 s, "hi" 7 s to 7.5 s.
-  const timeline = hearingTimeline(clip);
+describe("The At panel", () => {
+  // On the Answer key's clock, as the timeline: A says "hello there" 3 s to 4 s; "hello" appears 4 s to 4.5 s, 1 s
+  // after it was said; B says "hi" 7 s to 7.5 s; "um" appears 8.6 s to 9 s, slow.
+  const atPanel = (at: number, watched = clip) => clipShown(watched).at("Phone 1", at);
 
-  test("its Really said row is the Answer key, each turn's speaker and words when said", () => {
-    expect(timeline.reallySaid).toEqual([
-      { speaker: "A", words: "hello there", start: 3, end: 4 },
-      { speaker: "B", words: "hi", start: 7, end: 7.5 },
+  test("says every turn being said at the playhead, each word marked, lit when its Said block is selected", () => {
+    expect(
+      atPanel(3.5).saying.map(({ speaker, words, litBy }) => [speaker, words.map(({ text }) => text), litBy]),
+    ).toEqual([["A", ["hello", "there"], ["said 0"]]]);
+    expect(atPanel(5).saying).toEqual([]);
+  });
+
+  test("says each line just shown on the phone, how long after it was said it appeared, and when its voice is someone else's", () => {
+    expect(
+      atPanel(4.2).showing.map(({ voice, words, wait, mismatch, litBy }) => [voice, words, wait, mismatch, litBy]),
+    ).toEqual([["V2", "hello", { text: "appeared 1.0 s after it was said", slow: false }, null, ["line 0"]]]);
+    expect(atPanel(9).showing.map(({ wait }) => wait)).toEqual([
+      { text: "appeared 1.4 s after it was said, past First shown's limit", slow: true },
     ]);
+    const given = { ...clip, lines: [{ ...(clip.lines[0] as ShownLine), start_s: 7, end_s: 7.5 }] };
+    expect(atPanel(8.2, given).showing.map(({ mismatch }) => mismatch)).toEqual(["V2 is A, but B said it"]);
+    // Shown while no one spoke: no one else's words, so nothing to say of its voice.
+    const unsaid = { ...clip, lines: [{ ...(clip.lines[0] as ShownLine), start_s: 5, end_s: 5.5 }] };
+    expect(atPanel(6.2, unsaid).showing.map(({ mismatch }) => mismatch)).toEqual([null]);
+    expect(
+      clipShown(unsaid)
+        .timeline("Phone 1")
+        .shown.blocks.map(({ givenToOther }) => givenToOther),
+    ).toEqual([false]);
+    expect(atPanel(6).showing).toEqual([]);
   });
 
-  test("its Phone showed row is each line shown, under its voice, when heard", () => {
-    expect(timeline.phoneShowed).toEqual([
-      { voice: "Voice 2", words: "hello", start: 3, end: 3.5 },
-      { voice: "Voice 1", words: "um", start: 7.2, end: 7.6 },
+  test("says everything inside within 2 s of the playhead, in time order, those still to come marked, each Live line's lit with its Heard block", () => {
+    expect(
+      atPanel(4.2).inside.map(({ at, lane, label, coming, goTo, litBy }) => [
+        at,
+        lane,
+        label,
+        coming,
+        goTo,
+        litBy.length,
+      ]),
+    ).toEqual([
+      [3.2, "Hearing", "“hello”", false, 3.2, 2],
+      [3.6, "Hearing", "“hello there”", false, 3.6, 2],
+      [4, "Who said it", "turn found", false, 4, 1],
+      [4.1, "Who said it", "Voice 2", false, 4.1, 1],
+      [4.2, "Who said it", "joined", false, 4.2, 1],
+      [4.3, "Who said it", "recognised", true, 4.3, 1],
+      [4.4, "Lines", "line cut", true, 4.4, 1],
     ]);
-  });
-
-  test("its Delay row runs from each line said to its first showing, slow only past First shown's limit", () => {
-    expect(timeline.delay).toEqual([
-      { start: 3.5, end: 4.5, text: "+1.0 s", slow: false },
-      { start: 7.6, end: 9, text: "+1.4 s", slow: true },
-    ]);
-  });
-
-  test("its Went wrong row has a band for each word said wrong, where it was said", () => {
-    expect(timeline.wentWrong).toEqual([
-      { kind: "wrong person", start: 3, end: 3.5, text: '"hello" shown as voice 2\'s' },
-      { kind: "missed", start: 3.5, end: 4, text: '"there" missed' },
-      { kind: "missed", start: 7, end: 7.5, text: '"hi" missed' },
-    ]);
-  });
-
-  test("its 0:00 playhead sits right of the row labels, never over them, even before the Recording starts", () => {
-    expect(timelineView(0, 20, 532)).toEqual({ playhead: 132, scroll: 0, width: 132 + 20 * 34 + 200 });
-    expect(timelineView(-2, 20, 532).playhead).toBe(132);
-  });
-
-  test("it scrolls to keep the playhead centred in the timeline right of the labels", () => {
-    const { playhead, scroll } = timelineView(10, 20, 532);
-    expect(playhead).toBe(472);
-    expect(playhead - scroll).toBe((132 + 532) / 2);
-    expect(timelineView(20, 20, 532).playhead - timelineView(20, 20, 532).scroll).toBe((132 + 532) / 2);
+    expect(atPanel(4.2).inside[0]?.litBy).toContain("heard 1");
+    expect(atPanel(4.2).inside[0]?.explanation).toBe("Heard hello.");
   });
 });
 
@@ -200,56 +309,34 @@ describe("The title bar", () => {
 });
 
 describe("The columns", () => {
-  test("the Flags column starts 310 px wide, the phone as wide as its 393 × 852 shape allows at full height, and the third takes the rest", () => {
-    expect(layout(null, null, 852)).toEqual({
-      columns: "310px 10px 393px 10px minmax(0, 1fr)",
-      phone: { width: 393, height: 852 },
-    });
+  const nothingDragged = { flags: null, phone: null, at: null };
+
+  test("start with the left column and the phone 290 px, the At panel 360 px, and the route's own column taking the rest", () => {
+    expect(watchingColumns(nothingDragged, 852, 200)).toEqual({ flags: 290, phone: 290, at: 360 });
   });
 
-  test("a dragged phone keeps its 393 × 852 shape, never wider than full height allows nor narrower than 140 px", () => {
-    expect(layout(null, 196.5, 852).phone).toEqual({ width: 196.5, height: 426 });
-    expect(layout(null, 600, 852).phone).toEqual({ width: 393, height: 852 });
-    expect(layout(null, 600, 426).phone).toEqual({ width: 196.5, height: 426 });
-    expect(layout(null, 100, 852).phone.width).toBe(140);
+  test("a dragged column keeps within its bounds, the phone never taller than leaves room under it", () => {
+    expect(watchingColumns({ flags: 100, phone: 100, at: 100 }, 852, 200)).toEqual({ flags: 180, phone: 180, at: 240 });
+    expect(watchingColumns({ flags: 900, phone: 400, at: 900 }, 852, 200)).toEqual({ flags: 600, phone: 301, at: 800 });
+    expect(watchingColumns(nothingDragged, 606, 200).phone).toBe(187);
   });
 
-  test("a dragged Flags column keeps between 180 and 600 px", () => {
-    expect(layout(250, null, 852).columns).toBe("250px 10px 393px 10px minmax(0, 1fr)");
-    expect(layout(100, null, 852).columns).toBe("180px 10px 393px 10px minmax(0, 1fr)");
-    expect(layout(900, null, 852).columns).toBe("600px 10px 393px 10px minmax(0, 1fr)");
+  test("with nothing under it, as on a Translation run, the phone starts as tall as the column, its 393 × 852 shape kept", () => {
+    expect(watchingColumns(nothingDragged, 852, 0).phone).toBe(393);
+    expect(watchingColumns(nothingDragged, 426, 0).phone).toBe(197);
+    expect(watchingColumns({ ...nothingDragged, phone: 600 }, 852, 0).phone).toBe(393);
+    expect(watchingColumns({ ...nothingDragged, phone: 250 }, 852, 0).phone).toBe(250);
   });
 });
 
 describe("The scores", () => {
-  test("show the headline Measures by their first figure, marking it only where that figure is past its limit, and every figure in full", () => {
+  test("show every Measure of the clip with all its figures, a column per row, marking each figure past its limit", () => {
     const scores = scoresShown(clip);
-    const wrong =
-      "Wrong words: the share of words said that came out wrong, missed, misheard, extra or under the wrong person.";
-    const first = "Typical wait from saying a word to its first appearing on the screen.";
-    expect(scores.rows).toEqual([
-      { name: "short reply", heading: "Short reply", counted: "1 wrong of 4 words said, 2 turns" },
-      { name: "plain turns", heading: "Plain turns", counted: "5 wrong of 10 words said, 3 turns" },
-    ]);
-    expect(scores.headline).toEqual([
-      {
-        measure: "tcpWER",
-        meaning: wrong,
-        limit: null,
-        byRow: [
-          { row: "Short reply", figures: [{ name: "share", value: "0.25", beyond: false }] },
-          { row: "Plain turns", figures: [{ name: "share", value: "0.5", beyond: false }] },
-        ],
-      },
-      {
-        measure: "First shown",
-        meaning: first,
-        limit: "1 s or less, typical and slowest",
-        byRow: [
-          { row: "Short reply", figures: [{ name: "typical", value: "0.8 s", beyond: false }] },
-          { row: "Plain turns", figures: [{ name: "typical", value: "1.4 s", beyond: true }] },
-        ],
-      },
+    expect(scores.rows).toEqual(["Short reply", "Plain turns"]);
+    expect(scores.every.map(({ measure, limit }) => [measure, limit])).toEqual([
+      ["tcpWER", null],
+      ["First shown", "1 s or less, typical and slowest"],
+      ["missed", null],
     ]);
     expect(
       scores.every.map((score) => [
@@ -349,27 +436,19 @@ describe("The Flags", () => {
     ]);
   });
 
-  test("a Flag's card says its status and kind, what was said, and what each side showed in its place", () => {
-    expect(flagCard(wrongPerson, "hearing")).toEqual({
-      title: "NEW · Wrong person",
-      said: "A: hello",
-      showed: [
-        ["Before the change", "voice 1: hello"],
-        ["After the change", "voice 2: hello"],
-      ],
-    });
-    expect(flagCard(missedThere, "hearing").showed).toEqual([
+  test("an opened Flag says what each side showed in its place, before then after", () => {
+    expect(beforeAndAfter(wrongPerson, "hearing")).toEqual([
+      ["Before the change", "voice 1: hello"],
+      ["After the change", "voice 2: hello"],
+    ]);
+    expect(beforeAndAfter(missedThere, "hearing")).toEqual([
       ["Before the change", "nothing"],
       ["After the change", "nothing"],
     ]);
-    expect(flagCard(misheardHi, "hearing")).toEqual({
-      title: "FIXED · Misheard",
-      said: "B: hi",
-      showed: [
-        ["Before the change", "voice 2: high"],
-        ["After the change", "voice 1: um"],
-      ],
-    });
+    expect(beforeAndAfter(misheardHi, "hearing")).toEqual([
+      ["Before the change", "voice 2: high"],
+      ["After the change", "voice 1: um"],
+    ]);
   });
 
   test("the slider ticks each Flag of the clip watched at its moment, coloured by status, as the filter allows", () => {
@@ -384,22 +463,6 @@ describe("The Flags", () => {
       missedHi,
     ]);
     expect(ticks(run, "another-clip", EVERY_STATUS, 20)).toEqual([]);
-  });
-
-  // On a 400 px slider of 20 s the clip's ticks sit at 20 px, 30 px, and two at 100 px.
-  test("hovering the slider snaps to the nearest tick within 9 px, and to none farther", () => {
-    const ticked = ticks(run, "two-people-1", EVERY_STATUS, 20);
-    const awayFromHandle = 100;
-    expect(tickHovered(ticked, { x: 26, y: 0 }, 400, awayFromHandle)?.flag).toBe(missedThere);
-    expect(tickHovered(ticked, { x: 92, y: 0 }, 400, awayFromHandle)?.flag).toBe(missedHi);
-    expect(tickHovered(ticked, { x: 39, y: 0 }, 400, awayFromHandle)).toBeNull();
-  });
-
-  test("inside the handle's circle the handle wins over a tick, though the tick above and below it still snaps", () => {
-    const ticked = ticks(run, "two-people-1", EVERY_STATUS, 20);
-    const handleAtThirtyPx = 7.5;
-    expect(tickHovered(ticked, { x: 26, y: 0 }, 400, handleAtThirtyPx)).toBeNull();
-    expect(tickHovered(ticked, { x: 30, y: -12 }, 400, handleAtThirtyPx)?.flag).toBe(missedThere);
   });
 
   test("previous and next hop between the clip's Flags in order, from the one open, or else from the moment", () => {
@@ -421,15 +484,18 @@ describe("The Flags", () => {
 });
 
 describe("Who is who", () => {
-  test("each voice shown says the speaker it was, and a speaker given no voice and no word is never shown", () => {
+  test("has a line per real speaker, most words shown first, each one voice, split, or never shown, and counts those not one voice", () => {
     expect(whoIsWho(clip)).toEqual({
-      voices: [{ voice: "Voice 2", speaker: "A", split: "" }],
-      neverShown: ["B"],
-      shownUnderOthers: [],
+      speakers: ["A", "B"],
+      summary: "2 people · 1 not one voice",
+      people: [
+        { speaker: "A", voices: ["V2"], verdict: "✓", oneVoice: true },
+        { speaker: "B", voices: [], verdict: "never shown", oneVoice: false },
+      ],
     });
   });
 
-  test("a speaker shown as several voices is split, and one whose words showed only as others' voices says so", () => {
+  test("a speaker shown as several voices is split, in voice order, and one whose words showed only as others' voices says so", () => {
     const split: WatchedClip = {
       ...clip,
       who_is_who: [
@@ -440,15 +506,17 @@ describe("Who is who", () => {
     };
 
     expect(whoIsWho(split)).toEqual({
-      voices: [
-        { voice: "Voice 1", speaker: "A", split: "split: same person as Voice 4 and Voice 10" },
-        { voice: "Voice 2", speaker: "C", split: "" },
-        { voice: "Voice 4", speaker: "A", split: "split: same person as Voice 1 and Voice 10" },
-        { voice: "Voice 10", speaker: "A", split: "split: same person as Voice 1 and Voice 4" },
+      speakers: ["A", "B", "C"],
+      summary: "3 people · 2 not one voice",
+      people: [
+        { speaker: "A", voices: ["V1", "V4", "V10"], verdict: "split ×3", oneVoice: false },
+        { speaker: "C", voices: ["V2"], verdict: "✓", oneVoice: true },
+        { speaker: "B", voices: [], verdict: "only under others", oneVoice: false },
       ],
-      neverShown: [],
-      shownUnderOthers: ["B"],
     });
+    expect(whoIsWho({ ...split, who_is_who: [{ speaker: "A", voices: ["voice 1"], words_shown: 3 }] }).summary).toBe(
+      "1 person · each one voice",
+    );
   });
 });
 
@@ -459,15 +527,8 @@ describe("Who is who", () => {
 const translationRun = translationSample as unknown as WatchedTranslationRun;
 const stretch = translationRun.after.stretches[0] as WatchedStretch;
 
-describe("The title bar, on a Translation run", () => {
-  test("its route switch offers only the route the run played", () => {
-    expect(routesPlayed(translationRun)).toEqual(["Translation"]);
-    expect(routesPlayed(run)).toEqual(["Hearing"]);
-  });
-
+describe("The title row, on a Translation run", () => {
   test("offers each stretch the run played to just watch, under its Test meeting, by when in the meeting it ran", () => {
-    expect(pickerPrompt(translationRun)).toBe("Or just watch a stretch…");
-    expect(pickerPrompt(run)).toBe("Or just watch a clip…");
     expect(
       stretchMenu(translationRun).map(({ label, choices }) => [label, choices.map(({ value, text }) => [value, text])]),
     ).toEqual([
@@ -549,14 +610,14 @@ describe("The Translation panel", () => {
     ]);
   });
 
-  test("shows • • • for a Clause said but not yet on the phone, and the Korean once it is", () => {
-    expect(rowsAt(5).rows.map(({ korean, said }) => [korean, said])).toEqual([
-      ["Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요", true],
-      ["• • •", true],
-      ["• • •", true],
-      ["그 회의", false],
+  test("marks a Clause said but not yet on the phone as waiting, and gives its Korean once it is", () => {
+    expect(rowsAt(5).rows.map(({ said, waiting }) => [said, waiting])).toEqual([
+      [true, false],
+      [true, true],
+      [true, true],
+      [false, false],
     ]);
-    expect(rowsAt(6.5).rows[1]?.korean).toBe("to");
+    expect(rowsAt(6.5).rows[1]).toMatchObject({ korean: "to", waiting: false });
   });
 
   test("draws the now line under the last Clause said by the moment, above every row before any is said", () => {
@@ -573,6 +634,33 @@ describe("The Translation panel", () => {
       ["a little off", "amber", "3.5"],
       ["kept", "green", "0.5"],
     ]);
+  });
+});
+
+describe("Moving through the Clause panel", () => {
+  // Rows 36 px tall, said at 1 s, 4 s, 4 s and 10 s of a 20 s stretch.
+  const track = clauseTrack([1, 4, 4, 10], 20, 36);
+
+  test("the now line sits under the last row said, gliding toward the next as its moment nears", () => {
+    expect([0, 0.5, 1, 2.5, 4, 7, 10].map(track.y)).toEqual([0, 18, 36, 54, 108, 126, 144]);
+  });
+
+  test("past the last row the line runs on a row's height to the stretch's end, and no farther", () => {
+    expect([15, 20, 99].map(track.y)).toEqual([162, 180, 180]);
+  });
+
+  test("a place among the rows, dragged or scrolled to, is the moment it falls at, held to the stretch", () => {
+    expect([-5, 18, 54, 90, 126, 999].map(track.at)).toEqual([0, 0.5, 2.5, 4, 7, 20]);
+  });
+
+  test("a Clause said before the one above it moves the line no earlier than that one", () => {
+    const outOfOrder = clauseTrack([3, 2], 10, 36);
+    expect(outOfOrder.y(2.5)).toBe(30);
+    expect(outOfOrder.y(3)).toBe(72);
+  });
+
+  test("each stretch says when each of its Clauses was said", () => {
+    expect(stretchShown(stretch).saidAt).toEqual(stretch.clauses.map(({ said_s }) => said_s));
   });
 });
 
@@ -624,22 +712,18 @@ describe("The Flags, on a Translation run", () => {
     ]);
   });
 
-  test("a Flag's card sets its English, Korean after and Korean before side by side, flagged on either side or not", () => {
-    expect(flagCard(explained, "translation")).toEqual({
-      title: "NEW · Haiku explained instead of translating",
-      said: "Was exercise in",
-      showed: [
-        ["Korean after", "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
-        ["Korean before", "운동하고 있었어"],
-      ],
-    });
-    expect(flagCard(slowYes, "translation").showed).toEqual([
-      ["Korean after", "네"],
-      ["Korean before", "네"],
-    ]);
-    expect(flagCard({ ...strayed, before: null }, "translation").showed).toEqual([
+  test("an opened Flag says the Korean each side showed for its English, before then after, flagged on either side or not", () => {
+    expect(beforeAndAfter(explained, "translation")).toEqual([
+      ["Korean before", "운동하고 있었어"],
       ["Korean after", "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
+    ]);
+    expect(beforeAndAfter(slowYes, "translation")).toEqual([
+      ["Korean before", "네"],
+      ["Korean after", "네"],
+    ]);
+    expect(beforeAndAfter({ ...strayed, before: null }, "translation")).toEqual([
       ["Korean before", "no Clause said like it"],
+      ["Korean after", "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"],
     ]);
   });
 

@@ -182,6 +182,10 @@ _Avoid_: Ordinary turn, case, sample
 Showing one Bench run of either **Bench route**, before and after the change together, led by its **Flags**: each Flag where it happened, what the **Phone page** showed there after the change, and how the run's **Measures** moved. A Hearing run adds each **Test clip**'s audio, **Answer key**, when each line was said and first shown, which **Temporary voice** was which speaker, and the **Intestines**; a Translation run adds each stretch's **Clauses** with their **Lag** and **Meaning score**.
 _Avoid_: Replay, playback, viewer, demo
 
+**At panel**:
+The part of **Watching**'s Hearing view that says what was happening at the playhead: the turns being said, the lines the **Phone** had just shown, and what the **Intestines** kept within 2 seconds.
+_Avoid_: Details pane, inspector, sidebar
+
 **Intestines**:
 What happened inside the app during one **Test clip** of a Hearing run, each at its instant: what was heard, words picked, voices credited and joined, lines cut, translations asked, and what each **Phone** was sent.
 _Avoid_: Trace, debug log, internals, developer view
