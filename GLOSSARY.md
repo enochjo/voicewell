@@ -26,17 +26,17 @@ _Avoid_: People filter, participants, attendees
 A named set of people who usually meet together, shared by the **Accounts** invited into it. Each session is held for one Group, and its **Enrolled voices** carry over between sessions.
 _Avoid_: Team, room, workspace
 
-**Spoken languages**:
-The languages the **Phones** in a session say they speak. They change as a **Phone** joins, leaves or changes its "I speak", and only speech after the change follows them.
-_Avoid_:
+**Source languages**:
+The languages the **Phones** in a session say they speak, which speech is translated from. They change as a **Phone** joins, leaves or changes its "I speak", and only speech after the change follows them.
+_Avoid_: Spoken languages, input languages
 
-**Reading language**:
-The one language a reader reads a session in, chosen on their **Phone** as "I speak". Speech in it is shown as heard; speech in any other language is translated into it, except speech in a language no one chose to speak, which is shown as heard.
-_Avoid_: Target language, output language
+**Target language**:
+The one language a reader reads a session in, chosen on their **Phone** as "I speak", which speech is translated into. Speech already in it is shown as heard, and so is speech in a language that is not one of the **Source languages**.
+_Avoid_: Reading language, output language
 
-**Language pair**:
-The one spoken language and one **Reading language** the **Translation benchmark** plays at a time, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
-_Avoid_: Direction, language combination
+**Translation direction**:
+One **Source language** read in one **Target language**, written from → to, such as `kor_Hang → eng_Latn`.
+_Avoid_: Language pair, language combination
 
 **Recording**:
 Everything one **Phone** hears in a session, kept as one audio file.
@@ -140,24 +140,28 @@ _Avoid_: Label
 
 ### What was said
 
-**Live line**:
-A line still being heard, shown without a name: its final words, then, faint, words that may still change. A **Saved line** replaces it.
-_Avoid_: Draft, partial, preview
+**Final words**:
+Heard words that will not change again. Only final words are saved, cut into **Clauses** and translated. In streaming speech recognition, a final result.
+_Avoid_: Settled words, saved words
 
-**Erasure**:
-How much of what a reader saw was then taken off their screen, counted in visible characters, not spaces, whatever the **Reading language**: a letter with signs stacked on it counts once. Counted per 100 characters shown.
-_Avoid_: Flicker, churn, jumpiness
+**Partial words**:
+Heard words that may still change as more speech arrives. They are shown but never translated. In streaming speech recognition, a partial result.
+_Avoid_: Spoken (for words), unstable words, interim words, draft
+
+**Live line**:
+A line still being heard, shown without a name: its **Final words**, then, faint, its **Partial words**. A **Saved line** replaces it.
+_Avoid_: Draft, partial, preview
 
 **Saved line**:
 One stretch of one person's speech, cut at a pause, a change of speaker or the longest line length, with its **Voice**.
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one **Voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's own language. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
+What a reader sees of one **Voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's **Target language**. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
 _Avoid_: Reader view, reading, message, card
 
 **Clause**:
-A short stretch of a **Bubble**'s final words, shown to a reader in translation as finished words of their language, in the speaker's order.
+A short stretch of a **Bubble**'s **Final words**, shown to a reader in translation as finished words of their **Target language**, in the speaker's order. It is the unit translated and scored; research calls it a segment.
 _Avoid_: Segment, chunk, piece, sentence (it is often less than one)
 
 **Speaking cue**:
@@ -203,15 +207,15 @@ One of the four kinds of **Clip**: 1 speaker heard by 1 phone, 1 speaker heard b
 _Avoid_: Scenario, situation, Small table, Alone, solo talk, Typical table, Big table
 
 **Translation benchmark**:
-The part of the **Benchmark** that measures translation: short stretches of real meeting transcripts in one **Language pair**, with recognition mistakes added at measured rates, scored by **Latency**, **Erasure** and **Quality estimate**.
-_Avoid_: Translation route, Bench route, Moment
+The part of the **Benchmark** that measures translation: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and read in one fixed **Translation direction**, or in another only when asked, scored by **Latency**, **Normalized erasure** and **Quality estimate**.
+_Avoid_: Translation route, Bench route, Moment, stretch, utterance
 
 **Clip**:
 A piece of audio made from **Source meetings**' speech, as **Speakers** in a simulated room heard by simulated **Phones**, with its **Reference**.
 _Avoid_: Test clip, case, sample
 
 **Test set**:
-The fixed, stored **Clips** the **Diarization benchmark** plays, from meetings the **Training set** never uses.
+The fixed, stored **Clips** the **Benchmark** plays, from meetings the **Training set** never uses.
 _Avoid_: Test clip set, corpus, fixtures
 
 **Training set**:
@@ -263,16 +267,20 @@ The share of a **Reference**'s words the app got wrong: substitutions, deletions
 _Avoid_: tcpWER (alone), misheard, missed, extra
 
 **Latency**:
-How long after words are said they first appear to a reader, in the reader's language.
-_Avoid_: Lag, First shown, delay, Understood at
+How long after a **Clause**'s last word is said its translation first appears to a reader, in seconds, not counting the time the translator takes to answer: in research terms, a non-computation-aware delay with no reference translation.
+_Avoid_: Lag, First shown, delay, Understood at, AL, LAAL, StreamLAAL (those need a reference translation)
+
+**Normalized erasure (NE)**:
+How much of what a reader saw was then taken off their screen, divided by the length of what they were finally left with, counted in visible characters, not spaces, whatever the **Target language**: a letter with signs stacked on it counts once.
+_Avoid_: Erasure (alone), flicker, churn, jumpiness
 
 **Quality estimate**:
-How far a translated **Clause** strays in meaning from the words it came from, judged without a reference translation; lower is better.
+How far a translated **Clause** strays in meaning from the words it came from, judged without a reference translation, as research's quality estimation (QE) does; lower is better.
 _Avoid_: Meaning score, accuracy, closeness, chrF
 
 **Translation request**:
-One request to Haiku to translate a **Bubble**'s new final words into one **Reading language**. On the **Benchmark** it is fresh, or remembered when it repeats an earlier request word for word.
-_Avoid_: Translation ask, Haiku call, API call
+One request to Haiku to translate a **Bubble**'s new **Final words** into one **Target language**. On the **Benchmark** it is fresh, or remembered when it repeats an earlier request word for word.
+_Avoid_: Translation ask, Ask, Haiku call, API call
 
 **Error**:
 One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as a missed **Turn**, one person shown as two **Voices**, or a **Clause** left untranslated. Against the other side of the run, each is new, fixed or still there.
