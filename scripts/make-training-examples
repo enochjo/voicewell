@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Makes the scorers' training examples from English's Fitting clips' Recorded hearings, for scripts/fit-scorers. It
-# rents nothing; hear new Fitting clips first with scripts/bench remake eng_Latn fitting.
+# Makes the scorers' training examples from the Stored model outputs of English's Training set, for scripts/fit-scorers.
+# It rents nothing; make new ones first with scripts/bench make-stored-model-outputs eng_Latn training.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh
@@ -8,4 +8,4 @@ source scripts/accounts.sh
 TIGRIS_HOME_BUCKET=$(key tigris-home-bucket) TIGRIS_HOME_KEY_ID=$(key tigris-home-key-id) \
   TIGRIS_HOME_SECRET=$(key tigris-home-secret) \
   exec uv run --locked python scripts/make_training_examples.py \
-  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/bench"
+  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark"

@@ -141,7 +141,7 @@ check_anthropic() {
   ok Anthropic "the key reaches $HAIKU"
 }
 
-# The Bench asks Opus through Claude Code on the owner's subscription, so it is checked as the Bench runs it, without
+# The Benchmark asks Opus through Claude Code on the owner's subscription, so it is checked as the Benchmark runs it, without
 # what would make it bill the API.
 check_claude_code() {
   local said
@@ -220,10 +220,10 @@ check_tigris() {
   else bad Tigris "Tigris refuses the key for the bucket: make one with scripts/set-up-accounts"; fi
 }
 
-# The Session key, which every session's GPU holds, can reach the Groups' Remembered voices under voices/ and nothing
+# The Session key, which every session's GPU holds, can reach the Groups' Enrolled voices under voices/ and nothing
 # else. A refusal of a file that doesn't exist shows the key can't even tell what is there.
 check_session_key() {
-  local bucket put got listed removed bench_read bench_list
+  local bucket put got listed removed benchmark_read benchmark_list
   need "Session key" tigris-home-bucket && need "Session key" tigris-session-key-id \
     && need "Session key" tigris-session-secret || return 0
   bucket="$TIGRIS/$(key tigris-home-bucket)"
@@ -231,16 +231,16 @@ check_session_key() {
   got=$(session_key_status "$bucket/voices/check-accounts")
   listed=$(session_key_status "$bucket?list-type=2&prefix=voices/&max-keys=1")
   removed=$(session_key_status -X DELETE "$bucket/voices/check-accounts")
-  bench_read=$(session_key_status "$bucket/bench/check-accounts")
-  bench_list=$(session_key_status "$bucket?list-type=2&prefix=bench/&max-keys=1")
+  benchmark_read=$(session_key_status "$bucket/benchmark/check-accounts")
+  benchmark_list=$(session_key_status "$bucket?list-type=2&prefix=benchmark/&max-keys=1")
   if [[ "$put $got $listed $removed" != "200 200 200 204" ]]; then
     bad "Session key" "it can't write, read, list and remove under voices/: run scripts/set-up-accounts"
-  elif [[ "$bench_read $bench_list" != "403 403" ]]; then
-    bad "Session key" "it reaches bench/, which it mustn't: make a new one with scripts/set-up-accounts"
-  else ok "Session key" "it reads and writes under voices/ and is refused at bench/"; fi
+  elif [[ "$benchmark_read $benchmark_list" != "403 403" ]]; then
+    bad "Session key" "it reaches benchmark/, which it mustn't: make a new one with scripts/set-up-accounts"
+  else ok "Session key" "it reads and writes under voices/ and is refused at benchmark/"; fi
 }
 
-# scripts/shelf is the one way to touch the Groups' Remembered voices, so it must be able to list them.
+# scripts/shelf is the one way to touch the Groups' Enrolled voices, so it must be able to list them.
 check_shelf() {
   if "$ACCOUNTS_REPO/scripts/shelf" list >/dev/null 2>&1; then ok Shelf "scripts/shelf lists the Groups"
   else bad Shelf "scripts/shelf list fails: run it to see why, then scripts/set-up-accounts"; fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lists and forgets the Groups' Remembered voices on the Home shelf, the one way to touch them, run on the Mac;
+# Lists and forgets the Groups' Enrolled voices on the Home shelf, the one way to touch them, run on the Mac;
 # scripts/shelf --help says how. It asks before forgetting anything.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -1,5 +1,5 @@
-"""Makes the scorers' training examples for scripts/fit-scorers from English's Fitting clips' Recorded hearings,
-labelled from the Answer key alone: every Diarizer turn as each beat left it, and every Answer-key word, as the first
+"""Makes the scorers' training examples for scripts/fit-scorers from English's Training set's Stored model outputs,
+labelled from the Reference alone: every Turn as each beat left it, and every Reference word, as the first
 examples were made (#699, unmerged commit 7bb2b27e, research/training_examples/make.py). Run by hand as
 scripts/make-training-examples; it rents nothing."""
 
@@ -21,52 +21,51 @@ import soundfile
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell import languages
-from voicewell.bench.hearing import RecordedHearings, TestClip, kept_test_clips
-from voicewell.bench.language_material import MATERIAL, BenchMaterial
-from voicewell.bench.remaking import HomeShelfSettings
+from voicewell.benchmark.diarization import PHONE_RATE, Clip, StoredModelOutputsOnShelf, kept_clips
+from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
+from voicewell.benchmark.making_stored_model_outputs import HomeShelfSettings
 from voicewell.candidates import TODAY
-from voicewell.hearing import RecordedHearing
+from voicewell.hearing import StoredModelOutputs
 from voicewell.hearing.listener import RATE
 from voicewell.hearing.listener.adapter import GpuModels
 from voicewell.hearing.timeline import WINDOW_SECONDS
-from voicewell.home_shelf.adapter import BENCH_FOLDER, TigrisHomeShelf
+from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.settings import read_settings
 from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
 
 SPOKEN = "eng_Latn"
-# The training examples' version, the folder scripts/fit-scorers reads: v1 held the first 60 Fitting clips; v2 adds the
-# Small tables (#945).
-VERSION = "v2"
+# The training examples' version, the folder scripts/fit-scorers reads: v1 held the Training set's first 60 Clips; v2
+# added Clips where 2 to 4 Speakers talk (#945); v3 is v2 in the glossary's words (#953).
+VERSION = "v3"
 EXAMPLES = "training-examples"
-# Each clip's words as heard, decoded once, by the clip's name.
-CACHE = "training-examples-cache"
-PHONE_RATE = 48_000
-# Split by the Source meeting of the person an example is about, as every Fitting clip mixes people of several
-# meetings: one of the two women is in each group (#699).
-SETTINGS_MEETINGS = ("IB4003", "TS3009b", "TS3012b")
+# Each Clip's words as heard, decoded once, by the Clip's name.
+HEARD_WORDS = "training-set-heard-words"
+# Split by the Source meeting of the person an example is about, as every Clip of the Training set mixes people of
+# several meetings: one of the two women is in each group (#699).
+VALIDATION_MEETINGS = ("IB4003", "TS3009b", "TS3012b")
 # The Hearing grid's spacing, each moment heard by TODAY.times_heard Grid runs.
 SPACING = WINDOW_SECONDS / TODAY.times_heard
 _clean_up = EnglishTextNormalizer()
 
 
 def key(text: str) -> str:
-    """A word as compared with the Answer key: the Bench's spelling cleaner, spaces dropped ("L_C_D_" = "lcd")."""
+    """A word as compared with the Reference: the Benchmark's spelling cleaner, spaces dropped ("L_C_D_" = "lcd")."""
     cleaned: str = _clean_up(text)
     return cleaned.replace(" ", "")
 
 
-class Clip:
-    """One Fitting clip's Answer key, layout, Recorded hearing and Phones' loudness, and who talked when."""
+class ClipExamples:
+    """One Training set Clip's Reference, layout, Stored model outputs and Phones' loudness, and who talked when."""
 
-    def __init__(self, kept: TestClip, hearing: RecordedHearing, layout: dict[str, Any]) -> None:
+    def __init__(self, kept: Clip, outputs: StoredModelOutputs, layout: dict[str, Any]) -> None:
         self.name = kept.name
-        self.meeting_of = {person["person"]: person["meeting"] for person in layout["people"]}
+        self.meeting_of = {person["speaker"]: person["meeting"] for person in layout["people"]}
         self.phones = [phone.name for phone in kept.phones]
-        self.beats = hearing.beats
-        # Answer-key words, fillers kept apart: the Bench ignores them.
+        self.beats = outputs.beats
+        # Reference words, fillers kept apart: the Benchmark ignores them.
         self.words: list[tuple[str, str, str, float, float]] = []
         fillers: list[tuple[str, str, str, float, float]] = []
-        for line in kept.answer_key:
+        for line in kept.reference:
             for word in line.words:
                 said = (line.speaker, word.text, key(word.text), word.start_s, word.end_s)
                 (self.words if said[2] else fillers).append(said)
@@ -114,7 +113,7 @@ class Clip:
     def group(self, person: str | None) -> str:
         if person is None:
             return ""
-        return "settings" if self.meeting_of[person] in SETTINGS_MEETINGS else "teaching"
+        return "validation" if self.meeting_of[person] in VALIDATION_MEETINGS else "training"
 
     def majority(self, start: float, end: float) -> tuple[str | None, float, float]:
         """Who talked most from `start` to `end`, their share of the talk, and the share with two or more talking."""
@@ -149,7 +148,7 @@ class Clip:
         return float(piece.mean()), float((piece > 0.5).mean())
 
 
-def turn_snapshots(clip: Clip) -> list[dict[str, Any]]:
+def turn_snapshots(clip: ClipExamples) -> list[dict[str, Any]]:
     """Each Phone's Diarizer pieces joined into turns, one speaker's pieces that follow on, snapshotted at every beat
     that grew them."""
     snapshots: list[dict[str, Any]] = []
@@ -180,8 +179,8 @@ def turn_snapshots(clip: Clip) -> list[dict[str, Any]]:
     return snapshots
 
 
-def made(clip: Clip) -> tuple[list[dict[str, Any]], list[np.ndarray], list[dict[str, Any]]]:
-    """One clip's turn snapshots, their voiceprints row for row, and its Answer-key words."""
+def made(clip: ClipExamples) -> tuple[list[dict[str, Any]], list[np.ndarray], list[dict[str, Any]]]:
+    """One clip's turn snapshots, their voiceprints row for row, and its Reference words."""
     turns, voiceprints = [], []
     for place, snapshot in enumerate(turn_snapshots(clip)):
         person, share, two = clip.majority(snapshot["start"], snapshot["end"])
@@ -213,7 +212,7 @@ def made(clip: Clip) -> tuple[list[dict[str, Any]], list[np.ndarray], list[dict[
             }
         )
         voiceprints.append(np.array(snapshot["vp"], dtype=np.float32))
-    answer_words = [
+    reference_words = [
         {
             "clip": clip.name,
             "person": speaker,
@@ -224,10 +223,10 @@ def made(clip: Clip) -> tuple[list[dict[str, Any]], list[np.ndarray], list[dict[
         }
         for speaker, _, cleaned, start, end in clip.words
     ]
-    return turns, voiceprints, answer_words
+    return turns, voiceprints, reference_words
 
 
-def heard_words(clip: Clip, statistics: WordStatistics) -> list[dict[str, Any]]:
+def heard_words(clip: ClipExamples, statistics: WordStatistics) -> list[dict[str, Any]]:
     """Every word each Phone's Grid run heard at each beat, its top text's and the runner-ups', as the app decodes them
     with English its one Spoken language."""
     spoken = frozenset({SPOKEN})
@@ -255,63 +254,63 @@ def write(folder: Path, name: str, rows: Sequence[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
-def main(bench: Path) -> None:
+def main(benchmark_folder: Path) -> None:
     home = read_settings(os.environ, HomeShelfSettings)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCH_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
-    fitting = BenchMaterial(MATERIAL).fitting_clip_set(SPOKEN)
-    assert fitting is not None, "English has a Fitting clip set"
-    copies = bench / "test-clip-sets"
-    clips = kept_test_clips(fitting, shelf, copies)
+    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
+    training = BenchmarkMaterial(MATERIAL).training_set(SPOKEN)
+    assert training is not None, "English has a Training set"
+    copies = benchmark_folder / "test-sets"
+    clips = kept_clips(training, shelf, copies)
     layouts = {
-        clip["name"]: clip["layout"] for clip in json.loads((copies / fitting / "set.json").read_text())["test_clips"]
+        clip["name"]: clip["layout"] for clip in json.loads((copies / training / "set.json").read_text())["clips"]
     }
-    hearings = RecordedHearings(shelf, GpuModels.builds_of(TODAY.speech_model))
-    on_the_mac = bench / "recorded-hearings"
-    copied = hearings.copied(clips, on_the_mac)
+    stored_outputs = StoredModelOutputsOnShelf(shelf, GpuModels.builds_of(TODAY.speech_model))
+    on_the_mac = benchmark_folder / "stored-model-outputs"
+    copied = stored_outputs.copied(clips, on_the_mac)
     unheard = [clip.name for clip in clips if clip.name not in copied]
     if unheard:
         sys.exit(
-            f"{len(unheard)} Fitting clips have no Recorded hearing, {', '.join(unheard)}: hear them first with "
-            "scripts/bench remake eng_Latn fitting."
+            f"{len(unheard)} Clips of the Training set have no Stored model outputs, {', '.join(unheard)}: make them "
+            "first with scripts/bench make-stored-model-outputs eng_Latn training."
         )
     statistics = WordStatistics(WEIGHT, WORD_BONUS, KEPT_GUESSES, BEAM)
     turns: list[dict[str, Any]] = []
     voiceprints: list[np.ndarray] = []
-    answer_words: list[dict[str, Any]] = []
+    reference_words: list[dict[str, Any]] = []
     for number, kept in enumerate(clips, start=1):
         kept.seconds()
-        hearing = hearings.oldest_copied(kept, on_the_mac)
-        assert hearing is not None, "every clip's hearing is copied"
-        clip = Clip(kept, hearing, layouts[kept.name])
-        cache = bench / CACHE / f"{kept.name}.pickle"
-        if not cache.exists():
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_bytes(pickle.dumps(heard_words(clip, statistics)))
+        outputs = stored_outputs.oldest_copied(kept, on_the_mac)
+        assert outputs is not None, "every Clip's Stored model outputs are copied"
+        clip = ClipExamples(kept, outputs, layouts[kept.name])
+        heard = benchmark_folder / HEARD_WORDS / f"{kept.name}.pickle"
+        if not heard.exists():
+            heard.parent.mkdir(parents=True, exist_ok=True)
+            heard.write_bytes(pickle.dumps(heard_words(clip, statistics)))
         clip_turns, clip_voiceprints, clip_words = made(clip)
         turns += clip_turns
         voiceprints += clip_voiceprints
-        answer_words += clip_words
+        reference_words += clip_words
         print(f"{number}/{len(clips)} {kept.name}: {len(clip_turns)} turn snapshots", flush=True)
-    folder = bench / EXAMPLES / VERSION
+    folder = benchmark_folder / EXAMPLES / VERSION
     folder.mkdir(parents=True, exist_ok=True)
     write(folder, "turns", turns)
-    write(folder, "answer_words", answer_words)
+    write(folder, "reference_words", reference_words)
     np.savez_compressed(folder / "voiceprints.npz", voiceprints=np.array(voiceprints))
     (folder / "summary.json").write_text(
         json.dumps(
             {
-                "fitting_clip_set": fitting,
+                "training_set": training,
                 "clips": len(clips),
                 "turn_snapshots": len(turns),
-                "settings_meetings": list(SETTINGS_MEETINGS),
+                "validation_meetings": list(VALIDATION_MEETINGS),
                 # Each group's noise examples, about nobody, go by a stable hash of the clip's name.
-                "noise_in_settings": sum(zlib.crc32(clip.name.encode()) % 4 == 0 for clip in clips),
+                "noise_in_validation": sum(zlib.crc32(clip.name.encode()) % 4 == 0 for clip in clips),
             },
             indent=1,
         )
         + "\n"
     )
-    print(f"Kept {len(turns)} turn snapshots of {len(clips)} Fitting clips in {folder}.")
+    print(f"Kept {len(turns)} turn snapshots of the Training set's {len(clips)} Clips in {folder}.")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """The translator's adapters: Claude Haiku, translating live speech, with the Anthropic key; and Claude Opus, through
-Claude Code on the owner's subscription, translating a whole Test clip's Answer key once, for the Bench's reference
+Claude Code on the owner's subscription, translating a whole Clip's Reference once, for the Benchmark's reference
 translations, with no Replay, as its answers don't depend on the code."""
 
 import json
@@ -25,7 +25,7 @@ from voicewell.claude_code import ClaudeCode
 from voicewell.clock import Clock
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
-# The longest answer asked for, in tokens: room for a whole Test clip's Answer key translated at once, as the
+# The longest answer asked for, in tokens: room for a whole Clip's Reference translated at once, as the
 # all-at-once ceiling asks; 1,024 cut a Quick look clip's off mid-answer.
 MOST_TOKENS = 16384
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation, clause by clause.
@@ -133,7 +133,7 @@ class HaikuTranslator:
         return None if read is None else Translation(*read)
 
     def sent(self, asked: Ask) -> str:
-        """The ask `asked` whole, a Translation ask, a guess or a guess to put into words, as Haiku is sent it: its
+        """The ask `asked` whole, a Translation request, a guess or a guess to put into words, as Haiku is sent it: its
         model, its instructions and every word, so two asks giving the same are the same ask."""
         match asked:
             case ToTranslate():
@@ -180,7 +180,7 @@ class HaikuTranslator:
 
 class OpusTranslator:
     """Keeps the translator's promises with Claude Opus, asked through `claude_code`, so no API key is billed and each
-    translation costs nothing: a plain, faithful translation of everything asked, for the Bench's reference
+    translation costs nothing: a plain, faithful translation of everything asked, for the Benchmark's reference
     translations. It never sees the meeting or what is on screen, and guesses nothing. A second adapter of the port, by
     the owner's exception to "each port has one adapter"."""
 
@@ -194,11 +194,11 @@ class OpusTranslator:
         return None if answer.text is None else Translation((Clause(len(asked.speech), answer.text),), 0)
 
     async def guess(self, asked: ToGuess) -> Guess | None:
-        # Opus only makes the Bench's reference translations, of the Answer key, which has no "…".
+        # Opus only makes the Benchmark's reference translations, of the Reference, which has no "…".
         return None
 
     async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        # As for a guess: the Answer key has no "…" to guess.
+        # As for a guess: the Reference has no "…" to guess.
         return None
 
 

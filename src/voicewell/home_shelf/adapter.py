@@ -14,9 +14,9 @@ if TYPE_CHECKING:
 
 # Tigris answers Amazon S3's asks here, as scripts/check-accounts reaches it.
 TIGRIS = "https://fly.storage.tigris.dev"
-# The bucket's folders (GLOSSARY.md, Home shelf): the Bench's files, and every Group's Remembered voices, the only
+# The bucket's folders (GLOSSARY.md, Home shelf): the Benchmark's files, and every Group's Enrolled voices, the only
 # folder the Session key reaches.
-BENCH_FOLDER = "bench/"
+BENCHMARK_FOLDER = "benchmark/"
 VOICES_FOLDER = "voices/"
 # How Tigris refuses a change made only if a file is unchanged since read, or only if it is new: 412, checked on the
 # bucket (ADR 174); and 404 when the file is gone, as Amazon S3 answers.
@@ -36,7 +36,7 @@ class TigrisHomeShelf:
         )
 
     def __reduce__(self) -> tuple[type["TigrisHomeShelf"], tuple[str, str, str, str]]:
-        # A copy handed to another process on this machine, as the Bench's clip players are, reaches the same bucket.
+        # A copy handed to another process on this machine, as the Benchmark's clip players are, reaches the same bucket.
         return TigrisHomeShelf, (self._bucket, self._folder, *self._credentials)
 
     def put(self, name: str, content: bytes) -> None:

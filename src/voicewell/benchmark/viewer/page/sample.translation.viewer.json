@@ -1,0 +1,978 @@
+{
+  "layout": 14,
+  "run": "2026-12-14-1700-sample",
+  "kept_from": null,
+  "languages": [
+    {
+      "code": "eng_Latn",
+      "name": "English"
+    },
+    {
+      "code": "kor_Hang",
+      "name": "Korean"
+    }
+  ],
+  "spoken": ["eng_Latn"],
+  "whole_run": [
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "row": null,
+      "name": "Latency, median",
+      "before": "3.13 s",
+      "after": "3.08 s",
+      "moved": "better",
+      "limit": null
+    },
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "row": null,
+      "name": "Latency, slowest 1 in 10",
+      "before": "5.55 s",
+      "after": "5.55 s",
+      "moved": "about the same",
+      "limit": null
+    },
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "row": null,
+      "name": "Erasure, characters taken back per 100 shown",
+      "before": "0",
+      "after": "0",
+      "moved": "about the same",
+      "limit": null
+    },
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "row": null,
+      "name": "Quality estimate, initial",
+      "before": "2.2534",
+      "after": "2.3548",
+      "moved": "about the same",
+      "limit": null
+    },
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "row": null,
+      "name": "Quality estimate, final",
+      "before": "2.2534",
+      "after": "2.3548",
+      "moved": "about the same",
+      "limit": null
+    }
+  ],
+  "errors": [
+    {
+      "kind": "Haiku explained instead of translating",
+      "status": "new",
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "place": "EN2002a 1530.25",
+      "from_s": 1.0,
+      "to_s": 3.4,
+      "said": "Was exercise in",
+      "before": "운동하고 있었어",
+      "after": "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"
+    },
+    {
+      "kind": "Quality estimate over limit",
+      "status": "new",
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "place": "EN2002a 1530.25",
+      "from_s": 1.0,
+      "to_s": 3.4,
+      "said": "Was exercise in",
+      "before": "운동하고 있었어",
+      "after": "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요"
+    },
+    {
+      "kind": "Left untranslated",
+      "status": "still there",
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "place": "EN2002a 1530.25",
+      "from_s": 2.5,
+      "to_s": 6.5,
+      "said": "to",
+      "before": "to",
+      "after": "to"
+    },
+    {
+      "kind": "Slow to appear",
+      "status": "still there",
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "place": "EN2002a 1530.25",
+      "from_s": 4.0,
+      "to_s": 16.5,
+      "said": "the meeting",
+      "before": "회의",
+      "after": "회의"
+    },
+    {
+      "kind": "Slow to appear",
+      "status": "fixed",
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "place": "EN2002a 1600",
+      "from_s": 1.0,
+      "to_s": 7.0,
+      "said": "yes",
+      "before": "네",
+      "after": "네"
+    }
+  ],
+  "first_view": {
+    "verdict": "Nothing got worse",
+    "said_in": ["eng_Latn"],
+    "read_in": ["kor_Hang"],
+    "squares": [
+      {
+        "spoken": "eng_Latn",
+        "reading": "kor_Hang",
+        "name": "English read in Korean",
+        "moved": "better",
+        "new_errors": 2,
+        "place": "EN2002a 1530.25"
+      }
+    ],
+    "cards": [
+      {
+        "spoken": "eng_Latn",
+        "reading": "kor_Hang",
+        "name": "English read in Korean",
+        "moved": "better",
+        "new_errors": 2,
+        "marks": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "row": null,
+            "name": "Latency, median",
+            "before": "3.13 s",
+            "after": "3.08 s",
+            "moved": "better",
+            "limit": null
+          }
+        ]
+      }
+    ],
+    "steady": [],
+    "notes": []
+  },
+  "benchmark": "translation",
+  "before": {
+    "plan": "2026-12-14-1700-sample",
+    "started": "2026-12-14T17:00:00+00:00",
+    "stretches": [
+      {
+        "place": "EN2002a 1530.25",
+        "meeting": "EN2002a",
+        "from_s": 1530.25,
+        "to_s": 1549.31,
+        "utterances": [510],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "Was exercise in",
+            "said_s": 1.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "운동하고 있었어",
+                "shown_s": 3.6,
+                "latency_s": 2.6,
+                "quality_estimate": 1.5
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "to",
+            "said_s": 2.5,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "to",
+                "shown_s": 6.5,
+                "latency_s": 4.0,
+                "quality_estimate": 1.2
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "the meeting",
+            "said_s": 4.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "회의",
+                "shown_s": 16.5,
+                "latency_s": 12.5,
+                "quality_estimate": 3.5
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "the meeting",
+            "said_s": 6.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "그 회의",
+                "shown_s": 9.0,
+                "latency_s": 3.0,
+                "quality_estimate": 0.5
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 0.75,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 2.25,
+                "message": {
+                  "id": 1,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 3.6,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "운동하고",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "있었어",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "Was",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "exercise",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "in",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 4.25,
+                "message": {
+                  "id": 2,
+                  "voice": 2,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 6.25,
+                "message": {
+                  "id": 3,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 6.5,
+                "message": {
+                  "id": 1,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "to",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "to",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 9.0,
+                "message": {
+                  "id": 3,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "그",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "회의",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "the",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "meeting",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 16.5,
+                "message": {
+                  "id": 2,
+                  "voice": 2,
+                  "translated": [
+                    {
+                      "text": "회의",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "the",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "meeting",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "place": "EN2002a 1600",
+        "meeting": "EN2002a",
+        "from_s": 1600.0,
+        "to_s": 1610.0,
+        "utterances": [530],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "yes",
+            "said_s": 1.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "네",
+                "shown_s": 7.0,
+                "latency_s": 6.0,
+                "quality_estimate": 0.2
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 0.75,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 3.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "네",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "yes",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "place": "IS1009b 12",
+        "meeting": "IS1009b",
+        "from_s": 12.0,
+        "to_s": 20.0,
+        "utterances": [3],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "okay",
+            "said_s": 2.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "좋아요",
+                "shown_s": 4.5,
+                "latency_s": 2.5,
+                "quality_estimate": 0.0
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 1.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 4.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "좋아요",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "okay",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "after": {
+    "plan": "2026-12-14-1700-sample",
+    "started": "2026-12-14T17:01:30+00:00",
+    "stretches": [
+      {
+        "place": "EN2002a 1530.25",
+        "meeting": "EN2002a",
+        "from_s": 1530.25,
+        "to_s": 1549.31,
+        "utterances": [510],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "Was exercise in",
+            "said_s": 1.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "Was exercise in 그대로 번역하면 '운동 중이었다'가 아니라 문장이 끊긴 것 같아요",
+                "shown_s": 3.4,
+                "latency_s": 2.4,
+                "quality_estimate": 8.6875
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "to",
+            "said_s": 2.5,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "to",
+                "shown_s": 6.5,
+                "latency_s": 4.0,
+                "quality_estimate": 1.2
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "the meeting",
+            "said_s": 4.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "회의",
+                "shown_s": 16.5,
+                "latency_s": 12.5,
+                "quality_estimate": 3.5
+              }
+            ]
+          },
+          {
+            "spoken": "eng_Latn",
+            "said": "the meeting",
+            "said_s": 6.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "그 회의",
+                "shown_s": 9.0,
+                "latency_s": 3.0,
+                "quality_estimate": 0.5
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 0.75,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 2.25,
+                "message": {
+                  "id": 1,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 3.4,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "Was",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "exercise",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "in",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "그대로",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "번역하면",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "'운동",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "중이었다'가",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "아니라",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "문장이",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "끊긴",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "것",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "같아요",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "Was",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "exercise",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "in",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 4.25,
+                "message": {
+                  "id": 2,
+                  "voice": 2,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 6.25,
+                "message": {
+                  "id": 3,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 6.5,
+                "message": {
+                  "id": 1,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "to",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "to",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 9.0,
+                "message": {
+                  "id": 3,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "그",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "회의",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "the",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "meeting",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 16.5,
+                "message": {
+                  "id": 2,
+                  "voice": 2,
+                  "translated": [
+                    {
+                      "text": "회의",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "the",
+                      "kind": "heard"
+                    },
+                    {
+                      "text": "meeting",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "place": "EN2002a 1600",
+        "meeting": "EN2002a",
+        "from_s": 1600.0,
+        "to_s": 1610.0,
+        "utterances": [530],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "yes",
+            "said_s": 1.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "네",
+                "shown_s": 3.5,
+                "latency_s": 2.5,
+                "quality_estimate": 0.2
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 0.75,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 3.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "네",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "yes",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "place": "IS1009b 12",
+        "meeting": "IS1009b",
+        "from_s": 12.0,
+        "to_s": 20.0,
+        "utterances": [3],
+        "clauses": [
+          {
+            "spoken": "eng_Latn",
+            "said": "okay",
+            "said_s": 2.0,
+            "readings": [
+              {
+                "language": "kor_Hang",
+                "text": "좋아요",
+                "shown_s": 4.5,
+                "latency_s": 2.5,
+                "quality_estimate": 0.0
+              }
+            ]
+          }
+        ],
+        "readers": [
+          {
+            "spoken": "eng_Latn",
+            "reading": "kor_Hang",
+            "received": [
+              {
+                "at": 1.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [],
+                  "spoken": [],
+                  "heard": [],
+                  "speaking": true,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              },
+              {
+                "at": 4.5,
+                "message": {
+                  "id": 0,
+                  "voice": 1,
+                  "translated": [
+                    {
+                      "text": "좋아요",
+                      "kind": "heard"
+                    }
+                  ],
+                  "spoken": [],
+                  "heard": [
+                    {
+                      "text": "okay",
+                      "kind": "heard"
+                    }
+                  ],
+                  "speaking": false,
+                  "not_translated": false,
+                  "kind": "bubble"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "pairs": [
+    {
+      "spoken": "eng_Latn",
+      "reading": "kor_Hang",
+      "quality_estimate_limit": 5
+    }
+  ]
+}

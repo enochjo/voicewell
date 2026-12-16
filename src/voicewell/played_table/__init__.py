@@ -1,5 +1,5 @@
 """The Played table: named Simulated Phones played by Stand-in Phones through a whole session, put together as every
-session is, so the session tests and the Bench play Phones one way. What each Phone showed, and when, comes back by
+session is, so the session tests and the Benchmark play Phones one way. What each Phone showed, and when, comes back by
 Phone, beside the Saved lines. Like the startups, it sits outside the eleven modules and puts the app together; no
 program Voicewell deploys loads it."""
 
@@ -23,7 +23,7 @@ from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
-from voicewell.intestines import Moment, Saying
+from voicewell.trace import Saying, TraceEntry
 from voicewell.phone_link import Bubble, LineSaved, LiveLine, LiveLineEnded, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
@@ -34,7 +34,7 @@ from voicewell.played_table.stand_in_phone import (
     StandInPhones,
 )
 from voicewell import languages
-from voicewell.session_app import LineRenamed, SessionApp, bubble_sent
+from voicewell.session_app import SessionApp, bubble_sent
 from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
@@ -50,13 +50,12 @@ __all__ = [
     "LineSaved",
     "LiveLine",
     "LiveLineEnded",
-    "Moment",
     "PlayedTable",
     "Received",
     "SavedLine",
-    "Shown",
     "SimulatedPhone",
     "StandInPhones",
+    "TraceEntry",
     "answered_after",
     "play_table",
 ]
@@ -76,10 +75,8 @@ class PlayedTable:
     # Every message a Phone was sent on its text connection, in arrival order, then the Voice names given at the end;
     # the Phone link's rules give again from them what it showed.
     received: Mapping[str, tuple[Received, ...]]
-    # Every Saved line a join of two voices renamed, with when, in order.
-    renamed: tuple[LineRenamed, ...]
-    # Every key moment of its Intestines, in the order said.
-    intestines: tuple[Moment, ...]
+    # Every key moment of its Trace, in the order said.
+    trace: tuple[TraceEntry, ...]
     # Each Phone that spoke a language the session may hear, a Spoken language once it chose, so showed the Bubbles in
     # it as heard.
     as_heard: frozenset[str]
@@ -115,7 +112,7 @@ async def play_table(
         shown = dict(zip(phones, table.shown, strict=True))
         received = dict(zip(phones, table.received, strict=True))
         as_heard = frozenset(name for name, phone in phones.items() if phone.reads_in in speakable)
-        played = PlayedTable(session.saved(), closed, shown, received, session.renamed(), tuple(kept.moments), as_heard)
+        played = PlayedTable(session.saved(), closed, shown, received, tuple(kept.moments), as_heard)
         await table.name_voices(names_at_the_end(played))
         await session.voices_saved()
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
@@ -130,11 +127,11 @@ class _Keeping:
     def __init__(self, clock: Clock, started: datetime) -> None:
         self._clock = clock
         self._started = started
-        self.moments: list[Moment] = []
+        self.moments: list[TraceEntry] = []
 
     def said(self, saying: Saying) -> None:
         at = (self._clock.now() - self._started).total_seconds()
-        self.moments.append(Moment(**vars(saying), at=at))
+        self.moments.append(TraceEntry(**vars(saying), at=at))
 
 
 def answered_after(seconds: float, translator: Translator) -> Callable[[SteppedClock], Translator]:

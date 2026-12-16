@@ -1,4 +1,4 @@
-"""The code a rented GPU runs, packed for it to fetch: the same for a session's GPU and a Bench job's."""
+"""The code a rented GPU runs, packed for it to fetch: the same for a session's GPU and a Benchmark job's."""
 
 import io
 import tarfile

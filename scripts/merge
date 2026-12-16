@@ -115,7 +115,7 @@ Merge $base into the branch, resolve the conflict, push, and run this again."
     if result=$(checks "$sha") && now=$(head_sha); then
       [[ $now == "$sha" ]] || { say "Someone pushed ${now:0:7} to the branch: starting over on it."; continue 2; }
       verdict=${result%%$'\n'*}
-      [[ $verdict != "$last" ]] && say "Checks: $verdict." && last=$verdict
+      [[ $verdict != "$last" ]] && say "GitHub's checks: $verdict." && last=$verdict
       case $verdict in
         green|red) break ;;
         none) (( waited < start_wait )) || refuse "no check started on $short within $((start_wait / 60)) minutes. $look" ;;

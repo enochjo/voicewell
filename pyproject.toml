@@ -11,7 +11,7 @@ front-desk = "voicewell.startups.front_desk:main"
 deploy-gate = "voicewell.startups.front_desk:deploy_gate_main"
 session-gpu = "voicewell.startups.session_gpu:main"
 on-the-mac = "voicewell.startups.on_the_mac:main"
-bench = "voicewell.bench.command:main"
+bench = "voicewell.benchmark.command:main"
 gpus = "voicewell.startups.gpus:main"
 shelf = "voicewell.startups.shelf:main"
 
@@ -52,7 +52,7 @@ session = [
     "fasttext-turbo==0.1.1",
     # Asks Claude Haiku for each Bubble's translation, through Anthropic's API.
     "httpx2==2.16.2",
-    # Keeps the Group's Remembered voices on the Home shelf, on Tigris, which speaks Amazon S3's language.
+    # Keeps the Group's Enrolled voices on the Home shelf, on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
 ]
 dev = [
@@ -67,13 +67,13 @@ dev = [
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
     "types-regex==2026.11.25.20261127",
-    # Checks every shell script, in the Checks.
+    # Checks every shell script, in the Static checks.
     "shellcheck-py==0.11.0.1",
     "types-pyyaml==6.0.12.20261206",
 ]
 # PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
-# torch-cuda, the CUDA build, and the Checks and Tests on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
+# torch-cuda, the CUDA build, and the Static checks and Tests on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
 # libraries (about 2.4 GB, 68 s of installing in run 46348691856). On the Mac both groups hold plain PyPI's one build.
 torch-cpu = [
     "torch==2.8.0",
@@ -83,32 +83,32 @@ torch-cuda = [
     "torch==2.8.0",
     "torchaudio==2.8.0",
 ]
-bench = [
-    # Only the Bench's: composing Test clips and keeping them on the Home shelf.
+benchmark = [
+    # Only the Benchmark's: composing Clips and keeping them on the Home shelf.
     "numpy==2.5.5",
     "scipy==1.18.1",
-    # Simulates each Test clip's room by the image method.
+    # Simulates each Clip's room by the image method.
     "pyroomacoustics==0.10.1",
     # Writes and reads each simulated Phone's 48 kHz audio as FLAC.
     "soundfile==0.14.0",
     # Reaches the Home shelf on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
-    # Scores each Test clip's Transcript against its Answer key by tcpWER, as CHiME-8 and NOTSOFAR do. The Bench
-    # builds its measures from MeetEval's own parts, so an upgrade first checks they still match MeetEval's.
+    # Scores each Clip's Transcript against its Reference by tcpWER, as CHiME-8 and NOTSOFAR do. The Benchmark
+    # builds its Metrics from MeetEval's own parts, so an upgrade first checks they still match MeetEval's.
     "meeteval==0.4.3",
-    # CHiME-8's own English text clean-up, from its package pinned below, so the Bench cleans up words exactly as
+    # CHiME-8's own English text clean-up, from its package pinned below, so the Benchmark cleans up words exactly as
     # CHiME-8 does. Its tools for other challenges are left out below.
     "chime-utils",
-    # Reads a Bench plan's settings block, which an agent or the owner writes by hand.
+    # Reads a Benchmark plan's settings block, which an agent or the owner writes by hand.
     "pyyaml==6.0.4",
-    # Read the Meaning score model's word pieces, which come only as a SentencePiece file.
+    # Read the Quality estimate model's word pieces, which come only as a SentencePiece file.
     "sentencepiece==0.2.3",
     "protobuf==7.37.0",
 ]
 
 [tool.uv]
 # Every group but torch-cuda. A GPU names its groups itself, so `uv sync` and `uv run` take the CPU build everywhere else.
-default-groups = ["front-desk", "session", "torch-cpu", "dev", "bench"]
+default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
 # pyctcdecode 0.5.0 asks for NumPy below 2 but runs on ours; and it lists hypothesis, a testing library it never
 # imports, so that is left out (docs/research/word-statistics-decoder-facts.md).
@@ -190,8 +190,8 @@ select = [
 "time.perf_counter".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
 "time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
 # Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
-"urllib.request".msg = "Only an adapter, a startup or a Bench command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"http.client".msg = "Only an adapter, a startup or a Bench command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
 
 [tool.ruff.lint.flake8-bandit]
 # A named exception caught and then skipped is refused too (CODING_STANDARDS.md, Define errors out of existence).
@@ -210,7 +210,7 @@ warn_unreachable = true
 # The tests too, so a fake scripted with the wrong answer to an ask fails here.
 files = ["src", "scripts", "tests"]
 
-# torchaudio ships no type information; Hearing's converter is its one user. Nor do the Bench's room
+# torchaudio ships no type information; Hearing's converter is its one user. Nor do the Benchmark's room
 # simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list, nor
 # CHiME-8's text clean-up, nor fastText, which runs GlotLID.
 [[tool.mypy.overrides]]
@@ -265,20 +265,20 @@ interface = [
     "voicewell.bubbles.translator.fake",
 ]
 
-# A reading of a plan, as scripts/bench runs it, on a tiny Test clip set each test makes, its Recorded hearings heard by
+# A reading of a plan, as scripts/bench runs it, on a tiny Test set each test makes, its Stored model outputs heard by
 # the Listener's fake.
 [[tool.voicewell.test-seams]]
-path = "tests/test_bench.py"
-title = "The Bench"
+path = "tests/test_benchmark.py"
+title = "The Benchmark"
 interface = [
-    "voicewell.bench",
+    "voicewell.benchmark",
     "voicewell.renting",
     "voicewell.renting.runpod.fake",
     "voicewell.clock.stepped",
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles.translator.fake",
-    "voicewell.bench.translation.meaning_scorer.fake",
+    "voicewell.benchmark.translation.quality_estimator.fake",
     "voicewell.claude_code",
     "voicewell.claude_code.fake",
 ]
@@ -297,23 +297,23 @@ path = "tests/test_languages.py"
 title = "The languages"
 interface = ["voicewell.languages"]
 
-# Vitest runs it and Watching's (vitest.config.ts's include); the others, pytest.
+# Vitest runs it and the Viewer's (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page.test.ts"
 title = "The Phone page"
 interface = ["phone_page/src/pure_piece"]
 libraries = ["vitest"]
 
-# Watching's data half, read from a sample of what Watching sends its page, which scripts/check reads through the
-# Watching file's one definition.
+# The Viewer's data half, read from a sample of what the Viewer sends its page, which scripts/check reads through the
+# Viewer file's one definition.
 [[tool.voicewell.test-seams]]
-path = "tests/watching.test.ts"
-title = "Watching"
+path = "tests/viewer.test.ts"
+title = "The Viewer"
 interface = [
-    "src/voicewell/bench/watching/page/shown",
-    "src/voicewell/bench/watching/page/watching_file",
-    "src/voicewell/bench/watching/page/sample.watching.json",
-    "src/voicewell/bench/watching/page/sample.languages.watching.json",
+    "src/voicewell/benchmark/viewer/page/shown",
+    "src/voicewell/benchmark/viewer/page/viewer_file",
+    "src/voicewell/benchmark/viewer/page/sample.viewer.json",
+    "src/voicewell/benchmark/viewer/page/sample.languages.viewer.json",
 ]
 libraries = ["vitest"]
 
@@ -321,7 +321,7 @@ libraries = ["vitest"]
 [tool.pytest.ini_options]
 # Every run takes its turn on the Mac, however it was started (scripts/taking_turns.py, #424).
 pythonpath = ["scripts"]
-# Only the test seams, never bench/before-code's copy of an older checkout.
+# Only the test seams, never benchmark/before-code's copy of an older checkout.
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
 
@@ -332,52 +332,52 @@ include_external_packages = true
 
 # Commands and sockets are outside systems, so only what plugs outside systems in uses them, as with adapters above;
 # scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
-# name urllib.request apart from urllib.parse. The Bench's checkouts run git for real, even in tests, as a reading's
+# name urllib.request apart from urllib.parse. The Benchmark's checkouts run git for real, even in tests, as a run's
 # before and after are real commits.
 [[tool.importlinter.contracts]]
-name = "Only an adapter, a startup or a Bench command runs a command or opens a socket (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+name = "Only an adapter, a startup or a Benchmark command runs a command or opens a socket (CODING_STANDARDS.md, Outside systems are ports, handed in)"
 type = "protected"
 protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.startups.**",
-    "voicewell.bench.command",
-    "voicewell.bench.checkouts",
+    "voicewell.benchmark.command",
+    "voicewell.benchmark.checkouts",
 ]
 
 # Each adapter lives in a module named `adapter`, in its port's own package beside its fake,
-# and a startup or the Bench imports it by that path; the owning module's `__init__` doesn't re-export it.
+# and a startup or the Benchmark imports it by that path; the owning module's `__init__` doesn't re-export it.
 [[tool.importlinter.contracts]]
-name = "Only the startups and the Bench's plugging-in build adapters"
+name = "Only the startups and the Benchmark's plugging-in build adapters"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
-# Of the Bench, only its commands plug in outside services, scripts/bench on the Mac and what a rented GPU runs to
-# remake hearings, never the rest of it.
+# Of the Benchmark, only its commands plug in outside services, scripts/bench on the Mac and what a rented GPU runs to
+# make Stored model outputs, never the rest of it.
 allowed_importers = [
     "voicewell.startups.**",
-    "voicewell.bench.command",
-    "voicewell.bench.remaking.gpu_start",
+    "voicewell.benchmark.command",
+    "voicewell.benchmark.making_stored_model_outputs.gpu_start",
 ]
 
-# A fake is for tests, so no Bench reading, which is real, loads one. The Meaning scorer's fake sits inside the Bench,
+# A fake is for tests, so no Benchmark reading, which is real, loads one. The Quality estimator's fake sits inside the Benchmark,
 # beside its port, and import-linter refuses sources holding a forbidden module, so the first contract names every
-# Bench module but that fake, by depth (a deeper Bench module is added here), and the second holds that fake.
+# Benchmark module but that fake, by depth (a deeper Benchmark module is added here), and the second holds that fake.
 [[tool.importlinter.contracts]]
-name = "No Bench module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+name = "No Benchmark module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
 type = "forbidden"
 source_modules = [
-    "voicewell.bench",
-    "voicewell.bench.*",
-    "voicewell.bench.*.*",
-    "voicewell.bench.*.*.adapter",
+    "voicewell.benchmark",
+    "voicewell.benchmark.*",
+    "voicewell.benchmark.*.*",
+    "voicewell.benchmark.*.*.adapter",
 ]
 forbidden_modules = ["voicewell.**.fake"]
 as_packages = false
 
 [[tool.importlinter.contracts]]
-name = "Nothing but the tests imports the Meaning scorer's fake"
+name = "Nothing but the tests imports the Quality estimator's fake"
 type = "protected"
-protected_modules = ["voicewell.bench.translation.meaning_scorer.fake"]
+protected_modules = ["voicewell.benchmark.translation.quality_estimator.fake"]
 allowed_importers = []
 
 # Modules are layered one way. Every layer is optional until a ticket creates it;
@@ -387,9 +387,9 @@ name = "Modules are layered one way"
 type = "layers"
 containers = ["voicewell"]
 layers = [
-    # The Bench's command sets up its App log with the startups' own setup, and it plays Phones with the Played table;
-    # no startup uses the Bench. The Played table puts a session together as the startups do, beside them.
-    "bench",
+    # The Benchmark's command sets up its App log with the startups' own setup, and it plays Phones with the Played table;
+    # no startup uses the Benchmark. The Played table puts a session together as the startups do, beside them.
+    "benchmark",
     "(startups) | (played_table)",
     # The Session app hands the Front desk asks its jobs and the Phone link its one question, so neither uses it.
     "session_app",
@@ -399,12 +399,12 @@ layers = [
     # Renting answers a session's start as the Phone link defines it, and the Front desk's startup hands the Phone link
     # Renting's jobs, so the Phone link uses neither Renting nor the Session app.
     "phone_link",
-    # The Home shelf's port, which the Bench and Group voices both keep files through.
+    # The Home shelf's port, which the Benchmark and Group voices both keep files through.
     "home_shelf",
-    # The Intestines' port, which the Transcript and the rest say each key moment to (spec #625).
-    # The Candidate builds are plain names and numbers, kept outside Hearing so the Front desk reads today's build
+    # The Trace's port, which the Transcript and the rest say each key moment to (spec #625).
+    # The Candidate models are plain names and numbers, kept outside Hearing so the Front desk reads today's build
     # without loading torch.
-    "(clock) | (settings) | (intestines) | (candidates) | (languages)",
+    "(clock) | (settings) | (trace) | (candidates) | (languages)",
 ]
 
 # The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the
@@ -425,48 +425,48 @@ protected_modules = [
 ]
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
-# The Bench's parts, each named for what it knows, use only those below them; every layer is required, so a renamed part
-# fails. A plan finds each route's labels, Measures and dials by opening their files by name, never by importing them.
+# The Benchmark's modules, each named for what it knows, use only those below them; every layer is required, so a renamed
+# module fails. A plan finds each benchmark's labels by opening their files by name, never by importing them.
 [[tool.importlinter.contracts]]
-name = "The Bench's parts are layered one way"
+name = "The Benchmark's modules are layered one way"
 type = "layers"
-containers = ["voicewell.bench"]
+containers = ["voicewell.benchmark"]
 layers = [
     "command",
-    # Watching shows a whole run, both its sides, whichever route played it.
-    "reading | remaking | one_side | watching",
-    # A Translation reading's comparison marks each figure by reshuffling the route's stretches.
-    "comparison",
-    "hearing | translation",
-    # What every route offers a reading, whichever route it is, and the Watching file each side keeps.
-    "checkouts | route | watching_file",
+    # The Viewer shows a whole run, both its sides, whichever benchmark played it.
+    "diarization_run | translation_run | making_stored_model_outputs | one_side | viewer",
+    "diarization | translation",
+    # What a run asks of either benchmark, and the Viewer file each side keeps.
+    "checkouts | planned_benchmark | viewer_file",
     "plan",
-    "mac | measure | remembered | stopped | timed_turns",
+    "mac | metric | remembered | stopped | timed_turns",
 ]
 
-# The Translation route reads AMI's transcripts and labels their turns, by rule and by the meaning labels Opus decided
-# once and kept; a reading plays stretches of them with hearing's made-up mistakes and reads its Measures from what the
-# readers' screens showed, scored by meaning by the Meaning scorer.
+# The Translation benchmark reads AMI's transcripts and labels their utterances, by rule and by the meaning labels Opus
+# decided once and kept; a reading plays stretches of them with hearing's made-up mistakes and reads its Metrics from what
+# the readers' screens showed, given their Quality estimates by the Quality estimator.
 [[tool.importlinter.contracts]]
-name = "The Translation route's parts are layered one way"
+name = "The Translation benchmark's modules are layered one way"
 type = "layers"
-containers = ["voicewell.bench.translation"]
-layers = ["route | noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_scores", "opus_forms", "transcripts | kept_labels | meaning_scorer"]
+containers = ["voicewell.benchmark.translation"]
+# A run's comparison marks each figure by reshuffling the Translation benchmark's stretches.
+layers = ["comparison | translation_benchmark", "noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_estimates", "opus_forms", "transcripts | kept_labels | quality_estimator"]
 
-# A Hearing reading plays and scores Test clips a few at a time, sorted by labels and read by Measures, remembering
-# their decoding on the Mac.
+# A Diarization benchmark reading plays and scores Clips a few at a time, read by Metrics, remembering their decoding
+# on the Mac.
 [[tool.importlinter.contracts]]
-name = "The Hearing route's parts are layered one way"
+name = "The Diarization benchmark's modules are layered one way"
 type = "layers"
-containers = ["voicewell.bench.hearing"]
+containers = ["voicewell.benchmark.diarization"]
 layers = [
-    "route",
-    "labels | measures | dials",
-    "scoring | recorded_hearings | players | watching | wrong_language",
-    "clip_set",
+    "diarization_benchmark",
+    "comparison",
+    "scoring | stored_outputs | players | viewer",
+    "metrics",
+    "kept_clips",
 ]
 
-# What only the session tests and the Bench play Phones with is left out of the Front desk's image by .dockerignore, and
+# What only the session tests and the Benchmark play Phones with is left out of the Front desk's image by .dockerignore, and
 # no deployed program loads it; scripts/deployed_image.py holds .dockerignore to this list.
 [[tool.importlinter.contracts]]
 name = "No deployed program loads the Played table"
@@ -476,7 +476,7 @@ forbidden_modules = ["voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
 # uses offers one, so neither it nor a session's GPU, as deployed, loads test code. Nor the stepped clock,
-# which only the Played table, the Bench and tests run on.
+# which only the Played table, the Benchmark and tests run on.
 [[tool.importlinter.contracts]]
 name = "Neither deployed program loads a fake"
 type = "forbidden"

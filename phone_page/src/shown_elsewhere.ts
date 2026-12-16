@@ -1,4 +1,4 @@
-// The Phone page as another page shows it, as the Bench's Watching does: everything such a page may use of it, and
+// The Phone page as another page shows it, as the Benchmark's Viewer does: everything such a page may use of it, and
 // nothing else. It shows the real Phone page, never a copy, so a change to how a Phone looks shows there too.
 
 export type { ToPhone } from "./phone_link";

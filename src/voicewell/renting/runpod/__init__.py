@@ -8,7 +8,17 @@ from typing import Any, Protocol
 
 from voicewell.renting.card import Card
 
-__all__ = ["SESSION", "BenchJob", "GpuState", "NotVoicewells", "Refused", "RentedFor", "RentedGpu", "RunPod", "Session"]
+__all__ = [
+    "SESSION",
+    "BenchmarkJob",
+    "GpuState",
+    "NotVoicewells",
+    "Refused",
+    "RentedFor",
+    "RentedGpu",
+    "RunPod",
+    "Session",
+]
 
 
 @dataclass(frozen=True)
@@ -17,14 +27,14 @@ class Session:
 
 
 @dataclass(frozen=True)
-class BenchJob:
-    """Whom a Bench job's GPU is rented for: the Bench job named `name`, a short name of letters, digits and dashes."""
+class BenchmarkJob:
+    """Whom a Benchmark job's GPU is rented for: the Benchmark job named `name`, a short name of letters, digits and dashes."""
 
     name: str
 
 
-# Whom a GPU is rented for: a session or a named Bench job, never both, so ending one's GPUs never ends the other's.
-type RentedFor = Session | BenchJob
+# Whom a GPU is rented for: a session or a named Benchmark job, never both, so ending one's GPUs never ends the other's.
+type RentedFor = Session | BenchmarkJob
 SESSION = Session()
 
 
@@ -36,10 +46,10 @@ class NotVoicewells:
 
 NOT_VOICEWELLS = NotVoicewells()
 
-# Whom a GPU is for is marked in its name on RunPod, as every version of the app has marked it, so the account's other
-# GPUs are never taken for the app's, nor a Bench job's for a session's.
+# Whom a GPU is for is marked in its name on RunPod, so the account's other GPUs are never taken for the app's, nor a
+# Benchmark job's for a session's.
 _SESSION_GPU_NAME = "voicewell"
-_BENCH_JOB_GPU_NAME = "voicewell-bench"
+_BENCHMARK_JOB_GPU_NAME = "voicewell-benchmark"
 
 
 class Refused(Exception):
@@ -51,18 +61,16 @@ def rental_name(rented_for: RentedFor) -> str:
     match rented_for:
         case Session():
             return _SESSION_GPU_NAME
-        case BenchJob(job):
-            return f"{_BENCH_JOB_GPU_NAME}-{job}"
+        case BenchmarkJob(job):
+            return f"{_BENCHMARK_JOB_GPU_NAME}-{job}"
 
 
 def rented_for(name: str) -> RentedFor | NotVoicewells:
-    """Whom the GPU rented on RunPod with the name `name` is for, as any version of the app has named it. A Bench run's
-    GPU named before Bench jobs had names is the Bench job with the empty name."""
+    """Whom the GPU rented on RunPod with the name `name` is for, as `rental_name` named it."""
     if name == _SESSION_GPU_NAME:
         return SESSION
-    # The plain name is a Bench run's from before Bench jobs had names; one was found still billing on the account.
-    if name == _BENCH_JOB_GPU_NAME or name.startswith(f"{_BENCH_JOB_GPU_NAME}-"):
-        return BenchJob(name.removeprefix(_BENCH_JOB_GPU_NAME).removeprefix("-"))
+    if name.startswith(f"{_BENCHMARK_JOB_GPU_NAME}-"):
+        return BenchmarkJob(name.removeprefix(f"{_BENCHMARK_JOB_GPU_NAME}-"))
     return NOT_VOICEWELLS
 
 

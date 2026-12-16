@@ -1,5 +1,5 @@
 """The speaker scorer: asks of two stretches of speech "were these said by the same person?", answered with a chance,
-and groups each beat's turns into Temporary voices by it. Fitting, replays and the live app all ask it the same way, so
+and groups each beat's turns into Voices by it. Fitting, replays and the live app all ask it the same way, so
 it is taught exactly what it is asked."""
 
 import math
@@ -37,7 +37,7 @@ type Vector = npt.NDArray[np.float64]
 
 @dataclass(frozen=True)
 class TurnHeard:
-    """One Diarizer turn as the scorer hears it: the Phone that heard it, by name, when it was said from `start` to
+    """One Turn as the scorer hears it: the Phone that heard it, by name, when it was said from `start` to
     `end` on the session's clock, its voiceprint scaled to a length of 1, and the Diarizer's chance that someone else
     talks too over it: the mean, over its frames, of the second-likeliest speaker's chance."""
 
@@ -54,7 +54,7 @@ class TurnHeard:
 
 @dataclass(frozen=True)
 class VoiceHeard:
-    """A Temporary voice so far as the scorer hears it: its finished turns' voiceprints, each scaled to a length of 1,
+    """A Voice so far as the scorer hears it: its finished turns' voiceprints, each scaled to a length of 1,
     summed; how many seconds of speech they hold; and when the last ended, on the session's clock."""
 
     summed: Vector
@@ -132,10 +132,10 @@ def group(
     turns: Sequence[TurnHeard],
     voices: Mapping[int, tuple[VoiceHeard, Sequence[tuple[str, float, float]]]],
     numbers: SpeakerScorerNumbers,
-    dial: float,
+    threshold: float,
 ) -> list[tuple[int | None, int, float | None, float | None]]:
-    """Groups a beat's `turns` with `voices` so far, at a chance of at least `dial`, never into two voices or two turns
-    one Phone heard at once. Gives each turn its voice or None, its group, and its likeliest chances or None."""
+    """Groups a beat's `turns` with `voices` so far, at a chance of at least `threshold`, never into two voices or two
+    turns one Phone heard at once. Gives each turn its voice or None, its group, and its likeliest chances or None."""
     numbered = list(voices)
     links: list[tuple[float, int, int]] = []
     for at, turn in enumerate(turns):
@@ -159,7 +159,7 @@ def group(
         return list(voices[numbered[side - len(turns)]][1])
 
     for chance, one, other in sorted(links, key=lambda link: -link[0]):
-        if chance < dial:
+        if chance < threshold:
             break
         mine, theirs = root[one], root[other]
         if mine == theirs or sum(side >= len(turns) for side in members[mine] + members[theirs]) > 1:

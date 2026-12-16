@@ -23,7 +23,7 @@ class SessionGpuSettings:
     shared_secret: str
     # The Anthropic key, which translates the session's Bubbles.
     anthropic_api_key: str
-    # The Home shelf's bucket, and the Session key, which reaches only its Groups' Remembered voices there.
+    # The Home shelf's bucket, and the Session key, which reaches only its Groups' Enrolled voices there.
     tigris_home_bucket: str
     tigris_session_key_id: str
     tigris_session_secret: str

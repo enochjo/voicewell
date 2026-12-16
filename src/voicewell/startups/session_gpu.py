@@ -20,7 +20,7 @@ from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
 from voicewell.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
-from voicewell.intestines import KEEPS_NOTHING
+from voicewell.trace import KEEPS_NOTHING
 from voicewell.phone_link import phone_connections
 from voicewell.renting.front_desk_asks.gpu_end import gpu_end
 from voicewell.renting.session_gpus import SessionGpuSettings
@@ -37,7 +37,7 @@ class SessionGpu:
     # Its web interface, at its Session address.
     web_interface: Starlette
     # Returns once the session has ended, by the Host or shortly before its GPU's stop, each Phone told so and its last
-    # Remembered voice saved; call it once.
+    # Enrolled voice saved; call it once.
     ended: Callable[[], Awaitable[None]]
 
 

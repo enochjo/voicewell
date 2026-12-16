@@ -1,5 +1,6 @@
 .DS_Store
 /bench/
+/benchmark/
 .venv/
 __pycache__/
 .mypy_cache/
@@ -9,4 +10,4 @@ __pycache__/
 node_modules/
 phone_page/dist/
 /.check-timings.json
-src/voicewell/bench/watching/page/dist/
+src/voicewell/benchmark/viewer/page/dist/

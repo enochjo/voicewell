@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# The Bench on the Mac: <plan> reads a plan; remake <code> rents GPUs to hear a spoken language's Test clips; label
-# <code> has Opus label its Test meetings; watch <run> shows a run of either route.
+# The Benchmark on the Mac: alone it reads the Diarization benchmark, <plan> a Translation plan; make-stored-model-outputs <code>
+# rents GPUs for Stored model outputs; label <code> has Opus label Test meetings; view <run> shows a run of either benchmark.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh
 source scripts/accounts.sh
 
-if [[ ${1:-} == watch ]]; then
-  # The Watching page is built apart from the Phone page, so it never ships with the Front desk.
-  uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
+if [[ ${1:-} == view ]]; then
+  # The Viewer is built apart from the Phone page, so it never ships with the Front desk.
+  uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 fi
 
 settings=()
 for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done
-MAC_BENCH_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/bench" \
+MAC_BENCHMARK_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark" \
   exec env "${settings[@]}" uv run --locked bench "$@"

@@ -83,7 +83,7 @@ setting() {
 }
 
 # without_api_billing COMMAND... runs COMMAND without the variables that make Claude Code bill the API instead of the
-# Claude subscription: every ANTHROPIC_ and CLAUDE_CODE_USE_ one, the same the Bench's ClaudeCode strips.
+# Claude subscription: every ANTHROPIC_ and CLAUDE_CODE_USE_ one, the same the Benchmark's ClaudeCode strips.
 without_api_billing() {
   local name unset=()
   for name in $(compgen -e); do

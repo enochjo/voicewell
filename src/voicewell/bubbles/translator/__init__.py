@@ -1,5 +1,5 @@
 """The translator's port: the one way Bubbles has speech translated. Its fake, its adapter and its Replay, for the
-Bench, sit beside it."""
+Benchmark, sit beside it."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -35,7 +35,7 @@ def as_translated(words: Iterable[SaidWord]) -> str:
 
 @dataclass(frozen=True)
 class MeetingLine:
-    """One stretch of the meeting so far: the Temporary voice that said it, `voice`, by its number, a code that is
+    """One stretch of the meeting so far: the Voice that said it, `voice`, by its number, a code that is
     never a name, or None while that isn't known; its `spoken` words, as heard; and their translation into the Reading
     language asked for, `translated`, as the translator gave it, empty while none has arrived."""
 
@@ -60,7 +60,7 @@ class ToTranslate:
 
 @dataclass(frozen=True)
 class Said:
-    """One stretch of the meeting, as shown: the Temporary voice that said it, `voice`, by its number, a code that is
+    """One stretch of the meeting, as shown: the Voice that said it, `voice`, by its number, a code that is
     never a name, or None while that isn't known; and its `spoken` words, as heard."""
 
     voice: int | None
@@ -69,7 +69,7 @@ class Said:
 
 @dataclass(frozen=True)
 class ToGuess:
-    """One voice's finished speech, `speech`, of the Temporary voice `voice`, its words as shown, in the order said,
+    """One voice's finished speech, `speech`, of the Voice `voice`, its words as shown, in the order said,
     each Drowned word not yet guessed one to guess; with the latest stretch of the meeting before it, `meeting`,
     and what was said in the stretch after it, `after`, each oldest first."""
 

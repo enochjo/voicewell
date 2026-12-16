@@ -1,5 +1,5 @@
-"""Candidate builds: ways of hearing the Bench can record and replay beside today's, each a switch in the hearing
-settings, so a candidate is measured before it is adopted. A session hears as today's build, TODAY; the Bench alone
+"""Candidate models: ways of hearing the Benchmark can store and replay beside today's, each a switch in the hearing
+settings, so a candidate is measured before it is adopted. A session hears as today's build, TODAY; the Benchmark alone
 hears as another."""
 
 from dataclasses import dataclass

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from voicewell.clock import Clock
-from voicewell.renting.runpod import BenchJob, GpuState, NotVoicewells, RentedGpu, Refused, RunPod, Session
+from voicewell.renting.runpod import BenchmarkJob, GpuState, NotVoicewells, RentedGpu, Refused, RunPod, Session
 
 SET_UP = "Run scripts/set-up-accounts to save a working one."
 
@@ -68,14 +68,11 @@ async def _ended(gpu: str, runpod: RunPod) -> str:
     return f"{gpu} is ended, and billed no more.\n"
 
 
-def _whom(rented_for: Session | BenchJob | NotVoicewells) -> str:
+def _whom(rented_for: Session | BenchmarkJob | NotVoicewells) -> str:
     match rented_for:
         case Session():
             return "a session"
-        # A Bench run's GPU rented before Bench jobs had names.
-        case BenchJob(""):
-            return "a Bench run"
-        case BenchJob(name):
-            return f"the Bench job {name}"
+        case BenchmarkJob(name):
+            return f"the Benchmark job {name}"
         case NotVoicewells():
             return "nothing of Voicewell's"

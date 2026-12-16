@@ -1,7 +1,7 @@
-"""`suite` runs the Tests on the clock: it fails when a test fails, a seam holds no tests, or the run hits its Hang
-stop; a run over the Slow line passes with a warning. On the Mac it first waits its turn, untimed. `limits`, one of the
-Checks, fails when GitHub's guard or scripts/merge's wait could end before the Hang stop. `saved_crossing` reads back
-the last saved run if it crossed the Slow line."""
+"""`tests` runs the Tests on the clock: it fails when a test fails, a seam holds no tests, or the run hits its Hang
+stop; a run over the Time budget passes with a warning. On the Mac it first waits its turn, untimed. `limits`, one of
+the Static checks, fails when GitHub's guard or scripts/merge's wait could end before the Hang stop. `saved_crossing`
+reads back the last saved run if it crossed the Time budget."""
 
 import json
 import os
@@ -19,9 +19,9 @@ from pathlib import Path
 from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
 from taking_turns import taking_turns
 
-# The Slow line, in seconds: the owner's limit of 30 s for the Tests on the Mac, doubled because GitHub's machines run
+# The Time budget, in seconds: the owner's limit of 30 s for the Tests on the Mac, doubled because GitHub's machines run
 # them slower. Raised only by the owner, with a new ADR.
-SLOW_LINE_SECONDS = 60
+TIME_BUDGET_SECONDS = 60
 # A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
 # Stopping a test runner takes seconds, so one still going half a minute after Ctrl-C is stuck in stopping too.
@@ -29,11 +29,11 @@ STOP_GRACE_SECONDS = 30
 # What the Tests spend on GitHub besides running the tests: installing (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
 SLOWEST_SHOWN = 5
-# The suite's time in its last passing run, kept for the Slow-line issue.
+# The Tests' time in their last passing run, kept for the Time-budget issue.
 TIMINGS = ROOT / ".check-timings.json"
-OVER_THE_LINE_ADVICE = (
-    "The owner decides, from the Slow-line issue, whether to trim the tests or deliberately raise the line, with the "
-    "reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."
+OVER_THE_BUDGET_ADVICE = (
+    "The owner decides, from the Time-budget issue, whether to trim the tests or deliberately raise the budget, with "
+    "the reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."
 )
 
 
@@ -65,34 +65,34 @@ class Stuck(Exception):
 
 @dataclass(frozen=True)
 class TimedRun:
-    """A passing run of the suite: its time, the Slow line it ran against, and its slowest tests."""
+    """A passing run of the Tests: its time, the Time budget it ran against, and its slowest tests."""
 
     seconds: float
-    slow_line: int
+    time_budget: int
     slowest: list[Timed]
 
     def is_over(self) -> bool:
-        """Whether it took longer than its Slow line."""
-        return self.seconds > self.slow_line
+        """Whether it took longer than its Time budget."""
+        return self.seconds > self.time_budget
 
-    def time_against_line(self) -> str:
-        """Reads as "The suite took 4 min 12 s; the Slow line is 4 min", then " (over by 12 s)" when it is over."""
-        said = f"The suite took {as_duration(self.seconds)}; the Slow line is {as_duration(self.slow_line)}"
-        return f"{said} (over by {as_duration(self.seconds - self.slow_line)})" if self.is_over() else said
+    def time_against_budget(self) -> str:
+        """Reads as "The Tests took 4 min 12 s; the Time budget is 4 min", then " (over by 12 s)" when it is over."""
+        said = f"The Tests took {as_duration(self.seconds)}; the Time budget is {as_duration(self.time_budget)}"
+        return f"{said} (over by {as_duration(self.seconds - self.time_budget)})" if self.is_over() else said
 
 
 def run_and_time() -> int:
-    """Runs and prints the suite, saving its time when it passes: 0 when its tests pass, 1 when they fail or it is
+    """Runs and prints the Tests, saving its time when it passes: 0 when its tests pass, 1 when they fail or it is
     stuck. On the Mac it waits its turn first, untimed."""
     with taking_turns():
         started = time.monotonic()  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         try:
             with tempfile.TemporaryDirectory() as scratch:
-                tests, times = run_suite(Path(scratch), started + HANG_STOP_SECONDS)
+                tests, times = run_tests(Path(scratch), started + HANG_STOP_SECONDS)
         except Stuck as stuck:
             print(stuck)
             print(
-                f"The suite: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped. It looks "
+                f"The Tests: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped. It looks "
                 "stuck, not slow. What it said up to then is above."
             )
             return 1
@@ -100,11 +100,11 @@ def run_and_time() -> int:
             print(failure)
             return 1
         slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-        timed_run = TimedRun(time.monotonic() - started, SLOW_LINE_SECONDS, slowest)  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
+        timed_run = TimedRun(time.monotonic() - started, TIME_BUDGET_SECONDS, slowest)  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         keep_timing(timed_run)
-        print(f"{timed_run.time_against_line()}.")
+        print(f"{timed_run.time_against_budget()}.")
         if timed_run.is_over():
-            print(f"⚠️ This is a warning, not a failure: the run passes. {OVER_THE_LINE_ADVICE}")
+            print(f"⚠️ This is a warning, not a failure: the run passes. {OVER_THE_BUDGET_ADVICE}")
         print(f"The {len(slowest)} slowest tests:")
         for timed in slowest:
             print(f"  {as_duration(timed.seconds)}  {timed.name}")
@@ -137,7 +137,7 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def run_suite(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
+def run_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
     """Every test of both test runners, and each one's time, within one Hang stop. RunFailed when a test fails, Stuck at
     the Hang stop."""
     python, python_times = python_tests(scratch, hang_stop_at)
@@ -198,7 +198,7 @@ def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Tim
 
 
 def run_seam_tests(command: list[str], hang_stop_at: float) -> None:
-    """Runs one test runner until the suite's Hang stop; RunFailed carries what it said on a failure."""
+    """Runs one test runner until the Tests' Hang stop; RunFailed carries what it said on a failure."""
     run = run_until_hang_stop(command, hang_stop_at)
     if run.returncode != 0:
         raise RunFailed(run.stdout + run.stderr)
@@ -238,10 +238,10 @@ def as_duration(seconds: float) -> str:
 
 
 def keep_timing(run: TimedRun) -> None:
-    """Saves a passing run's time, its Slow line and its slowest tests, printing nothing."""
+    """Saves a passing run's time, its Time budget and its slowest tests, printing nothing."""
     saved = {
         "taken": datetime.now().astimezone().isoformat(timespec="seconds"),  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
-        "slow_line_seconds": run.slow_line,
+        "time_budget_seconds": run.time_budget,
         "seconds": round(run.seconds, 2),
         "slowest": [{"name": timed.name, "seconds": round(timed.seconds, 2)} for timed in run.slowest],
     }
@@ -249,15 +249,15 @@ def keep_timing(run: TimedRun) -> None:
 
 
 def saved_crossing() -> TimedRun | None:
-    """The saved run when it was over its Slow line; None when it wasn't, or no readable run is saved."""
+    """The saved run when it was over its Time budget; None when it wasn't, or no readable run is saved."""
     try:
         saved = json.loads(TIMINGS.read_text())
         timed_run = TimedRun(
             saved["seconds"],
-            saved["slow_line_seconds"],
+            saved["time_budget_seconds"],
             [Timed(timed["name"], timed["seconds"]) for timed in saved["slowest"]],
         )
-    # The time is only for the Slow-line issue and never decides whether the checks pass, so a bad file counts as none.
+    # The time is only for the Time-budget issue and never decides whether the checks pass, so a bad file is none.
     except (FileNotFoundError, ValueError, KeyError, TypeError):
         return None
     return timed_run if timed_run.is_over() else None
@@ -265,7 +265,7 @@ def saved_crossing() -> TimedRun | None:
 
 def limit_breaches() -> list[str]:
     """Each place where GitHub's guard on the Tests, or scripts/merge's wait for a running check, could end before a
-    stuck suite reaches its Hang stop."""
+    stuck run of the Tests reaches its Hang stop."""
     workflow = (ROOT / ".github/workflows/tests.yml").read_text()
     guard_minutes = int(must_find(r"^\s*timeout-minutes:\s*(\d+)\s*$", workflow, "tests.yml's timeout-minutes"))
     merge_wait = int(must_find(r"\brun_wait=(\d+)\b", (ROOT / "scripts/merge").read_text(), "scripts/merge's run_wait"))
@@ -274,7 +274,7 @@ def limit_breaches() -> list[str]:
     if guard_minutes * 60 < longest:
         breaches.append(
             f".github/workflows/tests.yml's timeout-minutes of {guard_minutes} could stop the Tests "
-            f"before a stuck run reaches its Hang stop: the setup and the suite's Hang stop and grace take up to "
+            f"before a stuck run reaches its Hang stop: the setup and the Tests' Hang stop and grace take up to "
             f"{as_duration(longest)} (scripts/check_runs.py)"
         )
     if merge_wait < guard_minutes * 60:
@@ -300,7 +300,7 @@ if __name__ == "__main__":
             for breach in breaches:
                 print(breach)
             sys.exit(1 if breaches else 0)
-        case ["suite"]:
+        case ["tests"]:
             sys.exit(run_and_time())
         case _:
-            sys.exit("Usage: check_runs.py suite|limits")
+            sys.exit("Usage: check_runs.py tests|limits")

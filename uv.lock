@@ -1406,10 +1406,10 @@ wheels = [
 name = "voicewell"
 version = "0.1.0"
 source = { editable = "." }
-default-groups = ["bench", "dev", "front-desk", "session", "torch-cpu"]
+default-groups = ["benchmark", "dev", "front-desk", "session", "torch-cpu"]
 
 [package.dev-dependencies]
-bench = [
+benchmark = [
     { name = "boto3" },
     { name = "chime-utils" },
     { name = "meeteval" },
@@ -1468,7 +1468,7 @@ torch-cuda = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-bench = [
+benchmark = [
     { name = "boto3", specifier = "==1.44.13" },
     { name = "chime-utils", git = "https://github.com/chimechallenge/chime-utils?rev=152882404f572d40769ef02bf91c5a9a9cfc9c78" },
     { name = "meeteval", specifier = "==0.4.3" },

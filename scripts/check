@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Checks, in seconds and with no tests: prints one line per check, ✅ or ❌ with what it said, and exits 1 if
+# Runs the Static checks, in seconds and with no tests: prints one line per check, ✅ or ❌ with what it said, and exits 1 if
 # any failed. It changes no kept file, though it may bring the installed libraries to the lock files.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
@@ -22,7 +22,7 @@ front_desk_has_no_ml() {
   ! grep -iE '^torch' <<< "$libraries"
 }
 
-# An import of a library only the session or the Bench installs once made every deploy wait forever.
+# An import of a library only the session or the Benchmark installs once made every deploy wait forever.
 front_desk_loads_with_its_own_libraries() {
   uv run --locked --quiet --isolated --no-default-groups --group front-desk \
     python -c 'import voicewell.startups.front_desk'
@@ -58,22 +58,22 @@ check "types" uv run --locked mypy
 check "layers" uv run --locked lint-imports --no-cache
 check "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
   uv run --locked python scripts/phone_link_browser_half.py check
-check "the Watching page's types match the Watching file (run uv run python scripts/watching_file_types.py write if not)" \
-  uv run --locked python scripts/watching_file_types.py check
+check "the Viewer's types match the Viewer file (run uv run python scripts/viewer_file_types.py write if not)" \
+  uv run --locked python scripts/viewer_file_types.py check
 check "the research notes' list matches the notes (run uv run python scripts/research_index.py write if not)" \
   uv run --locked python scripts/research_index.py check
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Phone page builds" scripts/build-phone-page
-check "the Watching page builds" uv run --locked node_modules/.bin/vite build --config vite.watching.config.ts --logLevel warn
+check "the Viewer builds" uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml
 check "the Front desk loads with only its own libraries" front_desk_loads_with_its_own_libraries
-check "the Front desk's image leaves out what only tests and the Bench load" \
+check "the Front desk's image leaves out what only tests and the Benchmark load" \
   uv run --locked python scripts/deployed_image.py
 check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
 check "tests live only at their seams and enter only through them, and each folder offers only what is used" uv run --locked python scripts/shape.py
 check "comments state their promise, briefly, and say why in a line (CODING_STANDARDS.md)" uv run --locked python scripts/comment_lengths.py
-check "the GitHub guard and the merge's wait outlast the suite's Hang stop" \
+check "the GitHub guard and the merge's wait outlast the Tests' Hang stop" \
   uv run --locked python scripts/check_runs.py limits
 check "every shell script passes shellcheck" shell_scripts_pass_shellcheck
 exit "$failed"

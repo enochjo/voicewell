@@ -1,4 +1,4 @@
-"""Claude Code's one fake, for the Bench's own tests: a process starter that starts nothing."""
+"""Claude Code's one fake, for the Benchmark's own tests: a process starter that starts nothing."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass

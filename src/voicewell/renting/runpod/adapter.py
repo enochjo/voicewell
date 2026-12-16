@@ -189,8 +189,8 @@ def _rented_gpu(pod: Mapping[str, Any], offered: Mapping[str, Any]) -> RentedGpu
 def _pod(
     card: Card, rented_for: RentedFor, stop_at: datetime, command: str, environment: Mapping[str, str]
 ) -> dict[str, Any]:
-    """RunPod's create-pod request for one GPU on `card` for `rented_for`, sessions' and the Bench's alike, stopped by
-    RunPod at `stop_at`, running `command` with `environment` set."""
+    """RunPod's create-pod request for one GPU on `card` for `rented_for`, sessions' and the Benchmark's alike, stopped
+    by RunPod at `stop_at`, running `command` with `environment` set."""
     return {
         "name": rental_name(rented_for),
         "image": TEMPLATE_IMAGE,

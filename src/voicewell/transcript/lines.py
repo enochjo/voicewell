@@ -39,8 +39,8 @@ class Word:
 @dataclass(frozen=True)
 class SavedLine:
     """One stretch of one person's speech: its words in the order said, which never change once saved but for a Drowned
-    word's guess; its Temporary voice, numbered from 1 in the order voices first had a word kept, changed only when
-    its voice is joined into another; and `live_line`, the Live line it replaces, whose final words are its words."""
+    word's guess; its Voice, numbered from 1 in the order voices first had a word kept, changed only when
+    its voice is merged into another; and `live_line`, the Live line it replaces, whose final words are its words."""
 
     voice: int
     words: tuple[Word, ...]

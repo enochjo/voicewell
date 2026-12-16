@@ -137,7 +137,7 @@ class Listening:
         return guesses
 
     def _talks(self, windows: Sequence[Window]) -> tuple[list[list["_Talk"]], list[tuple[DiarizerChances, ...]]]:
-        """Each window's Diarizer turns before their voiceprints, and the chances they came from."""
+        """Each window's Turns before their voiceprints, and the chances they came from."""
         steps_of_window: list[list[_Step]] = []
         steps_of_phone: dict[str, list[_Step]] = {}
         for window in windows:
@@ -286,7 +286,7 @@ class _Step:
 
 
 class _Talk(NamedTuple):
-    """A Diarizer turn on the session's clock before its voiceprint, and where its speaker began talking without a
+    """A Turn on the session's clock before its voiceprint, and where its speaker began talking without a
     break up to its end."""
 
     speaker: int

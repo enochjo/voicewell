@@ -1,6 +1,6 @@
 """The Listener's port: the one way Hearing asks the models what they heard, every placed Phone's Grid run at a beat
 together, each listened to and transcribed, and how each turn sounds. The GPU listener, a fake that hears a script,
-and a Replay of a Recorded hearing answer it."""
+and a Replay of Stored model outputs answer it."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ __all__ = ["RATE", "DiarizerChances", "Guesses", "Heard", "Listener", "SpeakerTu
 
 # The models' rate, in samples a second, that every Phone's audio is converted to.
 RATE = 16_000
-# The most guesses the speech model's Guesses hold over one stretch, and so the most a Recorded hearing keeps.
+# The most guesses the speech model's Guesses hold over one stretch, and so the most Stored model outputs keep.
 GUESSES = 16
 
 
@@ -39,7 +39,7 @@ class Guess(NamedTuple):
     nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, so a decoder
     that weighs guesses by word statistics can take it as it is."""
 
-    # A named pair rather than a class of its own: a Recorded hearing holds millions, and reading one back as pairs
+    # A named pair rather than a class of its own: Stored model outputs hold millions, and reading one back as pairs
     # is about a third quicker and smaller.
     spelling: str
     score: float

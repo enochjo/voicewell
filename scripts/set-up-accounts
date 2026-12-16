@@ -197,7 +197,7 @@ point_domain() {
   printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
 }
 
-# tigris_iam CURL ARGS... asks Tigris's IAM API with the Bench's whole-bucket key, which made the Session key and so may
+# tigris_iam CURL ARGS... asks Tigris's IAM API with the Benchmark's whole-bucket key, which made the Session key and so may
 # replace it, and prints the answer.
 tigris_iam() {
   curl -s --max-time 20 --aws-sigv4 'aws:amz:auto:iam' -K - -X POST https://iam.storage.dev/ \
@@ -385,11 +385,11 @@ stage "AI Hub: a key to Korea's free speech data"
 if works aihub; then
   say "AI Hub's key is already saved and works. Nothing to do here."
 else
-  say "AI Hub, run by Korea's NIA, gives out the Korean meeting recordings the Bench tests Korean with. It's free."
-  say "Its key lets the Bench fetch more of them; it can't change or pay for anything."
+  say "AI Hub, run by Korea's NIA, gives out the Korean Source meetings the Benchmark tests Korean with. It's free."
+  say "Its key lets the Benchmark fetch more of them; it can't change or pay for anything."
 fi
-# Only the Bench's Korean recordings need AI Hub, so a session can be set up without it.
-if ! works aihub && ! confirm "Set up AI Hub now? Only the Bench's Korean recordings need it."; then
+# Only the Benchmark's Korean Source meetings need AI Hub, so a session can be set up without it.
+if ! works aihub && ! confirm "Set up AI Hub now? Only the Benchmark's Korean Source meetings need it."; then
   note "Skipped AI Hub. Run scripts/set-up-accounts again to add it; check-accounts reports it missing until then."
 elif ! works aihub; then
   open_url "https://www.aihub.or.kr"
@@ -423,7 +423,7 @@ stage "Claude Code: logged in through your Claude subscription"
 if works claude-code; then
   say "Claude Code is already logged in through your subscription. Nothing to do here."
 else
-  say "The Bench asks Claude Opus through Claude Code, on your Claude subscription, so labelling the Translation meetings costs no API credit."
+  say "The Benchmark asks Claude Opus through Claude Code, on your Claude subscription, so labelling the Translation meetings costs no API credit."
   say "It must be logged in with your Claude account, not an API key. A browser opens for you to log in."
   if ! command -v claude >/dev/null; then
     warn "Claude Code isn't installed. Install it from https://claude.com/claude-code, then run scripts/set-up-accounts again."
@@ -459,7 +459,7 @@ stage "Tigris: a key to the Home shelf"
 if works tigris; then
   say "Tigris's key is already saved and can read the Home shelf. Nothing to do here."
 else
-  say "The Home shelf is a Tigris bucket. It holds what is kept between sessions and the Bench's Test clip sets."
+  say "The Home shelf is a Tigris bucket. It holds what is kept between sessions and the Benchmark's Test set and Training set."
   open_url "https://console.tigris.dev"
   note "If your Tigris account came through Fly, sign in with Fly."
   step "Under Buckets, find the Home shelf's bucket. If there is none yet, create one and keep it private."
@@ -476,12 +476,12 @@ pause
 
 stage "Tigris: the Session key, which reaches only the Groups' voices"
 if works session-key; then
-  say "The Session key is already saved, reaches voices/ and is refused at bench/. Nothing to do here."
+  say "The Session key is already saved, reaches voices/ and is refused at benchmark/. Nothing to do here."
   note "If it may have leaked, a new one replaces it and the old one stops working at once:"
   note "a session running now could no longer save its voices, so do it when none is."
   if confirm "Make a new Session key?"; then make_session_key; fi
 else
-  say "Every session's GPU holds this key. It reads and writes the Groups' Remembered voices, under voices/, and nothing"
+  say "Every session's GPU holds this key. It reads and writes the Groups' Enrolled voices, under voices/, and nothing"
   say "else on the Home shelf. Making it needs nothing from you."
   make_session_key
   if works session-key; then printf '  %s✓ the Session key reaches voices/ and only voices/%s\n' "$GREEN" "$RESET"

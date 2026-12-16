@@ -1,12 +1,12 @@
-"""The scorers' learned numbers, learned from the Fitting clip set labelled from the Answer key. They are made by
+"""The scorers' learned numbers, learned from the Training set labelled from the Reference. They are made by
 scripts/fit-scorers: rerun it rather than edit them."""
 
 from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, VoiceVsVoiceNumbers
 from voicewell.transcript.word_scorer import WordScorerNumbers
 
-# The join dial: a turn or voice joins the one it is likeliest the same person as if that chance is at least this.
+# The Clustering threshold: a turn or voice goes into the voice likeliest the same person, if at least this likely.
 # The owner's pick (#701), kept at the refit on plain likeness: less speech under someone else at every table (#946).
-JOIN_DIAL = 0.8
+CLUSTERING_THRESHOLD = 0.8
 
 # The word scorer's numbers, each weight in its input's own units. The nudge to "…" is the owner's pick, not learned.
 WORD_SCORER = WordScorerNumbers(

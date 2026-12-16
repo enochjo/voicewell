@@ -609,7 +609,7 @@ class SimulatedPhone:
 
     def heard_at(self, moments: np.ndarray) -> np.ndarray:
         """The number of the sample it hears at each of `moments`, 0 at its tap and negative before it: also how many
-        samples it has heard whole by then. What it sends and a Test clip's audio composed for it go by this number."""
+        samples it has heard whole by then. What it sends and a Clip's audio composed for it go by this number."""
         return np.floor((self.clock(moments) - self.taps_at_own_clock) * self.rate).astype(int)
 
     def moments_of(self, samples: np.ndarray) -> np.ndarray:

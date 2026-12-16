@@ -1,4 +1,4 @@
-"""What the Transcript remembers of each Phone: its Diarizer turns, each with how loud it was and the Temporary voice
+"""What the Transcript remembers of each Phone: its Turns, each with how loud it was and the Voice
 Who said it credits it to, its Loudness, and when the Diarizer heard two people at once."""
 
 import bisect
@@ -21,8 +21,8 @@ TWO_AT_ONCE_CHANCE = 0.5
 # Compared as itself, so a turn may name the Live line opened for its words.
 @dataclass(eq=False)
 class Turn:
-    """One of a Phone's Diarizer turns, its pieces heard at each beat joined, on the session's clock: the voiceprint of
-    its latest piece, how loud it was, and the Temporary voice it is credited to."""
+    """One of a Phone's Turns, its parts heard at each beat joined, on the session's clock: the voiceprint of
+    its latest part, how loud it was, and the Voice it is credited to."""
 
     start: float
     end: float

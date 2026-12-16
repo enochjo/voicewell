@@ -1,4 +1,4 @@
-"""Checks that the Front desk's image leaves out the files of what only the session tests and the Bench play Phones
+"""Checks that the Front desk's image leaves out the files of what only the session tests and the Benchmark play Phones
 with. Prints each such file the image would hold, and exits 1 if there is any."""
 
 import sys
@@ -11,7 +11,7 @@ def image_breaches() -> list[str]:
     ignored = set((ROOT / ".dockerignore").read_text().splitlines())
     places = (_place(module) for module in MODULES_KEPT_OUT_OF_THE_IMAGE)
     return [
-        f"{place} would be in the Front desk's image: .dockerignore must leave it out, as only tests and the Bench load it"
+        f"{place} would be in the Front desk's image: .dockerignore must leave it out, as only tests and the Benchmark load it"
         for place in places
         if place not in ignored
     ]

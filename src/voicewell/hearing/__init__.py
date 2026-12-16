@@ -10,10 +10,10 @@ from typing import Protocol
 from voicewell.clock import Clock
 from voicewell.hearing.listener import DiarizerChances, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
 from voicewell.hearing.listener.replay import (
-    FORMAT as RECORDED_HEARING_FORMAT,
+    FORMAT as STORED_OUTPUTS_FORMAT,
     HeardWith,
-    RecordedHearing,
-    RecordingListener,
+    StoredModelOutputs,
+    StoredModelOutputsMaker,
     Replay,
     Replayed,
     heard_with,
@@ -24,10 +24,10 @@ from voicewell.phone_link import Recording
 __all__ = [
     "DROWNED_WORD",
     "DrownedWord",
-    "RECORDED_HEARING_FORMAT",
+    "STORED_OUTPUTS_FORMAT",
     "HeardWith",
-    "RecordedHearing",
-    "RecordingListener",
+    "StoredModelOutputs",
+    "StoredModelOutputsMaker",
     "Replay",
     "Replayed",
     "heard_with",

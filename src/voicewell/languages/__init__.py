@@ -72,8 +72,8 @@ class _Language:
     offered: _Offered
     # Its BCP 47 language subtag, as a browser names the language a device is set to.
     device_tag: str
-    # Whether the decoder leans on a word list of its words, with its own weight and bonus: none until its Bench shows
-    # one helps, as no list is the one way of decoding that is the same in every language (research #870).
+    # Whether the decoder leans on a word list of its words, with its own weight and bonus: none until its Benchmark
+    # shows one helps, as no list is the one way of decoding that is the same in every language (research #870).
     word_list: bool = False
 
 
@@ -465,7 +465,7 @@ def _scoring_clean_up(text: str, code: str) -> str:
 
 @cache
 def _chime_8_clean_up() -> Callable[[str], str]:
-    # Only the Bench scores, and only the Bench installs CHiME-8's clean-up.
+    # Only the Benchmark scores, and only the Benchmark installs CHiME-8's clean-up.
     from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
     return EnglishTextNormalizer()  # type: ignore[no-any-return]

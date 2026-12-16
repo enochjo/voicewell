@@ -1,5 +1,5 @@
-"""Renting: starting a session's GPU on RunPod and bringing Phones into its session, and renting a Bench remake's GPU,
-each GPU on a Card the Card rule allows."""
+"""Renting: starting a session's GPU on RunPod and bringing Phones into its session, and renting a GPU to make the
+Benchmark's Stored model outputs, each GPU on a Card the Card rule allows."""
 
 import asyncio
 import hmac
@@ -25,14 +25,14 @@ from voicewell.phone_link import (
 from voicewell.renting.front_desk_asks import HOST_PASS_ASK, INVITE_ASK, HostPassAnswer, InviteAnswer, carries
 from voicewell.renting.card import Card
 from voicewell.renting.gpus import gpus_command
-from voicewell.renting.runpod import SESSION, BenchJob, GpuState, Refused, RentedFor, RentedGpu, RunPod
+from voicewell.renting.runpod import SESSION, BenchmarkJob, GpuState, Refused, RentedFor, RentedGpu, RunPod
 from voicewell.renting.session_gpus import CODE_PATH, SessionGpus
 
 __all__ = [
     "CODE_PATH",
     "HOST_PASS_ASK",
     "SESSION",
-    "BenchJob",
+    "BenchmarkJob",
     "Card",
     "GpuState",
     "HostPassAnswer",
@@ -90,9 +90,9 @@ class Sessions:
 
 
 class Renting:
-    """Rents GPUs on RunPod for sessions and Bench jobs, each on the cheapest free Card the Card rule allows. RunPod
+    """Rents GPUs on RunPod for sessions and Benchmark jobs, each on the cheapest free Card the Card rule allows. RunPod
     itself stops each once the longest run has passed since it was rented. At most one session starts or runs at once,
-    noted in memory alone. Without `sessions`, as for the Bench, sessions can't start, and no GPU is rented for one."""
+    noted in memory alone. Without `sessions`, as for the Benchmark, sessions can't start, and no GPU is rented for one."""
 
     def __init__(self, runpod: RunPod, clock: Clock, sessions: Sessions | None = None) -> None:
         self._runpod = runpod
@@ -206,9 +206,9 @@ class Renting:
         assert self._sessions is not None and self._sessions.gpus is not None
         return self._sessions.gpus
 
-    async def rent_bench_job(
+    async def rent_benchmark_job(
         self,
-        job: BenchJob,
+        job: BenchmarkJob,
         memory_gb: int,
         command: str,
         settings: Callable[[Card], Mapping[str, str]],

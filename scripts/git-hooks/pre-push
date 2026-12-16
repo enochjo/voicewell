@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The push gate: refuses any push to main, and any push whose changes fail the Checks; a push of only documents is not
+# The push gate: refuses any push to main, and any push whose changes fail the Static checks; a push of only documents is not
 # checked, but one that merges in main counts main's files. git push --no-verify skips it.
 set -euo pipefail
 # The checkout being pushed from, which in a worktree is not the one holding this hook.
@@ -10,7 +10,7 @@ remote="$1"
 to_check=()
 while read -r _local_ref local_sha remote_ref remote_sha; do
   if [[ "$remote_ref" == refs/heads/main ]]; then
-    echo "Push refused: main gets changes only through a pull request that passes the Checks and the Tests on GitHub."
+    echo "Push refused: main gets changes only through a pull request that passes the Static checks and the Tests on GitHub."
     echo "To push to main deliberately anyway, the owner can run: git push --no-verify"
     exit 1
   fi

@@ -1,5 +1,5 @@
 """The stepped clock: the shared clock moved only at once, by exactly as long as asked. The Played table plays a
-session on it, so the Bench plays its Test clips on it, and tests use it as the clock's fake. No deployed program loads
+session on it, so the Benchmark plays its Clips on it, and tests use it as the clock's fake. No deployed program loads
 it."""
 
 import asyncio

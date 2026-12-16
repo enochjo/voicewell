@@ -19,11 +19,11 @@ The one page a person sees on their phone: signing in, **Groups**, **Credits**, 
 _Avoid_: App, page hub, controller, Phone reader
 
 **People list**:
-Everyone heard in a session, by **Voice name** or as a **Temporary voice**. A reader can follow one person there.
+Everyone heard in a session, by **Voice name** or as a **Voice**. A reader can follow one person there.
 _Avoid_: People filter, participants, attendees
 
 **Group**:
-A named set of people who usually meet together, shared by the **Accounts** invited into it. Each session is held for one Group, and its **Remembered voices** carry over between sessions.
+A named set of people who usually meet together, shared by the **Accounts** invited into it. Each session is held for one Group, and its **Enrolled voices** carry over between sessions.
 _Avoid_: Team, room, workspace
 
 **Spoken languages**:
@@ -35,7 +35,7 @@ The one language a reader reads a session in, chosen on their **Phone** as "I sp
 _Avoid_: Target language, output language
 
 **Language pair**:
-The one spoken language and one **Reading language** a **Bench** reading plays, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
+The one spoken language and one **Reading language** the **Translation benchmark** plays at a time, such as Korean read in English. A session of n **Spoken languages** has n·(n−1).
 _Avoid_: Direction, language combination
 
 **Recording**:
@@ -43,7 +43,7 @@ Everything one **Phone** hears in a session, kept as one audio file.
 _Avoid_: Track, stream
 
 **Home shelf**:
-The store of files on Tigris kept between sessions: each **Group**'s **Remembered voices**, the app's logs, and the **Bench**'s **Test clip sets** and **Recorded hearings**.
+The store of files on Tigris kept between sessions: each **Group**'s **Enrolled voices**, the app's logs, and the **Benchmark**'s **Test set**, **Training set** and **Stored model outputs**.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 **Away limit**:
@@ -77,7 +77,7 @@ The one fixed web address, session.voicewell.stream, where every **Phone** reach
 _Avoid_: GPU address, session URL
 
 **Session key**:
-The Tigris key every session's GPU holds. It reaches only the **Remembered voices** of all **Groups** on the **Home shelf**, never the **Bench**'s files or the logs.
+The Tigris key every session's GPU holds. It reaches only the **Enrolled voices** of all **Groups** on the **Home shelf**, never the **Benchmark**'s files or the logs.
 _Avoid_: GPU key, voices key
 
 **Session app**:
@@ -110,24 +110,32 @@ _Avoid_: Card list, allow list, whitelist
 
 ### Who said it
 
-**Temporary voice**:
-The app's guess, for one session, at one person, told apart by how they sound. Each **Saved line** is said by one. Each of the **Group**'s **Remembered voices** is one from the session's start, already named; it shows only once it speaks.
-_Avoid_: Voice (alone)
+**Speaker**:
+A real person talking, as a **Reference** records them. What the app guesses about them is a **Voice**.
+_Avoid_: Person (when measuring), participant
 
-**Join dial**:
-How sure the app must be that new speech is the same person as a **Temporary voice** to credit it to that voice: 0.8.
-_Avoid_: Threshold, cutoff
+**Turn**:
+One stretch of speech the app hears as one **Speaker**'s, before it is given to a **Voice**.
+_Avoid_: Diarizer turn, segment, piece
 
-**Join**:
-The app deciding that two **Temporary voices** are one person, after which the second's lines show under the first.
-_Avoid_: Cleanup, merge
+**Voice**:
+The app's guess, for one session, at one **Speaker**, told apart by how they sound, and shown as "Voice 2" until given a **Voice name**. Each **Saved line** is said by one. In diarization research it is a cluster.
+_Avoid_: Temporary voice, cluster (when talking about the app)
 
-**Remembered voice**:
-The voice of someone given a **Voice name** in a **Group**'s session, kept with that name. In each of the Group's later sessions it is a **Temporary voice** from the start, with its name on it, which that person's speech joins from their first words; at the end it is refreshed from all of it.
-_Avoid_: Person, known person
+**Clustering threshold**:
+How sure the app must be that a **Turn**, or another **Voice**, is the same **Speaker** as a **Voice** before putting them together: 0.8.
+_Avoid_: Join dial, cutoff
+
+**Merge**:
+The app deciding that two **Voices** are one **Speaker**, after which the second's lines show under the first.
+_Avoid_: Join, cleanup
+
+**Enrolled voice**:
+The voice of someone given a **Voice name** in a **Group**'s session, kept with that name. In each of the Group's later sessions it is a **Voice** from the start, already named, which that person's speech joins from their first words, and which shows only once it speaks; at the end it is refreshed from all of it.
+_Avoid_: Remembered voice, known person
 
 **Voice name**:
-A name someone gives a **Temporary voice** in a session. One Voice name is one person in a **Group**.
+A name someone gives a **Voice** in a session. One Voice name is one person in a **Group**.
 _Avoid_: Label
 
 ### What was said
@@ -136,20 +144,16 @@ _Avoid_: Label
 A line still being heard, shown without a name: its final words, then, faint, words that may still change. A **Saved line** replaces it.
 _Avoid_: Draft, partial, preview
 
-**First shown**:
-When a word first appears to a reader, before it may change.
-_Avoid_: First guess, partial latency
-
 **Erasure**:
-How much of what a reader saw was then taken off their screen, counted in visible characters, spaces left out, whatever the **Reading language**: a letter with signs stacked on it counts once. Hearing gives it as a share of the characters of the **Saved lines**; Translation per 100 shown.
+How much of what a reader saw was then taken off their screen, counted in visible characters, not spaces, whatever the **Reading language**: a letter with signs stacked on it counts once. Counted per 100 characters shown.
 _Avoid_: Flicker, churn, jumpiness
 
 **Saved line**:
-One stretch of one person's speech, cut at a pause, a change of speaker or the longest line length, with its **Temporary voice**.
+One stretch of one person's speech, cut at a pause, a change of speaker or the longest line length, with its **Voice**.
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one **Temporary voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's own language. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
+What a reader sees of one **Voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's own language. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
 _Avoid_: Reader view, reading, message, card
 
 **Clause**:
@@ -165,112 +169,119 @@ A place where a word was said but none heard there is likely, such as when someo
 _Avoid_: Gap (alone), unknown word, garbled word
 
 **Guessed word**:
-A word Haiku puts in place of a **Drowned word** from what was said around it, shown in square brackets, such as "[hall]". On the **Bench**'s Hearing route a guess, like a **Translation ask**, is fresh or remembered, and arrives one fixed wait after it is asked for.
+A word Haiku puts in place of a **Drowned word** from what was said around it, shown in square brackets, such as "[hall]". On the **Benchmark** a guess, like a **Translation request**, is fresh or remembered, and arrives one fixed wait after it is asked for.
 _Avoid_: Filled-in word, inferred word, correction
 
 **Transcript**:
-All of a session's **Saved lines** in order, each with its **Temporary voice** and when it was said.
+All of a session's **Saved lines** in order, each with its **Voice** and when it was said.
 _Avoid_: Output, log
 
-### Checking quality
+### Testing
 
-**Checks**:
+**Static checks**:
 Every rule the code must pass without running a test. They take seconds and run on every push.
-_Avoid_: Fast checks, quick checks, pre-push checks, smoke test
+_Avoid_: Checks, fast checks, quick checks, pre-push checks, smoke test
 
 **Tests**:
 Every kept test, run together as one timed run. They take under half a minute and pass or fail a change.
 _Avoid_: Full checks, CI, the suite
 
-**Slow line**:
+**Time budget**:
 How long the **Tests** may take before the run warns that they have grown.
-_Avoid_: Budget, time limit
+_Avoid_: Slow line, time limit
 
-**Bench**:
-A tool that plays a **Bench plan**'s **Moments** through the code before and after a change, and shows what moved.
-_Avoid_: Test suite, gate
+**Benchmark**:
+A tool that plays the code before and after a change and shows each **Metric** side by side, in two parts: the **Diarization benchmark** and the **Translation benchmark**. No figure passes or fails.
+_Avoid_: Bench, test suite, gate
 
-**Bench plan**:
-A short note for one change: its **Bench route**, its languages, the labels its **Moments** carry and how many, and what it tests and why. On Hearing it also names the **Measures** to show and their limits. Each **Language pair** it names (or, on Hearing, each table) is its own reading, with its own **Moments**, before and after; one run plays them all.
-_Avoid_: Saved plan, config, recipe
+**Diarization benchmark**:
+The part of the **Benchmark** that measures who spoke when: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and scored by **Coverage**, **Purity** and **Speaker count error**. Each side takes about 30 seconds.
+_Avoid_: Hearing route, Bench plan, Bench reading
 
-**First reading**:
-A reading the code before a change can't play, as its languages have no Bench material there: only after plays, and the reading says there was nothing before to compare.
-_Avoid_: Baseline run, after-only run
+**Condition**:
+One of the four kinds of **Clip**: 1 speaker heard by 1 phone, 1 speaker heard by 2 phones, 2 speakers heard by 1 phone, and 2 speakers heard by 2 phones.
+_Avoid_: Scenario, situation, Small table, Alone, solo talk, Typical table, Big table
 
-**Mixed table**:
-A Hearing reading of a set of languages, such as English + Korean: each language's own **Test clips** replayed with every language of the set as Spoken languages, scored with one error rate per language. It needs no new audio and no GPU.
-_Avoid_: Mixed clips, combined reading
+**Translation benchmark**:
+The part of the **Benchmark** that measures translation: short stretches of real meeting transcripts in one **Language pair**, with recognition mistakes added at measured rates, scored by **Latency**, **Erasure** and **Quality estimate**.
+_Avoid_: Translation route, Bench route, Moment
 
-**Bench route**:
-One of the **Bench**'s two ways of playing: Hearing replays **Test clips**; Translation plays stretches of the Test meetings' transcripts.
-_Avoid_: Mode, track, pipeline
+**Clip**:
+A piece of audio made from **Source meetings**' speech, as **Speakers** in a simulated room heard by simulated **Phones**, with its **Reference**.
+_Avoid_: Test clip, case, sample
 
-**Moment**:
-One turn of a **Test clip**'s **Answer key** or of a Test meeting's transcript, with its labels, such as short reply, talked over or name. A Hearing turn with no turn label is a plain turn.
-_Avoid_: Ordinary turn, case, sample
+**Test set**:
+The fixed, stored **Clips** the **Diarization benchmark** plays, from meetings the **Training set** never uses.
+_Avoid_: Test clip set, corpus, fixtures
 
-**Watching**:
-Showing one Bench run of either **Bench route**, before and after the change together, led by its **Flags**: each Flag where it happened, what the **Phone page** showed there after the change, and how the run's **Measures** moved. A Hearing run adds each **Test clip**'s audio, **Answer key**, when each line was said and first shown, which **Temporary voice** was which speaker, and the **Intestines**; a Translation run adds each stretch's **Clauses** as a grid, one column per language the run said or read and one row per Clause, each **Reading language**'s column showing what its reader saw with that **Language pair**'s **Lag** and **Meaning score**, and each reader's **Phone page** to pick between.
-_Avoid_: Replay, playback, viewer, demo
+**Training set**:
+The fixed, stored **Clips** the app's learned decisions about **Voices** and words are fitted on.
+_Avoid_: Fitting clips, Fitting clip set
 
-**At panel**:
-The part of **Watching**'s Hearing view that says what was happening at the playhead: the turns being said, the lines the **Phone** had just shown, and what the **Intestines** kept within 2 seconds.
-_Avoid_: Details pane, inspector, sidebar
-
-**Intestines**:
-What happened inside the app during one **Test clip** of a Hearing run, each at its instant: what was heard, words picked, voices credited and joined, lines cut, translations asked, and what each **Phone** was sent.
-_Avoid_: Trace, debug log, internals, developer view
-
-**Flag**:
-One thing a Bench run got wrong that a reader would notice, at one moment of a **Test clip** or Test meeting, such as a missed turn, one person shown as two voices, or a **Clause** left untranslated. Against the other side of the run, each is new, fixed or still there.
-_Avoid_: Problem, issue, slip, mistake
-
-**Measure**:
-One thing a **Bench route** scores. Hearing scores its error rate, counted in words or in characters as the spoken language is scored, and its parts, Overheard copies, **First shown** and Final, **Erasure**, voice changes, renamings, short-reply credit and guessing; Translation scores **Lag**, **Erasure** and the **Meaning score**.
-_Avoid_: Metric, score type, stat
-
-**Lag**:
-How long after words are said their translation first appears, in seconds of speech.
-_Avoid_: Latency, delay, Understood at
-
-**Meaning score**:
-How far a translated **Clause** strays in meaning from the words it came from; lower is better.
-_Avoid_: Accuracy, quality score, closeness, chrF
-
-**Translation ask**:
-One request to Haiku to translate a **Bubble**'s new final words into one **Reading language**. On the Bench it is fresh, or remembered when it repeats an earlier ask word for word.
-_Avoid_: Haiku call, API call, translation request
+**Validation set**:
+The part of the **Training set**'s meetings held back from fitting, to check a fit on **Speakers** it has not seen.
+_Avoid_: Settings meetings, held-out meetings
 
 **Source meeting**:
-A real meeting from a public collection, whose speakers' headset audio **Test clips** are made from. The 35 kept for testing are the Test meetings.
+A real meeting from a public collection, whose speakers' headset audio **Clips** are made from.
 _Avoid_: Recorded speech, Recording
 
-**Test clip**:
-A piece of audio made from **Source meetings**' speech, as a table of people in a room heard by several **Phones** on the table, with its **Answer key**.
-_Avoid_: Case
+**Reference**:
+What was really said in a **Clip** or meeting, by which **Speaker**, in which language, and when, word by word.
+_Avoid_: Answer key, ground truth, labels
 
-**Test clip set**:
-The fixed, stored **Test clips** the **Bench** plays, with their **Answer keys**.
-_Avoid_: Corpus, fixtures
+**Stored model outputs**:
+What the models heard of one **Clip**, made once on a rented GPU and stored so the **Benchmark** can replay it in place of running the models.
+_Avoid_: Recorded hearing, cache, Hearings remaking
 
-**Small table**:
-A situation **Test clips** are made in: 2 to 4 people at a table, one of them doing most of the talking, heard by 2 to 6 **Phones**, in a Typical table's room. On the **Bench** its turns carry the label "small table".
-_Avoid_: Solo talk, monologue clip
+**Candidate model**:
+A model or model setting tried beside today's, such as a different speech model size, measured on the **Benchmark** before it is adopted.
+_Avoid_: Candidate build, variant, experiment
 
-**Hearings remaking**:
-Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench remake <code>`.
-_Avoid_: Recording, hearing command
+**Metric**:
+One thing the **Benchmark** scores, as a number.
+_Avoid_: Measure, score type, stat
 
-**Answer key**:
-What was really said in a **Test clip**, by whom, in their language, and when, word by word.
-_Avoid_:
+**Coverage**:
+Of each **Speaker**'s speech, the share that lands in the one **Voice** holding most of it; higher is better. Low coverage means one person is split over many **Voices**.
+_Avoid_: Kept together, outside the main voice, voices a person
 
-**Recorded hearing**:
-What the models heard of one **Test clip**, kept so the **Bench** can replay it in place of running the models.
-_Avoid_: Cache
+**Purity**:
+Of each **Voice**'s speech, the share said by the one **Speaker** who said most of it; higher is better. Low purity means different people are put under one **Voice**. With 1 speaker it is always 100%.
+_Avoid_: Wrong person, speaker accuracy
 
-**Candidate build**:
-A named way of hearing beside today's, such as a different speech model size, for measuring a change before adopting it.
-_Avoid_: Variant, experiment
+**Speaker count error**:
+How many **Voices** the app showed in a **Clip** against how many **Speakers** it really holds, such as "1 speaker, 7 voices".
+_Avoid_: Voices a person, groups per person, renamings
 
+**Diarization error rate (DER)**:
+The share of speech time given wrongly: missed speech, false alarm (non-speech taken as speech) and speaker confusion (speech under the wrong **Voice**) added together.
+_Avoid_: Error rate (alone)
+
+**Word error rate (WER)**:
+The share of a **Reference**'s words the app got wrong: substitutions, deletions and insertions. Speech in languages written without spaces is counted in characters instead.
+_Avoid_: tcpWER (alone), misheard, missed, extra
+
+**Latency**:
+How long after words are said they first appear to a reader, in the reader's language.
+_Avoid_: Lag, First shown, delay, Understood at
+
+**Quality estimate**:
+How far a translated **Clause** strays in meaning from the words it came from, judged without a reference translation; lower is better.
+_Avoid_: Meaning score, accuracy, closeness, chrF
+
+**Translation request**:
+One request to Haiku to translate a **Bubble**'s new final words into one **Reading language**. On the **Benchmark** it is fresh, or remembered when it repeats an earlier request word for word.
+_Avoid_: Translation ask, Haiku call, API call
+
+**Error**:
+One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as a missed **Turn**, one person shown as two **Voices**, or a **Clause** left untranslated. Against the other side of the run, each is new, fixed or still there.
+_Avoid_: Flag, problem, issue, slip
+
+**Viewer**:
+The page that shows one **Benchmark** run, before and after together, led by its **Errors**: each where it happened, what the **Phone page** showed there, the **Clip**'s audio and **Reference**, and the **Trace**.
+_Avoid_: Watching, replay, playback, At panel
+
+**Trace**:
+What happened inside the app during one **Clip** of a **Benchmark** run, each at its instant: what was heard, words picked, **Turns** given to **Voices** and **Merges**, lines cut, translations requested, and what each **Phone** was sent.
+_Avoid_: Intestines, debug log, internals

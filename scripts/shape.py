@@ -64,7 +64,7 @@ def is_module(dotted: str) -> bool:
     if not dotted.startswith("voicewell"):
         return False
     path = ROOT / "src" / Path(*dotted.split("."))
-    # Named exactly, since the Mac's disk would also find scenarios.py for SCENARIOS.
+    # Named exactly, since the Mac's disk would also find conditions.py for CONDITIONS.
     return path.parent.is_dir() and bool({path.name, f"{path.name}.py"} & {one.name for one in path.parent.iterdir()})
 
 

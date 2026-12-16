@@ -51,14 +51,14 @@ class RememberedDecoding(Protocol):
     def keep(self, key: str, words: bytes) -> None: ...
 
 
-# Where this process remembers decoded words, while the Bench plays; a live session remembers none.
+# Where this process remembers decoded words, while the Benchmark plays; a live session remembers none.
 _remembered: RememberedDecoding | None = None
 
 
 @contextmanager
 def remembering_decoding(remembered: RememberedDecoding) -> Iterator[None]:
     """Every window this process decodes until the block ends is taken from `remembered` when decoded before, and kept
-    there when not: a Bench play's, never a live session's."""
+    there when not: a Benchmark play's, never a live session's."""
     # shortcut: a process-wide setting, as passing it in would thread it through every layer down to WordStatistics.
     global _remembered
     before, _remembered = _remembered, remembered
@@ -168,14 +168,14 @@ class WordStatistics:
 
 
 def _read(stretch: Guesses, preferred: Callable[[str], bool]) -> list[tuple[str, float]]:
-    """The guesses at `stretch` the decoder reads, likeliest first: those `preferred` holds for, and its top guess though
-    it doesn't, so speech in an unexpected script is kept rather than heard as nothing."""
+    """The guesses at `stretch` the decoder reads, likeliest first: those `preferred` holds for, and its top guess
+    though it doesn't, so speech in an unexpected script is kept rather than heard as nothing."""
     return [guess for rank, guess in enumerate(stretch.likeliest) if not rank or preferred(guess.spelling)]
 
 
 def _word_sureness(word: str, stretches: Sequence[Sequence[tuple[str, float]]]) -> float:
     """How sure the speech model was of `word` over `stretches`, the chance a stretch its guesses read there had, on
-    average in log score. The word scorer learned from it, so a change to how it is worked out moves the Bench."""
+    average in log score. The word scorer learned from it, so a change to how it is worked out moves the Benchmark."""
     its = []
     for guesses in stretches:
         # shortcut: `word`'s own guess at a stretch is taken as its likeliest one spelling a part of it or a word
@@ -231,6 +231,6 @@ def _read_word_list(weight: float, word_bonus: float) -> _WordList:
     )
 
 
-# Read as the module loads, so processes forked after, such as the Bench's clip players, share it rather than each
+# Read as the module loads, so processes forked after, such as the Benchmark's clip players, share it rather than each
 # reading it again: that took 1.5 s a clip player.
 _word_list(WEIGHT, WORD_BONUS)

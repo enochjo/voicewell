@@ -38,7 +38,7 @@ PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
 # The seams Vitest runs, the Phone page's, by its test file.
 VITEST_SEAMS = {seam.path: seam for seam in SEAMS if not seam.is_python}
 
-# The contract naming the modules only the session tests and the Bench play Phones with.
+# The contract naming the modules only the session tests and the Benchmark play Phones with.
 KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Played table"
 # Those modules, as the contract names them, such as "voicewell.played_table".
 MODULES_KEPT_OUT_OF_THE_IMAGE: list[str] = next(

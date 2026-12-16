@@ -50,7 +50,7 @@ class FrontDeskSettings:
     session_address: str
     # Where a session's GPU reaches this Front desk, such as https://voicewell.stream.
     front_desk_address: str
-    # The Home shelf's bucket, where a session keeps its Group's Remembered voices.
+    # The Home shelf's bucket, where a session keeps its Group's Enrolled voices.
     tigris_home_bucket: str
     # The names of the RunPod secrets a session's GPU reads its keys from, so no key travels in a rental request: the
     # Anthropic key, the Session key's id and secret, and the tunnel's token.

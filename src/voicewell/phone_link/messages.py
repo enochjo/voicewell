@@ -44,7 +44,7 @@ class ShownWord:
 
 @dataclass(frozen=True)
 class LineSaved:
-    """Sends a Phone one Saved line to show: its `id`, unique in the session; the Temporary voice credited with it,
+    """Sends a Phone one Saved line to show: its `id`, unique in the session; the Voice credited with it,
     numbered from 1; its `words`, in the order said; `said_at`, its first word's start in seconds from the session's
     start; and the Live line it replaces. A line sent again with the same id replaces the one shown."""
 
@@ -80,8 +80,8 @@ class LiveLineEnded:
 
 @dataclass(frozen=True)
 class VoiceChanged:
-    """Tells a Phone that every Saved line it shows credited to the Temporary voice numbered `was` is credited to the
-    one numbered `voice` from now on, as the two were joined; its words and when it was said are unchanged."""
+    """Tells a Phone that every Saved line it shows credited to the Voice numbered `was` is credited to the
+    one numbered `voice` from now on, as the two were merged; its words and when it was said are unchanged."""
 
     was: int
     voice: int
@@ -90,7 +90,7 @@ class VoiceChanged:
 
 @dataclass(frozen=True)
 class VoiceNamed:
-    """Tells a Phone that the Temporary voice numbered `voice` has the Voice name `name` from now on: every line it
+    """Tells a Phone that the Voice numbered `voice` has the Voice name `name` from now on: every line it
     shows credited to that voice shows the name, those shown already too, until it is told another name for it."""
 
     voice: int
@@ -100,7 +100,7 @@ class VoiceNamed:
 
 @dataclass(frozen=True)
 class Corrected:
-    """Tells a Phone that joining two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
+    """Tells a Phone that merging two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
     one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed."""
 
     lines: tuple[int, ...]
@@ -154,7 +154,7 @@ class SessionLanguages:
 
 @dataclass(frozen=True)
 class VoicesNotRead:
-    """Tells the Host's Phone that its Group's Remembered voices couldn't be read, so no one will be recognised or
+    """Tells the Host's Phone that its Group's Enrolled voices couldn't be read, so no one will be recognised or
     remembered this session."""
 
     kind: Literal["voices_not_read"] = "voices_not_read"
@@ -231,7 +231,7 @@ type FromPhone = TappedToRecord | TimingCheckAnswered
 
 @dataclass(frozen=True)
 class NameVoice:
-    """Asks the session, on a Phone's text connection, to give the Temporary voice numbered `voice` the Voice name
+    """Asks the session, on a Phone's text connection, to give the Voice numbered `voice` the Voice name
     `name`, as someone at the Phone named it."""
 
     voice: int

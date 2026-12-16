@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-# The latest Opus, the model that makes and judges the Bench's yardsticks.
+# The latest Opus, the model that makes and judges the Benchmark's yardsticks.
 _OPUS = "claude-opus-5-5"
 # How long Opus is given to answer, in seconds: long enough to write the longest answer. Guessed.
 _WAIT_SECONDS = 300
-# How long Opus is given to fill in a form, in seconds: long enough for the longest the Bench asks for. Guessed.
+# How long Opus is given to fill in a form, in seconds: long enough for the longest the Benchmark asks for. Guessed.
 _FORM_WAIT_SECONDS = 900
 # How long Claude Code is given to say how it is logged in, in seconds: it asks nothing of Opus. Guessed.
 _STATUS_SECONDS = 30

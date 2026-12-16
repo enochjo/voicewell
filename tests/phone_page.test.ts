@@ -107,7 +107,7 @@ function bubbleSent(id: number, words: string, notTranslated = false) {
   });
 }
 
-// Each Bubble `screen` shows, in the order shown: its Temporary voice, its words in the Reading language, and the
+// Each Bubble `screen` shows, in the order shown: its Voice, its words in the Reading language, and the
 // spoken words not yet translated, shown after them in grey.
 function bubblesOn(screen: Screen) {
   if (screen.kind !== "in_session") {

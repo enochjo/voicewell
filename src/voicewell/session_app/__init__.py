@@ -16,7 +16,7 @@ from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import DROWNED_WORD, DrownedWord, HeardBeat, Hearing, Listener
-from voicewell.intestines import Recorder
+from voicewell.trace import Recorder
 from voicewell.phone_link import (
     Admission,
     Arrival,
@@ -46,7 +46,7 @@ from voicewell.phone_link import (
 )
 from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
 
-__all__ = ["LineRenamed", "SessionApp", "bubble_sent"]
+__all__ = ["SessionApp", "bubble_sent"]
 
 # A Bubble's voice while it shows none, before its first Saved line.
 _NO_VOICE = 0
@@ -60,7 +60,7 @@ class SessionApp:
     """One session, until its GPU is ended, hearing every Phone through `listener`. Each Phone in it is sent every
     line, voice change and Voice name as it happens, and every Bubble in the language it says it speaks; its Spoken
     languages, those its Phones speak of `speakable`, are followed by speech from each change on. The Group's
-    Remembered voices are kept as they change, so a session that ends early, however it ends, loses none of them."""
+    Enrolled voices are kept as they change, so a session that ends early, however it ends, loses none of them."""
 
     def __init__(
         self,
@@ -85,21 +85,17 @@ class SessionApp:
         read = voices.read(self._changed_elsewhere)
         # Told the Host's Phone, as it is let in.
         self._voices_not_read = read is None
-        remembered = tuple(transcript.RememberedVoice(voice.id, voice.name, voice.voiceprint) for voice in read or ())
+        enrolled = tuple(transcript.EnrolledVoice(voice.id, voice.name, voice.voiceprint) for voice in read or ())
         self._speakable = speakable
         # The languages its Phones speak, of those it may hear: none until a Phone chooses one.
         self._spoken: frozenset[str] = frozenset()
-        self._transcript = Transcript(self._spoken, dials, remembered, recorder)
+        self._transcript = Transcript(self._spoken, dials, enrolled, recorder)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
         self._saved: list[LineSaved] = []
         # The same lines as the Transcript saved them.
         self._lines: list[SavedLine] = []
-        # Every Saved line a join renamed, as it renamed it, in order; and the latest beat taken, on the session's
-        # clock.
-        self._renamed: list[LineRenamed] = []
-        self._latest_beat = 0.0
         # Every Live line shown now, as last sent to Phones, by its id.
         self._live: dict[int, LiveLine] = {}
         # Every Phone let in that hasn't left, each reached through the Phone link, with the language it says it
@@ -175,9 +171,9 @@ class SessionApp:
                 elif spoke != language:
                     self._passed_over[phone] = frozenset(bubble.id for bubble in self._bubbles.shown_in(language))
 
-    def _changed_elsewhere(self, voice_id: str, voice: group_voices.RememberedVoice | None) -> None:
-        """Follows a Remembered voice's change made elsewhere, found as this session saved it."""
-        followed = None if voice is None else transcript.RememberedVoice(voice.id, voice.name, voice.voiceprint)
+    def _changed_elsewhere(self, voice_id: str, voice: group_voices.EnrolledVoice | None) -> None:
+        """Follows a Enrolled voice's change made elsewhere, found as this session saved it."""
+        followed = None if voice is None else transcript.EnrolledVoice(voice.id, voice.name, voice.voiceprint)
         self._changed(self._transcript.changed_elsewhere(voice_id, followed))
 
     async def record(self, recording: Recording) -> None:
@@ -208,7 +204,7 @@ class SessionApp:
 
     async def ended(self, stop_at: datetime) -> None:
         """Returns once the session has ended, when the Host's Phone asks or ENDS_BEFORE_STOP before `stop_at`, when
-        RunPod stops its GPU, and never otherwise, each Phone told so and every Remembered voice saved. Call it once."""
+        RunPod stops its GPU, and never otherwise, each Phone told so and every Enrolled voice saved. Call it once."""
 
         async def run_out() -> None:
             await self._clock.sleep((stop_at - ENDS_BEFORE_STOP - self._clock.now()).total_seconds())
@@ -224,7 +220,7 @@ class SessionApp:
         await self._told_all()
 
     async def voices_saved(self) -> None:
-        """Returns once every change to the Group's Remembered voices so far is saved, or failed to save and was
+        """Returns once every change to the Group's Enrolled voices so far is saved, or failed to save and was
         logged."""
         await self._voices.saved()
 
@@ -233,15 +229,10 @@ class SessionApp:
         line's place is its id in the lines its Phones are sent."""
         return tuple(self._lines)
 
-    def renamed(self) -> tuple["LineRenamed", ...]:
-        """Every Saved line a join of two voices renamed so far, in the order renamed, with when."""
-        return tuple(self._renamed)
-
     def take(self, heard: HeardBeat) -> None:
         """Keeps the Transcribing promise: the Transcript takes what was heard at the beat."""
         for phone in heard.heard:
             self._heard_to[phone.phone] = heard.beat.at
-        self._latest_beat = max(self._latest_beat, heard.beat.at)
         self._changed(self._transcript.take(heard))
 
     def heard_to_the_end(self, phone: str) -> None:
@@ -254,28 +245,23 @@ class SessionApp:
         renamed: list[int] = []
         # Lines saved before are changed before the lines saved now are added, which the Transcript gives in the
         # voice they have now.
-        for joined in change.voices_changed:
-            self._renamed += [
-                LineRenamed(dataclasses.replace(line, voice=joined.voice), self._latest_beat)
-                for line in self._lines
-                if line.voice == joined.was
-            ]
-            renamed += [number for number, line in enumerate(self._lines) if line.voice == joined.was]
+        for merged in change.voices_changed:
+            renamed += [number for number, line in enumerate(self._lines) if line.voice == merged.was]
             self._lines = [
-                dataclasses.replace(line, voice=joined.voice) if line.voice == joined.was else line
+                dataclasses.replace(line, voice=merged.voice) if line.voice == merged.was else line
                 for line in self._lines
             ]
             self._saved = [
-                dataclasses.replace(line, voice=joined.voice) if line.voice == joined.was else line
+                dataclasses.replace(line, voice=merged.voice) if line.voice == merged.was else line
                 for line in self._saved
             ]
-            told.append(VoiceChanged(joined.was, joined.voice))
-            self._names.pop(joined.was, None)
+            told.append(VoiceChanged(merged.was, merged.voice))
+            self._names.pop(merged.was, None)
         for named in change.names:
             self._names[named.voice] = named.name
             told.append(VoiceNamed(named.voice, named.name))
-        for voice in change.remembered:
-            self._voices.keep(group_voices.RememberedVoice(voice.id, voice.name, voice.voiceprint))
+        for voice in change.enrolled:
+            self._voices.keep(group_voices.EnrolledVoice(voice.id, voice.name, voice.voiceprint))
         for forgotten in change.forgotten:
             self._voices.forget(forgotten)
         self._lines.extend(change.saved)
@@ -296,10 +282,10 @@ class SessionApp:
             for phone in self._phones:
                 phone.tell(message)
         rebuilt: dict[str, list[int]] = {}
-        for joined in change.voices_changed:
-            for language, bubbles in self._bubbles.joined(joined.was, joined.voice).items():
+        for merged in change.voices_changed:
+            for language, bubbles in self._bubbles.merged(merged.was, merged.voice).items():
                 rebuilt.setdefault(language, []).extend(bubbles)
-        # Then every Phone is told which Saved lines the join renamed, and which Bubbles in its Reading language it
+        # Then every Phone is told which Saved lines the merge renamed, and which Bubbles in its Reading language it
         # made one, each sent again just before, so it highlights them for a moment.
         if renamed or rebuilt:
             for phone, reads_in in self._phones.items():
@@ -355,15 +341,6 @@ class SessionApp:
         for phone, reads_in in self._phones.items():
             if reads_in == language and bubble.id not in self._passed_over.get(phone, frozenset()):
                 phone.tell(bubble_sent(bubble))
-
-
-@dataclasses.dataclass(frozen=True)
-class LineRenamed:
-    """A Saved line saved before, `line` as it is now, its words unchanged, renamed at the beat at `at` on the
-    session's clock, as its voice was joined into another, by sound or by Voice name."""
-
-    line: SavedLine
-    at: float
 
 
 def _saved_speech(line: SavedLine) -> Speech:

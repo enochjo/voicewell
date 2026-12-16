@@ -1,6 +1,6 @@
 # Every pull request, drafts included, runs the Tests (scripts/test) on GitHub's standard Linux machine, and shows a
-# green or red result on the pull request. They can be switched off and on (gh workflow disable / enable). The Checks
-# (scripts/check) run only on the Mac.
+# green or red result on the pull request. They can be switched off and on (gh workflow disable / enable). The Static
+# checks (scripts/check) run only on the Mac.
 name: Tests
 
 on:
@@ -10,7 +10,7 @@ concurrency:
   group: tests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# It needs no secret. It only reads the repository, and writes only issues, for the Slow-line issue.
+# It needs no secret. It only reads the repository, and writes only issues, for the Time-budget issue.
 permissions:
   contents: read
   issues: write
@@ -19,7 +19,7 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     # A last guard against a run that hangs, a little above the Tests' Hang stop plus the installing;
-    # scripts/check_runs.py limits, one of the Checks, fails if it is ever written below that.
+    # scripts/check_runs.py limits, one of the Static checks, fails if it is ever written below that.
     timeout-minutes: 15
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
@@ -46,9 +46,9 @@ jobs:
         if: *checking
         run: time scripts/test
 
-      # A run over a Slow line still passes; the owner is told in the run's summary and in one needs-triage issue
-      # (scripts/slow_line_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.
-      - name: Tell the owner if the tests went over their Slow line
+      # A run over its Time budget still passes; the owner is told in the run's summary and in one needs-triage issue
+      # (scripts/time_budget_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.
+      - name: Tell the owner if the tests went over their Time budget
         if: ${{ !cancelled() && steps.changed.outputs.what != 'documents' }}
         continue-on-error: true
         env:
@@ -56,9 +56,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
-        run: uv run --locked python scripts/slow_line_issue.py
+        run: uv run --locked python scripts/time_budget_issue.py
 
-      # How long the suite took, saved by a passing run of it (scripts/check_runs.py).
+      # How long the Tests took, saved by a passing run of it (scripts/check_runs.py).
       - name: Show the tests' times
         if: always() && steps.changed.outputs.what != 'documents'
-        run: cat .check-timings.json || echo "No passing run of the suite saved a time."
+        run: cat .check-timings.json || echo "No passing run of the Tests saved a time."

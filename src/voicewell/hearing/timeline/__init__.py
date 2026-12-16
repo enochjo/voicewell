@@ -27,7 +27,7 @@ __all__ = [
 ]
 
 # The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Chosen on the
-# Bench as showing words soonest for the same words (docs/research/windows-and-speech-models.md).
+# Benchmark as showing words soonest for the same words (docs/research/windows-and-speech-models.md).
 WINDOW_SECONDS = 4.0
 TIMES_HEARD = TODAY.times_heard
 SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
@@ -36,7 +36,7 @@ SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
 @contextmanager
 def hearing_times(times_heard: int) -> Iterator[None]:
     """Every session in this process hears each moment `times_heard` times, its Hearing grid spaced to match, until
-    the block ends: a candidate build's beat on the Bench, never a live session's."""
+    the block ends: a Candidate model's beat on the Benchmark, never a live session's."""
     # shortcut: a process-wide setting, as passing the beat in would thread it through every layer down to Beat;
     # upgrade if a faster beat is adopted or two beats must play in one process at once.
     global TIMES_HEARD, SPACING_SECONDS
@@ -51,7 +51,7 @@ def hearing_times(times_heard: int) -> Iterator[None]:
 # Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard. An
 # unmeasured starting value.
 KEPT_SECONDS = 60.0
-# Raised with every change to what converting a Recording to RATE gives, which makes every Recorded hearing stale.
+# Raised with every change to what converting a Recording to RATE gives, which makes all Stored model outputs stale.
 CONVERTING_VERSION = 1
 # How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
 LEVEL_SAMPLES = round(0.02 * RATE)
@@ -255,7 +255,7 @@ class _PhoneAudio:
         self.first = 0
         self.needed_from: int | None = None
         # Arrivals fill spare room after what is kept, never writing over it, so audio handed out never changes;
-        # copying it all for each arrival was about a tenth of replaying a Test clip on the Mac.
+        # copying it all for each arrival was about a tenth of replaying a Clip on the Mac.
         self._room = torch.zeros(0)
         self._kept_from = 0
         self._kept = 0
@@ -351,7 +351,7 @@ class _Converter:
         self._context = self._block_in * math.ceil(self.CONTEXT / self._block_in)
         # Silence before the first sample, as converting the whole Recording would assume.
         self._pending = torch.zeros(self._context)
-        # Its filter made once rather than for every stretch: about 4% of replaying a Test clip on the Mac.
+        # Its filter made once rather than for every stretch: about 4% of replaying a Clip on the Mac.
         self._resample = torchaudio.transforms.Resample(rate, RATE, dtype=torch.float32)
 
     def convert(self, samples: torch.Tensor) -> torch.Tensor:

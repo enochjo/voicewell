@@ -18,7 +18,7 @@ BACKGROUND_SECONDS = 120.0
 
 @dataclass
 class TurnLoudness:
-    """How loud one of a Phone's Diarizer turns was, its pieces' levels joined as its Phone's Loudness hears them:
+    """How loud one of a Phone's Turns was, its parts' levels joined as its Phone's Loudness hears them:
     while its speaker talked alone, and while they talked at all."""
 
     _alone: "_Mean" = field(default_factory=lambda: _Mean())
@@ -58,7 +58,7 @@ class Loudness:
         self._background = 10 * math.log10(quiet_first[int(BACKGROUND_SHARE * len(quiet_first))])
 
     def hear_turn(self, turn: TurnLoudness, start: float, end: float, others: Sequence[tuple[float, float]]) -> None:
-        """Adds to `turn` the levels added so far from `start` to `end`, a piece of it, each counted as alone where
+        """Adds to `turn` the levels added so far from `start` to `end`, a part of it, each counted as alone where
         none of the other speakers' turns, `others`, each from its start to its end, overlaps it."""
         for level in self._levels_over(start, end):
             alone = not any(other_start < level.end and level.start < other_end for other_start, other_end in others)

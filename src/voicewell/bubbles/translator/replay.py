@@ -1,5 +1,5 @@
-"""The translator's Replay, for the Bench: an ask asked before, word for word, model and instructions included, is
-answered at once from the reply kept, and only a new ask goes to the translator. Translation asks, guesses and guesses
+"""The translator's Replay, for the Benchmark: an ask asked before, word for word, model and instructions included, is
+answered at once from the reply kept, and only a new ask goes to the translator. Translation requests, guesses and guesses
 put into words are each kept so."""
 
 import hashlib

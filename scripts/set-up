@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up a machine to work on Voicewell: every library as the lock files pin it, and the push gate, which refuses a
-# push to main or one that fails the Checks. Safe to run again at any time.
+# push to main or one that fails the Static checks. Safe to run again at any time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,6 +14,6 @@ uv sync --locked
 uv run --locked npm ci --no-audit --no-fund
 git config core.hooksPath scripts/git-hooks
 
-echo "✅ Set up. Every push now runs the Checks (no tests) and refuses a push to main."
-echo "   The Checks and Tests run on GitHub for every pull request; run scripts/check and scripts/test to run them here too."
+echo "✅ Set up. Every push now runs the Static checks (no tests) and refuses a push to main."
+echo "   The Static checks and Tests run on GitHub for every pull request; run scripts/check and scripts/test to run them here too."
 echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, with RunPod faked."

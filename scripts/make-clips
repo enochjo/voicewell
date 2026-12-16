@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Makes English's Test set of the 2×2 Diarization benchmark in the ordinary simulated room, keeps it on the Home shelf
+# and records it in the Benchmark's material. It rents nothing; scripts/bench make-stored-model-outputs eng_Latn hears it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
+TIGRIS_HOME_BUCKET=$(key tigris-home-bucket) TIGRIS_HOME_KEY_ID=$(key tigris-home-key-id) \
+  TIGRIS_HOME_SECRET=$(key tigris-home-secret) \
+  exec uv run --locked python scripts/make_clips.py \
+  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark" "$@"

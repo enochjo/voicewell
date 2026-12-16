@@ -1,6 +1,0 @@
-{
- "test": "7bf25074d81f78d9140127e7b8394576358ee7488523796b02d56504d0c914ca",
- "test_holds": "225 Test clips by situation: Typical table 30, Talking over each other 30, Big table 30, No Phone nearby 30, Noisy room 30, Echoey room 30, Short replies 30, Small table 15",
- "fitting": "2af2acb2c5289f800a9320fc9de757a34dd85a0de122a664140c4816fe5caf93",
- "fitting_holds": "75 Fitting clips by situation: Typical table 15, Talking over each other 15, Big table 15, Short replies 15, Small table 15, which the learned scorers are fitted on and nothing picks from"
-}

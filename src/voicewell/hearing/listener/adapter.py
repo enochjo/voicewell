@@ -37,8 +37,8 @@ from voicewell.hearing.listener.listening import (
 log = logging.getLogger(__name__)
 _machine_seconds = time.perf_counter  # noqa: TID251 - an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
-# The speech model's pinned build of each size, as a candidate build names it, each run at half precision: the 3B is
-# today's, the 7B and 1B candidates the Bench records.
+# The speech model's pinned build of each size, as a Candidate model names it, each run at half precision: the 3B is
+# today's, the 7B and 1B candidates the Benchmark records.
 SPEECH_MODELS = {
     "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
     "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
@@ -79,7 +79,7 @@ SPEECH_NORM_GUARD = 1e-5
 # What keeps a silent band's power from a log of zero in the Diarizer's view, as the pinned library's processor has it.
 DIARIZER_LOG_GUARD = 2**-24
 # Each precision as builds names it, in words of the app's own rather than torch's, so a torch upgrade renaming one
-# never makes a Recorded hearing stale.
+# never makes Stored model outputs stale.
 _PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
 
 # Where Linux mounts the machine's cgroups, which hold its container's CPU limits.
@@ -112,7 +112,7 @@ class GpuModels:
     @staticmethod
     def builds_of(speech_model: str) -> tuple[str, ...]:
         """The models' builds with the speech model of the size `speech_model`: everything that changes what the models
-        put out, so a change to any makes every Recorded hearing stale."""
+        put out, so a change to any makes all Stored model outputs stale."""
         model, revision = SPEECH_MODELS[speech_model]
         return _builds(speech_model, model, revision)
 
@@ -339,8 +339,8 @@ class _GpuSessionModels:
 class GpuListener(Listening):
     """The Listener the app is tuned for: one session's hearing over `models`, which every session on this machine
     shares. A Phone's last second is never diarized: the Diarizer needs about a second after a frame to hear it. A live
-    session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times; a Bench remake's hold
-    it, so its hearing replays on the Mac as it was heard."""
+    session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times; the Benchmark's making of
+    Stored model outputs holds it, so its hearing replays on the Mac as it was heard."""
 
     def __init__(self, models: GpuModels, off_the_loop: bool = True) -> None:
         super().__init__(_GpuSessionModels(models, off_the_loop))

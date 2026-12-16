@@ -1,5 +1,5 @@
 // What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
-// it below its recorder's part, and the Bench's Watching page draws it as the Phone page did.
+// it below its recorder's part, and the Benchmark's Viewer draws it as the Phone page did.
 import type { KeyboardEvent } from "react";
 import type { ShownWord } from "./phone_link";
 import {

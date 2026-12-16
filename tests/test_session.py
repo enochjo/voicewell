@@ -13,7 +13,7 @@ from starlette.applications import Starlette
 
 from voicewell.bubbles.translator.fake import FakeTranslator, said_in
 from voicewell.clock.stepped import SteppedClock
-from voicewell.group_voices import GroupVoices, RememberedVoice
+from voicewell.group_voices import GroupVoices, EnrolledVoice
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.phone_link import (
@@ -135,7 +135,7 @@ def play_translating(
 
 def shown_by(played: PlayedTable, phone: str, at: float | None = None) -> list[tuple[int, str]]:
     """Each line the Phone named `phone` showed at `at` seconds on the session's clock, by default at the end, or
-    when it left, its Temporary voice and words, in the order shown."""
+    when it left, its Voice and words, in the order shown."""
     showing = [shown for shown in played.shown[phone] if at is None or shown.at <= at][-1]
     return [(line.voice, text(line.words)) for line in showing.lines if isinstance(line, LineSaved)]
 
@@ -146,7 +146,7 @@ def the_hosts_phone_alone(
     seconds: float,
 ) -> list[tuple[int, str]]:
     """Each line shown at the end of a session played as `play` plays it, with `phone`, named "host", alone at the
-    table, as the Host's Phone: its Temporary voice and words, in the order shown."""
+    table, as the Host's Phone: its Voice and words, in the order shown."""
     played = play(script, {"host": phone}, seconds)
     return shown_by(played, "host")
 
@@ -162,7 +162,7 @@ async def closed_with(phones: StandInPhones, arrival: Arrival) -> ClosedAs:
 
 def showings(played: PlayedTable) -> list[list[tuple[int | str, ...]]]:
     """Everything the Host's Phone showed, in turn, from when it was let in: each line it showed, in the order shown,
-    a Saved line as its Temporary voice and words, and a Live line, which shows no voice, as "live" with its final
+    a Saved line as its Voice and words, and a Live line, which shows no voice, as "live" with its final
     words and then those that may still change."""
     return [
         [
@@ -188,16 +188,14 @@ def reader_showings(played: PlayedTable, phone: str) -> list[list[str]]:
     return [showing for before, showing in zip([None, *showings], showings, strict=False) if showing != before]
 
 
-def asks_said(played: PlayedTable, label: str = "asked") -> list[str]:
-    """What the Translation lane said of each ask labelled `label`, by default each Translation ask, in the order
+def asks_said(played: PlayedTable, label: str = "requested") -> list[str]:
+    """What the Translation lane said of each ask labelled `label`, by default each Translation request, in the order
     asked."""
-    return [
-        moment.explanation for moment in played.intestines if moment.lane == "Translation" and moment.label == label
-    ]
+    return [moment.explanation for moment in played.trace if moment.lane == "Translation" and moment.label == label]
 
 
 def asked_about(played: PlayedTable) -> list[str]:
-    """The words of each Translation ask, in the order asked, as the Translation lane says them."""
+    """The words of each Translation request, in the order asked, as the Translation lane says them."""
     return [said.split('"')[1] for said in asks_said(played)]
 
 
@@ -283,7 +281,7 @@ ANNS_WORDS_DROWNED_BY_BOB = [
 
 
 class TestTheTranscript:
-    def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_temporary_voice_per_person(self) -> None:
+    def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_voice_per_person(self) -> None:
         # Ann and Bob take turns on one Phone.
         script = [
             Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
@@ -416,7 +414,7 @@ class TestReadingLanguages:
 
         assert last_bubbles(played, "host") == ["good morning everyone.", "[eng_Latn] 안녕하세요 여러분 반갑습니다."]
         assert last_bubbles(played, "guest") == ["[kor_Hang] GOOD MORNING EVERYONE.", "안녕하세요 여러분 반갑습니다."]
-        # Each Translation ask names the language spoken and the one it is read in.
+        # Each Translation request names the language spoken and the one it is read in.
         assert {(asked.spoken_language, asked.reading_language) for asked in translator.asked} == {
             ("kor_Hang", "eng_Latn"),
             ("eng_Latn", "kor_Hang"),
@@ -628,7 +626,7 @@ class TestEveryLanguagePair:
             ["[eng_Latn] 좋은 아침입니다 여러분, • • •"],
             ["[eng_Latn] 좋은 아침입니다 여러분, [eng_Latn] 이제 우리 회의를 바로 시작해 볼까요."],
         ]
-        # Each Translation ask carries both codes: the language said and the Reading language.
+        # Each Translation request carries both codes: the language said and the Reading language.
         assert {(asked.spoken_language, asked.reading_language) for asked in translator.asked} == {
             ("kor_Hang", "eng_Latn")
         }
@@ -652,10 +650,8 @@ class TestSlowTranslations:
         # Nothing half-done ever shows: the Speaking cue, until her Bubble's one ask, once it is done, gives no answer.
         assert reader_showings(played, "host") == [[], ["• • •"], [""]]
         assert asked_about(played) == ["good morning everyone"]
-        said = [
-            moment.label for moment in played.intestines if moment.lane == "Translation" and not moment.bubble_language
-        ]
-        assert said == ["asked", "no answer"]
+        said = [moment.label for moment in played.trace if moment.lane == "Translation" and not moment.bubble_language]
+        assert said == ["requested", "no answer"]
 
 
 # Ann's words, said with no comma or sentence end, from 1 s to 6 s.
@@ -729,7 +725,7 @@ class TestEveryPhoneOnOneSessionClock:
 
 
 class TestWhoIsTalking:
-    def test_one_person_heard_by_three_phones_is_one_temporary_voice(self) -> None:
+    def test_one_person_heard_by_three_phones_is_one_voice(self) -> None:
         # Bob, heard by every Phone, lets the Clock match place them. Then Ann walks round the table, heard by one Phone
         # at a time, and sits down by the third, where all three hear her at once.
         script = [
@@ -754,7 +750,7 @@ class TestWhoIsTalking:
             (2, "now you all hear me"),
         ]
 
-    def test_one_person_talking_alone_heard_by_two_phones_is_one_temporary_voice_throughout(self) -> None:
+    def test_one_person_talking_alone_heard_by_two_phones_is_one_voice_throughout(self) -> None:
         # Ann tests the app at home, her Phone by her and a Guest's further off, in long lines and short phrases, one
         # word some of them. Once, after her fourth line, someone passing by says hello. Her every line shows one voice.
         script: list[Said] = []
@@ -932,9 +928,9 @@ class TestNamingVoices:
         )
 
         assert {name: played.shown[name][-1].names for name in phones} == {"host": {1: "Ann"}, "guest": {1: "Ann"}}
-        assert names_remembered(shelf) == ["Ann"]
+        assert names_enrolled(shelf) == ["Ann"]
 
-    def test_renaming_a_voice_leaves_one_remembered_voice_under_the_new_name(self) -> None:
+    def test_renaming_a_voice_leaves_one_enrolled_voice_under_the_new_name(self) -> None:
         script = [
             Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
             Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
@@ -945,9 +941,9 @@ class TestNamingVoices:
 
         play(script, {"host": phone}, seconds=14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
 
-        assert names_remembered(shelf) == ["Ann"]
+        assert names_enrolled(shelf) == ["Ann"]
 
-    def test_renaming_a_voice_recognised_from_an_earlier_session_leaves_one_remembered_voice_under_the_new_name(
+    def test_renaming_a_voice_recognised_from_an_earlier_session_leaves_one_enrolled_voice_under_the_new_name(
         self,
     ) -> None:
         shelf = FakeHomeShelf(SteppedClock())
@@ -967,7 +963,7 @@ class TestNamingVoices:
         )
 
         assert "Anm" in played.shown["host"][-1].names.values()
-        assert names_remembered(shelf) == ["Ann"]
+        assert names_enrolled(shelf) == ["Ann"]
 
     def test_a_voice_forgotten_on_the_shelf_during_a_session_isnt_brought_back_by_naming_someone_after_it(
         self,
@@ -990,7 +986,7 @@ class TestNamingVoices:
         )
 
         assert played.received["host"][-1].message == VoiceNamed(1, "Ann")
-        assert names_remembered(shelf) == []
+        assert names_enrolled(shelf) == []
 
     def test_a_voice_renamed_on_the_shelf_during_a_session_takes_its_new_name_there_too(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
@@ -1001,14 +997,14 @@ class TestNamingVoices:
             # While the session runs, someone else renames Ann's voice.
             others = GroupVoices.on_the_home_shelf(shelf, "our group")
             (ann,) = others.read(lambda *_: None) or ()
-            others.keep(RememberedVoice(ann.id, "Anne", ann.voiceprint))
+            others.keep(EnrolledVoice(ann.id, "Anne", ann.voiceprint))
             await others.saved()
 
         received, _ = played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, renamed))
 
         names = {each.voice: each.name for each in told(received["host"]) if isinstance(each, VoiceNamed)}
         assert set(names.values()) == {"Anne"}
-        assert names_remembered(shelf) == ["Anne"]
+        assert names_enrolled(shelf) == ["Anne"]
 
     def test_a_voice_forgotten_on_the_shelf_during_a_session_stays_forgotten_while_its_speaker_talks_on(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
@@ -1021,7 +1017,7 @@ class TestNamingVoices:
 
         played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, forgotten))
 
-        assert names_remembered(shelf) == []
+        assert names_enrolled(shelf) == []
 
     def test_when_the_groups_voices_cant_be_read_the_session_runs_and_the_host_is_told(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
@@ -1115,7 +1111,7 @@ class TestEndingASession:
 
         assert not ended_while_saving
         assert {name: told(each).count(SessionEnded()) for name, each in received.items()} == {"host": 1, "guest": 1}
-        assert names_remembered(shelf) == ["Ann"]
+        assert names_enrolled(shelf) == ["Ann"]
 
     def test_a_guest_cant_end_a_session(self) -> None:
         script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1})]
@@ -1151,8 +1147,8 @@ class TestEndingASession:
         assert hosts[-1] == guests[-1] == SessionEnded()
 
 
-def names_remembered(shelf: FakeHomeShelf, group: str = "our group") -> list[str]:
-    """The Voice name of each Remembered voice the Group named `group` has on `shelf`, in alphabetical order."""
+def names_enrolled(shelf: FakeHomeShelf, group: str = "our group") -> list[str]:
+    """The Voice name of each Enrolled voice the Group named `group` has on `shelf`, in alphabetical order."""
     voices = GroupVoices.on_the_home_shelf(shelf, group).read(lambda *_: None)
     assert voices is not None
     return sorted(voice.name for voice in voices)
@@ -1172,7 +1168,7 @@ def a_group_that_named_ann(shelf: FakeHomeShelf | None = None, typed: str = "Ann
     return voices
 
 
-class TestRememberedVoices:
+class TestEnrolledVoices:
     def test_a_voice_named_in_one_session_is_recognised_by_sound_in_the_next_and_its_lines_shown_take_its_name(
         self,
     ) -> None:
@@ -1181,7 +1177,7 @@ class TestRememberedVoices:
         played = play(script, at_anns_table(script), ANNS_SECONDS, voices=a_group_that_named_ann())
 
         # Her first lines, which sound partly unlike her, and her full lines are shown in two voices, until they are
-        # joined whole; then every line she said shows one voice, with her name.
+        # merged whole; then every line she said shows one voice, with her name.
         before = {words: voice for voice, words in shown_by(played, "host", at=36.0)}
         assert before[PLAN] != before[ANNS_UNSURE[0]]
         hers = [(voice, words) for voice, words in shown_by(played, "host") if words not in OTHERS_WORDS]
@@ -1212,7 +1208,7 @@ class TestRememberedVoices:
                         assert (shown.names.get(line.voice) == "Ann") == hers, (phone, shown.at, text(line.words))
             assert [words for _, words in shown_by(played, phone)] == [said.words for said in script]
 
-    def test_at_a_table_of_two_with_one_remembered_voice_the_other_person_never_takes_its_name(self) -> None:
+    def test_at_a_table_of_two_with_one_enrolled_voice_the_other_person_never_takes_its_name(self) -> None:
         # Bob, never named, talks first and most, by both Phones, in long lines and short ones the voiceprint is unsure
         # of, some only the far Phone hears; Ann, named last session, says a little.
         script: list[Said] = []
@@ -1231,10 +1227,10 @@ class TestRememberedVoices:
                         assert shown.names.get(line.voice) is None, (phone, shown.at, text(line.words))
         assert set(played.shown["host"][-1].names.values()) == {"Ann"}
 
-    def test_a_remembered_voice_whose_speaker_doesnt_speak_never_appears(self) -> None:
+    def test_an_enrolled_voice_whose_speaker_doesnt_speak_never_appears(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
         a_group_that_named_ann(shelf)
-        remembered = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
+        enrolled = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
         # Bob and Cat meet without Ann.
         script = [
             Said("Bob", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.05}),
@@ -1247,8 +1243,8 @@ class TestRememberedVoices:
         for phone in ("host", "guest"):
             assert all(not shown.names for shown in played.shown[phone])
             assert shown_by(played, phone) == [(1, "shall we start"), (2, "yes"), (1, "first we book the hall")]
-        assert names_remembered(shelf) == ["Ann"]
-        assert GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None) == remembered
+        assert names_enrolled(shelf) == ["Ann"]
+        assert GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None) == enrolled
 
 
 # What Ann and Bob say in the Group's session after Ann was named: who, what, which Phones hear it how loud, whether
@@ -1270,7 +1266,7 @@ ANN_NEXT_SESSION = (
 )
 
 
-# What Bob and Ann say at a table of two where only Ann is remembered: who, what, which Phones hear it how loud, and
+# What Bob and Ann say at a table of two where only Ann is enrolled: who, what, which Phones hear it how loud, and
 # whether the voiceprint is unsure of it.
 BOB_TALKS_MOST = (
     ("Bob", "hello there", NEAR_BOB, False),

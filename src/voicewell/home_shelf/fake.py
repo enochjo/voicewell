@@ -1,4 +1,4 @@
-"""The Home shelf port's one fake, for the session tests and the Bench's tests."""
+"""The Home shelf port's one fake, for the session tests and the Benchmark's tests."""
 
 import threading
 from datetime import datetime

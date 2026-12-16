@@ -34,7 +34,7 @@ from voicewell.renting import (
     HOST_PASS_ASK,
     INVITE_ASK,
     SESSION,
-    BenchJob,
+    BenchmarkJob,
     Card,
     GpuState,
     HostPassAnswer,
@@ -85,7 +85,7 @@ def made_ready(gpus: FakeSessionGpus) -> None:
 
 
 def rent(runpod: FakeRunPod, card: Card, rented_for: RentedFor) -> None:
-    """Has `runpod` rent a GPU on `card` for `rented_for` straight away, as by an earlier Front desk or Bench job."""
+    """Has `runpod` rent a GPU on `card` for `rented_for` straight away, as by an earlier Front desk or Benchmark job."""
     asyncio.run(runpod.rent_to_run(card, rented_for, "start-up", {}, A_YEAR_ON, lambda _request: None))
 
 
@@ -318,7 +318,7 @@ def run_gpus(runpod: FakeRunPod, *arguments: str) -> str:
 class TestEndingAGpu:
     def test_it_ends_a_bench_jobs_gpu_one_that_is_not_voicewells_a_stopped_one_and_a_stopped_sessions(self) -> None:
         runpod = FakeRunPod([A4000, L4], SteppedClock())
-        rent(runpod, L4, BenchJob("remake-hearings"))
+        rent(runpod, L4, BenchmarkJob("make-model-outputs"))
         runpod.rented_outside(A4000, "my-experiment")
         runpod.rented_outside(A4000, "my-notebook")
         runpod.has_state("gpu-3", GpuState.STOPPED)

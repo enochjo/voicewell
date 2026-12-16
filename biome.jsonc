@@ -1,15 +1,15 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  // The Phone page's tool: its code, the Bench's Watching page, its tests and the configs beside
-  // them. Documents are left as written, and so are the Phone link's browser half and Watching's types, which are
+  // The Phone page's tool: its code, the Benchmark's Viewer, its tests and the configs beside
+  // them. Documents are left as written, and so are the Phone link's browser half and the Viewer's types, which are
   // generated and checked against their definitions.
   "files": {
     "includes": [
       "phone_page/**",
-      "src/voicewell/bench/watching/page/**",
+      "src/voicewell/benchmark/viewer/page/**",
       "!phone_page/src/phone_link.ts",
-      "!src/voicewell/bench/watching/page/watching_file.ts",
+      "!src/voicewell/benchmark/viewer/page/viewer_file.ts",
       "tests/**",
       "*.ts",
       "*.mjs",

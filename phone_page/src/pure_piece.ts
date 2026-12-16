@@ -630,7 +630,7 @@ function look(
 }
 
 /**
- * Who `screen` shows said a Bubble of the Temporary voice numbered `voice`: its Voice name, else "Voice" and its
+ * Who `screen` shows said a Bubble of the Voice numbered `voice`: its Voice name, else "Voice" and its
  * number, or nothing for 0, a Bubble with no voice yet.
  */
 export function voiceShown(screen: Extract<Screen, { readonly kind: "in_session" }>, voice: number): string {

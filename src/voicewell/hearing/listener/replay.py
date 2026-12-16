@@ -1,5 +1,5 @@
-"""The Listener's Replay: Recorded hearings, made by a Listener that keeps what it heard, and answered from
-on the Mac for the Bench, refused when the session asks other beats or places than were kept."""
+"""The Listener's Replay: Stored model outputs, made by a Listener that keeps what it heard, and answered from
+on the Mac for the Benchmark, refused when the session asks other beats or places than were kept."""
 
 import base64
 import gzip
@@ -24,17 +24,17 @@ from voicewell.hearing.listener import (
 from voicewell.hearing.listener.listening import LISTENING_VERSION
 from voicewell.hearing.timeline import CONVERTING_VERSION, WINDOW_SECONDS
 
-# How far, in 16 kHz samples, a beat may fall from where a Recorded hearing kept it and still replay: rounding moves it
-# 1-2, a real Clock match change 8-130 (docs/research/clock-match-on-real-phones.md). Up to 16 with measurements.
+# How far, in 16 kHz samples, a beat may fall from where Stored model outputs kept it and still replay: rounding moves
+# it 1-2, a real Clock match change 8-130 (docs/research/clock-match-on-real-phones.md). Up to 16 with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
-FORMAT = "recorded hearing 8"
+FORMAT = "stored model outputs 8"
 
 
 @dataclass(frozen=True)
 class HeardWith:
     """Everything besides a Phone's audio that changes what the Listener answers for it: each model's build, the Grid
-    run's window in seconds, Times heard, the converter's version and Listening's. A Recorded hearing made with others
+    run's window in seconds, Times heard, the converter's version and Listening's. Stored model outputs made with others
     is stale."""
 
     builds: tuple[str, ...]
@@ -65,8 +65,8 @@ class KeptBeat:
 
 
 @dataclass(frozen=True)
-class RecordedHearing:
-    """One Test clip's Recorded hearing: what was heard at every beat of every Phone, what it was heard with, and a
+class StoredModelOutputs:
+    """One Clip's Stored model outputs: what was heard at every beat of every Phone, what it was heard with, and a
     fingerprint of the clip's audio given by whoever made it."""
 
     heard_with: HeardWith
@@ -107,15 +107,15 @@ class RecordedHearing:
         )
 
     @staticmethod
-    def read(written: bytes) -> "RecordedHearing":
+    def read(written: bytes) -> "StoredModelOutputs":
         """The hearing `written` gave."""
         kept: dict[str, Any] = json.loads(gzip.decompress(written))
-        assert kept["format"] == FORMAT, f"a Recorded hearing kept as {kept['format']}"
+        assert kept["format"] == FORMAT, f"Stored model outputs kept as {kept['format']}"
         heard_with = kept["heard_with"]
         # A hearing holds over a million guesses with a few dozen spellings, each spelling kept once rather than once a
-        # guess, and each beat let go of as it is read: replaying a Test clip on the Mac is held back by memory.
+        # guess, and each beat let go of as it is read: replaying a Clip on the Mac is held back by memory.
         beats = kept.pop("beats")
-        return RecordedHearing(
+        return StoredModelOutputs(
             HeardWith(
                 tuple(heard_with["builds"]),
                 heard_with["window_seconds"],
@@ -189,7 +189,7 @@ def _letting_go(rows: list[Any]) -> Iterator[Any]:
         yield row
 
 
-class RecordingListener:
+class StoredModelOutputsMaker:
     """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Each
     beat keeps a share of its trip's GPU work, listening and transcribing apart, by the audio its window owed the
     Diarizer: a trip's windows are heard together, so no window's own time is known."""
@@ -202,7 +202,7 @@ class RecordingListener:
     async def hear(self, windows: Sequence[Window]) -> Trip:
         trip = await self._listener.hear(windows)
         # Hearings are recorded only through the GPU listener or the Listener's fake, both of which spend on a GPU.
-        assert trip.spent is not None, "a Recorded hearing made through a Listener that spends nothing"
+        assert trip.spent is not None, "Stored model outputs made through a Listener that spends nothing"
         owed = sum(window.diarizer_owed for window in windows)
         listening, transcribing = trip.spent.gpu - trip.spent.transcribing, trip.spent.transcribing
         for window, what in zip(windows, trip.heard, strict=True):
@@ -219,8 +219,8 @@ class RecordingListener:
 
 @dataclass(frozen=True)
 class Replayed:
-    """A replay that answered every beat from its Recorded hearing: the largest gap, in samples, between where a beat
-    fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES."""
+    """A replay that answered every beat from its Stored model outputs: the largest gap, in samples, between where a
+    beat fell and where it was kept, and whether that gap passed half PLACE_LIMIT_SAMPLES."""
 
     largest_place_gap: int
     near_the_limit: bool
@@ -228,7 +228,7 @@ class Replayed:
 
 @dataclass(frozen=True)
 class Refused:
-    """A replay whose Recorded hearing is stale, first seen in the Phone named `phone`; `why` says how in plain
+    """A replay whose Stored model outputs are stale, first seen in the Phone named `phone`; `why` says how in plain
     English, as words that follow the Phone's name."""
 
     phone: str
@@ -240,7 +240,7 @@ class Replay:
     Phone at its beat. Once a beat is asked that was never kept, or falls more than PLACE_LIMIT_SAMPLES from where it
     was kept, the replay is refused and every window after is heard as nothing."""
 
-    def __init__(self, hearing: RecordedHearing) -> None:
+    def __init__(self, hearing: StoredModelOutputs) -> None:
         self.builds = hearing.heard_with.builds
         self._kept = {(beat.phone, beat.beat): beat for beat in hearing.beats}
         self._asked: set[tuple[str, int]] = set()

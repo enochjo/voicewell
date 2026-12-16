@@ -10,7 +10,7 @@ import torch
 
 from voicewell.hearing.listener import RATE
 
-# Starting values, each to be tuned on the Bench; unmeasured unless said (docs/research/clock-match-in-detail.md).
+# Starting values, each to be tuned on the Benchmark; unmeasured unless said (docs/research/clock-match-in-detail.md).
 
 # A Phone getting ready is sent a timing check this often, in session seconds, while it sends audio.
 CHECK_SECONDS = 1.0

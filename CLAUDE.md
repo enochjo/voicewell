@@ -6,13 +6,13 @@
 
 ## Accounts
 
-- Look at or forget the Groups' Remembered voices on the Home shelf only with `scripts/shelf`.
+- Look at or forget the Groups' Enrolled voices on the Home shelf only with `scripts/shelf`.
 - Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
 
-## Checks
+## Testing
 
-- On the Mac, run only the tests for what you touched and `scripts/check`.
-- If your change could move a Bench reading, run `scripts/bench` with a plan for what it might move. Use the Translation route only when the change touches translation.
+- On the Mac, run only the Tests for what you touched and the Static checks, `scripts/check`.
+- If your change could move a Benchmark Metric, run `scripts/bench` alone: the Diarization benchmark takes no plan. Only when the change touches translation, also run the Translation benchmark with a plan for what it might move.
 - Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills
