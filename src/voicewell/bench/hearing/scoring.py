@@ -73,6 +73,10 @@ class TurnScore:
     # Each renaming by a join of a Saved line sorted to it: its words, and how long after the line's last word.
     renamed_words: tuple[int, ...]
     renaming_waits: tuple[float, ...]
+    # Who said it, and how many of its words were shown right under each voice, counted with words free to be any
+    # voice's.
+    speaker: str
+    shown_under: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -234,6 +238,9 @@ def score(played: PlayedTable, clip: TestClip, spoken: str) -> ClipScore:
     wrong_whoever, right_whoever = _tcorc_aligned(said, heard or [nothing_heard], clip)
     for number in wrong_whoever:
         counts[number].wrong_words_whoever_said_them += 1
+    shown_under = [Counter[str]() for _ in turns]
+    for (said_word, _), voice in right_whoever.items():
+        shown_under[said_words[said_word][0]][voice] += 1
     _sort_lines(played, clip, matched, counts)
     return ClipScore(
         sum(turn.words_said for turn in counts),
@@ -261,8 +268,10 @@ def score(played: PlayedTable, clip: TestClip, spoken: str) -> ClipScore:
                 voice_change_waits=tuple(counted.voice_change_waits),
                 renamed_words=tuple(counted.renamed_words),
                 renaming_waits=tuple(counted.renaming_waits),
+                speaker=turn.speaker,
+                shown_under=dict(under),
             )
-            for turn, counted in zip(turns, counts, strict=True)
+            for turn, counted, under in zip(turns, counts, shown_under, strict=True)
         ),
         tuple(_said_wrong(person, voice, right_whoever.get(part)) for part, (person, voice) in sorted(wrong.items())),
         tuple(tuple(firsts) for firsts in firsts_by_line),

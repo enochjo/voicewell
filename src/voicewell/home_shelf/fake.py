@@ -31,6 +31,9 @@ class FakeHomeShelf:
         self.files[name] = content
         self._kept_at[name] = self._clock.now()
 
+    def copy(self, name: str, to: str) -> None:
+        self.put(to, self.files[name])
+
     def create(self, name: str, content: bytes) -> str | None:
         self._reached()
         self._released.wait()

@@ -42,6 +42,12 @@ class TigrisHomeShelf:
     def put(self, name: str, content: bytes) -> None:
         self._s3.put_object(Bucket=self._bucket, Key=self._folder + name, Body=content)
 
+    def copy(self, name: str, to: str) -> None:
+        # Tigris copies it in place, so nothing passes through this machine.
+        self._s3.copy_object(
+            Bucket=self._bucket, Key=self._folder + to, CopySource={"Bucket": self._bucket, "Key": self._folder + name}
+        )
+
     def create(self, name: str, content: bytes) -> str | None:
         return self._put_only_if(name, content, None)
 

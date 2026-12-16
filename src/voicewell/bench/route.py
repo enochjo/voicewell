@@ -54,6 +54,10 @@ class Route(Protocol):
         """How many times the code before the change plays the plan, each afresh."""
         ...
 
+    def lacked_by(self, material: BenchMaterial, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> bool:
+        """Whether code reading `material`, as the code before a change may, lacks any of `chosen` to play."""
+        ...
+
     def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """Each Test clip or meeting of `chosen` this code can't play until it is heard again."""
         ...

@@ -111,7 +111,7 @@ _Avoid_: Card list, allow list, whitelist
 ### Who said it
 
 **Temporary voice**:
-The app's guess, for one session, at one person, told apart by how they sound. Each **Saved line** is said by one.
+The app's guess, for one session, at one person, told apart by how they sound. Each **Saved line** is said by one. Each of the **Group**'s **Remembered voices** is one from the session's start, already named; it shows only once it speaks.
 _Avoid_: Voice (alone)
 
 **Join dial**:
@@ -123,7 +123,7 @@ The app deciding that two **Temporary voices** are one person, after which the s
 _Avoid_: Cleanup, merge
 
 **Remembered voice**:
-The voice of someone given a **Voice name** in a **Group**'s session, kept with that name and recognised in the Group's later sessions.
+The voice of someone given a **Voice name** in a **Group**'s session, kept with that name. In each of the Group's later sessions it is a **Temporary voice** from the start, with its name on it, which that person's speech joins from their first words; at the end it is refreshed from all of it.
 _Avoid_: Person, known person
 
 **Voice name**:
@@ -253,6 +253,10 @@ _Avoid_: Case
 **Test clip set**:
 The fixed, stored **Test clips** the **Bench** plays, with their **Answer keys**.
 _Avoid_: Corpus, fixtures
+
+**Small table**:
+A situation **Test clips** are made in: 2 to 4 people at a table, one of them doing most of the talking, heard by 2 to 6 **Phones**, in a Typical table's room. On the **Bench** its turns carry the label "small table".
+_Avoid_: Solo talk, monologue clip
 
 **Hearings remaking**:
 Making **Recorded hearings** for kept **Test clips** on rented GPUs, as `scripts/bench remake <code>`.

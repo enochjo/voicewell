@@ -58,10 +58,10 @@ def bench(plan_file: Path, mac: Mac, routes: Sequence[Route], checkouts: Checkou
     route = route_of(readings[0], routes)
     # Code older than plans naming their languages refuses a plan naming them.
     names_languages = checkouts.holds(commit, NAMING_NO_LANGUAGES)
-    first = _first_readings(readings, route, checkouts, commit, names_languages)
+    chosen = _picked(readings, route, mac)
+    first = _first_readings(readings, chosen, route, checkouts, commit, names_languages, mac)
     for languages in first:
         print(f"{languages.said}: {FIRST_READING}", flush=True)
-    chosen = _picked(readings, route, mac)
     # Made ready before the turn, so the Bench's own time to play counts only playing.
     expected = [route.prepared(reading, picked, mac) for reading, picked in zip(readings, chosen, strict=True)]
     readings = picked_written(readings, chosen, route.picked_from, [each.said for each in expected])
@@ -110,16 +110,26 @@ def _picked(readings: Sequence[BenchPlan], route: Route, mac: Mac) -> list[tuple
 
 
 def _first_readings(
-    readings: Sequence[BenchPlan], route: Route, checkouts: Checkouts, commit: str, names_languages: bool
+    readings: Sequence[BenchPlan],
+    chosen: Sequence[tuple[Picked, ...]],
+    route: Route,
+    checkouts: Checkouts,
+    commit: str,
+    names_languages: bool,
+    mac: Mac,
 ) -> list[Languages]:
     """The languages of each of `readings` the code at `commit` can't play, so a first reading: code older than plans
-    naming their languages plays only what its route's runs played then; later code, what its own material holds."""
+    naming their languages plays only what its route's runs played then; later code, what its material holds of `chosen`."""
     if not names_languages:
         then = route.material.played_before_named(route.name)
         return [reading.languages for reading in readings if reading.languages != then]
     with tempfile.TemporaryDirectory() as scratch:
         material = BenchMaterial(checkouts.folder_at(commit, MATERIAL, Path(scratch)))
-        return [reading.languages for reading in readings if material.lacking(reading.languages) is not None]
+        return [
+            reading.languages
+            for reading, picked in zip(readings, chosen, strict=True)
+            if material.lacking(reading.languages) is not None or route.lacked_by(material, reading, picked, mac)
+        ]
 
 
 def _alone(reading: BenchPlan, scratch: Path, names_languages: bool, mac: Mac, commit: str, first: bool) -> _Reading:

@@ -1,6 +1,7 @@
 """Fits the speaker scorer, the voice-vs-voice question and the word scorer to the Fitting clip set's training examples
 in the Mac's Bench folder, labelled from the Answer key alone and taught on the teaching meetings only, and writes their
-learned numbers into the source. Prints each one's honesty on the settings meetings."""
+learned numbers into the source. Prints each one's honesty on the settings meetings, at Small tables and big ones apart
+too."""
 
 import bisect
 import collections
@@ -12,7 +13,7 @@ import re
 import sys
 import zlib
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import numpy as np
 import numpy.typing as npt
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
+from voicewell.bench.timed_turns import small_table
 from voicewell.transcript.learned_numbers import JOIN_DIAL, WORD_SCORER
 from voicewell.transcript.speaker_scorer import (
     WHOLE_VOICE_SECONDS,
@@ -27,7 +29,6 @@ from voicewell.transcript.speaker_scorer import (
     TurnHeard,
     VoiceHeard,
     VoiceVsVoiceNumbers,
-    rooms_of,
     turn_vs_turn,
     turn_vs_voice,
     voice_vs_voice,
@@ -44,6 +45,8 @@ from voicewell.transcript.word_scorer import (
     spots_of,
 )
 
+# The training examples scripts/make-training-examples makes: v2 holds the Small tables too (#945).
+EXAMPLES_VERSION = "v2"
 LEARNED_NUMBERS = Path(__file__).resolve().parent.parent / "src" / "voicewell" / "transcript" / "learned_numbers.py"
 # How far, in seconds, a candidate's middle may lie outside its Answer-key word's span and still be right (#699).
 LIMIT_SECONDS = 0.15
@@ -73,6 +76,7 @@ class _Example:
     spot: Spot
     right: tuple[bool, ...]
     teaching: bool
+    small: bool
 
 
 def _key(spelling: str) -> str:
@@ -86,15 +90,16 @@ def _read(path: Path) -> list[dict[str, str]]:
 
 
 def main(bench: Path) -> None:
-    examples_folder = bench / "training-examples" / "v1"
+    examples_folder = bench / "training-examples" / EXAMPLES_VERSION
     snapshots, group_of = _snapshots(examples_folder)
     said: dict[tuple[str, str], list[_Said]] = defaultdict(list)
     for word in _read(examples_folder / "answer_words.csv.gz"):
         said[word["clip"], word["person"]].append(_Said(word["text"], float(word["start"]), float(word["end"])))
         group_of[word["person"]] = word["group"]
     assert set(group_of.values()) == {"teaching", "settings"}
+    small_tables = _small_tables(said)
 
-    speaker = _fit_speaker_scorer(examples_folder)
+    speaker = _fit_speaker_scorer(examples_folder, small_tables)
     examples: list[_Example] = []
     left_out = collections.Counter[str]()
     for clip in sorted(snapshots):
@@ -110,7 +115,7 @@ def main(bench: Path) -> None:
         for person, rows_of_theirs in theirs.items():
             truths = _truths(rows_of_theirs, sorted(said[clip, person], key=lambda s: s.start))
             examples += [
-                _Example(spot, truth, group_of[person] == "teaching")
+                _Example(spot, truth, group_of[person] == "teaching", clip in small_tables)
                 for spots, row_truths in zip(rows_of_theirs, truths, strict=True)
                 for spot, truth in zip(spots, row_truths, strict=True)
             ]
@@ -124,7 +129,8 @@ def main(bench: Path) -> None:
     right = [r for e in examples if e.teaching for r in e.right]
     numbers = _fit(np.array(teaching), np.array(right, dtype=float))
     _print_honesty(examples, numbers)
-    whole_voices = _fit_voice_vs_voice(examples_folder, speaker)
+    whole_voices = _fit_voice_vs_voice(examples_folder, speaker, small_tables)
+    _print_join_dials(snapshots, group_of, small_tables, speaker, whole_voices)
     _write(numbers, speaker, whole_voices)
 
 
@@ -184,24 +190,110 @@ def _rows_from_the_speaker_scorer(
 
 
 def _replay(snapshots: Sequence["_Snapshot"], numbers: SpeakerScorerNumbers) -> dict[int, int]:
-    """Each turn's voice, by the turn's number, as Who said it groups one clip's turns beat by beat: the voice it had
-    when finished."""
-    voices = TemporaryVoices(())
+    """Each turn's voice, by the turn's number, as Who said it groups one clip's turns beat by beat at today's join dial,
+    joining no whole voices: the voice it had when finished."""
     voice_of: dict[int, int] = {}
+    for _ in _beats(snapshots, numbers, JOIN_DIAL, voice_of):
+        pass
+    return voice_of
+
+
+def _replay_joining(
+    snapshots: Sequence["_Snapshot"], numbers: SpeakerScorerNumbers, dial: float, whole_voices: VoiceVsVoiceNumbers
+) -> dict[int, int]:
+    """Each turn's voice, by the turn's number, as Who said it groups one clip's turns beat by beat at the join dial
+    `dial`, joining whole voices by `whole_voices` after each beat: the voice that holds it in the end."""
+    voice_of: dict[int, int] = {}
+    for voices, end in _beats(snapshots, numbers, dial, voice_of):
+        joined = {joined: into for joined, into, _ in voices.join(end, whole_voices, dial)}
+        for number, voice in voice_of.items():
+            while voice in joined:
+                voice = joined[voice]
+            voice_of[number] = voice
+    return voice_of
+
+
+def _beats(
+    snapshots: Sequence["_Snapshot"], numbers: SpeakerScorerNumbers, dial: float, voice_of: dict[int, int]
+) -> Iterator[tuple[TemporaryVoices, float]]:
+    """Groups one clip's turns beat by beat at the join dial `dial`, keeping each turn's voice in `voice_of` by the
+    turn's number; after each beat, hands over the voices and when the beat's last turn ends, for joins to renumber."""
+    voices = TemporaryVoices(())
     by_beat: dict[int, list[_Snapshot]] = defaultdict(list)
     for one in snapshots:
         by_beat[one.beat].append(one)
     for beat in sorted(by_beat):
         going = by_beat[beat]
         had = [voice_of.get(one.number) for one in going]
-        grouped, _ = voices.group([one.turn for one in going], had, numbers, JOIN_DIAL)
+        grouped, _ = voices.group([one.turn for one in going], had, numbers, dial)
         for one, (voice, _, _) in zip(going, grouped, strict=True):
             voice_of[one.number] = voice
         for one in going:
             if one.final:
                 turn = one.turn
                 voices.pool(voice_of[one.number], turn.phone, turn.voiceprint, turn.start, turn.end)
-    return voice_of
+        yield voices, max(one.turn.end for one in going)
+
+
+# The join dials the fitting script tries, each replaying every clip as Who said it does, joins of whole voices too.
+DIALS_TRIED = (0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95)
+
+
+@dataclass
+class _Tally:
+    """At one join dial and one size of table, the settings meetings' people's speech, in seconds: all of it, shown
+    under someone else's voice, and outside each one's main voice; the whole voices they are the main person of, and
+    how many of them there are."""
+
+    seconds: float = 0.0
+    under_someone_else: float = 0.0
+    outside_main_voice: float = 0.0
+    whole_voices: int = 0
+    people: int = 0
+
+
+def _print_join_dials(
+    clips: dict[str, list["_Snapshot"]],
+    group_of: dict[str, str],
+    small_tables: set[str],
+    speaker: SpeakerScorerNumbers,
+    whole_voices: VoiceVsVoiceNumbers,
+) -> None:
+    """Prints, for each join dial tried, at Small tables and big ones apart, the settings meetings' people's speech shown
+    under someone else's voice, outside their own main voice, and how many whole voices each is the main person of."""
+    print(f"Join dials, today's {JOIN_DIAL}; settings meetings' people, joining whole voices too:")
+    for dial in DIALS_TRIED:
+        tally = {True: _Tally(), False: _Tally()}
+        for clip, snapshots in clips.items():
+            voice_of = _replay_joining(snapshots, speaker, dial, whole_voices)
+            said: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+            for one in snapshots:
+                if one.final:
+                    said[voice_of[one.number]][one.person] += one.turn.seconds
+            main_of = {voice: max(people, key=lambda person: people[person]) for voice, people in said.items()}
+            here = tally[clip in small_tables]
+            settings = {one.person for one in snapshots if one.person and group_of[one.person] == "settings"}
+            for person in settings:
+                theirs = {voice: seconds[person] for voice, seconds in said.items() if seconds.get(person)}
+                if not theirs:
+                    continue
+                here.seconds += sum(theirs.values())
+                here.under_someone_else += sum(seconds for voice, seconds in theirs.items() if main_of[voice] != person)
+                here.outside_main_voice += sum(theirs.values()) - max(theirs.values())
+                here.whole_voices += sum(
+                    1
+                    for voice, seconds in said.items()
+                    if main_of[voice] == person and sum(seconds.values()) >= WHOLE_VOICE_SECONDS
+                )
+                here.people += 1
+        for small, counted in tally.items():
+            if counted.people:
+                print(
+                    f"  dial {dial:.2f}, {'Small tables' if small else 'big tables'}: "
+                    f"{100 * counted.under_someone_else / counted.seconds:.1f}% under someone else, "
+                    f"{100 * counted.outside_main_voice / counted.seconds:.1f}% outside their main voice, "
+                    f"{counted.whole_voices / counted.people:.2f} whole voices each ({counted.people} people)"
+                )
 
 
 def _truths(rows: Sequence[Sequence[Spot]], said: Sequence[_Said]) -> list[list[tuple[bool, ...]]]:
@@ -307,6 +399,8 @@ def _print_honesty(examples: Sequence[_Example], numbers: WordScorerNumbers) -> 
     right, chances = graded(teaching=False)
     print(f"Word scorer, settings meetings: {len(right)} candidates, NCE {_nce(right, chances):.3f}")
     print(f"Word scorer, teaching meetings: NCE {_nce(*graded(teaching=True)):.3f}")
+    small = np.array([e.small for e in examples if not e.teaching for _ in e.spot.candidates], dtype=bool)
+    _print_by_table_size("Word scorer", right, chances, small, "candidates")
     _print_calibration(right, chances, "candidates")
     shown: dict[str, int] = defaultdict(int)
     settings = [e for e in examples if not e.teaching]
@@ -373,20 +467,15 @@ def _snapshots(examples_folder: Path) -> tuple[dict[str, list[_Snapshot]], dict[
     return clips, group_of
 
 
-def _fit_speaker_scorer(examples_folder: Path) -> SpeakerScorerNumbers:
+def _fit_speaker_scorer(examples_folder: Path, small_tables: set[str]) -> SpeakerScorerNumbers:
     """The speaker scorer's numbers, fitted on the teaching meetings' comparisons; prints its honesty."""
     clips, group_of = _snapshots(examples_folder)
-    inputs: list[npt.NDArray[np.float64]] = []
-    labels: list[bool] = []
-    teaching: list[bool] = []
-    jobs: list[int] = []
-    for clip, snapshots in sorted(clips.items()):
-        for job, made, same, group_name in _comparisons(clip, snapshots, group_of):
-            inputs.append(made)
-            labels.append(same)
-            teaching.append(group_name == "teaching")
-            jobs.append(job)
-    x, y, taught, job_of = np.array(inputs), np.array(labels, dtype=float), np.array(teaching), np.array(jobs)
+    made, small_of = _made_at_each_table(
+        dict(sorted(clips.items())), small_tables, lambda clip, snapshots: _comparisons(clip, snapshots, group_of)
+    )
+    x, y = np.array([inputs for _, inputs, _, _ in made]), np.array([same for _, _, same, _ in made], dtype=float)
+    taught = np.array([group_name == "teaching" for _, _, _, group_name in made])
+    job_of = np.array([job for job, _, _, _ in made])
     start, weights = _fit_logistic(x[taught], y[taught])
     numbers = SpeakerScorerNumbers(round(start, 4), *(round(float(w), 4) for w in weights))
     chances = np.array([numbers.chance(row) for row in x])
@@ -397,6 +486,7 @@ def _fit_speaker_scorer(examples_folder: Path) -> SpeakerScorerNumbers:
     for job, name in ((0, "a turn against a voice so far"), (1, "two Phones' turns at the same moment")):
         here = held & (job_of == job)
         print(f"Speaker scorer AUC, settings meetings, {name}: {_auc(y[here], chances[here]):.3f}")
+        _print_by_table_size(f"Speaker scorer, {name}", y[here], chances[here], small_of[here], "comparisons")
     _print_calibration(y[held], chances[held], "comparisons")
     print(f"Speaker scorer numbers: {numbers}")
     return numbers
@@ -413,18 +503,16 @@ def _comparisons(
         known = [f for f in finals if f.turn.end <= one.turn.start and f.beat <= one.beat]
         if not known:
             continue
-        rooms = _rooms(known)
         for person, pooled in _pools(known).items():
             group = group_of[person]
             if one.person and group_of[one.person] != group:
                 continue
-            made.append((0, turn_vs_voice(one.turn, pooled, rooms), one.person == person, group))
+            made.append((0, turn_vs_voice(one.turn, pooled), one.person == person, group))
     by_beat: dict[int, list[_Snapshot]] = defaultdict(list)
     for one in snapshots:
         by_beat[one.beat].append(one)
     noise_group = "settings" if zlib.crc32(clip.encode()) % 4 == 0 else "teaching"
-    for beat, here in by_beat.items():
-        rooms = _rooms([f for f in finals if f.beat < beat])
+    for here in by_beat.values():
         for at, a in enumerate(here):
             for b in here[at + 1 :]:
                 if a.turn.phone == b.turn.phone or min(a.turn.end, b.turn.end) <= max(a.turn.start, b.turn.start):
@@ -433,16 +521,8 @@ def _comparisons(
                 if len(groups) > 1:
                     continue
                 same = bool(a.person) and a.person == b.person
-                made.append((1, turn_vs_turn(a.turn, b.turn, rooms), same, groups.pop() if groups else noise_group))
+                made.append((1, turn_vs_turn(a.turn, b.turn), same, groups.pop() if groups else noise_group))
     return made
-
-
-def _rooms(known: Sequence[_Snapshot]) -> dict[str, npt.NDArray[np.float64]]:
-    """Each Phone's room, from the finished turns `known`, as the app knows it."""
-    heard: dict[str, list[npt.NDArray[np.float64]]] = defaultdict(list)
-    for one in known:
-        heard[one.turn.phone].append(one.turn.voiceprint)
-    return rooms_of({phone: (np.sum(prints, axis=0), len(prints)) for phone, prints in heard.items()})
 
 
 def _pools(known: Sequence[_Snapshot]) -> dict[str, VoiceHeard]:
@@ -454,7 +534,6 @@ def _pools(known: Sequence[_Snapshot]) -> dict[str, VoiceHeard]:
     return {
         person: VoiceHeard(
             np.sum([one.turn.voiceprint for one in pooled], axis=0),
-            collections.Counter(one.turn.phone for one in pooled),
             sum(one.turn.seconds for one in pooled),
             max(one.turn.end for one in pooled),
         )
@@ -485,19 +564,17 @@ def _fit_logistic(
     return float(weights[0] - raw @ middle), raw
 
 
-def _fit_voice_vs_voice(examples_folder: Path, speaker: SpeakerScorerNumbers) -> VoiceVsVoiceNumbers:
+def _fit_voice_vs_voice(
+    examples_folder: Path, speaker: SpeakerScorerNumbers, small_tables: set[str]
+) -> VoiceVsVoiceNumbers:
     """The voice-vs-voice question's numbers, taught on the teaching meetings' pairs of whole voices; prints its
     honesty on the settings meetings."""
     clips, group_of = _snapshots(examples_folder)
-    likeness: list[float] = []
-    labels: list[bool] = []
-    teaching: list[bool] = []
-    for snapshots in clips.values():
-        for alike, same, group_name in _whole_voice_pairs(snapshots, group_of, speaker):
-            likeness.append(alike)
-            labels.append(same)
-            teaching.append(group_name == "teaching")
-    x, y, taught = np.array(likeness)[:, None], np.array(labels, dtype=float), np.array(teaching)
+    made, small_of = _made_at_each_table(
+        clips, small_tables, lambda _, snapshots: _whole_voice_pairs(snapshots, group_of, speaker)
+    )
+    x, y = np.array([alike for alike, _, _ in made])[:, None], np.array([same for _, same, _ in made], dtype=float)
+    taught = np.array([group_name == "teaching" for _, _, group_name in made])
     start, weights = _fit_logistic(x[taught], y[taught])
     numbers = VoiceVsVoiceNumbers(round(start, 4), round(float(weights[0]), 4))
     chances = np.array([numbers.chance(float(alike)) for alike in x[:, 0]])
@@ -507,6 +584,7 @@ def _fit_voice_vs_voice(examples_folder: Path, speaker: SpeakerScorerNumbers) ->
         f"Voice vs. voice, settings meetings: NCE {_nce(y[held], chances[held]):.3f}, AUC {_auc(y[held], chances[held]):.3f}"
     )
     print(f"Voice vs. voice, teaching meetings: NCE {_nce(y[taught], chances[taught]):.3f}")
+    _print_by_table_size("Voice vs. voice", y[held], chances[held], small_of[held], "pairs")
     _print_calibration(y[held], chances[held], "pairs")
     print(f"Voice vs. voice numbers: {numbers}")
     return numbers
@@ -522,7 +600,6 @@ def _whole_voice_pairs(
     finished = [one for one in snapshots if one.final]
     for one in finished:
         pooled[voice_of[one.number]].append(one)
-    rooms = _rooms(finished)
     whole = {
         voice: turns for voice, turns in pooled.items() if sum(t.turn.seconds for t in turns) >= WHOLE_VOICE_SECONDS
     }
@@ -539,7 +616,7 @@ def _whole_voice_pairs(
             if not mine or not theirs:
                 continue
             smaller = mine if _seconds(turns) <= _seconds(others) else theirs
-            pairs.append((voice_vs_voice(_pooled(turns), _pooled(others), rooms), mine == theirs, group_of[smaller]))
+            pairs.append((voice_vs_voice(_pooled(turns), _pooled(others)), mine == theirs, group_of[smaller]))
     return pairs
 
 
@@ -559,10 +636,51 @@ def _pooled(turns: Sequence[_Snapshot]) -> VoiceHeard:
     """`turns`, finished, pooled as a Temporary voice pools its own."""
     return VoiceHeard(
         np.sum([one.turn.voiceprint for one in turns], axis=0),
-        collections.Counter(one.turn.phone for one in turns),
         sum(one.turn.seconds for one in turns),
         max(one.turn.end for one in turns),
     )
+
+
+def _small_tables(said: dict[tuple[str, str], list[_Said]]) -> set[str]:
+    """The clips that are Small tables, by each person's Answer-key words in each clip."""
+    talk: dict[str, list[tuple[str, float]]] = defaultdict(list)
+    for (clip, person), words in said.items():
+        talk[clip] += [(person, word.end - word.start) for word in words]
+    # The training examples don't keep who sat silent; in the Fitting clip set they sit only at tables of over 4 talkers.
+    return {clip for clip, theirs in talk.items() if small_table(len({person for person, _ in theirs}), theirs)}
+
+
+def _made_at_each_table[T](
+    clips: dict[str, list[_Snapshot]], small_tables: set[str], made_of: Callable[[str, list[_Snapshot]], list[T]]
+) -> tuple[list[T], npt.NDArray[np.bool_]]:
+    """What `made_of` makes of each clip in turn, and whether each was made at a Small table."""
+    made: list[T] = []
+    small: list[bool] = []
+    for clip, snapshots in clips.items():
+        here = made_of(clip, snapshots)
+        made += here
+        small += [clip in small_tables] * len(here)
+    return made, np.array(small, dtype=bool)
+
+
+def _print_by_table_size(
+    what: str,
+    right: npt.NDArray[np.float64],
+    chances: npt.NDArray[np.float64],
+    small: npt.NDArray[np.bool_],
+    counted: str,
+) -> None:
+    """Prints the honesty, on the settings meetings, of the `chances` given to what `right` says is right, at Small
+    tables and at big ones apart, `small` telling which."""
+    for name, here in (("Small tables", small), ("big tables", ~small)):
+        if not here.any() or len(set(right[here])) < 2:
+            print(f"{what}, settings meetings, {name}: {int(here.sum())} {counted}, too few to grade")
+            continue
+        print(
+            f"{what}, settings meetings, {name}: {int(here.sum())} {counted}, NCE {_nce(right[here], chances[here]):.3f}, "
+            f"AUC {_auc(right[here], chances[here]):.3f}, chance {chances[here].mean():.3f}, "
+            f"right {right[here].mean():.3f}"
+        )
 
 
 def _print_calibration(right: npt.NDArray[np.float64], chances: npt.NDArray[np.float64], what: str) -> None:

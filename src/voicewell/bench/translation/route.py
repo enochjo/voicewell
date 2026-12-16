@@ -76,6 +76,10 @@ class Translation:
         """Once."""
         return 1
 
+    def lacked_by(self, material: BenchMaterial, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> bool:
+        """Never: code with a language's Test meetings reads every one of them."""
+        return False
+
     def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """None: a meeting's words are played as transcribed, never heard."""
         return []

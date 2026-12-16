@@ -139,6 +139,34 @@ def _voice_changes(row: Row) -> Figures:
     }
 
 
+def _voices_a_person(row: Row) -> Figures:
+    """voices a person: how many voices each person's words in the row were shown right under, each voice theirs who
+    said most of it, clip by clip: each clip's main speaker's, typical and most, and everyone's average."""
+    mains: list[int] = []
+    everyone: list[int] = []
+    for clip in row:
+        shown = Counter[tuple[str, str]]()
+        said = Counter[str]()
+        for turn in clip:
+            said[turn.speaker] += turn.words_said
+            shown.update({(turn.speaker, voice): words for voice, words in turn.shown_under.items()})
+        whose = {
+            voice: max((words, speaker) for (speaker, under), words in shown.items() if under == voice)[1]
+            for _, voice in shown
+        }
+        voices = Counter(whose.values())
+        people = [speaker for speaker in said if said[speaker]]
+        if not people:
+            continue
+        everyone += [voices[speaker] for speaker in people]
+        mains.append(voices[max(people, key=lambda speaker: (said[speaker], speaker))])
+    return {
+        "main_speaker_typical": round(float(np.median(mains)), 2) if mains else None,
+        "main_speaker_most": float(max(mains)) if mains else None,
+        "everyone_average": round(float(np.mean(everyone)), 2) if everyone else None,
+    }
+
+
 def _wrong_person(row: Row) -> Figures:
     """wrong person: the row's words wrong only as credited to the wrong person, over all the words said in it: tcpWER
     less the wrong words were any word free to be any voice's (greedy tcORC-WER)."""
@@ -203,6 +231,12 @@ _MEASURES: tuple[Measure[Row], ...] = (
         "Saved lines that switched Temporary voice after being shown, per 100 Saved lines, and the longest wait for a "
         "switch.",
         _voice_changes,
+    ),
+    Measure(
+        "voices a person",
+        "How many voices one person's words were shown under: the main speaker's, typical and most across clips, and "
+        "everyone's on average. One is one person kept as one voice.",
+        _voices_a_person,
     ),
     Measure("wrong person", "Words right but shown under the wrong person, for each word said.", _wrong_person),
 )

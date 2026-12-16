@@ -1,0 +1,318 @@
+"""Makes the scorers' training examples for scripts/fit-scorers from English's Fitting clips' Recorded hearings,
+labelled from the Answer key alone: every Diarizer turn as each beat left it, and every Answer-key word, as the first
+examples were made (#699, unmerged commit 7bb2b27e, research/training_examples/make.py). Run by hand as
+scripts/make-training-examples; it rents nothing."""
+
+import collections
+import csv
+import gzip
+import json
+import math
+import os
+import pickle
+import sys
+import zlib
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import soundfile
+from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
+
+from voicewell import languages
+from voicewell.bench.hearing import RecordedHearings, TestClip, kept_test_clips
+from voicewell.bench.language_material import MATERIAL, BenchMaterial
+from voicewell.bench.remaking import HomeShelfSettings
+from voicewell.candidates import TODAY
+from voicewell.hearing import RecordedHearing
+from voicewell.hearing.listener import RATE
+from voicewell.hearing.listener.adapter import GpuModels
+from voicewell.hearing.timeline import WINDOW_SECONDS
+from voicewell.home_shelf.adapter import BENCH_FOLDER, TigrisHomeShelf
+from voicewell.settings import read_settings
+from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
+
+SPOKEN = "eng_Latn"
+# The training examples' version, the folder scripts/fit-scorers reads: v1 held the first 60 Fitting clips; v2 adds the
+# Small tables (#945).
+VERSION = "v2"
+EXAMPLES = "training-examples"
+# Each clip's words as heard, decoded once, by the clip's name.
+CACHE = "training-examples-cache"
+PHONE_RATE = 48_000
+# Split by the Source meeting of the person an example is about, as every Fitting clip mixes people of several
+# meetings: one of the two women is in each group (#699).
+SETTINGS_MEETINGS = ("IB4003", "TS3009b", "TS3012b")
+# The Hearing grid's spacing, each moment heard by TODAY.times_heard Grid runs.
+SPACING = WINDOW_SECONDS / TODAY.times_heard
+_clean_up = EnglishTextNormalizer()
+
+
+def key(text: str) -> str:
+    """A word as compared with the Answer key: the Bench's spelling cleaner, spaces dropped ("L_C_D_" = "lcd")."""
+    cleaned: str = _clean_up(text)
+    return cleaned.replace(" ", "")
+
+
+class Clip:
+    """One Fitting clip's Answer key, layout, Recorded hearing and Phones' loudness, and who talked when."""
+
+    def __init__(self, kept: TestClip, hearing: RecordedHearing, layout: dict[str, Any]) -> None:
+        self.name = kept.name
+        self.meeting_of = {person["person"]: person["meeting"] for person in layout["people"]}
+        self.phones = [phone.name for phone in kept.phones]
+        self.beats = hearing.beats
+        # Answer-key words, fillers kept apart: the Bench ignores them.
+        self.words: list[tuple[str, str, str, float, float]] = []
+        fillers: list[tuple[str, str, str, float, float]] = []
+        for line in kept.answer_key:
+            for word in line.words:
+                said = (line.speaker, word.text, key(word.text), word.start_s, word.end_s)
+                (self.words if said[2] else fillers).append(said)
+        self.words.sort(key=lambda word: word[3])
+        people = sorted({word[0] for word in self.words + fillers})
+        # Each person's talk in 10 ms frames (fillers count as talk), for who talked over a stretch.
+        frames = math.ceil(
+            max([word[4] for word in self.words + fillers] + [b.beat * SPACING for b in self.beats]) * 100
+        )
+        self.talk = {person: np.zeros(frames + 1, bool) for person in people}
+        for speaker, _, _, start, end in self.words + fillers:
+            self.talk[speaker][int(start * 100) : max(int(end * 100), int(start * 100) + 1)] = True
+        self.talkers: np.ndarray = np.sum([talk.astype(int) for talk in self.talk.values()], axis=0)
+        self._sample_line = {}
+        for phone in self.phones:
+            points = [(b.beat * SPACING, b.place) for b in self.beats if b.phone == phone]
+            times, places = np.array(points).T
+            pace, start = np.polyfit(times, places, 1)
+            self._sample_line[phone] = (start, pace)
+        self.levels: dict[str, tuple[np.ndarray, float]] = {}
+        for kept_phone in kept.phones:
+            audio, rate = soundfile.read(kept.recording_of(kept_phone), dtype="float32")
+            assert rate == PHONE_RATE
+            frame = PHONE_RATE // 50
+            usable = len(audio) // frame * frame
+            power = (audio[:usable].reshape(-1, frame).astype(np.float64) ** 2).mean(axis=1)
+            heard = power[power > 0]
+            self.levels[kept_phone.name] = (power, 10 * math.log10(np.percentile(heard, 10)) if len(heard) else 0.0)
+        self._chances: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for phone in self.phones:
+            times, seconds = [], []
+            for b in self.beats:
+                if b.phone != phone:
+                    continue
+                for chances in b.heard.chances:
+                    if not chances.frames:
+                        continue
+                    step = (chances.end - chances.start) / len(chances.frames)
+                    for place, frame_chances in enumerate(chances.frames):
+                        times.append(chances.start + (place + 0.5) * step)
+                        seconds.append(([*sorted(frame_chances, reverse=True), 0.0, 0.0])[1])
+            order = np.argsort(times)
+            self._chances[phone] = (np.array(times)[order], np.array(seconds)[order])
+
+    def group(self, person: str | None) -> str:
+        if person is None:
+            return ""
+        return "settings" if self.meeting_of[person] in SETTINGS_MEETINGS else "teaching"
+
+    def majority(self, start: float, end: float) -> tuple[str | None, float, float]:
+        """Who talked most from `start` to `end`, their share of the talk, and the share with two or more talking."""
+        a, b = int(start * 100), max(int(end * 100), int(start * 100) + 1)
+        said = {person: talk[a:b].sum() / 100 for person, talk in self.talk.items() if talk[a:b].any()}
+        two = float((self.talkers[a:b] >= 2).mean()) if b > a else 0.0
+        if not said:
+            return None, 0.0, two
+        person = max(said, key=lambda one: said[one])
+        return person, said[person] / sum(said.values()), two
+
+    def rise(self, phone: str, start: float, end: float) -> float:
+        """dB above the Phone's 10th-percentile level, as Loudness judges a rise."""
+        power, background = self.levels[phone]
+        first, pace = self._sample_line[phone]
+        frame = PHONE_RATE // 50
+        a = int((first + pace * start) * PHONE_RATE / RATE // frame)
+        b = int((first + pace * end) * PHONE_RATE / RATE // frame) + 1
+        piece = power[max(a, 0) : max(b, 0)]
+        if not len(piece) or piece.mean() <= 0:
+            return float("nan")
+        return float(10 * math.log10(piece.mean()) - background)
+
+    def chances(self, phone: str, start: float, end: float) -> tuple[float, float]:
+        """Over a stretch on one Phone, from the Diarizer's raw chances: the mean of the second-likeliest speaker's
+        chance, and the share of frames with two speakers over 0.5."""
+        times, seconds = self._chances[phone]
+        a, b = np.searchsorted(times, start), np.searchsorted(times, end)
+        if b <= a:
+            return float("nan"), float("nan")
+        piece = seconds[a:b]
+        return float(piece.mean()), float((piece > 0.5).mean())
+
+
+def turn_snapshots(clip: Clip) -> list[dict[str, Any]]:
+    """Each Phone's Diarizer pieces joined into turns, one speaker's pieces that follow on, snapshotted at every beat
+    that grew them."""
+    snapshots: list[dict[str, Any]] = []
+    by_phone: dict[str, list[Any]] = collections.defaultdict(list)
+    for b in clip.beats:
+        by_phone[b.phone].append(b)
+    next_turn = 0
+    for phone, beats in by_phone.items():
+        going: dict[int, list[Any]] = {}
+        for b in sorted(beats, key=lambda b: b.beat):
+            grown = {}
+            for piece in b.heard.turns:
+                last = going.get(piece.speaker)
+                if last is not None and last[2] >= piece.start:
+                    last[2] = max(last[2], piece.end)
+                    last[3] = piece.voiceprint.values
+                else:
+                    last = going[piece.speaker] = [next_turn, piece.start, piece.end, piece.voiceprint.values]
+                    next_turn += 1
+                grown[last[0]] = last
+            for turn in grown.values():
+                snapshots.append(
+                    {"turn": turn[0], "phone": phone, "beat": b.beat, "start": turn[1], "end": turn[2], "vp": turn[3]}
+                )
+    last_of = {snapshot["turn"]: place for place, snapshot in enumerate(snapshots)}
+    for place, snapshot in enumerate(snapshots):
+        snapshot["final"] = last_of[snapshot["turn"]] == place
+    return snapshots
+
+
+def made(clip: Clip) -> tuple[list[dict[str, Any]], list[np.ndarray], list[dict[str, Any]]]:
+    """One clip's turn snapshots, their voiceprints row for row, and its Answer-key words."""
+    turns, voiceprints = [], []
+    for place, snapshot in enumerate(turn_snapshots(clip)):
+        person, share, two = clip.majority(snapshot["start"], snapshot["end"])
+        second, two_chance = clip.chances(snapshot["phone"], snapshot["start"], snapshot["end"])
+        others = [clip.rise(phone, snapshot["start"], snapshot["end"]) for phone in clip.phones]
+        others = [
+            rise
+            for phone, rise in zip(clip.phones, others, strict=True)
+            if phone != snapshot["phone"] and not math.isnan(rise)
+        ]
+        turns.append(
+            {
+                "clip": clip.name,
+                "snapshot": place,
+                "turn": snapshot["turn"],
+                "phone": snapshot["phone"],
+                "beat": snapshot["beat"],
+                "start": round(snapshot["start"], 3),
+                "end": round(snapshot["end"], 3),
+                "final": int(snapshot["final"]),
+                "person": person or "",
+                "share": round(share, 3),
+                "overlap": round(two, 3),
+                "second_chance": round(second, 4),
+                "two_chance": round(two_chance, 4),
+                "rise": round(clip.rise(snapshot["phone"], snapshot["start"], snapshot["end"]), 2),
+                "loudest_other": round(max(others), 2) if others else float("nan"),
+                "group": clip.group(person),
+            }
+        )
+        voiceprints.append(np.array(snapshot["vp"], dtype=np.float32))
+    answer_words = [
+        {
+            "clip": clip.name,
+            "person": speaker,
+            "group": clip.group(speaker),
+            "text": cleaned,
+            "start": start,
+            "end": end,
+        }
+        for speaker, _, cleaned, start, end in clip.words
+    ]
+    return turns, voiceprints, answer_words
+
+
+def heard_words(clip: Clip, statistics: WordStatistics) -> list[dict[str, Any]]:
+    """Every word each Phone's Grid run heard at each beat, its top text's and the runner-ups', as the app decodes them
+    with English its one Spoken language."""
+    spoken = frozenset({SPOKEN})
+    return [
+        {
+            "phone": b.phone,
+            "beat": b.beat,
+            "text": word.text,
+            "start": word.start,
+            "end": word.end,
+            "rank": 0 if word.top else 1,
+            "word_sureness": word.sureness,
+        }
+        for b in clip.beats
+        for word in statistics.words(
+            b.heard.guesses, lambda spelling: languages.in_their_scripts(spelling, spoken), with_word_list=True
+        )
+    ]
+
+
+def write(folder: Path, name: str, rows: Sequence[dict[str, Any]]) -> None:
+    with gzip.open(folder / f"{name}.csv.gz", "wt", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main(bench: Path) -> None:
+    home = read_settings(os.environ, HomeShelfSettings)
+    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCH_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
+    fitting = BenchMaterial(MATERIAL).fitting_clip_set(SPOKEN)
+    assert fitting is not None, "English has a Fitting clip set"
+    copies = bench / "test-clip-sets"
+    clips = kept_test_clips(fitting, shelf, copies)
+    layouts = {
+        clip["name"]: clip["layout"] for clip in json.loads((copies / fitting / "set.json").read_text())["test_clips"]
+    }
+    hearings = RecordedHearings(shelf, GpuModels.builds_of(TODAY.speech_model))
+    on_the_mac = bench / "recorded-hearings"
+    copied = hearings.copied(clips, on_the_mac)
+    unheard = [clip.name for clip in clips if clip.name not in copied]
+    if unheard:
+        sys.exit(
+            f"{len(unheard)} Fitting clips have no Recorded hearing, {', '.join(unheard)}: hear them first with "
+            "scripts/bench remake eng_Latn fitting."
+        )
+    statistics = WordStatistics(WEIGHT, WORD_BONUS, KEPT_GUESSES, BEAM)
+    turns: list[dict[str, Any]] = []
+    voiceprints: list[np.ndarray] = []
+    answer_words: list[dict[str, Any]] = []
+    for number, kept in enumerate(clips, start=1):
+        kept.seconds()
+        hearing = hearings.oldest_copied(kept, on_the_mac)
+        assert hearing is not None, "every clip's hearing is copied"
+        clip = Clip(kept, hearing, layouts[kept.name])
+        cache = bench / CACHE / f"{kept.name}.pickle"
+        if not cache.exists():
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(pickle.dumps(heard_words(clip, statistics)))
+        clip_turns, clip_voiceprints, clip_words = made(clip)
+        turns += clip_turns
+        voiceprints += clip_voiceprints
+        answer_words += clip_words
+        print(f"{number}/{len(clips)} {kept.name}: {len(clip_turns)} turn snapshots", flush=True)
+    folder = bench / EXAMPLES / VERSION
+    folder.mkdir(parents=True, exist_ok=True)
+    write(folder, "turns", turns)
+    write(folder, "answer_words", answer_words)
+    np.savez_compressed(folder / "voiceprints.npz", voiceprints=np.array(voiceprints))
+    (folder / "summary.json").write_text(
+        json.dumps(
+            {
+                "fitting_clip_set": fitting,
+                "clips": len(clips),
+                "turn_snapshots": len(turns),
+                "settings_meetings": list(SETTINGS_MEETINGS),
+                # Each group's noise examples, about nobody, go by a stable hash of the clip's name.
+                "noise_in_settings": sum(zlib.crc32(clip.name.encode()) % 4 == 0 for clip in clips),
+            },
+            indent=1,
+        )
+        + "\n"
+    )
+    print(f"Kept {len(turns)} turn snapshots of {len(clips)} Fitting clips in {folder}.")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

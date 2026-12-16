@@ -17,6 +17,8 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | watch both sides of a run, a Hearing one beside its Recordings | `scripts/bench watch <run>` |
 | have Opus label a spoken language's Test meetings' turns by meaning, once per labelling version | `scripts/bench label <code>` |
 | make the Test clip set of AI Hub 464's debates, keep it on the Home shelf and record it in its language's Bench material, renting nothing | `scripts/make-test-clips` |
+| make a language's Small tables and join them to its Test clip set, or its Fitting clip set, renting nothing | `scripts/make-test-clips small-table <code> [fitting]` |
+| make the scorers' training examples from English's Fitting clips and their Recorded hearings, renting nothing | `scripts/make-training-examples` |
 | once: file English's Recorded hearings (Home shelf and Mac) and AMI's files by language and collection, renting nothing; safe to run again | `scripts/bench file-by-language` |
 | remake the scorers' learned numbers from the training examples (spec #709) | `scripts/fit-scorers` |
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |

@@ -17,7 +17,7 @@ from voicewell.transcript.speaker_scorer import (
     VoiceVsVoiceNumbers,
 )
 from voicewell.transcript.turns import REMEMBERED_SECONDS, Phone, Turn
-from voicewell.transcript.voices import RECOGNISING_LINE, RememberedVoice, TemporaryVoices
+from voicewell.transcript.voices import RememberedVoice, TemporaryVoices
 
 __all__ = ["WhoSaidIt"]
 
@@ -27,9 +27,10 @@ OnJoin = Callable[[int, int, int | None, int | None], None]
 
 
 class WhoSaidIt:
-    """Who said each turn and line of a session: groups the Diarizer's turns into Temporary voices by sound, joins
-    voices that turn out to be one person, and gives each voice a number once a word is kept for it, so a cough is never
-    shown. A Voice name given to two voices makes them one."""
+    """Who said each turn and line of a session: groups the Diarizer's turns into Temporary voices by sound, the Group's
+    Remembered voices among them from the start, joins voices that turn out to be one person, and gives each voice a
+    number once a word is kept for it, so a cough, or a Remembered voice never heard, is never shown. A Voice name given
+    to two voices makes them one."""
 
     def __init__(
         self,
@@ -113,21 +114,8 @@ class WhoSaidIt:
 
     def settle(self, now: float, on_join: OnJoin) -> None:
         """After a beat is taken and its lines saved, `now` on the session's clock: joins every two whole voices that
-        sound like one person, telling `on_join` of each, and recognises Remembered voices."""
-        joins = self._voices.join(now, self._whole_voices, self._dial)
-        recognised = self._voices.recognise()
-        if self._recorder.keeps:
-            for voice, name, likeness in recognised:
-                self._recorder.said(
-                    Saying(
-                        "Who said it",
-                        None,
-                        f'recognised as "{name}"',
-                        f'{self._called(voice)} was recognised as the Remembered voice "{name}": '
-                        f"{likeness:.2f} alike, at or above the Recognising line {RECOGNISING_LINE}.",
-                    )
-                )
-        self._join(joins, on_join)
+        sound like one person, telling `on_join` of each."""
+        self._join(self._voices.join(now, self._whole_voices, self._dial), on_join)
 
     def name(self, voice: int, name: str, on_join: OnJoin) -> None:
         """Gives the Temporary voice numbered `voice` the Voice name `name`, telling `on_join` of each join it makes. A
@@ -209,8 +197,12 @@ class WhoSaidIt:
         return sum(within) / len(within) if within else 0.0
 
     def _called(self, voice: int) -> str:
-        """What Phones call `voice`: its number, once a word is kept for it; until then, its Temporary voice number."""
-        return f"Voice {self._numbers[voice]}" if voice in self._numbers else f"Temporary voice {voice}"
+        """What Phones call `voice`: its number, once a word is kept for it; until then, its Temporary voice number, and
+        its Voice name if it has one, as a Remembered voice has from the start."""
+        if voice in self._numbers:
+            return f"Voice {self._numbers[voice]}"
+        name = self._voices.named().get(voice)
+        return f"Temporary voice {voice}" + ("" if name is None else f' ("{name}")')
 
     def _said_credited(self, turn: TurnHeard, voice: int, chances: list[float | None], *, new: bool) -> None:
         credited = CreditedTurn(turn.start, turn.end, None if new else self._called(voice))

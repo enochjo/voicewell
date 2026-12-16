@@ -25,6 +25,10 @@ class HomeShelf(Protocol):
         """Keeps `content` under `name`, replacing whatever was kept there."""
         ...
 
+    def copy(self, name: str, to: str) -> None:
+        """Keeps what is kept under `name` under `to` too, replacing whatever was kept there, without fetching it."""
+        ...
+
     def create(self, name: str, content: bytes) -> str | None:
         """Keeps `content` under `name` only if nothing is kept there: the new keep's version, or None if refused."""
         ...

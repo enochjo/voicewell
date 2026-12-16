@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from voicewell.bench.hearing.clip_set import TestClip
-from voicewell.bench.timed_turns import talked_over
+from voicewell.bench.timed_turns import small_table, talked_over
 
 # What the rest of the route reads; the plan check reads OFFERED.
 __all__ = ["OFFERED", "labels_of"]
@@ -87,6 +87,12 @@ def _short_reply(clip: TestClip, number: int) -> bool:
     return clip.answer_key[number].short_reply
 
 
+def _small_table(clip: TestClip) -> bool:
+    """small table: 2 to 4 people sit at the table, one of whom says over half of all the talk, in seconds; a Typical
+    table that does so carries it too."""
+    return small_table(clip.room.people, ((turn.speaker, turn.end_s - turn.start_s) for turn in clip.answer_key))
+
+
 def _talked_over(clip: TestClip, number: int) -> bool:
     """talked over: a turn lasting over 1 s, at least half of whose words share some time with another talker's turn
     of over 1 s. A word merely touching that turn's start or end shares no time; nobody talks over themselves."""
@@ -103,6 +109,7 @@ _LABELS = (
     # plain: a turn carrying none of the turn labels, the control every reading shows beside its pick.
     NoTurnLabel("plain"),
     TurnLabel("short reply", _short_reply),
+    RoomLabel("small table", _small_table),
     TurnLabel("talked over", _talked_over),
 )
 

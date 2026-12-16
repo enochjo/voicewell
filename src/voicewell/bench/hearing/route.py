@@ -108,6 +108,12 @@ class Hearing:
         same each time."""
         return 1
 
+    def lacked_by(self, material: BenchMaterial, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> bool:
+        """Whether a Test clip set `material` names lacks a picked Test clip, as one made before a situation was added
+        does."""
+        held = replace(self, material=material)._clips(plan, mac)
+        return any(each.name not in held for each in chosen)
+
     def unheard(self, plan: BenchPlan, chosen: Sequence[Picked], mac: Mac) -> list[str]:
         """Each picked Test clip with no Recorded hearing heard with this code's models, kept or copied onto the Mac;
         those kept but not yet copied are copied."""

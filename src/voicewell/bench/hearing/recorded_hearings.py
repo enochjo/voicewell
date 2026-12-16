@@ -100,6 +100,12 @@ class RecordedHearings:
             if any(_on_the_mac(on_the_mac, _way(clip, self._heard_with)).glob(f"*{_HEARING}"))
         )
 
+    def oldest_copied(self, clip: TestClip, on_the_mac: Path) -> RecordedHearing | None:
+        """The oldest Recorded hearing of `clip` copied into `on_the_mac`, as the Bench would try first; None for
+        none."""
+        copies = sorted(_on_the_mac(on_the_mac, _way(clip, self._heard_with)).glob(f"*{_HEARING}"))
+        return RecordedHearing.read(copies[0].read_bytes()) if copies else None
+
     def usable_of(self, clips: Iterable[TestClip], on_the_mac: Path) -> frozenset[str]:
         """The name of each of `clips` with a Recorded hearing kept, heard as today's build hears, that replays; each
         kept one is copied into `on_the_mac` and played back to find out, about 14 s a Test clip on the Mac."""

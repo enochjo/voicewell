@@ -680,8 +680,8 @@ class TestGuessedWords:
         # The translator's fake guesses each "…" as the likeliest word heard there; each guess shows in square
         # brackets, as guessed, in its place, once Ann's Bubble and the 10 s after it have been heard.
         for phone in phones:
-            assert shown_by(played, phone, at=BEFORE_ANNS_GUESS)[-1] == (1, "… … … hall")
-            assert shown_by(played, phone)[-1] == (1, "[wa] [bak] [tha] hall")
+            assert shown_by(played, phone, at=BEFORE_ANNS_GUESS)[-1][1] == "… … … hall"
+            assert shown_by(played, phone)[-1][1] == "[wa] [bak] [tha] hall"
             bubbles = [text(bubble.translated) for bubble in played.shown[phone][-1].bubbles]
             assert bubbles[-1] == "[wa] [bak] [tha] hall"
         # The Saved line keeps each guess as a word, marked guessed.
@@ -754,6 +754,35 @@ class TestWhoIsTalking:
             (2, "now you all hear me"),
         ]
 
+    def test_one_person_talking_alone_heard_by_two_phones_is_one_temporary_voice_throughout(self) -> None:
+        # Ann tests the app at home, her Phone by her and a Guest's further off, in long lines and short phrases, one
+        # word some of them. Once, after her fourth line, someone passing by says hello. Her every line shows one voice.
+        script: list[Said] = []
+        for who, words in ANN_ALONE:
+            at = script[-1].end + 1.5 if script else 1.0
+            heard_by = {"host": 0.1, "guest": 0.05} if who == "Ann" else {"host": 0.05, "guest": 0.1}
+            script.append(Said(who, at, words, heard_by=heard_by))
+
+        played = play(script, at_anns_table(script), seconds=script[-1].end + 6)
+
+        assert shown_by(played, "host") == [(1 if who == "Ann" else 2, words) for who, words in ANN_ALONE]
+
+
+# What Ann says alone at home, testing the app, and the one hello of someone passing by.
+ANN_ALONE = (
+    ("Ann", "okay let me see if this works"),
+    ("Ann", "recognized"),
+    ("Ann", "that's"),
+    ("Ann", "so I am talking to the app now"),
+    ("Bob", "hello there"),
+    ("Ann", "and"),
+    ("Ann", "my voice should stay the same"),
+    ("Ann", "yes"),
+    ("Ann", "one more short one"),
+    ("Ann", "right"),
+    ("Ann", "and that is the end of it"),
+)
+
 
 PLAN, HALL, TIME, FOOD = (
     "so the plan for today is simple",
@@ -766,7 +795,7 @@ PLAN, HALL, TIME, FOOD = (
 def ann_unsure_then_sure(first_lines: int = 3, full_lines: tuple[str, ...] = (PLAN, HALL, TIME, FOOD)) -> list[Said]:
     """Ann's script at a table of four, each line heard by the Host's Phone and a Guest's, the Guest's fainter: her
     `first_lines` of ANNS_UNSURE, which the voiceprint is unsure of, between the others' short replies; then the others
-    talk a while, so each Phone's room holds them all; and then, from 27 s, her `full_lines`, one after another, a
+    talk a while; and then, from 27 s, her `full_lines`, one after another, a
     second apart, murmured over, which sound so unlike her first that they start a voice of their own."""
     heard_by = {"host": 0.1, "guest": 0.05}
     unsure = [
@@ -1143,7 +1172,7 @@ def a_group_that_named_ann(shelf: FakeHomeShelf | None = None, typed: str = "Ann
     return voices
 
 
-class TestRecognisingVoices:
+class TestRememberedVoices:
     def test_a_voice_named_in_one_session_is_recognised_by_sound_in_the_next_and_its_lines_shown_take_its_name(
         self,
     ) -> None:
@@ -1160,3 +1189,97 @@ class TestRecognisingVoices:
         (voice,) = {voice for voice, _ in hers}
         assert played.shown["host"][-1].names[voice] == "Ann"
         assert set(played.shown["host"][-1].names.values()) == {"Ann"}
+
+    def test_a_voice_named_in_one_session_shows_its_name_on_every_line_its_speaker_says_in_the_next_from_the_first(
+        self,
+    ) -> None:
+        # Ann, named last session, sits by the Host's Phone and Bob by the Guest's. She says good morning, Bob talks a
+        # while, then she talks most: short phrases, a word some of them, which the voiceprint is unsure of; lines so
+        # soft only the Guest's Phone, the far one, hears them; and long lines murmured over.
+        script: list[Said] = []
+        for who, words, heard_by, unsure, murmured_over in ANN_NEXT_SESSION:
+            at = script[-1].end + 1.5 if script else 1.0
+            script.append(Said(who, at, words, heard_by, voice_unsure=unsure, murmured_over=murmured_over))
+
+        played = play(script, at_anns_table(script), script[-1].end + 6, voices=a_group_that_named_ann())
+
+        for phone in ("host", "guest"):
+            for shown in played.shown[phone]:
+                for line in shown.lines:
+                    # At every moment each Phone showed, each line of hers it showed had her name, and no other did.
+                    if isinstance(line, LineSaved):
+                        hers = text(line.words) in {said.words for said in script if said.speaker == "Ann"}
+                        assert (shown.names.get(line.voice) == "Ann") == hers, (phone, shown.at, text(line.words))
+            assert [words for _, words in shown_by(played, phone)] == [said.words for said in script]
+
+    def test_at_a_table_of_two_with_one_remembered_voice_the_other_person_never_takes_its_name(self) -> None:
+        # Bob, never named, talks first and most, by both Phones, in long lines and short ones the voiceprint is unsure
+        # of, some only the far Phone hears; Ann, named last session, says a little.
+        script: list[Said] = []
+        for who, words, heard_by, unsure in BOB_TALKS_MOST:
+            at = script[-1].end + 1.5 if script else 1.0
+            script.append(Said(who, at, words, heard_by, voice_unsure=unsure))
+
+        played = play(script, at_anns_table(script), script[-1].end + 6, voices=a_group_that_named_ann())
+
+        bobs = {said.words for said in script if said.speaker == "Bob"}
+        for phone in ("host", "guest"):
+            for shown in played.shown[phone]:
+                for line in shown.lines:
+                    # At every moment each Phone showed, no line of Bob's it showed had a name.
+                    if isinstance(line, LineSaved) and text(line.words) in bobs:
+                        assert shown.names.get(line.voice) is None, (phone, shown.at, text(line.words))
+        assert set(played.shown["host"][-1].names.values()) == {"Ann"}
+
+    def test_a_remembered_voice_whose_speaker_doesnt_speak_never_appears(self) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        a_group_that_named_ann(shelf)
+        remembered = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
+        # Bob and Cat meet without Ann.
+        script = [
+            Said("Bob", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.05}),
+            Said("Cat", 4.0, "yes", heard_by={"host": 0.05, "guest": 0.1}, voice_unsure=True),
+            Said("Bob", 6.0, "first we book the hall", heard_by={"guest": 0.05}),
+        ]
+
+        played = play(script, at_anns_table(script), 14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
+
+        for phone in ("host", "guest"):
+            assert all(not shown.names for shown in played.shown[phone])
+            assert shown_by(played, phone) == [(1, "shall we start"), (2, "yes"), (1, "first we book the hall")]
+        assert names_remembered(shelf) == ["Ann"]
+        assert GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None) == remembered
+
+
+# What Ann and Bob say in the Group's session after Ann was named: who, what, which Phones hear it how loud, whether
+# the voiceprint is unsure of it, and the chance the Diarizer gives of someone else talking over it.
+NEAR_ANN = {"host": 0.1, "guest": 0.05}
+NEAR_BOB = {"host": 0.05, "guest": 0.1}
+ONLY_FAR = {"guest": 0.05}
+ANN_NEXT_SESSION = (
+    ("Ann", "good morning", NEAR_ANN, False, 0.0),
+    ("Bob", "morning to you and now I will talk a long while about the weather and the news", NEAR_BOB, False, 0.0),
+    ("Bob", "and more about the hall and the food and the time", NEAR_BOB, False, 0.0),
+    ("Ann", "yes", ONLY_FAR, True, 0.0),
+    ("Ann", "right", NEAR_ANN, True, 0.0),
+    ("Ann", "so the plan for today is simple", NEAR_ANN, False, 0.4),
+    ("Ann", "first we book the hall", NEAR_ANN, False, 0.4),
+    ("Bob", "fine by me", NEAR_BOB, False, 0.0),
+    ("Ann", "and", NEAR_ANN, True, 0.0),
+    ("Ann", "that is all for now", ONLY_FAR, False, 0.0),
+)
+
+
+# What Bob and Ann say at a table of two where only Ann is remembered: who, what, which Phones hear it how loud, and
+# whether the voiceprint is unsure of it.
+BOB_TALKS_MOST = (
+    ("Bob", "hello there", NEAR_BOB, False),
+    ("Bob", "yes", NEAR_BOB, True),
+    ("Bob", "so I was thinking about the hall for friday", NEAR_BOB, False),
+    ("Bob", "right", {"host": 0.05}, True),
+    ("Ann", "good morning", NEAR_ANN, False),
+    ("Bob", "and the food is ready too", NEAR_BOB, False),
+    ("Bob", "okay", NEAR_BOB, True),
+    ("Ann", "fine by me", NEAR_ANN, False),
+    ("Bob", "then that is settled", {"host": 0.05}, False),
+)

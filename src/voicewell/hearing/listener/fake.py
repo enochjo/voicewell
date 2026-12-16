@@ -49,7 +49,7 @@ VOICEPRINT_NUMBERS = 264
 EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
 STRETCH_SHARE = 0.4
-# A voice_unsure line's shares, as a short turn or noisy room's: one person's unsure turns about 0.7 alike and 0.57
+# A voice_unsure line's shares, as a short turn's or a noisy room's: one person's unsure turns about 0.7 alike and 0.57
 # like their others, either side of the join dial for turn and for whole voice. Chosen, not measured.
 VOICE_UNSURE_PERSON_SHARE = 0.4
 VOICE_UNSURE_SHARE = 0.15
@@ -58,10 +58,6 @@ VOICE_UNSURE_STRETCH_SHARE = 0.3
 # chosen by their name, so two names may share one and sound alike; a script that has two such people fails at once.
 PERSONS_NUMBERS = 80
 STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
-# The last numbers are rooms': a Phone's mic and spot colour every voice it hears. A script whose two Phones with rooms
-# would share one fails at once.
-ROOMS_NUMBERS = 8
-ROOMS = VOICEPRINT_NUMBERS - ROOMS_NUMBERS
 
 
 @dataclass(frozen=True)
@@ -89,8 +85,7 @@ class Said:
 
 class FakeListener(Listening):
     """A Listener that hears only its script, in any audio loud enough over a word, with the Listener's own rules as in
-    the GPU listener. A Phone's speakers are numbered in the order the script first gives them; a Phone in `rooms`
-    colours every voiceprint it hears by that share; it reports `builds`. Given `fails_at_beat`, counted from 1, its
+    the GPU listener. A Phone's speakers are numbered in the order the script first gives them; it reports `builds`. Given `fails_at_beat`, counted from 1, its
     models raise ModelsFailed in the trip carrying that beat, as a GPU failing mid-session does."""
 
     def __init__(
@@ -98,9 +93,8 @@ class FakeListener(Listening):
         script: Sequence[Said],
         builds: tuple[str, ...],
         fails_at_beat: int | None = None,
-        rooms: Mapping[str, float] | None = None,
     ) -> None:
-        super().__init__(_ScriptedModels(script, builds, fails_at_beat, rooms or {}))
+        super().__init__(_ScriptedModels(script, builds, fails_at_beat))
 
 
 class ModelsFailed(Exception):
@@ -151,12 +145,8 @@ class _ScriptedModels:
         script: Sequence[Said],
         builds: tuple[str, ...],
         fails_at_beat: int | None,
-        rooms: Mapping[str, float],
     ) -> None:
         self.streaming = REAL_STREAMING
-        self._rooms = rooms
-        self._rooms_number = {phone: zlib.crc32(phone.encode()) % ROOMS_NUMBERS for phone in rooms}
-        assert len(set(self._rooms_number.values())) == len(rooms), f"two of {set(rooms)} would share a room"
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds
@@ -217,20 +207,19 @@ class _ScriptedModels:
         # A speaker's own number is chosen by their name alone, so they sound alike in every script and session.
         speaker = self._speakers(stretch.phone)[stretch.speaker]
         seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
-        heard = torch.randn(ROOMS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode())))
+        heard = torch.randn(
+            VOICEPRINT_NUMBERS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
+        )
         person = self._persons_number[speaker]
         values = torch.zeros(VOICEPRINT_NUMBERS)
         values[0] = math.sqrt(EVERYONE_SHARE)
         if self._unsure(stretch, speaker):
             values[1 + person] = math.sqrt(VOICE_UNSURE_PERSON_SHARE)
             values[1 + PERSONS_NUMBERS + person] = math.sqrt(VOICE_UNSURE_SHARE)
-            values[STRETCHS_OWN:ROOMS] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
+            values[STRETCHS_OWN:] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
         else:
             values[1 + person] = math.sqrt(PERSON_SHARE)
-            values[STRETCHS_OWN:ROOMS] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
-        if room := self._rooms.get(stretch.phone, 0.0):
-            values *= math.sqrt(1 - room)
-            values[ROOMS + self._rooms_number[stretch.phone]] = math.sqrt(room)
+            values[STRETCHS_OWN:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
         return Voiceprint(tuple(values.tolist()))
 
     def _unsure(self, stretch: Stretch, speaker: str) -> bool:
