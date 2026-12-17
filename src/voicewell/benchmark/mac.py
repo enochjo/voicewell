@@ -15,7 +15,7 @@ from voicewell.home_shelf import HomeShelf
 class Mac:
     """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns
     there, and the Mac keeps its copies of Test sets, Training sets and Stored model outputs, its remembered decoding,
-    Haiku's remembered replies and Quality estimates, there."""
+    Haiku's remembered replies and Quality estimates, and who-spoke-when's cached hand-offs, there."""
 
     shelf: HomeShelf
     benchmark_folder: Path
@@ -45,6 +45,11 @@ class Mac:
     def remembered_estimates(self) -> Path:
         """The file the Mac remembers Quality estimates in."""
         return self.benchmark_folder / "remembered-scores.sqlite"
+
+    @property
+    def hand_offs(self) -> Path:
+        """Where the Mac caches who-spoke-when's hand-offs to translation (ADR 179)."""
+        return self.benchmark_folder / "hand-offs"
 
     @contextlib.contextmanager
     def turn(self, whose: str) -> Iterator[None]:

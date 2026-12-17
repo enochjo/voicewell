@@ -17,13 +17,13 @@ from voicewell.benchmark.timed_turns import Turn, Word
 from voicewell.bubbles.translator import Translator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing import Listener
 from voicewell.home_shelf import HomeShelf
 from voicewell.played_table import (
     TODAYS_BUBBLE_DIALS,
     PlayedTable,
     SavedLine,
     SimulatedPhone,
+    WhoSpokeWhen,
     play_table,
 )
 
@@ -100,14 +100,14 @@ class Clip:
 
     async def play(
         self,
-        listener: Listener,
+        who_spoke_when: WhoSpokeWhen,
         voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
         source: tuple[str, ...],
         reader: tuple[str, str] | None = None,
     ) -> PlayedTable:
-        """The table its Phones make, with the Group's `voices`, Source languages `source`, and a silent `reader` Phone, a
-        name and a Target language never made a Source language, whose messages are kept; each voice named after who said most."""
+        """The table its Phones make, with the Group's `voices`, Source languages `source`, and a silent `reader` Phone,
+        a name and a Target language never a Source language, whose messages are kept; voices named by who said most."""
         # Its Phones' readers speak its own language; a silent reader joins for each other Source language, as the
         # Source languages are those the table's readers speak. Left out of what it played, as no Phone of the clip.
         own = self.source_languages[0]
@@ -117,7 +117,7 @@ class Clip:
         if reader is not None:
             readers[reader[0]] = _silent_reader(reader[1], seconds)
         played = await play_table(
-            listener,
+            who_spoke_when,
             phones | readers,
             seconds,
             voices,

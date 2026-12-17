@@ -1,14 +1,16 @@
-"""The 2×2: the Diarization and Translation benchmarks played together, whole Clips in each Condition from their
-Stored model outputs through this checkout's code, translated for a reader, and scored by their six Metrics; and how
-its two sides compare."""
+"""The 2×2: either part of the Benchmark, the Diarization benchmark or the Translation benchmark in one direction, whole
+Clips in each Condition played from their Stored model outputs through this checkout's code and scored by the part's
+Metrics; and how its two sides compare."""
 
-from voicewell.benchmark.two_by_two.play import SOURCE_LANGUAGE, TwoByTwo
+from voicewell.benchmark.two_by_two.play import SOURCE_LANGUAGE, DiarizationBenchmark, TranslationBenchmark, TwoByTwo
 from voicewell.benchmark.two_by_two.stored_outputs import StoredModelOutputsOnShelf
 from voicewell.benchmark.two_by_two.kept_clips import PHONE_RATE, Clip, kept_clips
 
 __all__ = [
     "PHONE_RATE",
     "SOURCE_LANGUAGE",
+    "DiarizationBenchmark",
+    "TranslationBenchmark",
     "TwoByTwo",
     "StoredModelOutputsOnShelf",
     "Clip",

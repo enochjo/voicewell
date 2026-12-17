@@ -114,11 +114,11 @@ type _Key = tuple[str, ErrorKind, Hashable]
 
 
 def errors_found(
-    before: ViewerDiarizationSide, after: ViewerDiarizationSide, source: str, target: str
+    before: ViewerDiarizationSide, after: ViewerDiarizationSide, source: str, target: str | None
 ) -> tuple[ErrorFound, ...]:
-    """Every Error of a run said in `source` and translated into `target` whose sides kept `before` and `after`, in
-    the order they happened, matched across sides by Clip, kind and Reference turn or Clause."""
-    rules = _translation_rules(source, target)
+    """Every Error of a run said in `source`, and translated into `target` unless None, whose sides kept `before` and
+    `after`, in the order they happened, matched across sides by Clip, kind and Reference turn or Clause."""
+    rules = {} if target is None else _translation_rules(source, target)
     befores = dict(_diarization(before, source)) | dict(_translation(before, rules))
     afters = dict(_diarization(after, source)) | dict(_translation(after, rules))
     showed_before, showed_after = _showed(before), _showed(after)

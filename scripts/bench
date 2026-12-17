@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Benchmark on the Mac: alone English → Korean, <code> or <from>→<to> another direction once;
-# make-stored-model-outputs <code> rents GPUs for Stored model outputs; view <run> shows a run.
+# The Benchmark on the Mac: diarization, translation <from>→<to>, make-stored-model-outputs <code> [training] or
+# view <run>; alone, or given anything else, it lists these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh

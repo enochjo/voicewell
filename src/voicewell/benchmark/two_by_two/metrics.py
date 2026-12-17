@@ -1,7 +1,7 @@
-"""A Clip's Metrics as it played: Coverage, Purity and Speaker count error over speech time, per Clip, then per Condition
-as median and minimum and the Voice count farthest off; Latency and the Quality estimate over Clauses, and Normalized
-erasure over a Clip's translations, per Clip and Condition as median and worst. Purity is not kept where a Clip has one
-Speaker, as it is then 100% whatever happened. No figure passes or fails."""
+"""A Clip's Metrics as it played: the Diarization benchmark's Coverage, Purity and Speaker count error over speech time,
+per Clip, then per Condition as median and minimum and the Voices farthest off; the Translation benchmark's Latency and
+Quality estimate over Clauses and Normalized erasure over a Clip, per Clip and Condition as median and worst. Purity isn't
+kept for one Speaker, where it is always 100%. No figure passes or fails."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -13,6 +13,9 @@ from voicewell.benchmark.timed_turns import Turn
 from voicewell.hearing import Heard
 from voicewell.played_table import SavedLine
 
+# The Benchmark's two parts by name, as scripts/bench is asked for them and a side's results keep them.
+DIARIZATION = "diarization"
+TRANSLATION = "translation"
 # Each Metric's name, as results.json keeps its figures and the Viewer shows them.
 COVERAGE = "Coverage"
 PURITY = "Purity"
@@ -52,19 +55,34 @@ class ShownClause:
 
 
 @dataclass(frozen=True)
-class ClipFigures:
-    """One Clip's figures as it played: its name, how many Speakers talked and Voices were shown, its Coverage, and
-    on a Clip of several Speakers its Purity, as shares; else None; each of its Clauses' Latency, in seconds; its
-    Normalized erasure, None when no translation showed; and each Clause its reader was shown."""
+class DiarizationFigures:
+    """One Clip's figures of the Diarization benchmark: its name, how many Speakers talked and Voices were shown, its
+    Coverage, and on a Clip of several Speakers its Purity, as shares; else None."""
 
     name: str
     speakers: int
     voices: int
     coverage: float
     purity: float | None
-    latencies: tuple[float, ...] = ()
-    normalized_erasure: float | None = None
-    clauses: tuple[ShownClause, ...] = ()
+
+    def written(self) -> dict[str, Any]:
+        """As a side's results keep it."""
+        written: dict[str, Any] = {"name": self.name, "speakers": self.speakers, "voices": self.voices}
+        written[COVERAGE] = self.coverage
+        if self.purity is not None:
+            written[PURITY] = self.purity
+        return written
+
+
+@dataclass(frozen=True)
+class TranslationFigures:
+    """One Clip's figures of the Translation benchmark: its name; each of its Clauses' Latency, in seconds; its
+    Normalized erasure, None when no translation showed; and each Clause its reader was shown."""
+
+    name: str
+    latencies: tuple[float, ...]
+    normalized_erasure: float | None
+    clauses: tuple[ShownClause, ...]
 
     @property
     def estimates(self) -> list[float]:
@@ -78,20 +96,18 @@ class ClipFigures:
 
     def written(self) -> dict[str, Any]:
         """As a side's results keep it."""
-        written: dict[str, Any] = {"name": self.name, "speakers": self.speakers, "voices": self.voices}
-        written[COVERAGE] = self.coverage
-        if self.purity is not None:
-            written[PURITY] = self.purity
-        written[LATENCY] = median_and_worst(self.latencies)
-        written[NORMALIZED_ERASURE] = self.normalized_erasure
-        written[QUALITY_ESTIMATE] = _median_and_worst_of(self.estimates)
-        return written
+        return {
+            "name": self.name,
+            LATENCY: median_and_worst(self.latencies),
+            NORMALIZED_ERASURE: self.normalized_erasure,
+            QUALITY_ESTIMATE: _median_and_worst_of(self.estimates),
+        }
 
 
 def clip_figures(
     name: str, reference: Sequence[Turn], saved: Sequence[SavedLine], heard: Iterable[Heard]
-) -> ClipFigures:
-    """The figures of the Clip `name`, by its `reference`, against the Turns `heard` of each Phone, each given the
+) -> DiarizationFigures:
+    """The Diarization benchmark's figures of the Clip `name`, by its `reference`, against the Turns `heard` of each Phone, each given the
     Voice that holds most of the Saved lines' words said in it at the end; a Turn with no word shown is no Voice's."""
     speakers = {
         speaker: _joined((turn.start_s, turn.end_s) for turn in reference if turn.speaker == speaker)
@@ -111,30 +127,38 @@ def clip_figures(
     purity = None
     if len(speakers) > 1:
         purity = _share(sum(max(column) for column in zip(*shared, strict=True)), voices.values())
-    return ClipFigures(name, len(speakers), len(voices), coverage, purity)
+    return DiarizationFigures(name, len(speakers), len(voices), coverage, purity)
 
 
-def condition_figures(condition: str, clips: Sequence[ClipFigures]) -> dict[str, Any]:
-    """The Condition `condition` as results keep it: its Clips' figures; Coverage and Purity's median and minimum; the
-    median Voices and the farthest from the Speakers; and each translation Metric's median and worst."""
-    voices = [clip.voices for clip in clips]
-    speakers = clips[0].speakers
+def condition_figures(
+    condition: str, clips: Sequence[DiarizationFigures] | Sequence[TranslationFigures]
+) -> dict[str, Any]:
+    """The Condition `condition` as results keep it: its Clips' figures; Coverage and Purity's median and minimum, and
+    the median Voices and the farthest from the Speakers; or each translation Metric's median and worst."""
     figures: dict[str, Any] = {"condition": condition, "clips": [clip.written() for clip in clips]}
-    for metric, of in ((COVERAGE, lambda clip: clip.coverage), (PURITY, lambda clip: clip.purity)):
-        shares = [share for share in map(of, clips) if share is not None]
-        if shares:
-            figures[metric] = {"median": round(float(np.median(shares)), 4), "minimum": min(shares)}
-    figures[SPEAKER_COUNT_ERROR] = {
-        "speakers": speakers,
-        "voices_median": float(np.median(voices)),
-        # The farthest from the Speakers there were, more Voices being the worse of two as far.
-        "voices_farthest": max(voices, key=lambda shown: (abs(shown - speakers), shown)),
-    }
-    figures[LATENCY] = median_and_worst([seconds for clip in clips for seconds in clip.latencies])
-    figures[NORMALIZED_ERASURE] = _median_and_worst_of(
-        [clip.normalized_erasure for clip in clips if clip.normalized_erasure is not None]
-    )
-    figures[QUALITY_ESTIMATE] = _median_and_worst_of([estimate for clip in clips for estimate in clip.estimates])
+    diarized = [clip for clip in clips if isinstance(clip, DiarizationFigures)]
+    translated = [clip for clip in clips if isinstance(clip, TranslationFigures)]
+    if diarized:
+        voices = [clip.voices for clip in diarized]
+        speakers = diarized[0].speakers
+        for metric, of in ((COVERAGE, lambda clip: clip.coverage), (PURITY, lambda clip: clip.purity)):
+            shares = [share for share in map(of, diarized) if share is not None]
+            if shares:
+                figures[metric] = {"median": round(float(np.median(shares)), 4), "minimum": min(shares)}
+        figures[SPEAKER_COUNT_ERROR] = {
+            "speakers": speakers,
+            "voices_median": float(np.median(voices)),
+            # The farthest from the Speakers there were, more Voices being the worse of two as far.
+            "voices_farthest": max(voices, key=lambda shown: (abs(shown - speakers), shown)),
+        }
+    if translated:
+        figures[LATENCY] = median_and_worst([seconds for clip in translated for seconds in clip.latencies])
+        figures[NORMALIZED_ERASURE] = _median_and_worst_of(
+            [clip.normalized_erasure for clip in translated if clip.normalized_erasure is not None]
+        )
+        figures[QUALITY_ESTIMATE] = _median_and_worst_of(
+            [estimate for clip in translated for estimate in clip.estimates]
+        )
     return figures
 
 

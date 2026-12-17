@@ -25,19 +25,20 @@ _TRANSLATION_FIGURES = (
 )
 
 
-def whole_run(source: str, target: str, before: dict[str, Any], after: dict[str, Any]) -> tuple[WholeRunMark, ...]:
-    """How each figure of a run said in `source` and translated into `target` moved, by Condition, the way its Metric
-    points, by its sides' results: the Diarization figures, then the translation ones."""
+def whole_run(
+    source: str, target: str | None, before: dict[str, Any], after: dict[str, Any]
+) -> tuple[WholeRunMark, ...]:
+    """How each figure after kept of a run said in `source`, and translated into `target` unless None, moved, by
+    Condition, the way its Metric points, by its sides' results: the Diarization figures, then the translation ones."""
     was = {condition["condition"]: condition for condition in before["conditions"]}
-    return tuple(
-        mark
-        for condition in after["conditions"]
-        for marks in (
-            _diarization_marks(source, condition, was.get(condition["condition"], {})),
-            _translation_marks(source, target, condition, was.get(condition["condition"], {})),
-        )
-        for mark in marks
-    )
+    marks: list[WholeRunMark] = []
+    for condition in after["conditions"]:
+        then = was.get(condition["condition"], {})
+        if SPEAKER_COUNT_ERROR in condition:
+            marks += _diarization_marks(source, condition, then)
+        if target is not None:
+            marks += _translation_marks(source, target, condition, then)
+    return tuple(marks)
 
 
 def _translation_marks(

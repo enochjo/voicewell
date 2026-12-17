@@ -2,7 +2,6 @@
 in step with a Phone's Recording. It plays nothing. The page, in page/, is built apart from the Phone page, so it never
 ships with the Front desk."""
 
-from collections.abc import Sequence
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -32,14 +31,9 @@ from voicewell.benchmark.viewer_file import (
 _PAGE = Path(__file__).parent / "page" / "dist"
 
 
-def viewer_page(asked: Sequence[str], runs: Path) -> Starlette:
-    """The Viewer of the run `asked` names, a run folder or a run's name in `runs`, and each Phone's Recording to
-    stream. Raises Stopped, in one short line, for a run it can't show."""
-    match asked:
-        case [named]:
-            pass
-        case _:
-            raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
+def viewer_page(named: str, runs: Path) -> Starlette:
+    """The Viewer of the run `named`, a run folder or a run's name in `runs`, and each Phone's Recording to stream.
+    Raises Stopped, in one short line, for a run it can't show."""
     run = Path(named) if Path(named).is_dir() else runs / named
     if not run.is_dir():
         raise Stopped(f"No run {named} in the Benchmark folder's runs, nor such a folder.")
@@ -77,8 +71,8 @@ def _viewed(run: Path) -> SentToViewer:
         raise Stopped(f"{run.name} was played by the old Translation benchmark, which this Viewer no longer shows.")
     played_before = _side(run, BEFORE)
     played_after = _side(run, AFTER)
-    # The run's one Translation direction, as "eng_Latn→kor_Hang", kept by every side in today's Viewer file layout.
-    source, target = after["direction"].split("→")
+    # A Translation benchmark's one direction, as "eng_Latn→kor_Hang"; a Diarization benchmark's after keeps none.
+    source, target = after["direction"].split("→") if "direction" in after else (after["languages"], None)
     errors = errors_found(played_before, played_after, source, target)
     # A run stopped before it compared its sides shows nothing.
     _comparison(run)
@@ -95,7 +89,7 @@ def _viewed(run: Path) -> SentToViewer:
     return ViewerDiarizationRun(
         run.name,
         Before.of(run).kept_from,
-        tuple(ViewerLanguage(code, languages.english_name(code)) for code in (source, target)),
+        tuple(ViewerLanguage(code, languages.english_name(code)) for code in (source, target) if code is not None),
         (source,),
         marks,
         errors,

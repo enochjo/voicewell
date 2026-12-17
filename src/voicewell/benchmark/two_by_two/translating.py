@@ -30,10 +30,6 @@ class TranslationDirection:
         return f"{languages.english_name(self.source)} → {languages.english_name(self.target)}"
 
 
-# The one direction every run plays (ADR 179).
-ENGLISH_TO_KOREAN = TranslationDirection("eng_Latn", "kor_Hang")
-
-
 def latencies(played: PlayedTable, target: str, wait_s: float) -> tuple[float, ...]:
     """Each Clause's Latency in `played`, s, from its last Final word's end until its translation first reached the
     reader reading `target`, less the translator's fixed wait `wait_s`."""

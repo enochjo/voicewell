@@ -15,7 +15,7 @@ from voicewell.bubbles import BubbleDials, BubbleGone, BubbleNow, Bubbles, Guess
 from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing import DROWNED_WORD, DrownedWord, HeardBeat, Hearing, Listener
+from voicewell.hearing import DROWNED_WORD, DrownedWord, HeardBeat, Hearing
 from voicewell.trace import Recorder
 from voicewell.phone_link import (
     Admission,
@@ -44,9 +44,21 @@ from voicewell.phone_link import (
     VoiceNamed,
     VoicesNotRead,
 )
+from voicewell.session_app.hand_off import (
+    FollowedElsewhere,
+    HandedOn,
+    HandOff,
+    HeardToTheEnd,
+    KeepingHandOff,
+    KeptTranscript,
+    Named,
+    ReplayedWhoSpokeWhen,
+    Took,
+    WhoSpokeWhen,
+)
 from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
 
-__all__ = ["SessionApp", "bubble_sent"]
+__all__ = ["HandOff", "KeepingHandOff", "SessionApp", "WhoSpokeWhen", "bubble_sent"]
 
 # A Bubble's voice while it shows none, before its first Saved line.
 _NO_VOICE = 0
@@ -57,14 +69,14 @@ ENDS_BEFORE_STOP = timedelta(minutes=5)
 
 
 class SessionApp:
-    """One session, until its GPU is ended, hearing every Phone through `listener`. Each Phone in it is sent every
+    """One session, until its GPU is ended, hearing every Phone as `who_spoke_when` says. Each Phone in it is sent every
     line, voice change and Voice name as it happens, and every Bubble in the language it says it speaks; its Source
     languages, those its Phones speak of `speakable`, are followed by speech from each change on. The Group's
     Enrolled voices are kept as they change, so a session that ends early, however it ends, loses none of them."""
 
     def __init__(
         self,
-        listener: Listener,
+        who_spoke_when: WhoSpokeWhen,
         clock: Clock,
         voices: GroupVoices,
         speakable: frozenset[str],
@@ -92,7 +104,22 @@ class SessionApp:
         self._speakable = speakable
         # The languages its Phones speak, of those it may hear: none until a Phone chooses one.
         self._source_languages: frozenset[str] = frozenset()
-        self._transcript = Transcript(self._source_languages, dials, enrolled, recorder)
+
+        def transcript_made(saying: Recorder) -> Transcript:
+            return Transcript(self._source_languages, dials, enrolled, saying)
+
+        # Who-spoke-when's hand-off to Bubbles, as a played table keeps it or replays it instead of hearing (ADR 179).
+        self._transcript: Transcript | KeptTranscript | ReplayedWhoSpokeWhen
+        self._hearing: Hearing | ReplayedWhoSpokeWhen
+        if isinstance(who_spoke_when, HandOff):
+            replayed = ReplayedWhoSpokeWhen(who_spoke_when, clock, clock.now(), recorder, self._handed)
+            self._transcript = self._hearing = replayed
+        elif isinstance(who_spoke_when, KeepingHandOff):
+            self._transcript = KeptTranscript(transcript_made, recorder, who_spoke_when, clock)
+            self._hearing = Hearing(who_spoke_when.listener, clock, self)
+        else:
+            self._transcript = transcript_made(recorder)
+            self._hearing = Hearing(who_spoke_when, clock, self)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
@@ -113,7 +140,6 @@ class SessionApp:
         self._bubbles = Bubbles(
             translator, clock, bubble_dials, self._bubble_changed, recorder, self._source_languages, self._guessed
         )
-        self._hearing = Hearing(listener, clock, self)
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass: the one Phone that first arrives with it is let in as the Host's Phone."""
@@ -181,6 +207,8 @@ class SessionApp:
 
     async def record(self, recording: Recording) -> None:
         """Keeps the PhoneJobs promise: every Recording is heard into the session's Transcript."""
+        if isinstance(self._transcript, KeptTranscript):
+            recording = self._transcript.recording_kept(recording)
         await self._hearing.record(recording)
 
     async def lost(self) -> None:
@@ -242,6 +270,18 @@ class SessionApp:
         """Keeps the Transcribing promise: the Transcript saves what is left of the Phone named `phone`."""
         self._heard_to.pop(phone, None)
         self._changed(self._transcript.heard_to_the_end(phone))
+
+    def _handed(self, handed: HandedOn) -> None:
+        """Hands on a change replayed from who-spoke-when's hand-off, as if Hearing had handed on what it followed."""
+        match handed.followed:
+            case Took(phones, beat_at):
+                for phone in phones:
+                    self._heard_to[phone] = beat_at
+            case HeardToTheEnd(phone):
+                self._heard_to.pop(phone, None)
+            case Named() | FollowedElsewhere():
+                raise AssertionError("only changes that followed hearing are handed on as Hearing hands them")
+        self._changed(handed.change)
 
     def _changed(self, change: TranscriptChange) -> None:
         told: list[LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed] = []

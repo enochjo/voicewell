@@ -73,7 +73,7 @@ class MetricX:
             except (OSError, ValueError, RuntimeError) as failed:
                 raise Stopped(
                     f"The Quality estimate model couldn't be downloaded or loaded ({type(failed).__name__}): check the "
-                    "Mac is online and has 3 GB free, then run scripts/bench again."
+                    "Mac is online and has 3 GB free, then run scripts/bench translation again."
                 ) from failed
             self._loaded = (word_pieces, model.to(torch.device("mps")).eval())
         return self._loaded

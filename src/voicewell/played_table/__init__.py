@@ -22,7 +22,6 @@ from voicewell.bubbles.translator import (
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing import Listener
 from voicewell.trace import Saying, TraceEntry
 from voicewell.phone_link import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, phone_connections
 from voicewell.played_table.stand_in_phone import (
@@ -34,7 +33,7 @@ from voicewell.played_table.stand_in_phone import (
     StandInPhones,
 )
 from voicewell import languages
-from voicewell.session_app import SessionApp, bubble_sent
+from voicewell.session_app import HandOff, KeepingHandOff, SessionApp, WhoSpokeWhen, bubble_sent
 from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
@@ -49,6 +48,9 @@ __all__ = [
     "TODAYS_DIALS",
     "Dials",
     "ClosedAs",
+    "HandOff",
+    "KeepingHandOff",
+    "WhoSpokeWhen",
     "ClosedBySession",
     "LineSaved",
     "LiveLine",
@@ -89,7 +91,7 @@ class PlayedTable:
 
 
 async def play_table(
-    listener: Listener,
+    who_spoke_when: WhoSpokeWhen,
     phones: Mapping[str, SimulatedPhone],
     seconds: float,
     voices: GroupVoices,
@@ -100,8 +102,8 @@ async def play_table(
     *,
     bubble_dials: BubbleDials,
 ) -> PlayedTable:
-    """Plays `phones`, the first the Host's, each Recording heard by its Phone's name, for `seconds` of a session that
-    may hear `speakable` spoken, by default every speakable language, and until all is heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
+    """Plays `phones`, the first the Host's, for `seconds` of a session that may hear `speakable` spoken, until all is
+    heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays; and
     # it is the only clock stepped on its loop, so it settles, each step finding the same however long Haiku took.
     clock = SteppedClock.settling()
@@ -109,7 +111,7 @@ async def play_table(
     kept = _Keeping(clock, started)
     bubbles: dict[str, list[BubbleNow | BubbleGone]] = {}
     session = SessionApp(
-        listener,
+        who_spoke_when,
         clock,
         voices,
         speakable,

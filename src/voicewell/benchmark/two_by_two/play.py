@@ -1,24 +1,32 @@
-"""The 2×2: the Diarization benchmark, with the Translation benchmark in the same play (ADR 179): every Clip of the
-Source language's Test set played from its Stored model outputs through this checkout's code, in each Condition,
-translated for a reader Phone, and scored by Coverage, Purity, Speaker count error, Latency, Normalized erasure and the
-Quality estimate. Every run plays the same."""
+"""The 2×2, played as one of the Benchmark's two parts (ADR 179): every Clip of the Source language's Test set played from
+its Stored model outputs through this checkout's code, in each Condition; scored by Coverage, Purity and Speaker count
+error for the Diarization benchmark, which never translates, or read by a reader Phone in one Translation direction and
+scored by Latency, Normalized erasure and the Quality estimate for the Translation benchmark."""
 
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import ClassVar
+from pathlib import Path
+from typing import Any, ClassVar
 
+from voicewell.benchmark.two_by_two.hand_offs import HAND_OFFS, HandOffs
 from voicewell.benchmark.two_by_two.guessing import GUESS_SECONDS, HaikuRequests, requests_results
 from voicewell.benchmark.two_by_two.kept_clips import Clip, kept_clips
-from voicewell.benchmark.two_by_two.metrics import ClipFigures, clip_figures, condition_figures
+from voicewell.benchmark.two_by_two.metrics import (
+    DIARIZATION,
+    TRANSLATION,
+    DiarizationFigures,
+    TranslationFigures,
+    clip_figures,
+    condition_figures,
+)
 from voicewell.benchmark.two_by_two.players import played_side_by_side
 from voicewell.benchmark.two_by_two.quality_estimator import QualityEstimator
 from voicewell.benchmark.two_by_two.remembered_estimates import RememberedEstimates
 from voicewell.benchmark.two_by_two.scoring import score
-from voicewell.benchmark.two_by_two.stored_outputs import StoredModelOutputsOnShelf
+from voicewell.benchmark.two_by_two.stored_outputs import NEVER_ASKED, PlayedBack, StoredModelOutputsOnShelf
 from voicewell.benchmark.two_by_two.translating import (
-    ENGLISH_TO_KOREAN,
     READER,
     TranslationDirection,
     latencies,
@@ -37,7 +45,8 @@ from voicewell.bubbles.translator import TranslatorRequest, Translator
 from voicewell.played_table import answered_after
 from voicewell.transcript import remembering_decoding
 
-# The one Source language it plays: English alone, until one speaker kept as one Voice works there (ADR 0178).
+# The one Source language the Diarization benchmark plays: English alone, until one speaker kept as one Voice works
+# there (ADR 0178).
 SOURCE_LANGUAGE = "eng_Latn"
 # Measured on the owner's 8 GB Mac: 3 at a time took 41 s for 12 clips, 4 at a time 36 s, without more swap (#785).
 _AT_A_TIME = 3
@@ -71,31 +80,89 @@ class _Played:
 
 
 @dataclass(frozen=True)
+class DiarizationBenchmark:
+    """The Diarization benchmark's part of the 2×2, in English alone, which never translates, so "…" stay unguessed."""
+
+    name: ClassVar[str] = DIARIZATION
+    source: ClassVar[str] = SOURCE_LANGUAGE
+    # It measures who-spoke-when itself, so always plays it, never taking a cached hand-off.
+    reuses_hand_offs: ClassVar[bool] = False
+
+    @property
+    def kept(self) -> dict[str, str]:
+        """What a side's results keep of the part it played."""
+        return {"part": self.name, "languages": self.source}
+
+    def figures(self, clip: Clip, back: PlayedBack) -> DiarizationFigures:
+        """`clip`'s figures as `back` played it."""
+        return clip_figures(clip.name, clip.reference, back.table.saved, back.heard)
+
+
+@dataclass(frozen=True)
+class TranslationBenchmark:
+    """The Translation benchmark's part of the 2×2: its one Translation direction; the translator, guessing and
+    translating as the app does, its replies remembered by each request whole as `sent` says it; and the Quality
+    estimator."""
+
+    name: ClassVar[str] = TRANSLATION
+    reuses_hand_offs: ClassVar[bool] = True
+
+    direction: TranslationDirection
+    translator: Translator
+    sent: Callable[[TranslatorRequest], str]
+    quality_estimator: QualityEstimator
+
+    @property
+    def source(self) -> str:
+        """The Source language whose Clips it plays."""
+        return self.direction.source
+
+    @property
+    def kept(self) -> dict[str, str]:
+        """What a side's results keep of the part it played."""
+        return {"part": self.name, "languages": self.source, "direction": str(self.direction)}
+
+    def figures(self, clip: Clip, back: PlayedBack) -> TranslationFigures:
+        """`clip`'s figures as `back` played it, before Quality estimates."""
+        target = self.direction.target
+        return TranslationFigures(
+            clip.name,
+            latencies(back.table, target, GUESS_SECONDS),
+            normalized_erasure(back.table, target),
+            shown_clauses(back.table, target, GUESS_SECONDS),
+        )
+
+
+@dataclass(frozen=True)
 class _ClipPlayed:
     """One Clip as one Condition played it: its figures, as the Viewer shows it, and how many windows were decoded
-    fresh and taken from those the Mac remembers."""
+    fresh and taken from those the Mac remembers, and whether who-spoke-when's hand-off was reused."""
 
-    figures: ClipFigures
+    figures: DiarizationFigures | TranslationFigures
     viewed: ViewerClip
     fresh: int
     remembered: int
+    reused: bool
 
 
 @dataclass(frozen=True)
 class TwoByTwo:
-    """The 2×2, both benchmarks played together, with: the material holding English's Test set; the builds of today's
-    models its Stored model outputs must be heard with; the translator, guessing and translating as the app does, its
-    replies remembered by each request whole as `sent` says it; the Quality estimator; and the Translation direction."""
+    """The 2×2, with: the material holding the Source language's Test set; the builds of today's models its Stored
+    model outputs must be heard with; the part of the Benchmark it plays; and the checkout whose code plays it, which
+    labels who-spoke-when's hand-offs it caches."""
 
     # Its name in results and the side command, as every kept side and before code know it.
     name: ClassVar[str] = "diarization"
 
     material: BenchmarkMaterial
     builds: tuple[str, ...]
-    guesser: Translator
-    sent: Callable[[TranslatorRequest], str]
-    quality_estimator: QualityEstimator
-    direction: TranslationDirection = ENGLISH_TO_KOREAN
+    part: DiarizationBenchmark | TranslationBenchmark
+    code: Path
+
+    @property
+    def kept(self) -> dict[str, str]:
+        """What a side's results keep of what it played: its part, its Source language, and any direction."""
+        return {"benchmark": self.name, **self.part.kept}
 
     def prepared(self, mac: Mac) -> Expected:
         """Copies each Clip's audio and Stored model outputs onto the Mac, and says how long playing should take. Raises
@@ -106,7 +173,7 @@ class TwoByTwo:
             raise Stopped(
                 f"{counted(len(unheard), 'Clip')} of the Test set {'have' if len(unheard) > 1 else 'has'} no Stored "
                 f"model outputs heard with today's models, so nothing played: make them first with scripts/bench "
-                f"make-stored-model-outputs {self.direction.source}."
+                f"make-stored-model-outputs {self.part.source}."
             )
         audio = [played.clip.seconds() for played in _conditions(clips)]
         side = round(playing_seconds(audio, _AT_A_TIME, _SECONDS_A_PLAYED_SECOND))
@@ -124,11 +191,19 @@ class TwoByTwo:
         playing = {played.name: played for played in _conditions(self._clips(mac))}
         stored_outputs = StoredModelOutputsOnShelf(mac.shelf, self.builds)
         decoding = _Decoding(Remembered[bytes](mac.remembered_decoding, "decoded", "key", "words"))
-        # Kept beside Translation's replies, so before and after share them and the same request gets the same answer.
-        requests = HaikuRequests(self.guesser, self.sent, kept_replies(mac.remembered_replies))
-        # Its Target language is no Source language, unlike in a session, so the reader leaves hearing, and English's
-        # word list, as they would be without it.
-        reader = (READER, self.direction.target)
+        part = self.part
+        source = part.source
+        requests: HaikuRequests | None = None
+        reader: tuple[str, str] | None = None
+        # Every side keeps who-spoke-when's hand-off as it plays, for the next to reuse if its part may.
+        hand_offs = HandOffs(mac.hand_offs, self.code, reuses=part.reuses_hand_offs)
+        if isinstance(part, TranslationBenchmark):
+            # Kept beside Translation's replies, so before and after share them and the same request gets the same
+            # answer.
+            requests = HaikuRequests(part.translator, part.sent, kept_replies(mac.remembered_replies))
+            # Its Target language is no Source language, unlike in a session, so the reader leaves hearing, and
+            # English's word list, as they would be without it.
+            reader = (READER, part.direction.target)
 
         async def played(name: str, guesser: Translator) -> _ClipPlayed:
             each = playing[name]
@@ -136,20 +211,14 @@ class TwoByTwo:
             decoded = _Decoded()
             _DECODED.set(decoded)
             back = await stored_outputs.replayed(
-                clip, mac.stored_outputs, answered_after(GUESS_SECONDS, guesser), (self.direction.source,), reader
+                clip, mac.stored_outputs, answered_after(GUESS_SECONDS, guesser), (source,), reader, hand_offs
             )
             if back is None:
                 raise Stopped(
                     f"{clip.name} has no Stored model outputs that replay for today's models; it needs hearing again."
                 )
-            target = self.direction.target
-            figures = replace(
-                clip_figures(clip.name, clip.reference, back.table.saved, back.heard),
-                latencies=latencies(back.table, target, GUESS_SECONDS),
-                normalized_erasure=normalized_erasure(back.table, target),
-                clauses=shown_clauses(back.table, target, GUESS_SECONDS),
-            )
-            scored = score(back.table, clip, self.direction.source)
+            figures = part.figures(clip, back)
+            scored = score(back.table, clip, source)
             row = viewed_row(figures, len(clip.reference), scored.words_said, scored.wrong_words)
             viewed = viewed_clip(
                 clip,
@@ -161,53 +230,69 @@ class TwoByTwo:
                 scored.firsts_by_line,
                 scored.who_is_who,
                 back.table.received.get(READER, ()),
-                figures.clauses,
+                figures.clauses if isinstance(figures, TranslationFigures) else (),
             )
-            return _ClipPlayed(figures, viewed, decoded.fresh, decoded.remembered)
+            return _ClipPlayed(figures, viewed, decoded.fresh, decoded.remembered, back.reused)
 
         # Set before the players are forked, so each plays all its Clips within them. Estimated here, once all have
         # played, as the players are forked and the estimator runs on the graphics chip.
         with remembering_decoding(decoding), stored_outputs.replaying():
-            played_all = played_side_by_side(list(playing), _AT_A_TIME, _EACH_AT_ONCE, requests, played)
-        estimating = RememberedEstimates(self.quality_estimator, mac.remembered_estimates)
-        both = _estimated(played_all, estimating)
-        by_condition: dict[str, list[ClipFigures]] = {}
-        for each, clip_played in zip(playing.values(), both, strict=True):
+            played_all = played_side_by_side(
+                list(playing), _AT_A_TIME, _EACH_AT_ONCE, NEVER_ASKED if requests is None else requests, played
+            )
+        counts: dict[str, Any] = {}
+        if isinstance(part, TranslationBenchmark):
+            assert requests is not None
+            estimating = RememberedEstimates(part.quality_estimator, mac.remembered_estimates)
+            played_all = _estimated(played_all, estimating)
+            counts = {
+                **requests_results(requests),
+                QUALITY_ESTIMATES: {"fresh": estimating.fresh, "remembered": estimating.remembered},
+            }
+        by_condition: dict[str, list[Any]] = {}
+        for each, clip_played in zip(playing.values(), played_all, strict=True):
             by_condition.setdefault(each.condition, []).append(clip_played.figures)
         results = {
             "conditions": [condition_figures(condition, clips) for condition, clips in by_condition.items()],
-            **requests_results(requests),
+            **counts,
             DECODING: {
-                "fresh": sum(clip_played.fresh for clip_played in both),
-                "remembered": sum(clip_played.remembered for clip_played in both),
+                "fresh": sum(clip_played.fresh for clip_played in played_all),
+                "remembered": sum(clip_played.remembered for clip_played in played_all),
             },
-            QUALITY_ESTIMATES: {"fresh": estimating.fresh, "remembered": estimating.remembered},
+            HAND_OFFS: {
+                "played": sum(not clip_played.reused for clip_played in played_all),
+                "reused": sum(clip_played.reused for clip_played in played_all),
+            },
         }
-        side = ViewerDiarizationSide(run, started.isoformat(), tuple(clip_played.viewed for clip_played in both))
+        side = ViewerDiarizationSide(run, started.isoformat(), tuple(clip_played.viewed for clip_played in played_all))
         return PlayedSide(results, {VIEWER_FILE: written(side)})
 
     def _clips(self, mac: Mac) -> tuple[Clip, ...]:
         """Every Clip of the Source language's Test set. Raises Stopped when it has none."""
-        return kept_clips(self.material.test_set(self.direction.source), mac.shelf, mac.local_copies)
+        return kept_clips(self.material.test_set(self.part.source), mac.shelf, mac.local_copies)
 
 
 def _estimated(played: list[_ClipPlayed], estimating: RememberedEstimates) -> list[_ClipPlayed]:
     """`played`, each Clause's forms shown given their Quality estimate against its Final words, all at once, and each
     Clip's scores in the Viewer with them."""
+    translated: list[tuple[_ClipPlayed, TranslationFigures]] = []
+    for clip in played:
+        assert isinstance(clip.figures, TranslationFigures), "only the Translation benchmark's Clips are estimated"
+        translated.append((clip, clip.figures))
     pairs = [
         pair
-        for clip in played
-        for clause in clip.figures.clauses
+        for _, figures in translated
+        for clause in figures.clauses
         for pair in ((clause.said, clause.first), (clause.said, clause.final))
     ]
     estimates = iter(estimating.estimates(pairs))
     estimated = []
-    for clip in played:
+    for clip, figures in translated:
         clauses = tuple(
             replace(clause, first_estimate=next(estimates), final_estimate=next(estimates))
-            for clause in clip.figures.clauses
+            for clause in figures.clauses
         )
-        figures = replace(clip.figures, clauses=clauses)
+        figures = replace(figures, clauses=clauses)
         [row] = clip.viewed.scores
         viewed = replace(
             clip.viewed,

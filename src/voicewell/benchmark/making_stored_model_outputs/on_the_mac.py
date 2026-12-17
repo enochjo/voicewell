@@ -27,7 +27,6 @@ _CODE = "code.tar.gz"
 # Where each rental keeps its code and logs on the Home shelf, in a folder claimed in the Mac's Benchmark folder.
 _RENTALS = "model-outputs-rentals"
 
-_TRAINING = "training"
 # Measured: the first round of 14 Dec heard about 62 Clips on an RTX A4000 in the 7,000 s between installing and
 # its 2-hour stop, about 112 s each (the 10 Dec rental's 49 s a clip was not borne out).
 _EACH_CLIP = timedelta(seconds=112)
@@ -55,18 +54,15 @@ class MakingStoredModelOutputs:
     checkout: Path
 
 
-def hear_on_gpus(asked: Sequence[str], mac: Mac, gpus: MakingStoredModelOutputs) -> str:
-    """Rents GPUs to hear every Clip of the Test set, and the Training set's if `asked`, not yet replaying; says what
-    was rented. Raises Stopped, in one line, for a word it doesn't know or a language with no Test set yet."""
-    for word in asked:
-        if word != _TRAINING:
-            raise Stopped(f'"{word}" is nothing scripts/bench make-stored-model-outputs hears.')
+def hear_on_gpus(training: bool, mac: Mac, gpus: MakingStoredModelOutputs) -> str:
+    """Rents GPUs to hear every Clip of the Test set, and the Training set's if `training`, not yet replaying; says what
+    was rented. Raises Stopped, in one line, for a set the language doesn't have yet."""
     sets: list[tuple[str, Sequence[Clip]]] = []
     if gpus.test_set is not None:
         sets.append((gpus.test_set, kept_clips(gpus.test_set, mac.shelf, mac.local_copies)))
-    elif _TRAINING not in asked:
+    elif not training:
         raise Stopped("This language has no Test set yet, so nothing was rented.")
-    if _TRAINING in asked:
+    if training:
         if gpus.training_set is None:
             raise Stopped("This language has no Training set yet, so nothing was rented.")
         sets.append((gpus.training_set, kept_clips(gpus.training_set, mac.shelf, mac.local_copies)))

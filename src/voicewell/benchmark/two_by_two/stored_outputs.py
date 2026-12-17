@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC
 from pathlib import Path
 
+from voicewell.benchmark.two_by_two.hand_offs import HandOffs
 from voicewell.benchmark.two_by_two.kept_clips import Clip
 from voicewell.bubbles.translator import Translator
 from voicewell.candidates import TODAY
@@ -29,7 +30,7 @@ from voicewell.hearing import (
 )
 from voicewell.hearing.timeline import hearing_times
 from voicewell.home_shelf import HomeShelf
-from voicewell.played_table import PlayedTable
+from voicewell.played_table import HandOff, KeepingHandOff, PlayedTable
 from voicewell.renting import Card
 
 # Stored model outputs count as kept once their _HEARD_ON, written last, is.
@@ -52,7 +53,7 @@ class StoredModelOutputsOnShelf:
         with hearing_times(TODAY.times_heard):
             # Neither guessing nor the Group's Enrolled voices change anything Hearing asks.
             asyncio.run(
-                clip.play(recording, GroupVoices.kept_in_memory(), lambda _: _NEVER_ASKED, clip.source_languages)
+                clip.play(recording, GroupVoices.kept_in_memory(), lambda _: NEVER_ASKED, clip.source_languages)
             )
         outputs = StoredModelOutputs(heard_with(recording.builds, TODAY.times_heard), clip.audio, recording.kept())
         way = _way(clip, outputs.heard_with)
@@ -102,7 +103,7 @@ class StoredModelOutputsOnShelf:
     def oldest_copied(self, clip: Clip, on_the_mac: Path) -> StoredModelOutputs | None:
         """The oldest Stored model outputs of `clip` copied into `on_the_mac`, as the Benchmark would try first; None
         for none."""
-        copies = sorted(_on_the_mac(on_the_mac, _way(clip, self._heard_with)).glob(f"*{_OUTPUTS}"))
+        copies = self._copies(clip, on_the_mac)
         return StoredModelOutputs.read(copies[0].read_bytes()) if copies else None
 
     def usable_of(self, clips: Iterable[Clip], on_the_mac: Path) -> frozenset[str]:
@@ -114,7 +115,7 @@ class StoredModelOutputsOnShelf:
         return frozenset(
             clip.name
             for clip in clips
-            if clip.name in copied and self.played_back(clip, on_the_mac, lambda _: _NEVER_ASKED, clip.source_languages)
+            if clip.name in copied and self.played_back(clip, on_the_mac, lambda _: NEVER_ASKED, clip.source_languages)
         )
 
     def played_back(
@@ -128,7 +129,8 @@ class StoredModelOutputsOnShelf:
         """`clip` played back from the oldest Stored model outputs in `on_the_mac` that replays, as `Clip.play` plays it,
         by a Group remembering nobody; None for none."""
         with self.replaying():
-            return asyncio.run(self.replayed(clip, on_the_mac, translator, source, reader))
+            played = asyncio.run(self._played_whole(clip, on_the_mac, translator, source, reader))
+        return None if played is None else played[0]
 
     @contextmanager
     def replaying(self) -> Iterator[None]:
@@ -142,32 +144,66 @@ class StoredModelOutputsOnShelf:
         on_the_mac: Path,
         translator: Callable[[SteppedClock], Translator],
         source: tuple[str, ...],
-        reader: tuple[str, str] | None = None,
+        reader: tuple[str, str] | None,
+        hand_offs: HandOffs,
     ) -> "PlayedBack | None":
-        """As `played_back`, on the running loop, beside other Clips played back at once; only within `replaying`."""
-        copies = _on_the_mac(on_the_mac, _way(clip, self._heard_with))
+        """As `played_back`, on the running loop, beside other Clips played back at once; only within `replaying`.
+        Who-spoke-when's hand-off is replayed from `hand_offs` if one may be, else kept into them."""
+        # Who-spoke-when hears no reader, so a translation side's hand-off is a diarization side's too.
+        played_as = [clip.name, clip.audio, *sorted(phone.name for phone in clip.phones), *source]
+        label = hand_offs.label(played_as, self._copies(clip, on_the_mac))
+        if (hand_off := hand_offs.reused(label)) is not None:
+            table = await clip.play(hand_off, GroupVoices.kept_in_memory(), translator, source, reader)
+            return PlayedBack(table, ())
+        played = await self._played_whole(clip, on_the_mac, translator, source, reader)
+        if played is None:
+            return None
+        back, kept = played
+        hand_offs.keep(label, kept)
+        return back
+
+    async def _played_whole(
+        self,
+        clip: Clip,
+        on_the_mac: Path,
+        translator: Callable[[SteppedClock], Translator],
+        source: tuple[str, ...],
+        reader: tuple[str, str] | None,
+    ) -> "tuple[PlayedBack, HandOff] | None":
+        """As `played_back`, on the running loop, with who-spoke-when's hand-off as it played."""
         phones = {phone.name for phone in clip.phones}
-        for copy in sorted(copies.glob(f"*{_OUTPUTS}")):
+        for copy in self._copies(clip, on_the_mac):
             kept = StoredModelOutputs.read(copy.read_bytes())
             heard = tuple(beat for beat in kept.beats if beat.phone in phones)
             replaying = Replay(StoredModelOutputs(kept.heard_with, kept.audio, heard))
-            played = await clip.play(replaying, GroupVoices.kept_in_memory(), translator, source, reader)
+            keeping = KeepingHandOff(replaying)
+            played = await clip.play(keeping, GroupVoices.kept_in_memory(), translator, source, reader)
             if isinstance(replaying.outcome(), Replayed):
-                return PlayedBack(played, tuple(beat.heard for beat in heard))
+                return PlayedBack(played, tuple(beat.heard for beat in heard)), keeping.kept()
         return None
+
+    def _copies(self, clip: Clip, on_the_mac: Path) -> list[Path]:
+        """The Mac's copies of `clip`'s Stored model outputs in `on_the_mac`, oldest first."""
+        return sorted(_on_the_mac(on_the_mac, _way(clip, self._heard_with)).glob(f"*{_OUTPUTS}"))
 
 
 @dataclass(frozen=True)
 class PlayedBack:
-    """A Clip played back: the table as played, and all the Listener heard of its Phones, beat by beat."""
+    """A Clip played back: the table as played, and all the Listener heard of its Phones, beat by beat, none if
+    who-spoke-when's hand-off was reused."""
 
     table: PlayedTable
     heard: tuple[Heard, ...]
 
+    @property
+    def reused(self) -> bool:
+        """Whether who-spoke-when's hand-off was replayed from the Mac's cache, so nothing was heard."""
+        return not self.heard
+
 
 class _NeverAsked:
-    """Hearing a Clip to keep its Stored model outputs, nothing is translated and each "…" stays, as Hearing never reads
-    what is shown."""
+    """A translator never answering, so nothing is translated and each "…" stays: for hearing a Clip to keep its Stored
+    model outputs, as Hearing never reads what is shown, and for the Diarization benchmark, which never translates."""
 
     async def translate(self, request: object) -> None:
         return None
@@ -179,7 +215,7 @@ class _NeverAsked:
         return None
 
 
-_NEVER_ASKED: Translator = _NeverAsked()
+NEVER_ASKED: Translator = _NeverAsked()
 
 
 def _way(clip: Clip, heard_with: HeardWith) -> str:

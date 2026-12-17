@@ -12,8 +12,9 @@ from voicewell.benchmark.two_by_two.metrics import (
     PURITY,
     QUALITY_ESTIMATE,
     SPEAKER_COUNT_ERROR,
-    ClipFigures,
+    DiarizationFigures,
     ShownClause,
+    TranslationFigures,
     median_and_worst,
 )
 from voicewell.benchmark.metric import counted, median_and_slowest, number_said
@@ -98,9 +99,16 @@ def viewed_clauses(clauses: Sequence[ShownClause]) -> tuple[ViewerClause, ...]:
     )
 
 
-def viewed_row(figures: ClipFigures, turns: int, words_said: int, wrong_words: int) -> ScoredRow:
-    """A Clip's figures as the Viewer shows them, beside its Reference turns and its words said and shown wrong;
-    Purity only where its figures hold it; Latency and the Quality estimate as median and worst over its Clauses."""
+def viewed_row(
+    figures: DiarizationFigures | TranslationFigures, turns: int, words_said: int, wrong_words: int
+) -> ScoredRow:
+    """A Clip's figures as the Viewer shows them, its part's Metrics alone, beside its Reference turns and its words said
+    and shown wrong; Purity only where held; Latency and the Quality estimate as median and worst over its Clauses."""
+    metrics = _diarization_row(figures) if isinstance(figures, DiarizationFigures) else _translation_row(figures)
+    return ScoredRow(figures.name, turns, words_said, wrong_words, metrics, metrics)
+
+
+def _diarization_row(figures: DiarizationFigures) -> tuple[ScoredMetric, ...]:
     shares = tuple(
         ScoredMetric(metric, MEANINGS[metric], (ShownFigure("share", percent_said(share), False),), None)
         for metric, share in ((COVERAGE, figures.coverage), (PURITY, figures.purity))
@@ -112,6 +120,10 @@ def viewed_row(figures: ClipFigures, turns: int, words_said: int, wrong_words: i
         (ShownFigure("shown", count_said(figures.speakers, figures.voices), False),),
         None,
     )
+    return (*shares, count)
+
+
+def _translation_row(figures: TranslationFigures) -> tuple[ScoredMetric, ...]:
     latency = median_and_worst(figures.latencies)
     seconds = ScoredMetric(
         LATENCY,
@@ -135,8 +147,7 @@ def viewed_row(figures: ClipFigures, turns: int, words_said: int, wrong_words: i
         tuple(ShownFigure(said, number_said(estimates[said]), False) for said in ("median", "worst")),
         None,
     )
-    metrics = (*shares, count, seconds, normalized_erasure, estimate)
-    return ScoredRow(figures.name, turns, words_said, wrong_words, metrics, metrics)
+    return (seconds, normalized_erasure, estimate)
 
 
 def percent_said(share: float | None) -> str:
