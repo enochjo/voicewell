@@ -4,12 +4,12 @@ Phone, beside the Saved lines. Like the startups, it sits outside the eleven mod
 program Voicewell deploys loads it."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from starlette.applications import Starlette
 
-from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials
+from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, BubbleGone, BubbleNow
 from voicewell.bubbles.translator import (
     Guess,
     GuessToTranslate,
@@ -24,7 +24,7 @@ from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.trace import Saying, TraceEntry
-from voicewell.phone_link import Bubble, LineSaved, LiveLine, LiveLineEnded, phone_connections
+from voicewell.phone_link import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
     ClosedBySession,
@@ -41,6 +41,9 @@ from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
 # needs nothing more of the Transcript or the Phone link.
 __all__ = [
     "Bubble",
+    "BubbleEnded",
+    "BubbleGone",
+    "BubbleNow",
     "bubble_sent",
     "TODAYS_BUBBLE_DIALS",
     "TODAYS_DIALS",
@@ -77,9 +80,12 @@ class PlayedTable:
     received: Mapping[str, tuple[Received, ...]]
     # Every key moment of its Trace, in the order said.
     trace: tuple[TraceEntry, ...]
-    # Each Phone that spoke a language the session may hear, a Spoken language once it chose, so showed the Bubbles in
+    # Each Phone that spoke a language the session may hear, a Source language once it chose, so showed the Bubbles in
     # it as heard.
     as_heard: frozenset[str]
+    # Every change to a Bubble, by each Target language, in the order its readers were told them, each with the
+    # clauses it shows and the words they translate, which no Phone is sent.
+    bubbles: Mapping[str, tuple[BubbleNow | BubbleGone, ...]] = field(default_factory=dict)
 
 
 async def play_table(
@@ -96,11 +102,23 @@ async def play_table(
 ) -> PlayedTable:
     """Plays `phones`, the first the Host's, each Recording heard by its Phone's name, for `seconds` of a session that
     may hear `speakable` spoken, by default every speakable language, and until all is heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
-    # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays.
-    clock = SteppedClock.moved_only_by_steps()
+    # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays; and
+    # it is the only clock stepped on its loop, so it settles, each step finding the same however long Haiku took.
+    clock = SteppedClock.settling()
     started = clock.now()
     kept = _Keeping(clock, started)
-    session = SessionApp(listener, clock, voices, speakable, dials, bubble_dials, translator(clock), kept)
+    bubbles: dict[str, list[BubbleNow | BubbleGone]] = {}
+    session = SessionApp(
+        listener,
+        clock,
+        voices,
+        speakable,
+        dials,
+        bubble_dials,
+        translator(clock),
+        kept,
+        lambda language, bubble: bubbles.setdefault(language, []).append(bubble),
+    )
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
         await table.play_until(seconds)
@@ -112,7 +130,8 @@ async def play_table(
         shown = dict(zip(phones, table.shown, strict=True))
         received = dict(zip(phones, table.received, strict=True))
         as_heard = frozenset(name for name, phone in phones.items() if phone.reads_in in speakable)
-        played = PlayedTable(session.saved(), closed, shown, received, tuple(kept.moments), as_heard)
+        told = {language: tuple(changes) for language, changes in bubbles.items()}
+        played = PlayedTable(session.saved(), closed, shown, received, tuple(kept.moments), as_heard, told)
         await table.name_voices(names_at_the_end(played))
         await session.voices_saved()
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
@@ -149,18 +168,12 @@ class _AnsweredAfter:
         self._translator = translator
         self._session_clock = session_clock
 
-    async def translate(self, asked: ToTranslate) -> Translation | None:
-        answer = await self._session_clock.paused_while(self._translator.translate(asked))
-        # The session's clock still reads when the translation was asked for, so it answers as long after that.
-        await self._session_clock.sleep(self._seconds)
-        return answer
+    async def translate(self, request: ToTranslate) -> Translation | None:
+        # The session plays on while Haiku answers, but never past when the answer arrives until it has.
+        return await self._session_clock.done_after(self._seconds, self._translator.translate(request))
 
-    async def guess(self, asked: ToGuess) -> Guess | None:
-        answer = await self._session_clock.paused_while(self._translator.guess(asked))
-        await self._session_clock.sleep(self._seconds)
-        return answer
+    async def guess(self, request: ToGuess) -> Guess | None:
+        return await self._session_clock.done_after(self._seconds, self._translator.guess(request))
 
-    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        answer = await self._session_clock.paused_while(self._translator.translate_guess(asked))
-        await self._session_clock.sleep(self._seconds)
-        return answer
+    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
+        return await self._session_clock.done_after(self._seconds, self._translator.translate_guess(request))

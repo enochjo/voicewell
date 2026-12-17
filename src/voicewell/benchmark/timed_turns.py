@@ -1,11 +1,9 @@
-"""Turns timed word by word by a human transcriber, as both benchmarks read them, and the timing rule
-the Translation benchmark labels them by. It also says which Clips have 2 to 4 speakers, for the fitting script's report."""
+"""Turns timed word by word by a human transcriber, as the Benchmark and Clip making read them. It also says which Clips
+have 2 to 4 speakers, for the fitting script's report."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-# A short reply is a turn this long or shorter, whatever its words.
-_SHORT_REPLY_SECONDS = 1.0
 # How many speakers a Clip of few speakers has, fewest and most: an unmeasured starting value (spec #944).
 FEW_SPEAKERS = (2, 4)
 
@@ -34,26 +32,6 @@ class Turn:
     def said(self) -> str:
         """Its words, as one line."""
         return " ".join(word.text for word in self.words)
-
-    @property
-    def short_reply(self) -> bool:
-        """Whether it lasts 1 s or less, whatever its words."""
-        return self.end_s - self.start_s <= _SHORT_REPLY_SECONDS
-
-
-def talked_over(turns: Sequence[Turn], number: int) -> bool:
-    """Whether the turn numbered `number` of `turns` lasts over 1 s and at least half its words share some time with
-    another talker's turn of over 1 s. A word merely touching that turn's start or end shares no time with it."""
-    turn = turns[number]
-    if turn.short_reply or not turn.words:
-        return False
-    others = [other for other in turns if other.speaker != turn.speaker and not other.short_reply]
-    over = [
-        word
-        for word in turn.words
-        if any(word.start_s < other.end_s and other.start_s < word.end_s for other in others)
-    ]
-    return 2 * len(over) >= len(turn.words)
 
 
 def few_speakers(people: int, talk: Iterable[tuple[str, float]]) -> bool:

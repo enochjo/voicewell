@@ -158,8 +158,8 @@ export interface Corrected {
 }
 
 /**
- * Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
- * voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
+ * Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, unique in the session; its
+ * voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, in grey,
  * then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and beneath, the
  * words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown.
  */
@@ -181,7 +181,7 @@ export interface BubbleEnded {
 }
 
 /**
- * Tells a Phone the session's Spoken languages, `spoken`, in READING_LANGUAGES' order, and how many Phones are
+ * Tells a Phone the session's Source languages, `spoken`, in TARGET_LANGUAGES' order, and how many Phones are
  * `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
  * yet to choose; `yours`, whether it is this Phone.
  */
@@ -307,10 +307,10 @@ export interface NameVoice {
 
 /**
  * Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
- * READING_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
+ * TARGET_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
  * any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing.
  */
-export interface ReadingLanguageChosen {
+export interface TargetLanguageChosen {
   readonly kind: "reading_language_chosen";
   readonly language: string;
 }
@@ -324,10 +324,10 @@ export interface EndSession {
 }
 
 /** Every message a Phone sends on its text connection. */
-export type FromPhoneOnText = NameVoice | ReadingLanguageChosen | EndSession;
+export type FromPhoneOnText = NameVoice | TargetLanguageChosen | EndSession;
 
-/** Every Reading language a Phone may choose, by its code, with its name in its own script. */
-export const readingLanguages = {
+/** Every Target language a Phone may choose, by its code, with its name in its own script. */
+export const targetLanguages = {
   eng_Latn: "English",
   spa_Latn: "Español",
   por_Latn: "Português",
@@ -345,8 +345,8 @@ export const readingLanguages = {
   yor_Latn: "Yorùbá",
 } as const;
 
-/** The BCP 47 language subtag a browser gives a device set to each Reading language, by its code. */
-export const readingLanguageDeviceTags = {
+/** The BCP 47 language subtag a browser gives a device set to each Target language, by its code. */
+export const targetLanguageDeviceTags = {
   eng_Latn: "en",
   spa_Latn: "es",
   por_Latn: "pt",

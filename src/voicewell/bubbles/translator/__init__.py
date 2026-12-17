@@ -8,7 +8,7 @@ from typing import Protocol
 from voicewell.hearing import DROWNED_WORD, DrownedWord
 
 __all__ = [
-    "Ask",
+    "TranslatorRequest",
     "Clause",
     "Guess",
     "GuessToTranslate",
@@ -36,24 +36,24 @@ def as_translated(words: Iterable[SaidWord]) -> str:
 @dataclass(frozen=True)
 class MeetingLine:
     """One stretch of the meeting so far: the Voice that said it, `voice`, by its number, a code that is
-    never a name, or None while that isn't known; its `spoken` words, as heard; and their translation into the Reading
+    never a name, or None while that isn't known; its `words`, as heard; and their translation into the Target
     language asked for, `translated`, as the translator gave it, empty while none has arrived."""
 
     voice: int | None
-    spoken: tuple[SaidWord, ...]
+    words: tuple[SaidWord, ...]
     translated: str
 
 
 @dataclass(frozen=True)
 class ToTranslate:
-    """One voice's speech, each word one of the speech model's timed words, said in `spoken_language`, to translate
-    into `reading_language`, each an ISO 639-3 and ISO 15924 code such as "kor_Hang", keeping each Drowned word in its
+    """One voice's speech, each word one of the speech model's timed words, said in `source_language`, to translate
+    into `target_language`, each an ISO 639-3 and ISO 15924 code such as "kor_Hang", keeping each Drowned word in its
     place. More of it may follow unless `finished`. `meeting` is the meeting around it, oldest first, this voice's
     speech before it included."""
 
     speech: tuple[SaidWord, ...]
-    spoken_language: str
-    reading_language: str
+    source_language: str
+    target_language: str
     meeting: tuple[MeetingLine, ...]
     finished: bool
 
@@ -61,10 +61,10 @@ class ToTranslate:
 @dataclass(frozen=True)
 class Said:
     """One stretch of the meeting, as shown: the Voice that said it, `voice`, by its number, a code that is
-    never a name, or None while that isn't known; and its `spoken` words, as heard."""
+    never a name, or None while that isn't known; and its `words`, as heard."""
 
     voice: int | None
-    spoken: tuple[SaidWord, ...]
+    words: tuple[SaidWord, ...]
 
 
 @dataclass(frozen=True)
@@ -115,43 +115,44 @@ class Translation:
 @dataclass(frozen=True)
 class GuessToTranslate:
     """The Guessed word of the Drowned word at `place` in `speech`, one clause of speech as said, to put into
-    `reading_language`, where `translated`, that clause's translation, keeps one DROWNED_WORD for each of its Drowned
+    `target_language`, where `translated`, that clause's translation, keeps one DROWNED_WORD for each of its Drowned
     words, in the order said."""
 
     speech: tuple[SaidWord, ...]
     place: int
     translated: str
-    reading_language: str
+    target_language: str
 
 
 @dataclass(frozen=True)
 class TranslatedGuess:
-    """A Guessed word put into a Reading language, `word`, one word; and what that cost, in US `cents`."""
+    """A Guessed word put into a Target language, `word`, one word; and what that cost, in US `cents`."""
 
     word: str
     cents: float
 
 
-# Every kind of ask a translator answers.
-type Ask = ToTranslate | ToGuess | GuessToTranslate
+# Every kind of request a translator answers: a Translation request, a guess, or a Guessed word to put into a
+# Target language.
+type TranslatorRequest = ToTranslate | ToGuess | GuessToTranslate
 
 
 class Translator(Protocol):
-    """Translates speech into any Reading language clause by clause, the same way for every one, guesses the Drowned
-    words of finished speech, and puts a Guessed word into a Reading language, through the one connection, knowing
+    """Translates speech into any Target language clause by clause, the same way for every one, guesses the Drowned
+    words of finished speech, and puts a Guessed word into a Target language, through the one connection, knowing
     nothing of when its answers are shown, or how."""
 
-    async def translate(self, asked: ToTranslate) -> Translation | None:
-        """The translation of `asked`, clause by clause, or None, no answer, when translating it fails for any reason;
+    async def translate(self, request: ToTranslate) -> Translation | None:
+        """The translation of `request`, clause by clause, or None, no answer, when translating it fails for any reason;
         it never raises."""
         ...
 
-    async def guess(self, asked: ToGuess) -> Guess | None:
-        """A guess of each Drowned word of `asked` not yet guessed, or None, no answer, when guessing fails for any
+    async def guess(self, request: ToGuess) -> Guess | None:
+        """A guess of each Drowned word of `request` not yet guessed, or None, no answer, when guessing fails for any
         reason, or gives other than one answer for each; it never raises."""
         ...
 
-    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        """The Guessed word of `asked` in its Reading language, as it fills that clause's translation, or None, no
+    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
+        """The Guessed word of `request` in its Target language, as it fills that clause's translation, or None, no
         answer, when that fails for any reason or gives other than one word; it never raises."""
         ...

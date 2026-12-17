@@ -1,14 +1,15 @@
-"""The translator's Replay, for the Benchmark: an ask asked before, word for word, model and instructions included, is
-answered at once from the reply kept, and only a new ask goes to the translator. Translation requests, guesses and guesses
+"""The translator's Replay, for the Benchmark: a request made before, word for word, model and instructions included, is
+answered at once from the reply kept, and only a new one goes to the translator. Translation requests, guesses and guesses
 put into words are each kept so."""
 
+import asyncio
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from voicewell.bubbles.translator import (
-    Ask,
+    TranslatorRequest,
     Clause,
     Guess,
     GuessToTranslate,
@@ -21,8 +22,8 @@ from voicewell.bubbles.translator import (
 
 
 class KeptReplies(Protocol):
-    """Where replies are kept between plays, each by a key naming its whole ask: the reply it gives back for a key is
-    the reply once given to that ask."""
+    """Where replies are kept between plays, each by a key naming its whole request: the reply it gives back for a key is
+    the reply once given to that request."""
 
     def recall(self, key: str) -> str | None: ...
 
@@ -30,55 +31,68 @@ class KeptReplies(Protocol):
 
 
 class Replay:
-    """`translator`, its replies kept in `kept` by the ask whole, as `sent` says it: an ask kept is answered at once
-    from its reply, costing nothing; any other goes to `translator`, and a reply is kept. `fresh` and `remembered`
-    count the asks each way, of every kind, and `failed` the fresh ones given no reply."""
+    """`translator`, its replies kept in `kept` by the request whole, as `sent` says it: a request kept is answered at once
+    from its reply, costing nothing; any other goes to `translator`, and a reply is kept. A request already out waits for
+    that one's reply, as kept, so requests at once get the same reply as requests one after another. `fresh` and `remembered`
+    count the requests each way, of every kind, and `failed` the fresh ones given no reply."""
 
-    def __init__(self, translator: Translator, sent: Callable[[Ask], str], kept: KeptReplies) -> None:
+    def __init__(self, translator: Translator, sent: Callable[[TranslatorRequest], str], kept: KeptReplies) -> None:
         self._translator = translator
         self._sent = sent
         self._kept = kept
+        # Each fresh request still out, by its key: set once its reply is kept, or given up.
+        self._out: dict[str, asyncio.Event] = {}
         self.fresh = 0
         self.remembered = 0
         self.failed = 0
 
-    async def translate(self, asked: ToTranslate) -> Translation | None:
-        key, kept = self._recalled(asked)
-        if kept is not None:
-            return Translation(tuple(Clause(last_word, text) for last_word, text in kept), 0.0)
-        reply = await self._translator.translate(asked)
-        self._answered(key, None if reply is None else [[clause.last_word, clause.text] for clause in reply.clauses])
-        return reply
+    async def translate(self, request: ToTranslate) -> Translation | None:
+        return await self._replied(
+            request,
+            lambda: self._translator.translate(request),
+            lambda reply: [[clause.last_word, clause.text] for clause in reply.clauses],
+            lambda kept: Translation(tuple(Clause(last_word, text) for last_word, text in kept), 0.0),
+        )
 
-    async def guess(self, asked: ToGuess) -> Guess | None:
-        key, kept = self._recalled(asked)
-        if kept is not None:
-            return Guess(tuple(kept), 0.0)
-        reply = await self._translator.guess(asked)
-        self._answered(key, None if reply is None else list(reply.words))
-        return reply
+    async def guess(self, request: ToGuess) -> Guess | None:
+        return await self._replied(
+            request,
+            lambda: self._translator.guess(request),
+            lambda reply: list(reply.words),
+            lambda kept: Guess(tuple(kept), 0.0),
+        )
 
-    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
-        key, kept = self._recalled(asked)
-        if kept is not None:
-            return TranslatedGuess(kept, 0.0)
-        reply = await self._translator.translate_guess(asked)
-        self._answered(key, None if reply is None else reply.word)
-        return reply
+    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
+        return await self._replied(
+            request,
+            lambda: self._translator.translate_guess(request),
+            lambda reply: reply.word,
+            lambda kept: TranslatedGuess(kept, 0.0),
+        )
 
-    def _recalled(self, asked: Ask) -> tuple[str, Any]:
-        """The key of `asked`, and its reply as kept, or None, counting it fresh, when none is kept."""
-        key = hashlib.sha256(self._sent(asked).encode()).hexdigest()
-        if (kept := self._kept.recall(key)) is None:
-            self.fresh += 1
-            return key, None
-        self.remembered += 1
-        return key, json.loads(kept)
-
-    def _answered(self, key: str, reply: object) -> None:
-        """Keeps `reply` to the fresh ask of `key`; None is no reply, so the ask goes to the translator again next
-        time."""
-        if reply is None:
-            self.failed += 1
-            return
-        self._kept.keep(key, json.dumps(reply, ensure_ascii=False))
+    async def _replied[R](
+        self,
+        request: TranslatorRequest,
+        fresh: Callable[[], Awaitable[R | None]],
+        to_keep: Callable[[R], object],
+        from_kept: Callable[[Any], R],
+    ) -> R | None:
+        """The reply to `request`: from the one kept, made by `from_kept`; or else `fresh`, kept as `to_keep` makes it,
+        counting it fresh; None, counted failed, is no reply, so the request goes to the translator again next time."""
+        key = hashlib.sha256(self._sent(request).encode()).hexdigest()
+        while (out := self._out.get(key)) is not None:
+            await out.wait()
+        if (kept := self._kept.recall(key)) is not None:
+            self.remembered += 1
+            return from_kept(json.loads(kept))
+        self.fresh += 1
+        self._out[key] = asyncio.Event()
+        try:
+            reply = await fresh()
+            if reply is None:
+                self.failed += 1
+            else:
+                self._kept.keep(key, json.dumps(to_keep(reply), ensure_ascii=False))
+            return reply
+        finally:
+            self._out.pop(key).set()

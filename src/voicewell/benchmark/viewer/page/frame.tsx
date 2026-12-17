@@ -13,16 +13,17 @@ import {
   glideAt,
   heading,
   hop,
-  pairGoesTo,
   runLanguages,
   type ShownError,
   SQUARE_SIGN,
   type Status,
   sessionBar,
   shareOf,
+  squareGoesTo,
   ticks,
   viewerColumns,
   wholeRun,
+  worstEstimated,
 } from "./shown";
 import type { FirstSquare, SentToViewer, WholeRunMark } from "./viewer_file";
 
@@ -70,14 +71,23 @@ export const CONTROL = {
   cursor: "pointer",
 } as const;
 
+// A moment of a Clip gone to from outside its view: the Clip, by its picker value, and the session's moment.
+export interface Moment {
+  readonly place: string;
+  readonly at: number;
+}
+
 // What each benchmark's view is handed: the run, the statuses shown, the Error opened and asking to open one, asking to
-// view a Clip or stretch by its picker value, and the status filter and title row that head its columns.
+// view a Clip by its picker value, the moment of a Clip last gone to and asking to go to one, such as a worst-estimated
+// Clause's, and the status filter and title row that head its columns.
 export interface View {
   readonly run: SentToViewer;
   readonly showing: ReadonlySet<Status>;
   readonly error: ShownError | null;
   readonly open: (error: ShownError) => void;
   readonly choose: (place: string) => void;
+  readonly wentTo: Moment | null;
+  readonly goTo: (moment: Moment) => void;
   readonly filter: ReactNode;
   readonly title: ReactNode;
 }
@@ -224,9 +234,8 @@ export function StatusFilter({
   );
 }
 
-// The title, saying the run's benchmark, with the run under it; the run's languages, said plainly or a chip for each spoken
-// one; and the picker of its Clips or stretches at the far end, under their condition or Test meeting, `chosen`
-// picked; picking asks to `choose`.
+// The title, saying the run's benchmark, with the run under it; the run's languages, said plainly or a chip for each Source
+// language; and the picker of its Clips at the far end, under their Condition, `chosen` picked; picking asks to `choose`.
 export function TitleRow({
   run,
   groups,
@@ -238,14 +247,12 @@ export function TitleRow({
   readonly chosen: string;
   readonly choose: (picked: string) => void;
 }) {
-  const diarization = run.benchmark === "diarization";
   const languages = runLanguages(run);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 16, height: "100%", minWidth: 0 }}>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: INK, lineHeight: 1.15 }}>
-          What went wrong{" "}
-          <span style={{ color: MUTED, fontWeight: 500 }}>in {diarization ? "Diarization" : "Translation"}</span>
+          What went wrong <span style={{ color: MUTED, fontWeight: 500 }}>in Diarization and Translation</span>
         </h1>
         <div style={{ color: MUTED, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {heading(run)}
@@ -270,8 +277,8 @@ export function TitleRow({
         ))}
       </span>
       <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: MUTED }}>
-        {diarization ? "Clip" : "Stretch"}
-        <Dropdown label={diarization ? "Clip" : "Stretch"} groups={groups} chosen={chosen} choose={choose} />
+        Clip
+        <Dropdown label="Clip" groups={groups} chosen={chosen} choose={choose} />
       </span>
     </div>
   );
@@ -521,7 +528,7 @@ type Before = ReturnType<typeof sessionBar>;
 // Where the scrubber's track runs, in px from its top.
 const TRACK_Y = 26;
 
-// The scrubber over the session or stretch to its `end` at its moment `now`: a thin track, hatched as `before` says, the
+// The scrubber over the session to its `end` at its moment `now`: a thin track, hatched as `before` says, the
 // Errors `ticked` as slim markers above it, the one `opened` marked. Dragging asks to `seek`; a marker hovered says its
 // Error, and clicked asks to `open` it.
 function Scrubber({
@@ -767,16 +774,16 @@ export function useGlide(now: number, playing: boolean, glideNext: { current: bo
   return shownAt.current;
 }
 
-// The left column as one accordion, whichever the benchmark: each group of Errors, by Language pair on Translation and by
-// kind on Diarization, the whole run, then the benchmark's `more`, each under the same kind of header, one open at a time
+// The left column as one accordion: each group of Errors, by kind, the whole run, then the benchmark's `more`, each under the same kind of header, one open at a time
 // filling the column, the rest stacked as headers. An Error opened elsewhere opens its group and is scrolled to; the
-// opened Error shows what each side showed in its place. On Translation each Error says its kind.
+// opened Error shows what each side showed in its place.
 export function LeftColumn({
   run,
   showing,
   error,
   open,
   choose,
+  goTo: goToMoment,
   more,
 }: {
   readonly run: SentToViewer;
@@ -784,16 +791,18 @@ export function LeftColumn({
   readonly error: ShownError | null;
   readonly open: (error: ShownError) => void;
   readonly choose: (place: string) => void;
+  readonly goTo: (moment: Moment) => void;
   readonly more: readonly Section[];
 }) {
   const { groups } = errorsShown(run, showing);
   const whole = wholeRun(run);
   const first = firstView(run);
+  const worst = worstEstimated(run);
   // The run's first view is open at first, unless the page opens on an Error.
   const [unfolded, setUnfolded] = useState<string | null>(() => error?.group ?? FIRST_VIEW);
-  // A square or card goes to its reading: its first Error, new first, or with none its first Clip or stretch.
-  const goTo = (spoken: string, reading: string | null) => {
-    const goes = pairGoesTo(run, spoken, reading);
+  // A square or card goes to its Condition: its first Error, new first, or with none its first Clip.
+  const goTo = (name: string) => {
+    const goes = squareGoesTo(run, name);
     if (goes?.error != null) {
       open(goes.error);
     } else if (goes != null) {
@@ -827,16 +836,58 @@ export function LeftColumn({
       body: <FirstView first={first} goTo={goTo} />,
     },
     {
+      key: WORST_ESTIMATED,
+      title: "Worst-estimated Clauses",
+      aside: quiet("after, worst first"),
+      body: (
+        <div style={{ padding: "6px 0" }}>
+          {worst.map(({ condition, clauses }) => (
+            <div key={condition} style={{ marginBottom: 6 }}>
+              <div style={{ fontSize: 11, color: STILL, margin: "4px 10px" }}>{condition}</div>
+              {clauses.length === 0 ? (
+                <div style={{ fontSize: 12, color: MUTED, padding: "2px 10px" }}>No Clause estimated.</div>
+              ) : null}
+              {clauses.map((clause) => (
+                <button
+                  key={`${clause.place} ${clause.at} ${clause.text}`}
+                  type="button"
+                  onClick={() => goToMoment({ place: clause.place, at: clause.at })}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "5px 10px",
+                    border: "none",
+                    borderBottom: "1px solid #eef0f3",
+                    background: "transparent",
+                    cursor: "pointer",
+                    font: "inherit",
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ display: "flex", gap: 8, fontSize: 11 }}>
+                    <span style={{ color: MUTED }}>{clause.where}</span>
+                    <span style={{ color: INK, fontWeight: 600, marginLeft: "auto" }}>{clause.estimate}</span>
+                  </div>
+                  <div>{clause.text}</div>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
       key: "Whole run",
       title: first.everyMetric,
       aside: quiet(whole.heading),
       body: (
         <div style={{ padding: "6px 10px" }}>
-          {whole.groups.map(({ pair, row, marks }) => (
-            <div key={`${pair ?? ""} ${row ?? ""}`} style={{ marginBottom: 6 }}>
-              {pair === null && row === null ? null : (
+          {whole.groups.map(({ direction, row, marks }) => (
+            <div key={`${direction ?? ""} ${row ?? ""}`} style={{ marginBottom: 6 }}>
+              {direction === null && row === null ? null : (
                 <div style={{ fontSize: 11, color: STILL, marginTop: 4 }}>
-                  {[pair, row].filter((said) => said !== null).join(" · ")}
+                  {[direction, row].filter((said) => said !== null).join(" · ")}
                 </div>
               )}
               {marks.map((mark) => (
@@ -990,8 +1041,9 @@ export function LeftColumn({
   );
 }
 
-// The left column's first section's key: the run's first view.
+// The left column's first section's key: the run's first view; and the worst-estimated Clauses' section's.
 const FIRST_VIEW = "First view";
+const WORST_ESTIMATED = "Worst-estimated Clauses";
 
 // A figure's move, before → after, as the run's comparison judged it.
 function Moved({ before, after, moved }: { before: string; after: string; moved: WholeRunMark["moved"] }) {
@@ -1008,21 +1060,16 @@ const SQUARE: Readonly<Record<FirstSquare["moved"], { readonly background: strin
   worse: { background: "#fbd5d5", said: "worse" },
   better: { background: "#d3f0e0", said: "better" },
   "about the same": { background: "#eceef2", said: "about the same" },
-  "no limit yet": {
-    background: "repeating-linear-gradient(45deg,#f3f4f6 0 3px,#e5e7eb 3px 6px)",
-    said: "no limit yet",
-  },
-  "not played": { background: "#fff", said: "not played" },
 };
 
-// The run's first view: the grid, always there and open at first but foldable; a card for each reading that moved;
-// those about the same folded into one line; and the notes. Its verdict is its section's title.
+// The run's first view: the grid, always there and open at first but foldable; a card for each Condition that moved;
+// and those about the same folded into one line. Its verdict is its section's title.
 function FirstView({
   first,
   goTo,
 }: {
   readonly first: ReturnType<typeof firstView>;
-  readonly goTo: (spoken: string, reading: string | null) => void;
+  readonly goTo: (name: string) => void;
 }) {
   const [gridShut, setGridShut] = useState(false);
   const [steadyOpen, setSteadyOpen] = useState(false);
@@ -1049,32 +1096,29 @@ function FirstView({
       <span>{title}</span>
     </button>
   );
-  const square = (shown: ReturnType<typeof firstView>["grid"]["rows"][number]["squares"][number], key: string) =>
-    shown === null ? (
-      <td key={key} style={{ background: "#fafbfc" }} />
-    ) : (
-      <td key={key} style={{ padding: 0 }}>
-        <button
-          type="button"
-          title={`${shown.square.name}: ${SQUARE[shown.square.moved].said}`}
-          onClick={() => goTo(shown.square.spoken, shown.square.reading)}
-          style={{
-            width: "100%",
-            minWidth: 34,
-            height: 28,
-            border: "none",
-            borderRadius: 4,
-            background: SQUARE[shown.square.moved].background,
-            font: "inherit",
-            fontSize: 13,
-            cursor: "pointer",
-            color: shown.square.moved === "worse" ? BAD : shown.square.moved === "better" ? GOOD : INK,
-          }}
-        >
-          {shown.sign}
-        </button>
-      </td>
-    );
+  const square = (shown: ReturnType<typeof firstView>["rows"][number]["square"]) => (
+    <td style={{ padding: 0 }}>
+      <button
+        type="button"
+        title={`${shown.square.name}: ${SQUARE[shown.square.moved].said}`}
+        onClick={() => goTo(shown.square.name)}
+        style={{
+          width: "100%",
+          minWidth: 34,
+          height: 28,
+          border: "none",
+          borderRadius: 4,
+          background: SQUARE[shown.square.moved].background,
+          font: "inherit",
+          fontSize: 13,
+          cursor: "pointer",
+          color: shown.square.moved === "worse" ? BAD : shown.square.moved === "better" ? GOOD : INK,
+        }}
+      >
+        {shown.sign}
+      </button>
+    </td>
+  );
   return (
     <div style={{ padding: "6px 10px", fontSize: 13 }}>
       {fold(!gridShut, `Grid of every ${first.everyMetric.replace("Every Metric, every ", "")}`, () =>
@@ -1083,21 +1127,11 @@ function FirstView({
       {gridShut ? null : (
         <>
           <table style={{ borderCollapse: "separate", borderSpacing: 3, fontSize: 12 }}>
-            {first.grid.columns.length > 0 ? (
-              <thead>
-                <tr>
-                  <th style={{ color: MUTED, fontWeight: 400, textAlign: "left" }}>said in ↓ read in →</th>
-                  {first.grid.columns.map((column) => (
-                    <th key={column}>{column}</th>
-                  ))}
-                </tr>
-              </thead>
-            ) : null}
             <tbody>
-              {first.grid.rows.map(({ name, squares }) => (
+              {first.rows.map(({ name, square: shown }) => (
                 <tr key={name}>
                   <th style={{ textAlign: "left", fontWeight: 600 }}>{name}</th>
-                  {squares.map((shown, place) => square(shown, `${name} ${place}`))}
+                  {square(shown)}
                 </tr>
               ))}
             </tbody>
@@ -1142,7 +1176,7 @@ function FirstView({
           ))}
           <button
             type="button"
-            onClick={() => goTo(card.spoken, card.reading)}
+            onClick={() => goTo(card.name)}
             style={{
               border: "none",
               background: "none",
@@ -1169,11 +1203,6 @@ function FirstView({
             : null}
         </>
       )}
-      {first.notes.map((note) => (
-        <div key={note} style={{ fontSize: 12, color: MUTED, marginTop: 6 }}>
-          {note}
-        </div>
-      ))}
     </div>
   );
 }

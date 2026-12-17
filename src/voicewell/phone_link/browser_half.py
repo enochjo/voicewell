@@ -19,7 +19,7 @@ from voicewell.phone_link.closes import DROPPED, Close
 from voicewell.phone_link.what_shows import bubbles_shown
 from voicewell.phone_link.messages import (
     READING_LANGUAGE_DEVICE_TAGS,
-    READING_LANGUAGES,
+    TARGET_LANGUAGES,
     Bubble,
     BubbleEnded,
     FromPhone,
@@ -55,16 +55,16 @@ def browser_half() -> str:
         f"export type FromPhoneOnText = {' | '.join(message.__name__ for message in from_phone_on_text)};\n"
     )
     languages = "".join(
-        f"  {code}: {json.dumps(name, ensure_ascii=False)},\n" for code, name in READING_LANGUAGES.items()
+        f"  {code}: {json.dumps(name, ensure_ascii=False)},\n" for code, name in TARGET_LANGUAGES.items()
     )
     parts.append(
-        "/** Every Reading language a Phone may choose, by its code, with its name in its own script. */\n"
-        f"export const readingLanguages = {{\n{languages}}} as const;\n"
+        "/** Every Target language a Phone may choose, by its code, with its name in its own script. */\n"
+        f"export const targetLanguages = {{\n{languages}}} as const;\n"
     )
     tags = "".join(f"  {code}: {json.dumps(tag)},\n" for code, tag in READING_LANGUAGE_DEVICE_TAGS.items())
     parts.append(
-        "/** The BCP 47 language subtag a browser gives a device set to each Reading language, by its code. */\n"
-        f"export const readingLanguageDeviceTags = {{\n{tags}}} as const;\n"
+        "/** The BCP 47 language subtag a browser gives a device set to each Target language, by its code. */\n"
+        f"export const targetLanguageDeviceTags = {{\n{tags}}} as const;\n"
     )
     parts.append(_audio_frame())
     parts.append(_phone_recorder())

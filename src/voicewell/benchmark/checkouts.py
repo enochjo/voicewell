@@ -11,13 +11,13 @@ from pathlib import Path
 from voicewell.benchmark.stopped import Stopped
 
 _MAIN = "main"
-# The Benchmark's own copy of the "before" code, kept in the Mac's Benchmark folder and checked out again for each reading.
+# The Benchmark's own copy of the "before" code, kept in the Mac's Benchmark folder and checked out again for each run.
 _BEFORE_CODE = "before-code"
 
 
 @dataclass(frozen=True)
 class Checkouts:
-    """The `working_copy` a reading was asked from, and `plays`, which runs the Benchmark's side command, as
+    """The `working_copy` a run was asked from, and `plays`, which runs the Benchmark's side command, as
     scripts/bench is given it, with the code checked out in a folder."""
 
     working_copy: Path

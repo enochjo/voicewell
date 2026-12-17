@@ -2,4 +2,4 @@
 
 
 class Stopped(Exception):
-    """Why a reading can't go on, in one short line of plain English, with nothing kept."""
+    """Why a run can't go on, in one short line of plain English, with nothing kept."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Benchmark on the Mac: alone it reads the Diarization benchmark, <plan> a Translation plan; make-stored-model-outputs <code>
-# rents GPUs for Stored model outputs; label <code> has Opus label Test meetings; view <run> shows a run of either benchmark.
+# The Benchmark on the Mac: alone English → Korean, <code> or <from>→<to> another direction once;
+# make-stored-model-outputs <code> rents GPUs for Stored model outputs; view <run> shows a run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh

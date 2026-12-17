@@ -6,7 +6,7 @@ import asyncio
 import dataclasses
 import math
 import secrets
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -34,7 +34,7 @@ from voicewell.phone_link import (
     LiveLineEnded,
     NameVoice,
     Phone,
-    ReadingLanguageChosen,
+    TargetLanguageChosen,
     Recording,
     SessionChange,
     SessionEnded,
@@ -58,7 +58,7 @@ ENDS_BEFORE_STOP = timedelta(minutes=5)
 
 class SessionApp:
     """One session, until its GPU is ended, hearing every Phone through `listener`. Each Phone in it is sent every
-    line, voice change and Voice name as it happens, and every Bubble in the language it says it speaks; its Spoken
+    line, voice change and Voice name as it happens, and every Bubble in the language it says it speaks; its Source
     languages, those its Phones speak of `speakable`, are followed by speech from each change on. The Group's
     Enrolled voices are kept as they change, so a session that ends early, however it ends, loses none of them."""
 
@@ -72,8 +72,11 @@ class SessionApp:
         bubble_dials: BubbleDials,
         translator: Translator,
         recorder: Recorder,
+        bubble_watched: Callable[[str, BubbleNow | BubbleGone], None] | None = None,
     ) -> None:
         self._clock = clock
+        # Told each Bubble change in each Target language as Phones reading it are, as a played table keeps them.
+        self._bubble_watched = bubble_watched
         # Set once the Host's Phone asks to end the session.
         self._end_asked = asyncio.Event()
         self._unused_host_passes: set[str] = set()
@@ -88,8 +91,8 @@ class SessionApp:
         enrolled = tuple(transcript.EnrolledVoice(voice.id, voice.name, voice.voiceprint) for voice in read or ())
         self._speakable = speakable
         # The languages its Phones speak, of those it may hear: none until a Phone chooses one.
-        self._spoken: frozenset[str] = frozenset()
-        self._transcript = Transcript(self._spoken, dials, enrolled, recorder)
+        self._source_languages: frozenset[str] = frozenset()
+        self._transcript = Transcript(self._source_languages, dials, enrolled, recorder)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
@@ -108,7 +111,7 @@ class SessionApp:
         # a Phone whose audio lags can't end its speaker's Bubble before their words arrive.
         self._heard_to: dict[str, float] = {}
         self._bubbles = Bubbles(
-            translator, clock, bubble_dials, self._bubble_changed, recorder, self._spoken, self._guessed
+            translator, clock, bubble_dials, self._bubble_changed, recorder, self._source_languages, self._guessed
         )
         self._hearing = Hearing(listener, clock, self)
 
@@ -161,7 +164,7 @@ class SessionApp:
                 # A Guest's Phone can't end the session for everyone, so its ask is dropped.
                 if phone in self._hosts:
                     self._end_asked.set()
-            case ReadingLanguageChosen(language):
+            case TargetLanguageChosen(language):
                 spoke = self._phones[phone]
                 self._phones[phone] = language
                 self._languages_changed(phone, "joined" if spoke is None else "changed", language)
@@ -285,7 +288,7 @@ class SessionApp:
         for merged in change.voices_changed:
             for language, bubbles in self._bubbles.merged(merged.was, merged.voice).items():
                 rebuilt.setdefault(language, []).extend(bubbles)
-        # Then every Phone is told which Saved lines the merge renamed, and which Bubbles in its Reading language it
+        # Then every Phone is told which Saved lines the merge renamed, and which Bubbles in its Target language it
         # made one, each sent again just before, so it highlights them for a moment.
         if renamed or rebuilt:
             for phone, reads_in in self._phones.items():
@@ -325,19 +328,21 @@ class SessionApp:
                 phone.tell(self._saved[number])
 
     def _languages_changed(self, changed: Phone, change: SessionChange, language: str | None) -> None:
-        # The Spoken languages are worked out again, then each Phone is told them, the Phone `changed` that joined, left
+        # The Source languages are worked out again, then each Phone is told them, the Phone `changed` that joined, left
         # or chose `language` among them.
-        spoken = frozenset(spoken for spoken in self._phones.values() if spoken in self._speakable)
-        if spoken != self._spoken:
-            self._spoken = spoken
-            self._transcript.hear_in(spoken)
-            self._bubbles.speak(spoken)
+        source = frozenset(speaks for speaks in self._phones.values() if speaks in self._speakable)
+        if source != self._source_languages:
+            self._source_languages = source
+            self._transcript.hear_in(source)
+            self._bubbles.speak(source)
         self._bubbles.read_in(frozenset(reads for reads in self._phones.values() if reads is not None))
-        in_order = tuple(code for code in languages.readable() if code in spoken)
+        in_order = tuple(code for code in languages.readable() if code in source)
         for phone in self._phones:
             phone.tell(SessionLanguages(in_order, len(self._phones), change, language, phone is changed))
 
     def _bubble_changed(self, language: str, bubble: BubbleNow | BubbleGone) -> None:
+        if self._bubble_watched is not None:
+            self._bubble_watched(language, bubble)
         for phone, reads_in in self._phones.items():
             if reads_in == language and bubble.id not in self._passed_over.get(phone, frozenset()):
                 phone.tell(bubble_sent(bubble))
@@ -386,12 +391,12 @@ def _spans(words: Iterable[_Timed]) -> tuple[tuple[float, float], ...]:
 def bubble_sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
     """`bubble`'s change as a Phone is sent it."""
     match bubble:
-        case BubbleNow(id, voice, translated, spoken, heard, speaking, not_translated):
+        case BubbleNow(id, voice, translated, partial, heard, speaking, not_translated):
             return Bubble(
                 id,
                 _NO_VOICE if voice is None else voice,
                 _shown(translated),
-                _shown(spoken),
+                _shown(partial),
                 _shown(heard),
                 speaking,
                 not_translated,

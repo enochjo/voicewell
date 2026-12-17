@@ -78,18 +78,25 @@ function readyToRecord() {
   return next(guestChoosing().screen, { kind: "join_tapped" });
 }
 
-// `screen` told the session's Spoken languages are `spoken`, with `here` Phones, as a Phone joined speaking
+// `screen` told the session's Source languages are `sourceLanguages`, with `here` Phones, as a Phone joined speaking
 // `language`.
 function toldLanguages(
   screen: Screen,
-  spoken: readonly string[],
+  sourceLanguages: readonly string[],
   here: number,
   language: string | null = null,
   yours = false,
 ) {
   return next(screen, {
     kind: "message_arrived",
-    text: JSON.stringify({ kind: "session_languages", spoken, here, change: "joined", language, yours }),
+    text: JSON.stringify({
+      kind: "session_languages",
+      spoken: sourceLanguages,
+      here,
+      change: "joined",
+      language,
+      yours,
+    }),
   });
 }
 
@@ -107,8 +114,8 @@ function bubbleSent(id: number, words: string, notTranslated = false) {
   });
 }
 
-// Each Bubble `screen` shows, in the order shown: its Voice, its words in the Reading language, and the
-// spoken words not yet translated, shown after them in grey.
+// Each Bubble `screen` shows, in the order shown: its Voice, its words in the Target language, and the
+// Partial words, not yet translated, shown after them in grey.
 function bubblesOn(screen: Screen) {
   if (screen.kind !== "in_session") {
     return [];
@@ -169,7 +176,7 @@ describe("Joining a session", () => {
         recorder: { kind: "ready" },
         speaks: "eng_Latn",
         joined: true,
-        spoken: [],
+        sourceLanguages: [],
         here: 0,
         notes: [],
         naming: null,
@@ -207,7 +214,7 @@ describe("Joining a session", () => {
       recorder: { kind: "ready" },
       speaks: "kor_Hang",
       joined: true,
-      spoken: [],
+      sourceLanguages: [],
       here: 0,
       notes: [],
       naming: null,
@@ -559,7 +566,7 @@ describe("Saying I speak", () => {
 });
 
 describe("The session's languages", () => {
-  test("the feed notes each change of the Spoken languages where it came, and nothing when they stay", () => {
+  test("the feed notes each change of the Source languages where it came, and nothing when they stay", () => {
     const alone = toldLanguages(readyToRecord().screen, ["eng_Latn"], 1);
     const before = next(alone.screen, { kind: "message_arrived", text: bubbleSent(0, "good morning") });
     const joined = toldLanguages(before.screen, ["eng_Latn", "kor_Hang"], 2, "kor_Hang");

@@ -1,6 +1,7 @@
-"""The command scripts/bench, its outside services built from settings: alone it runs the Diarization benchmark, and
-`<plan>` runs one Translation plan, playing each side with `side`; `make-stored-model-outputs <code>` rents GPUs for
-Stored model outputs; `label <code>` labels Test meetings' utterances by meaning; `view <run>` shows a run."""
+"""The command scripts/bench, its outside services built from settings: alone it runs the Diarization and Translation
+benchmarks on the 2×2, in every run's Translation direction, and `<code>` or `<from>→<to>` in the directions it names
+instead, playing each side with `side`; `make-stored-model-outputs <code>` rents GPUs for Stored model outputs;
+`view <run>` shows a run."""
 
 import asyncio
 import logging
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import webbrowser
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import uvicorn
@@ -19,22 +20,18 @@ from starlette.types import ASGIApp
 from voicewell.benchmark.checkouts import Checkouts
 from voicewell.benchmark.making_stored_model_outputs import MakingStoredModelOutputs, HomeShelfSettings, hear_on_gpus
 from voicewell import languages
-from voicewell.benchmark.diarization import Diarization
+from voicewell.benchmark.two_by_two import TwoByTwo
+from voicewell.benchmark.two_by_two.directions import directions_asked
 from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.plan import Languages
-from voicewell.benchmark.diarization_run import diarization_benchmark
+from voicewell.benchmark.two_by_two_run import run_two_by_two
 from voicewell.benchmark.one_side import side
 from voicewell.benchmark.run_folder import comparison_said
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.translation import Labelling, Translation, label_meetings
-from voicewell.benchmark.translation_run import translation_benchmark
-from voicewell.benchmark.translation.quality_estimator.adapter import MetricX
-from voicewell.benchmark.viewer import first_view_said, viewer_page
+from voicewell.benchmark.two_by_two.quality_estimator.adapter import MetricX
+from voicewell.benchmark.viewer import viewer_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
-from voicewell.claude_code import ClaudeCode
-from voicewell.claude_code.adapter import CommandStarter
 from voicewell.clock.adapter import SystemClock
 from voicewell.hearing.listener.adapter import GpuModels
 from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
@@ -46,7 +43,6 @@ from voicewell.startups import log_to_output
 # The checkout this code runs from, whose code a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
 _MAKE_STORED_MODEL_OUTPUTS = "make-stored-model-outputs"
-_LABEL = "label"
 _SIDE = "side"
 _VIEW = "view"
 # Real seconds the code before or after a change may take to play its side. Guessed: hours past the slowest side
@@ -78,8 +74,8 @@ class _Renting:
 
 
 def main() -> None:
-    """scripts/bench alone, <plan>, make-stored-model-outputs <code> [training], label <code> and view each print what
-    they did or serve, and side, which a run asks for, nothing; each exits 1 saying in one line why it couldn't."""
+    """scripts/bench alone, <code>, <from>→<to>, make-stored-model-outputs <code> [training] and view print
+    what they did or serve, and side, which a run asks for, nothing; each exits 1 saying in one line why it couldn't."""
     log_to_output(logging.WARNING)
     asked = sys.argv[1:]
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
@@ -90,63 +86,61 @@ def main() -> None:
     material = BenchmarkMaterial(MATERIAL)
     try:
         if asked[:1] == [_VIEW]:
-            _served(viewer_page(asked[1:], mac.runs, material))
+            _served(viewer_page(asked[1:], mac.runs))
             return
         if asked[:1] == [_MAKE_STORED_MODEL_OUTPUTS]:
-            spoken = _spoken(asked[1:], _MAKE_STORED_MODEL_OUTPUTS)
+            source = _source_language(asked[1:], _MAKE_STORED_MODEL_OUTPUTS)
             renting = read_settings(os.environ, _Renting)
             # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the models'
             # downloads read it by.
             secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
             runpod = Renting(RunPodAdapter(renting.runpod_api_key), clock)
             # A language with no Test set yet may still hear its Training set.
-            test = None if material.lacking(Languages(spoken, None)) else material.test_set(spoken)
-            training = material.training_set(spoken)
+            test = material.test_set(source) if material.has_clips(source) else None
+            training = material.training_set(source)
             gpus = MakingStoredModelOutputs(test, training, builds, runpod, secrets, _THIS_CHECKOUT)
             print(hear_on_gpus(asked[2:], mac, gpus))
             return
-        if asked[:1] == [_LABEL]:
-            spoken = _spoken(asked[1:], _LABEL)
-            if len(asked) != 2:
-                raise Stopped("Give scripts/bench label one language's code and nothing more.")
-            # Claude Code drops every API key it is handed, so Opus is asked only through the subscription.
-            claude_code = ClaudeCode(CommandStarter(), os.environ)
-            print(label_meetings(mac, Labelling(spoken, claude_code, material)))
-            return
         guessing = read_settings(os.environ, _Guessing)
         haiku = HaikuTranslator(guessing.anthropic_api_key, clock)
-        # Haiku translates with the API key, as in a session; MetricX scores by meaning on the Mac.
-        benchmarks = (
-            Diarization(material, builds, haiku, haiku.sent),
-            Translation(material, haiku, haiku.sent, MetricX()),
-        )
+        # Haiku translates with the API key, as in a session; MetricX gives Quality estimates on the Mac, loaded once if ever.
+        metricx = MetricX()
+        benchmark = TwoByTwo(material, builds, haiku, haiku.sent, metricx)
         if asked[:1] == [_SIDE]:
-            side(asked[1:], mac, benchmarks)
+            side(asked[1:], mac, benchmark)
             return
         if len(asked) > 1:
-            sys.exit("Give scripts/bench one Translation plan, or nothing for the Diarization benchmark.")
-        # After plays as a program of its own too, so it is held to the same time limit as before. The plan's path is
-        # made whole because before plays from a checkout of its own, where a path from here would find nothing.
+            sys.exit(
+                "Give scripts/bench one language or Translation direction, such as zho_Hans or eng_Latn→zho_Hans, or "
+                "nothing for every run's."
+            )
+        # After plays as a program of its own too, so it is held to the same time limit as before.
         checkouts = Checkouts(_THIS_CHECKOUT, _played_in)
-        if asked:
-            folder_kept = translation_benchmark(Path(asked[0]).resolve(), mac, benchmarks[1], checkouts)
-            # The run's first view, the same as the Viewer opens with.
-            print(first_view_said(folder_kept, material))
-        else:
-            folder_kept = diarization_benchmark(mac, benchmarks[0], checkouts)
+        folder_kept: Path | None = None
+        directions = directions_asked(asked[0], material) if asked else (benchmark.direction,)
+        # A run a direction, one after the other, each opening in the Viewer like any other.
+        for direction in directions:
+            if folder_kept is not None:
+                _said_kept(folder_kept)
+            folder_kept = run_two_by_two(mac, replace(benchmark, direction=direction), checkouts)
             # Each Condition and Clip side by side.
             print(comparison_said(folder_kept))
     except Stopped as stopped:
         sys.exit(str(stopped))
+    assert folder_kept is not None
+    _said_kept(folder_kept)
+
+
+def _said_kept(folder_kept: Path) -> None:
     print(f"View it: scripts/bench view {folder_kept.name}")
     print(f"The run is kept in {folder_kept}.")
 
 
-def _spoken(asked: Sequence[str], command: str) -> str:
-    """The spoken language `asked` names first, by its code, for scripts/bench `command`. Raises Stopped, in one line,
+def _source_language(asked: Sequence[str], command: str) -> str:
+    """The Source language `asked` names first, by its code, for scripts/bench `command`. Raises Stopped, in one line,
     when it names none Voicewell knows."""
     if not asked or not languages.known(asked[0]):
-        raise Stopped(f"Give scripts/bench {command} the code of the spoken language whose Test material it is for.")
+        raise Stopped(f"Give scripts/bench {command} the code of the Source language whose Test material it is for.")
     return asked[0]
 
 

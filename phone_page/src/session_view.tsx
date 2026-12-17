@@ -41,7 +41,7 @@ export function SessionView({
           const cue = speakingCue(bubble, reducedMotion);
           const mark = notTranslatedMark(bubble);
           return (
-            // A Bubble shows its words in the Reading language, then as heard the words that may still change, in grey,
+            // A Bubble shows its words in the Target language, then as heard the words that may still change, in grey,
             // or translated the Speaking cue while more may show, and any words heard behind its translation in small
             // text beneath; it shows no voice until its first Saved line.
             <li

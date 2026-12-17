@@ -1,6 +1,6 @@
 """A run folder: a side played before the change and after it, each in its own folder with its results, then their
 comparison beside them, for agents and for the owner. The folder is kept only if whole. A before side played fresh is
-kept for reuse by a later run asking the same of the same code."""
+kept for reuse by a later run asking the same of the same code, unless the run keeps none."""
 
 import contextlib
 import json
@@ -60,11 +60,12 @@ class Before:
 @dataclass(frozen=True)
 class Sides:
     """How a run plays its two sides: before by the code at `commit`, copied from the one kept as `kept_as` in the
-    Mac's Benchmark folder, `benchmark_folder`, if there, else played by `plays_before` and kept; after by `plays_after`."""
+    Mac's Benchmark folder, `benchmark_folder`, if there, else played by `plays_before` and kept; or, for `kept_as`
+    None, always played and never kept; after by `plays_after`."""
 
     commit: str
     benchmark_folder: Path
-    kept_as: str
+    kept_as: str | None
     plays_before: Callable[[Path], None]
     plays_after: Callable[[Path], None]
 
@@ -98,10 +99,10 @@ def played_and_compared(
 
 
 def _played_sides(folder: Path, run: str, sides: Sides, clock: Clock) -> Before:
-    kept = sides.benchmark_folder / _KEPT_BEFORE_SIDES / sides.kept_as
+    kept = None if sides.kept_as is None else sides.benchmark_folder / _KEPT_BEFORE_SIDES / sides.kept_as
     kept_from: str | None = None
     took: float | None = None
-    if kept.exists():
+    if kept is not None and kept.exists():
         shutil.copytree(kept / BEFORE, folder / BEFORE)
         kept_from = (kept / _KEPT_FROM).read_text()
     else:
@@ -109,7 +110,7 @@ def _played_sides(folder: Path, run: str, sides: Sides, clock: Clock) -> Before:
         sides.plays_before(folder / BEFORE)
         took = (clock.now() - began).total_seconds()
     sides.plays_after(folder / AFTER)
-    if took is not None:
+    if kept is not None and took is not None:
         # Made whole under another name first, so a run stopped part-way never leaves half a side to be reused.
         keeping = kept.with_name(f"{kept.name}.keeping")
         shutil.rmtree(keeping, ignore_errors=True)

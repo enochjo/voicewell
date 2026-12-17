@@ -2,24 +2,19 @@
 still there or fixed. Every rule that makes an Error is here alone."""
 
 import itertools
-from collections import Counter
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass
 
 import regex
 
 from voicewell import languages
-from voicewell.benchmark.plan import Languages
 from voicewell.benchmark.viewer_file import (
     ErrorFound,
     ErrorKind,
     ErrorStatus,
     ViewerClause,
     ViewerClip,
-    ViewerReading,
     ViewerDiarizationSide,
-    ViewerTranslationSide,
-    ViewerFile,
     WrongWord,
 )
 
@@ -31,58 +26,49 @@ _DIARIZATION_KINDS: dict[str, ErrorKind] = {
 }
 _KINDS: list[ErrorKind] = [*_DIARIZATION_KINDS.values(), "Voice split"]
 
-# A reading past this many times its pair's normal length, and past the fewest visible characters, is Haiku explaining.
+# A translation past this many times its direction's normal length, and past the fewest visible characters, is Haiku explaining.
 # The first prototype's 3× and 30 letters for English → Korean: alike on every such Clause kept by 2026-12-15.
 _EXPLAINED_PAST_NORMAL = 6
 _EXPLAINED_FEWEST_CHARACTERS = 23
-# The English Haiku writes for a stretch of speech it didn't hear, never explained however long its reading.
+# The English Haiku writes for a stretch of speech it didn't hear, never explained however long its translation.
 _UNHEARD = "…"
-# A Clause whose reading has more than this share of its letters in words copied from its source was left
+# A Clause whose translation has more than this share of its letters in words copied from its source was left
 # untranslated. Guessed as a majority.
 _LEFT_UNTRANSLATED_COPIED_SHARE = 0.5
-# The Latency, in seconds, past which a Clause was slow to appear. Guessed, as about twice the median Latency.
-_SLOW_TO_APPEAR_PAST_S = 5.0
+# The Latency, in seconds, past which a Clause was slow to appear: about twice the median. On run 2026-12-16-1356's after,
+# each Condition's median was 3.3 to 3.6 s, and 1 to 7 of its Clauses took over 7 s, where 44 to 56 took over 5 s.
+_SLOW_TO_APPEAR_PAST_S = 7.0
 # The Errors' limits the Viewer colours by, by the name it knows each by.
 LIMITS: dict[str, float] = {"SLOW_TO_APPEAR_PAST_S": _SLOW_TO_APPEAR_PAST_S}
 
 
-# A Translation rule: whether a Clause, as one reader read it, breaks it.
-type _Rule = Callable[[ViewerClause, ViewerReading], bool]
+# A Translation rule: whether a Clause, said as `said` and shown to its reader at last as `shown` after `latency_s`
+# seconds, breaks it.
+type _Rule = Callable[[str, str, float], bool]
 
 
-def _explained(spoken: str, reading: str) -> _Rule:
-    """Whether a Clause said in `spoken` and read in `reading` is Haiku explaining: its reading far longer than that
-    pair usually takes, never while the pair's normal length ratio isn't measured yet."""
-    normal = languages.normal_length_ratio(spoken, reading)
+def _explained(source: str, target: str) -> _Rule:
+    """Whether a Clause said in `source` and read in `target` is Haiku explaining: its translation far longer than is
+    normal for that Translation direction, never while the direction's normal length ratio isn't measured yet."""
+    normal = languages.normal_length_ratio(source, target)
 
-    def explained(clause: ViewerClause, read: ViewerReading) -> bool:
-        source = clause.said.strip()
+    def explained(said: str, shown: str, _latency_s: float) -> bool:
+        source = said.strip()
         return (
             normal is not None
             and source != _UNHEARD
-            and languages.visible_characters(read.text)
+            and languages.visible_characters(shown)
             > max(_EXPLAINED_PAST_NORMAL * normal * languages.visible_characters(source), _EXPLAINED_FEWEST_CHARACTERS)
         )
 
     return explained
 
 
-# The scripts a word of which the rules keep whole while its letters stay in it; a letter of any other is a word alone.
-_WORD_SCRIPTS = (
-    "Latin",
-    "Hangul",
-    "Han",
-    "Hiragana",
-    "Katakana",
-    "Cyrillic",
-    "Arabic",
-    "Devanagari",
-    "Bengali",
-    "Khmer",
-)
-# A word as the rules cut it, in any language: a run of letters in one script, marks on them included, so "budget은" is two.
+# A word as the rules cut it, in any language: a run of letters in one script the languages table names, marks on them
+# included, so "budget은" is two; a letter of any other script is a word alone.
 _WORD = regex.compile(
-    "|".join(rf"\p{{sc={script}}}[\p{{sc={script}}}\p{{M}}]*" for script in _WORD_SCRIPTS) + r"|\p{L}\p{M}*"
+    "|".join(rf"\p{{sc={script}}}[\p{{sc={script}}}\p{{M}}]*" for script in languages.written_scripts())
+    + r"|\p{L}\p{M}*"
 )
 
 
@@ -91,30 +77,25 @@ def _words(text: str) -> list[str]:
     return [word.casefold() for word in _WORD.findall(text)]
 
 
-def _left_untranslated(clause: ViewerClause, reading: ViewerReading) -> bool:
-    """Whether most of a Clause's reading's letters lie in words copied from its source, in whatever script: a word
+def _left_untranslated(said: str, shown: str, _latency_s: float) -> bool:
+    """Whether most of a Clause's translation's letters lie in words copied from its source, in whatever script: a word
     spelled out letter by letter in the source, as Test meetings write "T_V_", copied whole as "TV"."""
-    said = _words(clause.said)
-    spelled = ["".join(run) for single, run in itertools.groupby(said, key=lambda word: len(word) == 1) if single]
-    source = {*said, *spelled}
-    read = _words(reading.text)
+    words = _words(said)
+    spelled = ["".join(run) for single, run in itertools.groupby(words, key=lambda word: len(word) == 1) if single]
+    source = {*words, *spelled}
+    read = _words(shown)
     letters = sum(languages.visible_characters(word) for word in read)
     copied = sum(languages.visible_characters(word) for word in read if word in source)
     return copied > _LEFT_UNTRANSLATED_COPIED_SHARE * letters
 
 
-def _translation_rules(pair: Languages, quality_estimate_limit: float | None) -> dict[ErrorKind, _Rule]:
-    """Each Translation kind of Error and its rule for a Clause of `pair`, in the order listed, none on Diarization: a Quality
-    estimate past `quality_estimate_limit`, its pair's limit, never while it has none. A Clause may break several."""
-    if pair.reading is None:
-        return {}
+def _translation_rules(source: str, target: str) -> dict[ErrorKind, _Rule]:
+    """Each Translation kind of Error and its rule for a Clause said in `source` and read in `target`, in the order
+    listed. A Clause may break several."""
     return {
-        "Haiku explained instead of translating": _explained(pair.spoken, pair.reading),
+        "Haiku explained instead of translating": _explained(source, target),
         "Left untranslated": _left_untranslated,
-        "Quality estimate over limit": lambda _, read: (
-            quality_estimate_limit is not None and read.quality_estimate > quality_estimate_limit
-        ),
-        "Slow to appear": lambda _, read: read.latency_s > _SLOW_TO_APPEAR_PAST_S,
+        "Slow to appear": lambda _said, _shown, latency_s: latency_s > _SLOW_TO_APPEAR_PAST_S,
     }
 
 
@@ -133,14 +114,16 @@ type _Key = tuple[str, ErrorKind, Hashable]
 
 
 def errors_found(
-    before: ViewerFile, after: ViewerFile, pair: Languages, quality_estimate_limit: float | None = None
+    before: ViewerDiarizationSide, after: ViewerDiarizationSide, source: str, target: str
 ) -> tuple[ErrorFound, ...]:
-    """Every Error of a reading of `pair` whose sides kept `before` and `after`, in the order they happened, matched
-    across sides by kind and Reference turn or Clause; a Translation Language pair's by its limit."""
-    rules = _translation_rules(pair, quality_estimate_limit)
-    befores, afters = dict(_found(before, pair, rules)), dict(_found(after, pair, rules))
-    showed_before, showed_after = _showed(before, pair), _showed(after, pair)
+    """Every Error of a run said in `source` and translated into `target` whose sides kept `before` and `after`, in
+    the order they happened, matched across sides by Clip, kind and Reference turn or Clause."""
+    rules = _translation_rules(source, target)
+    befores = dict(_diarization(before, source)) | dict(_translation(before, rules))
+    afters = dict(_diarization(after, source)) | dict(_translation(after, rules))
+    showed_before, showed_after = _showed(before), _showed(after)
     places = list(dict.fromkeys(place for place, _ in (*showed_after, *showed_before)))
+    kinds = [*_KINDS, *rules]
     errors = []
     for key in dict.fromkeys([*afters, *befores]):
         place, kind, where = key
@@ -152,8 +135,8 @@ def errors_found(
             ErrorFound(
                 kind,
                 status,
-                pair.spoken,
-                pair.reading,
+                source,
+                target if kind in rules else None,
                 place,
                 found.from_s,
                 found.to_s,
@@ -162,31 +145,40 @@ def errors_found(
                 showed_after.get((place, where)) if now is None else now.shown,
             )
         )
-    kinds = [*_KINDS, *rules]
     return tuple(sorted(errors, key=lambda error: (places.index(error.place), error.from_s, kinds.index(error.kind))))
 
 
-def _found(side: ViewerFile, pair: Languages, rules: dict[ErrorKind, _Rule]) -> Iterator[tuple[_Key, _Found]]:
-    """A side's Errors of `pair` by their keys, a Translation side's by `rules`."""
-    match side:
-        case ViewerDiarizationSide():
-            yield from _diarization(side, pair)
-        case ViewerTranslationSide():
-            yield from _translation(side, pair, rules)
+def _translation(side: ViewerDiarizationSide, rules: dict[ErrorKind, _Rule]) -> Iterator[tuple[_Key, _Found]]:
+    """A side's Errors of translation, each by its Clip, kind and Clause, its words and when said: one for each rule
+    a Clause breaks as it showed at last, from its first word said until its translation first reached the reader."""
+    for clip in side.clips:
+        clock = clip.phones[0]
+        for clause in clip.clauses:
+            shown_s = clock.recording_at_session_start + clock.recording_seconds_per_session_second * clause.shown_at
+            for kind, breaks in rules.items():
+                if breaks(clause.said, clause.final, clause.latency_s):
+                    yield (
+                        (clip.name, kind, _clause_key(clause)),
+                        _Found(clause.from_s, round(shown_s, 3), clause.said, clause.final),
+                    )
 
 
-def _showed(side: ViewerFile, pair: Languages) -> dict[tuple[str, Hashable], str]:
-    """What a side of `pair` showed in each place an Error may be, an Error or not, by its Clip or stretch and where in
-    it: in each Reference turn, the lines heard over it; for each Clause, its reading."""
-    match side:
-        case ViewerDiarizationSide():
-            return {
-                (clip.name, turn): _lines_over(clip, said.start_s, said.end_s)
-                for clip in side.clips
-                for turn, said in enumerate(clip.reference)
-            }
-        case ViewerTranslationSide():
-            return {place: read.text for place, _, read in _clauses(side, pair)}
+def _clause_key(clause: ViewerClause) -> Hashable:
+    """A Clause, alike on both sides when it translates the same words said at the same moment."""
+    return (clause.said, clause.from_s)
+
+
+def _showed(side: ViewerDiarizationSide) -> dict[tuple[str, Hashable], str]:
+    """What a side showed in each place an Error may be, an Error or not, by its Clip and Reference turn, the lines
+    heard over it, or by its Clip and Clause, its translation as it showed at last."""
+    return {
+        **{
+            (clip.name, turn): _lines_over(clip, said.start_s, said.end_s)
+            for clip in side.clips
+            for turn, said in enumerate(clip.reference)
+        },
+        **{(clip.name, _clause_key(clause)): clause.final for clip in side.clips for clause in clip.clauses},
+    }
 
 
 def _lines_over(clip: ViewerClip, start_s: float, end_s: float) -> str:
@@ -196,12 +188,12 @@ def _lines_over(clip: ViewerClip, start_s: float, end_s: float) -> str:
     )
 
 
-def _diarization(side: ViewerDiarizationSide, played: Languages) -> Iterator[tuple[_Key, _Found]]:
-    """A Diarization side's Errors, each by its Clip, kind and Reference turn: one for each kind of word shown wrong in a
+def _diarization(side: ViewerDiarizationSide, source: str) -> Iterator[tuple[_Key, _Found]]:
+    """A side's Errors of diarization, each by its Clip, kind and Reference turn: one for each kind of word shown wrong in a
     turn, a word shown as another person's counted a Voice split when that voice is one of its speaker's two or more."""
     for clip in side.clips:
         # Words of a language scored in characters are its characters, written with no space between.
-        scored_in = languages.scoring_unit(played.spoken)
+        scored_in = languages.scoring_unit(source)
         apart = "" if scored_in is languages.ScoredIn.CHARACTERS else " "
         split = {(whose.speaker, voice) for whose in clip.who_is_who if len(whose.voices) > 1 for voice in whose.voices}
         found: dict[tuple[int, ErrorKind], list[WrongWord]] = {}
@@ -230,34 +222,3 @@ def _shown(words: Sequence[WrongWord], apart: str) -> str:
         for voice, run in itertools.groupby(words, key=lambda word: word.voice)
         if voice is not None
     )
-
-
-def _translation(
-    side: ViewerTranslationSide, pair: Languages, rules: dict[ErrorKind, _Rule]
-) -> Iterator[tuple[_Key, _Found]]:
-    """A Translation side's Errors of `pair`, each by its stretch, kind and Clause: one for each of `rules` a Clause, as
-    read in `pair`'s Reading language, breaks."""
-    for (place, where), clause, read in _clauses(side, pair):
-        for kind, broken in rules.items():
-            if broken(clause, read):
-                yield (place, kind, where), _Found(clause.said_s, read.shown_s, clause.said, read.text)
-
-
-def _clauses(
-    side: ViewerTranslationSide, pair: Languages
-) -> Iterator[tuple[tuple[str, Hashable], ViewerClause, ViewerReading]]:
-    """Each Clause of `pair` on a Translation side, and its reading, by its stretch's picker value and where in it, alike
-    on both sides: its stretch's place, its words as said, and how many times they were said before in the stretch."""
-    for stretch in side.stretches:
-        said_before: Counter[str] = Counter()
-        for clause in stretch.clauses:
-            if clause.spoken != pair.spoken:
-                continue
-            for read in clause.readings:
-                if read.language == pair.reading:
-                    yield (
-                        (stretch.place, (stretch.to_s, stretch.utterances, clause.said, said_before[clause.said])),
-                        clause,
-                        read,
-                    )
-            said_before[clause.said] += 1

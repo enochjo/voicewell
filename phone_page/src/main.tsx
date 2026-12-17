@@ -5,7 +5,7 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ACCENT, CopyLinkButton, FILLED_CAPSULE, PLAIN_CAPSULE, QrCode, ShareLinkButton } from "./inviting";
-import { closedAs, readingLanguages, startProgress, startSession } from "./phone_link";
+import { closedAs, startProgress, startSession, targetLanguages } from "./phone_link";
 import {
   aboutSession,
   type Connection,
@@ -338,10 +338,10 @@ function StartUpBar({ label, filled }: { readonly label: string; readonly filled
   );
 }
 
-// Every Reading language a reader may say they speak, in the order offered, each with its name in its own script.
-const speakChoices = Object.keys(readingLanguages).map((code) => ({ code, name: nameOf(code) }));
+// Every Target language a reader may say they speak, in the order offered, each with its name in its own script.
+const speakChoices = Object.keys(targetLanguages).map((code) => ({ code, name: nameOf(code) }));
 
-// The start and join screens: the Group's name, the "I speak" grid of every Reading language, and Start or Join, which
+// The start and join screens: the Group's name, the "I speak" grid of every Target language, and Start or Join, which
 // shows once a language is chosen.
 function Choosing({
   title,

@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 
 from voicewell.bubbles.translator import (
-    Ask,
+    TranslatorRequest,
     Clause,
     Guess,
     GuessToTranslate,
@@ -28,10 +28,10 @@ _CLAUSE_ENDS = (",", ".", "?", "!")
 
 
 class FakeTranslator:
-    """A Translator answering one clause per comma or sentence end in capitals tagged with the Reading language,
+    """A Translator answering one clause per comma or sentence end in capitals tagged with the Target language,
     "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`, each letter as `each_letter_as` if given; guessing the likeliest
-    heard; a guess in a Reading language as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are
-    below; `asked` and `guessed` hold every ask of it, in order, and `most_at_once` the most translations at once."""
+    heard; a guess in a Target language as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are
+    below; `requests` and `guessed` hold every Translation request and guess asked of it, in order, and `most_at_once` the most translations at once."""
 
     def __init__(
         self, clock: Clock, delay: float, *, in_hangul: bool = False, each_letter_as: str | None = None
@@ -51,13 +51,13 @@ class FakeTranslator:
         self.translates_guesses = True
         self.repeats = False
         self.untagged = False
-        self.asked: list[ToTranslate] = []
+        self.requests: list[ToTranslate] = []
         self.guessed: list[ToGuess] = []
         self.most_at_once = 0
         self._at_once = 0
 
-    async def translate(self, asked: ToTranslate) -> Translation | None:
-        self.asked.append(asked)
+    async def translate(self, request: ToTranslate) -> Translation | None:
+        self.requests.append(request)
         self._at_once += 1
         self.most_at_once = max(self.most_at_once, self._at_once)
         try:
@@ -70,7 +70,7 @@ class FakeTranslator:
             return None
         if self.answers_left is not None:
             self.answers_left -= 1
-        words = as_translated(asked.speech).split()
+        words = as_translated(request.speech).split()
         ends = [number for number, word in enumerate(words, 1) if word.endswith(_CLAUSE_ENDS)]
         ends += [len(words)] if not ends or ends[-1] < len(words) else []
         written = [
@@ -78,7 +78,7 @@ class FakeTranslator:
             for word in words
         ]
         starts = [0] * len(ends) if self.repeats else [0, *ends]
-        tag = [] if self.untagged else [f"[{asked.reading_language}]"]
+        tag = [] if self.untagged else [f"[{request.target_language}]"]
         clauses = tuple(
             Clause(end, self._unspaced(self._written(" ".join([*tag, " ".join(written[start:end]).upper()]))))
             for start, end in zip(starts, ends, strict=False)
@@ -88,8 +88,8 @@ class FakeTranslator:
     def _unspaced(self, answer: str) -> str:
         return re.sub(rf"\s*{DROWNED_WORD}\s*", DROWNED_WORD, answer) if self.drowned_words_unspaced else answer
 
-    def sent(self, asked: Ask) -> str:
-        """The ask `asked` whole, as the adapter's `sent` gives it: every knob changing how the fake answers, standing
+    def sent(self, request: TranslatorRequest) -> str:
+        """The request `request` whole, as the adapter's `sent` gives it: every knob changing how the fake answers, standing
         for Haiku's model and instructions, and every word asked."""
         rule = (
             self._in_hangul,
@@ -100,7 +100,7 @@ class FakeTranslator:
             self.untagged,
             self.guesses_nothing,
         )
-        return f"{rule!r} {asked!r}"
+        return f"{rule!r} {request!r}"
 
     def _written(self, answer: str) -> str:
         if self._each_letter_as is not None:
@@ -113,8 +113,8 @@ class FakeTranslator:
             for letter in answer
         )
 
-    async def guess(self, asked: ToGuess) -> Guess | None:
-        self.guessed.append(asked)
+    async def guess(self, request: ToGuess) -> Guess | None:
+        self.guessed.append(request)
         # A fickle fake's nth guess takes n seconds more, and ends each word it guesses with n.
         fickle = len(self.guessed) if self.fickle else 0
         await self._clock.sleep(self._delay + fickle)
@@ -123,19 +123,19 @@ class FakeTranslator:
         return Guess(
             tuple(
                 None if self.guesses_nothing or not word.heard else f"{word.heard[0][0]}{fickle or ''}"
-                for word in asked.speech
+                for word in request.speech
                 if isinstance(word, DrownedWord) and word.guess is None
             ),
             CENTS_AN_ANSWER,
         )
 
-    async def translate_guess(self, asked: GuessToTranslate) -> TranslatedGuess | None:
+    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
         await self._clock.sleep(self._delay)
-        guessed = asked.speech[asked.place]
+        guessed = request.speech[request.place]
         assert isinstance(guessed, DrownedWord) and guessed.guess is not None, "only a Guessed word is put into words"
         if self.fails or not self.translates_guesses:
             return None
-        return TranslatedGuess(self._written(f"{asked.reading_language}:{guessed.guess.upper()}"), CENTS_AN_ANSWER)
+        return TranslatedGuess(self._written(f"{request.target_language}:{guessed.guess.upper()}"), CENTS_AN_ANSWER)
 
 
 def said_in(speech: Iterable[SaidWord]) -> str:

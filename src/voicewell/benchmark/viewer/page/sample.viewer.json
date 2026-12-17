@@ -1,18 +1,22 @@
 {
-  "layout": 14,
+  "layout": 15,
   "run": "2026-12-08-0930-sample",
   "kept_from": "2026-12-07-1800-sample",
   "languages": [
     {
       "code": "eng_Latn",
       "name": "English"
+    },
+    {
+      "code": "kor_Hang",
+      "name": "Korean"
     }
   ],
-  "spoken": ["eng_Latn"],
+  "source_languages": ["eng_Latn"],
   "whole_run": [
     {
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "row": "short reply",
       "name": "Word error rate, share",
       "before": "0.2",
@@ -21,8 +25,8 @@
       "limit": null
     },
     {
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "row": "short reply",
       "name": "Latency, median",
       "before": "0.8 s",
@@ -31,8 +35,8 @@
       "limit": "1 s or less, median and slowest"
     },
     {
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "row": "plain turns",
       "name": "Word error rate, share",
       "before": "0.3",
@@ -41,8 +45,8 @@
       "limit": null
     },
     {
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "row": "plain turns",
       "name": "Latency, median",
       "before": "0.7 s",
@@ -55,8 +59,8 @@
     {
       "kind": "Speaker confusion",
       "status": "new",
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "place": "two-people-1",
       "from_s": 3.0,
       "to_s": 3.5,
@@ -67,8 +71,8 @@
     {
       "kind": "Deletions",
       "status": "still there",
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "place": "two-people-1",
       "from_s": 3.5,
       "to_s": 4.0,
@@ -79,8 +83,8 @@
     {
       "kind": "Deletions",
       "status": "new",
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "place": "two-people-1",
       "from_s": 7.0,
       "to_s": 7.5,
@@ -91,24 +95,32 @@
     {
       "kind": "Substitutions",
       "status": "fixed",
-      "spoken": "eng_Latn",
-      "reading": null,
+      "source": "eng_Latn",
+      "target": null,
       "place": "two-people-1",
       "from_s": 7.0,
       "to_s": 7.5,
       "said": "B: hi",
       "before": "voice 2: high",
       "after": "voice 1: um"
+    },
+    {
+      "kind": "Slow to appear",
+      "status": "new",
+      "source": "eng_Latn",
+      "target": "kor_Hang",
+      "place": "two-people-1",
+      "from_s": 7.0,
+      "to_s": 10.0,
+      "said": "hi",
+      "before": "음",
+      "after": "음"
     }
   ],
   "first_view": {
-    "verdict": "Worse in 1 of 1 table",
-    "said_in": ["eng_Latn"],
-    "read_in": [],
+    "verdict": "Worse in 1 of 1 Condition",
     "squares": [
       {
-        "spoken": "eng_Latn",
-        "reading": null,
         "name": "English",
         "moved": "worse",
         "new_errors": 2,
@@ -117,15 +129,13 @@
     ],
     "cards": [
       {
-        "spoken": "eng_Latn",
-        "reading": null,
         "name": "English",
         "moved": "worse",
         "new_errors": 2,
         "marks": [
           {
-            "spoken": "eng_Latn",
-            "reading": null,
+            "source": "eng_Latn",
+            "target": null,
             "row": "short reply",
             "name": "Latency, median",
             "before": "0.8 s",
@@ -136,9 +146,29 @@
         ]
       }
     ],
-    "steady": [],
-    "notes": []
+    "steady": []
   },
+  "worst_estimated": [
+    {
+      "condition": "two-people",
+      "clauses": [
+        {
+          "place": "two-people-1",
+          "at": 8.0,
+          "said": "hi",
+          "shown": "음",
+          "estimate": 12.0
+        },
+        {
+          "place": "two-people-1",
+          "at": 4.95,
+          "said": "hello there",
+          "shown": "안녕하세요",
+          "estimate": 1.5
+        }
+      ]
+    }
+  ],
   "benchmark": "diarization",
   "before": {
     "plan": "2026-12-08-0930-sample",
@@ -781,6 +811,142 @@
             "given": null,
             "at": 7.5,
             "bubble_language": null
+          }
+        ],
+        "reader": [
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "hosts_phone",
+              "invite": "invite-1",
+              "audio_path": "/phone/audio?key=3"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "voices_not_read"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "session_languages",
+              "spoken": ["eng_Latn"],
+              "here": 2,
+              "change": "joined",
+              "language": "kor_Hang",
+              "yours": true
+            }
+          },
+          {
+            "at": 1.6,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 0,
+              "voice": 0,
+              "translated": [
+                {
+                  "text": "안녕",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [
+                {
+                  "text": "there",
+                  "kind": "heard"
+                }
+              ],
+              "heard": [
+                {
+                  "text": "hello",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 4.95,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 0,
+              "voice": 1,
+              "translated": [
+                {
+                  "text": "안녕하세요",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [],
+              "heard": [
+                {
+                  "text": "hello",
+                  "kind": "heard"
+                },
+                {
+                  "text": "there",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 8.0,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 1,
+              "voice": 1,
+              "translated": [
+                {
+                  "text": "음",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [],
+              "heard": [
+                {
+                  "text": "um",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 9.0,
+            "message": {
+              "kind": "bubble_ended",
+              "id": 0
+            }
+          }
+        ],
+        "clauses": [
+          {
+            "said": "hello there",
+            "first": "안녕하세요",
+            "final": "안녕하세요",
+            "from_s": 3.0,
+            "to_s": 4.0,
+            "shown_at": 4.95,
+            "latency_s": 2.95,
+            "first_estimate": 1.5,
+            "final_estimate": 1.5
+          },
+          {
+            "said": "hi",
+            "first": "음",
+            "final": "음",
+            "from_s": 7.0,
+            "to_s": 7.5,
+            "shown_at": 8.0,
+            "latency_s": 6.0,
+            "first_estimate": 4.0,
+            "final_estimate": 4.0
           }
         ]
       }
@@ -1459,6 +1625,142 @@
             "given": null,
             "at": 7.5,
             "bubble_language": null
+          }
+        ],
+        "reader": [
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "hosts_phone",
+              "invite": "invite-1",
+              "audio_path": "/phone/audio?key=3"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "voices_not_read"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "session_languages",
+              "spoken": ["eng_Latn"],
+              "here": 2,
+              "change": "joined",
+              "language": "kor_Hang",
+              "yours": true
+            }
+          },
+          {
+            "at": 1.6,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 0,
+              "voice": 0,
+              "translated": [
+                {
+                  "text": "안녕",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [
+                {
+                  "text": "there",
+                  "kind": "heard"
+                }
+              ],
+              "heard": [
+                {
+                  "text": "hello",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 4.95,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 0,
+              "voice": 1,
+              "translated": [
+                {
+                  "text": "안녕하세요",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [],
+              "heard": [
+                {
+                  "text": "hello",
+                  "kind": "heard"
+                },
+                {
+                  "text": "there",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 8.0,
+            "message": {
+              "kind": "bubble",
+              "speaking": false,
+              "not_translated": false,
+              "id": 1,
+              "voice": 1,
+              "translated": [
+                {
+                  "text": "음",
+                  "kind": "heard"
+                }
+              ],
+              "spoken": [],
+              "heard": [
+                {
+                  "text": "um",
+                  "kind": "heard"
+                }
+              ]
+            }
+          },
+          {
+            "at": 9.0,
+            "message": {
+              "kind": "bubble_ended",
+              "id": 0
+            }
+          }
+        ],
+        "clauses": [
+          {
+            "said": "hello there",
+            "first": "안녕하세요",
+            "final": "안녕하세요",
+            "from_s": 3.0,
+            "to_s": 4.0,
+            "shown_at": 4.95,
+            "latency_s": 2.95,
+            "first_estimate": 1.5,
+            "final_estimate": 1.5
+          },
+          {
+            "said": "hi",
+            "first": "음",
+            "final": "음",
+            "from_s": 7.0,
+            "to_s": 7.5,
+            "shown_at": 8.0,
+            "latency_s": 6.0,
+            "first_estimate": 9.0,
+            "final_estimate": 12.0
           }
         ]
       }

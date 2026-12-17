@@ -17,10 +17,10 @@ from voicewell.phone_link.audio_frame import AudioFrame
 from voicewell.phone_link.closes import SERVER_FAILED, Close
 from voicewell.phone_link.messages import (
     RATES,
-    READING_LANGUAGES,
+    TARGET_LANGUAGES,
     FromPhone,
     FromPhoneOnText,
-    ReadingLanguageChosen,
+    TargetLanguageChosen,
     TappedToRecord,
     TimingCheck,
     TimingCheckAnswered,
@@ -126,8 +126,8 @@ class PhoneJobs(Protocol):
         ...
 
     def heard_from(self, phone: Phone, message: FromPhoneOnText) -> None:
-        """The Phone let in as `phone` sent `message` on its text connection, a Reading language chosen always one of
-        READING_LANGUAGES. Called in the order its messages arrive, between its admission and `left`."""
+        """The Phone let in as `phone` sent `message` on its text connection, a Target language chosen always one of
+        TARGET_LANGUAGES. Called in the order its messages arrive, between its admission and `left`."""
         ...
 
 
@@ -194,8 +194,8 @@ def phone_connections(jobs: PhoneJobs) -> list[BaseRoute]:
             while True:
                 # Anything else a Phone sends there, JSON or not, is no message the Phone link defines, and is dropped.
                 message = read_exactly(await websocket.receive_text(), FromPhoneOnText)
-                # Nor is a Reading language not offered, so a Phone can't have the session pay to translate into it.
-                if isinstance(message, ReadingLanguageChosen) and message.language not in READING_LANGUAGES:
+                # Nor is a Target language not offered, so a Phone can't have the session pay to translate into it.
+                if isinstance(message, TargetLanguageChosen) and message.language not in TARGET_LANGUAGES:
                     message = None
                 if message is not None:
                     jobs.heard_from(phone, typing.cast(FromPhoneOnText, message))

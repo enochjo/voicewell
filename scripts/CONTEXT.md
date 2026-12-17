@@ -12,11 +12,9 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | check the code, in seconds, with no tests (every push runs this) | `scripts/check` |
 | run every test, in minutes | `scripts/test` |
 | run one seam's tests | `uv run pytest tests/<file>` |
-| read the Diarization benchmark: all four Conditions, before and after a change | `scripts/bench` |
-| read a Translation plan on the Benchmark | `scripts/bench <plan>` |
+| read the Diarization and Translation benchmarks: all four Conditions, translated English → Korean, before and after a change | `scripts/bench` |
 | make the Stored model outputs of a spoken language's Test set, and with `training` its Training set, on rented GPUs, so the Benchmark can play them | `scripts/bench make-stored-model-outputs <code> [training]` |
-| view both sides of a run, a Diarization one beside its Recordings | `scripts/bench view <run>` |
-| have Opus label a spoken language's Test meetings' turns by meaning, once per labelling version | `scripts/bench label <code>` |
+| view both sides of a run beside its Recordings | `scripts/bench view <run>` |
 | make English's Test set for the Diarization benchmark, 5 one-speaker and 5 two-speaker Clips heard by 2 Phones in the ordinary simulated room, renting nothing | `scripts/make-clips` |
 | make the scorers' training examples from English's Training set and its Stored model outputs, renting nothing | `scripts/make-training-examples` |
 | fit the scorers' learned numbers again from the training examples (spec #709) | `scripts/fit-scorers` |

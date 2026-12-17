@@ -23,7 +23,7 @@ import pyroomacoustics as pra
 import soundfile
 from scipy.signal import lfilter, resample_poly
 
-from voicewell.benchmark.diarization import PHONE_RATE, SPOKEN
+from voicewell.benchmark.two_by_two import PHONE_RATE, SOURCE_LANGUAGE
 from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
 from voicewell.benchmark.making_stored_model_outputs import HomeShelfSettings
 from voicewell.benchmark.timed_turns import Turn, Word
@@ -140,9 +140,11 @@ def main() -> None:
     home = read_settings(os.environ, HomeShelfSettings)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     asked = [(meeting, people) for meeting, *people in (*ONE_SPEAKER, *TWO_SPEAKERS)]
-    test_meetings = BenchmarkMaterial(MATERIAL).test_meetings(SPOKEN).names
+    test_meetings = BenchmarkMaterial(MATERIAL).test_meetings(SOURCE_LANGUAGE).names
     assert all(meeting in test_meetings for meeting, _ in asked), "every Clip comes from an English Test meeting"
-    theirs, speech = read_ami(benchmark_folder / "sources" / AMI, tuple(meeting for meeting, _ in asked), SPOKEN)
+    theirs, speech = read_ami(
+        benchmark_folder / "sources" / AMI, tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE
+    )
     making = benchmark_folder / SETS / f"making-{os.getpid()}"
     shutil.rmtree(making, ignore_errors=True)
     clips = []
@@ -164,7 +166,7 @@ def main() -> None:
         plan = in_real_order(np.random.default_rng(seed), theirs, meeting, people, recipe["clip_seconds"])
         name = f"{speakers.replace(' ', '-')}-{number}"
         clip = compose(name, seed, plan, {placed.stretch: placed.stretch.turns for placed in plan}, speech, making,
-            recipe, SPOKEN)  # fmt: skip
+            recipe, SOURCE_LANGUAGE)  # fmt: skip
         clips.append(clip)
         said = {
             speaker: sum(t["end_s"] - t["start_s"] for t in clip["reference"] if t["speaker"] == speaker)
@@ -175,10 +177,12 @@ def main() -> None:
             + ", ".join(f"{speaker} {seconds:.0f} s" for speaker, seconds in said.items())
             + f", {soundfile.info(making / clip['phones'][0]['file']).duration:.0f} s long."
         )
-    description = json.dumps({"format": FORMAT, "spoken_languages": [SPOKEN], "clips": clips}, indent=1, sort_keys=True)
+    description = json.dumps(
+        {"format": FORMAT, "spoken_languages": [SOURCE_LANGUAGE], "clips": clips}, indent=1, sort_keys=True
+    )
     fingerprint = hashlib.sha256(description.encode()).hexdigest()
     keep(shelf, fingerprint, description.encode(), clips, making)
-    clips_file = MATERIAL / SPOKEN / "clips.json"
+    clips_file = MATERIAL / SOURCE_LANGUAGE / "clips.json"
     kept_material = json.loads(clips_file.read_text())
     kept_material["test"] = fingerprint
     kept_material["test_holds"] = (
@@ -244,9 +248,9 @@ def compose(
     speech: Callable[[Stretch], np.ndarray],
     making: Path,
     recipe: dict[str, Any],
-    spoken: str,
+    language: str,
 ) -> dict[str, Any]:
-    """One Clip of `recipe`, said in `spoken`, as the set keeps it, its Phones' audio written to `making`; each
+    """One Clip of `recipe`, said in `language`, as the set keeps it, its Phones' audio written to `making`; each
     stretch's speech, as `speech` gives it, between -1 and 1."""
     rng = np.random.default_rng(seed)
     people = sorted({placed.stretch.speaker for placed in plan})
@@ -320,7 +324,7 @@ def compose(
             {
                 "speaker": speaker,
                 "meeting": next(placed.stretch.meeting for placed in plan if placed.stretch.speaker == speaker),
-                "language": spoken,
+                "language": language,
                 "seat": [round(x, 3) for x in seats[seat]],
                 "nearest_phone_metres": round(min(_distance(seats[seat], spot) for spot in phone_spots), 3),
                 "level_db": round(levels_db[seat], 2),
@@ -351,7 +355,7 @@ def compose(
     }
 
 
-def read_ami(folder: Path, meetings: tuple[str, ...], spoken: str) -> tuple[dict[str, list[Stretch]], Any]:
+def read_ami(folder: Path, meetings: tuple[str, ...], language: str) -> tuple[dict[str, list[Stretch]], Any]:
     """Each Speaker of the Source meetings `meetings`, by their name there, with their turns in order, each a stretch
     heard in their headset, and how to read a stretch's speech; a turn with an untimed word is left out, as in git a2d420c6~1."""
     theirs: dict[str, list[Stretch]] = {}
@@ -364,7 +368,7 @@ def read_ami(folder: Path, meetings: tuple[str, ...], spoken: str) -> tuple[dict
             for listed_speaker in meeting.iter("speaker"):
                 speaker = listed_speaker.get("global_name", "")
                 headset = f"{name}.Headset-{listed_speaker.get('channel')}"
-                turns = _ami_turns(annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker, spoken)
+                turns = _ami_turns(annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker, language)
                 theirs.setdefault(speaker, []).extend(Stretch(speaker, name, (turn,), headset) for turn in turns)
 
     def speech(stretch: Stretch) -> np.ndarray:
@@ -379,7 +383,7 @@ def read_ami(folder: Path, meetings: tuple[str, ...], spoken: str) -> tuple[dict
     return theirs, speech
 
 
-def _ami_turns(annotations: zipfile.ZipFile, agent: str, speaker: str, spoken: str) -> list[Turn]:
+def _ami_turns(annotations: zipfile.ZipFile, agent: str, speaker: str, language: str) -> list[Turn]:
     words: dict[str, Word | None] = {}
     order: list[str] = []
     for element in ElementTree.fromstring(annotations.read(f"words/{agent}.words.xml")):
@@ -397,7 +401,7 @@ def _ami_turns(annotations: zipfile.ZipFile, agent: str, speaker: str, spoken: s
         said = [words[one] for one in order[order.index(reached[0]) : order.index(reached[-1]) + 1] if one in words]
         timed = [word for word in said if word is not None]
         if timed and len(timed) == len(said):
-            turns.append(Turn(speaker, timed[0].start_s, timed[-1].end_s, tuple(timed), spoken))
+            turns.append(Turn(speaker, timed[0].start_s, timed[-1].end_s, tuple(timed), language))
     return sorted(turns, key=lambda turn: turn.start_s)
 
 

@@ -1,56 +1,79 @@
-"""The Whole run panel's marks: how each figure of a run moved from before to after, judged by its sides' results and
-its comparison."""
+"""The Whole run panel's marks: how each figure of a run moved from before to after, judged by its sides' results."""
 
 from typing import Any, Literal
 
-from voicewell.benchmark.diarization.metrics import COVERAGE, PURITY, SPEAKER_COUNT_ERROR
-from voicewell.benchmark.diarization.viewer import percent_said
+from voicewell.benchmark.two_by_two.metrics import (
+    COVERAGE,
+    LATENCY,
+    NORMALIZED_ERASURE,
+    PURITY,
+    QUALITY_ESTIMATE,
+    SPEAKER_COUNT_ERROR,
+)
+from voicewell.benchmark.two_by_two.viewer import percent_said
 from voicewell.benchmark.metric import number_said
-from voicewell.benchmark.plan import Languages
-from voicewell.benchmark.translation.results import FIGURES_SAID, is_translation
 from voicewell.benchmark.viewer_file import WholeRunMark
 
 type _Moved = Literal["better", "worse", "about the same"]
 
 
-def whole_run(
-    pair: Languages, before: dict[str, Any], after: dict[str, Any], comparison: dict[str, Any]
-) -> tuple[WholeRunMark, ...]:
-    """How each figure of a reading of `pair` moved, by its sides' results and comparison: on Translation, beyond noise
-    alone; on Diarization, by Condition, the way its Metric points."""
-    if is_translation(after):
-        return tuple(
-            _translation_mark(pair, name, unit, comparison["figures"].get(figure, {}))
-            for figure, name, unit in FIGURES_SAID
-        )
+# Each translation Metric's figures, by their names in results and as the panel says them, with the unit after each.
+_TRANSLATION_FIGURES = (
+    (LATENCY, (("median_s", "median"), ("worst_s", "worst")), " s"),
+    (NORMALIZED_ERASURE, (("median", "median"), ("worst", "worst")), ""),
+    (QUALITY_ESTIMATE, (("median", "median"), ("worst", "worst")), ""),
+)
+
+
+def whole_run(source: str, target: str, before: dict[str, Any], after: dict[str, Any]) -> tuple[WholeRunMark, ...]:
+    """How each figure of a run said in `source` and translated into `target` moved, by Condition, the way its Metric
+    points, by its sides' results: the Diarization figures, then the translation ones."""
     was = {condition["condition"]: condition for condition in before["conditions"]}
     return tuple(
         mark
         for condition in after["conditions"]
-        for mark in _diarization_marks(pair, condition, was.get(condition["condition"], {}))
+        for marks in (
+            _diarization_marks(source, condition, was.get(condition["condition"], {})),
+            _translation_marks(source, target, condition, was.get(condition["condition"], {})),
+        )
+        for mark in marks
     )
 
 
-def _translation_mark(pair: Languages, name: str, unit: str, mark: dict[str, Any]) -> WholeRunMark:
-    """A Translation figure as its noise mark judges it; every one is better lower, being a wait, a share taken back
-    or a meaning's distance."""
-    moved: _Moved = "about the same"
-    if "range" in mark and not mark["within_noise"]:
-        moved = "better" if mark["change"] < 0 else "worse"
-    return WholeRunMark(
-        pair.spoken,
-        pair.reading,
-        None,
-        name,
-        f"{number_said(mark.get('before'))}{unit}",
-        f"{number_said(mark.get('after'))}{unit}",
-        moved,
-        None,
-    )
+def _translation_marks(
+    source: str, target: str, condition: dict[str, Any], before: dict[str, Any]
+) -> list[WholeRunMark]:
+    """Each translation figure of a Condition, from its figures `before`, none where before didn't translate, and
+    after: each better lower."""
+    marks = []
+    for metric, figures, unit in _TRANSLATION_FIGURES:
+        for figure, said in figures:
+            was, now = before.get(metric, {}).get(figure), condition.get(metric, {}).get(figure)
+            moved: _Moved = "about the same"
+            if was is not None and now is not None and was != now:
+                moved = "better" if now < was else "worse"
+            marks.append(
+                WholeRunMark(
+                    source,
+                    target,
+                    condition["condition"],
+                    f"{metric}, {said}",
+                    _said(was, unit),
+                    _said(now, unit),
+                    moved,
+                    None,
+                )
+            )
+    return marks
 
 
-def _diarization_marks(pair: Languages, condition: dict[str, Any], before: dict[str, Any]) -> list[WholeRunMark]:
-    """Each figure of a Diarization Condition, from its figures `before`, none where before didn't play it, and after:
+def _said(figure: float | None, unit: str) -> str:
+    """A translation figure as the panel says it, with its unit, or none."""
+    return "none" if figure is None else f"{number_said(figure)}{unit}"
+
+
+def _diarization_marks(source: str, condition: dict[str, Any], before: dict[str, Any]) -> list[WholeRunMark]:
+    """Each Diarization figure of a Condition, from its figures `before`, none where before didn't play it, and after:
     a share better higher, Voices better nearer its Speakers."""
     marks = []
     row = condition["condition"]
@@ -60,7 +83,7 @@ def _diarization_marks(pair: Languages, condition: dict[str, Any], before: dict[
             moved: _Moved = "about the same" if was is None or was == now else "better" if now > was else "worse"
             marks.append(
                 WholeRunMark(
-                    pair.spoken, None, row, f"{metric}, {figure}", percent_said(was), percent_said(now), moved, None
+                    source, None, row, f"{metric}, {figure}", percent_said(was), percent_said(now), moved, None
                 )
             )
     speakers = condition[SPEAKER_COUNT_ERROR]["speakers"]
@@ -71,7 +94,7 @@ def _diarization_marks(pair: Languages, condition: dict[str, Any], before: dict[
             moved = "better" if abs(now - speakers) < abs(was - speakers) else "worse"
         marks.append(
             WholeRunMark(
-                pair.spoken,
+                source,
                 None,
                 row,
                 f"{SPEAKER_COUNT_ERROR}, {said}",

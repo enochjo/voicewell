@@ -35,7 +35,7 @@ from voicewell.phone_link.messages import (
     LiveLineEnded,
     NameVoice,
     PhoneState,
-    ReadingLanguageChosen,
+    TargetLanguageChosen,
     SessionEnded,
     SessionLanguages,
     TimingCheck,
@@ -82,7 +82,7 @@ class ClosedBySession(Exception):
 @dataclass(frozen=True)
 class Shown:
     """What a Phone showed from `at`, in seconds on the session's clock from its start, until it next showed something
-    else: its Saved and Live lines, in order; the Voice names it was told, by voice number; its Bubbles, in its Reading
+    else: its Saved and Live lines, in order; the Voice names it was told, by voice number; its Bubbles, in its Target
     language; and the Saved lines and Bubbles, by id, it highlights for a moment as a correction changed them."""
 
     at: float
@@ -419,7 +419,7 @@ class StandInPhone:
     async def speak(self, language: str) -> None:
         """Tells the session its reader says "I speak `language`", returning once dealt with; as the page does, it
         keeps the Bubbles it shows."""
-        await self._text.send(ReadingLanguageChosen(language))
+        await self._text.send(TargetLanguageChosen(language))
         await self._text.settled()
 
     async def name_voice(self, voice: int, name: str) -> None:
@@ -534,7 +534,7 @@ class StandInPhones:
 
         async def seat(name: str, simulated: SimulatedPhone, text: _PhonesEnd, told: PhoneState) -> _Playing:
             if simulated.reads_in is not None:
-                await text.send(ReadingLanguageChosen(simulated.reads_in))
+                await text.send(TargetLanguageChosen(simulated.reads_in))
                 await text.settled()
             playing = _Playing(self._open, text, told, self._now, simulated)
             await playing.open_audio_at(named_audio_path(told.audio_path, name))

@@ -4,6 +4,7 @@ by runs played side by side and by the processes each plays at once."""
 import contextlib
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import cast
 
@@ -12,7 +13,8 @@ _WAIT_SECONDS = 60
 
 
 def kept_replies(file: Path) -> "Remembered[str]":
-    """Haiku's replies kept in `file`, each by its whole ask, for every benchmark that asks Haiku."""
+    """Haiku's replies kept in `file`, each by its whole request, for every benchmark that asks Haiku. The column is still
+    named "ask", as the replies kept on the Mac are."""
     return Remembered[str](file, "replies", "ask", "reply")
 
 
@@ -29,8 +31,8 @@ class Remembered[V]:
         self._file = file
         self._recall = f"SELECT {value} FROM {table} WHERE {key} = ?"
         self._keep = f"INSERT OR IGNORE INTO {table} ({key}, {value}) VALUES (?, ?)"
-        # A connection is never carried into a forked process, so each process opens its own.
-        self._opened: tuple[int, sqlite3.Connection] | None = None
+        # A connection is never carried into a forked process or another thread, so each opens its own.
+        self._opened: dict[tuple[int, int], sqlite3.Connection] = {}
 
     def recall(self, key: str) -> V | None:
         found = self._connection().execute(self._recall, (key,)).fetchone()
@@ -41,8 +43,9 @@ class Remembered[V]:
             connection.execute(self._keep, (key, value))
 
     def _connection(self) -> sqlite3.Connection:
-        if self._opened is None or self._opened[0] != os.getpid():
+        opener = (os.getpid(), threading.get_ident())
+        if opener not in self._opened:
             connection = sqlite3.connect(self._file, timeout=_WAIT_SECONDS)
             connection.execute("PRAGMA synchronous = NORMAL")
-            self._opened = (os.getpid(), connection)
-        return self._opened[1]
+            self._opened[opener] = connection
+        return self._opened[opener]

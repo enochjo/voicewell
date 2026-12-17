@@ -1,5 +1,4 @@
-"""How both benchmarks say a Metric's figures and find those that moved, and the Translation benchmark's median and
-slowest."""
+"""How both benchmarks say a Metric's figures and find those that moved, and a wait's median and slowest."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any

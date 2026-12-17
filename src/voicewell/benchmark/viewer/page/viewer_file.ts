@@ -12,14 +12,14 @@ export interface ViewerLanguage {
 }
 
 /**
- * How one figure of a whole run moved, as its sides' comparison judges it: their spoken and Reading
- * languages' codes, the latter None on Diarization; its row, None on a benchmark with none; its name, such as "Latency,
+ * How one figure of a whole run moved, as its sides' comparison judges it: the Source language's code, and the
+ * Target language's for a figure of translation, else None; its row, None for none; its name, such as "Latency,
  * median"; its value on each side with its unit, or none; better, worse or about the same; and its limit as said, or
  * None.
  */
 export interface WholeRunMark {
-  readonly spoken: string;
-  readonly reading: string | null;
+  readonly source: string;
+  readonly target: string | null;
   readonly row: string | null;
   readonly name: string;
   readonly before: string;
@@ -28,21 +28,21 @@ export interface WholeRunMark {
   readonly limit: string | null;
 }
 
-export type ErrorKind = "Deletions" | "Substitutions" | "Speaker confusion" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Quality estimate over limit" | "Slow to appear";
+export type ErrorKind = "Deletions" | "Substitutions" | "Speaker confusion" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Slow to appear";
 
 export type ErrorStatus = "new" | "still there" | "fixed";
 
 /**
- * One thing a run got wrong that a reader would notice: its kind; new, still there or fixed; its sides' spoken
- * and Reading languages' codes, the latter None on Diarization; its Clip or stretch, by picker value, and when on its
- * clock; what was really said, by whom on Diarization; and what each side showed in its place, an Error or not, nothing
- * for none, None for a side that played no such turn or said no such Clause.
+ * One thing a run got wrong that a reader would notice: its kind; its status; the Source language, and the Target
+ * language for an Error of translation, else None; its Clip and when, on its first Phone's clock, one of translation
+ * until its translation reached the reader; what was said, by whom; and what each side showed there, None for a side
+ * that played no such turn or Clause.
  */
 export interface ErrorFound {
   readonly kind: ErrorKind;
   readonly status: ErrorStatus;
-  readonly spoken: string;
-  readonly reading: string | null;
+  readonly source: string;
+  readonly target: string | null;
   readonly place: string;
   readonly from_s: number;
   readonly to_s: number;
@@ -51,29 +51,25 @@ export interface ErrorFound {
   readonly after: string | null;
 }
 
-export type SquareMoved = "worse" | "better" | "about the same" | "no limit yet" | "not played";
+export type SquareMoved = "worse" | "better" | "about the same";
 
 /**
- * One Language pair's or Condition's square in the first view's grid: its spoken and Reading languages' codes, the latter None on
- * Diarization; its name, such as "English read in Korean"; how it moved; how many of its Errors are new; and the first
- * Clip or stretch it played, by its picker value, None for a reading not played.
+ * One Condition's square in the first view's grid, or the run's when it kept no Condition: its name, such as "2
+ * speakers heard by 2 phones"; how it moved; how many of its Errors are new; and the first Clip it played, by its
+ * picker value.
  */
 export interface FirstSquare {
-  readonly spoken: string;
-  readonly reading: string | null;
   readonly name: string;
   readonly moved: SquareMoved;
   readonly new_errors: number;
-  readonly place: string | null;
+  readonly place: string;
 }
 
 /**
- * A reading that moved, as the first view's card shows it: its languages and name, as its square has them;
- * whether it got worse or better; how many of its Errors are new; and only its headline figures that moved.
+ * A Condition that moved, as the first view's card shows it: its name, as its square has it; whether it got worse
+ * or better; how many of its Errors are new; and only its headline figures that moved.
  */
 export interface FirstCard {
-  readonly spoken: string;
-  readonly reading: string | null;
   readonly name: string;
   readonly moved: "worse" | "better";
   readonly new_errors: number;
@@ -81,39 +77,56 @@ export interface FirstCard {
 }
 
 /**
- * What a run shows first, in the Viewer and at the end of scripts/bench: its one-line verdict; its grid, the codes
- * of the languages said in down the side and those read in along the top, none on Diarization, whose squares are one per
- * table, and a square for each reading; a card for each reading that moved, worse first; the names of the readings
- * about the same; and plain notes on what wasn't played or has no limit yet.
+ * What a run shows first in the Viewer: its one-line verdict; its grid, a square for each Condition; a card for
+ * each Condition that moved, worse first; and the names of the Conditions about the same.
  */
 export interface FirstView {
   readonly verdict: string;
-  readonly said_in: readonly string[];
-  readonly read_in: readonly string[];
   readonly squares: readonly FirstSquare[];
   readonly cards: readonly FirstCard[];
   readonly steady: readonly string[];
-  readonly notes: readonly string[];
 }
 
 /**
- * What the Viewer shows of a run, whichever benchmark it read: the run folder's name; the run a reused before side was
- * first played in, or None; every language the run said or read, spoken ones first, in its plan's order; the codes of
- * those it said; how each figure of each Language pair or Condition moved; the run's Errors, each one's in the order they happened,
- * its Language pairs in its plan's order; and what it shows first.
+ * A Clause as the worst-estimated list shows it: its Clip, by picker value; when its translation first reached the
+ * reader, on the session's clock, where it opens; its Final words; the form shown that was estimated worse, first or
+ * final; and that form's Quality estimate, lower being better.
+ */
+export interface EstimatedClause {
+  readonly place: string;
+  readonly at: number;
+  readonly said: string;
+  readonly shown: string;
+  readonly estimate: number;
+}
+
+/**
+ * A Condition's worst-estimated Clauses, as the after side showed them: its name, and its Clauses, worst first.
+ */
+export interface WorstEstimated {
+  readonly condition: string;
+  readonly clauses: readonly EstimatedClause[];
+}
+
+/**
+ * What the Viewer shows of a run: the run folder's name; the run a reused before side was first played in, or None;
+ * every language the run said or read, its Translation direction's Source language first; the codes of those it
+ * said; how each figure of each Condition moved; the run's Errors, in the order they happened; what it shows first;
+ * and each Condition's worst-estimated Clauses, in the order played.
  */
 export interface ViewerRun {
   readonly run: string;
   readonly kept_from: string | null;
   readonly languages: readonly ViewerLanguage[];
-  readonly spoken: readonly string[];
+  readonly source_languages: readonly string[];
   readonly whole_run: readonly WholeRunMark[];
   readonly errors: readonly ErrorFound[];
   readonly first_view: FirstView;
+  readonly worst_estimated: readonly WorstEstimated[];
 }
 
 /**
- * A played side as the Viewer shows it: the plan it read, or with none its run's name, and when the side started,
+ * A played side as the Viewer shows it: its run's name, and when the side started,
  * as an ISO time.
  */
 export interface ViewerSide {
@@ -196,7 +209,7 @@ export interface ScoredMetric {
 /**
  * One row of a Clip's scores: its name, its Reference turns, the
  * words said in them and how many came out wrong; its headline, the Metrics the Viewer shows first, each by its first
- * figure; and every Metric the plan shows, the headline's first. Every row holds the same Metrics in one order.
+ * figure; and every Metric, the headline's first. Every row holds the same Metrics in one order.
  */
 export interface ScoredRow {
   readonly row: string;
@@ -296,10 +309,28 @@ export interface TraceEntry extends Saying {
 }
 
 /**
- * A Clip as the Viewer shows it: its Condition and name; each of its Phones, the first Phone first; its
- * Reference, on the first Phone's clock; its scores over its own turns, row by row; every word it was shown wrong, in the
- * order said; each line it was shown, in the order heard; who is who, each speaker in the order first said; and its
- * Trace, each moment on the session's clock, in the order said.
+ * A Clause the reader was shown in its Target language: the Final words it translates; its translation as it
+ * first showed and as it showed last; when its words were said, from the first's start to the last's end, on the
+ * first Phone's clock; when its translation first reached the reader, on the session's clock; its Latency, in
+ * seconds; and the Quality estimate of each form, first and final, None where not estimated.
+ */
+export interface ViewerClause {
+  readonly said: string;
+  readonly first: string;
+  readonly final: string;
+  readonly from_s: number;
+  readonly to_s: number;
+  readonly shown_at: number;
+  readonly latency_s: number;
+  readonly first_estimate: number | null;
+  readonly final_estimate: number | null;
+}
+
+/**
+ * A Clip as the Viewer shows it: its Condition, name and Phones, the first first; its Reference, on the first Phone's
+ * clock; its scores, row by row; every word shown wrong, line shown and Speaker's Voices, in order; its Trace and every
+ * message the reader Phone, reading in the Target language, received, on the session's clock; and each Clause the
+ * reader was shown, first shown first.
  */
 export interface ViewerClip {
   readonly condition: string;
@@ -311,17 +342,19 @@ export interface ViewerClip {
   readonly lines: readonly ShownLine[];
   readonly who_is_who: readonly SpeakerVoices[];
   readonly trace: readonly TraceEntry[];
+  readonly reader: readonly Received[];
+  readonly clauses: readonly ViewerClause[];
 }
 
 /**
- * A played Diarization side as the Viewer shows it, with each Clip it played, in order.
+ * A played side of the 2×2 as the Viewer shows it, with each Clip it played, in order.
  */
 export interface ViewerDiarizationSide extends ViewerSide {
   readonly clips: readonly ViewerClip[];
 }
 
 /**
- * A Diarization run as the Viewer shows it, with the Viewer file of each side, played by the code before the change
+ * A run of the 2×2 as the Viewer shows it, with the Viewer file of each side, played by the code before the change
  * and after it.
  */
 export interface ViewerDiarizationRun extends ViewerRun {
@@ -330,86 +363,7 @@ export interface ViewerDiarizationRun extends ViewerRun {
   readonly after: ViewerDiarizationSide;
 }
 
-/**
- * What one reader of a Clause was shown as it first showed: the Reading language, by its code; the text; when it
- * first showed, in seconds of its stretch; and its Latency and Quality estimate, as its side's results keep them,
- * rounded.
- */
-export interface ViewerReading {
-  readonly language: string;
-  readonly text: string;
-  readonly shown_s: number;
-  readonly latency_s: number;
-  readonly quality_estimate: number;
-}
-
-/**
- * One Clause of a Translation stretch: the language it was said in, by its code; the words heard that it came
- * from, as said; when the last of them was said, in seconds of its stretch; and what each reader of another language
- * was shown for it, one reading per Reading language, in the run's order.
- */
-export interface ViewerClause {
-  readonly spoken: string;
-  readonly said: string;
-  readonly said_s: number;
-  readonly readings: readonly ViewerReading[];
-}
-
-/**
- * A reader's Phone in a Translation stretch: the Language pair it read, by its codes, and every message it was
- * sent, with when, in seconds of the stretch.
- */
-export interface ViewerReader {
-  readonly spoken: string;
-  readonly reading: string;
-  readonly received: readonly Received[];
-}
-
-/**
- * A Translation stretch as the Viewer shows it: its place, by the picker's value for it, and as its side's results
- * key it, its meeting, from and to, in seconds of the meeting, and the utterances picked in it; each Clause, in the order said;
- * and each reader's Phone, one for each Language pair played over it.
- */
-export interface ViewerStretch {
-  readonly place: string;
-  readonly meeting: string;
-  readonly from_s: number;
-  readonly to_s: number;
-  readonly utterances: readonly number[];
-  readonly clauses: readonly ViewerClause[];
-  readonly readers: readonly ViewerReader[];
-}
-
-/**
- * A played Translation side as the Viewer shows it, with each stretch it played, in order.
- */
-export interface ViewerTranslationSide extends ViewerSide {
-  readonly stretches: readonly ViewerStretch[];
-}
-
-/**
- * A Language pair a Translation run read, by its codes, and the Quality estimate past which its Clauses strayed, None
- * while it has no limit yet.
- */
-export interface ViewerLanguagePair {
-  readonly spoken: string;
-  readonly reading: string;
-  readonly quality_estimate_limit: number | null;
-}
-
-/**
- * A Translation run as the Viewer shows it, with every Language pair's Viewer files joined into one of each side, played
- * by the code before the change and after it, a Clause said alike in several readings one Clause read by each; and
- * each Language pair it read, in its plan's order.
- */
-export interface ViewerTranslationRun extends ViewerRun {
-  readonly benchmark: "translation";
-  readonly before: ViewerTranslationSide;
-  readonly after: ViewerTranslationSide;
-  readonly pairs: readonly ViewerLanguagePair[];
-}
-
-export type SentToViewer = ViewerDiarizationRun | ViewerTranslationRun;
+export type SentToViewer = ViewerDiarizationRun;
 
 // The Errors' limits, as the Viewer marks Errors by them.
-export const SLOW_TO_APPEAR_PAST_S = 5;
+export const SLOW_TO_APPEAR_PAST_S = 7;

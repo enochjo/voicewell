@@ -1,5 +1,5 @@
 """The Transcript: a session's Saved lines in order, each credited to a Voice, made from what Hearing hears
-at each beat. What each person said is picked from every Phone's words, written in the Spoken languages' own scripts
+at each beat. What each person said is picked from every Phone's words, written in the Source languages' own scripts
 and those they borrow where the speech model heard any, else in its likeliest."""
 
 import dataclasses
@@ -131,18 +131,18 @@ class TranscriptChange:
 
 class Transcript:
     """A session's Live lines and Saved lines, made from the beats Hearing hands on, each answered with what it changed.
-    `spoken_languages` are written like "eng_Latn": language, then script. A word is final once a Grid run has heard its
+    `source_languages` are written like "eng_Latn": language, then script. A word is final once a Grid run has heard its
     moment in the middle of its window. A Saved line is one voice's final words, cut at a pause, at the longest line
     length, at Missing audio, or where another voice speaks on its Phone; merging voices moves their lines."""
 
     def __init__(
         self,
-        spoken_languages: frozenset[str],
+        source_languages: frozenset[str],
         dials: Dials,
         enrolled: tuple[EnrolledVoice, ...],
         recorder: Recorder,
     ) -> None:
-        self._spoken_languages = spoken_languages
+        self._source_languages = source_languages
         self._recorder = recorder
         self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
         self._word_scorer = dials.word_scorer
@@ -235,9 +235,9 @@ class Transcript:
             self._said_heard(beat, fed, saved)
         return self._change(saved, ended, voices_changed)
 
-    def hear_in(self, spoken_languages: frozenset[str]) -> None:
-        """From the next beat on, the session's Spoken languages are `spoken_languages`; words already heard stay."""
-        self._spoken_languages = spoken_languages
+    def hear_in(self, source_languages: frozenset[str]) -> None:
+        """From the next beat on, the session's Source languages are `source_languages`; words already heard stay."""
+        self._source_languages = source_languages
 
     def name(self, voice: int, name: str) -> TranscriptChange:
         """Gives the Voice numbered `voice` the Voice name `name`, and answers with what it changed. A number
@@ -494,20 +494,21 @@ class Transcript:
         return self._phones.setdefault(name, Phone())
 
     def _words(self, heard: Heard, beat: Beat) -> list[HeardWord]:
-        """The words `heard`'s Phone heard in its Grid run at `beat`, in the Spoken languages' scripts where it heard any,
+        """The words `heard`'s Phone heard in its Grid run at `beat`, in the Source languages' scripts where it heard any,
         else in its likeliest: its top text's and the runner-ups'."""
         return [
             HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.top, word.sureness)
-            for word in self._word_statistics.words(heard.guesses, self._in_spoken_scripts, self._with_word_list())
+            for word in self._word_statistics.words(heard.guesses, self._in_source_scripts, self._word_list())
         ]
 
-    def _in_spoken_scripts(self, spelling: str) -> bool:
-        return languages.in_their_scripts(spelling, self._spoken_languages)
+    def _in_source_scripts(self, spelling: str) -> bool:
+        return languages.in_their_scripts(spelling, self._source_languages)
 
-    def _with_word_list(self) -> bool:
-        """Whether decoding leans on the word list: only where every Spoken language has one, as a list of one
+    def _word_list(self) -> str | None:
+        """The word list decoding leans on: one only where every Source language names the same, as a list of one
         language's words would push the others' words out."""
-        return bool(self._spoken_languages) and all(map(languages.has_word_list, self._spoken_languages))
+        named = {languages.word_list(code) for code in self._source_languages}
+        return named.pop() if len(named) == 1 else None
 
     def _save_where(self, cut: Callable[["_Line"], bool], why: Callable[["_Line"], str]) -> list[SavedLine]:
         """Saves every open line `cut` holds true for, and gives them; `why` says why a line was cut, asked only if the

@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from voicewell.benchmark.making_stored_model_outputs.order import StoredModelOutputsOrder
-from voicewell.benchmark.diarization import StoredModelOutputsOnShelf, Clip, kept_clips
+from voicewell.benchmark.two_by_two import StoredModelOutputsOnShelf, Clip, kept_clips
 from voicewell.clock import Clock
 from voicewell.hearing import Listener
 from voicewell.home_shelf import HomeShelf

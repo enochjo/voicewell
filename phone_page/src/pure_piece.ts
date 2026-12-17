@@ -19,8 +19,6 @@ import {
   notLetInStatus,
   ownerPassHeader,
   type PhoneRecorder,
-  readingLanguageDeviceTags,
-  readingLanguages,
   readSessionStart,
   readStartProgress,
   readToPhone,
@@ -31,6 +29,8 @@ import {
   type ToPhone,
   type ToRecorder,
   tapToRecord,
+  targetLanguageDeviceTags,
+  targetLanguages,
 } from "./phone_link";
 
 /** One of the page's Phone connections, by name: its text connection, "text", or its audio connection, "audio". */
@@ -41,7 +41,7 @@ export type Connection = "text" | "audio";
  * kept apart from the recorder's part, so the Bubbles stay shown whatever the recorder does.
  */
 export type Screen =
-  // A way to start a session: the "I speak" grid, with the Reading language `speaks` chosen, or none yet, and Start.
+  // A way to start a session: the "I speak" grid, with the Target language `speaks` chosen, or none yet, and Start.
   | { readonly kind: "start"; readonly speaks: string | null }
   // A session is starting, the Host speaking `speaks`, and the page waits for the Front desk's answer.
   | { readonly kind: "starting"; readonly speaks: string }
@@ -76,7 +76,7 @@ export type Screen =
   // and its feed's `notes` among them, beside its recorder's part, each voice by the
   // Voice name last told it, in `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the
   // last 2 seconds is `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the
-  // `corrections` it was told of so far. It keeps the Reading language it `speaks`, the session's `spoken` languages,
+  // `corrections` it was told of so far. It keeps the Target language it `speaks`, the session's `sourceLanguages`,
   // and how many Phones are `here`, which its `menu` shows, closed or open at one of its panels. The Host's page is `hosting` the session at its Session address, which
   // lets in a Guest's Phone with its invite; a Guest's page hosts nothing. While someone names a voice, the Bubble they
   // tapped is `naming`, grown into the naming card as it was when tapped; else it is null. Once Copy link has copied
@@ -92,7 +92,7 @@ export type Screen =
       readonly recorder: RecorderPart;
       readonly speaks: string | null;
       readonly joined: boolean;
-      readonly spoken: readonly string[];
+      readonly sourceLanguages: readonly string[];
       readonly here: number;
       readonly notes: readonly Note[];
       readonly naming: Bubble | null;
@@ -115,7 +115,7 @@ export type Menu = "closed" | "items" | "invite_people" | "i_speak" | "end_sessi
 export type MenuItem = "invite_people" | "i_speak" | "mic" | "end_session";
 
 /**
- * A note in the feed, of a change of the Spoken languages or that the Group's voices couldn't be read: its `text`,
+ * A note in the feed, of a change of the Source languages or that the Group's voices couldn't be read: its `text`,
  * shown after each Bubble up to the id `after`.
  */
 export interface Note {
@@ -136,7 +136,7 @@ export type RecorderPart =
 export type Happening =
   // The person tapped to start a session, on a page keeping `ownerPass`, the Owner pass, or null when it keeps none.
   | { readonly kind: "start_tapped"; readonly ownerPass: string | null }
-  // The person chose "I speak `language`", one of the Reading languages by its code, on the grid or in the menu.
+  // The person chose "I speak `language`", one of the Target languages by its code, on the grid or in the menu.
   | { readonly kind: "speaks_chosen"; readonly language: string }
   // A Guest tapped to join, speaking the language chosen.
   | { readonly kind: "join_tapped" }
@@ -309,7 +309,7 @@ export function inviteShown(
 function readableOf(deviceLanguages: readonly string[]): string | null {
   for (const tag of deviceLanguages) {
     const language = tag.split("-")[0]?.toLowerCase();
-    const found = Object.entries(readingLanguageDeviceTags).find(([, deviceTag]) => deviceTag === language);
+    const found = Object.entries(targetLanguageDeviceTags).find(([, deviceTag]) => deviceTag === language);
     if (found !== undefined) {
       return found[0];
     }
@@ -573,7 +573,7 @@ function startRecording(screen: Extract<Screen, { readonly kind: "in_session" }>
 
 /**
  * What the naming card on `screen` shows: who said the Bubble tapped, as its Bubbles show them, and its words in the
- * Reading language, those that may still change too; null while no one is naming a voice.
+ * Target language, those that may still change too; null while no one is naming a voice.
  */
 export function namingCard(
   screen: Extract<Screen, { readonly kind: "in_session" }>,
@@ -698,14 +698,15 @@ function speaking(language: string): Effect {
 }
 
 /**
- * The line the menu's panel on `screen` shows about the session: "Transcribing" in the one Spoken language to its
- * reader, else "Translating" between each language involved, the Spoken ones and the reader's; then how many are here.
+ * The line the menu's panel on `screen` shows about the session: "Transcribing" in the one Source language to its
+ * reader, else "Translating" between each language involved, the Source languages and the reader's; then how many are here.
  */
 export function aboutSession(screen: Extract<Screen, { readonly kind: "in_session" }>): string {
-  const involved = [...new Set([...screen.spoken, ...(screen.speaks === null ? [] : [screen.speaks])])];
-  const transcribing = screen.spoken.length === 0 || (screen.spoken.length === 1 && involved.length === 1);
+  const involved = [...new Set([...screen.sourceLanguages, ...(screen.speaks === null ? [] : [screen.speaks])])];
+  const transcribing =
+    screen.sourceLanguages.length === 0 || (screen.sourceLanguages.length === 1 && involved.length === 1);
   const tag = transcribing
-    ? ["Transcribing", ...screen.spoken.map(nameOf)].join(" · ")
+    ? ["Transcribing", ...screen.sourceLanguages.map(nameOf)].join(" · ")
     : `Translating · ${involved.map(nameOf).join(" ⇄ ")}`;
   return `${tag} · ${screen.here} here`;
 }
@@ -739,25 +740,26 @@ export function notTranslatedMark(bubble: Bubble): string | null {
   return bubble.not_translated ? "Another language · not translated" : null;
 }
 
-/** The name a reader sees of the Reading language `code`, in its own script. */
+/** The name a reader sees of the Target language `code`, in its own script. */
 export function nameOf(code: string): string {
-  return readingLanguages[code as keyof typeof readingLanguages] ?? code;
+  return targetLanguages[code as keyof typeof targetLanguages] ?? code;
 }
 
-// The session's languages, as `message` tells them, on `screen`; a change of its Spoken languages, once it has joined,
+// The session's languages, as `message` tells them, on `screen`; a change of its Source languages, once it has joined,
 // is noted in its feed, unless the session had none before, as the Host's first choice.
 function afterLanguagesTold(screen: Extract<Screen, { readonly kind: "in_session" }>, message: SessionLanguages): Step {
-  const spoken = message.spoken;
-  const speaks = screen.speaks ?? (screen.joined ? null : (spoken[0] ?? null));
-  const before = screen.spoken;
-  const changed = spoken.length !== before.length || spoken.some((language) => !before.includes(language));
+  const sourceLanguages = message.spoken;
+  const speaks = screen.speaks ?? (screen.joined ? null : (sourceLanguages[0] ?? null));
+  const before = screen.sourceLanguages;
+  const changed =
+    sourceLanguages.length !== before.length || sourceLanguages.some((language) => !before.includes(language));
   const noted = screen.joined && changed && before.length > 0;
   const after = Math.max(-1, ...screen.bubbles.map((bubble) => bubble.id));
   const notes = noted ? [...screen.notes, { after, text: noteOf(before, message) }] : screen.notes;
-  return { screen: { ...screen, speaks, spoken, here: message.here, notes }, effects: [] };
+  return { screen: { ...screen, speaks, sourceLanguages, here: message.here, notes }, effects: [] };
 }
 
-// The note of the change `message` tells, the session having spoken `before`: who changed, then what is translated now.
+// The note of the change `message` tells, the session's Source languages having been `before`: who changed, then what is translated now.
 function noteOf(before: readonly string[], message: SessionLanguages): string {
   const name = message.language === null ? "" : nameOf(message.language);
   const who = message.yours ? "You" : "Someone";
@@ -854,7 +856,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
           recorder: { kind: "ready" },
           speaks: screen.speaks,
           joined,
-          spoken: [],
+          sourceLanguages: [],
           here: 0,
           notes: [],
           naming: null,
@@ -899,7 +901,7 @@ function afterTold(screen: Screen, message: ToPhone): Step {
       const text = "Voices couldn't be loaded, so no one will be recognised or remembered this time";
       return { screen: { ...screen, notes: [...screen.notes, { after, text }] }, effects: [] };
     }
-    // In the Phone's Reading language, as heard or translated.
+    // In the Phone's Target language, as heard or translated.
     case "bubble":
     case "bubble_ended":
       assertShowing(screen, "in_session");

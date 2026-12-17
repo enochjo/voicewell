@@ -15,7 +15,6 @@ __all__ = [
     "ScoredIn",
     "device_tag",
     "english_name",
-    "has_word_list",
     "in_their_scripts",
     "known",
     "language_of",
@@ -26,6 +25,8 @@ __all__ = [
     "scoring_units",
     "speakable",
     "visible_characters",
+    "word_list",
+    "written_scripts",
 ]
 
 
@@ -72,9 +73,9 @@ class _Language:
     offered: _Offered
     # Its BCP 47 language subtag, as a browser names the language a device is set to.
     device_tag: str
-    # Whether the decoder leans on a word list of its words, with its own weight and bonus: none until its Benchmark
-    # shows one helps, as no list is the one way of decoding that is the same in every language (research #870).
-    word_list: bool = False
+    # Its own word list's name, never a yes or no, so none borrows another's: none until its Benchmark shows one helps,
+    # as no list is the one way of decoding that is the same in every language (research #870).
+    word_list: str | None = None
 
 
 _IN_WORDS, _IN_CHARACTERS = ScoredIn.WORDS, ScoredIn.CHARACTERS
@@ -98,7 +99,7 @@ _LANGUAGES = {
             glotlid_label=None,
             offered=_SPEAKABLE,
             device_tag="en",
-            word_list=True,
+            word_list="librispeech-3-gram",
         ),
         _Language(
             code="spa_Latn",
@@ -342,25 +343,33 @@ def own_name(code: str) -> str:
     return _LANGUAGES[code].own_name
 
 
-def has_word_list(code: str) -> bool:
-    """Whether the decoder leans on a word list of the language's words when it is spoken."""
+def word_list(code: str) -> str | None:
+    """The name of the word list of the language's words the decoder leans on when it is spoken, or None for none."""
     return _LANGUAGES[code].word_list
 
 
-def language_of(text: str, spoken_languages: frozenset[str], last: str | None) -> str | None:
-    """Which of `spoken_languages` the heard words `text` are in, or None for another; one sharing a script with
+def written_scripts() -> tuple[str, ...]:
+    """Every Unicode script, by its ISO 15924 code, some language Voicewell knows writes in, its own or borrowed, each
+    once, in the table's order."""
+    return tuple(
+        dict.fromkeys(script for language in _LANGUAGES.values() for script in (*language.scripts, *language.borrows))
+    )
+
+
+def language_of(text: str, source_languages: frozenset[str], last: str | None) -> str | None:
+    """Which of `source_languages` the heard words `text` are in, or None for another; one sharing a script with
     another is the one the words surely read as, else `last`, their voice's last language, if tied, else the first."""
     # Runs, not letters, are counted, so two borrowed words don't outvote the language around them.
-    runs = {code: len(_own_script_runs(code).findall(text)) for code in spoken_languages}
+    runs = {code: len(_own_script_runs(code).findall(text)) for code in source_languages}
     if any(runs.values()):
         most = max(runs.values())
         tied = [code for code in _LANGUAGES if runs.get(code) == most]
         if len(tied) > 1 and (told := _told_apart(text, tied)) is not None:
             return told
-    elif regex.search(r"\p{L}", text) or not spoken_languages:
+    elif regex.search(r"\p{L}", text) or not source_languages:
         return None
     else:
-        tied = [code for code in _LANGUAGES if code in spoken_languages]
+        tied = [code for code in _LANGUAGES if code in source_languages]
     return last if last in tied else tied[0]
 
 
@@ -394,17 +403,17 @@ def _glotlid() -> Any:
     return fasttext.load_model(hf_hub_download(_GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
 
 
-def in_their_scripts(word: str, spoken_languages: frozenset[str]) -> bool:
-    """Whether `word` is written only in scripts `spoken_languages` write in, their own or borrowed, and in what every
+def in_their_scripts(word: str, source_languages: frozenset[str]) -> bool:
+    """Whether `word` is written only in scripts `source_languages` write in, their own or borrowed, and in what every
     script shares: digits, punctuation, marks."""
-    return _written_in(spoken_languages).fullmatch(word) is not None
+    return _written_in(source_languages).fullmatch(word) is not None
 
 
 @cache
-def _written_in(spoken_languages: frozenset[str]) -> regex.Pattern[str]:
+def _written_in(source_languages: frozenset[str]) -> regex.Pattern[str]:
     # Unicode's Common and Inherited scripts hold what every script shares.
     scripts = {"Zyyy", "Zinh"}
-    for code in spoken_languages:
+    for code in source_languages:
         scripts.update(_LANGUAGES[code].scripts, _LANGUAGES[code].borrows)
     return regex.compile("[" + "".join(rf"\p{{sc={script}}}" for script in sorted(scripts)) + "]*")
 
@@ -416,11 +425,11 @@ def _own_script_runs(code: str) -> regex.Pattern[str]:
     return regex.compile(rf"[{own}][{own}\p{{M}}]*")
 
 
-def normal_length_ratio(spoken: str, reading: str) -> float | None:
-    """How many visible characters a translation from `spoken` into `reading` usually takes for each one heard; None
+def normal_length_ratio(source: str, target: str) -> float | None:
+    """How many visible characters a translation from `source` into `target` usually takes for each one heard; None
     until both languages' lengths are measured."""
-    spoken_length, reading_length = _LANGUAGES[spoken].length_vs_english, _LANGUAGES[reading].length_vs_english
-    return None if spoken_length is None or reading_length is None else reading_length / spoken_length
+    source_length, target_length = _LANGUAGES[source].length_vs_english, _LANGUAGES[target].length_vs_english
+    return None if source_length is None or target_length is None else target_length / source_length
 
 
 def _visible_characters(text: str, language: _Language) -> list[str]:

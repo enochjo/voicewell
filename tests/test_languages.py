@@ -68,7 +68,7 @@ class TestVisibleCharacters:
 
 
 class TestTellingABubblesLanguage:
-    def test_a_stretch_is_in_the_spoken_language_with_the_most_runs_in_its_own_script(self) -> None:
+    def test_a_stretch_is_in_the_source_language_with_the_most_runs_in_its_own_script(self) -> None:
         korean_english_spanish = frozenset({"kor_Hang", "eng_Latn", "spa_Latn"})
         # Two English loanwords are two runs of Latin letters, against four of Hangul.
         assert languages.language_of("이번 quarter의 budget은 작년보다", korean_english_spanish, None) == "kor_Hang"
@@ -88,3 +88,11 @@ class TestTellingABubblesLanguage:
         chinese_japanese = frozenset({"zho_Hans", "jpn_Jpan"})
         assert languages.language_of("我们明天开会", chinese_japanese, "jpn_Jpan") == "zho_Hans"
         assert languages.language_of("会議室", chinese_japanese, "zho_Hans") == "jpn_Jpan"
+
+
+class TestWordLists:
+    def test_english_decodes_with_its_own_word_list_and_a_language_marked_with_none_with_none(self) -> None:
+        # English's own list, LibriSpeech's pruned 3-gram list, named so no other language can decode with it unasked.
+        assert languages.word_list("eng_Latn") == "librispeech-3-gram"
+        for code in ("kor_Hang", "spa_Latn", "zho_Hans", "khm_Khmr"):
+            assert languages.word_list(code) is None

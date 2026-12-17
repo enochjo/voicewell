@@ -419,23 +419,6 @@ else
 fi
 pause
 
-stage "Claude Code: logged in through your Claude subscription"
-if works claude-code; then
-  say "Claude Code is already logged in through your subscription. Nothing to do here."
-else
-  say "The Benchmark asks Claude Opus through Claude Code, on your Claude subscription, so labelling the Translation meetings costs no API credit."
-  say "It must be logged in with your Claude account, not an API key. A browser opens for you to log in."
-  if ! command -v claude >/dev/null; then
-    warn "Claude Code isn't installed. Install it from https://claude.com/claude-code, then run scripts/set-up-accounts again."
-  else
-    until without_api_billing claude auth login && works claude-code; do
-      warn "Claude Code isn't logged in through your subscription yet. Log in with your Claude account, not a key."
-    done
-    printf '  %s✓ Claude Code is logged in through your subscription%s\n' "$GREEN" "$RESET"
-  fi
-fi
-pause
-
 stage "Google: the sign-in, in Testing mode"
 if works google; then
   say "Google's sign-in client is already saved and works. Nothing to do here."

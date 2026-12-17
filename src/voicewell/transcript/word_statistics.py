@@ -25,8 +25,9 @@ from pyctcdecode.language_model import LanguageModel, load_unigram_set_from_arpa
 
 from voicewell.hearing import Guesses
 
-# The word list, pinned: LibriSpeech's 3-gram list pruned at 1e-7 (#518), public domain, so paid use is allowed
+# The one word list, English's, by the name the languages table gives it, pinned: LibriSpeech's 3-gram list pruned at 1e-7 (#518), public domain, so paid use is allowed
 # (docs/research/word-statistics-decoder-facts.md). Changing it is a change to the code, not a setting.
+WORD_LIST_NAME = "librispeech-3-gram"
 WORD_LIST_URL = "https://www.openslr.org/resources/11/3-gram.pruned.1e-7.arpa.gz"
 WORD_LIST_SHA256 = "71dd880667cb6ea3942bb1982988c91fb1208839a21911eeec7e31c857c4bdfb"
 # How long fetching the word list may wait for the next part of it, in seconds. An unmeasured starting value.
@@ -100,21 +101,24 @@ class WordStatistics:
         self._beam = beam
 
     def words(
-        self, window: Sequence[Guesses], preferred: Callable[[str], bool], with_word_list: bool
+        self, window: Sequence[Guesses], preferred: Callable[[str], bool], word_list: str | None
     ) -> list[DecodedWord]:
         """The words heard over `window`, from each stretch's guesses `preferred` holds for and its top guess, leaning on
-        the word list only `with_word_list`: the top text's words first, in order, then runner-ups not given there."""
+        the word list named `word_list` or none: the top text's words first, then runner-ups not given there."""
+        if word_list not in (None, WORD_LIST_NAME):
+            raise ValueError(f"no word list is named {word_list!r}")
+        with_word_list = word_list is not None
         guesses = [_read(stretch, preferred) for stretch in window]
         remembered = _remembered
         if remembered is None:
             return self._decoded(window, guesses, with_word_list)
-        # Only the guesses read, the dials and whether the word list is leant on are all a decoding depends on besides
+        # Only the guesses read, the dials and which word list is leant on are all a decoding depends on besides
         # its code.
         read = [
             [float(stretch.start), float(stretch.end), [[spelling, float(score)] for spelling, score in read]]
             for stretch, read in zip(window, guesses, strict=True)
         ]
-        dials = [self._weight, self._word_bonus, self._kept_guesses, self._beam, with_word_list]
+        dials = [self._weight, self._word_bonus, self._kept_guesses, self._beam, word_list]
         key = hashlib.sha256(json.dumps([_decoding(), dials, read]).encode()).hexdigest()
         if (kept := remembered.recall(key)) is not None:
             return [DecodedWord(*word) for word in json.loads(kept)]

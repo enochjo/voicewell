@@ -2,28 +2,22 @@
 // the Viewer sends the page, which scripts/check reads through the Viewer file's one definition, so the Benchmark could have
 // sent it.
 import { describe, expect, test } from "vitest";
-import languagesSample from "../src/voicewell/benchmark/viewer/page/sample.languages.viewer.json";
 import sample from "../src/voicewell/benchmark/viewer/page/sample.viewer.json";
 import {
   clipShown,
   errorsShown,
   scoresShown,
-  stretchShown,
   wholeRun,
+  worstEstimated,
 } from "../src/voicewell/benchmark/viewer/page/shown";
-import type {
-  ViewerClip,
-  ViewerDiarizationRun,
-  ViewerStretch,
-  ViewerTranslationRun,
-} from "../src/voicewell/benchmark/viewer/page/viewer_file";
+import type { ViewerClip, ViewerDiarizationRun } from "../src/voicewell/benchmark/viewer/page/viewer_file";
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Viewer file's definition.
 const run = sample as unknown as ViewerDiarizationRun;
 const clip = run.after.clips[0] as ViewerClip;
 
 // Each Bubble the Phone page's screen shows at the session's moment `at`, as clipShown shows it of the Phone
-// numbered `phone`: its Voice, its words in the Reading language, and the spoken words not yet translated.
+// numbered `phone`: its Voice, its words in the Target language, and its Partial words, not yet translated.
 function bubblesAt(phone: number, at: number) {
   const screen = clipShown(clip).screenAt(phone, at);
   if (screen.kind !== "in_session") {
@@ -46,6 +40,36 @@ describe("The Phone's screen", () => {
       [1, "음", ""],
     ]);
     expect(bubblesAt(0, 9.5)).toEqual([[1, "음", ""]]);
+  });
+});
+
+describe("The reader's Phone", () => {
+  test("shows the Bubbles in Korean the reader Phone received by the moment", () => {
+    const screen = clipShown(clip).readerAt(8.5);
+    const bubbles = screen.kind === "in_session" ? screen.bubbles : [];
+    expect(bubbles.map((bubble) => [bubble.voice, text(bubble.translated)])).toEqual([
+      [1, "안녕하세요"],
+      [1, "음"],
+    ]);
+  });
+});
+
+describe("The worst-estimated Clauses", () => {
+  test("list each Condition's Clauses worst first, each opening in its Clip when its translation reached the reader", () => {
+    expect(
+      worstEstimated(run).map(({ condition, clauses }) => [
+        condition,
+        clauses.map(({ place, at, where, text, estimate }) => [place, at, where, text, estimate]),
+      ]),
+    ).toEqual([
+      [
+        "two-people",
+        [
+          ["two-people-1", 8, "two-people-1 · 0:08", "hi → 음", "12"],
+          ["two-people-1", 4.95, "two-people-1 · 0:04", "hello there → 안녕하세요", "1.5"],
+        ],
+      ],
+    ]);
   });
 });
 
@@ -118,32 +142,10 @@ describe("The Errors", () => {
       [5, "two-people-1 · 0:05", "B: hi → nothing"],
       [1.5, "two-people-1 · 0:01", "A: there → nothing"],
       [1, "two-people-1 · 0:01", "A: hello → voice 2: hello"],
+      // An Error of translation opens when its translation reached the reader.
+      [8, "two-people-1 · 0:08", "hi → 음"],
       [5, "two-people-1 · 0:05", "B: hi → voice 2: high"],
     ]);
-  });
-});
-
-// The three-language sample: Korean, English and Spanish, each said in a meeting of its own and read in the other two.
-// Read in Spanish, the stretch from KOR01's 1:00 got slow; EN2002a's "the meeting" was left untranslated and strayed.
-const three = languagesSample as unknown as ViewerTranslationRun;
-const korean = three.after.stretches[0] as ViewerStretch;
-const english = three.after.stretches[1] as ViewerStretch;
-
-describe("The language grid, on a run of three languages", () => {
-  test("fills each Clause's row across the columns: the words where said, each reader's reading in its own", () => {
-    const rows = (viewed: ViewerStretch) =>
-      stretchShown(viewed, three)
-        .rowsAt(20)
-        .rows.map(({ column, words, cells }) => [column, words, cells.map((cell) => cell?.text ?? null)]);
-    expect(rows(korean)).toEqual([
-      [
-        0,
-        "이번 분기 예산부터 보죠",
-        [null, "Let's start with this quarter's budget", "Empecemos con el presupuesto de este trimestre"],
-      ],
-      [0, "네 좋습니다", [null, "Yes, sounds good", "Sí, de acuerdo"]],
-    ]);
-    expect(rows(english)[0]).toEqual([1, "the meeting", ["회의", null, "la meeting"]]);
   });
 });
 

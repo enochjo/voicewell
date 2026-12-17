@@ -18,6 +18,10 @@ _Avoid_: Website, server
 The one page a person sees on their phone: signing in, **Groups**, **Credits**, and the session itself.
 _Avoid_: App, page hub, controller, Phone reader
 
+**Reader**:
+A person following a session on their **Phone**, in its **Target language**. On the **Benchmark**, a **Phone** that only reads, added to every **Clip** so its translation can be measured.
+_Avoid_: Listener, follower, audience
+
 **People list**:
 Everyone heard in a session, by **Voice name** or as a **Voice**. A reader can follow one person there.
 _Avoid_: People filter, participants, attendees
@@ -205,6 +209,10 @@ _Avoid_: Hearing route, Bench plan, Bench reading
 **Condition**:
 One of the four kinds of **Clip**: 1 speaker heard by 1 phone, 1 speaker heard by 2 phones, 2 speakers heard by 1 phone, and 2 speakers heard by 2 phones.
 _Avoid_: Scenario, situation, Small table, Alone, solo talk, Typical table, Big table
+
+**2×2**:
+All four **Conditions** played together, as every **Benchmark** run plays them, for the **Diarization benchmark** and the **Translation benchmark** at once.
+_Avoid_: Diarization (for both parts together), Diarization run, fixed reading
 
 **Translation benchmark**:
 The part of the **Benchmark** that measures translation: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and read in one fixed **Translation direction**, or in another only when asked, scored by **Latency**, **Normalized erasure** and **Quality estimate**.

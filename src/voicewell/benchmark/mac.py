@@ -13,7 +13,7 @@ from voicewell.home_shelf import HomeShelf
 
 @dataclass(frozen=True)
 class Mac:
-    """`benchmark_folder` is shared by every checkout on the Mac: plans and runs are kept there, runs take turns
+    """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns
     there, and the Mac keeps its copies of Test sets, Training sets and Stored model outputs, its remembered decoding,
     Haiku's remembered replies and Quality estimates, there."""
 

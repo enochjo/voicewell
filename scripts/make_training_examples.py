@@ -21,7 +21,7 @@ import soundfile
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell import languages
-from voicewell.benchmark.diarization import PHONE_RATE, Clip, StoredModelOutputsOnShelf, kept_clips
+from voicewell.benchmark.two_by_two import PHONE_RATE, Clip, StoredModelOutputsOnShelf, kept_clips
 from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
 from voicewell.benchmark.making_stored_model_outputs import HomeShelfSettings
 from voicewell.candidates import TODAY
@@ -33,7 +33,7 @@ from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.settings import read_settings
 from voicewell.transcript.word_statistics import BEAM, KEPT_GUESSES, WEIGHT, WORD_BONUS, WordStatistics
 
-SPOKEN = "eng_Latn"
+SOURCE_LANGUAGE = "eng_Latn"
 # The training examples' version, the folder scripts/fit-scorers reads: v1 held the Training set's first 60 Clips; v2
 # added Clips where 2 to 4 Speakers talk (#945); v3 is v2 in the glossary's words (#953).
 VERSION = "v3"
@@ -228,8 +228,8 @@ def made(clip: ClipExamples) -> tuple[list[dict[str, Any]], list[np.ndarray], li
 
 def heard_words(clip: ClipExamples, statistics: WordStatistics) -> list[dict[str, Any]]:
     """Every word each Phone's Grid run heard at each beat, its top text's and the runner-ups', as the app decodes them
-    with English its one Spoken language."""
-    spoken = frozenset({SPOKEN})
+    with English its one Source language."""
+    source = frozenset({SOURCE_LANGUAGE})
     return [
         {
             "phone": b.phone,
@@ -242,7 +242,9 @@ def heard_words(clip: ClipExamples, statistics: WordStatistics) -> list[dict[str
         }
         for b in clip.beats
         for word in statistics.words(
-            b.heard.guesses, lambda spelling: languages.in_their_scripts(spelling, spoken), with_word_list=True
+            b.heard.guesses,
+            lambda spelling: languages.in_their_scripts(spelling, source),
+            languages.word_list(SOURCE_LANGUAGE),
         )
     ]
 
@@ -257,7 +259,7 @@ def write(folder: Path, name: str, rows: Sequence[dict[str, Any]]) -> None:
 def main(benchmark_folder: Path) -> None:
     home = read_settings(os.environ, HomeShelfSettings)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
-    training = BenchmarkMaterial(MATERIAL).training_set(SPOKEN)
+    training = BenchmarkMaterial(MATERIAL).training_set(SOURCE_LANGUAGE)
     assert training is not None, "English has a Training set"
     copies = benchmark_folder / "test-sets"
     clips = kept_clips(training, shelf, copies)

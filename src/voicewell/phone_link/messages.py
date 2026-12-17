@@ -1,6 +1,6 @@
 """Every message between the Session app and a Phone, each defined once: a Phone's state, its lines and its
-Bubbles, and its choice of Reading language, on its text connection, and the tap and the timing checks on its audio
-connection; and the Reading languages a Phone may choose from."""
+Bubbles, and its choice of Target language, on its text connection, and the tap and the timing checks on its audio
+connection; and the Target languages a Phone may choose from."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -110,8 +110,8 @@ class Corrected:
 
 @dataclass(frozen=True)
 class Bubble:
-    """Sends a Phone one Bubble to show, in its Reading language, as it is now: its `id`, unique in the session; its
-    voice, or 0 until its first Saved line; its `translated` words, then any `spoken` words not yet final, in grey,
+    """Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, unique in the session; its
+    voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, in grey,
     then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and beneath, the
     words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown."""
 
@@ -140,7 +140,7 @@ type SessionChange = Literal["joined", "left", "changed"]
 
 @dataclass(frozen=True)
 class SessionLanguages:
-    """Tells a Phone the session's Spoken languages, `spoken`, in READING_LANGUAGES' order, and how many Phones are
+    """Tells a Phone the session's Source languages, `spoken`, in TARGET_LANGUAGES' order, and how many Phones are
     `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
     yet to choose; `yours`, whether it is this Phone."""
 
@@ -239,18 +239,18 @@ class NameVoice:
     kind: Literal["name_voice"] = "name_voice"
 
 
-# Every Reading language a Phone may choose, by its code, with its name in its own script, in the order it is offered.
-READING_LANGUAGES: Mapping[str, str] = {code: languages.own_name(code) for code in languages.readable()}
+# Every Target language a Phone may choose, by its code, with its name in its own script, in the order it is offered.
+TARGET_LANGUAGES: Mapping[str, str] = {code: languages.own_name(code) for code in languages.readable()}
 
-# The BCP 47 language subtag a browser gives a device set to each of READING_LANGUAGES, by its code, so a Phone starts
+# The BCP 47 language subtag a browser gives a device set to each of TARGET_LANGUAGES, by its code, so a Phone starts
 # in its device's language.
 READING_LANGUAGE_DEVICE_TAGS: Mapping[str, str] = {code: languages.device_tag(code) for code in languages.readable()}
 
 
 @dataclass(frozen=True)
-class ReadingLanguageChosen:
+class TargetLanguageChosen:
     """Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
-    READING_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
+    TARGET_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
     any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing."""
 
     language: str
@@ -267,4 +267,4 @@ class EndSession:
 
 # Every message a Phone sends on its text connection, at any time once it is let in, each handed to the Session app
 # with the Phone that sent it.
-type FromPhoneOnText = NameVoice | ReadingLanguageChosen | EndSession
+type FromPhoneOnText = NameVoice | TargetLanguageChosen | EndSession

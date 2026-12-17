@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.benchmark.making_stored_model_outputs.order import StoredModelOutputsOrder
-from voicewell.benchmark.diarization import StoredModelOutputsOnShelf, Clip, kept_clips
+from voicewell.benchmark.two_by_two import StoredModelOutputsOnShelf, Clip, kept_clips
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.stopped import Stopped
 from voicewell.candidates import TODAY
@@ -43,7 +43,7 @@ _ENDING = timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class MakingStoredModelOutputs:
-    """What the make-stored-model-outputs command hears and how: a spoken language's Test set and Training set, each if any, the
+    """What the make-stored-model-outputs command hears and how: a Source language's Test set and Training set, each if any, the
     builds of today's models Stored model outputs must have been heard with to count, Renting, the secrets only the GPU
     sees, and the checkout whose code the GPU runs."""
 

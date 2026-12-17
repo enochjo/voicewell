@@ -69,7 +69,6 @@ dev = [
     "types-regex==2026.11.25.20261127",
     # Checks every shell script, in the Static checks.
     "shellcheck-py==0.11.0.1",
-    "types-pyyaml==6.0.12.20261206",
 ]
 # PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
@@ -99,8 +98,6 @@ benchmark = [
     # CHiME-8's own English text clean-up, from its package pinned below, so the Benchmark cleans up words exactly as
     # CHiME-8 does. Its tools for other challenges are left out below.
     "chime-utils",
-    # Reads a Benchmark plan's settings block, which an agent or the owner writes by hand.
-    "pyyaml==6.0.4",
     # Read the Quality estimate model's word pieces, which come only as a SentencePiece file.
     "sentencepiece==0.2.3",
     "protobuf==7.37.0",
@@ -265,7 +262,7 @@ interface = [
     "voicewell.bubbles.translator.fake",
 ]
 
-# A reading of a plan, as scripts/bench runs it, on a tiny Test set each test makes, its Stored model outputs heard by
+# A run, as scripts/bench plays it, on a tiny Test set each test makes, its Stored model outputs heard by
 # the Listener's fake.
 [[tool.voicewell.test-seams]]
 path = "tests/test_benchmark.py"
@@ -278,9 +275,7 @@ interface = [
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles.translator.fake",
-    "voicewell.benchmark.translation.quality_estimator.fake",
-    "voicewell.claude_code",
-    "voicewell.claude_code.fake",
+    "voicewell.benchmark.two_by_two.quality_estimator.fake",
 ]
 
 # The live translator's asks of Anthropic, answered by a stand-in for Anthropic's servers handed to the one adapter
@@ -359,7 +354,7 @@ allowed_importers = [
     "voicewell.benchmark.making_stored_model_outputs.gpu_start",
 ]
 
-# A fake is for tests, so no Benchmark reading, which is real, loads one. The Quality estimator's fake sits inside the Benchmark,
+# A fake is for tests, so no Benchmark run, which is real, loads one. The Quality estimator's fake sits inside the Benchmark,
 # beside its port, and import-linter refuses sources holding a forbidden module, so the first contract names every
 # Benchmark module but that fake, by depth (a deeper Benchmark module is added here), and the second holds that fake.
 [[tool.importlinter.contracts]]
@@ -377,7 +372,7 @@ as_packages = false
 [[tool.importlinter.contracts]]
 name = "Nothing but the tests imports the Quality estimator's fake"
 type = "protected"
-protected_modules = ["voicewell.benchmark.translation.quality_estimator.fake"]
+protected_modules = ["voicewell.benchmark.two_by_two.quality_estimator.fake"]
 allowed_importers = []
 
 # Modules are layered one way. Every layer is optional until a ticket creates it;
@@ -426,44 +421,33 @@ protected_modules = [
 allowed_importers = ["voicewell.phone_link", "voicewell.phone_link.**", "voicewell.played_table.stand_in_phone"]
 
 # The Benchmark's modules, each named for what it knows, use only those below them; every layer is required, so a renamed
-# module fails. A plan finds each benchmark's labels by opening their files by name, never by importing them.
+# module fails.
 [[tool.importlinter.contracts]]
 name = "The Benchmark's modules are layered one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 layers = [
     "command",
-    # The Viewer shows a whole run, both its sides, whichever benchmark played it.
-    "diarization_run | translation_run | making_stored_model_outputs | one_side | viewer",
-    "diarization | translation",
-    # What a run asks of either benchmark, and the Viewer file each side keeps.
-    "checkouts | planned_benchmark | viewer_file",
-    "plan",
+    # The Viewer shows a whole run, both its sides.
+    "two_by_two_run | making_stored_model_outputs | one_side | viewer",
+    "two_by_two",
+    # What a run asks of a side, and the Viewer file each side keeps.
+    "checkouts | played_side | viewer_file",
     "mac | metric | remembered | stopped | timed_turns",
 ]
 
-# The Translation benchmark reads AMI's transcripts and labels their utterances, by rule and by the meaning labels Opus
-# decided once and kept; a reading plays stretches of them with hearing's made-up mistakes and reads its Metrics from what
-# the readers' screens showed, given their Quality estimates by the Quality estimator.
-[[tool.importlinter.contracts]]
-name = "The Translation benchmark's modules are layered one way"
-type = "layers"
-containers = ["voicewell.benchmark.translation"]
-# A run's comparison marks each figure by reshuffling the Translation benchmark's stretches.
-layers = ["comparison | translation_benchmark", "noise", "results", "playing | labelling", "labels | stretches | mistakes | remembered_estimates", "opus_forms", "transcripts | kept_labels | quality_estimator"]
-
-# A Diarization benchmark reading plays and scores Clips a few at a time, read by Metrics, remembering their decoding
+# A run of the 2×2 plays and scores Clips a few at a time, read by Metrics, remembering their decoding
 # on the Mac.
 [[tool.importlinter.contracts]]
-name = "The Diarization benchmark's modules are layered one way"
+name = "The 2×2's modules are layered one way"
 type = "layers"
-containers = ["voicewell.benchmark.diarization"]
+containers = ["voicewell.benchmark.two_by_two"]
 layers = [
-    "diarization_benchmark",
-    "comparison",
-    "scoring | stored_outputs | players | viewer",
+    "play",
+    "comparison | directions",
+    "scoring | stored_outputs | players | viewer | translating | remembered_estimates",
     "metrics",
-    "kept_clips",
+    "kept_clips | quality_estimator",
 ]
 
 # What only the session tests and the Benchmark play Phones with is left out of the Front desk's image by .dockerignore, and

@@ -1,4 +1,4 @@
-"""The Viewer file: one per played side of a reading, kept beside its results, and what the Viewer sends
+"""The Viewer file: one per played side of a run, kept beside its results, and what the Viewer sends
 its page of a whole run. Both shapes are defined here once, in one layout; the Viewer's types are generated from
 them, and the page only draws them."""
 
@@ -16,7 +16,7 @@ from voicewell.played_table import Received, TraceEntry
 # The Viewer file's name in a side's folder.
 VIEWER_FILE = "viewer.json"
 # The layout written into every Viewer file, so a file in any other is refused rather than read wrongly.
-LAYOUT = 14
+LAYOUT = 15
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class ScoredMetric:
 class ScoredRow:
     """One row of a Clip's scores: its name, its Reference turns, the
     words said in them and how many came out wrong; its headline, the Metrics the Viewer shows first, each by its first
-    figure; and every Metric the plan shows, the headline's first. Every row holds the same Metrics in one order."""
+    figure; and every Metric, the headline's first. Every row holds the same Metrics in one order."""
 
     row: str
     turns: int
@@ -118,11 +118,29 @@ class SpeakerVoices:
 
 
 @dataclass(frozen=True)
+class ViewerClause:
+    """A Clause the reader was shown in its Target language: the Final words it translates; its translation as it
+    first showed and as it showed last; when its words were said, from the first's start to the last's end, on the
+    first Phone's clock; when its translation first reached the reader, on the session's clock; its Latency, in
+    seconds; and the Quality estimate of each form, first and final, None where not estimated."""
+
+    said: str
+    first: str
+    final: str
+    from_s: float
+    to_s: float
+    shown_at: float
+    latency_s: float
+    first_estimate: float | None
+    final_estimate: float | None
+
+
+@dataclass(frozen=True)
 class ViewerClip:
-    """A Clip as the Viewer shows it: its Condition and name; each of its Phones, the first Phone first; its
-    Reference, on the first Phone's clock; its scores over its own turns, row by row; every word it was shown wrong, in the
-    order said; each line it was shown, in the order heard; who is who, each speaker in the order first said; and its
-    Trace, each moment on the session's clock, in the order said."""
+    """A Clip as the Viewer shows it: its Condition, name and Phones, the first first; its Reference, on the first Phone's
+    clock; its scores, row by row; every word shown wrong, line shown and Speaker's Voices, in order; its Trace and every
+    message the reader Phone, reading in the Target language, received, on the session's clock; and each Clause the
+    reader was shown, first shown first."""
 
     condition: str
     name: str
@@ -133,61 +151,13 @@ class ViewerClip:
     lines: tuple[ShownLine, ...]
     who_is_who: tuple[SpeakerVoices, ...]
     trace: tuple[TraceEntry, ...]
-
-
-@dataclass(frozen=True)
-class ViewerReading:
-    """What one reader of a Clause was shown as it first showed: the Reading language, by its code; the text; when it
-    first showed, in seconds of its stretch; and its Latency and Quality estimate, as its side's results keep them,
-    rounded."""
-
-    language: str
-    text: str
-    shown_s: float
-    latency_s: float
-    quality_estimate: float
-
-
-@dataclass(frozen=True)
-class ViewerClause:
-    """One Clause of a Translation stretch: the language it was said in, by its code; the words heard that it came
-    from, as said; when the last of them was said, in seconds of its stretch; and what each reader of another language
-    was shown for it, one reading per Reading language, in the run's order."""
-
-    spoken: str
-    said: str
-    said_s: float
-    readings: tuple[ViewerReading, ...]
-
-
-@dataclass(frozen=True)
-class ViewerReader:
-    """A reader's Phone in a Translation stretch: the Language pair it read, by its codes, and every message it was
-    sent, with when, in seconds of the stretch."""
-
-    spoken: str
-    reading: str
-    received: tuple[Received, ...]
-
-
-@dataclass(frozen=True)
-class ViewerStretch:
-    """A Translation stretch as the Viewer shows it: its place, by the picker's value for it, and as its side's results
-    key it, its meeting, from and to, in seconds of the meeting, and the utterances picked in it; each Clause, in the order said;
-    and each reader's Phone, one for each Language pair played over it."""
-
-    place: str
-    meeting: str
-    from_s: float
-    to_s: float
-    utterances: tuple[int, ...]
+    reader: tuple[Received, ...]
     clauses: tuple[ViewerClause, ...]
-    readers: tuple[ViewerReader, ...]
 
 
 @dataclass(frozen=True)
 class ViewerSide:
-    """A played side as the Viewer shows it: the plan it read, or with none its run's name, and when the side started,
+    """A played side as the Viewer shows it: its run's name, and when the side started,
     as an ISO time."""
 
     plan: str
@@ -196,31 +166,20 @@ class ViewerSide:
 
 @dataclass(frozen=True)
 class ViewerDiarizationSide(ViewerSide):
-    """A played Diarization side as the Viewer shows it, with each Clip it played, in order."""
+    """A played side of the 2×2 as the Viewer shows it, with each Clip it played, in order."""
 
     clips: tuple[ViewerClip, ...]
 
 
 @dataclass(frozen=True)
-class ViewerTranslationSide(ViewerSide):
-    """A played Translation side as the Viewer shows it, with each stretch it played, in order."""
-
-    stretches: tuple[ViewerStretch, ...]
-
-
-# A side's Viewer file, of the benchmark it played.
-type ViewerFile = ViewerDiarizationSide | ViewerTranslationSide
-
-
-@dataclass(frozen=True)
 class WholeRunMark:
-    """How one figure of a whole run moved, as its sides' comparison judges it: their spoken and Reading
-    languages' codes, the latter None on Diarization; its row, None on a benchmark with none; its name, such as "Latency,
+    """How one figure of a whole run moved, as its sides' comparison judges it: the Source language's code, and the
+    Target language's for a figure of translation, else None; its row, None for none; its name, such as "Latency,
     median"; its value on each side with its unit, or none; better, worse or about the same; and its limit as said, or
     None."""
 
-    spoken: str
-    reading: str | None
+    source: str
+    target: str | None
     row: str | None
     name: str
     before: str
@@ -237,7 +196,6 @@ type ErrorKind = Literal[
     "Voice split",
     "Haiku explained instead of translating",
     "Left untranslated",
-    "Quality estimate over limit",
     "Slow to appear",
 ]
 # An Error on the after side alone, on both sides, or on the before side alone.
@@ -246,15 +204,15 @@ type ErrorStatus = Literal["new", "still there", "fixed"]
 
 @dataclass(frozen=True)
 class ErrorFound:
-    """One thing a run got wrong that a reader would notice: its kind; new, still there or fixed; its sides' spoken
-    and Reading languages' codes, the latter None on Diarization; its Clip or stretch, by picker value, and when on its
-    clock; what was really said, by whom on Diarization; and what each side showed in its place, an Error or not, nothing
-    for none, None for a side that played no such turn or said no such Clause."""
+    """One thing a run got wrong that a reader would notice: its kind; its status; the Source language, and the Target
+    language for an Error of translation, else None; its Clip and when, on its first Phone's clock, one of translation
+    until its translation reached the reader; what was said, by whom; and what each side showed there, None for a side
+    that played no such turn or Clause."""
 
     kind: ErrorKind
     status: ErrorStatus
-    spoken: str
-    reading: str | None
+    source: str
+    target: str | None
     place: str
     from_s: float
     to_s: float
@@ -271,32 +229,28 @@ class ViewerLanguage:
     name: str
 
 
-# How a reading moved, as its square in the first view's grid says: by its three headline Metrics, worse if any got
-# worse, else better if any got better; a Language pair with no Quality estimate limit yet that held steady, no limit yet.
-type SquareMoved = Literal["worse", "better", "about the same", "no limit yet", "not played"]
+# How a Condition moved, as its square in the first view's grid says: by its three headline Metrics, worse if any got
+# worse, else better if any got better.
+type SquareMoved = Literal["worse", "better", "about the same"]
 
 
 @dataclass(frozen=True)
 class FirstSquare:
-    """One Language pair's or Condition's square in the first view's grid: its spoken and Reading languages' codes, the latter None on
-    Diarization; its name, such as "English read in Korean"; how it moved; how many of its Errors are new; and the first
-    Clip or stretch it played, by its picker value, None for a reading not played."""
+    """One Condition's square in the first view's grid, or the run's when it kept no Condition: its name, such as "2
+    speakers heard by 2 phones"; how it moved; how many of its Errors are new; and the first Clip it played, by its
+    picker value."""
 
-    spoken: str
-    reading: str | None
     name: str
     moved: SquareMoved
     new_errors: int
-    place: str | None
+    place: str
 
 
 @dataclass(frozen=True)
 class FirstCard:
-    """A reading that moved, as the first view's card shows it: its languages and name, as its square has them;
-    whether it got worse or better; how many of its Errors are new; and only its headline figures that moved."""
+    """A Condition that moved, as the first view's card shows it: its name, as its square has it; whether it got worse
+    or better; how many of its Errors are new; and only its headline figures that moved."""
 
-    spoken: str
-    reading: str | None
     name: str
     moved: Literal["worse", "better"]
     new_errors: int
@@ -305,39 +259,56 @@ class FirstCard:
 
 @dataclass(frozen=True)
 class FirstView:
-    """What a run shows first, in the Viewer and at the end of scripts/bench: its one-line verdict; its grid, the codes
-    of the languages said in down the side and those read in along the top, none on Diarization, whose squares are one per
-    table, and a square for each reading; a card for each reading that moved, worse first; the names of the readings
-    about the same; and plain notes on what wasn't played or has no limit yet."""
+    """What a run shows first in the Viewer: its one-line verdict; its grid, a square for each Condition; a card for
+    each Condition that moved, worse first; and the names of the Conditions about the same."""
 
     verdict: str
-    said_in: tuple[str, ...]
-    read_in: tuple[str, ...]
     squares: tuple[FirstSquare, ...]
     cards: tuple[FirstCard, ...]
     steady: tuple[str, ...]
-    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EstimatedClause:
+    """A Clause as the worst-estimated list shows it: its Clip, by picker value; when its translation first reached the
+    reader, on the session's clock, where it opens; its Final words; the form shown that was estimated worse, first or
+    final; and that form's Quality estimate, lower being better."""
+
+    place: str
+    at: float
+    said: str
+    shown: str
+    estimate: float
+
+
+@dataclass(frozen=True)
+class WorstEstimated:
+    """A Condition's worst-estimated Clauses, as the after side showed them: its name, and its Clauses, worst first."""
+
+    condition: str
+    clauses: tuple[EstimatedClause, ...]
 
 
 @dataclass(frozen=True)
 class ViewerRun:
-    """What the Viewer shows of a run, whichever benchmark it read: the run folder's name; the run a reused before side was
-    first played in, or None; every language the run said or read, spoken ones first, in its plan's order; the codes of
-    those it said; how each figure of each Language pair or Condition moved; the run's Errors, each one's in the order they happened,
-    its Language pairs in its plan's order; and what it shows first."""
+    """What the Viewer shows of a run: the run folder's name; the run a reused before side was first played in, or None;
+    every language the run said or read, its Translation direction's Source language first; the codes of those it
+    said; how each figure of each Condition moved; the run's Errors, in the order they happened; what it shows first;
+    and each Condition's worst-estimated Clauses, in the order played."""
 
     run: str
     kept_from: str | None
     languages: tuple[ViewerLanguage, ...]
-    spoken: tuple[str, ...]
+    source_languages: tuple[str, ...]
     whole_run: tuple[WholeRunMark, ...]
     errors: tuple[ErrorFound, ...]
     first_view: FirstView
+    worst_estimated: tuple[WorstEstimated, ...]
 
 
 @dataclass(frozen=True)
 class ViewerDiarizationRun(ViewerRun):
-    """A Diarization run as the Viewer shows it, with the Viewer file of each side, played by the code before the change
+    """A run of the 2×2 as the Viewer shows it, with the Viewer file of each side, played by the code before the change
     and after it."""
 
     benchmark: Literal["diarization"]
@@ -345,43 +316,19 @@ class ViewerDiarizationRun(ViewerRun):
     after: ViewerDiarizationSide
 
 
-@dataclass(frozen=True)
-class ViewerLanguagePair:
-    """A Language pair a Translation run read, by its codes, and the Quality estimate past which its Clauses strayed, None
-    while it has no limit yet."""
-
-    spoken: str
-    reading: str
-    quality_estimate_limit: float | None
+# What the Viewer shows of a run.
+type SentToViewer = ViewerDiarizationRun
 
 
-@dataclass(frozen=True)
-class ViewerTranslationRun(ViewerRun):
-    """A Translation run as the Viewer shows it, with every Language pair's Viewer files joined into one of each side, played
-    by the code before the change and after it, a Clause said alike in several readings one Clause read by each; and
-    each Language pair it read, in its plan's order."""
-
-    benchmark: Literal["translation"]
-    before: ViewerTranslationSide
-    after: ViewerTranslationSide
-    pairs: tuple[ViewerLanguagePair, ...]
-
-
-# What the Viewer shows of a run, of the benchmark it read.
-type SentToViewer = ViewerDiarizationRun | ViewerTranslationRun
-
-
-def written(viewed: ViewerFile | SentToViewer) -> str:
+def written(viewed: ViewerDiarizationSide | SentToViewer) -> str:
     """`viewed` as its file holds it, or as the Viewer sends it, in today's layout, which `read_viewer_file` reads back;
     every message as it was sent."""
     return json.dumps({"layout": LAYOUT, **dataclasses.asdict(viewed)})
 
 
-def read_viewer_file[T: (ViewerDiarizationSide, ViewerTranslationSide, ViewerDiarizationRun, ViewerTranslationRun)](
-    kept: str, as_: type[T]
-) -> T:
+def read_viewer_file[T: (ViewerDiarizationSide, ViewerDiarizationRun)](kept: str, as_: type[T]) -> T:
     """A Viewer file, or what the Viewer sends, as `written` wrote it; fails with ValueError for any text `written`
-    didn't write as `as_` in its layout, such as a file in another layout or of the other benchmark."""
+    didn't write as `as_` in its layout, such as a file in another layout."""
     try:
         read = json.loads(kept)
         if read["layout"] != LAYOUT:
