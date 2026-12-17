@@ -1,9 +1,11 @@
 """Clips' training examples, made by the app's own replay of each Clip's Stored model outputs, never by a copy of its
-rules, and kept on the Mac beside those Stored model outputs. Each is labelled by the Stored model outputs it comes from
-and the code that makes its Turns, so it is reused until either changes; the speaker scorer's numbers don't make Turns,
-so a new fit reuses them. Entries are safe to delete; a missing one is remade."""
+rules, and kept on the Mac beside those Stored model outputs. Each is labelled by the Stored model outputs it comes from,
+the code that makes its Turns and the Config's entries that can change a Transcript, so it is reused until any changes;
+the speaker scorer's Coefficients don't make Turns, so a new fit reuses them. Entries are safe to delete."""
 
+import contextlib
 import hashlib
+import os
 import pickle
 import sys
 from pathlib import Path, PurePath
@@ -17,11 +19,16 @@ from voicewell.benchmark.fitting.fit import TrainingExamples, examples_of
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.stored_outputs import StoredModelOutputsOnShelf, code_fingerprint, on_shelf, written_whole
 from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED
+from voicewell.played_table import Dials
+from voicewell.settings import Config
 from voicewell.transcript import learned_numbers
 
 # Each file's name starts so, apart from the Stored model outputs beside it, which are found by their own ending.
 _FILE_START = "training-examples-"
 _FILE_END = ".pickle"
+# How many of a Clip's training examples are kept, the latest used: more than a sweep of Configs played at once, so each
+# run of one keeps its own, and the sweep played again reuses them all. A few hundred kB each. Guessed.
+_KEPT_A_CLIP = 16
 
 
 def _within_the_code(module: ModuleType) -> PurePath:
@@ -37,12 +44,13 @@ _NOT_MAKING_TURNS = (_within_the_code(bubbles).parent, _within_the_code(learned_
 
 class KeptTrainingExamples:
     """The training examples kept beside each Clip's Stored model outputs in `on_the_mac`, as `stored_outputs` replays
-    them, by the code in the checkout `code`."""
+    them, by the code in the checkout `code` playing `config`."""
 
-    def __init__(self, stored_outputs: StoredModelOutputsOnShelf, on_the_mac: Path, code: Path) -> None:
+    def __init__(self, stored_outputs: StoredModelOutputsOnShelf, on_the_mac: Path, code: Path, config: Config) -> None:
         self._stored_outputs = stored_outputs
         self._on_the_mac = on_the_mac
         self._code = code_fingerprint(code, _makes_turns)
+        self._config = config
 
     def of(self, clip: Clip) -> tuple[TrainingExamples, bool]:
         """`clip`'s training examples, and whether they were made now rather than reused. Raises Stopped, naming it,
@@ -51,25 +59,43 @@ class KeptTrainingExamples:
         if not copies:
             raise Stopped(_no_replay(clip))
         label = hashlib.sha256(self._code.encode())
-        for each in [clip.name, *sorted(phone.name for phone in clip.phones)]:
+        for each in [self._config.transcript_fingerprint, clip.name, *sorted(phone.name for phone in clip.phones)]:
             label.update(f"{each}\n".encode())
         for copy in copies:
             label.update(hashlib.sha256(copy.read_bytes()).digest())
         kept = copies[0].parent / f"{_FILE_START}{label.hexdigest()}{_FILE_END}"
-        if kept.exists():
+        with contextlib.suppress(FileNotFoundError):
             # Pickled, as it reads back only what this Mac's Benchmark wrote, labelled by the very code reading it.
             reused: TrainingExamples = pickle.loads(kept.read_bytes())
+            # Marked used now, so no run lets it go while in use; one let go meanwhile is made again.
+            os.utime(kept)
             return reused, False
-        played = self._stored_outputs.played_back(clip, self._on_the_mac, lambda _: NEVER_ASKED, clip.source_languages)
+        played = self._stored_outputs.played_back(
+            clip,
+            self._on_the_mac,
+            lambda _: NEVER_ASKED,
+            clip.source_languages,
+            Dials.fitted(self._config, learned_numbers.SPEAKER_SCORER),
+            self._config.translation,
+        )
         if played is None:
             raise Stopped(_no_replay(clip))
         made = examples_of(clip.name, played.table.turns_asked, clip.reference)
         written_whole(kept, pickle.dumps(made))
-        # Those of older Stored model outputs or code go.
-        for old in kept.parent.glob(f"{_FILE_START}*{_FILE_END}"):
-            if old != kept:
-                old.unlink()
+        # Only the latest used are kept, so runs at once of different Configs keep each other's; another run may let
+        # one go first.
+        kept_here = sorted(kept.parent.glob(f"{_FILE_START}*{_FILE_END}"), key=_last_used, reverse=True)
+        for old in kept_here[_KEPT_A_CLIP:]:
+            old.unlink(missing_ok=True)
         return made, True
+
+
+def _last_used(file: Path) -> float:
+    """When `file` was last written or reused, by the Mac's file times; the earliest of all if another run let it go."""
+    try:
+        return file.stat().st_mtime
+    except FileNotFoundError:
+        return float("-inf")
 
 
 def _makes_turns(file: PurePath) -> bool:

@@ -151,8 +151,7 @@ class Spot:
 
 @dataclass(frozen=True)
 class WordScorerNumbers:
-    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name; and `drowned_nudge`, added to
-    "…"'s score when picking what to show, so an honest gap beats a confident wrong word, its chance staying honest."""
+    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name."""
 
     word_start: float
     nothing_start: float
@@ -164,27 +163,17 @@ class WordScorerNumbers:
     nothing_grid_runs_hearing: float
     drowned_surest_top_guess: float
     drowned_two_at_once: float
-    drowned_nudge: float
-
-    @classmethod
-    def trusting_the_speech_model(cls, sureness: float) -> "WordScorerNumbers":
-        """Numbers that show a word wherever the speech model is at least `sureness` sure of it, a chance, and "…"
-        wherever it is not, never "nothing said here": to try the scorer with."""
-        weights = dict.fromkeys(INPUTS, 0.0)
-        steep = 10.0
-        weights |= {"word_sureness": steep, "word_start": -steep * math.log(sureness / (1 - sureness))}
-        return cls(**weights | {"nothing_start": -100.0}, drowned_nudge=0.0)
 
     def chance(self, candidate: Candidate) -> float:
         """The chance `candidate` is what was said at its spot, fitted for each candidate on its own, so a spot's
         chances needn't add up to 1."""
         return 1 / (1 + math.exp(-self._log_odds(candidate)))
 
-    def shown(self, spot: Spot) -> Candidate:
-        """The candidate shown at `spot`: the likeliest, with "…" nudged up."""
+    def shown(self, spot: Spot, drowned_nudge: float) -> Candidate:
+        """The candidate shown at `spot`: the likeliest, with "…"'s log-odds nudged up by `drowned_nudge`."""
         return max(
             spot.candidates,
-            key=lambda c: self._log_odds(c) + (self.drowned_nudge if c.kind is Kind.DROWNED else 0.0),
+            key=lambda c: self._log_odds(c) + (drowned_nudge if c.kind is Kind.DROWNED else 0.0),
         )
 
     def weighed(self, spot: Spot) -> tuple[tuple[tuple[str, float], ...], float]:

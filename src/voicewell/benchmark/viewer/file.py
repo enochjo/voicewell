@@ -283,7 +283,7 @@ type BenchmarkPart = Literal["diarization", "translation"]
 @dataclass(frozen=True)
 class ViewerRun:
     """What the Viewer shows of a run: its folder's name, part and Translation direction, None for none; the line naming
-    the last run, or saying there is none; its languages, the Source language first, and those said; how each figure
+    the last run, or saying there is none; the line naming the Config it played; its languages, the Source language first, and those said; how each figure
     moved; its Errors, in order; what it shows first; each Condition's worst-estimated Clauses; and the Viewer file of
     the last run, None for none, and its own."""
 
@@ -291,6 +291,7 @@ class ViewerRun:
     benchmark: BenchmarkPart
     direction: str | None
     compared_with: str
+    config: str
     languages: tuple[ViewerLanguage, ...]
     source_languages: tuple[str, ...]
     whole_run: tuple[WholeRunMark, ...]

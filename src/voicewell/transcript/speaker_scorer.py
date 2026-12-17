@@ -3,13 +3,14 @@ and groups each beat's turns into Voices by it. Fitting, replays and the live ap
 it is taught exactly what it is asked."""
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
 
 __all__ = [
+    "SPEAKER_SCORER_INPUTS",
     "SpeakerScorerNumbers",
     "TurnHeard",
     "VoiceDecisions",
@@ -51,15 +52,15 @@ class VoiceHeard:
 
 @dataclass(frozen=True)
 class SpeakerScorerNumbers:
-    """The speaker scorer's learned numbers: a starting point and one weight per input, in the input's own units. Its
-    one input is how alike the two stretches sound."""
+    """The speaker scorer's Coefficients: a starting point, and a weight for each input it was fitted on, by the input's
+    name, in the input's own units."""
 
     start: float
-    likeness: float
+    weights: Mapping[str, float]
 
     def chance(self, inputs: Vector) -> float:
-        """The chance two stretches, with the scorer's `inputs` for them, are one person's."""
-        weights = np.array([self.likeness])
+        """The chance two stretches, with the scorer's `inputs` for them, in the order of its weights, are one person's."""
+        weights = np.array(list(self.weights.values()))
         return 1 / (1 + math.exp(-(self.start + float(inputs @ weights))))
 
 
@@ -72,14 +73,15 @@ class VoiceDecisions:
     clustering_threshold: float
 
 
-def turn_vs_voice(turn: TurnHeard, voice: VoiceHeard) -> Vector:
-    """The scorer's inputs for whether `turn` was said by `voice`."""
-    return _inputs(_likeness(turn.voiceprint, voice.summed))
+def turn_vs_voice(turn: TurnHeard, voice: VoiceHeard, inputs: Sequence[str]) -> Vector:
+    """The scorer's `inputs`, each named in SPEAKER_SCORER_INPUTS, for whether `turn` was said by `voice`."""
+    return np.array([SPEAKER_SCORER_INPUTS[name](turn.voiceprint, voice.summed) for name in inputs])
 
 
-def turn_vs_turn(one: TurnHeard, other: TurnHeard) -> Vector:
-    """The scorer's inputs for whether two turns heard on two Phones at the same moment are one person's."""
-    return _inputs(_likeness(one.voiceprint, other.voiceprint))
+def turn_vs_turn(one: TurnHeard, other: TurnHeard, inputs: Sequence[str]) -> Vector:
+    """The scorer's `inputs`, each named in SPEAKER_SCORER_INPUTS, for whether two turns heard on two Phones at the same
+    moment are one person's."""
+    return np.array([SPEAKER_SCORER_INPUTS[name](one.voiceprint, other.voiceprint) for name in inputs])
 
 
 def group(
@@ -91,14 +93,15 @@ def group(
     """Groups a beat's `turns` with `voices` so far, at a chance of at least `threshold`, never into two voices or two
     turns one Phone heard at once. Gives each turn its voice or None, its group, and its likeliest chances or None."""
     numbered = list(voices)
+    inputs = tuple(numbers.weights)
     links: list[tuple[float, int, int]] = []
     for at, turn in enumerate(turns):
         for place, voice in enumerate(numbered):
-            links.append((numbers.chance(turn_vs_voice(turn, voices[voice][0])), at, len(turns) + place))
+            links.append((numbers.chance(turn_vs_voice(turn, voices[voice][0], inputs)), at, len(turns) + place))
         for later_at in range(at + 1, len(turns)):
             later = turns[later_at]
             if later.phone != turn.phone and min(turn.end, later.end) > max(turn.start, later.start):
-                links.append((numbers.chance(turn_vs_turn(turn, later)), at, later_at))
+                links.append((numbers.chance(turn_vs_turn(turn, later, inputs)), at, later_at))
     likeliest: tuple[dict[int, float], dict[int, float]] = ({}, {})
     for chance, one, other in links:
         against = likeliest[0] if other >= len(turns) else likeliest[1]
@@ -141,11 +144,12 @@ def group(
     ]
 
 
-def _inputs(likeness: float) -> Vector:
-    return np.array([likeness])
-
-
 def _likeness(one: Vector, other: Vector) -> float:
     """How alike two voiceprints point, from -1 to 1; 0 if either is nothing."""
     lengths = float(np.linalg.norm(one) * np.linalg.norm(other))
     return float(one @ other) / lengths if lengths > 1e-9 else 0.0
+
+
+# Each input the speaker scorer can weigh, by the name a Config gives it: from two stretches' voiceprints, how alike
+# they sound.
+SPEAKER_SCORER_INPUTS: Mapping[str, Callable[[Vector, Vector], float]] = {"likeness": _likeness}

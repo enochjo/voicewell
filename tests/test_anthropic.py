@@ -30,7 +30,7 @@ def asked_of(answers: list[int], clock: SteppedClock) -> tuple[Answered | None, 
         status = next(left)
         return httpx2.Response(status, json=A_REPLY if status == 200 else {"type": "error"})
 
-    anthropic = Anthropic("a key", clock, transport=httpx2.MockTransport(answer))
+    anthropic = Anthropic("a key", clock, "a model", transport=httpx2.MockTransport(answer))
     answered = asyncio.run(anthropic.asked({"max_tokens": 10, "messages": []}))
     return answered, reached
 

@@ -40,14 +40,10 @@ from voicewell.bubbles.translator import (
     Translation,
     Translator,
 )
-from voicewell.played_table import TODAYS_DIALS, answered_after
+from voicewell.played_table import Dials, answered_after
+from voicewell.settings import Config
 from voicewell.transcript import remembering_decoding
 
-# Measured on the owner's 8 GB Mac: 3 at a time took 41 s for 12 clips, 4 at a time 36 s, without more swap (#785).
-_AT_A_TIME = 3
-# Clips a player plays at once, so the Test set's 20 Clip plays wait on fresh Haiku together: with all fresh on the
-# owner's Mac, after played in 472 s taking turns, about 90 s all at once, its longest Clip's Haiku waits (#963).
-_EACH_AT_ONCE = 7
 # A clip player's seconds per second of audio once warm, 3 at a time on the owner's Mac with Haiku guessing: measured
 # 0.027 playing the Test set's 10 Clips in their 4 Conditions, 2,339 s of audio, in 21 s (#958).
 _SECONDS_A_PLAYED_SECOND = 0.027
@@ -111,13 +107,13 @@ class Conditions:
     builds: tuple[str, ...]
     code: Path
 
-    def prepared(self, mac: Mac, benchmark: Benchmark[Any]) -> Expected:
-        """Copies `benchmark`'s Clips and their Stored model outputs onto the Mac, and says how long playing should take.
-        Raises Stopped for no Test set, or a Clip with no Stored model outputs heard with today's models."""
+    def prepared(self, mac: Mac, benchmark: Benchmark[Any], config: Config) -> Expected:
+        """Copies `benchmark`'s Clips and their Stored model outputs onto the Mac, and says how long playing `config`
+        should take. Raises Stopped for no Test set, or a Clip with no Stored model outputs heard with today's models."""
         clips = self._clips(mac, benchmark)
         StoredModelOutputsOnShelf(mac.shelf, self.builds).copied_every(clips, mac.stored_outputs)
         audio = [played.clip.seconds() for played in _conditions(clips)]
-        expected_s = round(playing_seconds(audio, _AT_A_TIME, _SECONDS_A_PLAYED_SECOND))
+        expected_s = round(playing_seconds(audio, config.how_a_run_plays.players, _SECONDS_A_PLAYED_SECOND))
         said = (
             f"Expected: {round(sum(audio))} s of audio from {counted(len(clips), 'Clip')} in their Conditions, "
             f"about {expected_s} s once warm."
@@ -126,17 +122,18 @@ class Conditions:
             return Expected(said, None)
         return Expected(said, f"This run is expected to take about {expected_s} s, over about 30 s: it plays anyway.")
 
-    def played(self, mac: Mac, benchmark: Benchmark[Any], started: datetime) -> PlayedRun:
-        """The run of `benchmark` begun at `started`: every Clip played and scored in each Condition, with its Viewer
-        file beside. Raises Stopped if one won't replay."""
+    def played(self, mac: Mac, benchmark: Benchmark[Any], started: datetime, config: Config) -> PlayedRun:
+        """The run of `benchmark` begun at `started`, playing `config`: every Clip played and scored in each Condition,
+        with its Viewer file beside. Raises Stopped if one won't replay; if not cross-validated, as Dials.of does."""
+        shipped_dials = None if benchmark.cross_validates else Dials.of(config)
         clips = self._clips(mac, benchmark)
         playing = {played.name: played for played in _conditions(clips)}
         stored_outputs = StoredModelOutputsOnShelf(mac.shelf, self.builds)
         fits: dict[str, HeldOutFit] = {}
         cross_validation: dict[str, Any] = {}
         if benchmark.cross_validates:
-            examples = self._training_examples(mac, clips, stored_outputs)
-            fits = cross_validated([each for each, _ in examples])
+            examples = self._training_examples(mac, clips, stored_outputs, config)
+            fits = cross_validated([each for each, _ in examples], config)
             made = sum(made_now for _, made_now in examples)
             by_play = {name: fits[each.clip.name] for name, each in playing.items()}
             cross_validation = kept_in_results(by_play, made, len(examples) - made)
@@ -144,12 +141,12 @@ class Conditions:
         source = benchmark.source
         benchmark_playing = benchmark.playing(mac)
         # A run of a part not cross-validated keeps each of who-spoke-when's hand-offs as it plays, for the next to reuse.
-        hand_offs = HandOffs(mac.hand_offs, self.code, reuses=not benchmark.cross_validates)
+        hand_offs = HandOffs(mac.hand_offs, self.code, config, reuses=not benchmark.cross_validates)
 
         async def played(name: str, guesser: Translator) -> _ClipPlayed:
             each = playing[name]
             clip = each.clip
-            dials = replace(TODAYS_DIALS, voice_decisions=fits[clip.name].decisions) if fits else TODAYS_DIALS
+            dials = shipped_dials or Dials.fitted(config, fits[clip.name].decisions.speaker_scorer)
             decoded = _Decoded()
             _DECODED.set(decoded)
             back = await stored_outputs.replayed(
@@ -160,6 +157,7 @@ class Conditions:
                 benchmark_playing.reader,
                 hand_offs,
                 dials,
+                config.translation,
             )
             if back is None:
                 raise Stopped(
@@ -184,7 +182,7 @@ class Conditions:
 
         # Set before the players are forked, so each plays all its Clips within them.
         with remembering_decoding(decoding), stored_outputs.replaying():
-            played_all = played_in_parallel(list(playing), _AT_A_TIME, _EACH_AT_ONCE, benchmark_playing.asked, played)
+            played_all = played_in_parallel(list(playing), *_workers(config), benchmark_playing.asked, played)
         # Its part's work once all have played, here, as the players are forked; each Clip's scores in the Viewer
         # follow its figures after it.
         figures_after, counts = benchmark_playing.finished([clip_played.figures for clip_played in played_all])
@@ -211,22 +209,27 @@ class Conditions:
         return PlayedRun(results, {VIEWER_FILE: written(viewer_file)})
 
     def _training_examples(
-        self, mac: Mac, clips: tuple[Clip, ...], stored_outputs: StoredModelOutputsOnShelf
+        self, mac: Mac, clips: tuple[Clip, ...], stored_outputs: StoredModelOutputsOnShelf, config: Config
     ) -> list[tuple[TrainingExamples, bool]]:
-        """Each of `clips`' training examples, and whether made now rather than reused, made by players at once. Raises
-        Stopped, naming it, for a Clip whose Stored model outputs don't replay."""
-        kept = KeptTrainingExamples(stored_outputs, mac.stored_outputs, self.code)
+        """Each of `clips`' training examples playing `config`, and whether made now rather than reused, made by players
+        at once. Raises Stopped, naming it, for a Clip whose Stored model outputs don't replay."""
+        kept = KeptTrainingExamples(stored_outputs, mac.stored_outputs, self.code, config)
         by_name = {clip.name: clip for clip in clips}
 
         async def made(name: str, _: Translator) -> tuple[TrainingExamples, bool]:
             # On a thread of its own, as replaying runs a loop of its own.
             return await asyncio.to_thread(kept.of, by_name[name])
 
-        return played_in_parallel(list(by_name), _AT_A_TIME, 1, NEVER_ASKED, made)
+        return played_in_parallel(list(by_name), config.how_a_run_plays.players, 1, NEVER_ASKED, made)
 
     def _clips(self, mac: Mac, benchmark: Benchmark[Any]) -> tuple[Clip, ...]:
         """Every Clip of `benchmark`'s Source language's Test set. Raises Stopped when it has none."""
         return kept_clips(self.material.test_set(benchmark.source), mac.shelf, mac.local_copies)
+
+
+def _workers(config: Config) -> tuple[int, int]:
+    """How many players `config` plays a run's Clips on, and how many Clips each plays at once."""
+    return config.how_a_run_plays.players, config.how_a_run_plays.clips_a_player_plays_at_once
 
 
 def _followed(played: _ClipPlayed, figures: Figures) -> _ClipPlayed:

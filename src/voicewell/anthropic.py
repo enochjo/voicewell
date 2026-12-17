@@ -10,8 +10,6 @@ from voicewell.clock import Clock
 API = "https://api.anthropic.com/v1/messages"
 # The Messages API version spoken, sent with every request.
 API_VERSION = "2023-06-01"
-# The model that translates live, the only one asked with the key, which scripts/check-accounts checks it reaches.
-_HAIKU = "claude-haiku-5-5"
 # Haiku's price in US cents per token, read and written (docs/research/scoring-translation-against-opus.md).
 _READ, _WRITTEN = 0.10e-4, 0.50e-4
 # How long Anthropic is given to answer, in seconds: long enough to write the longest answer; Bubbles gives up on a
@@ -34,17 +32,20 @@ class Answered:
     cents: float
 
 
-def as_sent(request: dict[str, object]) -> dict[str, object]:
-    """`request`, a Messages API request but for its model, whole as it is sent: with the live translator's model."""
-    return request | {"model": _HAIKU}
+def as_sent(request: dict[str, object], model: str) -> dict[str, object]:
+    """`request`, a Messages API request but for its model, whole as it is sent: with `model`, the live translator's."""
+    return request | {"model": model}
 
 
 class Anthropic:
-    """Asks only the live translator's model, with the account's Anthropic key, which goes to Anthropic and nowhere
+    """Asks only `model`, the live translator's, with the account's Anthropic key, which goes to Anthropic and nowhere
     else, asking again a few times, waiting on `clock`, while Anthropic is busy or can't be reached. A test hands in
     `transport`, standing in for Anthropic's servers."""
 
-    def __init__(self, api_key: str, clock: Clock, *, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self, api_key: str, clock: Clock, model: str, *, transport: httpx2.AsyncBaseTransport | None = None
+    ) -> None:
+        self._model = model
         self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
         self._clock = clock
         self._transport = transport
@@ -57,7 +58,7 @@ class Anthropic:
                 async with httpx2.AsyncClient(
                     headers=self._headers, timeout=WAIT_SECONDS, transport=self._transport
                 ) as client:
-                    response = (await client.post(API, json=as_sent(request))).raise_for_status()
+                    response = (await client.post(API, json=as_sent(request, self._model))).raise_for_status()
             # An error or a timeout is no answer, unless Anthropic was only busy. Nothing is logged, so nothing about
             # the request, its key among it, reaches an App log entry.
             except httpx2.HTTPError as failed:

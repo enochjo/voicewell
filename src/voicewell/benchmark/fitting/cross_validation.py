@@ -8,6 +8,7 @@ from typing import Any
 
 from voicewell.benchmark.fitting.fit import TrainingExamples, fitted
 from voicewell.benchmark.stopped import Stopped
+from voicewell.settings import Config
 from voicewell.transcript import VoiceDecisions
 
 # The one Source language whose Test set the Voice decisions are fitted on and judged by Cross-validation, the one the
@@ -29,9 +30,9 @@ class HeldOutFit:
     decisions: VoiceDecisions
 
 
-def cross_validated(examples: Sequence[TrainingExamples]) -> dict[str, HeldOutFit]:
-    """Each Clip's fit, by name, learned from the training examples `examples` of every other Clip and never its own.
-    Raises Stopped for fewer than 2 Clips, or for a Training set that can't be fitted, naming its Held-out Clip."""
+def cross_validated(examples: Sequence[TrainingExamples], config: Config) -> dict[str, HeldOutFit]:
+    """Each Clip's fit by `config`, by name, learned from the training examples `examples` of every other Clip, never its
+    own. Raises Stopped for fewer than 2 Clips, or for a Training set that can't be fitted, naming its Held-out Clip."""
     by_name = {each.clip: each for each in examples}
     if len(by_name) < 2:
         raise Stopped(
@@ -42,7 +43,7 @@ def cross_validated(examples: Sequence[TrainingExamples]) -> dict[str, HeldOutFi
     for held_out in by_name:
         learned_from = tuple(clip for clip in by_name if clip != held_out)
         try:
-            decisions = fitted(by_name[clip] for clip in learned_from)
+            decisions = fitted((by_name[clip] for clip in learned_from), config)
         except Stopped as unfitted:
             raise Stopped(f"Holding out {held_out}: {unfitted}") from unfitted
         fits[held_out] = HeldOutFit(learned_from, decisions)

@@ -9,7 +9,7 @@ import numpy as np
 from voicewell.hearing import Heard
 from voicewell.trace import TurnAsked, TurnGivenToVoice, Recorder, Saying
 from voicewell.transcript.speaker_scorer import TurnHeard, VoiceDecisions
-from voicewell.transcript.turns import REMEMBERED_SECONDS, Phone, Turn
+from voicewell.transcript.turns import Phone, Turn
 from voicewell.transcript.voices import EnrolledVoice, Voices
 
 __all__ = ["WhoSaidIt"]
@@ -23,7 +23,7 @@ class WhoSaidIt:
     """Who said each turn and line of a session: groups the Diarizer's turns into Voices by sound, the Group's
     Enrolled voices among them from the start, by the Voice decisions `decisions`, and gives each voice a number once a
     word is kept for it, so a cough, or a Enrolled voice never heard, is never shown. A Voice name given to two voices
-    makes them one."""
+    makes them one. The Diarizer's frames are remembered `remembered_seconds`, as long as Turns are."""
 
     def __init__(
         self,
@@ -31,8 +31,10 @@ class WhoSaidIt:
         recorder: Recorder,
         phones: Mapping[str, Phone],
         decisions: VoiceDecisions,
+        remembered_seconds: float,
     ) -> None:
         self._recorder = recorder
+        self._remembered_seconds = remembered_seconds
         self._phones = phones
         self._speaker_scorer = decisions.speaker_scorer
         self._threshold = decisions.clustering_threshold
@@ -184,7 +186,7 @@ class WhoSaidIt:
                 kept.append((step.start + (at + 0.5) * seconds, sorted([*frame, 0.0, 0.0], reverse=True)[1]))
         kept.sort()
         latest = kept[-1][0] if kept else 0.0
-        kept = [(at, chance) for at, chance in kept if at > latest - REMEMBERED_SECONDS]
+        kept = [(at, chance) for at, chance in kept if at > latest - self._remembered_seconds]
         self._frames[heard.phone] = ([at for at, _ in kept], [chance for _, chance in kept])
 
     def _someone_else(self, phone: str, start: float, end: float) -> float:

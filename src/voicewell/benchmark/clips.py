@@ -19,8 +19,8 @@ from voicewell.bubbles.translator import Translator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf import HomeShelf
+from voicewell.settings import TranslationSection
 from voicewell.played_table import (
-    TODAYS_BUBBLE_DIALS,
     Dials,
     PlayedTable,
     SavedLine,
@@ -156,10 +156,11 @@ class Clip:
         translator: Callable[[SteppedClock], Translator],
         source: tuple[str, ...],
         dials: Dials,
+        translation: TranslationSection,
         reader: tuple[str, str] | None = None,
     ) -> PlayedTable:
-        """The table its Phones make by `dials`, with the Group's `voices`, Source languages `source`, and a silent
-        `reader` Phone, a name and a Target language never a Source language; voices named by who said most."""
+        """The table its Phones make by `dials` and `translation`, with the Group's `voices`, Source languages `source`
+        and a silent `reader` Phone, a name and a Target language never a Source one; voices named by who said most."""
         # Its Phones' readers speak its own language; a silent reader joins for each other Source language, as the
         # Source languages are those the table's readers speak. Left out of what it played, as no Phone of the clip.
         own = self.source_languages[0]
@@ -177,7 +178,7 @@ class Clip:
             self._names_at_the_end,
             frozenset(source),
             dials,
-            bubble_dials=TODAYS_BUBBLE_DIALS,
+            translation=translation,
         )
         kept = {*phones, *([reader[0]] if reader is not None else [])}
         return replace(

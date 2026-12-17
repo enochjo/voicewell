@@ -8,7 +8,6 @@ source "$(dirname "$0")/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare tunnel session-address runpod runpod-secrets anthropic
   hugging-face google tigris session-key shelf stripe aihub)
-HAIKU=claude-haiku-5-5
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -133,12 +132,16 @@ check_runpod_secrets() {
 
 check_anthropic() {
   need Anthropic anthropic-api-key || return 0
-  if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$HAIKU" \
+  # The model the shipped Config asks Haiku as.
+  local haiku
+  haiku=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c \
+    'from voicewell.settings import shipped_config; print(shipped_config().translation.model)')
+  if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$haiku" \
       <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
-    bad Anthropic "Anthropic refuses the key, or it can't reach $HAIKU: make one with scripts/set-up-accounts"
+    bad Anthropic "Anthropic refuses the key, or it can't reach $haiku: make one with scripts/set-up-accounts"
     return 0
   fi
-  ok Anthropic "the key reaches $HAIKU"
+  ok Anthropic "the key reaches $haiku"
 }
 
 check_hugging_face() {

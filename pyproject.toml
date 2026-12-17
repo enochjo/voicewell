@@ -288,7 +288,7 @@ interface = ["voicewell.anthropic", "voicewell.clock.stepped"]
 [[tool.voicewell.test-seams]]
 path = "tests/test_languages.py"
 title = "The languages"
-interface = ["voicewell.languages"]
+interface = ["voicewell.languages", "voicewell.settings"]
 
 # Vitest runs it and the Viewer's (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]

@@ -94,16 +94,16 @@ class Transcribing(Protocol):
 
 class Hearing:
     """Hears every Phone's Recording through `listener` from its tap to record, on beats counted from when Hearing is
-    made. Each Phone's beats go to `transcribing` in order, then word that it was heard to the end. A trip waits a
-    short while for a lagging Phone, which catches up in later trips. Each trip writes one App log entry of where its
-    time went; if hearing fails, the session is lost."""
+    made, its levels measured over `level_seconds` each. Each Phone's beats go to `transcribing` in order, then word
+    that it was heard to the end. A trip waits a short while for a lagging Phone, which catches up in later trips. Each
+    trip writes one App log entry of where its time went; if hearing fails, the session is lost."""
 
-    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
+    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing, level_seconds: float) -> None:
         self._listener = listener
         self._clock = clock
         self._transcribing = transcribing
         self._started = clock.now()
-        self._timeline = Timeline()
+        self._timeline = Timeline(level_seconds)
         self._tapped: list[str] = []
         self._getting_ready: list[str] = []
         self._heard: list[str] = []

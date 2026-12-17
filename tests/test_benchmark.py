@@ -7,15 +7,22 @@ import asyncio
 import hashlib
 import io
 import json
+import multiprocessing
+import re
 import subprocess
-from collections.abc import Mapping, Sequence
+import time
+import warnings
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pytest
 import soundfile
 
 # The Benchmark's interface offers its commands with their outside systems handed in (see `voicewell.benchmark`), so
@@ -27,6 +34,9 @@ from voicewell.benchmark import (
     MakingStoredModelOutputs,
     Play,
     PlayedOn,
+    SHIPPED_CONFIG,
+    Config,
+    Stopped,
     TranslationBenchmark,
     TranslationDirection,
     Mac,
@@ -127,6 +137,8 @@ def git(checkout: Path, *arguments: str) -> str:
 # Voicewell's code in a checkout: its translation part, Bubbles, and its Transcript, outside the translation part.
 BUBBLES = "src/voicewell/bubbles/__init__.py"
 TRANSCRIPT = "src/voicewell/transcript/__init__.py"
+# Where the shipped Config is kept among Voicewell's code.
+SHIPPED_IN_THE_CODE = "src/voicewell/config.toml"
 
 
 def committed(checkout: Path, code: str) -> str:
@@ -167,6 +179,8 @@ class TheMac:
     clock: SteppedClock = field(default_factory=SteppedClock)
     # Each run's translator, standing in for Haiku, guessing each "…" and translating, in the order played.
     translators: list[FakeTranslator] = field(default_factory=list)
+    # How many runs play on it at once.
+    runs_at_once: int = 2
 
     def __post_init__(self) -> None:
         # English's Clips are the set the test made.
@@ -181,8 +195,8 @@ class TheMac:
         """What scripts/bench `asked` names, Haiku as this Mac's knobs now say."""
         return command_asked(asked, self.material, self.translation)
 
-    def translation(self, direction: TranslationDirection) -> TranslationBenchmark:
-        haiku = FakeTranslator(self.clock, 0.0, in_hangul=self.in_hangul)
+    def translation(self, direction: TranslationDirection, config: Config) -> TranslationBenchmark:
+        haiku = FakeTranslator(self.clock, 0.0, in_hangul=self.in_hangul, model=config.translation.model)
         self.translators.append(haiku)
         return TranslationBenchmark(direction, haiku, haiku.sent, self.quality_estimator)
 
@@ -229,7 +243,7 @@ def gpus_making_stored_outputs(
 
 
 def a_mac(shelf: FakeHomeShelf, tmp_path: Path) -> Mac:
-    return Mac(shelf, tmp_path / "benchmark", SteppedClock())
+    return Mac(shelf, tmp_path / "benchmark", SteppedClock(), 1)
 
 
 def usable(shelf: FakeHomeShelf, fingerprint: str, tmp_path: Path) -> list[str]:
@@ -377,15 +391,42 @@ def run_again(tmp_path: Path, asked: Sequence[str], mac: TheMac) -> Path:
     assert isinstance(playing, Play)
     working_copy = the_working_copy(tmp_path)
     return play(
-        Mac(mac.shelf, mac.benchmark_folder, mac.clock),
+        Mac(mac.shelf, mac.benchmark_folder, mac.clock, mac.runs_at_once),
         Conditions(mac.material, BUILDS, working_copy),
         playing.part,
         PlayedOn(git(working_copy, "rev-parse", "HEAD"), False),
+        playing.config,
     )
 
 
 # A Speaker talking alone, heard as one Voice.
 ALONE = lines([("ann", "ann")] * 4)
+# Two Speakers taking turns, each heard as a Voice of their own.
+TWO_TAKING_TURNS = lines([("ann", "ann"), ("bob", "bob")] * 2)
+# The Diarization benchmark's tiny Test set: enough Clips of two Speakers for each to be held out in turn.
+TWO_CLIPS = {"two-1": TWO_TAKING_TURNS, "two-2": TWO_TAKING_TURNS}
+
+
+def a_config(tmp_path: Path, name: str, **entries: str) -> Path:
+    """A Config file named `name` in the test's folder, as the owner makes one for a run: the shipped Config, each of
+    `entries` written as given."""
+    file = tmp_path / f"{name}.toml"
+    text = SHIPPED_CONFIG.read_text()
+    for entry, value in entries.items():
+        text = re.sub(rf"^{entry} = .*$", f"{entry} = {value}", text, flags=re.M)
+    file.write_text(text)
+    return file
+
+
+def speaker_scorers_played(run: Path) -> list[Any]:
+    """The speaker scorer's Coefficients the Diarization benchmark's run in `run` played each Clip with, as its results
+    keep them."""
+    return [fit["speaker scorer"] for fit in results_of(run)["Cross-validation"].values()]
+
+
+def clustering_thresholds_played(run: Path) -> set[float]:
+    """Each Clustering threshold the Diarization benchmark's run in `run` played a Clip with, as its results keep it."""
+    return {fit["clustering threshold"] for fit in results_of(run)["Cross-validation"].values()}
 
 
 class TestMakingStoredModelOutputs:
@@ -452,3 +493,270 @@ class TestComparingWithTheLastKeptRun:
         estimated = results_of(first)["Quality estimates"]["fresh"]
         assert estimated and len(mac.quality_estimator.asked) == estimated
         assert results["Quality estimates"] == {"fresh": 0, "remembered": estimated}
+
+
+class TestPlayingAConfig:
+    def test_a_run_given_a_config_plays_it_keeps_it_in_its_run_folder_and_names_it(self, tmp_path: Path) -> None:
+        config = a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3")
+
+        run, _ = a_run_and_its_mac(tmp_path, ("diarization", str(config)), TWO_CLIPS)
+
+        assert clustering_thresholds_played(run) == {0.3}
+        assert (run / "config.toml").read_text() == config.read_text()
+        assert "Played the Config threshold-0.3.toml, not the shipped one." in said_of(run).splitlines()
+
+    def test_a_run_given_no_config_plays_the_shipped_config(self, tmp_path: Path) -> None:
+        run, _ = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+
+        assert (run / "config.toml").read_text() == SHIPPED_CONFIG.read_text()
+        assert "Played the shipped Config." in said_of(run).splitlines()
+
+    def test_a_changed_clustering_threshold_remakes_training_examples_and_who_spoke_whens_hand_offs(
+        self, tmp_path: Path
+    ) -> None:
+        _, diarizing = a_run_and_its_mac(tmp_path / "diarization", ("diarization",), TWO_CLIPS)
+        _, translating = a_run_and_its_mac(tmp_path / "translation", ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+
+        diarized = run_again(
+            tmp_path / "diarization",
+            ("diarization", str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))),
+            diarizing,
+        )
+        translated = run_again(
+            tmp_path / "translation",
+            (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))),
+            translating,
+        )
+
+        assert results_of(diarized)["Training examples"] == {"made": 2, "reused": 0}
+        assert results_of(translated)["Who-spoke-when's hand-offs"] == {"played": 2, "reused": 0}
+
+    def test_a_changed_decoding_entry_decodes_every_window_afresh(self, tmp_path: Path) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+
+        again = run_again(
+            tmp_path, (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "runner-up-texts-3", runner_up_texts="3"))), mac
+        )
+
+        # Only what the run itself decoded before, for another Condition, is remembered: as much as the first run.
+        assert results_of(first)["Decoding"]["fresh"]
+        assert results_of(again)["Decoding"] == results_of(first)["Decoding"]
+
+    def test_a_config_with_an_unknown_or_missing_entry_stops_the_run_naming_each(self, tmp_path: Path) -> None:
+        mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
+        misspelt = a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3")
+        misspelt.write_text(misspelt.read_text().replace("clustering_threshold", "clustering_treshold"))
+
+        with pytest.raises(Stopped) as stopped:
+            mac.asked(("diarization", str(misspelt)))
+
+        assert "who_said_it.clustering_treshold isn't an entry a Config holds" in str(stopped.value)
+        assert "who_said_it.clustering_threshold is missing" in str(stopped.value)
+
+    def test_a_config_changing_what_haiku_is_sent_asks_afresh_only_what_no_run_asked_before(
+        self, tmp_path: Path
+    ) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        other_model = run_again(
+            tmp_path, (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "another-haiku", model='"another-haiku"'))), mac
+        )
+        shipped_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        asked = {run: results_of(run)["Translation requests"] for run in (first, other_model, shipped_again)}
+        # Another model is asked everything the first run asked; the shipped Config's model, again, nothing.
+        assert asked[other_model] == asked[first] and asked[first]["fresh"] > 0
+        assert asked[shipped_again]["fresh"] == 0
+        assert [len(translator.requests) > 0 for translator in mac.translators] == [True, True, False]
+
+    def test_a_diarization_run_fits_each_held_out_clip_by_the_fit_settings_of_the_config_it_plays(
+        self, tmp_path: Path
+    ) -> None:
+        # Pulled toward 0 this hard, likeness weighs nothing and, with "same" and "different" weighed equally, the
+        # scorer leans neither way; weighed by how many there are of each, it leans.
+        pulled = a_config(tmp_path, "pulled", pulled_toward_zero="1e9")
+        leaning = a_config(tmp_path, "leaning", pulled_toward_zero="1e9", same_and_different_weighed_equally="false")
+
+        played, mac = a_run_and_its_mac(tmp_path, ("diarization", str(pulled)), TWO_CLIPS)
+        leant = run_again(tmp_path, ("diarization", str(leaning)), mac)
+
+        assert speaker_scorers_played(played) == [{"start": 0.0, "weights": {"likeness": 0.0}}] * 4
+        assert all(scorer["start"] != 0.0 for scorer in speaker_scorers_played(leant))
+
+    def test_a_translation_run_whose_config_names_other_speaker_scorer_inputs_than_its_coefficients_stops_unqueued(
+        self, tmp_path: Path
+    ) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        mac = TheMac(shelf, a_two_phone_set(shelf, {"alone-1": ALONE}, tmp_path / "a GPU"), tmp_path / "benchmark")
+        weighing_nothing = a_config(tmp_path, "weighing-nothing", speaker_scorer_inputs="[]")
+
+        # Stopped as it is asked, so before it waits for a turn of the Mac.
+        with pytest.raises(Stopped) as stopped:
+            mac.asked((*ENGLISH_TO_KOREAN, str(weighing_nothing)))
+
+        assert "The Config weighing-nothing.toml can't be played:" in str(stopped.value)
+        assert "scripts/fit-scorers" in str(stopped.value)
+
+    def test_a_config_changing_only_how_the_speaker_scorer_is_fitted_reuses_training_examples(
+        self, tmp_path: Path
+    ) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
+
+        refitted = run_again(
+            tmp_path,
+            (
+                "diarization",
+                str(
+                    a_config(tmp_path, "refitted", pulled_toward_zero="2.0", same_and_different_weighed_equally="false")
+                ),
+            ),
+            mac,
+        )
+
+        assert results_of(refitted)["Training examples"] == {"made": 0, "reused": 2}
+
+    def test_a_shipped_config_edited_in_neither_who_said_it_nor_words_and_lines_reuses_training_examples_and_hand_offs(
+        self, tmp_path: Path
+    ) -> None:
+        for checkout in ("diarization", "translation"):
+            (tmp_path / checkout).mkdir()
+            (the_working_copy(tmp_path / checkout) / SHIPPED_IN_THE_CODE).write_text(SHIPPED_CONFIG.read_text())
+        _, diarizing = a_run_and_its_mac(tmp_path / "diarization", ("diarization",), TWO_CLIPS)
+        _, translating = a_run_and_its_mac(tmp_path / "translation", ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        for checkout in ("diarization", "translation"):
+            edited = the_working_copy(tmp_path / checkout) / SHIPPED_IN_THE_CODE
+            text = re.sub(r"^bubble_pause_seconds = .*$", "bubble_pause_seconds = 1.2", edited.read_text(), flags=re.M)
+            edited.write_text(f"# A note of the owner's.\n{text}")
+
+        diarized = run_again(tmp_path / "diarization", ("diarization",), diarizing)
+        translated = run_again(tmp_path / "translation", ENGLISH_TO_KOREAN, translating)
+
+        assert results_of(diarized)["Training examples"] == {"made": 0, "reused": 2}
+        assert results_of(translated)["Who-spoke-when's hand-offs"] == {"played": 0, "reused": 2}
+
+    def test_a_config_with_an_entry_out_of_its_range_or_not_one_of_its_values_stops_the_run_naming_each(
+        self, tmp_path: Path
+    ) -> None:
+        mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
+        mistyped = a_config(tmp_path, "mistyped", beam="0", level_seconds="0.0", thinking='"disabeld"')
+
+        with pytest.raises(Stopped) as stopped:
+            mac.asked(("diarization", str(mistyped)))
+
+        said = str(stopped.value)
+        assert said.startswith("The Config mistyped.toml can't be played:")
+        assert "words_and_lines.beam should be at least 1, not 0" in said
+        assert "words_and_lines.level_seconds should be over 0, not 0.0" in said
+        assert "translation.thinking should be one of 'disabled', 'adaptive', not 'disabeld'" in said
+
+    def test_a_config_switching_on_an_entry_that_is_switched_off_stops_the_run_saying_what_it_needs(
+        self, tmp_path: Path
+    ) -> None:
+        mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
+        switched_on = a_config(tmp_path, "threshold-0.5", clustering_threshold="0.5")
+        text = switched_on.read_text()
+        text = re.sub(r'^window_seconds = "switched off"$', "window_seconds = 3.0", text, flags=re.M)
+        text = re.sub(r'^nearest_turn_seconds = "switched off"$', "nearest_turn_seconds = 0.4", text, flags=re.M)
+        switched_on.write_text(text)
+
+        with pytest.raises(Stopped) as stopped:
+            mac.asked(("diarization", str(switched_on)))
+
+        said = str(stopped.value)
+        assert "needs_stored_model_outputs_remade.window_seconds is switched off" in said
+        assert "it needs Stored model outputs remade" in said
+        assert "needs_a_word_scorer_refit.nearest_turn_seconds is switched off" in said
+        assert "it needs a word scorer refit" in said
+
+
+def a_config_playing(tmp_path: Path, players: int, clips_at_once: int) -> Path:
+    """A Config file in the test's folder: the shipped Config, its run played by `players`, each playing
+    `clips_at_once` Clips at once."""
+    file = tmp_path / f"players-{players}-{clips_at_once}.toml"
+    shipped = SHIPPED_CONFIG.read_text()
+    played = re.sub(r"^players = .*$", f"players = {players}", shipped, flags=re.M)
+    played = re.sub(
+        r"^clips_a_player_plays_at_once = .*$", f"clips_a_player_plays_at_once = {clips_at_once}", played, flags=re.M
+    )
+    file.write_text(played)
+    return file
+
+
+def played_at_once(*playing: Callable[[], Path]) -> list[Path]:
+    """The run folder each of `playing` returns, every one started at once, each in a process of its own as
+    scripts/bench plays it."""
+    context = multiprocessing.get_context("fork")
+    ends = [context.Pipe(duplex=False) for _ in playing]
+
+    def played(each: Callable[[], Path], sent: Connection) -> None:
+        sent.send(each())
+
+    runs = [context.Process(target=played, args=(each, sent)) for each, (_, sent) in zip(playing, ends, strict=True)]
+    # As the Benchmark forks its players: the test's idle threads hold no lock a run needs.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "This process .* is multi-threaded, use of fork", DeprecationWarning)
+        for run in runs:
+            run.start()
+    folders = [got.recv() for got, _ in ends]
+    for run in runs:
+        run.join()
+    return folders
+
+
+class TestPlayingRunsAtOnce:
+    def test_two_runs_started_at_once_each_finish_whole_in_their_own_folders_playing_their_own_configs(
+        self, tmp_path: Path
+    ) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
+        low, high = (
+            a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"),
+            a_config(tmp_path, "threshold-0.7", clustering_threshold="0.7"),
+        )
+
+        first, second = played_at_once(
+            lambda: run_again(tmp_path, ("diarization", str(low)), mac),
+            lambda: run_again(tmp_path, ("diarization", str(high)), mac),
+        )
+
+        assert first != second
+        assert (clustering_thresholds_played(first), clustering_thresholds_played(second)) == ({0.3}, {0.7})
+        assert (first / "config.toml").read_text() == low.read_text()
+        assert (second / "config.toml").read_text() == high.read_text()
+        assert (first / "comparison.json").exists() and (second / "comparison.json").exists()
+
+    def test_runs_of_different_configs_each_reuse_their_own_training_examples(self, tmp_path: Path) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
+        run_again(tmp_path, ("diarization", str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))), mac)
+
+        shipped_again = run_again(tmp_path, ("diarization",), mac)
+
+        assert results_of(shipped_again)["Training examples"] == {"made": 0, "reused": 2}
+
+    def test_two_runs_differing_only_in_players_find_the_same_figures(self, tmp_path: Path) -> None:
+        one, mac = a_run_and_its_mac(tmp_path, ("diarization", str(a_config_playing(tmp_path, 1, 1))), TWO_CLIPS)
+
+        many = run_again(tmp_path, ("diarization", str(a_config_playing(tmp_path, 3, 7))), mac)
+
+        assert results_of(many)["conditions"] == results_of(one)["conditions"]
+        assert "- Nothing moved.\n" in said_of(many)
+
+    def test_a_run_past_the_cap_waits_for_a_turn_saying_whose_runs_it_waits_for(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        mac.runs_at_once = 1
+        runs_before = set((mac.benchmark_folder / "runs").iterdir())
+
+        with ThreadPoolExecutor(1) as thread:
+            with Mac(mac.shelf, mac.benchmark_folder, mac.clock, 1).turn("2026-01-01-0000-someone"):
+                waiting = thread.submit(run_again, tmp_path, ENGLISH_TO_KOREAN, mac)
+                said = ""
+                for _ in range(600):
+                    said += capsys.readouterr().out
+                    if "Waiting" in said:
+                        break
+                    time.sleep(0.1)
+                assert set((mac.benchmark_folder / "runs").iterdir()) == runs_before
+            run = waiting.result()
+
+        assert "Waiting for the run of 2026-01-01-0000-someone to end.\n" in said
+        assert (run / "comparison.json").exists()

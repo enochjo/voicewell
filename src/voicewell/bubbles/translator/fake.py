@@ -29,14 +29,21 @@ _CLAUSE_ENDS = (",", ".", "?", "!")
 
 class FakeTranslator:
     """A Translator answering one clause per comma or sentence end in capitals tagged with the Target language,
-    "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`, each letter as `each_letter_as` if given; guessing the likeliest
-    heard; a guess in a Target language as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Its knobs are
-    below; `requests` and `guessed` hold every Translation request and guess asked of it, in order, and `most_at_once` the most translations at once."""
+    "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`, each letter as `each_letter_as`, as any `model`; guessing the
+    likeliest heard; a guess in a Target language as "kor_Hang:HALL"; each `delay` s later on `clock`, for 1 cent. Knobs
+    below; `requests`, `guessed` hold each Translation request and guess, in order; `most_at_once` the most at once."""
 
     def __init__(
-        self, clock: Clock, delay: float, *, in_hangul: bool = False, each_letter_as: str | None = None
+        self,
+        clock: Clock,
+        delay: float,
+        *,
+        in_hangul: bool = False,
+        each_letter_as: str | None = None,
+        model: str = "the fake",
     ) -> None:
         self._clock = clock
+        self._model = model
         self._delay = delay
         self._in_hangul = in_hangul
         self._each_letter_as = each_letter_as
@@ -89,9 +96,10 @@ class FakeTranslator:
         return re.sub(rf"\s*{DROWNED_WORD}\s*", DROWNED_WORD, answer) if self.drowned_words_unspaced else answer
 
     def sent(self, request: TranslatorRequest) -> str:
-        """The request `request` whole, as the adapter's `sent` gives it: every knob changing how the fake answers, standing
-        for Haiku's model and instructions, and every word asked."""
+        """The request `request` whole, as the adapter's `sent` gives it: the model it is asked as, every knob changing
+        how the fake answers, standing for Haiku's instructions, and every word asked."""
         rule = (
+            self._model,
             self._in_hangul,
             self._each_letter_as,
             self.each_drowned_word_written,

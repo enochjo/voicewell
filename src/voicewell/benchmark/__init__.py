@@ -7,6 +7,8 @@ from voicewell.benchmark.command import Command, Play, command_asked
 from voicewell.benchmark.conditions import Conditions
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.run import PlayedOn, play
+from voicewell.benchmark.stopped import Stopped
+from voicewell.settings import SHIPPED_CONFIG, Config
 from voicewell.benchmark.stored_outputs import (
     MakingStoredModelOutputs,
     StoredModelOutputsOnShelf,
@@ -18,11 +20,14 @@ from voicewell.benchmark.translation import TranslationBenchmark, TranslationDir
 __all__ = [
     "BenchmarkMaterial",
     "Command",
+    "Config",
     "Conditions",
     "MakingStoredModelOutputs",
     "Mac",
     "Play",
     "PlayedOn",
+    "SHIPPED_CONFIG",
+    "Stopped",
     "StoredModelOutputsOnShelf",
     "TranslationBenchmark",
     "TranslationDirection",

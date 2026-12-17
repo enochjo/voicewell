@@ -12,14 +12,17 @@ import numpy.typing as npt
 from voicewell.benchmark.clips import Turn
 from voicewell.benchmark.stopped import Stopped
 from voicewell.played_table import TurnAsked
+from voicewell.settings import Config
 from voicewell.transcript import VoiceDecisions
-from voicewell.transcript.learned_numbers import CLUSTERING_THRESHOLD
-from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, TurnHeard, turn_vs_turn, turn_vs_voice
+from voicewell.transcript.speaker_scorer import (
+    SPEAKER_SCORER_INPUTS,
+    SpeakerScorerNumbers,
+    TurnHeard,
+    turn_vs_turn,
+    turn_vs_voice,
+)
 from voicewell.transcript.voices import PooledVoice
 
-# How hard each input's weight, per spread of the input, is pulled toward 0, so a scorer fitted on Clips that tell
-# people apart perfectly still has a weight (prototype #702).
-RIDGE = 1.0
 # The most rounds a fit takes, and the largest step, in scaled units, of a fit settled: guessed, not measured, as a fit
 # settles in a handful of rounds and a smaller step moves no number rounded to 4 places.
 _MOST_ROUNDS = 50
@@ -68,13 +71,20 @@ def examples_of(clip: str, turns_asked: Sequence[Sequence[TurnAsked]], reference
     )
 
 
-def fitted(examples: Iterable[TrainingExamples]) -> VoiceDecisions:
-    """The Voice decisions fitted on Clips' training examples `examples`, "same person" and "different people" weighed
-    equally. Raises Stopped when they hold no comparison of one person, or none of two."""
+def fitted(examples: Iterable[TrainingExamples], config: Config) -> VoiceDecisions:
+    """The Voice decisions fitted on Clips' training examples `examples` as `config` says, its Clustering threshold never
+    fitted. Raises Stopped for an input the scorer lacks, or for no comparison of one person, or none of two."""
+    who = config.who_said_it
+    unknown = [name for name in who.speaker_scorer_inputs if name not in SPEAKER_SCORER_INPUTS]
+    if unknown:
+        raise Stopped(
+            f"The Config names {', '.join(unknown)} as the speaker scorer's inputs, which it has none of: it has "
+            f"{', '.join(SPEAKER_SCORER_INPUTS)}."
+        )
     inputs: list[_Vector] = []
     same: list[bool] = []
     for clip in examples:
-        for compared, one_person in _comparisons(clip.turns):
+        for compared, one_person in _comparisons(clip.turns, who.speaker_scorer_inputs):
             inputs.append(compared)
             same.append(one_person)
     labels = np.array(same, dtype=float)
@@ -83,16 +93,25 @@ def fitted(examples: Iterable[TrainingExamples]) -> VoiceDecisions:
             "The Clips hold no two stretches of speech by one person, or none by two people, so the speaker scorer "
             "can't be fitted on them."
         )
-    # Each kind weighs half in all, so the scorer leans neither way however many of one kind there are.
-    weights = np.where(labels == 1, len(labels) / (2 * labels.sum()), len(labels) / (2 * (len(labels) - labels.sum())))
-    start, learned = _fit_logistic(np.array(inputs), labels, weights)
+    weights = (
+        np.where(labels == 1, len(labels) / (2 * labels.sum()), len(labels) / (2 * (len(labels) - labels.sum())))
+        if who.same_and_different_weighed_equally
+        else np.ones(len(labels))
+    )
+    start, learned = _fit_logistic(
+        np.array(inputs).reshape(len(labels), len(who.speaker_scorer_inputs)), labels, weights, who.pulled_toward_zero
+    )
     return VoiceDecisions(
-        SpeakerScorerNumbers(round(start, 4), *(round(float(weight), 4) for weight in learned)), CLUSTERING_THRESHOLD
+        SpeakerScorerNumbers(
+            round(start, 4),
+            {name: round(float(weight), 4) for name, weight in zip(who.speaker_scorer_inputs, learned, strict=True)},
+        ),
+        who.clustering_threshold,
     )
 
 
-def _comparisons(turns: Sequence[TurnExample]) -> list[tuple[_Vector, bool]]:
-    """Every comparison the app makes in one Clip, as the scorer's inputs and whether it is one person: each Turn against
+def _comparisons(turns: Sequence[TurnExample], inputs: Sequence[str]) -> list[tuple[_Vector, bool]]:
+    """Every comparison the app makes in one Clip, as the scorer's `inputs` and whether it is one person: each Turn against
     each Speaker's Turns finished before its beat, pooled as a Voice pools them, and two Phones' Turns at one moment."""
     # A Turn is finished after the beat it was last asked at, so is pooled from the next beat on, as Who said it pools it.
     finishing: dict[int, list[tuple[str, TurnHeard]]] = defaultdict(list)
@@ -108,11 +127,11 @@ def _comparisons(turns: Sequence[TurnExample]) -> list[tuple[_Vector, bool]]:
         voices = [(speaker, voice) for speaker, pool in pooled.items() if (voice := pool.heard()) is not None]
         for at, one in enumerate(here):
             for speaker, voice in voices:
-                made.append((turn_vs_voice(one.heard, voice), one.said_by == speaker))
+                made.append((turn_vs_voice(one.heard, voice, inputs), one.said_by == speaker))
             for other in here[at + 1 :]:
                 a, b = one.heard, other.heard
                 if a.phone != b.phone and min(a.end, b.end) > max(a.start, b.start):
-                    made.append((turn_vs_turn(a, b), one.said_by is not None and one.said_by == other.said_by))
+                    made.append((turn_vs_turn(a, b, inputs), one.said_by is not None and one.said_by == other.said_by))
         for speaker, heard in finishing[beat]:
             pooled.setdefault(speaker, PooledVoice()).add(heard.phone, heard.voiceprint, heard.start, heard.end)
     return made
@@ -129,14 +148,14 @@ def _said_by(start: float, end: float, reference: Sequence[Turn]) -> str | None:
     return max(said, key=lambda speaker: said[speaker]) if said else None
 
 
-def _fit_logistic(inputs: _Vector, labels: _Vector, weights: _Vector) -> tuple[float, _Vector]:
-    """The logistic regression of `labels` on `inputs`, each example weighed by `weights`, with RIDGE on each input's
-    weight per its spread; its starting point and weights, in the inputs' own units."""
+def _fit_logistic(inputs: _Vector, labels: _Vector, weights: _Vector, ridge_by: float) -> tuple[float, _Vector]:
+    """The logistic regression of `labels` on `inputs`, each example weighed by `weights`, each input's weight per its
+    spread pulled toward 0 by `ridge_by`; its starting point and weights, in the inputs' own units."""
     middle = np.average(inputs, axis=0, weights=weights)
     spread = np.sqrt(np.average((inputs - middle) ** 2, axis=0, weights=weights))
     spread[spread == 0] = 1.0
     scaled = np.hstack([np.ones((len(inputs), 1)), (inputs - middle) / spread])
-    ridge = np.full(scaled.shape[1], RIDGE)
+    ridge = np.full(scaled.shape[1], ridge_by)
     ridge[0] = 0.0
     learned = np.zeros(scaled.shape[1])
     for _ in range(_MOST_ROUNDS):

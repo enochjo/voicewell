@@ -356,15 +356,15 @@ def written_scripts() -> tuple[str, ...]:
     )
 
 
-def language_of(text: str, source_languages: frozenset[str], last: str | None) -> str | None:
-    """Which of `source_languages` the heard words `text` are in, or None for another; one sharing a script with
-    another is the one the words surely read as, else `last`, their voice's last language, if tied, else the first."""
+def language_of(text: str, source_languages: frozenset[str], last: str | None, sure: float) -> str | None:
+    """Which of `source_languages` the heard words `text` are in, or None for another; of those tied on a script, the
+    one read as holding `sure` of the tied likelihood, else `last`, their voice's last language, if tied, else first."""
     # Runs, not letters, are counted, so two borrowed words don't outvote the language around them.
     runs = {code: len(_own_script_runs(code).findall(text)) for code in source_languages}
     if any(runs.values()):
         most = max(runs.values())
         tied = [code for code in _LANGUAGES if runs.get(code) == most]
-        if len(tied) > 1 and (told := _told_apart(text, tied)) is not None:
+        if len(tied) > 1 and (told := _told_apart(text, tied, sure)) is not None:
             return told
     elif regex.search(r"\p{L}", text) or not source_languages:
         return None
@@ -378,19 +378,17 @@ def language_of(text: str, source_languages: frozenset[str], last: str | None) -
 _GLOTLID = "cis-lmu/glotlid"
 _GLOTLID_REVISION = "4f3ae7047429cd39a273cd98a64e96b26a3402d7"
 _GLOTLID_FILE = "model_v4.bin"
-# The share of the tied languages' likelihood GlotLID's choice must hold to settle a tie. An unmeasured starting value:
-# "中国", written alike in Chinese and Japanese, gets about half.
-_GLOTLID_SURE = 0.75
 
 
-def _told_apart(text: str, tied: list[str]) -> str | None:
-    """Which of `tied` GlotLID reads `text` as, measured among them alone, or None when it isn't sure."""
+def _told_apart(text: str, tied: list[str], sure: float) -> str | None:
+    """Which of `tied` GlotLID reads `text` as, measured among them alone, or None when its choice holds less than
+    `sure` of their likelihood."""
     labels, likelihoods = _glotlid().predict(" ".join(text.split()), k=-1)
     read = dict(zip(labels, likelihoods, strict=True))
     among = {code: float(read.get(f"__label__{_LANGUAGES[code].glotlid_label or code}", 0.0)) for code in tied}
     best = max(among, key=among.__getitem__)
     total = sum(among.values())
-    return best if total > 0 and among[best] / total >= _GLOTLID_SURE else None
+    return best if total > 0 and among[best] / total >= sure else None
 
 
 @cache

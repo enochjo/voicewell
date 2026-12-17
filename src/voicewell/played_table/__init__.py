@@ -9,7 +9,7 @@ from datetime import datetime
 
 from starlette.applications import Starlette
 
-from voicewell.bubbles import TODAYS_BUBBLE_DIALS, BubbleDials, BubbleGone, BubbleNow
+from voicewell.bubbles import BubbleGone, BubbleNow
 from voicewell.bubbles.translator import (
     Guess,
     GuessToTranslate,
@@ -32,9 +32,10 @@ from voicewell.played_table.stand_in_phone import (
     SimulatedPhone,
     StandInPhones,
 )
-from voicewell import languages
 from voicewell.session_app import HandOff, KeepingHandOff, SessionApp, WhoSpokeWhen, bubble_sent
-from voicewell.transcript import TODAYS_DIALS, Dials, SavedLine
+from voicewell.settings import Config, shipped_config
+from voicewell.settings import TranslationSection
+from voicewell.transcript import Dials, SavedLine
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
@@ -44,8 +45,7 @@ __all__ = [
     "BubbleGone",
     "BubbleNow",
     "bubble_sent",
-    "TODAYS_BUBBLE_DIALS",
-    "TODAYS_DIALS",
+    "Config",
     "Dials",
     "ClosedAs",
     "HandOff",
@@ -64,6 +64,7 @@ __all__ = [
     "TurnAsked",
     "answered_after",
     "play_table",
+    "shipped_config",
 ]
 
 
@@ -100,13 +101,13 @@ async def play_table(
     voices: GroupVoices,
     translator: Callable[[SteppedClock], Translator],
     names_at_the_end: Callable[["PlayedTable"], Mapping[int, str]],
-    speakable: frozenset[str] = frozenset(languages.speakable()),
-    dials: Dials = TODAYS_DIALS,
+    speakable: frozenset[str],
+    dials: Dials,
     *,
-    bubble_dials: BubbleDials,
+    translation: TranslationSection,
 ) -> PlayedTable:
-    """Plays `phones`, the first the Host's, for `seconds` of a session that may hear `speakable` spoken, until all is
-    heard and translated; then the Host's Phone gives the names `names_at_the_end` gives, and all leave."""
+    """Plays `phones`, the first the Host's, for `seconds` of a session by `dials` and `translation` that may hear
+    `speakable` spoken, until all is heard and translated; then the Host gives `names_at_the_end`'s names; all leave."""
     # Only the Stand-in Phones move the session's clock, so a translator's wait on it passes as the table plays; and
     # it is the only clock stepped on its loop, so it settles, each step finding the same however long Haiku took.
     clock = SteppedClock.settling()
@@ -119,7 +120,7 @@ async def play_table(
         voices,
         speakable,
         dials,
-        bubble_dials,
+        translation,
         translator(clock),
         kept,
         lambda language, bubble: bubbles.setdefault(language, []).append(bubble),

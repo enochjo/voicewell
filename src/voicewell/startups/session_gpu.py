@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import os
+import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,7 +11,6 @@ from datetime import datetime
 import uvicorn
 from starlette.applications import Starlette
 
-from voicewell.bubbles import TODAYS_BUBBLE_DIALS
 from voicewell.bubbles.translator import Translator
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell import languages
@@ -27,7 +27,8 @@ from voicewell.renting.session_gpus import SessionGpuSettings
 from voicewell.session_app import SessionApp
 from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
-from voicewell.transcript import TODAYS_DIALS
+from voicewell.settings import Config, ConfigProblems, shipped_config
+from voicewell.transcript import Dials
 
 
 @dataclass(frozen=True)
@@ -48,12 +49,13 @@ def session_gpu(
     voices: GroupVoices,
     translator: Translator,
     stop_at: datetime,
+    config: Config,
 ) -> SessionGpu:
-    """A new session hearing the speakable languages its Phones speak, its clock started from `clock` now, on a GPU
-    RunPod stops at `stop_at`. Its web interface answers only Front desk asks carrying `shared_secret`, and Phones."""
+    """A new session playing `config`, its clock from `clock` now, on a GPU RunPod stops at `stop_at`, answering Phones
+    and Front desk asks with `shared_secret`. Raises ConfigProblems as Dials.of does."""
     speakable = frozenset(languages.speakable())
     session = SessionApp(
-        listener, clock, voices, speakable, TODAYS_DIALS, TODAYS_BUBBLE_DIALS, translator, KEEPS_NOTHING
+        listener, clock, voices, speakable, Dials.of(config), config.translation, translator, KEEPS_NOTHING
     )
     return SessionGpu(
         Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)]),
@@ -62,22 +64,28 @@ def session_gpu(
 
 
 def main() -> None:
-    """Serves the session on port 8080 until it has ended, then exits, so RunPod deletes its GPU. Stops first with
-    each missing or wrong setting named, and before serving, saying why, when the machine has no working GPU."""
+    """Serves the session on port 8080 until it has ended, then exits, so RunPod deletes its GPU. Stops first naming
+    each wrong setting and shipped Config problem, and before serving, saying why, when the machine has no working GPU."""
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
     clock = SystemClock()
     shelf = TigrisHomeShelf(
         settings.tigris_home_bucket, VOICES_FOLDER, settings.tigris_session_key_id, settings.tigris_session_secret
     )
-    session = session_gpu(
-        settings.shared_secret,
-        GpuListener(GpuModels()),
-        clock,
-        GroupVoices.on_the_home_shelf(shelf, settings.group),
-        HaikuTranslator(settings.anthropic_api_key, clock),
-        settings.stop_at,
-    )
+    try:
+        config = shipped_config()
+        session = session_gpu(
+            settings.shared_secret,
+            GpuListener(GpuModels()),
+            clock,
+            GroupVoices.on_the_home_shelf(shelf, settings.group),
+            HaikuTranslator(settings.anthropic_api_key, clock, config.translation),
+            settings.stop_at,
+            config,
+        )
+    except ConfigProblems as problems:
+        # scripts/check stops a shipped Config that can't be played before it is pushed, so this is never reached.
+        sys.exit(problems.said("The shipped Config"))
     asyncio.run(_serve_until_ended(session))
 
 

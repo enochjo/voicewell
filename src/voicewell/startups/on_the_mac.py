@@ -26,6 +26,7 @@ from voicewell.renting.code import packed_code
 from voicewell.renting.runpod import RunPod
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.front_desk_asks import FrontDeskAsk
+from voicewell.settings import shipped_config
 from voicewell.startups import log_to_output
 from voicewell.startups.front_desk import CHECKOUT, PHONE_PAGE_FILES, front_desk
 from voicewell.startups.session_gpu import session_gpu
@@ -114,6 +115,7 @@ class SessionsOnTheMac:
             self._voices,
             FakeTranslator(clock, delay=0),
             stop_at,
+            shipped_config(),
         )
         self._newest = session.web_interface
 

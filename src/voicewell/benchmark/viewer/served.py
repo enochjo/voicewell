@@ -12,7 +12,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from voicewell import languages
-from voicewell.benchmark.comparison import NO_LAST_RUN, LastRun, kept_whole, results_of
+from voicewell.benchmark.comparison import NO_LAST_RUN, LastRun, config_said, kept_whole, results_of
 from voicewell.benchmark.diarization import DiarizationMetrics
 from voicewell.benchmark.part import Metrics
 from voicewell.benchmark.stopped import Stopped
@@ -101,6 +101,7 @@ def _viewed(run: Path) -> SentToViewer:
         metrics.identity.part,
         metrics.identity.direction,
         compared_with,
+        config_said(now),
         tuple(ViewerLanguage(code, languages.english_name(code)) for code in (source, target) if code is not None),
         (source,),
         marks,

@@ -1,4 +1,5 @@
-"""The one settings reader: a program's settings are all read and checked when it starts (CODING_STANDARDS.md)."""
+"""The one settings reader: a program's settings, and the Config it plays, are all read and checked when it starts
+(CODING_STANDARDS.md)."""
 
 import dataclasses
 import sys
@@ -10,7 +11,27 @@ from decimal import Decimal, InvalidOperation
 if typing.TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-__all__ = ["as_environment", "read_settings"]
+from voicewell.settings.config import (
+    SHIPPED_CONFIG,
+    Config,
+    ConfigProblems,
+    TranslationSection,
+    WordsAndLines,
+    read_config,
+    shipped_config,
+)
+
+__all__ = [
+    "SHIPPED_CONFIG",
+    "Config",
+    "ConfigProblems",
+    "TranslationSection",
+    "WordsAndLines",
+    "as_environment",
+    "read_config",
+    "read_settings",
+    "shipped_config",
+]
 
 
 @typing.overload

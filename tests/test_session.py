@@ -3,6 +3,7 @@ with the Listener's fake and the stepped clock: the asks are made as the Front d
 as Phones join. Everything heard enters by playing a table of Simulated Phones."""
 
 import asyncio
+import dataclasses
 from datetime import datetime, timedelta
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 
@@ -28,10 +29,10 @@ from voicewell.phone_link import (
     VoicesNotRead,
 )
 from voicewell.played_table import (
-    TODAYS_BUBBLE_DIALS,
     Bubble,
-    TODAYS_DIALS,
     ClosedAs,
+    Config,
+    Dials,
     ClosedBySession,
     LineSaved,
     PlayedTable,
@@ -39,6 +40,7 @@ from voicewell.played_table import (
     SimulatedPhone,
     StandInPhones,
     play_table,
+    shipped_config,
 )
 from voicewell.renting import HOST_PASS_ASK, INVITE_ASK, HostPassAnswer
 from voicewell.startups.session_gpu import SessionGpu, session_gpu
@@ -68,12 +70,13 @@ def play(
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
     speakable: frozenset[str] = ENGLISH,
+    config: Config | None = None,
 ) -> PlayedTable:
     """A session that may hear spoken the languages `speakable`, English alone unless given, with Stand-in Phones
     playing each of `phones` at the table, by name, the first being the Host's Phone and the rest Guests' Phones, from
     the session's start until `seconds` after it, the Listener's fake hearing as `script` says, failing at the beat
     `fails_at_beat` if given; of the Group whose voices are `voices`, or of a Group that remembers nobody; the
-    translator's fake answering each translation at once; its Transcript made by today's Dials."""
+    translator's fake answering each translation at once; playing `config`, or the shipped Config unless given."""
     played, _ = play_translating(
         script,
         phones,
@@ -81,6 +84,7 @@ def play(
         fails_at_beat=fails_at_beat,
         voices=voices,
         speakable=speakable,
+        config=config,
     )
     return played
 
@@ -94,9 +98,10 @@ def play_translating(
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
     speakable: frozenset[str] = ENGLISH,
+    config: Config | None = None,
 ) -> tuple[PlayedTable, FakeTranslator]:
-    """A session played as `play` plays it, that may hear `speakable` spoken, its Transcript made by today's Dials and
-    its Bubbles by today's Bubble dials, with the translator's fake answering each translation
+    """A session played as `play` plays it, that may hear `speakable` spoken, playing `config` or the shipped Config,
+    with the translator's fake answering each translation
     and each guess `translator_delay` seconds after it is asked for, failing each if `translator_fails`; and that fake,
     as the session left it."""
     listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat)
@@ -117,8 +122,8 @@ def play_translating(
             translator,
             lambda _: {},
             speakable,
-            TODAYS_DIALS,
-            bubble_dials=TODAYS_BUBBLE_DIALS,
+            Dials.of(config or shipped_config()),
+            translation=(config or shipped_config()).translation,
         )
     )
     return played, made[0]
@@ -191,9 +196,10 @@ def text(words: Sequence[ShownWord]) -> str:
     return " ".join(f"[{word.text}]" if word.kind == "guessed" else word.text for word in words)
 
 
-def a_session(clock: SteppedClock, stop_at: datetime | None = None) -> SessionGpu:
+def a_session(clock: SteppedClock, stop_at: datetime | None = None, config: Config | None = None) -> SessionGpu:
     """A session, as its startup puts it together, hearing through the Listener's fake, which hears
-    nothing, on the stepped clock `clock`, its GPU stopped by RunPod at `stop_at`, unless given a while off."""
+    nothing, on the stepped clock `clock`, its GPU stopped by RunPod at `stop_at`, unless given a while off, playing
+    `config`, or the shipped Config unless given."""
     return session_gpu(
         SHARED_SECRET,
         FakeListener([], BUILDS),
@@ -201,6 +207,7 @@ def a_session(clock: SteppedClock, stop_at: datetime | None = None) -> SessionGp
         GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group"),
         FakeTranslator(clock, delay=0),
         stop_at or a_while_off(clock),
+        config or shipped_config(),
     )
 
 
@@ -247,6 +254,18 @@ class TestJoining:
         asyncio.run(joining())
 
 
+class TestStartingASession:
+    def test_a_session_whose_config_names_other_speaker_scorer_inputs_than_its_coefficients_wont_start(self) -> None:
+        # The shipped Coefficients were fitted on likeness; this Config's speaker scorer weighs no input.
+        shipped = shipped_config()
+        weighing_nothing = dataclasses.replace(
+            shipped, who_said_it=dataclasses.replace(shipped.who_said_it, speaker_scorer_inputs=())
+        )
+
+        with pytest.raises(ValueError, match="scripts/fit-scorers"):
+            a_session(SteppedClock(), config=weighing_nothing)
+
+
 class TestTheTranscript:
     def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_voice_per_person(self) -> None:
         # Ann and Bob take turns on one Phone.
@@ -260,6 +279,27 @@ class TestTheTranscript:
         transcript = the_hosts_phone_alone(script, SimulatedPhone(sound_at(script, "host")), seconds=15)
 
         assert transcript == [(1, "shall we start"), (2, "yes please"), (1, "first the hall"), (2, "it is booked")]
+
+    def test_a_session_groups_turns_into_voices_at_the_clustering_threshold_of_the_config_it_plays(self) -> None:
+        # Ann and Bob take turns on one Phone, sounding unalike: the shipped Config tells them apart, and a Config that
+        # joins a Turn to a Voice at any chance hears them as one.
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),
+        ]
+        shipped = shipped_config()
+        joining_anyone = dataclasses.replace(
+            shipped, who_said_it=dataclasses.replace(shipped.who_said_it, clustering_threshold=0.0)
+        )
+
+        played = {
+            name: shown_by(play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, 12, config=config), "host")
+            for name, config in (("shipped", None), ("joining anyone", joining_anyone))
+        }
+
+        assert [voice for voice, _ in played["shipped"]] == [1, 2, 1]
+        assert [voice for voice, _ in played["joining anyone"]] == [1, 1, 1]
 
 
 class TestPhonesShowSavedLines:
@@ -439,6 +479,30 @@ class TestSlowTranslations:
         said = [moment.label for moment in played.trace if moment.lane == "Translation" and not moment.bubble_language]
         assert said == ["requested", "no answer"]
 
+    def test_a_session_gives_up_a_translation_at_the_time_limit_of_the_config_it_plays(self) -> None:
+        # Haiku takes 3 s: within the shipped Config's time limit, past one of 2 s.
+        script = [Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1})]
+        shipped = shipped_config()
+        impatient = dataclasses.replace(
+            shipped, translation=dataclasses.replace(shipped.translation, time_limit_seconds=2.0)
+        )
+
+        shown = {
+            name: reader_showings(
+                play_translating(
+                    script,
+                    beside_a_listener({"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")}),
+                    seconds=12,
+                    translator_delay=3.0,
+                    config=config,
+                )[0],
+                "host",
+            )[-1]
+            for name, config in (("shipped", None), ("impatient", impatient))
+        }
+
+        assert shown == {"shipped": ["[kor_Hang] GOOD MORNING EVERYONE"], "impatient": [""]}
+
 
 PLAN, HALL, TIME, FOOD = (
     "so the plan for today is simple",
@@ -546,7 +610,13 @@ def played_to(
         clock = SteppedClock.moved_only_by_steps()
         voices = GroupVoices.on_the_home_shelf(shelf, "our group")
         session = session_gpu(
-            SHARED_SECRET, FakeListener(script, BUILDS), clock, voices, FakeTranslator(clock, 0), a_while_off(clock)
+            SHARED_SECRET,
+            FakeListener(script, BUILDS),
+            clock,
+            voices,
+            FakeTranslator(clock, 0),
+            a_while_off(clock),
+            shipped_config(),
         )
         ended = asyncio.ensure_future(session.ended())
         async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:
@@ -587,7 +657,13 @@ class TestEndingASession:
             clock = SteppedClock.moved_only_by_steps()
             voices = GroupVoices.on_the_home_shelf(shelf, "our group")
             session = session_gpu(
-                SHARED_SECRET, FakeListener(script, BUILDS), clock, voices, FakeTranslator(clock, 0), a_while_off(clock)
+                SHARED_SECRET,
+                FakeListener(script, BUILDS),
+                clock,
+                voices,
+                FakeTranslator(clock, 0),
+                a_while_off(clock),
+                shipped_config(),
             )
             ended = asyncio.ensure_future(session.ended())
             async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:

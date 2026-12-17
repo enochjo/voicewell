@@ -14,6 +14,9 @@ from voicewell.benchmark.part import Identity, Metrics
 from voicewell.benchmark.stopped import Stopped
 
 RESULTS = "results.json"
+# The Config a run played, as its results keep it: its file's name, None for the shipped Config's, and whether it is the
+# shipped Config.
+CONFIG_PLAYED = "config"
 _COMPARISON = "comparison.json"
 _COMPARISON_SAID = "comparison.md"
 # The line a run with no last run to compare with says first.
@@ -68,7 +71,8 @@ def compared_with(folder: Path, last: Path | None, took_seconds: float, metrics:
         named = LastRun.of(last.name, then)
         first_line = named.said()
     comparison = {"last_run": None if named is None else vars(named)} | _compared(metrics.identity, then, now)
-    (folder / _COMPARISON_SAID).write_text(f"{first_line}\n\n{_said(metrics, then, now, comparison, took_seconds)}")
+    said = _said(metrics, then, now, comparison, took_seconds)
+    (folder / _COMPARISON_SAID).write_text(f"{first_line}\n{config_said(now)}\n\n{said}")
     (folder / _COMPARISON).write_text(json.dumps(comparison, indent=1) + "\n")
 
 
@@ -81,6 +85,16 @@ def kept_whole(folder: Path) -> tuple[dict[str, Any], LastRun | None]:
         raise Stopped(f"{folder.name} stopped before it was compared, so there is nothing to view.")
     named = json.loads((folder / _COMPARISON).read_text())["last_run"]
     return results_of(folder), None if named is None else LastRun(**named)
+
+
+def config_said(results: Mapping[str, Any]) -> str:
+    """The one line naming the Config the run that kept `results` played, and whether it is the shipped one."""
+    played = results.get(CONFIG_PLAYED)
+    if played is None:
+        return "Played before runs kept their Config."
+    if played["name"] is None:
+        return "Played the shipped Config."
+    return f"Played the Config {played['name']}, {'the same as' if played['shipped'] else 'not'} the shipped one."
 
 
 def results_of(folder: Path) -> dict[str, Any]:

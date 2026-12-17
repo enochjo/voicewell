@@ -10,9 +10,10 @@ from typing import NamedTuple
 from voicewell import languages
 from voicewell.hearing import Beat, DrownedWord, Heard, HeardBeat, MissingAudio
 from voicewell.trace import Recorder, Saying
-from voicewell.transcript.learned_numbers import VOICE_DECISIONS, WORD_SCORER
+from voicewell.settings import Config, ConfigProblems, WordsAndLines
+from voicewell.transcript.learned_numbers import SPEAKER_SCORER, WORD_SCORER
 from voicewell.transcript.lines import SavedLine, Word, words_of
-from voicewell.transcript.speaker_scorer import VoiceDecisions
+from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, VoiceDecisions
 from voicewell.transcript.turns import Phone, Turn
 from voicewell.transcript.voices import EnrolledVoice
 from voicewell.transcript.who_said_it import OnMerge, WhoSaidIt
@@ -28,17 +29,9 @@ from voicewell.transcript.word_scorer import (
     rows_of,
     spots_of,
 )
-from voicewell.transcript.word_statistics import (
-    BEAM,
-    KEPT_GUESSES,
-    WEIGHT,
-    WORD_BONUS,
-    WordStatistics,
-    remembering_decoding,
-)
+from voicewell.transcript.word_statistics import WordStatistics, remembering_decoding
 
 __all__ = [
-    "TODAYS_DIALS",
     "Dials",
     "LiveLineHeard",
     "EnrolledVoice",
@@ -49,39 +42,39 @@ __all__ = [
     "remembering_decoding",
 ]
 
-# A Saved line is cut where its speech pauses this long, in seconds. An untuned starting value
-# (docs/research/picking-settings.md: a line closes 0.7 s into a pause).
-PAUSE_SECONDS = 0.7
-# The longest line length: a Saved line is cut before a word that would take it past this many seconds from its first
-# word's start. An unmeasured starting value.
-LONGEST_LINE_SECONDS = 20.0
-# A word heard, and the middle of a final spot, are forgotten once said this many seconds before the latest beat heard:
-# longer than a Phone heard late is likely to lag by. An unmeasured starting value.
-FORGOTTEN_SECONDS = 10.0
-
 
 @dataclass(frozen=True)
 class Dials:
-    """The guessed values the Transcript is made by. A session runs on today's, TODAYS_DIALS; only a played table may be
-    given others, to try them. `word_weight` is how much the word list weighs against the speech model, and `word_bonus`
-    what each word earns. `kept_guesses`, the guesses kept at each stretch, is at most as many as Guesses hold; it and
-    `beam`, the candidate texts kept, are whole numbers of at least 1; `voice_decisions` group turns into Voices."""
+    """The values the Transcript is made by. A session runs on those of the Config it starts with; only a played table
+    may be given others, to try them. `voice_decisions` group turns; `words_and_lines` pick words and cut lines."""
 
-    word_weight: float = WEIGHT
-    word_bonus: float = WORD_BONUS
-    kept_guesses: int = KEPT_GUESSES
-    beam: int = BEAM
+    voice_decisions: VoiceDecisions
+    words_and_lines: WordsAndLines
     word_scorer: WordScorerNumbers = WORD_SCORER
-    voice_decisions: VoiceDecisions = VOICE_DECISIONS
 
     @classmethod
-    def trusting_the_speech_model(cls, sureness: float) -> "Dials":
-        """Today's dials, but showing a word wherever the speech model is at least `sureness` sure of it, a chance, and
-        "…" wherever it is not, never "nothing said here"."""
-        return cls(word_scorer=WordScorerNumbers.trusting_the_speech_model(sureness))
+    def of(cls, config: Config) -> "Dials":
+        """The values a session playing `config` makes its Transcript by, with the shipped Coefficients. Raises
+        ConfigProblems, naming scripts/fit-scorers, when they weren't fitted on the Config's speaker scorer inputs."""
+        fitted_on, named = tuple(SPEAKER_SCORER.weights), config.who_said_it.speaker_scorer_inputs
+        if fitted_on != named:
+            raise ConfigProblems(
+                [
+                    f"the speaker scorer's Coefficients were fitted on {_listed(fitted_on)}, but it names "
+                    f"{_listed(named)} as their inputs; fit them again with scripts/fit-scorers"
+                ]
+            )
+        return cls.fitted(config, SPEAKER_SCORER)
+
+    @classmethod
+    def fitted(cls, config: Config, speaker_scorer: SpeakerScorerNumbers) -> "Dials":
+        """The values a replay playing `config` makes its Transcript by, with the speaker scorer's Coefficients
+        `speaker_scorer`, which weigh the inputs they were fitted on."""
+        return cls(VoiceDecisions(speaker_scorer, config.who_said_it.clustering_threshold), config.words_and_lines)
 
 
-TODAYS_DIALS = Dials()
+def _listed(inputs: Sequence[str]) -> str:
+    return ", ".join(inputs) or "no input"
 
 
 @dataclass(frozen=True)
@@ -147,11 +140,14 @@ class Transcript:
     ) -> None:
         self._source_languages = source_languages
         self._recorder = recorder
-        self._word_statistics = WordStatistics(dials.word_weight, dials.word_bonus, dials.kept_guesses, dials.beam)
+        self._entries = dials.words_and_lines
+        self._word_statistics = WordStatistics(self._entries)
         self._word_scorer = dials.word_scorer
         self._phones: dict[str, Phone] = {}
         # The only part of the Transcript asked about voices.
-        self._who = WhoSaidIt(enrolled, recorder, self._phones, dials.voice_decisions)
+        self._who = WhoSaidIt(
+            enrolled, recorder, self._phones, dials.voice_decisions, self._entries.turns_remembered_seconds
+        )
         # What was last given, so each change gives only what changed.
         self._names_given: dict[int, str] = {}
         self._enrolled_given = {voice.id: voice for voice in enrolled}
@@ -195,7 +191,7 @@ class Transcript:
                 self._said_turns_found(heard.phone, ended_turns)
             self._heard_at[heard.phone] = beat
         heard_now = [word for heard in heard_beat.heard for word in self._words(heard, beat)]
-        forgotten = beat.at - FORGOTTEN_SECONDS
+        forgotten = beat.at - self._entries.words_remembered_seconds
         self._heard = [word for word in [*self._heard, *heard_now] if word.middle >= forgotten]
         for middles in self._final_spots.values():
             middles[:] = [middle for middle in middles if middle >= forgotten]
@@ -222,14 +218,15 @@ class Transcript:
                     )
                     self._who.number(voice)
                     if voice not in self._lines:
-                        self._lines[voice] = _Line(voice, self._live_line_of(voice))
+                        self._lines[voice] = _Line(self._entries, voice, self._live_line_of(voice))
                     self._lines[voice].words.append(word)
                     if keeps:
                         fed.setdefault((word.phone, self._lines[voice].live), []).append((word.text, True))
         heard_here = {heard.phone for heard in heard_beat.heard}
+        pause = self._entries.line_pause_seconds
         saved += self._save_where(
-            lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS,
-            lambda _: f"a pause after its last word, at least the pause of {PAUSE_SECONDS} s",
+            lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= pause,
+            lambda _: f"a pause after its last word, at least the pause of {pause} s",
         )
         ended += self._hear_live_lines(beat, heard_beat.heard, provisional, fed)
         if keeps:
@@ -276,7 +273,7 @@ class Transcript:
                 ):
                     picked_from.update(spot.heard)
                     continue
-                shown = self._word_scorer.shown(spot)
+                shown = self._word_scorer.shown(spot, self._entries.drowned_nudge)
                 word = _word(spot, shown, beat.at, self._word_scorer)
                 if not is_final:
                     if word is not None:
@@ -492,7 +489,7 @@ class Transcript:
         return number
 
     def _phone(self, name: str) -> "Phone":
-        return self._phones.setdefault(name, Phone())
+        return self._phones.setdefault(name, Phone(self._entries))
 
     def _words(self, heard: Heard, beat: Beat) -> list[HeardWord]:
         """The words `heard`'s Phone heard in its Grid run at `beat`, in the Source languages' scripts where it heard any,
@@ -587,8 +584,9 @@ class _Final(NamedTuple):
 @dataclass
 class _Line:
     """One Voice's open line, which is its Live line `live`: its words so far, in the order said, all final;
-    and the words heard after them that may still change."""
+    and the words heard after them that may still change. It is cut as the Config's `entries` say."""
 
+    entries: WordsAndLines
     voice: int
     live: int
     words: list[Word] = field(default_factory=list)
@@ -604,17 +602,18 @@ class _Line:
         where a word picked later was said before the line's last."""
         last = self.words[-1]
         return (
-            word.start - last.end >= PAUSE_SECONDS
-            or word.end - self.words[0].start > LONGEST_LINE_SECONDS
+            word.start - last.end >= self.entries.line_pause_seconds
+            or word.end - self.words[0].start > self.entries.longest_line_seconds
             or word.start < last.start
         )
 
     def cut_reason(self, word: Word) -> str:
         """Why the line ends before `word`, one it is `cut_before`, in plain words, for the Trace."""
-        if (pause := word.start - self.words[-1].end) >= PAUSE_SECONDS:
-            return f"a pause of {pause:.1f} s before the next word, at least the pause of {PAUSE_SECONDS} s"
-        if (length := word.end - self.words[0].start) > LONGEST_LINE_SECONDS:
-            return f"the next word would make it {length:.1f} s long, past the longest line length {LONGEST_LINE_SECONDS} s"
+        least, longest = self.entries.line_pause_seconds, self.entries.longest_line_seconds
+        if (pause := word.start - self.words[-1].end) >= least:
+            return f"a pause of {pause:.1f} s before the next word, at least the pause of {least} s"
+        if (length := word.end - self.words[0].start) > longest:
+            return f"the next word would make it {length:.1f} s long, past the longest line length {longest} s"
         return "a word picked later was said before its last"
 
 

@@ -9,11 +9,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from voicewell.hearing import Levels
-
-# A Phone's Background noise level is this share of the way up its levels over the last BACKGROUND_SECONDS: untuned
-# starting values (docs/research/picking-settings.md: the 10th percentile over 120 s).
-BACKGROUND_SHARE = 0.1
-BACKGROUND_SECONDS = 120.0
+from voicewell.settings import WordsAndLines
 
 
 @dataclass
@@ -37,10 +33,12 @@ class TurnLoudness:
 
 class Loudness:
     """One Phone's loudness: its levels as they are added, each Levels following on from the last without gaps or
-    overlaps, and its Background noise level over the last BACKGROUND_SECONDS of them. Every rise is in decibels above
-    the Background noise level, and -inf where no level was measured."""
+    overlaps, and its Background noise level over the last stretch of them the Config's `entries` say. Every rise is in
+    decibels above the Background noise level, and -inf where no level was measured."""
 
-    def __init__(self) -> None:
+    def __init__(self, entries: WordsAndLines) -> None:
+        self._share = entries.background_share
+        self._seconds = entries.background_seconds
         # Its levels, in the order measured, each with the stretch it was measured over on the session's clock.
         self._levels: list[_Level] = []
         self._background = 0.0
@@ -52,10 +50,10 @@ class Loudness:
             _Level(levels.start + stretch * length, levels.start + (stretch + 1) * length, power)
             for stretch, power in enumerate(levels.powers)
         )
-        self._levels = [level for level in self._levels if level.end > levels.end - BACKGROUND_SECONDS]
+        self._levels = [level for level in self._levels if level.end > levels.end - self._seconds]
         # Sorting at every beat measured 1.3 ms a beat on the Mac (#327), so it is left plain.
         quiet_first = sorted(level.power for level in self._levels)
-        self._background = 10 * math.log10(quiet_first[int(BACKGROUND_SHARE * len(quiet_first))])
+        self._background = 10 * math.log10(quiet_first[int(self._share * len(quiet_first))])
 
     def hear_turn(self, turn: TurnLoudness, start: float, end: float, others: Sequence[tuple[float, float]]) -> None:
         """Adds to `turn` the levels added so far from `start` to `end`, a part of it, each counted as alone where

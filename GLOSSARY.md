@@ -51,7 +51,7 @@ The store of files on Tigris kept between sessions: each **Group**'s **Enrolled 
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 **Away limit**:
-How long the **Host**'s Phone may be gone before the session ends: 10 minutes.
+The longest gap in one **Phone**'s audio the app fills with silence: 10 minutes. A longer gap ends that Phone's **Recording**, as if it had left, and the session carries on. In audio streaming, a maximum gap.
 _Avoid_: Idle limit, timeout
 
 ### Starting a session
@@ -127,7 +127,7 @@ The app's guess, for one session, at one **Speaker**, told apart by how they sou
 _Avoid_: Temporary voice, cluster (when talking about the app)
 
 **Clustering threshold**:
-How sure the app must be that a **Turn** is the same **Speaker** as a **Voice** before putting them together: 0.5, more likely the same than not.
+How sure the app must be that a **Turn** is the same **Speaker** as a **Voice** before putting them together. A **Hyperparameter**, set in the **Config**.
 _Avoid_: Join dial, cutoff
 
 **Merge**:
@@ -161,7 +161,7 @@ One stretch of one person's speech, cut at a pause, a change of speaker or the l
 _Avoid_: Line (alone), clip, segment
 
 **Bubble**:
-What a reader sees of one **Voice**'s speech until that voice pauses or speaks more than about 2 s in another language, in the reader's **Target language**. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
+What a reader sees of one **Voice**'s speech until that voice pauses or speaks a while in another language, as long as the **Config** says, in the reader's **Target language**. In translation it shows one **Clause** at a time, with the heard words in small text beneath.
 _Avoid_: Reader view, reading, message, card
 
 **Clause**:
@@ -249,6 +249,18 @@ _Avoid_: Recorded hearing, cache, Hearings remaking
 **Candidate model**:
 A model or model setting tried beside today's, such as a different speech model size, measured on the **Benchmark** before it is adopted.
 _Avoid_: Candidate build, variant, experiment
+
+**Hyperparameter**:
+A choice a person makes about how the app behaves, never learned from **Clips**, such as the **Clustering threshold** or which inputs a scorer weighs.
+_Avoid_: Voice settings, dial, knob, setting (alone)
+
+**Coefficient**:
+A number a scorer learns when it is fitted on **Clips**' **References**, one for each input it weighs and one to start from. Nobody sets one by hand.
+_Avoid_: Learned number, weight
+
+**Config**:
+A file of **Hyperparameters**, and of how a **Benchmark** run plays, that one run plays and keeps in its run folder. The app ships with one, which a run given none plays.
+_Avoid_: Settings file, preset, Voice settings
 
 **Metric**:
 One thing the **Benchmark** scores, as a number.

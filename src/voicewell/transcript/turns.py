@@ -6,16 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from voicewell.hearing import DiarizerChances, SpeakerTurn, Voiceprint
+from voicewell.settings import WordsAndLines
 from voicewell.transcript.loudness import Loudness, TurnLoudness
-
-# How long, in seconds, turns and the Diarizer's frames are remembered. Longer than any word, than a beat's
-# window and than the longest line length.
-REMEMBERED_SECONDS = 60.0
-
-
-# The Diarizer hears two people at once in a frame where its second likeliest speaker's chance is over this, as the
-# word scorer's training examples count it (research/training_examples/make.py, #699).
-TWO_AT_ONCE_CHANCE = 0.5
 
 
 # Compared as itself, so a turn may name the Live line opened for its words.
@@ -33,9 +25,10 @@ class Turn:
 
 @dataclass
 class Phone:
-    """What the Transcript remembers of one Phone."""
+    """What the Transcript remembers of one Phone, for as long as the Config's `entries` say."""
 
-    loudness: Loudness = field(default_factory=Loudness)
+    entries: WordsAndLines
+    loudness: Loudness = field(init=False)
     # Each Diarizer speaker's turns, joined where one follows straight on from another. The speaker tells only where
     # one turn ends and the next starts.
     turns: dict[int, list[Turn]] = field(default_factory=dict)
@@ -43,6 +36,9 @@ class Phone:
     # in it.
     _frames: list[float] = field(default_factory=list)
     _two_at_once: list[bool] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.loudness = Loudness(self.entries)
 
     def add_chances(self, chances: Sequence[DiarizerChances]) -> None:
         """Adds the Diarizer's raw chances heard here at a beat, each step after the last."""
@@ -52,9 +48,9 @@ class Phone:
             length = (step.end - step.start) / len(step.frames)
             for number, frame in enumerate(step.frames):
                 self._frames.append(step.start + (number + 0.5) * length)
-                self._two_at_once.append(len(frame) > 1 and sorted(frame)[-2] > TWO_AT_ONCE_CHANCE)
+                self._two_at_once.append(len(frame) > 1 and sorted(frame)[-2] > self.entries.two_at_once_chance)
         if self._frames:
-            forgotten = bisect.bisect_left(self._frames, self._frames[-1] - REMEMBERED_SECONDS)
+            forgotten = bisect.bisect_left(self._frames, self._frames[-1] - self.entries.turns_remembered_seconds)
             del self._frames[:forgotten], self._two_at_once[:forgotten]
 
     def two_at_once(self, start: float, end: float) -> float:
@@ -74,7 +70,7 @@ class Phone:
             else:
                 ended += joined[-1:]
                 joined.append(Turn(turn.start, turn.end, turn.voiceprint))
-            joined[:] = [kept for kept in joined if kept.end > turn.end - REMEMBERED_SECONDS]
+            joined[:] = [kept for kept in joined if kept.end > turn.end - self.entries.turns_remembered_seconds]
             others = [
                 (other.start, other.end)
                 for speaker, kept in self.turns.items()

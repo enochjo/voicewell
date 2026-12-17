@@ -53,8 +53,6 @@ def hearing_times(times_heard: int) -> Iterator[None]:
 KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes all Stored model outputs stale.
 CONVERTING_VERSION = 1
-# How long each of a Phone's levels is measured over, in samples at RATE: 20 ms. An unmeasured starting value.
-LEVEL_SAMPLES = round(0.02 * RATE)
 # The Away limit, in seconds: audio that jumps further ahead than this ends its Recording rather than being made
 # silence, so a session never holds hours of made-up audio.
 AWAY_LIMIT_SECONDS = 10 * 60
@@ -130,10 +128,11 @@ class Beat:
 class Timeline:
     """Every Phone of a session on the session's clock, from its tap to record until it leaves, known by its Recording's
     name. It sends each Phone the timing checks it needs, keeps its latest KEPT_SECONDS while it gets ready, and once
-    placed hears it from the start of what was kept, beat by beat. Where a beat falls in a Phone's audio, once reached,
-    never moves. Times are session seconds, passed in by the caller, never going back."""
+    placed hears it from the start of what was kept, beat by beat, its levels over `level_seconds` each. Where a beat
+    falls in its audio, once reached, never moves. Times are session seconds, passed in by the caller, never going back."""
 
-    def __init__(self) -> None:
+    def __init__(self, level_seconds: float) -> None:
+        self._level_samples = round(level_seconds * RATE)
         self._clock_match = ClockMatch()
         self._phones: dict[str, _Phone] = {}
 
@@ -208,6 +207,7 @@ class Timeline:
         )
         levels = _measured(
             phone,
+            self._level_samples,
             self._clock_match.time(phone, timed.last_place),
             self._clock_match.time(phone, place),
             window.samples[len(window.samples) - window.diarizer_owed :],
@@ -367,14 +367,15 @@ class _Converter:
         return converted[skip : skip + ready // self._block_in * self._block_out]
 
 
-def _measured(phone: str, start: float, end: float, samples: torch.Tensor) -> Levels:
-    """The levels of Phone `phone`'s `samples`, at the models' rate, which fall from `start` to `end`."""
+def _measured(phone: str, level_samples: int, start: float, end: float, samples: torch.Tensor) -> Levels:
+    """The levels of Phone `phone`'s `samples`, at the models' rate, each over `level_samples`, which fall from `start`
+    to `end`."""
     return Levels(
         phone,
         start,
         end,
         tuple(
-            max(SILENCE_POWER, samples[first : first + LEVEL_SAMPLES].square().mean().item())
-            for first in range(0, len(samples), LEVEL_SAMPLES)
+            max(SILENCE_POWER, samples[first : first + level_samples].square().mean().item())
+            for first in range(0, len(samples), level_samples)
         ),
     )

@@ -1,9 +1,12 @@
-"""The Mac as the Benchmark sees it. Runs on one Mac take turns: two at once push the owner's 8 GB Mac into swap."""
+"""The Mac as the Benchmark sees it. Runs on one Mac play at once up to a cap, shared by every checkout: past it, the
+owner's 8 GB Mac would swap. Runs past the cap wait for a turn."""
 
 import contextlib
 import fcntl
 import itertools
-from collections.abc import Iterator
+import time
+from collections.abc import Iterator, Sequence
+from typing import IO
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,15 +14,21 @@ from voicewell.clock import Clock
 from voicewell.home_shelf import HomeShelf
 
 
+# How long a run waiting for a turn waits before trying for one again; a run plays for minutes. Guessed.
+_TRIED_AGAIN_AFTER_S = 0.5
+
+
 @dataclass(frozen=True)
 class Mac:
-    """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns there, and the Mac
-    keeps its copies of Test sets and Stored model outputs, with the training examples made from them, its remembered
-    decoding, Haiku's remembered replies and Quality estimates, and who-spoke-when's cached hand-offs, there."""
+    """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns there, at most
+    `runs_at_once` at once, and the Mac keeps its copies of Test sets and Stored model outputs, with the training
+    examples made from them, its remembered decoding, Haiku's remembered replies and Quality estimates, and
+    who-spoke-when's cached hand-offs, there."""
 
     shelf: HomeShelf
     benchmark_folder: Path
     clock: Clock
+    runs_at_once: int
 
     @property
     def local_copies(self) -> Path:
@@ -54,17 +63,22 @@ class Mac:
 
     @contextlib.contextmanager
     def turn(self, whose: str) -> Iterator[None]:
-        """Holds the Mac's one turn, shared by every checkout, for the block, first printing whose run it waits
-        for. A turn ends however its run does, even if killed; which waiting run goes next is not promised."""
-        lock = self.benchmark_folder / "turn.lock"
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        with lock.open("a+") as held:
-            try:
-                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                held.seek(0)
-                print(f"Waiting for {held.read() or 'a run just starting'} to end.", flush=True)
-                fcntl.flock(held, fcntl.LOCK_EX)
+        """Holds one of the Mac's `runs_at_once` turns, shared by every checkout, for the block, saying whose runs it waits
+        for if all are held. A turn ends however its run does, even if killed; which waiting run goes next isn't promised."""
+        self.benchmark_folder.mkdir(parents=True, exist_ok=True)
+        with contextlib.ExitStack() as opened:
+            # One file a turn: a lock on a file is let go when its process ends, however it ends.
+            turns = [
+                opened.enter_context((self.benchmark_folder / f"turn-{number}.lock").open("a+"))
+                for number in range(1, self.runs_at_once + 1)
+            ]
+            waited = False
+            while (held := _free(turns)) is None:
+                if not waited:
+                    print(f"Waiting for {_holders(turns)} to end.", flush=True)
+                    waited = True
+                # Locks can't be waited on together, so each is tried again in a while.
+                time.sleep(_TRIED_AGAIN_AFTER_S)
             held.truncate(0)
             held.write(f"the run of {whose}")
             held.flush()
@@ -86,3 +100,22 @@ class Mac:
                 claimed.mkdir()
                 return claimed
         raise AssertionError("unreachable: itertools.count never ends")
+
+
+def _free(turns: Sequence[IO[str]]) -> IO[str] | None:
+    """The first of `turns` no run holds, now held; None when every one is held."""
+    for turn in turns:
+        # Another run holds this one, so the next is tried.
+        with contextlib.suppress(BlockingIOError):
+            fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return turn
+    return None
+
+
+def _holders(turns: Sequence[IO[str]]) -> str:
+    """Whose runs hold `turns`, as each wrote it, joined by "or"."""
+    holders = []
+    for turn in turns:
+        turn.seek(0)
+        holders.append(turn.read() or "a run just starting")
+    return " or ".join(holders)

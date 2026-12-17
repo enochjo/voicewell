@@ -11,11 +11,12 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from voicewell import group_voices, languages, transcript
-from voicewell.bubbles import BubbleDials, BubbleGone, BubbleNow, Bubbles, GuessedWord, SaidWord, Speech
+from voicewell.bubbles import BubbleGone, BubbleNow, Bubbles, GuessedWord, SaidWord, Speech
 from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import DROWNED_WORD, DrownedWord, HeardBeat, Hearing
+from voicewell.settings import TranslationSection
 from voicewell.trace import Recorder
 from voicewell.phone_link import (
     Admission,
@@ -81,7 +82,7 @@ class SessionApp:
         voices: GroupVoices,
         speakable: frozenset[str],
         dials: Dials,
-        bubble_dials: BubbleDials,
+        translation: TranslationSection,
         translator: Translator,
         recorder: Recorder,
         bubble_watched: Callable[[str, BubbleNow | BubbleGone], None] | None = None,
@@ -108,6 +109,7 @@ class SessionApp:
         def transcript_made(saying: Recorder) -> Transcript:
             return Transcript(self._source_languages, dials, enrolled, saying)
 
+        level_seconds = dials.words_and_lines.level_seconds
         # Who-spoke-when's hand-off to Bubbles, as a played table keeps it or replays it instead of hearing (ADR 179).
         self._transcript: Transcript | KeptTranscript | ReplayedWhoSpokeWhen
         self._hearing: Hearing | ReplayedWhoSpokeWhen
@@ -116,10 +118,10 @@ class SessionApp:
             self._transcript = self._hearing = replayed
         elif isinstance(who_spoke_when, KeepingHandOff):
             self._transcript = KeptTranscript(transcript_made, recorder, who_spoke_when, clock)
-            self._hearing = Hearing(who_spoke_when.listener, clock, self)
+            self._hearing = Hearing(who_spoke_when.listener, clock, self, level_seconds)
         else:
             self._transcript = transcript_made(recorder)
-            self._hearing = Hearing(who_spoke_when, clock, self)
+            self._hearing = Hearing(who_spoke_when, clock, self, level_seconds)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
@@ -138,7 +140,7 @@ class SessionApp:
         # a Phone whose audio lags can't end its speaker's Bubble before their words arrive.
         self._heard_to: dict[str, float] = {}
         self._bubbles = Bubbles(
-            translator, clock, bubble_dials, self._bubble_changed, recorder, self._source_languages, self._guessed
+            translator, clock, translation, self._bubble_changed, recorder, self._source_languages, self._guessed
         )
 
     async def give_host_pass(self) -> str:

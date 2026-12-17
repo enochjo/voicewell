@@ -4,6 +4,7 @@
   "benchmark": "translation",
   "direction": "eng_Latn→kor_Hang",
   "compared_with": "Compared with run 2026-12-07-1800-sample, the last kept of this part, played 2026-12-07 18:00 on commit 1a2b3c4.",
+  "config": "Played the shipped Config.",
   "languages": [
     {
       "code": "eng_Latn",

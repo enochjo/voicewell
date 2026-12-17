@@ -325,7 +325,7 @@ export interface ViewerFile {
 
 /**
  * What the Viewer shows of a run: its folder's name, part and Translation direction, None for none; the line naming
- * the last run, or saying there is none; its languages, the Source language first, and those said; how each figure
+ * the last run, or saying there is none; the line naming the Config it played; its languages, the Source language first, and those said; how each figure
  * moved; its Errors, in order; what it shows first; each Condition's worst-estimated Clauses; and the Viewer file of
  * the last run, None for none, and its own.
  */
@@ -334,6 +334,7 @@ export interface ViewerRun {
   readonly benchmark: BenchmarkPart;
   readonly direction: string | null;
   readonly compared_with: string;
+  readonly config: string;
   readonly languages: readonly ViewerLanguage[];
   readonly source_languages: readonly string[];
   readonly whole_run: readonly WholeRunMark[];

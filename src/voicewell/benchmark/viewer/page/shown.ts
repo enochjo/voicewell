@@ -44,9 +44,10 @@ export function benchmarkTitle(viewed: SentToViewer): string {
   return `in ${viewed.benchmark.charAt(0).toUpperCase()}${viewed.benchmark.slice(1)}`;
 }
 
-// The title bar's line under the title: which run, and the last run it is compared with, or that there is none.
+// The title bar's line under the title: which run, the last run it is compared with, or that there is none, and the
+// Config it played.
 export function heading(viewed: SentToViewer): string {
-  return `Run ${viewed.run} · ${viewed.compared_with}`;
+  return `Run ${viewed.run} · ${viewed.compared_with} ${viewed.config}`;
 }
 
 // A language of the run, by its name in English, as every label on the page names it.

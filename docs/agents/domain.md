@@ -45,6 +45,10 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
+## Prefer the field's standard term
+
+Before adding a term to `GLOSSARY.md`, ask whether the field already has a standard word for it (machine learning, speech research, statistics, translation research). If so, use that word as the term, as **Hyperparameter**, **Coefficient** and **Cross-validation** do. Coin a project word only when no standard one fits, and then name the field's nearest term in the definition, as **Voice** does with "cluster".
+
 ## Flag ADR conflicts
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
