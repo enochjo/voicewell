@@ -4,4 +4,4 @@ Two logistic regressions decide what the Transcript says, both fitted on the Tra
 
 We chose this so who said it and what was said are taught from what was really said.
 
-Since ADR 181, the speaker scorer is fitted on the Test set, not the Training set, and starts bare: likeness alone, with no Merge of whole Voices by sound. The word scorer keeps the numbers it was last fitted to here.
+Since ADR 181, the speaker scorer is fitted on the Test set, not the Training set, and starts bare: likeness alone, with no Merge of whole Voices by sound. The word scorer keeps the numbers it was last fitted to here. Since ADR 183, the speaker scorer is two scorers whose inputs a penalized fit chooses.
