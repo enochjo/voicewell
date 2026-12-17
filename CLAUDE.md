@@ -6,12 +6,11 @@
 
 ## Accounts
 
-- Look at or forget the Groups' Enrolled voices on the Home shelf only with `scripts/shelf`.
-- Before the first task that touches an outside service, run `scripts/check-accounts`. A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
+- A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
 
 ## Testing
 
-- On the Mac, run only the Tests for what you touched and the Static checks, `scripts/check`.
+- Run only the Tests for what you touched `scripts/check`.
 - If your change could move a Benchmark Metric, run `scripts/bench diarization` or `scripts/bench translation <direction>`, whichever it touches.
 - Merge to main only with `scripts/merge <pull request>`.
 
