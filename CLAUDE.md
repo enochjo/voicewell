@@ -12,7 +12,7 @@
 ## Testing
 
 - On the Mac, run only the Tests for what you touched and the Static checks, `scripts/check`.
-- If your change could move a Benchmark Metric, run `scripts/bench` alone: it covers diarization and translation, and takes no plan.
+- If your change could move a Benchmark Metric, run `scripts/bench diarization` or `scripts/bench translation <direction>`, whichever it touches.
 - Merge to main only with `scripts/merge <pull request>`.
 
 ## Agent skills

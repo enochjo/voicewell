@@ -199,23 +199,23 @@ How long the **Tests** may take before the run warns that they have grown.
 _Avoid_: Slow line, time limit
 
 **Benchmark**:
-A tool that plays the code before and after a change and shows each **Metric** side by side, in two parts: the **Diarization benchmark** and the **Translation benchmark**. No figure passes or fails.
+A tool that plays the code before and after a change and shows each **Metric** side by side, in two parts run apart: the **Diarization benchmark** and the **Translation benchmark**. No figure passes or fails.
 _Avoid_: Bench, test suite, gate
 
 **Diarization benchmark**:
-The part of the **Benchmark** that measures who spoke when: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and scored by **Coverage**, **Purity** and **Speaker count error**. Each side takes about 30 seconds.
-_Avoid_: Hearing route, Bench plan, Bench reading
+The part of the **Benchmark** that measures who spoke when, never translating: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and scored by **Coverage**, **Purity** and **Speaker count error**. Each side takes about 30 seconds.
+_Avoid_: Hearing route, Bench plan, Bench reading, Transcription benchmark (it scores who spoke, not the words)
 
 **Condition**:
 One of the four kinds of **Clip**: 1 speaker heard by 1 phone, 1 speaker heard by 2 phones, 2 speakers heard by 1 phone, and 2 speakers heard by 2 phones.
 _Avoid_: Scenario, situation, Small table, Alone, solo talk, Typical table, Big table
 
 **2×2**:
-All four **Conditions** played together, as every **Benchmark** run plays them, for the **Diarization benchmark** and the **Translation benchmark** at once.
+All four **Conditions** played together, as every run of the **Diarization benchmark** or the **Translation benchmark** plays them.
 _Avoid_: Diarization (for both parts together), Diarization run, fixed reading
 
 **Translation benchmark**:
-The part of the **Benchmark** that measures translation: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and read in one fixed **Translation direction**, or in another only when asked, scored by **Latency**, **Normalized erasure** and **Quality estimate**.
+The part of the **Benchmark** that measures translation: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and read in the one **Translation direction** each run must be given, scored by **Latency**, **Normalized erasure** and **Quality estimate**.
 _Avoid_: Translation route, Bench route, Moment, stretch, utterance
 
 **Clip**:
