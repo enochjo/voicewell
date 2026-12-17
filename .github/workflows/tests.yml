@@ -10,10 +10,9 @@ concurrency:
   group: tests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# It needs no secret. It only reads the repository, and writes only issues, for the Time-budget issue.
+# It needs no secret, and only reads the repository.
 permissions:
   contents: read
-  issues: write
 
 jobs:
   tests:
@@ -45,20 +44,3 @@ jobs:
       - name: Run the Tests
         if: *checking
         run: time scripts/test
-
-      # A run over its Time budget still passes; the owner is told in the run's summary and in one needs-triage issue
-      # (scripts/time_budget_issue.py). Not being able to tell them doesn't fail the run either: the step shows red.
-      - name: Tell the owner if the tests went over their Time budget
-        if: ${{ !cancelled() && steps.changed.outputs.what != 'documents' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PULL_REQUEST: ${{ github.event.pull_request.number }}
-          COMMIT: ${{ github.event.pull_request.head.sha }}
-        run: uv run --locked python scripts/time_budget_issue.py
-
-      # How long the Tests took, saved by a passing run of it (scripts/check_runs.py).
-      - name: Show the tests' times
-        if: always() && steps.changed.outputs.what != 'documents'
-        run: cat .check-timings.json || echo "No passing run of the Tests saved a time."

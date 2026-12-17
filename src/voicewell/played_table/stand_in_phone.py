@@ -575,8 +575,6 @@ class SimulatedPhone:
     sends_before_its_tap: bool = False
     # As a faulty page might, each send from its tap on carries text that is no message the Phone link defines.
     sends_unreadable: bool = False
-    # As a faulty or hostile page might, it states this rate in its tap, while still hearing at `rate`.
-    states_rate: float | None = None
     # As a faulty page might, at its first send from then it sends a binary message too short to be audio.
     sends_malformed_at: float | None = None
     # A moment and some seconds: as a faulty or hostile page might, at its first send from then it numbers on its
@@ -707,8 +705,7 @@ class _Playing(StandInPhone):
         if not self._tapped:
             self._tapped = True
             self._sent = 0
-            stated = phone.rate if phone.states_rate is None else phone.states_rate
-            await self._tap(stated, phone.taps_at_own_clock + phone.stamps_late_by)
+            await self._tap(phone.rate, phone.taps_at_own_clock + phone.stamps_late_by)
         if phone.sends_malformed_at is not None and sent_at >= phone.sends_malformed_at and not self._sent_malformed:
             self._sent_malformed = True
             await self._send_out_of_turn(b"\x00\x00\x00")

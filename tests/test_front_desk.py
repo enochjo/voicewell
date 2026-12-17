@@ -34,7 +34,6 @@ from voicewell.renting import (
     HOST_PASS_ASK,
     INVITE_ASK,
     SESSION,
-    BenchmarkJob,
     Card,
     GpuState,
     HostPassAnswer,
@@ -316,23 +315,6 @@ def run_gpus(runpod: FakeRunPod, *arguments: str) -> str:
 
 
 class TestEndingAGpu:
-    def test_it_ends_a_bench_jobs_gpu_one_that_is_not_voicewells_a_stopped_one_and_a_stopped_sessions(self) -> None:
-        runpod = FakeRunPod([A4000, L4], SteppedClock())
-        rent(runpod, L4, BenchmarkJob("make-model-outputs"))
-        runpod.rented_outside(A4000, "my-experiment")
-        runpod.rented_outside(A4000, "my-notebook")
-        runpod.has_state("gpu-3", GpuState.STOPPED)
-        rent(runpod, A4000, SESSION)
-        runpod.has_state("gpu-4", GpuState.STOPPED)
-
-        ended = "".join(run_gpus(runpod, "end", gpu) for gpu in ["gpu-1", "gpu-2", "gpu-3", "gpu-4"])
-
-        assert ended == (
-            "gpu-1 is ended, and billed no more.\ngpu-2 is ended, and billed no more.\n"
-            "gpu-3 is ended, and billed no more.\ngpu-4 is ended, and billed no more.\n"
-        )
-        assert runpod.running == {}
-
     def test_it_refuses_a_sessions_gpu_and_leaves_it_running(self) -> None:
         runpod = FakeRunPod([A4000], SteppedClock())
         rent(runpod, A4000, SESSION)

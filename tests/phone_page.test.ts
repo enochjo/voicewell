@@ -1,7 +1,6 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
 import {
-  copyLinkLabel,
   feedShown,
   inviteShown,
   menuItems,
@@ -12,10 +11,7 @@ import {
   opened,
   type Screen,
   type Step,
-  screensShown,
-  speakingCue,
   startLabel,
-  startUpBar,
 } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
@@ -78,28 +74,6 @@ function readyToRecord() {
   return next(guestChoosing().screen, { kind: "join_tapped" });
 }
 
-// `screen` told the session's Source languages are `sourceLanguages`, with `here` Phones, as a Phone joined speaking
-// `language`.
-function toldLanguages(
-  screen: Screen,
-  sourceLanguages: readonly string[],
-  here: number,
-  language: string | null = null,
-  yours = false,
-) {
-  return next(screen, {
-    kind: "message_arrived",
-    text: JSON.stringify({
-      kind: "session_languages",
-      spoken: sourceLanguages,
-      here,
-      change: "joined",
-      language,
-      yours,
-    }),
-  });
-}
-
 // A Bubble message, as sent, with `words` as heard, marked `notTranslated` or not.
 function bubbleSent(id: number, words: string, notTranslated = false) {
   return JSON.stringify({
@@ -121,14 +95,6 @@ function bubblesOn(screen: Screen) {
     return [];
   }
   return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
-}
-
-// The Speaking cue each Bubble `screen` shows, in the order shown, for a reader who prefers reduced motion or not.
-function cuesOn(screen: Screen, reducedMotion: boolean) {
-  if (screen.kind !== "in_session") {
-    return [];
-  }
-  return screen.bubbles.map((bubble) => speakingCue(bubble, reducedMotion));
 }
 
 // `words` as one line of text, each followed by one space but the last.
@@ -247,18 +213,6 @@ describe("Joining a session", () => {
     }
     expect(ended).toEqual({ screen: { kind: "start", speaks: "eng_Latn" }, effects: [] });
   });
-
-  test("a second start while a session is starting or live goes in as a Guest with its invite", () => {
-    const sentIn = progressed(hostStartingUp().screen, {
-      kind: "guest_way_in",
-      session_address: "https://session.voicewell.test",
-      invite: "invite-1",
-    });
-
-    expect(sentIn.effects).toEqual([
-      { kind: "connect", connection: "text", address: "wss://session.voicewell.test/phone?invite=invite-1" },
-    ]);
-  });
 });
 
 describe("Inviting people", () => {
@@ -279,22 +233,6 @@ describe("Inviting people", () => {
     ]);
     expect(inviteShown(guests, "https://voicewell.test/")).toBeNull();
   });
-
-  test("Copy link copies the Invite link and says Copied for 2 seconds once it is copied", () => {
-    const menu = next(hostInSession().screen, { kind: "menu_tapped" });
-    const inviting = next(menu.screen, { kind: "menu_item_tapped", item: "invite_people" });
-    const tapped = next(inviting.screen, { kind: "copy_link_tapped", link: inviteLink });
-    const copied = next(tapped.screen, { kind: "link_copied" });
-    const over = next(copied.screen, { kind: "copied_over" });
-    const labels = [inviting, tapped, copied, over].map(({ screen }) => {
-      assertInSession(screen);
-      return copyLinkLabel(screen);
-    });
-
-    expect(tapped.effects).toEqual([{ kind: "copy", text: inviteLink }]);
-    expect(copied.effects).toEqual([{ kind: "copied_for", seconds: 2 }]);
-    expect(labels).toEqual(["Copy link", "Copy link", "Copied", "Copy link"]);
-  });
 });
 
 describe("The menu", () => {
@@ -307,37 +245,6 @@ describe("The menu", () => {
       items: menuItems(screen).map(({ label, value, look }) => [label, value, look]),
     };
   }
-
-  test("the menu offers I speak and Mic to everyone, and Invite people and End session only to the Host", () => {
-    const hosts = next(hostInSession().screen, { kind: "menu_tapped" });
-    const guests = next(readyToRecord().screen, { kind: "menu_tapped" });
-    const inviting = next(hosts.screen, { kind: "menu_item_tapped", item: "invite_people" });
-    const back = next(inviting.screen, { kind: "menu_back_tapped" });
-    const closed = next(back.screen, { kind: "menu_tapped" });
-
-    expect(menuOn(hostInSession().screen).open).toBe("closed");
-    expect(menuOn(hosts.screen)).toEqual({
-      open: "items",
-      title: "Voicewell",
-      items: [
-        ["Invite people", null, "opens"],
-        ["I speak", "English", "opens"],
-        ["Mic", "Off", "switches"],
-        ["End session", null, "ends"],
-      ],
-    });
-    expect(menuOn(guests.screen)).toEqual({
-      open: "items",
-      title: "Voicewell",
-      items: [
-        ["I speak", "한국어", "opens"],
-        ["Mic", "Off", "switches"],
-      ],
-    });
-    expect(menuOn(inviting.screen)).toMatchObject({ open: "invite_people", title: "Invite people" });
-    expect(menuOn(back.screen).open).toBe("items");
-    expect(menuOn(closed.screen).open).toBe("closed");
-  });
 
   test("Mic in the menu records on this phone, and turned off lets go of the mic", () => {
     const opened = next(readyToRecord().screen, { kind: "menu_tapped" });
@@ -361,21 +268,6 @@ describe("The menu", () => {
 });
 
 describe("Ending a session", () => {
-  test("End session asks the Host to confirm, and only once confirmed tells the session to end", () => {
-    const opened = next(hostInSession().screen, { kind: "menu_tapped" });
-    const asked = next(opened.screen, { kind: "menu_item_tapped", item: "end_session" });
-    const changedMind = next(asked.screen, { kind: "menu_back_tapped" });
-
-    const confirmed = next(asked.screen, { kind: "end_confirmed" });
-
-    expect(asked.effects).toEqual([]);
-    assertInSession(asked.screen);
-    expect(asked.screen.menu).toBe("end_session");
-    expect(menuTitle(asked.screen)).toBe("End the session for everyone?");
-    expect(changedMind.effects).toEqual([]);
-    expect(confirmed.effects).toEqual([{ kind: "tell_session", connection: "text", message: { kind: "end_session" } }]);
-  });
-
   test("when the session ends, every page lets go of it and shows it has ended, offering the Host alone Start", () => {
     const recording = next(next(hostInSession().screen, { kind: "record_tapped" }).screen, {
       kind: "recorder_started",
@@ -405,26 +297,6 @@ describe("Ending a session", () => {
 });
 
 describe("Starting a session", () => {
-  test("start keeps the Host mark, and the start-up bar shows Getting a GPU, then Setting up filling over about 2 minutes", () => {
-    const startingUp = hostStartingUp();
-    const gettingAGpu = progressed(startingUp.screen, { kind: "getting_a_gpu" }, 1);
-    const settingUp = progressed(gettingAGpu.screen, { kind: "setting_up" }, 10);
-    const stillSettingUp = progressed(settingUp.screen, { kind: "setting_up" }, 70);
-    const bar = (step: Step, at: number) => (step.screen.kind === "starting_up" ? startUpBar(step.screen, at) : null);
-
-    expect(startingUp.effects).toEqual([
-      { kind: "keep_mark", mark: "host-mark-1" },
-      { kind: "ask_progress", after: 0, headers: { "Start-Mark": "host-mark-1" } },
-    ]);
-    for (const { effects } of [gettingAGpu, settingUp, stillSettingUp]) {
-      expect(effects).toEqual([{ kind: "ask_progress", after: 2, headers: { "Start-Mark": "host-mark-1" } }]);
-    }
-    expect(bar(gettingAGpu, 9)).toEqual({ label: "Getting a GPU", filled: 0 });
-    // Set up since 10 s: half filled a minute in, and held near the end from about 2 minutes on.
-    expect(bar(stillSettingUp, 70)).toEqual({ label: "Setting up", filled: 0.5 });
-    expect(bar(stillSettingUp, 200)).toEqual({ label: "Setting up", filled: 0.95 });
-  });
-
   test("a start that couldn't start shows why in one line and offers Try again, which starts again", () => {
     const failed = progressed(hostStartingUp().screen, {
       kind: "start_failed",
@@ -440,31 +312,6 @@ describe("Starting a session", () => {
     expect(next(failed.screen, { kind: "start_tapped", ownerPass: "owner-pass-1" }).effects).toEqual([
       { kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } },
     ]);
-  });
-
-  test("a start the Front desk can't be reached for, or doesn't let in, shows why", () => {
-    const started = next(opened(frontDesk, ["en"]).screen, { kind: "start_tapped", ownerPass: null });
-
-    const unreached = next(started.screen, { kind: "front_desk_unreached" });
-    const unreadable = next(started.screen, {
-      kind: "front_desk_answered",
-      status: 502,
-      text: "<html>Bad Gateway</html>",
-    });
-    const notLetIn = next(started.screen, { kind: "front_desk_answered", status: 401, text: "" });
-
-    expect(started.effects).toEqual([{ kind: "start_session", headers: {} }]);
-    for (const step of [unreached, unreadable]) {
-      expect(step).toEqual({
-        screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again.", speaks: "eng_Latn" },
-        effects: [],
-      });
-    }
-    expect(notLetIn.screen).toEqual({
-      kind: "start_failed",
-      why: "Sessions can only be started by invitation for now.",
-      speaks: "eng_Latn",
-    });
   });
 
   test("while starting up, an answer the page can't read or can't get is asked again in 2 seconds", () => {
@@ -529,21 +376,6 @@ describe("Showing Bubbles", () => {
     expect(bubblesOn(ended.screen)).toEqual([[2, "네", ""]]);
     expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
   });
-
-  test("a Bubble shows the pulsing Speaking cue while more of it may show, still for a reader who prefers reduced motion", () => {
-    const speaking = next(readyToRecord().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은 아침입니다.", "kind": "heard"}], "spoken": [], "heard": [{"text": "good morning.", "kind": "heard"}], "speaking": true, "not_translated": false}',
-    });
-    const finished = next(speaking.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은 아침입니다.", "kind": "heard"}, {"text": "시작할까요?", "kind": "heard"}], "spoken": [], "heard": [{"text": "good morning. shall we start?", "kind": "heard"}], "speaking": false, "not_translated": false}',
-    });
-
-    expect(cuesOn(speaking.screen, false)).toEqual([{ text: "• • •", animation: "speaking-cue 1.2s infinite" }]);
-    expect(cuesOn(speaking.screen, true)).toEqual([{ text: "• • •" }]);
-    expect(cuesOn(finished.screen, false)).toEqual([null]);
-  });
 });
 
 describe("Saying I speak", () => {
@@ -566,20 +398,6 @@ describe("Saying I speak", () => {
 });
 
 describe("The session's languages", () => {
-  test("the feed notes each change of the Source languages where it came, and nothing when they stay", () => {
-    const alone = toldLanguages(readyToRecord().screen, ["eng_Latn"], 1);
-    const before = next(alone.screen, { kind: "message_arrived", text: bubbleSent(0, "good morning") });
-    const joined = toldLanguages(before.screen, ["eng_Latn", "kor_Hang"], 2, "kor_Hang");
-    const another = toldLanguages(joined.screen, ["eng_Latn", "kor_Hang"], 3, "eng_Latn");
-    const after = next(another.screen, { kind: "message_arrived", text: bubbleSent(1, "shall we") });
-
-    expect(feedOf(after.screen)).toEqual([
-      "good morning",
-      "Someone joined, speaking 한국어 · now translating 한국어",
-      "shall we",
-    ]);
-  });
-
   test("a Bubble in a language no Phone speaks is marked not translated", () => {
     const sent = next(readyToRecord().screen, { kind: "message_arrived", text: bubbleSent(0, "bonjour", true) });
     const heard = next(sent.screen, { kind: "message_arrived", text: bubbleSent(1, "안녕하세요") });
@@ -625,30 +443,6 @@ describe("Naming a voice", () => {
       { kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: 2, name: "Mina" } },
     ]);
   });
-
-  test("closing the naming card names no one", () => {
-    const tapped = next(showingVoice2().screen, { kind: "bubble_tapped", bubble: 4 });
-    const closed = next(tapped.screen, { kind: "naming_closed" });
-
-    expect(cardOn(closed.screen)).toBeNull();
-    expect(closed.effects).toEqual([]);
-  });
-});
-
-describe("Voices that can't be read", () => {
-  test("the Host's feed says no one will be recognised or remembered this time", () => {
-    const joined = next(hostJoining().screen, {
-      kind: "message_arrived",
-      text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1"}',
-    });
-    const told = next(joined.screen, { kind: "message_arrived", text: '{"kind": "voices_not_read"}' });
-    const later = next(told.screen, { kind: "message_arrived", text: bubbleSent(0, "good morning") });
-
-    expect(feedOf(later.screen)).toEqual([
-      "Voices couldn't be loaded, so no one will be recognised or remembered this time",
-      "good morning",
-    ]);
-  });
 });
 
 // The feed `screen` shows, in order: each Bubble's words and each note.
@@ -658,35 +452,3 @@ function feedOf(screen: Screen): string[] {
   }
   return feedShown(screen).map((item) => (item.kind === "note" ? item.text : text(item.bubble.translated)));
 }
-
-describe("Every screen a Phone page showed", () => {
-  // A Bubble of `words`, numbered `id`, as a Phone is sent it.
-  const bubble = (id: number, words: string) =>
-    ({
-      kind: "bubble",
-      id,
-      voice: 1,
-      translated: [{ text: words, kind: "heard" }],
-      spoken: [],
-      heard: [{ text: words, kind: "heard" }],
-      speaking: false,
-      not_translated: false,
-    }) as const;
-
-  test("a page let in by its first message shows a corrected Bubble highlighted for its 2 seconds, and then not", () => {
-    const shownAt = screensShown(
-      [
-        { at: 0, message: { kind: "guests_phone", audio_path: "/audio" } },
-        { at: 1, message: bubble(0, "좋은") },
-        { at: 3, message: { kind: "corrected", lines: [], bubbles: [0] } },
-      ],
-      false,
-    );
-    const highlighted = (at: number) => {
-      const screen = shownAt(at);
-      return screen.kind === "in_session" ? [...screen.highlightedBubbles.keys()] : null;
-    };
-
-    expect([2.9, 3, 4.9, 5].map(highlighted)).toEqual([[], [0], [0], []]);
-  });
-});

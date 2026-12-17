@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Tests, in minutes, timed against their Time budget; exits 1 if a test failed or the run hit its Hang stop.
+# Runs the Tests, in seconds, and says how long they took; exits 1 if a test failed or the run hit its Hang stop.
 # One seam's tests alone: uv run pytest tests/<file>.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1

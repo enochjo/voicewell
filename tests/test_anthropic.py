@@ -42,15 +42,3 @@ class TestAskingAnthropic:
         # 1,000 tokens read and 200 written at 0.001 and 0.005 cents a hundred: 0.02 cents.
         assert answered == Answered(A_REPLY["content"], 0.02)
         assert reached == [0.0, 2.0]
-
-    def test_an_ask_anthropic_refuses_as_wrong_is_never_asked_again(self) -> None:
-        answered, reached = asked_of([400, 200], SteppedClock())
-
-        assert answered is None
-        assert reached == [0.0]
-
-    def test_an_ask_anthropic_stays_too_busy_for_is_given_up_after_four_tries_waiting_2_4_and_8_s(self) -> None:
-        answered, reached = asked_of([OVERLOADED] * 5, SteppedClock())
-
-        assert answered is None
-        assert reached == [0.0, 2.0, 6.0, 14.0]

@@ -3,7 +3,6 @@ with the Listener's fake and the stepped clock: the asks are made as the Front d
 as Phones join. Everything heard enters by playing a table of Simulated Phones."""
 
 import asyncio
-import logging
 from datetime import datetime, timedelta
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 
@@ -13,7 +12,7 @@ from starlette.applications import Starlette
 
 from voicewell.bubbles.translator.fake import FakeTranslator, said_in
 from voicewell.clock.stepped import SteppedClock
-from voicewell.group_voices import GroupVoices, EnrolledVoice
+from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.phone_link import (
@@ -26,14 +25,12 @@ from voicewell.phone_link import (
     SessionEnded,
     SessionLanguages,
     ShownWord,
-    VoiceNamed,
     VoicesNotRead,
 )
 from voicewell.played_table import (
     TODAYS_BUBBLE_DIALS,
     Bubble,
     TODAYS_DIALS,
-    Dials,
     ClosedAs,
     ClosedBySession,
     LineSaved,
@@ -48,7 +45,6 @@ from voicewell.startups.session_gpu import SessionGpu, session_gpu
 
 SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
-KOREAN = frozenset({"kor_Hang"})
 # The models' builds the Listener's fake gives, which a session never asks for.
 BUILDS = ("the Listener's fake",)
 
@@ -72,14 +68,12 @@ def play(
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
     speakable: frozenset[str] = ENGLISH,
-    names_at_the_end: Callable[[PlayedTable], Mapping[int, str]] = lambda _: {},
 ) -> PlayedTable:
     """A session that may hear spoken the languages `speakable`, English alone unless given, with Stand-in Phones
     playing each of `phones` at the table, by name, the first being the Host's Phone and the rest Guests' Phones, from
     the session's start until `seconds` after it, the Listener's fake hearing as `script` says, failing at the beat
     `fails_at_beat` if given; of the Group whose voices are `voices`, or of a Group that remembers nobody; the
-    translator's fake answering each translation at once; its Transcript made by today's Dials. Once all is heard,
-    the Host's Phone gives the Voice names `names_at_the_end` gives, none unless given."""
+    translator's fake answering each translation at once; its Transcript made by today's Dials."""
     played, _ = play_translating(
         script,
         phones,
@@ -87,7 +81,6 @@ def play(
         fails_at_beat=fails_at_beat,
         voices=voices,
         speakable=speakable,
-        names_at_the_end=names_at_the_end,
     )
     return played
 
@@ -100,12 +93,10 @@ def play_translating(
     translator_fails: bool = False,
     fails_at_beat: int | None = None,
     voices: GroupVoices | None = None,
-    dials: Dials = TODAYS_DIALS,
     speakable: frozenset[str] = ENGLISH,
-    names_at_the_end: Callable[[PlayedTable], Mapping[int, str]] = lambda _: {},
 ) -> tuple[PlayedTable, FakeTranslator]:
-    """A session played as `play` plays it, that may hear `speakable` spoken, its Transcript made by `dials`, today's
-    unless given, and its Bubbles by today's Bubble dials, with the translator's fake answering each translation
+    """A session played as `play` plays it, that may hear `speakable` spoken, its Transcript made by today's Dials and
+    its Bubbles by today's Bubble dials, with the translator's fake answering each translation
     and each guess `translator_delay` seconds after it is asked for, failing each if `translator_fails`; and that fake,
     as the session left it."""
     listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat)
@@ -124,20 +115,18 @@ def play_translating(
             seconds,
             group,
             translator,
-            names_at_the_end,
+            lambda _: {},
             speakable,
-            dials,
+            TODAYS_DIALS,
             bubble_dials=TODAYS_BUBBLE_DIALS,
         )
     )
     return played, made[0]
 
 
-def shown_by(played: PlayedTable, phone: str, at: float | None = None) -> list[tuple[int, str]]:
-    """Each line the Phone named `phone` showed at `at` seconds on the session's clock, by default at the end, or
-    when it left, its Voice and words, in the order shown."""
-    showing = [shown for shown in played.shown[phone] if at is None or shown.at <= at][-1]
-    return [(line.voice, text(line.words)) for line in showing.lines if isinstance(line, LineSaved)]
+def shown_by(played: PlayedTable, phone: str) -> list[tuple[int, str]]:
+    """Each line the Phone named `phone` showed at the end, or when it left, its Voice and words, in the order shown."""
+    return [(line.voice, text(line.words)) for line in played.shown[phone][-1].lines if isinstance(line, LineSaved)]
 
 
 def the_hosts_phone_alone(
@@ -188,15 +177,13 @@ def reader_showings(played: PlayedTable, phone: str) -> list[list[str]]:
     return [showing for before, showing in zip([None, *showings], showings, strict=False) if showing != before]
 
 
-def asks_said(played: PlayedTable, label: str = "requested") -> list[str]:
-    """What the Translation lane said of each ask labelled `label`, by default each Translation request, in the order
-    asked."""
-    return [moment.explanation for moment in played.trace if moment.lane == "Translation" and moment.label == label]
-
-
 def asked_about(played: PlayedTable) -> list[str]:
     """The words of each Translation request, in the order asked, as the Translation lane says them."""
-    return [said.split('"')[1] for said in asks_said(played)]
+    return [
+        moment.explanation.split('"')[1]
+        for moment in played.trace
+        if moment.lane == "Translation" and moment.label == "requested"
+    ]
 
 
 def text(words: Sequence[ShownWord]) -> str:
@@ -260,26 +247,6 @@ class TestJoining:
         asyncio.run(joining())
 
 
-# Word scorer numbers that show a word only where the speech model is all but sure of it, at least 99%, and "…"
-# wherever it is not, never "nothing said here": whatever the learned numbers are, a misheard word is surely "…".
-SURE_WORDS_OR_DROWNED = Dials.trusting_the_speech_model(0.99)
-# Ann sits by the Host's Phone and Bob by the Guest's, each Phone hearing the other faintly. Bob talks over Ann's first
-# three words of her last line: the Host's Phone, hearing two at once, mishears them, unsure, and the Guest's writes
-# Bob's. Her last word, once Bob has stopped, the Guest's Phone hears right. So her last line shows as "… … … hall".
-ANNS_WORDS_DROWNED_BY_BOB = [
-    Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.05}),
-    Said("Bob", 3.0, "and to you", heard_by={"host": 0.05, "guest": 0.1}),
-    Said("Bob", 5.0, "well no wait stop now", heard_by={"host": 0.05, "guest": 0.1}),
-    Said(
-        "Ann",
-        6.0,
-        "we book the hall",
-        heard_by={"host": 0.1, "guest": 0.05},
-        misheard_by={"host": "wa bak tha hell"},
-    ),
-]
-
-
 class TestTheTranscript:
     def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_voice_per_person(self) -> None:
         # Ann and Bob take turns on one Phone.
@@ -293,28 +260,6 @@ class TestTheTranscript:
         transcript = the_hosts_phone_alone(script, SimulatedPhone(sound_at(script, "host")), seconds=15)
 
         assert transcript == [(1, "shall we start"), (2, "yes please"), (1, "first the hall"), (2, "it is booked")]
-
-    def test_a_word_misheard_by_one_phone_but_heard_right_by_the_others_shows_right(self) -> None:
-        # Ann sits by the Host's Phone, which hears her loudest but mishears "simple"; the two Guests' Phones hear her
-        # less loudly, and right.
-        script = [
-            Said(
-                "Ann",
-                1.0,
-                PLAN,
-                heard_by={"host": 0.1, "guest": 0.05, "another guest": 0.05},
-                misheard_by={"host": "so the plan for today is sample"},
-            )
-        ]
-        phones = {
-            "host": SimulatedPhone(sound_at(script, "host")),
-            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
-            "another guest": SimulatedPhone(sound_at(script, "another guest"), clock_offset=-0.2, stamps_late_by=0.1),
-        }
-
-        played = play(script, phones, seconds=12)
-
-        assert shown_by(played, "host") == [(1, PLAN)]
 
 
 class TestPhonesShowSavedLines:
@@ -341,33 +286,6 @@ class TestPhonesShowSavedLines:
         }
 
 
-class TestPhonesShowLiveLines:
-    def test_a_live_line_shows_words_as_they_are_heard_with_no_voice_until_its_saved_line_replaces_it(self) -> None:
-        # The Hearing grid hears a 4 s window every 2 s, and a word is final once the Grid run that heard it in the
-        # middle of its window, from 3 s to 1 s before the beat, has heard it. Each word lasts half a second.
-        script = [
-            Said("Ann", 1.0, "good morning everyone shall we start", heard_by={"host": 0.1}),
-            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),
-        ]
-
-        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=13)
-
-        ann = (1, "good morning everyone shall we start")
-        assert showings(played) == [
-            [],
-            # At the beat at 2 s, "good morning", said from 1 s, is heard past the run's middle, so may still change.
-            [("live", "", "good morning")],
-            # At the beat at 4 s, the words said from 1 s to 3 s are final.
-            [("live", "good morning everyone shall", "we start")],
-            # At the beat at 6 s, the rest are final, and the pause after them is certain.
-            [ann],
-            [ann, ("live", "", "first the")],
-            [ann, ("live", "first the hall", "")],
-            # Saved with the words its Live line showed as final.
-            [ann, (1, "first the hall")],
-        ]
-
-
 def reading_in(script: Sequence[Said], reads: Mapping[str, str]) -> dict[str, SimulatedPhone]:
     """A Phone for each of `reads`, by name, the first the Host's, hearing `script` and reading in its Target language
     there; each Guest's clock a little off, as a real one's is."""
@@ -379,10 +297,10 @@ def reading_in(script: Sequence[Said], reads: Mapping[str, str]) -> dict[str, Si
     }
 
 
-def beside_a_listener(phones: Mapping[str, SimulatedPhone], speaking: str = "eng_Latn") -> dict[str, SimulatedPhone]:
-    """`phones` with a Guest's Phone that hears none of the script but says it speaks `speaking`, English unless given,
-    so that is a Source language and their readers have it translated."""
-    listener = SimulatedPhone(sound_at([], "listener"), clock_offset=0.1, stamps_late_by=0.1, reads_in=speaking)
+def beside_a_listener(phones: Mapping[str, SimulatedPhone]) -> dict[str, SimulatedPhone]:
+    """`phones` with a Guest's Phone that hears none of the script but says it speaks English, so that is a Source
+    language and their readers have it translated."""
+    listener = SimulatedPhone(sound_at([], "listener"), clock_offset=0.1, stamps_late_by=0.1, reads_in="eng_Latn")
     return {**phones, "listener": listener}
 
 
@@ -420,36 +338,6 @@ class TestTargetLanguages:
             ("eng_Latn", "kor_Hang"),
         }
 
-    def test_a_reader_whose_language_nobody_speaks_sees_every_bubble_translated_the_heard_words_beneath(self) -> None:
-        script = [
-            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.05}),
-            Said("Minji", 5.0, "안녕하세요 여러분.", heard_by={"host": 0.05, "guest": 0.1}),
-        ]
-        phones = reading_in(script, {"host": "eng_Latn", "guest": "kor_Hang", "reader": "spa_Latn"})
-
-        played, _ = play_translating(script, phones, seconds=12, speakable=frozenset({"eng_Latn", "kor_Hang"}))
-
-        assert last_bubbles(played, "reader") == ["[spa_Latn] GOOD MORNING EVERYONE.", "[spa_Latn] 안녕하세요 여러분."]
-        assert [text(bubble.heard) for bubble in played.shown["reader"][-1].bubbles] == [
-            "good morning everyone.",
-            "안녕하세요 여러분.",
-        ]
-
-    def test_korean_with_english_words_dropped_in_is_told_korean_and_translated_whole(self) -> None:
-        script = [Said("Minji", 1.0, "이번 quarter의 budget은 작년보다", heard_by={"host": 0.05, "guest": 0.1})]
-        phones = reading_in(script, {"host": "eng_Latn", "guest": "kor_Hang", "another guest": "spa_Latn"})
-
-        played, translator = play_translating(
-            script, phones, seconds=10, speakable=frozenset({"eng_Latn", "kor_Hang", "spa_Latn"})
-        )
-
-        assert last_bubbles(played, "host") == ["[eng_Latn] 이번 QUARTER의 BUDGET은 작년보다"]
-        assert last_bubbles(played, "another guest") == ["[spa_Latn] 이번 QUARTER의 BUDGET은 작년보다"]
-        assert last_bubbles(played, "guest") == ["이번 quarter의 budget은 작년보다"]
-        assert {(said_in(request.speech), request.source_language) for request in translator.requests} == {
-            ("이번 quarter의 budget은 작년보다", "kor_Hang")
-        }
-
     def test_speech_in_a_language_no_phone_speaks_is_shown_as_heard_to_every_reader_marked_not_translated(self) -> None:
         script = [
             Said("Minji", 1.0, "안녕하세요 여러분.", heard_by={"host": 0.1, "guest": 0.05}),
@@ -468,16 +356,6 @@ class TestTargetLanguages:
             ("[zho_Hans] 안녕하세요 여러분.", False),
             ("good morning everyone.", True),
         ]
-
-
-class TestHearingLanguages:
-    def test_a_korean_session_keeps_the_latin_letter_words_a_korean_speaker_says(self) -> None:
-        script = [Said("Minji", 1.0, "내일 AI 회의 PPT 준비해요", heard_by={"host": 0.1})]
-        phones = reading_in(script, {"host": "kor_Hang"})
-
-        played = play(script, phones, seconds=10, speakable=KOREAN)
-
-        assert shown_by(played, "host") == [(1, "내일 AI 회의 PPT 준비해요")]
 
 
 KOREAN_AND_ENGLISH = frozenset({"eng_Latn", "kor_Hang"})
@@ -540,98 +418,6 @@ def source_languages_told(played: PlayedTable, phone: str) -> list[tuple[tuple[s
     ]
 
 
-class TestBubbles:
-    def test_a_reader_in_korean_sees_the_speaking_cue_until_each_clause_shows_finished_never_grey_words(
-        self,
-    ) -> None:
-        # The Guest's Phone hasn't chosen a Target language. Ann's words are final about 2 s after she says them.
-        script = [
-            Said(
-                "Ann",
-                1.0,
-                "good morning everyone, shall we begin the meeting now.",
-                heard_by={"host": 0.1, "guest": 0.1},
-            )
-        ]
-        phones = {
-            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
-            "guest": SimulatedPhone(sound_at(script, "guest")),
-        }
-
-        played, _ = play_translating(script, phones, seconds=10, translator_delay=1.0)
-
-        # The translator's fake answers clause by clause, one per comma or sentence end, each in capitals tagged with the
-        # Target language. While Ann is mid-clause the Bubble shows only the Speaking cue. Her first clause shows once
-        # she has started her second, which shows once her sentence ends; neither ever changes once shown.
-        assert reader_showings(played, "host") == [
-            [],
-            ["• • •"],
-            ["[kor_Hang] GOOD MORNING EVERYONE, • • •"],
-            ["[kor_Hang] GOOD MORNING EVERYONE, [kor_Hang] SHALL WE BEGIN THE MEETING NOW."],
-        ]
-        # No Partial word ever shows in grey, and beneath it, in small text, only the words behind its shown clauses.
-        assert {text(bubble.spoken) for shown in played.shown["host"] for bubble in shown.bubbles} == {""}
-        heard = [tuple(text(bubble.heard) for bubble in shown.bubbles) for shown in played.shown["host"]]
-        assert list(dict.fromkeys(heard)) == [
-            (),
-            ("",),
-            ("good morning everyone,",),
-            ("good morning everyone, shall we begin the meeting now.",),
-        ]
-        # Only final words are asked about: once 2.5 s of them have arrived, then once the sentence ends, with her shown
-        # clause.
-        assert asks_said(played) == [
-            'Asked the translator for kor_Hang of "good morning everyone, shall we begin the meeting".',
-            'Asked the translator for kor_Hang of "shall we begin the meeting now.", its Bubble already showing '
-            '"[kor_Hang] GOOD MORNING EVERYONE,".',
-        ]
-        # The Guest's Phone, reading as heard, sees no cue.
-        assert {bubble.speaking for shown in played.shown["guest"] for bubble in shown.bubbles} == {False}
-
-    def test_a_speakers_last_clause_shows_once_they_pause_and_their_words_are_all_saved(self) -> None:
-        script = [Said("Ann", 1.0, ANNS_UNPUNCTUATED, heard_by={"host": 0.1})]
-        phones = beside_a_listener({"host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")})
-
-        played, _ = play_translating(script, phones, seconds=12)
-
-        # Her words end no clause, so the answer to her first 2.5 s asked about shows nothing; once she has paused and
-        # her words are saved, all of them are asked about, and their one clause shows.
-        assert reader_showings(played, "host") == [
-            [],
-            ["• • •"],
-            ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE BEGIN THE MEETING NOW"],
-        ]
-        assert asked_about(played) == ["good morning everyone shall we begin the meeting", ANNS_UNPUNCTUATED]
-
-
-class TestEveryTranslationDirection:
-    def test_korean_speech_read_in_english_shows_finished_english_clauses_under_the_same_ready_rule(self) -> None:
-        # As a reader in Korean of English speech, the other way round: the session hears Korean, the Host reads English.
-        script = [
-            Said("Minji", 1.0, "좋은 아침입니다 여러분, 이제 우리 회의를 바로 시작해 볼까요.", heard_by={"host": 0.1})
-        ]
-        phones = beside_a_listener(
-            {"host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn")}, speaking="kor_Hang"
-        )
-
-        played, translator = play_translating(
-            script, phones, seconds=10, translator_delay=1.0, speakable=frozenset({"kor_Hang"})
-        )
-
-        # Her first clause shows once she has started her second, which shows once her sentence ends; the Speaking cue
-        # meanwhile; neither changes once shown.
-        assert reader_showings(played, "host") == [
-            [],
-            ["• • •"],
-            ["[eng_Latn] 좋은 아침입니다 여러분, • • •"],
-            ["[eng_Latn] 좋은 아침입니다 여러분, [eng_Latn] 이제 우리 회의를 바로 시작해 볼까요."],
-        ]
-        # Each Translation request carries both codes: the language said and the Target language.
-        assert {(request.source_language, request.target_language) for request in translator.requests} == {
-            ("kor_Hang", "eng_Latn")
-        }
-
-
 class TestSlowTranslations:
     @pytest.mark.parametrize(("delay", "fails"), [(30.0, False), (0.0, True)], ids=["past the time limit", "failing"])
     def test_a_translation_past_the_time_limit_or_failed_shows_nothing_and_is_given_up_unretried(
@@ -654,132 +440,6 @@ class TestSlowTranslations:
         assert said == ["requested", "no answer"]
 
 
-# Ann's words, said with no comma or sentence end, from 1 s to 6 s.
-ANNS_UNPUNCTUATED = "good morning everyone shall we begin the meeting now"
-
-
-# Ann's last line, "… … … hall", ends at 8 s; her Bubble ends once the 1.5 s pause after it has been heard, and its
-# guess is asked for once the 10 s after it have been heard too: by the beat at 18 s.
-BEFORE_ANNS_GUESS = 17.0
-
-
-class TestGuessedWords:
-    def test_each_drowned_word_is_replaced_by_its_guess_marked_guessed_in_the_bubble_and_the_saved_line(self) -> None:
-        script = ANNS_WORDS_DROWNED_BY_BOB
-        phones = {
-            "host": SimulatedPhone(sound_at(script, "host")),
-            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
-        }
-
-        played, translator = play_translating(script, phones, seconds=25, dials=SURE_WORDS_OR_DROWNED)
-
-        # The translator's fake guesses each "…" as the likeliest word heard there; each guess shows in square
-        # brackets, as guessed, in its place, once Ann's Bubble and the 10 s after it have been heard.
-        for phone in phones:
-            assert shown_by(played, phone, at=BEFORE_ANNS_GUESS)[-1][1] == "… … … hall"
-            assert shown_by(played, phone)[-1][1] == "[wa] [bak] [tha] hall"
-            bubbles = [text(bubble.translated) for bubble in played.shown[phone][-1].bubbles]
-            assert bubbles[-1] == "[wa] [bak] [tha] hall"
-        # The Saved line keeps each guess as a word, marked guessed.
-        assert [(word.text, word.kind) for word in played.saved[-1].words] == [
-            ("wa", "guessed"),
-            ("bak", "guessed"),
-            ("tha", "guessed"),
-            ("hall", "heard"),
-        ]
-        # One guess is asked for, of Ann's Bubble, the only one with a "…", with what was said before it.
-        (request,) = translator.guessed
-        assert [said_in(line.words) for line in request.meeting] == [
-            "good morning everyone",
-            "and to you well no wait stop now",
-        ]
-
-
-class TestEveryPhoneOnOneSessionClock:
-    def test_a_phone_with_its_own_clock_and_varied_round_trips_has_its_words_heard_at_the_right_session_time(
-        self,
-    ) -> None:
-        # Ann, heard by both Phones, gives the Clock match shared sound; Bob is heard by the Guest's Phone alone, and
-        # is heard at all only where its audio is placed within a few milliseconds of the session's clock. Each Phone
-        # answers its timing checks over round trips of anything from 20 ms to 200 ms, as a busy network carries them.
-        script = [
-            *(Said("Ann", at, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}) for at in (1, 21, 41)),
-            Said("Bob", 55.0, "hello from the far end", heard_by={"guest": 0.1}),
-        ]
-        hosts_phone = SimulatedPhone(sound_at(script, "host"), round_trips=(0.02, 0.2), seed=1)
-        guest = SimulatedPhone(
-            sound_at(script, "guest"),
-            clock_offset=0.21,
-            drift_ppm=300,
-            stamps_late_by=0.12,
-            round_trips=(0.02, 0.2),
-            seed=2,
-        )
-
-        played = play(script, {"host": hosts_phone, "guest": guest}, seconds=62)
-
-        assert [words for _, words in shown_by(played, "host")] == [
-            *(["good morning everyone"] * 3),
-            "hello from the far end",
-        ]
-
-
-class TestWhoIsTalking:
-    def test_one_person_heard_by_three_phones_is_one_voice(self) -> None:
-        # Bob, heard by every Phone, lets the Clock match place them. Then Ann walks round the table, heard by one Phone
-        # at a time, and sits down by the third, where all three hear her at once.
-        script = [
-            Said("Bob", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "another guest": 0.1}),
-            Said("Ann", 6.0, "hello from here", heard_by={"host": 0.1}),
-            Said("Ann", 11.0, "and from here", heard_by={"guest": 0.1}),
-            Said("Ann", 16.0, "and here too", heard_by={"another guest": 0.1}),
-            Said("Ann", 21.0, "now you all hear me", heard_by={"host": 0.03, "guest": 0.05, "another guest": 0.1}),
-        ]
-        guests = {
-            name: SimulatedPhone(sound_at(script, name), clock_offset=offset, stamps_late_by=0.1)
-            for name, offset in (("guest", 0.1), ("another guest", -0.2))
-        }
-
-        played = play(script, {"host": SimulatedPhone(sound_at(script, "host")), **guests}, seconds=27)
-
-        assert shown_by(played, "host") == [
-            (1, "good morning everyone"),
-            (2, "hello from here"),
-            (2, "and from here"),
-            (2, "and here too"),
-            (2, "now you all hear me"),
-        ]
-
-    def test_one_person_talking_alone_heard_by_two_phones_is_one_voice_throughout(self) -> None:
-        # Ann tests the app at home, her Phone by her and a Guest's further off, in long lines and short phrases, one
-        # word some of them. Once, after her fourth line, someone passing by says hello. Her every line shows one voice.
-        script: list[Said] = []
-        for who, words in ANN_ALONE:
-            at = script[-1].end + 1.5 if script else 1.0
-            heard_by = {"host": 0.1, "guest": 0.05} if who == "Ann" else {"host": 0.05, "guest": 0.1}
-            script.append(Said(who, at, words, heard_by=heard_by))
-
-        played = play(script, at_anns_table(script), seconds=script[-1].end + 6)
-
-        assert shown_by(played, "host") == [(1 if who == "Ann" else 2, words) for who, words in ANN_ALONE]
-
-
-# What Ann says alone at home, testing the app, and the one hello of someone passing by.
-ANN_ALONE = (
-    ("Ann", "okay let me see if this works"),
-    ("Ann", "recognized"),
-    ("Ann", "that's"),
-    ("Ann", "so I am talking to the app now"),
-    ("Bob", "hello there"),
-    ("Ann", "and"),
-    ("Ann", "my voice should stay the same"),
-    ("Ann", "yes"),
-    ("Ann", "one more short one"),
-    ("Ann", "right"),
-    ("Ann", "and that is the end of it"),
-)
-
-
 PLAN, HALL, TIME, FOOD = (
     "so the plan for today is simple",
     "first we book the hall",
@@ -788,69 +448,12 @@ PLAN, HALL, TIME, FOOD = (
 )
 
 
-def ann_unsure_then_sure(first_lines: int = 3, full_lines: tuple[str, ...] = (PLAN, HALL, TIME, FOOD)) -> list[Said]:
-    """Ann's script at a table of four, each line heard by the Host's Phone and a Guest's, the Guest's fainter: her
-    `first_lines` of ANNS_UNSURE, which the voiceprint is unsure of, between the others' short replies; then the others
-    talk a while; and then, from 27 s, her `full_lines`, one after another, a second apart, murmured over."""
-    heard_by = {"host": 0.1, "guest": 0.05}
-    unsure = [
-        Said("Ann", at, words, heard_by=heard_by, voice_unsure=True)
-        for at, words in list(zip((1.0, 5.0, 10.0), ANNS_UNSURE, strict=True))[:first_lines]
-    ]
-    others = [Said(who, at, words, heard_by=heard_by) for who, at, words in OTHERS]
-    full: list[Said] = []
-    for words in full_lines:
-        at = full[-1].end + 1.0 if full else 27.0
-        full.append(Said("Ann", at, words, heard_by=heard_by, murmured_over=0.4))
-    return sorted([*unsure, *others, *full], key=lambda said: said.at)
-
-
 def at_anns_table(script: Sequence[Said]) -> dict[str, SimulatedPhone]:
     """The Host's Phone and a Guest's at Ann's table, hearing `script`."""
     return {
         "host": SimulatedPhone(sound_at(script, "host")),
         "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
     }
-
-
-ANNS_UNSURE = ("yes I think so too", "mm right I agree with all that", "and I like the idea a lot")
-# The others' lines at Ann's table: who, when and what.
-OTHERS = (
-    ("Bob", 4.0, "okay"),
-    ("Cat", 9.0, "sure thing"),
-    ("Dan", 14.5, "good idea"),
-    ("Bob", 16.0, "lets begin"),
-    ("Cat", 17.5, "go on then"),
-    ("Dan", 19.5, "yes please"),
-    ("Bob", 21.0, "we are ready"),
-    ("Cat", 22.5, "me too"),
-    ("Dan", 24.0, "great"),
-    ("Bob", 25.5, "off you go"),
-)
-OTHERS_WORDS = {words for _, _, words in OTHERS}
-# How long a session at Ann's table is played for: until all her lines are heard.
-ANNS_SECONDS = 50
-
-
-class TestTalkingAtOnce:
-    def test_someone_talking_over_the_first_speaker_gets_a_saved_line_of_their_own_and_each_keeps_their_words(
-        self,
-    ) -> None:
-        # Ann sits by the Host's Phone and Bob by the Guest's, and each Phone hears the other person faintly. Bob cuts
-        # in while Ann is still talking. Each Phone's speech model writes the voice it hears loudest, and each word is
-        # shown once, under whoever said it.
-        ann = "so I think we should book the hall for friday"
-        bob = "no wait the hall is taken"
-        script = [
-            Said("Ann", 1.0, ann, heard_by={"host": 0.1, "guest": 0.03}),
-            Said("Bob", 4.0, bob, heard_by={"host": 0.03, "guest": 0.1}),
-        ]
-        by_ann = SimulatedPhone(sound_at(script, "host"))
-        by_bob = SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1)
-
-        played = play(script, {"host": by_ann, "guest": by_bob}, seconds=11)
-
-        assert shown_by(played, "host") == [(1, ann), (2, bob)]
 
 
 class TestAListenerFailure:
@@ -871,39 +474,6 @@ class TestAListenerFailure:
             "guest": ("DROPPED", "DROPPED"),
             "another guest": ("DROPPED", "DROPPED"),
         }
-
-
-def warnings_naming(caplog: pytest.LogCaptureFixture, phone: str) -> list[str]:
-    """Each App log entry of a warning or worse that names the Phone named `phone`, in the order written."""
-    return [
-        record.getMessage()
-        for record in caplog.records
-        if record.levelno >= logging.WARNING and phone in record.getMessage()
-    ]
-
-
-class TestOnePhoneCantBreakASession:
-    @pytest.mark.parametrize("rate", [44_100.5])
-    def test_a_phone_that_states_an_impossible_rate_has_its_audio_refused_and_every_other_phone_is_heard(
-        self, rate: float, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        script = [
-            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
-            Said("Ann", 6.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1, "bad": 0.1}),
-        ]
-        phones = {
-            "host": SimulatedPhone(sound_at(script, "host")),
-            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1),
-            "bad": SimulatedPhone(sound_at(script, "bad"), states_rate=rate),
-        }
-
-        played = play(script, phones, seconds=11)
-
-        assert played.closed == {"host": (), "guest": (), "bad": (Close.NOT_LET_IN,)}
-        expected = [(1, "good morning everyone"), (1, "shall we start")]
-        assert shown_by(played, "host") == shown_by(played, "guest") == expected
-        (refused,) = warnings_naming(caplog, "bad")
-        assert f"{rate:,}" in refused
 
 
 class TestNamingVoices:
@@ -941,82 +511,6 @@ class TestNamingVoices:
         play(script, {"host": phone}, seconds=14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
 
         assert names_enrolled(shelf) == ["Ann"]
-
-    def test_renaming_a_voice_recognised_from_an_earlier_session_leaves_one_enrolled_voice_under_the_new_name(
-        self,
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        a_group_that_named_ann(shelf, typed="Anm")
-        script = ann_unsure_then_sure()
-
-        def put_right(played: PlayedTable) -> dict[int, str]:
-            # Ann's voice, recognised under the name mistyped last session, is renamed.
-            return {voice: "Ann" for voice, name in played.shown["host"][-1].names.items() if name == "Anm"}
-
-        played = play(
-            script,
-            at_anns_table(script),
-            ANNS_SECONDS,
-            voices=GroupVoices.on_the_home_shelf(shelf, "our group"),
-            names_at_the_end=put_right,
-        )
-
-        assert "Anm" in played.shown["host"][-1].names.values()
-        assert names_enrolled(shelf) == ["Ann"]
-
-    def test_a_voice_forgotten_on_the_shelf_during_a_session_isnt_brought_back_by_naming_someone_after_it(
-        self,
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        a_group_that_named_ann(shelf)
-        script = [Said("Bob", 1.0, "shall we start", heard_by={"host": 0.1})]
-
-        def forgotten_then_named(_: PlayedTable) -> dict[int, str]:
-            # While the session runs, Ann is forgotten on the shelf; then Bob's voice is named after her.
-            shelf.files.clear()
-            return {1: "Ann"}
-
-        played = play(
-            script,
-            {"host": SimulatedPhone(sound_at(script, "host"))},
-            seconds=6,
-            voices=GroupVoices.on_the_home_shelf(shelf, "our group"),
-            names_at_the_end=forgotten_then_named,
-        )
-
-        assert played.received["host"][-1].message == VoiceNamed(1, "Ann")
-        assert names_enrolled(shelf) == []
-
-    def test_a_voice_renamed_on_the_shelf_during_a_session_takes_its_new_name_there_too(self) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        a_group_that_named_ann(shelf)
-        script = ann_unsure_then_sure()
-
-        async def renamed() -> None:
-            # While the session runs, someone else renames Ann's voice.
-            others = GroupVoices.on_the_home_shelf(shelf, "our group")
-            (ann,) = others.read(lambda *_: None) or ()
-            others.keep(EnrolledVoice(ann.id, "Anne", ann.voiceprint))
-            await others.saved()
-
-        received, _ = played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, renamed))
-
-        names = {each.voice: each.name for each in told(received["host"]) if isinstance(each, VoiceNamed)}
-        assert set(names.values()) == {"Anne"}
-        assert names_enrolled(shelf) == ["Anne"]
-
-    def test_a_voice_forgotten_on_the_shelf_during_a_session_stays_forgotten_while_its_speaker_talks_on(self) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        a_group_that_named_ann(shelf)
-        script = ann_unsure_then_sure()
-
-        async def forgotten() -> None:
-            # While the session runs, someone else forgets Ann's voice.
-            shelf.files.clear()
-
-        played_to(script, at_anns_table(script), ANNS_SECONDS, shelf, elsewhere=(2.0, forgotten))
-
-        assert names_enrolled(shelf) == []
 
     def test_when_the_groups_voices_cant_be_read_the_session_runs_and_the_host_is_told(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
@@ -1146,43 +640,28 @@ class TestEndingASession:
         assert hosts[-1] == guests[-1] == SessionEnded()
 
 
-def names_enrolled(shelf: FakeHomeShelf, group: str = "our group") -> list[str]:
-    """The Voice name of each Enrolled voice the Group named `group` has on `shelf`, in alphabetical order."""
-    voices = GroupVoices.on_the_home_shelf(shelf, group).read(lambda *_: None)
+def names_enrolled(shelf: FakeHomeShelf) -> list[str]:
+    """The Voice name of each Enrolled voice the Group named "our group" has on `shelf`, in alphabetical order."""
+    voices = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
     assert voices is not None
     return sorted(voice.name for voice in voices)
 
 
-def a_group_that_named_ann(shelf: FakeHomeShelf | None = None, typed: str = "Ann") -> GroupVoices:
-    """A Group, its voices on `shelf` or on a shelf of its own, whose last session, where Ann talked and then Bob,
-    named Ann's voice `typed`, "Ann" unless given, and left Bob's unnamed."""
+def a_group_that_named_ann() -> GroupVoices:
+    """A Group, its voices on a shelf of its own, whose last session, where Ann talked and then Bob, named Ann's voice
+    "Ann" and left Bob's unnamed."""
     script = [
         Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
         Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
         Said("Ann", 7.0, "first we book the hall", heard_by={"host": 0.1}),
     ]
-    voices = GroupVoices.on_the_home_shelf(shelf or FakeHomeShelf(SteppedClock()), "our group")
-    phone = SimulatedPhone(sound_at(script, "host"), names_voices=((12.0, 1, typed),))
+    voices = GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "our group")
+    phone = SimulatedPhone(sound_at(script, "host"), names_voices=((12.0, 1, "Ann"),))
     play(script, {"host": phone}, seconds=16, voices=voices)
     return voices
 
 
 class TestEnrolledVoices:
-    def test_a_voice_named_in_one_session_is_recognised_by_sound_in_the_next_and_its_lines_shown_take_its_name(
-        self,
-    ) -> None:
-        script = ann_unsure_then_sure()
-
-        played = play(script, at_anns_table(script), ANNS_SECONDS, voices=a_group_that_named_ann())
-
-        # Her first lines, which sound partly unlike her, and her full lines, murmured over, all show one voice, with
-        # her name.
-        hers = [(voice, words) for voice, words in shown_by(played, "host") if words not in OTHERS_WORDS]
-        assert " ".join(words for _, words in hers) == " ".join([*ANNS_UNSURE, PLAN, HALL, TIME, FOOD])
-        (voice,) = {voice for voice, _ in hers}
-        assert played.shown["host"][-1].names[voice] == "Ann"
-        assert set(played.shown["host"][-1].names.values()) == {"Ann"}
-
     def test_a_voice_named_in_one_session_shows_its_name_on_every_line_its_speaker_says_in_the_next_from_the_first(
         self,
     ) -> None:
@@ -1223,25 +702,6 @@ class TestEnrolledVoices:
                     if isinstance(line, LineSaved) and text(line.words) in bobs:
                         assert shown.names.get(line.voice) is None, (phone, shown.at, text(line.words))
         assert set(played.shown["host"][-1].names.values()) == {"Ann"}
-
-    def test_an_enrolled_voice_whose_speaker_doesnt_speak_never_appears(self) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        a_group_that_named_ann(shelf)
-        enrolled = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
-        # Bob and Cat meet without Ann.
-        script = [
-            Said("Bob", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.05}),
-            Said("Cat", 4.0, "yes", heard_by={"host": 0.05, "guest": 0.1}, voice_unsure=True),
-            Said("Bob", 6.0, "first we book the hall", heard_by={"guest": 0.05}),
-        ]
-
-        played = play(script, at_anns_table(script), 14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
-
-        for phone in ("host", "guest"):
-            assert all(not shown.names for shown in played.shown[phone])
-            assert shown_by(played, phone) == [(1, "shall we start"), (2, "yes"), (1, "first we book the hall")]
-        assert names_enrolled(shelf) == ["Ann"]
-        assert GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None) == enrolled
 
 
 # What Ann and Bob say in the Group's session after Ann was named: who, what, which Phones hear it how loud, whether

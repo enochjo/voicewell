@@ -102,13 +102,6 @@ class FakeRunPod:
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
-    def rented_outside(self, card: Card, runpod_name: str) -> str:
-        """Has a GPU on `card` running from now on, named `runpod_name` on RunPod and rented outside this app, as by an
-        earlier version of it or by the owner on RunPod's website. Returns its name."""
-        gpu = next(self._names)
-        self._gpus[gpu] = _Gpu(card, runpod_name, self.clock.now(), stop_at=None)
-        return gpu
-
     @property
     def stops_at(self) -> dict[str, datetime]:
         return {name: stop_at for name, gpu in self._gpus.items() if (stop_at := gpu.stop_at) is not None}

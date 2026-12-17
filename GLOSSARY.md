@@ -191,12 +191,8 @@ Every rule the code must pass without running a test. They take seconds and run 
 _Avoid_: Checks, fast checks, quick checks, pre-push checks, smoke test
 
 **Tests**:
-Every kept test, run together as one timed run. They take under half a minute and pass or fail a change.
+Every kept test, run together as one timed run, each guarding a promise a host or listener would notice. They take seconds and pass or fail a change.
 _Avoid_: Full checks, CI, the suite
-
-**Time budget**:
-How long the **Tests** may take before the run warns that they have grown.
-_Avoid_: Slow line, time limit
 
 **Benchmark**:
 A tool that plays the working copy once, keeps the run, and shows each **Metric** beside the last kept run of the same part, with what moved, in two parts run apart: the **Diarization benchmark** and the **Translation benchmark**, compared only within the same **Translation direction**. It never plays old code; a first run, with no last run of its part, shows its own **Metrics** alone. No figure passes or fails.

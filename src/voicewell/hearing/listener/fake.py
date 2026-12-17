@@ -6,7 +6,7 @@ import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -26,15 +26,6 @@ SOUND = 0.01
 # each such second of a window it transcribes: made-up figures.
 LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
 TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
-# How much less likely, as a log score, the speech model finds the right letter than the misheard one at each moment of
-# a line it is unsure of: little enough that a likelier word in the word list wins.
-UNSURE = 0.5
-# How much less likely, as a log score, the speech model finds every guess over a word its Phone mishears, so that a
-# Phone that hears the word right is the more confident on it.
-MISHEARD = 1.0
-# How much less likely, as a log score, the speech model finds every guess over a word of a mumbled line: barely sure of
-# any, so today's word scorer shows "…" there.
-MUMBLED = 4.0
 # The chance the scripted Diarizer gives each speaker at a frame where two or more talk at once: above even, short of
 # sure, as the real Diarizer is less sure of two people at once. Chosen, not measured.
 TALKING_AT_ONCE = 0.6
@@ -63,19 +54,15 @@ STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
 @dataclass(frozen=True)
 class Said:
     """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard only
-    by the Phones in `heard_by` at the loudness given. `misheard_by` is a Phone's likelier spelling, far likelier unless
-    `unsure`; a `voice_unsure` line's voiceprints sound unsure; `murmured_over` is the chance the Diarizer gives each
-    other speaker of its Phone of talking too; a `mumbled` line's words the speech model is barely sure of."""
+    by the Phones in `heard_by` at the loudness given. A `voice_unsure` line's voiceprints sound unsure; `murmured_over` is
+    the chance the Diarizer gives each other speaker of its Phone of talking too."""
 
     speaker: str
     at: float
     words: str
     heard_by: Mapping[str, float]
-    misheard_by: Mapping[str, str] = field(default_factory=dict)
-    unsure: bool = False
     voice_unsure: bool = False
     murmured_over: float = 0.0
-    mumbled: bool = False
 
     @property
     def end(self) -> float:
@@ -237,48 +224,38 @@ class _ScriptedModels:
 
     def _transcribe(self, window: Window) -> tuple[tuple[Guess, ...], ...]:
         ends_at = window.starts_at + len(window.samples) / RATE
-        # Each heard word's loudness, start, spellings in guess order, whether unsure, and how much less likely.
-        words: list[tuple[float, float, tuple[str, ...], bool, float]] = []
+        # Each heard word's loudness, start and spelling.
+        words: list[tuple[float, float, str]] = []
         for said in self._lines(window.phone):
-            misheard = said.misheard_by.get(window.phone)
-            spellings = list(zip(*(spelt.split() for spelt in (misheard, said.words) if spelt), strict=True))
-            for number, spelt in enumerate(spellings):
+            for number, word in enumerate(said.words.split()):
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    doubt = (MISHEARD if misheard and spelt[0] != spelt[-1] else 0.0) + MUMBLED * said.mumbled
-                    words.append((said.heard_by[window.phone], start, spelt, said.unsure, doubt))
+                    words.append((said.heard_by[window.phone], start, word))
         moments: list[tuple[Guess, ...]] = []
         for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):
             start = window.starts_at + number * MOMENT_SECONDS
             guesses: tuple[Guess, ...] = (Guess("", 0.0),)
             # Quietest first, so that where words overlap, the louder is guessed.
-            for _, word_start, spelt, unsure, doubt in sorted(words, key=lambda word: word[0]):
+            for _, word_start, word in sorted(words, key=lambda word: word[0]):
                 if word_start <= start < word_start + WORD_SECONDS:
-                    guesses = self._guesses(spelt, int((start - word_start) / MOMENT_SECONDS), unsure)
-                    guesses = tuple(Guess(guess.spelling, guess.score - doubt) for guess in guesses)
+                    guesses = self._guesses(word, int((start - word_start) / MOMENT_SECONDS))
             moments.append(guesses)
         return tuple(moments)
 
     @staticmethod
-    def _guesses(spellings: tuple[str, ...], moment: int, unsure: bool) -> tuple[Guess, ...]:
-        """The guesses, likeliest first, at the `moment`th moment of a word the speech model spells as `spellings`,
-        the last as its line's words spell it, which it is `unsure` of or not."""
+    def _guesses(word: str, moment: int) -> tuple[Guess, ...]:
+        """The guesses, likeliest first, at the `moment`th moment of `word`."""
         if moment == LETTER_MOMENTS:
             return (Guess(" ", 0.0), Guess("", -10.0))
-        letters = len(spellings[0])
+        letters = len(word)
         letter = moment * letters // LETTER_MOMENTS
         # The letter's first moment, letter * LETTER_MOMENTS / letters rounded up; there nothing is guessed if the
         # letter repeats the one before, so both are written.
         first = math.ceil(letter * LETTER_MOMENTS / letters)
-        guesses = [
-            "" if moment == first and letter and spelt[letter] == spelt[letter - 1] else spelt[letter]
-            for spelt in spellings
-        ]
-        nearly = guesses[-1] if unsure else None
-        return tuple(
-            Guess(spelling, 0.0 if not rank else -UNSURE if spelling == nearly else -10.0 * rank)
-            for rank, spelling in enumerate(dict.fromkeys([*guesses, ""]))
-        )
+        guess = "" if moment == first and letter and word[letter] == word[letter - 1] else word[letter]
+        if guess == "":
+            return (Guess("", 0.0),)
+        return (Guess(guess, 0.0), Guess("", -10.0))
 
     @staticmethod
     def _sounds(window: Window, start: float) -> bool:

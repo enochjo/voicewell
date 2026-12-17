@@ -10,7 +10,7 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | set up the outside accounts, step by step | `scripts/set-up-accounts` |
 | prove every outside account is ready | `scripts/check-accounts` |
 | check the code, in seconds, with no tests (every push runs this) | `scripts/check` |
-| run every test, in minutes | `scripts/test` |
+| run every test, in seconds | `scripts/test` |
 | run one seam's tests | `uv run pytest tests/<file>` |
 | read the Diarization benchmark: who spoke when in all four Conditions, played once by the working copy and compared with its last kept run, translating nothing | `scripts/bench diarization` |
 | read the Translation benchmark in one Translation direction, such as `eng_Latn→kor_Hang`: all four Conditions, played once by the working copy and compared with its last kept run in that direction | `scripts/bench translation <from>→<to>` |
@@ -34,7 +34,6 @@ Nobody runs these by hand; the commands above, Git, Claude Code or GitHub do.
 | `accounts.sh` | `scripts/check-accounts`, `scripts/set-up-accounts`, `scripts/bench` |
 | `shape.py`, `deployed_image.py`, `gpu_installs_name_cuda_torch.py`, `phone_link_browser_half.py`, `viewer_file_types.py`, `research_index.py`, `project_settings.py` | `scripts/check` |
 | `check_runs.py` | `scripts/test` (the timed run) and `scripts/check` (its limits) |
-| `time_budget_issue.py` | GitHub, after the Tests |
 | `taking_turns.py`, `test-runs-take-turns.mjs` | every test run on the Mac, so two never run at once |
 | `git-hooks/pre-push` | Git, before every push |
 | `claude-hooks/tidy-edited-file` | Claude Code, after every file an agent edits |

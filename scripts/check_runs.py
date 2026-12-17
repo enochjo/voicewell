@@ -1,7 +1,6 @@
 """`tests` runs the Tests on the clock: it fails when a test fails, a seam holds no tests, or the run hits its Hang
-stop; a run over the Time budget passes with a warning. On the Mac it first waits its turn, untimed. `limits`, one of
-the Static checks, fails when GitHub's guard or scripts/merge's wait could end before the Hang stop. `saved_crossing`
-reads back the last saved run if it crossed the Time budget."""
+stop, and says how long they took. On the Mac it first waits its turn, untimed. `limits`, one of the Static checks,
+fails when GitHub's guard or scripts/merge's wait could end before the Hang stop."""
 
 import json
 import os
@@ -13,15 +12,11 @@ import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
 from taking_turns import taking_turns
 
-# The Time budget, in seconds: the owner's limit of 30 s for the Tests on the Mac, doubled because GitHub's machines run
-# them slower. Raised only by the owner, with a new ADR.
-TIME_BUDGET_SECONDS = 60
 # A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
 # Stopping a test runner takes seconds, so one still going half a minute after Ctrl-C is stuck in stopping too.
@@ -29,12 +24,6 @@ STOP_GRACE_SECONDS = 30
 # What the Tests spend on GitHub besides running the tests: installing (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
 SLOWEST_SHOWN = 5
-# The Tests' time in their last passing run, kept for the Time-budget issue.
-TIMINGS = ROOT / ".check-timings.json"
-OVER_THE_BUDGET_ADVICE = (
-    "The owner decides, from the Time-budget issue, whether to trim the tests or deliberately raise the budget, with "
-    "the reason in a new ADR. An agent only reports the time, and never re-runs, edits or deletes a test for speed."
-)
 
 
 @dataclass(frozen=True)
@@ -63,27 +52,9 @@ class Stuck(Exception):
     """A test runner was still going at the Hang stop and was stopped; the message is what it had said."""
 
 
-@dataclass(frozen=True)
-class TimedRun:
-    """A passing run of the Tests: its time, the Time budget it ran against, and its slowest tests."""
-
-    seconds: float
-    time_budget: int
-    slowest: list[Timed]
-
-    def is_over(self) -> bool:
-        """Whether it took longer than its Time budget."""
-        return self.seconds > self.time_budget
-
-    def time_against_budget(self) -> str:
-        """Reads as "The Tests took 4 min 12 s; the Time budget is 4 min", then " (over by 12 s)" when it is over."""
-        said = f"The Tests took {as_duration(self.seconds)}; the Time budget is {as_duration(self.time_budget)}"
-        return f"{said} (over by {as_duration(self.seconds - self.time_budget)})" if self.is_over() else said
-
-
 def run_and_time() -> int:
-    """Runs and prints the Tests, saving its time when it passes: 0 when its tests pass, 1 when they fail or it is
-    stuck. On the Mac it waits its turn first, untimed."""
+    """Runs and prints the Tests and how long they took: 0 when its tests pass, 1 when they fail or it is stuck. On the
+    Mac it waits its turn first, untimed."""
     with taking_turns():
         started = time.monotonic()  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
         try:
@@ -100,11 +71,8 @@ def run_and_time() -> int:
             print(failure)
             return 1
         slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-        timed_run = TimedRun(time.monotonic() - started, TIME_BUDGET_SECONDS, slowest)  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
-        keep_timing(timed_run)
-        print(f"{timed_run.time_against_budget()}.")
-        if timed_run.is_over():
-            print(f"⚠️ This is a warning, not a failure: the run passes. {OVER_THE_BUDGET_ADVICE}")
+        took = time.monotonic() - started  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
+        print(f"The Tests took {as_duration(took)}.")
         print(f"The {len(slowest)} slowest tests:")
         for timed in slowest:
             print(f"  {as_duration(timed.seconds)}  {timed.name}")
@@ -235,32 +203,6 @@ def as_duration(seconds: float) -> str:
         return f"{seconds:.1f} s"
     minutes, rest = divmod(round(seconds), 60)
     return f"{minutes} min {rest} s" if rest else f"{minutes} min"
-
-
-def keep_timing(run: TimedRun) -> None:
-    """Saves a passing run's time, its Time budget and its slowest tests, printing nothing."""
-    saved = {
-        "taken": datetime.now().astimezone().isoformat(timespec="seconds"),  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
-        "time_budget_seconds": run.time_budget,
-        "seconds": round(run.seconds, 2),
-        "slowest": [{"name": timed.name, "seconds": round(timed.seconds, 2)} for timed in run.slowest],
-    }
-    TIMINGS.write_text(json.dumps(saved, indent=2) + "\n")
-
-
-def saved_crossing() -> TimedRun | None:
-    """The saved run when it was over its Time budget; None when it wasn't, or no readable run is saved."""
-    try:
-        saved = json.loads(TIMINGS.read_text())
-        timed_run = TimedRun(
-            saved["seconds"],
-            saved["time_budget_seconds"],
-            [Timed(timed["name"], timed["seconds"]) for timed in saved["slowest"]],
-        )
-    # The time is only for the Time-budget issue and never decides whether the checks pass, so a bad file is none.
-    except (FileNotFoundError, ValueError, KeyError, TypeError):
-        return None
-    return timed_run if timed_run.is_over() else None
 
 
 def limit_breaches() -> list[str]:

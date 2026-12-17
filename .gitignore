@@ -9,5 +9,4 @@ __pycache__/
 .claude/settings.local.json
 node_modules/
 phone_page/dist/
-/.check-timings.json
 src/voicewell/benchmark/viewer/page/dist/

@@ -235,8 +235,6 @@ path = "tests/test_front_desk.py"
 title = "The Front desk"
 interface = [
     "voicewell.startups.front_desk",
-    # scripts/gpus' startup: the command that sees and ends what Renting rents (spec #658).
-    "voicewell.startups.gpus",
     "voicewell.renting",
     "voicewell.renting.runpod.fake",
     "voicewell.renting.session_gpus.fake",
