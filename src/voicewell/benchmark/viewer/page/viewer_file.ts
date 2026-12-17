@@ -12,31 +12,31 @@ export interface ViewerLanguage {
 }
 
 /**
- * How one figure of a whole run moved, as its sides' comparison judges it: the Source language's code, and the
- * Target language's for a figure of translation, else None; its row, None for none; its name, such as "Latency,
- * median"; its value on each side with its unit, or none; better, worse or about the same; and its limit as said, or
- * None.
+ * How one figure of a whole run moved since the earlier run, as their comparison judges it: the Source language's
+ * code, and the Target language's for a figure of translation, else None; its row, None for none; its name, such as
+ * "Latency, median"; its value in the earlier run, None with no earlier run, and in this one, with its unit, or none;
+ * better, worse or about the same; and its limit as said, or None.
  */
 export interface WholeRunMark {
   readonly source: string;
   readonly target: string | null;
   readonly row: string | null;
   readonly name: string;
-  readonly before: string;
-  readonly after: string;
+  readonly earlier_run: string | null;
+  readonly this_run: string;
   readonly moved: "better" | "worse" | "about the same";
   readonly limit: string | null;
 }
 
 export type ErrorKind = "Deletions" | "Substitutions" | "Speaker confusion" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Slow to appear";
 
-export type ErrorStatus = "new" | "still there" | "fixed";
+export type ErrorStatus = "new" | "still there" | "fixed" | "found";
 
 /**
  * One thing a run got wrong that a reader would notice: its kind; its status; the Source language, and the Target
  * language for an Error of translation, else None; its Clip and when, on its first Phone's clock, one of translation
- * until its translation reached the reader; what was said, by whom; and what each side showed there, None for a side
- * that played no such turn or Clause.
+ * until its translation reached the reader; what was said, by whom; and what the earlier run and this one showed
+ * there, None for a run that played no such turn or Clause, or no earlier run.
  */
 export interface ErrorFound {
   readonly kind: ErrorKind;
@@ -47,8 +47,8 @@ export interface ErrorFound {
   readonly from_s: number;
   readonly to_s: number;
   readonly said: string;
-  readonly before: string | null;
-  readonly after: string | null;
+  readonly earlier_run: string | null;
+  readonly this_run: string | null;
 }
 
 export type SquareMoved = "worse" | "better" | "about the same";
@@ -101,7 +101,7 @@ export interface EstimatedClause {
 }
 
 /**
- * A Condition's worst-estimated Clauses, as the after side showed them: its name, and its Clauses, worst first.
+ * A Condition's worst-estimated Clauses, as the run showed them: its name, and its Clauses, worst first.
  */
 export interface WorstEstimated {
   readonly condition: string;
@@ -109,14 +109,14 @@ export interface WorstEstimated {
 }
 
 /**
- * What the Viewer shows of a run: the run folder's name; the run a reused before side was first played in, or None;
- * every language the run said or read, its Translation direction's Source language first; the codes of those it
+ * What the Viewer shows of a run: the run folder's name; the line naming the earlier run it is compared with, or
+ * saying there is none; every language the run said or read, its Translation direction's Source language first; the codes of those it
  * said; how each figure of each Condition moved; the run's Errors, in the order they happened; what it shows first;
  * and each Condition's worst-estimated Clauses, in the order played.
  */
 export interface ViewerRun {
   readonly run: string;
-  readonly kept_from: string | null;
+  readonly compared_with: string;
   readonly languages: readonly ViewerLanguage[];
   readonly source_languages: readonly string[];
   readonly whole_run: readonly WholeRunMark[];
@@ -126,10 +126,9 @@ export interface ViewerRun {
 }
 
 /**
- * A played side as the Viewer shows it: its run's name, and when the side started,
- * as an ISO time.
+ * A run's Viewer file: the run's name, and when it started, as an ISO time.
  */
-export interface ViewerSide {
+export interface ViewerFile {
   readonly plan: string;
   readonly started: string;
 }
@@ -347,20 +346,20 @@ export interface ViewerClip {
 }
 
 /**
- * A played side of the 2×2 as the Viewer shows it, with each Clip it played, in order.
+ * A run of the 2×2's Viewer file, with each Clip it played, in order.
  */
-export interface ViewerDiarizationSide extends ViewerSide {
+export interface ViewerDiarizationFile extends ViewerFile {
   readonly clips: readonly ViewerClip[];
 }
 
 /**
- * A run of the 2×2 as the Viewer shows it, with the Viewer file of each side, played by the code before the change
- * and after it.
+ * A run of the 2×2 as the Viewer shows it, with the Viewer file of the earlier run it is compared with, None for
+ * none, and its own.
  */
 export interface ViewerDiarizationRun extends ViewerRun {
   readonly benchmark: "diarization";
-  readonly before: ViewerDiarizationSide;
-  readonly after: ViewerDiarizationSide;
+  readonly earlier_run: ViewerDiarizationFile | null;
+  readonly this_run: ViewerDiarizationFile;
 }
 
 export type SentToViewer = ViewerDiarizationRun;

@@ -51,7 +51,9 @@ if __name__ == "__main__":
             except ValueError as wrong:
                 sys.exit(f"The sample is nothing the Viewer could send: {wrong!r}")
             # The Viewer's tests show a Sent to Phone row for each message in the sample, so it holds every kind.
-            sent = {got.message.kind for clip in sample.after.clips for phone in clip.phones for got in phone.received}
+            sent = {
+                got.message.kind for clip in sample.this_run.clips for phone in clip.phones for got in phone.received
+            }
             every = kinds(ToPhone)
             if every - sent:
                 sys.exit(f"{SAMPLE.relative_to(ROOT)} has no message of kind {', '.join(sorted(every - sent))}")

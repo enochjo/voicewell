@@ -1,24 +1,22 @@
 """What scripts/bench is asked (ADR 179): `diarization`, `translation <from>→<to>`, `view <run>` or
-`make-stored-model-outputs <code> [training]`, and the side command a run asks of each side's code."""
+`make-stored-model-outputs <code> [training]`."""
 
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 from voicewell import languages
 from voicewell.benchmark.language_material import BenchmarkMaterial
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.two_by_two import DiarizationBenchmark, TranslationBenchmark, TwoByTwo
+from voicewell.benchmark.two_by_two import DiarizationBenchmark, TranslationBenchmark
 from voicewell.benchmark.two_by_two.translating import TranslationDirection
 
 _VIEW = "view"
 _MAKE_STORED_MODEL_OUTPUTS = "make-stored-model-outputs"
 _TRAINING = "training"
-_SIDE = "side"
 _COMMANDS = (
     "scripts/bench takes one of these commands:\n"
-    "  scripts/bench diarization                                  the Diarization benchmark, before and after\n"
+    "  scripts/bench diarization                                  the Diarization benchmark\n"
     "  scripts/bench translation <from>→<to>                      the Translation benchmark in that direction, "
     "such as eng_Latn→kor_Hang\n"
     "  scripts/bench view <run>                                   a run in the Viewer\n"
@@ -32,16 +30,9 @@ type Part = DiarizationBenchmark | TranslationBenchmark
 
 @dataclass(frozen=True)
 class Play:
-    """Play a run of the 2×2 before and after the change, as `part` of the Benchmark."""
+    """Play a run of the 2×2 by the working copy, as `part` of the Benchmark, compared with the last kept run of that
+    part."""
 
-    part: Part
-
-
-@dataclass(frozen=True)
-class PlaySide:
-    """Play one side of a run into `folder`, as `part` of the Benchmark."""
-
-    folder: Path
     part: Part
 
 
@@ -60,7 +51,7 @@ class MakeStoredModelOutputs:
     training: bool
 
 
-type Command = Play | PlaySide | View | MakeStoredModelOutputs
+type Command = Play | View | MakeStoredModelOutputs
 
 
 def command_asked(
@@ -81,22 +72,8 @@ def command_asked(
             return View(named[0])
         case [str() as word, *rest] if word == _MAKE_STORED_MODEL_OUTPUTS:
             return _make_stored_model_outputs(rest)
-        case [str() as word, str() as plays, folder, *direction] if (
-            word == _SIDE and plays == TwoByTwo.name and len(direction) <= 1
-        ):
-            part = translation(_direction(direction, material)) if direction else DiarizationBenchmark()
-            return PlaySide(Path(folder), part)
         case _:
             raise Stopped(_COMMANDS)
-
-
-def side_asked(folder: Path, part: Part) -> list[str]:
-    """What a run asks scripts/bench, to play one side into `folder` as `part` of the Benchmark."""
-    match part:
-        case DiarizationBenchmark():
-            return [_SIDE, TwoByTwo.name, str(folder)]
-        case TranslationBenchmark(direction=direction):
-            return [_SIDE, TwoByTwo.name, str(folder), str(direction)]
 
 
 def _make_stored_model_outputs(asked: Sequence[str]) -> MakeStoredModelOutputs:

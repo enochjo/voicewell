@@ -37,10 +37,10 @@ from voicewell.benchmark.two_by_two.viewer import viewed_clauses, viewed_clip, v
 from voicewell.benchmark.language_material import BenchmarkMaterial
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.metric import counted
-from voicewell.benchmark.played_side import Expected, PlayedSide, playing_seconds
+from voicewell.benchmark.played_run import Expected, PlayedRun, playing_seconds
 from voicewell.benchmark.remembered import Remembered, kept_replies
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.viewer_file import VIEWER_FILE, ViewerClip, ViewerDiarizationSide, written
+from voicewell.benchmark.viewer_file import VIEWER_FILE, ViewerClip, ViewerDiarizationFile, written
 from voicewell.bubbles.translator import TranslatorRequest, Translator
 from voicewell.played_table import answered_after
 from voicewell.transcript import remembering_decoding
@@ -56,12 +56,12 @@ _EACH_AT_ONCE = 7
 # A clip player's seconds per second of audio once warm, 3 at a time on the owner's Mac with Haiku guessing: measured
 # 0.027 playing the Test set's 10 Clips in their 4 Conditions, 2,339 s of audio, in 21 s (#958).
 _SECONDS_A_PLAYED_SECOND = 0.027
-# A side expected past this many seconds is warned of; past 30 s by a little more than a clip player's share. Guessed.
+# A run expected past this many seconds is warned of; past 30 s by a little more than a clip player's share. Guessed.
 _ABOUT_30_S = 33
-# How many windows a side decoded fresh and how many it took from those the Mac remembers, as its results.json keeps
+# How many windows a run decoded fresh and how many it took from those the Mac remembers, as its results.json keeps
 # them: counts, not figures, so never compared as figures.
 DECODING = "Decoding"
-# How many of the Clauses' forms shown a side estimated fresh and took from those the Mac remembers, as its results.json
+# How many of the Clauses' forms shown a run estimated fresh and took from those the Mac remembers, as its results.json
 # keeps them: counts, not figures.
 QUALITY_ESTIMATES = "Quality estimates"
 
@@ -75,7 +75,7 @@ class _Played:
 
     @property
     def name(self) -> str:
-        """Its name in the Viewer, alike on both sides and unlike any other's: the Clip's, and how many Phones heard it."""
+        """Its name in the Viewer, alike in every run and unlike any other's: the Clip's, and how many Phones heard it."""
         return f"{self.clip.name}, {counted(len(self.clip.phones), 'phone')}"
 
 
@@ -90,7 +90,7 @@ class DiarizationBenchmark:
 
     @property
     def kept(self) -> dict[str, str]:
-        """What a side's results keep of the part it played."""
+        """What a run's results keep of the part it played."""
         return {"part": self.name, "languages": self.source}
 
     def figures(self, clip: Clip, back: PlayedBack) -> DiarizationFigures:
@@ -119,7 +119,7 @@ class TranslationBenchmark:
 
     @property
     def kept(self) -> dict[str, str]:
-        """What a side's results keep of the part it played."""
+        """What a run's results keep of the part it played."""
         return {"part": self.name, "languages": self.source, "direction": str(self.direction)}
 
     def figures(self, clip: Clip, back: PlayedBack) -> TranslationFigures:
@@ -151,7 +151,7 @@ class TwoByTwo:
     model outputs must be heard with; the part of the Benchmark it plays; and the checkout whose code plays it, which
     labels who-spoke-when's hand-offs it caches."""
 
-    # Its name in results and the side command, as every kept side and before code know it.
+    # Its name in results, as every kept run knows it.
     name: ClassVar[str] = "diarization"
 
     material: BenchmarkMaterial
@@ -161,7 +161,7 @@ class TwoByTwo:
 
     @property
     def kept(self) -> dict[str, str]:
-        """What a side's results keep of what it played: its part, its Source language, and any direction."""
+        """What a run's results keep of what it played: its part, its Source language, and any direction."""
         return {"benchmark": self.name, **self.part.kept}
 
     def prepared(self, mac: Mac) -> Expected:
@@ -176,17 +176,17 @@ class TwoByTwo:
                 f"make-stored-model-outputs {self.part.source}."
             )
         audio = [played.clip.seconds() for played in _conditions(clips)]
-        side = round(playing_seconds(audio, _AT_A_TIME, _SECONDS_A_PLAYED_SECOND))
+        expected_s = round(playing_seconds(audio, _AT_A_TIME, _SECONDS_A_PLAYED_SECOND))
         said = (
             f"Expected: {round(sum(audio))} s of audio from {counted(len(clips), 'Clip')} in their Conditions, "
-            f"about {side} s a side once warm."
+            f"about {expected_s} s a side once warm."
         )
-        if side <= _ABOUT_30_S:
+        if expected_s <= _ABOUT_30_S:
             return Expected(said, None)
-        return Expected(said, f"This side is expected to take about {side} s, over about 30 s: it plays anyway.")
+        return Expected(said, f"This side is expected to take about {expected_s} s, over about 30 s: it plays anyway.")
 
-    def played(self, mac: Mac, run: str, started: datetime) -> PlayedSide:
-        """A side of the run `run`, begun at `started`: every Clip played and scored in each Condition, with its Viewer
+    def played(self, mac: Mac, run: str, started: datetime) -> PlayedRun:
+        """The run `run`, begun at `started`: every Clip played and scored in each Condition, with its Viewer
         file beside. Raises Stopped if one won't replay."""
         playing = {played.name: played for played in _conditions(self._clips(mac))}
         stored_outputs = StoredModelOutputsOnShelf(mac.shelf, self.builds)
@@ -195,11 +195,10 @@ class TwoByTwo:
         source = part.source
         requests: HaikuRequests | None = None
         reader: tuple[str, str] | None = None
-        # Every side keeps who-spoke-when's hand-off as it plays, for the next to reuse if its part may.
+        # Every run keeps who-spoke-when's hand-off as it plays, for the next to reuse if its part may.
         hand_offs = HandOffs(mac.hand_offs, self.code, reuses=part.reuses_hand_offs)
         if isinstance(part, TranslationBenchmark):
-            # Kept beside Translation's replies, so before and after share them and the same request gets the same
-            # answer.
+            # Kept beside Translation's replies, so every run shares them and the same request gets the same answer.
             requests = HaikuRequests(part.translator, part.sent, kept_replies(mac.remembered_replies))
             # Its Target language is no Source language, unlike in a session, so the reader leaves hearing, and
             # English's word list, as they would be without it.
@@ -264,8 +263,10 @@ class TwoByTwo:
                 "reused": sum(clip_played.reused for clip_played in played_all),
             },
         }
-        side = ViewerDiarizationSide(run, started.isoformat(), tuple(clip_played.viewed for clip_played in played_all))
-        return PlayedSide(results, {VIEWER_FILE: written(side)})
+        viewer_file = ViewerDiarizationFile(
+            run, started.isoformat(), tuple(clip_played.viewed for clip_played in played_all)
+        )
+        return PlayedRun(results, {VIEWER_FILE: written(viewer_file)})
 
     def _clips(self, mac: Mac) -> tuple[Clip, ...]:
         """Every Clip of the Source language's Test set. Raises Stopped when it has none."""

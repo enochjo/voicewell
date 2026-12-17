@@ -316,7 +316,7 @@ libraries = ["vitest"]
 [tool.pytest.ini_options]
 # Every run takes its turn on the Mac, however it was started (scripts/taking_turns.py, #424).
 pythonpath = ["scripts"]
-# Only the test seams, never benchmark/before-code's copy of an older checkout.
+# Only the test seams.
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
 
@@ -327,8 +327,7 @@ include_external_packages = true
 
 # Commands and sockets are outside systems, so only what plugs outside systems in uses them, as with adapters above;
 # scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
-# name urllib.request apart from urllib.parse. The Benchmark's checkouts run git for real, even in tests, as a run's
-# before and after are real commits.
+# name urllib.request apart from urllib.parse.
 [[tool.importlinter.contracts]]
 name = "Only an adapter, a startup or a Benchmark command runs a command or opens a socket (CODING_STANDARDS.md, Outside systems are ports, handed in)"
 type = "protected"
@@ -337,7 +336,6 @@ allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.startups.**",
     "voicewell.benchmark.command",
-    "voicewell.benchmark.checkouts",
 ]
 
 # Each adapter lives in a module named `adapter`, in its port's own package beside its fake,
@@ -428,13 +426,13 @@ type = "layers"
 containers = ["voicewell.benchmark"]
 layers = [
     "command",
-    # The Viewer shows a whole run, both its sides.
-    "two_by_two_run | making_stored_model_outputs | one_side | viewer",
-    # What scripts/bench is asked, and asks each side.
+    # The Viewer shows a whole run, beside the earlier run it was compared with.
+    "two_by_two_run | making_stored_model_outputs | viewer",
+    # What scripts/bench is asked.
     "asked",
     "two_by_two",
-    # What a run asks of a side, and the Viewer file each side keeps.
-    "checkouts | played_side | viewer_file",
+    # What a run asks of the 2×2 it plays, and the Viewer file each run keeps.
+    "played_run | viewer_file",
     "mac | metric | remembered | stopped | timed_turns",
 ]
 

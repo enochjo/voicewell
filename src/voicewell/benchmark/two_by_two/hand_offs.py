@@ -17,7 +17,7 @@ _TRANSLATION = "bubbles"
 # The libraries the code runs on, as locked.
 _LOCKED = "uv.lock"
 _KEPT = ".pickle"
-# How many Clip plays a side played who-spoke-when for, and took its hand-off from the Mac's cache for instead, as its
+# How many Clip plays a run played who-spoke-when for, and took its hand-off from the Mac's cache for instead, as its
 # results.json keeps them: counts, not figures.
 HAND_OFFS = "Who-spoke-when's hand-offs"
 

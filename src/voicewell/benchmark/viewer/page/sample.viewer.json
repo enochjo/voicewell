@@ -1,7 +1,7 @@
 {
   "layout": 15,
   "run": "2026-12-08-0930-sample",
-  "kept_from": "2026-12-07-1800-sample",
+  "compared_with": "Compared with run 2026-12-07-1800-sample, the last kept of this part, played 2026-12-07 18:00 on commit 1a2b3c4.",
   "languages": [
     {
       "code": "eng_Latn",
@@ -19,8 +19,8 @@
       "target": null,
       "row": "short reply",
       "name": "Word error rate, share",
-      "before": "0.2",
-      "after": "0.1",
+      "earlier_run": "0.2",
+      "this_run": "0.1",
       "moved": "about the same",
       "limit": null
     },
@@ -29,8 +29,8 @@
       "target": null,
       "row": "short reply",
       "name": "Latency, median",
-      "before": "0.8 s",
-      "after": "1.2 s",
+      "earlier_run": "0.8 s",
+      "this_run": "1.2 s",
       "moved": "worse",
       "limit": "1 s or less, median and slowest"
     },
@@ -39,8 +39,8 @@
       "target": null,
       "row": "plain turns",
       "name": "Word error rate, share",
-      "before": "0.3",
-      "after": "0.3",
+      "earlier_run": "0.3",
+      "this_run": "0.3",
       "moved": "about the same",
       "limit": null
     },
@@ -49,8 +49,8 @@
       "target": null,
       "row": "plain turns",
       "name": "Latency, median",
-      "before": "0.7 s",
-      "after": "0.75 s",
+      "earlier_run": "0.7 s",
+      "this_run": "0.75 s",
       "moved": "about the same",
       "limit": "1 s or less, median and slowest"
     }
@@ -65,8 +65,8 @@
       "from_s": 3.0,
       "to_s": 3.5,
       "said": "A: hello",
-      "before": "voice 1: hello",
-      "after": "voice 2: hello"
+      "earlier_run": "voice 1: hello",
+      "this_run": "voice 2: hello"
     },
     {
       "kind": "Deletions",
@@ -77,8 +77,8 @@
       "from_s": 3.5,
       "to_s": 4.0,
       "said": "A: there",
-      "before": "",
-      "after": ""
+      "earlier_run": "",
+      "this_run": ""
     },
     {
       "kind": "Deletions",
@@ -89,8 +89,8 @@
       "from_s": 7.0,
       "to_s": 7.5,
       "said": "B: hi",
-      "before": "voice 2: high",
-      "after": ""
+      "earlier_run": "voice 2: high",
+      "this_run": ""
     },
     {
       "kind": "Substitutions",
@@ -101,8 +101,8 @@
       "from_s": 7.0,
       "to_s": 7.5,
       "said": "B: hi",
-      "before": "voice 2: high",
-      "after": "voice 1: um"
+      "earlier_run": "voice 2: high",
+      "this_run": "voice 1: um"
     },
     {
       "kind": "Slow to appear",
@@ -113,8 +113,8 @@
       "from_s": 7.0,
       "to_s": 10.0,
       "said": "hi",
-      "before": "음",
-      "after": "음"
+      "earlier_run": "음",
+      "this_run": "음"
     }
   ],
   "first_view": {
@@ -138,8 +138,8 @@
             "target": null,
             "row": "short reply",
             "name": "Latency, median",
-            "before": "0.8 s",
-            "after": "1.2 s",
+            "earlier_run": "0.8 s",
+            "this_run": "1.2 s",
             "moved": "worse",
             "limit": "1 s or less, median and slowest"
           }
@@ -170,7 +170,7 @@
     }
   ],
   "benchmark": "diarization",
-  "before": {
+  "earlier_run": {
     "plan": "2026-12-08-0930-sample",
     "started": "2026-12-07T18:00:00+00:00",
     "clips": [
@@ -952,7 +952,7 @@
       }
     ]
   },
-  "after": {
+  "this_run": {
     "plan": "2026-12-08-0930-sample",
     "started": "2026-12-08T09:30:00+00:00",
     "clips": [

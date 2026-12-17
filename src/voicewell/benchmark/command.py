@@ -1,5 +1,5 @@
 """The command scripts/bench, its outside services built from settings: `diarization` plays the Diarization benchmark,
-and `translation <from>→<to>` the Translation benchmark in that direction, on the 2×2, playing each side with `side`;
+and `translation <from>→<to>` the Translation benchmark in that direction, on the 2×2, each played once by this checkout;
 `view <run>` shows a run; `make-stored-model-outputs <code> [training]` rents GPUs for Stored model outputs."""
 
 import asyncio
@@ -9,23 +9,20 @@ import socket
 import subprocess
 import sys
 import webbrowser
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell.benchmark.asked import MakeStoredModelOutputs, Play, PlaySide, View, command_asked
-from voicewell.benchmark.checkouts import Checkouts
+from voicewell.benchmark.asked import MakeStoredModelOutputs, Play, View, command_asked
 from voicewell.benchmark.making_stored_model_outputs import MakingStoredModelOutputs, HomeShelfSettings, hear_on_gpus
 from voicewell.benchmark.two_by_two.translating import TranslationDirection
 from voicewell.benchmark.two_by_two import TranslationBenchmark, TwoByTwo
 from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.two_by_two_run import run_two_by_two
-from voicewell.benchmark.one_side import side
-from voicewell.benchmark.run_folder import comparison_said
+from voicewell.benchmark.run_folder import PlayedOn, comparison_said
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.two_by_two.quality_estimator.adapter import MetricX
 from voicewell.benchmark.viewer import viewer_page
@@ -39,11 +36,8 @@ from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
 from voicewell.startups import log_to_output
 
-# The checkout this code runs from, whose code a rented GPU runs.
+# The checkout this code runs from, whose code a run plays and a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
-# Real seconds the code before or after a change may take to play its side. Guessed: hours past the slowest side
-# expected.
-_SIDE_LIMIT_SECONDS = 3 * 3600
 
 
 @dataclass(frozen=True)
@@ -72,7 +66,7 @@ class _Renting:
 
 def main() -> None:
     """scripts/bench diarization, translation <from>→<to>, make-stored-model-outputs <code> [training] and view print
-    what they did or serve, and side, which a run asks for, nothing; each exits 1 saying why it couldn't."""
+    what they did or serve; each exits 1 saying why it couldn't."""
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
@@ -96,12 +90,8 @@ def main() -> None:
                     test, material.training_set(source), builds, runpod, secrets, _THIS_CHECKOUT
                 )
                 print(hear_on_gpus(training, mac, gpus))
-            case PlaySide(side_folder, part):
-                side(side_folder, mac, TwoByTwo(material, builds, part, _THIS_CHECKOUT))
             case Play(part):
-                # After plays as a program of its own too, so it is held to the same time limit as before.
-                checkouts = Checkouts(_THIS_CHECKOUT, _played_in)
-                folder_kept = run_two_by_two(mac, TwoByTwo(material, builds, part, _THIS_CHECKOUT), checkouts)
+                folder_kept = run_two_by_two(mac, TwoByTwo(material, builds, part, _THIS_CHECKOUT), _played_on())
                 # Each Condition and Clip side by side.
                 print(comparison_said(folder_kept))
                 print(f"View it: scripts/bench view {folder_kept.name}")
@@ -127,28 +117,11 @@ def _served(page: ASGIApp) -> None:
     asyncio.run(uvicorn.Server(uvicorn.Config(page, lifespan="off", log_level="warning")).serve(sockets=[listening]))
 
 
-def _played_in(checkout: Path, asked: Sequence[str]) -> None:
-    """scripts/bench `asked`, a side command, run by the code in `checkout` with its own locked libraries, which it
-    installs the first time. Raises Stopped with the last line it said when it fails, or saying so when it runs past 3 hours."""
-    # Its own libraries, not this checkout's, which uv would otherwise be pointed at.
-    environment = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
-    try:
-        ran = subprocess.run(
-            ["uv", "run", "--locked", "--quiet", "bench", *asked],
-            cwd=checkout,
-            env=environment,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=_SIDE_LIMIT_SECONDS,
-        )
-    except subprocess.TimeoutExpired as late:
-        # What it said so far comes back undecoded, text or not.
-        print((late.stderr or b"").decode(), end="", file=sys.stderr, flush=True)
-        raise Stopped(
-            f"The code in {checkout} was still playing its side after {_SIDE_LIMIT_SECONDS // 3600} hours, so it was "
-            "stopped."
-        ) from None
-    print(ran.stderr, end="", file=sys.stderr, flush=True)
-    if ran.returncode != 0:
-        lines = ran.stderr.strip().splitlines() or ["it said nothing"]
-        raise Stopped(f"The code in {checkout} couldn't play its side: {lines[-1]}")
+def _played_on() -> PlayedOn:
+    """The commit this checkout is at, and whether it holds unsaved changes, untracked files included, which a run keeps
+    so a later run can name it."""
+    commit, status = (
+        subprocess.run(["git", *asked], cwd=_THIS_CHECKOUT, capture_output=True, text=True, check=True).stdout.strip()
+        for asked in (["rev-parse", "HEAD"], ["status", "--porcelain"])
+    )
+    return PlayedOn(commit, bool(status))

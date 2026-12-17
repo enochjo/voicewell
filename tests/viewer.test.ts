@@ -14,7 +14,7 @@ import type { ViewerClip, ViewerDiarizationRun } from "../src/voicewell/benchmar
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Viewer file's definition.
 const run = sample as unknown as ViewerDiarizationRun;
-const clip = run.after.clips[0] as ViewerClip;
+const clip = run.this_run.clips[0] as ViewerClip;
 
 // Each Bubble the Phone page's screen shows at the session's moment `at`, as clipShown shows it of the Phone
 // numbered `phone`: its Voice, its words in the Target language, and its Partial words, not yet translated.
@@ -149,7 +149,7 @@ describe("The Errors", () => {
   });
 });
 
-describe("The whole run, before → after", () => {
+describe("The whole run, earlier run → this run", () => {
   test("its heading counts the figures that got better, worse and stayed about the same", () => {
     expect(wholeRun(run).heading).toBe("0 better · 1 worse · 3 about the same");
   });

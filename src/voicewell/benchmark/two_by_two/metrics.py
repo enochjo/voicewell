@@ -13,7 +13,7 @@ from voicewell.benchmark.timed_turns import Turn
 from voicewell.hearing import Heard
 from voicewell.played_table import SavedLine
 
-# The Benchmark's two parts by name, as scripts/bench is asked for them and a side's results keep them.
+# The Benchmark's two parts by name, as scripts/bench is asked for them and a run's results keep them.
 DIARIZATION = "diarization"
 TRANSLATION = "translation"
 # Each Metric's name, as results.json keeps its figures and the Viewer shows them.
@@ -66,7 +66,7 @@ class DiarizationFigures:
     purity: float | None
 
     def written(self) -> dict[str, Any]:
-        """As a side's results keep it."""
+        """As a run's results keep it."""
         written: dict[str, Any] = {"name": self.name, "speakers": self.speakers, "voices": self.voices}
         written[COVERAGE] = self.coverage
         if self.purity is not None:
@@ -95,7 +95,7 @@ class TranslationFigures:
         ]
 
     def written(self) -> dict[str, Any]:
-        """As a side's results keep it."""
+        """As a run's results keep it."""
         return {
             "name": self.name,
             LATENCY: median_and_worst(self.latencies),
@@ -160,6 +160,11 @@ def condition_figures(
             [estimate for clip in translated for estimate in clip.estimates]
         )
     return figures
+
+
+def by_condition(results: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The figures of each Condition a run's `results` keep, by the Condition's name."""
+    return {condition["condition"]: condition for condition in results["conditions"]}
 
 
 def median_and_worst(seconds: Sequence[float]) -> dict[str, float | None]:

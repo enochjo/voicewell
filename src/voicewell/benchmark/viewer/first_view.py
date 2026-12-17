@@ -13,7 +13,7 @@ from voicewell.benchmark.viewer_file import (
     FirstSquare,
     FirstView,
     SquareMoved,
-    ViewerDiarizationSide,
+    ViewerDiarizationFile,
     WholeRunMark,
     WorstEstimated,
 )
@@ -28,19 +28,20 @@ _WORST_LISTED = 10
 
 @dataclass(frozen=True)
 class Played:
-    """A run's sides as played: the language said, by its code; how each of its figures moved; its Errors; the first
-    Clip it played, by its picker value; and the Condition each Clip played in, by its picker value, so each Condition
-    is a square of its own."""
+    """A run as played: the language said, by its code; how each of its figures moved; its Errors; the first Clip it
+    played, by its picker value; the Condition each Clip played in, by its picker value, so each Condition is a square
+    of its own; and whether it is compared with an earlier run."""
 
     source: str
     marks: tuple[WholeRunMark, ...]
     errors: tuple[ErrorFound, ...]
     place: str
     conditions: Mapping[str, str]
+    compared: bool
 
 
 def first_view(played: Played) -> FirstView:
-    """What a run of the sides `played` shows first."""
+    """What the run `played` shows first."""
     squares: list[FirstSquare] = []
     cards: list[FirstCard] = []
     for name, marks, errors, place in _squared(played):
@@ -57,8 +58,9 @@ def first_view(played: Played) -> FirstView:
             cards.append(FirstCard(name, "worse" if said == "worse" else "better", new, tuple(moved)))
     worse = sum(square.moved == "worse" for square in squares)
     total = len(squares)
+    verdict = f"Worse in {worse} of {total} Condition{'s' * (total != 1)}" if worse else "Nothing got worse"
     return FirstView(
-        f"Worse in {worse} of {total} Condition{'s' * (total != 1)}" if worse else "Nothing got worse",
+        verdict if played.compared else "No earlier run to compare with",
         tuple(squares),
         tuple(sorted(cards, key=lambda card: card.moved != "worse")),
         tuple(square.name for square in squares if square.moved == "about the same"),
@@ -82,11 +84,11 @@ def _squared(played: Played) -> Iterator[tuple[str, tuple[WholeRunMark, ...], tu
         )
 
 
-def worst_estimated(side: ViewerDiarizationSide) -> tuple[WorstEstimated, ...]:
-    """Each Condition `side` played, in the order played, with its worst-estimated Clauses, worst first, each by the
+def worst_estimated(run: ViewerDiarizationFile) -> tuple[WorstEstimated, ...]:
+    """Each Condition `run` played, in the order played, with its worst-estimated Clauses, worst first, each by the
     worse estimated of its forms shown, first or final; a Clause not estimated is left out."""
     by_condition: dict[str, list[EstimatedClause]] = {}
-    for clip in side.clips:
+    for clip in run.clips:
         listed = by_condition.setdefault(clip.condition, [])
         for clause in clip.clauses:
             forms = [

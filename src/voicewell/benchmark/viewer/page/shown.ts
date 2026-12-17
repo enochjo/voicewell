@@ -25,12 +25,12 @@ export interface Choice {
   readonly viewed: ViewerClip;
 }
 
-// The clip picker: every Clip the run played, as the after side played it, a group for each condition; nothing
-// until the run arrives.
+// The clip picker: every Clip the run played, as this run played it, a group for each condition; nothing until the run
+// arrives.
 export function menu(
   viewed: SentToViewer | null,
 ): readonly { readonly label: string; readonly choices: readonly Choice[] }[] {
-  const clips = viewed?.after.clips ?? [];
+  const clips = viewed?.this_run.clips ?? [];
   return [...new Set(clips.map((clip) => clip.condition))].map((condition) => ({
     label: condition,
     choices: clips
@@ -39,10 +39,9 @@ export function menu(
   }));
 }
 
-// The title bar's line under the title: which run, and, for a before side kept from an earlier run, which.
+// The title bar's line under the title: which run, and the earlier run it is compared with, or that there is none.
 export function heading(viewed: SentToViewer): string {
-  const kept = viewed.kept_from === null ? "" : ` · before kept from run ${viewed.kept_from}`;
-  return `Run ${viewed.run}, before and after${kept}`;
+  return `Run ${viewed.run} · ${viewed.compared_with}`;
 }
 
 // A language of the run, by its name in English, as every label on the page names it.
@@ -75,12 +74,13 @@ export function runLanguages(viewed: SentToViewer): {
   };
 }
 
-// Whether an Error is on the after side alone, on both, or on the before side alone, in the order listed.
+// Whether an Error is of this run alone, of both it and the earlier run, or of the earlier run alone; or found with no
+// earlier run; in the order listed.
 export type Status = ErrorFound["status"];
-const STATUSES: readonly Status[] = ["new", "still there", "fixed"];
+const STATUSES: readonly Status[] = ["new", "still there", "fixed", "found"];
 
 // An Error as listed: the group it is listed in, its kind; when, at the moment of the Clip it is in; where and when,
-// said; and what was said beside what the phone showed, the after side's or, for an Error fixed, the before side's.
+// said; and what was said beside what the phone showed, in this run or, for an Error fixed, in the earlier run.
 export interface ShownError {
   readonly error: ErrorFound;
   readonly group: string;
@@ -89,11 +89,13 @@ export interface ShownError {
   readonly text: string;
 }
 
-// `error` as listed: its moment timed on its Clip's first Phone's Recording, as either side played it; an Error of
+// `error` as listed: its moment timed on its Clip's first Phone's Recording, as either run played it; an Error of
 // translation's when its translation reached the reader, where it ends.
 function listed(viewed: SentToViewer, error: ErrorFound): ShownError {
-  const text = `${error.said} → ${shownText((error.status === "fixed" ? error.before : error.after) ?? "")}`;
-  const clip = [...viewed.after.clips, ...viewed.before.clips].find(({ name }) => name === error.place);
+  const text = `${error.said} → ${shownText((error.status === "fixed" ? error.earlier_run : error.this_run) ?? "")}`;
+  const clip = [...viewed.this_run.clips, ...(viewed.earlier_run?.clips ?? [])].find(
+    ({ name }) => name === error.place,
+  );
   const at = sessionAt(
     (clip as ViewerClip).phones[0] as ViewerPhone,
     error.target === null ? error.from_s : error.to_s,
@@ -101,7 +103,7 @@ function listed(viewed: SentToViewer, error: ErrorFound): ShownError {
   return { error, group: error.kind, at, where: `${error.place} · ${clock(at)}`, text };
 }
 
-// What a side showed in an Error's place, said plainly.
+// What a run showed in an Error's place, said plainly.
 function shownText(shown: string): string {
   return shown === "" ? "nothing" : shown;
 }
@@ -120,7 +122,7 @@ export function errorsShown(
     readonly errors: readonly ShownError[];
   }[];
 } {
-  const counts = { new: 0, "still there": 0, fixed: 0 };
+  const counts = { new: 0, "still there": 0, fixed: 0, found: 0 };
   for (const error of viewed.errors) {
     counts[error.status] += 1;
   }
@@ -139,22 +141,19 @@ export function errorsShown(
   return { counts, groups: groups.map((group, place) => ({ ...group, open: place === 0 })) };
 }
 
-// What each side showed in an Error's place, before then after: the line shown, or for an Error of translation the
-// translation, named by its Target language.
-export function beforeAndAfter(error: ErrorFound, viewed: SentToViewer): readonly (readonly [string, string])[] {
+// What the earlier run then this one showed in an Error's place, this one's alone with no earlier run: the line shown,
+// or for an Error of translation the translation, named by its Target language.
+export function earlierAndThisRun(error: ErrorFound, viewed: SentToViewer): readonly (readonly [string, string])[] {
+  const compared = viewed.earlier_run !== null;
   if (error.target !== null) {
     const target = languageNamed(viewed, error.target);
-    const read = (side: string | null) => side ?? "no Clause said like it";
-    return [
-      [`${target} before`, read(error.before)],
-      [`${target} after`, read(error.after)],
-    ];
+    const read = (translation: string | null) => translation ?? "no Clause said like it";
+    const now = [`${target} in this run`, read(error.this_run)] as const;
+    return compared ? [[`${target} in the earlier run`, read(error.earlier_run)], now] : [now];
   }
-  const shown = (side: string | null) => (side === null ? "no such turn played" : shownText(side));
-  return [
-    ["Before the change", shown(error.before)],
-    ["After the change", shown(error.after)],
-  ];
+  const shown = (line: string | null) => (line === null ? "no such turn played" : shownText(line));
+  const now = ["This run", shown(error.this_run)] as const;
+  return compared ? [["The earlier run", shown(error.earlier_run)], now] : [now];
 }
 
 // The slider's ticks over the session to its `end`: each Error with a status `showing` in the Clip named `place`, at
@@ -238,8 +237,8 @@ export interface FirstCardShown {
   readonly newErrors: number;
   readonly lines: readonly {
     readonly name: string;
-    readonly before: string;
-    readonly after: string;
+    readonly earlierRun: string | null;
+    readonly thisRun: string;
     readonly moved: WholeRunMark["moved"];
   }[];
 }
@@ -269,8 +268,8 @@ export function firstView(viewed: SentToViewer): {
       newErrors: card.new_errors,
       lines: card.marks.map((mark) => ({
         name: mark.row === null ? mark.name : `${mark.row}: ${mark.name}`,
-        before: mark.before,
-        after: mark.after,
+        earlierRun: mark.earlier_run,
+        thisRun: mark.this_run,
         moved: mark.moved,
       })),
     })),
@@ -290,7 +289,7 @@ export interface ShownClause {
   readonly estimate: string;
 }
 
-// Each Condition's worst-estimated Clauses, worst first, as the after side showed them.
+// Each Condition's worst-estimated Clauses, worst first, as this run showed them.
 export function worstEstimated(
   viewed: SentToViewer,
 ): readonly { readonly condition: string; readonly clauses: readonly ShownClause[] }[] {
@@ -313,7 +312,7 @@ export function squareGoesTo(
   viewed: SentToViewer,
   name: string,
 ): { readonly place: string; readonly error: ShownError | null } | null {
-  const clips = viewed.after.clips.filter(({ condition }) => condition === name).map((clip) => clip.name);
+  const clips = viewed.this_run.clips.filter(({ condition }) => condition === name).map((clip) => clip.name);
   const [error] = viewed.errors
     .filter((each) => clips.length === 0 || clips.includes(each.place))
     .map((each) => listed(viewed, each))

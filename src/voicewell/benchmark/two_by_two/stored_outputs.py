@@ -149,7 +149,7 @@ class StoredModelOutputsOnShelf:
     ) -> "PlayedBack | None":
         """As `played_back`, on the running loop, beside other Clips played back at once; only within `replaying`.
         Who-spoke-when's hand-off is replayed from `hand_offs` if one may be, else kept into them."""
-        # Who-spoke-when hears no reader, so a translation side's hand-off is a diarization side's too.
+        # Who-spoke-when hears no reader, so a translation run's hand-off is a diarization run's too.
         played_as = [clip.name, clip.audio, *sorted(phone.name for phone in clip.phones), *source]
         label = hand_offs.label(played_as, self._copies(clip, on_the_mac))
         if (hand_off := hand_offs.reused(label)) is not None:

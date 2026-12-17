@@ -1,4 +1,4 @@
-"""A played side's Clips as its Viewer file keeps them, and which of a row's scores the Viewer shows
+"""A run's Clips as its Viewer file keeps them, and which of a row's scores the Viewer shows
 first."""
 
 from collections.abc import Sequence

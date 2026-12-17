@@ -21,13 +21,13 @@ def counted(number: float, thing: str) -> str:
     return f"{number_said(number)} {thing}{'s' * (number != 1)}"
 
 
-def moved(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Each figure of `after` differing from `before`, by its name, a Metric's as `<Metric>.<figure>`, with both
-    values; limits are no figures."""
-    was = _figures(before)
+def moved(earlier_run: Mapping[str, Any], this_run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each figure of `this_run` differing from `earlier_run`'s, by its name, a Metric's as `<Metric>.<figure>`, with
+    both values; limits are no figures."""
+    was = _figures(earlier_run)
     return {
-        name: {"before": was.get(name), "after": value}
-        for name, value in _figures(after).items()
+        name: {"earlier_run": was.get(name), "this_run": value}
+        for name, value in _figures(this_run).items()
         if was.get(name) != value
     }
 

@@ -1,8 +1,10 @@
-"""The Viewer: a whole run, both its sides at once, as its run folder keeps them, with its Errors, shown in the Viewer
-in step with a Phone's Recording. It plays nothing. The page, in page/, is built apart from the Phone page, so it never
-ships with the Front desk."""
+"""The Viewer: a whole run, beside the earlier run it was compared with, as their run folders keep them, with its Errors,
+shown in the Viewer in step with a Phone's Recording. It plays nothing. The page, in page/, is built apart from the Phone
+page, so it never ships with the Front desk."""
 
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -11,7 +13,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from voicewell import languages
-from voicewell.benchmark.run_folder import AFTER, BEFORE, Before, comparison_of, results_of
+from voicewell.benchmark.run_folder import NO_EARLIER, Earlier, kept_whole, results_of
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.viewer.first_view import Played, first_view, worst_estimated
 from voicewell.benchmark.viewer.errors import errors_found
@@ -21,7 +23,7 @@ from voicewell.benchmark.viewer_file import (
     VIEWER_FILE,
     SentToViewer,
     ViewerDiarizationRun,
-    ViewerDiarizationSide,
+    ViewerDiarizationFile,
     ViewerLanguage,
     read_viewer_file,
     written,
@@ -40,8 +42,8 @@ def viewer_page(named: str, runs: Path) -> Starlette:
     shown = _viewed(run)
     recordings = {
         (clip.name, phone.name): phone.recording_file
-        for side in (shown.before, shown.after)
-        for clip in side.clips
+        for viewer_file in (shown.earlier_run, shown.this_run)
+        for clip in (() if viewer_file is None else viewer_file.clips)
         for phone in clip.phones
     }
 
@@ -61,60 +63,69 @@ def viewer_page(named: str, runs: Path) -> Starlette:
     )
 
 
+@dataclass(frozen=True)
+class _EarlierRun:
+    """The earlier run a run was compared with, as its own folder still keeps it: its Viewer file and results."""
+
+    viewer_file: ViewerDiarizationFile
+    results: dict[str, Any]
+
+
 def _viewed(run: Path) -> SentToViewer:
-    """What the Viewer shows of `run`, raising Stopped, in one line, for a run it can't show."""
-    if not (run / AFTER).is_dir():
-        raise Stopped(f"{run.name} kept no sides, so there is nothing to view.")
-    before, after = results_of(run, BEFORE), results_of(run, AFTER)
-    if after["benchmark"] != "diarization":
-        # Runs of the Translation benchmark's plans, deleted in #968, may still sit in the Mac's runs.
-        raise Stopped(f"{run.name} was played by the old Translation benchmark, which this Viewer no longer shows.")
-    played_before = _side(run, BEFORE)
-    played_after = _side(run, AFTER)
-    # A Translation benchmark's one direction, as "eng_Latn→kor_Hang"; a Diarization benchmark's after keeps none.
-    source, target = after["direction"].split("→") if "direction" in after else (after["languages"], None)
-    errors = errors_found(played_before, played_after, source, target)
-    # A run stopped before it compared its sides shows nothing.
-    _comparison(run)
-    marks = whole_run(source, target, before, after)
+    """What the Viewer shows of `run`, beside its earlier run if that is still kept, raising Stopped, in one line, for a
+    run it can't show."""
+    now, comparison = kept_whole(run)
+    this_run = _viewer_file(run)
+    earlier, compared_with = _earlier(run, comparison)
+    # A Translation benchmark's one direction, as "eng_Latn→kor_Hang"; a Diarization benchmark's keeps none.
+    source, target = now["direction"].split("→") if "direction" in now else (now["languages"], None)
+    errors = errors_found(None if earlier is None else earlier.viewer_file, this_run, source, target)
+    marks = whole_run(source, target, None if earlier is None else earlier.results, now)
     first = first_view(
         Played(
             source,
             marks,
             errors,
-            played_after.clips[0].name,
-            {clip.name: clip.condition for clip in played_after.clips},
+            this_run.clips[0].name,
+            {clip.name: clip.condition for clip in this_run.clips},
+            earlier is not None,
         )
     )
     return ViewerDiarizationRun(
         run.name,
-        Before.of(run).kept_from,
+        compared_with,
         tuple(ViewerLanguage(code, languages.english_name(code)) for code in (source, target) if code is not None),
         (source,),
         marks,
         errors,
         first,
-        worst_estimated(played_after),
+        worst_estimated(this_run),
         "diarization",
-        played_before,
-        played_after,
+        None if earlier is None else earlier.viewer_file,
+        this_run,
     )
 
 
-def _side(run: Path, side: str) -> ViewerDiarizationSide:
-    """The Viewer file `side` of `run`; raises Stopped, in one line, when it isn't in this Viewer's layout."""
+def _earlier(run: Path, comparison: dict[str, Any]) -> tuple[_EarlierRun | None, str]:
+    """The earlier run `run` was compared with, from its own folder beside `run`, and the line naming it; None, and a
+    line saying so, when there was none or its folder is gone."""
+    if comparison["earlier"] is None:
+        return None, NO_EARLIER
+    named = Earlier(**comparison["earlier"])
+    folder = run.parent / named.run
+    if not folder.is_dir():
+        return (
+            None,
+            f"Run {named.run}, which this run was compared with, is no longer kept, so it is compared with nothing.",
+        )
+    return _EarlierRun(_viewer_file(folder), results_of(folder)), named.said()
+
+
+def _viewer_file(run: Path) -> ViewerDiarizationFile:
+    """The Viewer file of `run`; raises Stopped, in one line, when it isn't in this Viewer's layout."""
     try:
-        return read_viewer_file((run / side / VIEWER_FILE).read_text(), ViewerDiarizationSide)
+        return read_viewer_file((run / VIEWER_FILE).read_text(), ViewerDiarizationFile)
     except (FileNotFoundError, ValueError) as unreadable:
         raise Stopped(
-            f"The {side} side of {run.name} has no Viewer file in layout {LAYOUT}, the only one this Viewer reads; "
-            "play it again to view it."
+            f"{run.name} has no Viewer file in layout {LAYOUT}, the only one this Viewer reads; play it again to view it."
         ) from unreadable
-
-
-def _comparison(run: Path) -> None:
-    """Raises Stopped, in one line, for a run stopped before it compared its sides."""
-    try:
-        comparison_of(run)
-    except FileNotFoundError as stopped:
-        raise Stopped(f"{run.name} stopped before comparing its sides, so there is nothing to view.") from stopped

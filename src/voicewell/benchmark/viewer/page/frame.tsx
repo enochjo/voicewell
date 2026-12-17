@@ -4,9 +4,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Screen, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
 import {
-  beforeAndAfter,
   type ColumnWidths,
   clock,
+  earlierAndThisRun,
   errorsShown,
   firstView,
   type Glide,
@@ -44,8 +44,9 @@ const STATUS_STYLE: Readonly<Record<Status, { readonly colour: string; readonly 
   new: { colour: BAD, counted: "new" },
   "still there": { colour: STILL, counted: "still there" },
   fixed: { colour: GOOD, counted: "fixed" },
+  found: { colour: AMBER, counted: "found, with no earlier run" },
 };
-export const EVERY_STATUS: readonly Status[] = ["new", "still there", "fixed"];
+export const EVERY_STATUS: readonly Status[] = ["new", "still there", "fixed", "found"];
 
 export const PANEL = {
   boxSizing: "border-box",
@@ -189,7 +190,7 @@ export function StatusFilter({
 }) {
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", height: "100%" }}>
-      {EVERY_STATUS.map((status) => {
+      {EVERY_STATUS.filter((status) => (status === "found") === counts.found > 0).map((status) => {
         const on = showing.has(status);
         const { colour } = STATUS_STYLE[status];
         return (
@@ -832,7 +833,7 @@ export function LeftColumn({
     {
       key: FIRST_VIEW,
       title: first.verdict,
-      aside: quiet("before → after"),
+      aside: quiet("earlier run → this run"),
       body: <FirstView first={first} goTo={goTo} />,
     },
     {
@@ -897,7 +898,7 @@ export function LeftColumn({
                   style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
                 >
                   <span>{mark.name}</span>
-                  <Moved before={mark.before} after={mark.after} moved={mark.moved} />
+                  <Moved earlierRun={mark.earlier_run} thisRun={mark.this_run} moved={mark.moved} />
                 </div>
               ))}
             </div>
@@ -958,9 +959,9 @@ export function LeftColumn({
             </div>
             <div style={{ opacity: shown.error.status === "fixed" ? 0.75 : 1 }}>{shown.text}</div>
             {isChosen
-              ? beforeAndAfter(shown.error, run).map(([side, text]) => (
-                  <div key={side} style={{ fontSize: 12, marginTop: 3 }}>
-                    <span style={{ color: MUTED }}>{side}: </span>
+              ? earlierAndThisRun(shown.error, run).map(([which, text]) => (
+                  <div key={which} style={{ fontSize: 12, marginTop: 3 }}>
+                    <span style={{ color: MUTED }}>{which}: </span>
                     {text}
                   </div>
                 ))
@@ -1045,12 +1046,20 @@ export function LeftColumn({
 const FIRST_VIEW = "First view";
 const WORST_ESTIMATED = "Worst-estimated Clauses";
 
-// A figure's move, before → after, as the run's comparison judged it.
-function Moved({ before, after, moved }: { before: string; after: string; moved: WholeRunMark["moved"] }) {
+// A figure's move since the earlier run, as the run's comparison judged it; the figure alone with no earlier run.
+function Moved({
+  earlierRun,
+  thisRun,
+  moved,
+}: {
+  earlierRun: string | null;
+  thisRun: string;
+  moved: WholeRunMark["moved"];
+}) {
   return (
     <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-      <span style={{ color: STILL }}>{before} → </span>
-      <b>{after}</b> <span style={{ color: MOVED[moved].colour, fontSize: "0.85em" }}>{MOVED[moved].sign}</span>
+      {earlierRun !== null && <span style={{ color: STILL }}>{earlierRun} → </span>}
+      <b>{thisRun}</b> <span style={{ color: MOVED[moved].colour, fontSize: "0.85em" }}>{MOVED[moved].sign}</span>
     </span>
   );
 }
@@ -1171,7 +1180,7 @@ function FirstView({
               style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
             >
               <span>{line.name}</span>
-              <Moved before={line.before} after={line.after} moved={line.moved} />
+              <Moved earlierRun={line.earlierRun} thisRun={line.thisRun} moved={line.moved} />
             </div>
           ))}
           <button
@@ -1395,7 +1404,7 @@ function ResizeBar({
   );
 }
 
-// How the run's figure moved before → after, as its comparison judged it: the mark's colour and sign, and its words.
+// How the run's figure moved since the earlier run, as its comparison judged it: the mark's colour and sign, and its words.
 const MOVED: Readonly<Record<WholeRunMark["moved"], { colour: string; sign: string }>> = {
   better: { colour: GOOD, sign: "better" },
   worse: { colour: BAD, sign: "worse" },

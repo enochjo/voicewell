@@ -1,4 +1,4 @@
-"""How a side translates as it plays: the one Translation direction a run plays, a reader Phone reading in its Target
+"""How a run translates as it plays: the one Translation direction a run plays, a reader Phone reading in its Target
 language beside each Clip's Phones, and from what that reader was sent, each Clause's Latency and forms shown and the
 Clip's Normalized erasure (ADR 179)."""
 

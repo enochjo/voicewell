@@ -27,11 +27,10 @@ from starlette.testclient import TestClient
 # these tests enter where scripts/bench does.
 from voicewell.benchmark import (
     BenchmarkMaterial,
-    Checkouts,
     Command,
     MakingStoredModelOutputs,
     Play,
-    PlaySide,
+    PlayedOn,
     TranslationBenchmark,
     TranslationDirection,
     TwoByTwo,
@@ -43,7 +42,6 @@ from voicewell.benchmark import (
     hear_on_gpus,
     heard_on_the_gpu,
     kept_clips,
-    side,
     viewer_page,
 )
 from voicewell.benchmark.two_by_two.quality_estimator.fake import FakeQualityEstimator
@@ -132,47 +130,33 @@ def git(checkout: Path, *arguments: str) -> str:
     ).stdout.strip()
 
 
-# The Benchmark's material, as code keeps it.
-MATERIAL = "src/voicewell/benchmark/material"
-# Every Source language these tests play, each of which committed code has clips of.
-LANGUAGES_IN_TESTS = ("eng_Latn", "kor_Hang", "spa_Latn", "fra_Latn", "khm_Khmr")
-
-
 # Voicewell's code in a checkout: its translation part, Bubbles, and its Transcript, outside the translation part.
 BUBBLES = "src/voicewell/bubbles/__init__.py"
 TRANSCRIPT = "src/voicewell/transcript/__init__.py"
 
 
 def committed(checkout: Path, code: str, changed: str | None = None) -> str:
-    """Commits code.py saying `code`, Voicewell's code saying `code` in the file `changed` and nothing new elsewhere, and
-    models.txt naming BUILDS in `checkout`, with the Benchmark's material for every language these tests play, and
-    returns the commit. Its sides play the test's own material whatever the code's holds."""
+    """Commits code.py saying `code`, and Voicewell's code saying `code` in the file `changed`, if any, in `checkout`,
+    and returns the commit."""
     (checkout / "code.py").write_text(f"{code}\n")
-    for file in (BUBBLES, TRANSCRIPT):
-        (checkout / file).parent.mkdir(parents=True, exist_ok=True)
-        (checkout / file).write_text(f"# {code if file == changed else 'unchanged'}\n")
-    (checkout / "models.txt").write_text("\n".join(BUILDS) + "\n")
-    shutil.rmtree(checkout / MATERIAL, ignore_errors=True)
-    for language in LANGUAGES_IN_TESTS:
-        (checkout / MATERIAL / language).mkdir(parents=True)
-        (checkout / MATERIAL / language / "clips.json").write_text(json.dumps({"test": "the test's"}))
+    if changed is not None:
+        (checkout / changed).write_text(f"# {code}\n")
     git(checkout, "add", "--all")
     git(checkout, "commit", "--quiet", "--message", code)
     return git(checkout, "rev-parse", "HEAD")
 
 
-def a_working_copy(tmp_path: Path, changed: str | None = None) -> Path:
-    """The working copy in the test's folder, made the first time it is asked for: on the branch "try-it", whose one
-    commit, "after", split off main's "before", changing Voicewell's code only in the file `changed`, if any. Each
-    commit's code.py says which code it is, and its models.txt the builds of the models it hears with."""
+def the_working_copy(tmp_path: Path) -> Path:
+    """The working copy in the test's folder, made the first time it is asked for, on main: Voicewell's code, unchanged,
+    in its one first commit."""
     folder = tmp_path / "working copy"
     if not folder.exists():
         folder.mkdir()
         git(folder, "init", "--quiet", "--initial-branch", "main")
-        (folder / ".gitignore").write_text(".venv/\n")
-        committed(folder, "before", changed)
-        git(folder, "switch", "--quiet", "--create", "try-it")
-        committed(folder, "after", changed)
+        for file in (BUBBLES, TRANSCRIPT):
+            (folder / file).parent.mkdir(parents=True, exist_ok=True)
+            (folder / file).write_text("# unchanged\n")
+        committed(folder, "first")
     return folder
 
 
@@ -227,30 +211,26 @@ class FailingHaiku:
 
 
 @dataclass
-class Sides:
-    """Plays the Benchmark's side command as scripts/bench would in a checkout, but in this process, the checkout's code
-    being only what this test committed: hearing with the models its models.txt names, on a Mac whose Benchmark folder
-    is `benchmark_folder`."""
+class TheMac:
+    """The Mac each run of a test plays on, as scripts/bench would, its Benchmark folder `benchmark_folder` and its Home
+    shelf `shelf` holding English's Test set, `fingerprint`; with what the next run's Haiku and MetricX do."""
 
     shelf: FakeHomeShelf
     fingerprint: str
     benchmark_folder: Path
-    # How long Haiku takes to answer, in seconds on the Mac's clock; whether the code after the change translates into
-    # Hangul, so its Korean no longer matches the English; and the Quality estimator standing in for MetricX.
+    # How long Haiku takes to answer, in seconds on the Mac's clock; whether it translates into Hangul, so its Korean no
+    # longer matches the English; and the Quality estimator standing in for MetricX.
     haiku_seconds: float = 0.0
-    after_in_hangul: bool = False
+    in_hangul: bool = False
     quality_estimator: FakeQualityEstimator = field(default_factory=FakeQualityEstimator)
-    # The Mac's one clock, which the run and both its sides read.
+    # The Mac's one clock, which every run reads.
     clock: SteppedClock = field(default_factory=SteppedClock)
-    # Each side's translator, standing in for Haiku, guessing each "…" and translating, in the order played.
+    # Each run's translator, standing in for Haiku, guessing each "…" and translating, in the order played.
     translators: list[FakeTranslator] = field(default_factory=list)
-    # Whether before is played by code from before the 2×2 translated, keeping no translation figures.
-    before_untranslated: bool = False
-    # How many asks each side's Haiku holds its answers back for, as Haiku's own wait is real; and those
-    # Haikus.
+    # How many asks each run's Haiku holds its answers back for, as Haiku's own wait is real; and those Haikus.
     haiku_held_for: int = 0
     slow_haikus: list[SlowHaiku] = field(default_factory=list)
-    # What every Translation request and guess of each side's Haiku fails with, if anything.
+    # What every Translation request and guess of each run's Haiku fails with, if anything.
     haiku_fails_with: Exception | None = None
 
     def __post_init__(self) -> None:
@@ -261,20 +241,16 @@ class Sides:
 
     @property
     def material(self) -> BenchmarkMaterial:
-        """The Benchmark's material the code of both sides reads: the test's own."""
+        """The Benchmark's material every run reads: the test's own."""
         return a_material(self.benchmark_folder.parent)
 
-    def asked(self, asked: Sequence[str], checkout: Path | None = None) -> Command:
-        """What scripts/bench `asked` names in `checkout`, or the working copy for the run itself, which plays no side:
-        for translation, Haiku answering `haiku_seconds` late on the Mac's clock, in Hangul after the change if
-        `after_in_hangul`."""
-        return command_asked(asked, self.material, lambda direction: self.translation(direction, checkout))
+    def asked(self, asked: Sequence[str]) -> Command:
+        """What scripts/bench `asked` names, Haiku as this Mac's knobs now say."""
+        return command_asked(asked, self.material, self.translation)
 
-    def translation(self, direction: TranslationDirection, checkout: Path | None) -> TranslationBenchmark:
-        after = checkout is not None and (checkout / "code.py").read_text() == "after\n"
-        haiku = FakeTranslator(self.clock, self.haiku_seconds, in_hangul=after and self.after_in_hangul)
-        if checkout is not None:
-            self.translators.append(haiku)
+    def translation(self, direction: TranslationDirection) -> TranslationBenchmark:
+        haiku = FakeTranslator(self.clock, self.haiku_seconds, in_hangul=self.in_hangul)
+        self.translators.append(haiku)
         translator: Any = haiku
         if self.haiku_fails_with is not None:
             translator = FailingHaiku(self.haiku_fails_with)
@@ -283,27 +259,19 @@ class Sides:
             self.slow_haikus.append(translator)
         return TranslationBenchmark(direction, translator, haiku.sent, self.quality_estimator)
 
-    def __call__(self, checkout: Path, asked: Sequence[str]) -> None:
-        builds = tuple((checkout / "models.txt").read_text().split("\n")[:-1])
-        playing = self.asked(asked, checkout)
-        assert isinstance(playing, PlaySide)
-        mac = Mac(self.shelf, self.benchmark_folder, self.clock)
-        side(playing.folder, mac, TwoByTwo(self.material, builds, playing.part, checkout))
-        if self.before_untranslated and (checkout / "code.py").read_text() == "before\n":
-            kept = playing.folder / "results.json"
-            results = json.loads(kept.read_text())
-            for figures in (
-                *results["conditions"],
-                *(clip for each in results["conditions"] for clip in each["clips"]),
-            ):
-                del figures["Latency"], figures["Normalized erasure"], figures["Quality estimate"]
-            del results["direction"], results["Translation requests"], results["Quality estimates"]
-            kept.write_text(json.dumps(results))
-
 
 def results_of(run: Path) -> dict[str, Any]:
-    results: dict[str, Any] = json.loads((run / "after" / "results.json").read_text())
+    results: dict[str, Any] = json.loads((run / "results.json").read_text())
     return results
+
+
+def comparison_of(run: Path) -> dict[str, Any]:
+    comparison: dict[str, Any] = json.loads((run / "comparison.json").read_text())
+    return comparison
+
+
+def said_of(run: Path) -> str:
+    return (run / "comparison.md").read_text()
 
 
 def gpus_making_stored_outputs(
@@ -490,42 +458,43 @@ DIARIZATION = ("diarization",)
 ENGLISH_TO_KOREAN = ("translation", "eng_Latn→kor_Hang")
 
 
-def a_run(
-    tmp_path: Path, asked: Sequence[str], clips: Mapping[str, Sequence[Line]], changed: str | None = None, **knobs: Any
-) -> Path:
+def a_run(tmp_path: Path, asked: Sequence[str], clips: Mapping[str, Sequence[Line]], **knobs: Any) -> Path:
     """The run folder of the 2×2, as scripts/bench `asked` plays it, of a Test set of `clips` with their Stored model
-    outputs, after changing Voicewell's code in the file `changed`, if any, its sides played as `knobs` say."""
-    run, _ = a_run_and_its_sides(tmp_path, asked, clips, changed, **knobs)
+    outputs, on a Mac that has kept no run, its Haiku and MetricX as `knobs` say."""
+    run, _ = a_run_and_its_mac(tmp_path, asked, clips, **knobs)
     return run
 
 
-def a_run_and_its_sides(
+def a_run_and_its_mac(
     tmp_path: Path,
     asked: Sequence[str],
     clips: Mapping[str, Sequence[Line]],
-    changed: str | None = None,
     round_trips: tuple[float, float] = (0.0, 0.0),
     **knobs: Any,
-) -> tuple[Path, Sides]:
-    """As `a_run`, with the sides that played it, its Phones answering timing checks after `round_trips`."""
+) -> tuple[Path, TheMac]:
+    """As `a_run`, with the Mac that played it, its Phones answering timing checks after `round_trips`."""
     shelf = FakeHomeShelf(SteppedClock())
     fingerprint = a_two_phone_set(shelf, clips, tmp_path / "a GPU", round_trips)
-    sides = Sides(shelf, fingerprint, tmp_path / "benchmark")
+    mac = TheMac(shelf, fingerprint, tmp_path / "benchmark")
     for name, value in knobs.items():
-        setattr(sides, name, value)
-    return run_again(tmp_path, asked, sides, changed), sides
+        setattr(mac, name, value)
+    return run_again(tmp_path, asked, mac), mac
 
 
-def run_again(tmp_path: Path, asked: Sequence[str], sides: "Sides", changed: str | None = None) -> Path:
-    """The run folder of the 2×2, as scripts/bench `asked` plays it again on the Mac of `sides`, after changing
-    Voicewell's code in the file `changed`, if any, as the working copy was first made."""
-    playing = sides.asked(asked)
+def run_again(
+    tmp_path: Path, asked: Sequence[str], mac: TheMac, changed: str | None = None, unsaved_changes: bool = False
+) -> Path:
+    """The run folder of the 2×2, as scripts/bench `asked` plays it again on `mac`, after first committing a change to
+    Voicewell's code in the file `changed`, if any, from a working copy with `unsaved_changes` or none."""
+    playing = mac.asked(asked)
     assert isinstance(playing, Play)
-    working_copy = a_working_copy(tmp_path, changed)
+    working_copy = the_working_copy(tmp_path)
+    if changed is not None:
+        committed(working_copy, f"changed {changed} after {git(working_copy, 'rev-parse', 'HEAD')[:7]}", changed)
     return run_two_by_two(
-        Mac(sides.shelf, sides.benchmark_folder, sides.clock),
-        TwoByTwo(sides.material, BUILDS, playing.part, working_copy),
-        Checkouts(working_copy, sides),
+        Mac(mac.shelf, mac.benchmark_folder, mac.clock),
+        TwoByTwo(mac.material, BUILDS, playing.part, working_copy),
+        PlayedOn(git(working_copy, "rev-parse", "HEAD"), unsaved_changes),
     )
 
 
@@ -544,34 +513,202 @@ CONDITIONS = [
 ]
 
 
-def conditions_of(run: Path, side: str) -> dict[str, dict[str, Any]]:
-    """Each Condition a side of `run` played, by name, as its results keep it."""
-    results = json.loads((run / side / "results.json").read_text())
-    return {condition["condition"]: condition for condition in results["conditions"]}
+def conditions_of(run: Path) -> dict[str, dict[str, Any]]:
+    """Each Condition `run` played, by name, as its results keep it."""
+    return {condition["condition"]: condition for condition in results_of(run)["conditions"]}
 
 
 # Ann's last two lines of eight heard as someone else's voice.
 ANN_SPLIT = lines([("ann", "ann")] * 6 + [("ann", "ann-2")] * 2)
 
 
+# What a run that found no earlier run of its part says first.
+NO_EARLIER = "No earlier run of this part was kept, so this run is compared with nothing.\n"
+
+
+class TestComparingWithTheLastKeptRun:
+    def test_a_first_run_plays_the_working_copy_once_and_keeps_its_metrics_with_nothing_to_compare(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+
+        assert sorted(path.name for path in run.iterdir()) == [
+            "comparison.json",
+            "comparison.md",
+            "results.json",
+            "viewer.json",
+        ]
+        assert list(conditions_of(run)) == CONDITIONS[:2]
+        assert results_of(run)["commit"] == git(the_working_copy(tmp_path), "rev-parse", "HEAD")
+        comparison = comparison_of(run)
+        assert comparison["earlier"] is None
+        assert (comparison["conditions"], comparison["clips"]) == ([], [])
+        said = said_of(run)
+        assert said.startswith(NO_EARLIER)
+        assert "  - alone-1: Coverage 75%; 1 speaker, 2 voices\n" in said
+        assert "moved" not in said and "→" not in said
+        # Only runs, its turn, and what the Mac keeps for any run: never a copy of the code nor a kept side.
+        assert not {"before-code", "before-sides"} & {path.name for path in (tmp_path / "benchmark").iterdir()}
+
+    def test_a_second_run_on_the_same_code_compares_with_the_first_and_names_it(self, tmp_path: Path) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        # Haiku now writes Hangul, which strays from the English, so the Quality estimate rises.
+        mac.in_hangul = True
+        second = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        commit = git(the_working_copy(tmp_path), "rev-parse", "HEAD")
+        earlier = comparison_of(second)["earlier"]
+        assert earlier == {
+            "run": first.name,
+            "started_at": results_of(first)["started_at"],
+            "commit": commit,
+            "unsaved_changes": False,
+        }
+        said = said_of(second)
+        assert said.startswith(
+            f"Compared with run {first.name}, the last kept of this part, played 2026-01-01 00:00 on commit "
+            f"{commit[:7]}.\n"
+        )
+        # The fake estimator's rule: every English word missing from the Hangul is the worst, 25.
+        assert "- Quality estimate: median 0 → 25, worst 0 → 25\n" in said
+        assert (
+            "  - alone-1: Latency 3.12 s, worst 3.12 s; Normalized erasure 0; Quality estimate 0 → 25, worst 0 → 25\n"
+            in said
+        )
+        assert "- 4 Condition or Clips moved.\n" in said
+        moved = comparison_of(second)["conditions"][0]["moved"]
+        assert moved["Quality estimate.median"] == {"earlier_run": 0.0, "this_run": 25.0}
+
+    def test_a_run_played_with_unsaved_changes_is_named_so_by_the_next_run(self, tmp_path: Path) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
+        unsaved = run_again(tmp_path, DIARIZATION, mac, unsaved_changes=True)
+        after_it = run_again(tmp_path, DIARIZATION, mac)
+
+        commit = git(the_working_copy(tmp_path), "rev-parse", "HEAD")
+        assert said_of(unsaved).startswith(f"Compared with run {first.name}, the last kept of this part, played ")
+        assert f"on commit {commit[:7]}.\n" in said_of(unsaved)
+        assert said_of(after_it).startswith(
+            f"Compared with run {unsaved.name}, the last kept of this part, played 2026-01-01 00:00 on commit "
+            f"{commit[:7]} with unsaved changes.\n"
+        )
+
+    def test_a_run_compares_only_with_a_run_of_its_own_part_and_translation_direction(self, tmp_path: Path) -> None:
+        korean, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        chinese = run_again(tmp_path, ("translation", "eng_Latn→zho_Hans"), mac)
+        diarization = run_again(tmp_path, DIARIZATION, mac)
+        korean_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        diarization_again = run_again(tmp_path, DIARIZATION, mac)
+
+        assert comparison_of(chinese)["earlier"] is None
+        assert comparison_of(diarization)["earlier"] is None
+        assert comparison_of(korean_again)["earlier"]["run"] == korean.name
+        assert comparison_of(diarization_again)["earlier"]["run"] == diarization.name
+
+    def test_the_earlier_run_is_the_one_that_started_last_even_once_an_older_runs_files_are_rewritten(
+        self, tmp_path: Path
+    ) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
+        second = run_again(tmp_path, DIARIZATION, mac)
+        # The first run's files written again after the second's, as copying its folder back in place would.
+        for file in first.iterdir():
+            file.write_bytes(file.read_bytes())
+        third = run_again(tmp_path, DIARIZATION, mac)
+
+        assert comparison_of(third)["earlier"]["run"] == second.name
+
+    def test_a_run_that_stopped_part_way_or_one_played_before_and_after_is_never_the_earlier_run(
+        self, tmp_path: Path
+    ) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        # Heard again with a line mumbled, so Haiku is asked to guess it, and fails.
+        heard_again(mac, tmp_path, {"alone-1": [*ALONE[:1], replace(ALONE[1], mumbled=True), *ALONE[2:]]})
+        mac.haiku_fails_with = Stopped("Haiku couldn't be reached.")
+        with pytest.raises(Stopped):
+            run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        mac.haiku_fails_with = None
+        # A run kept by the Benchmark when it played the code before and after a change, kept after the first.
+        two_sided = tmp_path / "benchmark" / "runs" / "2026-12-16-1356-translation"
+        for side in ("before", "after"):
+            (two_sided / side).mkdir(parents=True)
+            shutil.copy(first / "results.json", two_sided / side / "results.json")
+        (two_sided / "comparison.json").write_text(json.dumps({"played": {"part": "translation"}}))
+        after = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        assert comparison_of(after)["earlier"]["run"] == first.name
+        assert sorted(path.name for path in (tmp_path / "benchmark" / "runs").iterdir()) == sorted(
+            [first.name, two_sided.name, after.name]
+        )
+
+    def test_a_first_run_opens_in_the_viewer_with_its_own_metrics_and_errors_marked_against_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+
+        viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
+
+        assert viewed["compared_with"] == NO_EARLIER.strip()
+        assert viewed["earlier_run"] is None
+        assert viewed["errors"] and {error["status"] for error in viewed["errors"]} == {"found"}
+        assert {mark["earlier_run"] for mark in viewed["whole_run"]} == {None}
+        assert "75%" in {mark["this_run"] for mark in viewed["whole_run"]}
+        assert viewed["first_view"]["verdict"] == "No earlier run to compare with"
+
+    def test_a_run_opens_in_the_viewer_beside_the_earlier_run_naming_it_and_marking_its_errors_fixed(
+        self, tmp_path: Path
+    ) -> None:
+        # The fake translator's capitals copy every English word, so each Clause is left untranslated, until it writes
+        # Hangul.
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"turns-1": TAKING_TURNS})
+        mac.in_hangul = True
+        second = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        viewed = TestClient(viewer_page(str(second), tmp_path / "runs")).get("/viewed").json()
+
+        assert viewed["compared_with"] == said_of(second).splitlines()[0]
+        assert first.name in viewed["compared_with"]
+        untranslated = [error for error in viewed["errors"] if error["kind"] == "Left untranslated"]
+        assert [error["place"] for error in untranslated] == ["turns-1, 1 phone"] * 4 + ["turns-1, 2 phones"] * 4
+        assert all(error["status"] == "fixed" and error["target"] == "kor_Hang" for error in untranslated)
+        earliest = untranslated[0]
+        # From its first word said until its translation reached the reader, once Bob began.
+        assert (earliest["said"], earliest["from_s"], earliest["to_s"]) == (" ".join(LINE_WORDS), 0.0, 8.1)
+        assert "APPLE" in earliest["earlier_run"] and "APPLE" not in earliest["this_run"]
+        assert {mark["moved"] for mark in viewed["whole_run"] if mark["name"].startswith("Quality estimate")} == {
+            "worse"
+        }
+
+    def test_a_run_whose_earlier_runs_folder_was_deleted_opens_as_compared_with_nothing(self, tmp_path: Path) -> None:
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        second = run_again(tmp_path, DIARIZATION, mac)
+        shutil.rmtree(first)
+
+        viewed = TestClient(viewer_page(str(second), tmp_path / "runs")).get("/viewed").json()
+
+        assert viewed["compared_with"] == (
+            f"Run {first.name}, which this run was compared with, is no longer kept, so it is compared with nothing."
+        )
+        assert viewed["earlier_run"] is None
+        assert {error["status"] for error in viewed["errors"]} == {"found"}
+        assert {mark["earlier_run"] for mark in viewed["whole_run"]} == {None}
+
+
 class TestTheDiarizationBenchmark:
     def test_a_diarization_run_plays_all_four_conditions_and_shows_only_its_metrics_translating_nothing(
         self, tmp_path: Path
     ) -> None:
-        run, sides = a_run_and_its_sides(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        run, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
 
-        for played_by in ("before", "after"):
-            played = conditions_of(run, played_by)
-            assert list(played) == CONDITIONS
-            assert [clip["name"] for clip in played["1 speaker heard by 1 phone"]["clips"]] == ["alone-1"]
-            assert [clip["name"] for clip in played["2 speakers heard by 2 phones"]["clips"]] == ["turns-1"]
+        played = conditions_of(run)
+        assert list(played) == CONDITIONS
+        assert [clip["name"] for clip in played["1 speaker heard by 1 phone"]["clips"]] == ["alone-1"]
+        assert [clip["name"] for clip in played["2 speakers heard by 2 phones"]["clips"]] == ["turns-1"]
         # No translator nor Quality estimator was ever built or asked.
-        assert (sides.translators, sides.quality_estimator.asked) == ([], [])
+        assert (mac.translators, mac.quality_estimator.asked) == ([], [])
         assert "Translation requests" not in results_of(run)
         assert run.name.endswith("-diarization")
-        assert json.loads((run / "comparison.json").read_text())["played"] == {"part": "diarization", "direction": None}
-        said = (run / "comparison.md").read_text()
-        assert said.startswith("**The Diarization benchmark** (2 Clips, each in its Conditions)\n")
+        assert comparison_of(run)["played"] == {"part": "diarization", "direction": None}
+        said = said_of(run)
+        assert "\n**The Diarization benchmark** (2 Clips, each in its Conditions)\n" in said
         assert all(f"**{condition}**" in said for condition in CONDITIONS)
         assert "- Coverage: median 100%, minimum 100%\n" in said
         assert "- Speaker count error: 1 speaker, median 1 voice, farthest 1 voice\n" in said
@@ -582,10 +719,10 @@ class TestTheDiarizationBenchmark:
         run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
 
         for condition in ("1 speaker heard by 1 phone", "1 speaker heard by 2 phones"):
-            [clip] = conditions_of(run, "after")[condition]["clips"]
+            [clip] = conditions_of(run)[condition]["clips"]
             # 18 s of her 24 s are in the Turns given her bigger voice.
             assert (clip["Coverage"], clip["speakers"], clip["voices"]) == (0.75, 1, 2)
-        assert "  - alone-1: Coverage 75%; 1 speaker, 2 voices\n" in (run / "comparison.md").read_text()
+        assert "  - alone-1: Coverage 75%; 1 speaker, 2 voices\n" in said_of(run)
 
     def test_two_speakers_held_by_one_voice_read_the_share_of_the_one_who_said_more_as_purity(
         self, tmp_path: Path
@@ -594,20 +731,20 @@ class TestTheDiarizationBenchmark:
         run = a_run(tmp_path, DIARIZATION, {"turns-1": lines([("ann", "ann")] * 3 + [("bob", "ann")])})
 
         for condition in ("2 speakers heard by 1 phone", "2 speakers heard by 2 phones"):
-            played = conditions_of(run, "after")[condition]
+            played = conditions_of(run)[condition]
             [clip] = played["clips"]
             assert (clip["Purity"], clip["speakers"], clip["voices"]) == (0.75, 2, 1)
             assert played["Purity"] == {"median": 0.75, "minimum": 0.75}
-        assert "  - turns-1: Coverage 100%; Purity 75%; 2 speakers, 1 voice\n" in (run / "comparison.md").read_text()
+        assert "  - turns-1: Coverage 100%; Purity 75%; 2 speakers, 1 voice\n" in said_of(run)
 
     def test_purity_is_absent_on_1_speaker_conditions(self, tmp_path: Path) -> None:
         run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
 
-        played = conditions_of(run, "after")
+        played = conditions_of(run)
         for condition in ("1 speaker heard by 1 phone", "1 speaker heard by 2 phones"):
             assert "Purity" not in played[condition]
             assert all("Purity" not in clip for clip in played[condition]["clips"])
-        said = (run / "comparison.md").read_text().split("**")
+        said = said_of(run).split("**")
         alone = said[said.index("1 speaker heard by 1 phone") + 1] + said[said.index("1 speaker heard by 2 phones") + 1]
         assert "Purity" not in alone
         assert "Purity" in said[said.index("2 speakers heard by 1 phone") + 1]
@@ -615,7 +752,7 @@ class TestTheDiarizationBenchmark:
     def test_a_1_phone_condition_plays_only_the_first_phone(self, tmp_path: Path) -> None:
         run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE})
 
-        viewed = json.loads((run / "after" / "viewer.json").read_text())
+        viewed = json.loads((run / "viewer.json").read_text())
         heard_by = {clip["name"]: [phone["name"] for phone in clip["phones"]] for clip in viewed["clips"]}
         assert heard_by == {"alone-1, 1 phone": ["phone-1"], "alone-1, 2 phones": ["phone-1", "phone-2"]}
 
@@ -640,37 +777,33 @@ class TestTheTranslationBenchmark:
     ) -> None:
         run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
 
-        for played_by in ("before", "after"):
-            played = conditions_of(run, played_by)
-            assert list(played) == CONDITIONS
-            assert json.loads((run / played_by / "results.json").read_text())["direction"] == "eng_Latn→kor_Hang"
-            assert all(played[condition]["Latency"]["median_s"] == LATENCY for condition in CONDITIONS)
-            assert all("Coverage" not in played[condition] for condition in CONDITIONS)
+        played = conditions_of(run)
+        assert list(played) == CONDITIONS
+        assert results_of(run)["direction"] == "eng_Latn→kor_Hang"
+        assert all(played[condition]["Latency"]["median_s"] == LATENCY for condition in CONDITIONS)
+        assert all("Coverage" not in played[condition] for condition in CONDITIONS)
         assert run.name.endswith("-translation")
-        played_as = json.loads((run / "comparison.json").read_text())["played"]
-        assert played_as == {"part": "translation", "direction": "eng_Latn→kor_Hang"}
-        said = (run / "comparison.md").read_text()
-        assert said.startswith(
-            "**The Translation benchmark** (2 Clips, each in its Conditions, translated English → Korean)\n"
-        )
+        assert comparison_of(run)["played"] == {"part": "translation", "direction": "eng_Latn→kor_Hang"}
+        said = said_of(run)
+        assert (
+            "\n**The Translation benchmark** (2 Clips, each in its Conditions, translated English → Korean)\n"
+        ) in said
         assert all(f"**{condition}**" in said for condition in CONDITIONS)
         for diarization in ("Coverage", "Purity", "Speaker count error", "voices"):
             assert diarization not in said
 
-    def test_a_translation_run_plays_only_the_direction_it_is_given_and_keeps_no_before(self, tmp_path: Path) -> None:
+    def test_a_translation_run_plays_only_the_direction_it_is_given(self, tmp_path: Path) -> None:
         run = a_run(tmp_path, ("translation", "eng_Latn->zho_Hans"), {"alone-1": ALONE})
 
-        for played_by in ("before", "after"):
-            assert json.loads((run / played_by / "results.json").read_text())["direction"] == "eng_Latn→zho_Hans"
-        assert "English → Chinese" in (run / "comparison.md").read_text()
-        assert not (tmp_path / "benchmark" / "before-sides").exists()
+        assert results_of(run)["direction"] == "eng_Latn→zho_Hans"
+        assert "English → Chinese" in said_of(run)
 
     def test_each_condition_holds_the_translation_metrics_per_clip_and_as_median_and_worst_leaving_out_haikus_wait(
         self, tmp_path: Path
     ) -> None:
         run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS}, haiku_seconds=5.0)
 
-        for name, played in conditions_of(run, "after").items():
+        for name, played in conditions_of(run).items():
             [clip] = played["clips"]
             assert clip["Latency"] == {"median_s": LATENCY, "worst_s": LATENCY}, name
             assert played["Latency"] == {"median_s": LATENCY, "worst_s": LATENCY}, name
@@ -679,7 +812,7 @@ class TestTheTranslationBenchmark:
             assert played["Normalized erasure"] == {"median": 0.0, "worst": 0.0}, name
             assert clip["Quality estimate"] == {"median": 0.0, "worst": 0.0}, name
             assert played["Quality estimate"] == {"median": 0.0, "worst": 0.0}, name
-        said = (run / "comparison.md").read_text()
+        said = said_of(run)
         assert "- Latency: median 3.12 s, worst 3.12 s\n" in said
         assert "- Normalized erasure: median 0, worst 0\n" in said
         assert "- Quality estimate: median 0, worst 0\n" in said
@@ -688,41 +821,44 @@ class TestTheTranslationBenchmark:
         ) in said
 
     def test_a_slow_haiku_is_asked_for_more_clips_at_once_than_there_are_players(self, tmp_path: Path) -> None:
-        # Each side plays 4 Clips, each saying words of its own, in 2 Conditions on 3 players; a Clip waiting on Haiku
+        # The run plays 4 Clips, each saying words of its own, in 2 Conditions on 3 players; a Clip waiting on Haiku
         # holds no other up.
         clips = {f"says-{word}": [Line("ann", "ann", 0.0, words=(word,) * 6)] for word in LINE_WORDS[:4]}
-        run, sides = a_run_and_its_sides(tmp_path, ENGLISH_TO_KOREAN, clips, haiku_held_for=4)
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, clips, haiku_held_for=4)
 
-        # Only before asks Haiku: after's code is the same, so its every ask is remembered.
-        assert max(haiku.most_out for haiku in sides.slow_haikus) == 4
+        [slow] = mac.slow_haikus
+        assert slow.most_out == 4
         # A Clip's 2 Conditions ask the same at once, sent to Haiku once, so each gets the same reply.
-        before = sides.translators[0]
-        assert len({repr(request) for request in before.requests}) == len(before.requests)
-        # After, every answer remembered, reads just as before did, waiting on Haiku.
-        assert "- Nothing moved.\n" in (run / "comparison.md").read_text()
+        [haiku] = mac.translators
+        assert len({repr(request) for request in haiku.requests}) == len(haiku.requests)
 
-    def test_a_translation_request_haiku_fails_stops_the_run_at_once_saying_why(self, tmp_path: Path) -> None:
+    def test_a_translation_request_haiku_fails_stops_the_run_at_once_saying_why_keeping_nothing(
+        self, tmp_path: Path
+    ) -> None:
         failure = Stopped("Haiku couldn't be reached.")
 
         with pytest.raises(Stopped) as stopped:
             a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS}, haiku_fails_with=failure)
 
         assert str(stopped.value) == "Haiku couldn't be reached."
+        assert list((tmp_path / "benchmark" / "runs").iterdir()) == []
 
-    def test_an_unchanged_after_shows_nothing_moved_and_asks_haiku_and_metricx_nothing_new(
+    def test_a_run_again_on_unchanged_code_shows_nothing_moved_and_asks_haiku_and_metricx_nothing_new(
         self, tmp_path: Path
     ) -> None:
-        run, sides = a_run_and_its_sides(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
-        before, after = sides.translators
+        before, after = mac.translators
         assert before.requests and not after.requests
-        said = (run / "comparison.md").read_text()
+        said = said_of(again)
         assert "- Nothing moved.\n" in said
-        results = json.loads((run / "after" / "results.json").read_text())
+        assert "fresh" not in said
+        results = results_of(again)
         translations = results["Translation requests"]
         assert translations["fresh"] == 0 and translations["remembered"] >= len(before.requests)
-        estimated = json.loads((run / "before" / "results.json").read_text())["Quality estimates"]["fresh"]
-        assert estimated and len(sides.quality_estimator.asked) == estimated
+        estimated = results_of(first)["Quality estimates"]["fresh"]
+        assert estimated and len(mac.quality_estimator.asked) == estimated
         assert results["Quality estimates"] == {"fresh": 0, "remembered": estimated}
 
     def test_a_translation_taken_back_raises_normalized_erasure_over_the_final_length(self, tmp_path: Path) -> None:
@@ -732,38 +868,23 @@ class TestTheTranslationBenchmark:
 
         # 6 "…" taken back, over the final translation's 188 visible characters: "[kor_Hang]", 10; three lines of
         # "APPLE BANANA CHERRY DATES ELDER FIGS", 31 each; and the guessed line, each word "kor_Hang:" and itself, 85.
-        for name, played in conditions_of(run, "after").items():
+        for name, played in conditions_of(run).items():
             [clip] = played["clips"]
             assert clip["Normalized erasure"] == round(6 / 188, 4) == 0.0319, name
             assert played["Normalized erasure"] == {"median": 0.0319, "worst": 0.0319}, name
-        compared = (run / "comparison.md").read_text()
+        compared = said_of(run)
         assert "- Normalized erasure: median 0.03, worst 0.03\n" in compared
         assert "; Normalized erasure 0.03; " in compared
 
     def test_hangul_that_strays_from_its_english_raises_the_quality_estimate(self, tmp_path: Path) -> None:
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE}, after_in_hangul=True)
+        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE}, in_hangul=True)
 
         # The fake estimator's rule: every English word missing from the Hangul is the worst, 25.
-        for played_by, estimate in (("before", 0.0), ("after", 25.0)):
-            for name, played in conditions_of(run, played_by).items():
-                [clip] = played["clips"]
-                assert clip["Quality estimate"] == {"median": estimate, "worst": estimate}, name
-                assert played["Quality estimate"] == {"median": estimate, "worst": estimate}, name
-        said = (run / "comparison.md").read_text()
-        assert "- Quality estimate: median 0 → 25, worst 0 → 25\n" in said
-        assert "Quality estimate 0 → 25, worst 0 → 25\n" in said
-
-    def test_a_before_played_by_code_that_did_not_translate_shows_its_translation_metrics_as_none(
-        self, tmp_path: Path
-    ) -> None:
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE}, before_untranslated=True)
-
-        said = (run / "comparison.md").read_text()
-        assert "- Latency: median none → 3.12 s, worst none → 3.12 s\n" in said
-        assert "- Normalized erasure: median none → 0, worst none → 0\n" in said
-        assert "; Normalized erasure none → 0; Quality estimate none → 0, worst none → 0\n" in said
-        moved = json.loads((run / "comparison.json").read_text())["conditions"][0]["moved"]
-        assert moved["Latency.median_s"] == {"before": None, "after": LATENCY}
+        for name, played in conditions_of(run).items():
+            [clip] = played["clips"]
+            assert clip["Quality estimate"] == {"median": 25.0, "worst": 25.0}, name
+            assert played["Quality estimate"] == {"median": 25.0, "worst": 25.0}, name
+        assert "- Quality estimate: median 25, worst 25\n" in said_of(run)
 
     def test_a_translation_run_opens_in_the_viewer_with_each_conditions_worst_estimated_clauses_first(
         self, tmp_path: Path
@@ -784,25 +905,11 @@ class TestTheTranslationBenchmark:
             # It opens when its translation reached the reader, once the line was said.
             assert mumbled["at"] > said[1].end
 
-    def test_a_clause_left_untranslated_shows_as_an_error_at_its_moment_in_its_clip(self, tmp_path: Path) -> None:
-        # The fake translator's capitals copy every English word before the change, and are Hangul after it.
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"turns-1": TAKING_TURNS}, after_in_hangul=True)
-
-        viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
-
-        untranslated = [error for error in viewed["errors"] if error["kind"] == "Left untranslated"]
-        assert [error["place"] for error in untranslated] == ["turns-1, 1 phone"] * 4 + ["turns-1, 2 phones"] * 4
-        assert all(error["status"] == "fixed" and error["target"] == "kor_Hang" for error in untranslated)
-        first = untranslated[0]
-        # From its first word said until its translation reached the reader, once Bob began.
-        assert (first["said"], first["from_s"], first["to_s"]) == (" ".join(LINE_WORDS), 0.0, 8.1)
-        assert "APPLE" in first["before"] and "APPLE" not in first["after"]
-        assert "Quality estimate over limit" not in {error["kind"] for error in viewed["errors"]}
-
     def test_a_translation_runs_viewer_shows_who_spoke_when_errors_beside_translation_errors(
         self, tmp_path: Path
     ) -> None:
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ANN_SPLIT}, after_in_hangul=True)
+        # The fake translator's capitals copy every English word, so each Clause is left untranslated.
+        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ANN_SPLIT})
 
         viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
 
@@ -814,113 +921,112 @@ class TestTheTranslationBenchmark:
         }
 
 
-# How many Clip plays each side of a run played who-spoke-when for, and how many it took who-spoke-when's hand-off from
-# the Mac's cache instead, as its results keep them.
+# How many Clip plays a run played who-spoke-when for, and how many it took who-spoke-when's hand-off from the Mac's
+# cache for instead, as its results keep them.
 HAND_OFFS = "Who-spoke-when's hand-offs"
 
 
-def hand_offs(run: Path) -> dict[str, dict[str, int]]:
-    """How each side of `run` came by who-spoke-when's hand-off to translation, by side."""
-    return {side: json.loads((run / side / "results.json").read_text())[HAND_OFFS] for side in ("before", "after")}
+def hand_offs(run: Path) -> dict[str, int]:
+    """How `run` came by who-spoke-when's hand-off to translation."""
+    counts: dict[str, int] = results_of(run)[HAND_OFFS]
+    return counts
 
 
-def heard_again(sides: Sides, tmp_path: Path, clips: Mapping[str, Sequence[Line]]) -> None:
-    """The Stored model outputs of the Home shelf of `sides` heard again, of the same audio, as `clips` say, and the
+def heard_again(mac: TheMac, tmp_path: Path, clips: Mapping[str, Sequence[Line]]) -> None:
+    """The Stored model outputs of the Home shelf of `mac` heard again, of the same audio, as `clips` say, and the
     Mac's copies of the old ones gone."""
     shelf = FakeHomeShelf(SteppedClock())
     a_two_phone_set(shelf, clips, tmp_path / "another GPU")
     for name in shelf.names("stored-model-outputs/"):
-        sides.shelf.put(name, shelf.get(name).content)
-    shutil.rmtree(sides.benchmark_folder / "stored-model-outputs")
+        mac.shelf.put(name, shelf.get(name).content)
+    shutil.rmtree(mac.benchmark_folder / "stored-model-outputs")
 
 
-def viewed_clips(run: Path, side: str) -> list[dict[str, Any]]:
-    """Each Clip a side of `run` played, as the Viewer shows it, but for the invite and audio keys each session makes
-    afresh, and where the Mac keeps its Recordings."""
-    viewed = (run / side / "viewer.json").read_text()
+def viewed_clips(run: Path) -> list[dict[str, Any]]:
+    """Each Clip `run` played, as the Viewer shows it, but for the invite and audio keys each session makes afresh, and
+    where the Mac keeps its Recordings."""
+    viewed = (run / "viewer.json").read_text()
     blanked = re.sub(r'"(invite|audio_path|recording_file)": "[^"]*"', r'"\1": ""', viewed)
     clips: list[dict[str, Any]] = json.loads(blanked)["clips"]
     return clips
 
 
 class TestTheHandOffCache:
-    def test_with_only_translation_code_changed_after_reuses_befores_hand_off_hearing_nothing(
+    def test_with_only_translation_code_changed_a_run_reuses_the_earlier_runs_hand_off_hearing_nothing(
         self, tmp_path: Path
     ) -> None:
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS}, BUBBLES)
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac, BUBBLES)
 
         # Each Clip in its 2 Conditions.
-        assert hand_offs(run) == {"before": {"played": 4, "reused": 0}, "after": {"played": 0, "reused": 4}}
-        before, after = (
-            json.loads((run / side / "results.json").read_text())["Decoding"] for side in ("before", "after")
-        )
-        # Before's Listener heard each Clip, and its windows were decoded; after's was asked to hear nothing.
-        assert before["fresh"] + before["remembered"] > 0
-        assert after == {"fresh": 0, "remembered": 0}
+        assert hand_offs(first) == {"played": 4, "reused": 0}
+        assert hand_offs(again) == {"played": 0, "reused": 4}
+        # The first run's Listener heard each Clip, and its windows were decoded; the second's was asked to hear nothing.
+        decoded = results_of(first)["Decoding"]
+        assert decoded["fresh"] + decoded["remembered"] > 0
+        assert results_of(again)["Decoding"] == {"fresh": 0, "remembered": 0}
         assert (
-            "- After reused who-spoke-when's hand-off from the Mac's cache for 4 of its 4 Clip plays, hearing nothing for "
-            "them, and before for 0 of its 4; the rest played who-spoke-when and cached it.\n"
-        ) in (run / "comparison.md").read_text()
+            "- Who-spoke-when's hand-off was reused from the Mac's cache for 4 of the run's 4 Clip plays, hearing "
+            "nothing for them; the rest played who-spoke-when and cached it.\n"
+        ) in said_of(again)
 
-    def test_a_translation_side_from_the_cache_reads_as_one_played_whole(self, tmp_path: Path) -> None:
+    def test_a_translation_run_from_the_cache_reads_as_one_played_whole(self, tmp_path: Path) -> None:
         # Bob's first line is mumbled, so the reader is shown guesses, which the Session app puts in its Saved line;
         # Ann's last two lines are heard as another voice.
         # Its Phones answer timing checks after round trips of their own, so the session's clock moves at those moments.
         said = [*TAKING_TURNS[:1], replace(TAKING_TURNS[1], mumbled=True), *TAKING_TURNS[2:]]
         clips = {"turns-1": said, "alone-1": ANN_SPLIT}
-        run, _ = a_run_and_its_sides(tmp_path, ENGLISH_TO_KOREAN, clips, BUBBLES, round_trips=(0.05, 0.3))
+        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, clips, round_trips=(0.05, 0.3))
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac, BUBBLES)
 
-        assert hand_offs(run)["after"] == {"played": 0, "reused": 4}
-        assert conditions_of(run, "after") == conditions_of(run, "before")
-        before, after = (viewed_clips(run, side) for side in ("before", "after"))
+        assert hand_offs(again) == {"played": 0, "reused": 4}
+        assert conditions_of(again) == conditions_of(first)
         # Each Clip as the Viewer shows it: its Trace, what each Phone was sent and when, its Errors and its Clauses.
-        assert after == before
-        assert any(clip["trace"] for clip in after)
-        assert "- Nothing moved.\n" in (run / "comparison.md").read_text()
+        assert viewed_clips(again) == viewed_clips(first)
+        assert any(clip["trace"] for clip in viewed_clips(again))
+        assert "- Nothing moved.\n" in said_of(again)
 
     def test_a_change_outside_translation_remakes_the_hand_off(self, tmp_path: Path) -> None:
-        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS}, TRANSCRIPT)
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac, TRANSCRIPT)
 
-        assert hand_offs(run) == {"before": {"played": 4, "reused": 0}, "after": {"played": 4, "reused": 0}}
+        assert hand_offs(again) == {"played": 4, "reused": 0}
 
-    def test_a_run_again_reuses_the_hand_off_but_new_stored_model_outputs_remake_it(self, tmp_path: Path) -> None:
-        clips = {"alone-1": ALONE}
-        _, sides = a_run_and_its_sides(tmp_path, ENGLISH_TO_KOREAN, clips, BUBBLES)
-
-        again = run_again(tmp_path, ENGLISH_TO_KOREAN, sides)
+    def test_new_stored_model_outputs_remake_the_hand_off(self, tmp_path: Path) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
         # Her last line heard as another voice.
-        heard_again(sides, tmp_path, {"alone-1": lines([("ann", "ann")] * 3 + [("ann", "ann-2")])})
-        remade = run_again(tmp_path, ENGLISH_TO_KOREAN, sides)
+        heard_again(mac, tmp_path, {"alone-1": lines([("ann", "ann")] * 3 + [("ann", "ann-2")])})
+        remade = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
-        assert hand_offs(again) == {"before": {"played": 0, "reused": 2}, "after": {"played": 0, "reused": 2}}
-        assert hand_offs(remade) == {"before": {"played": 2, "reused": 0}, "after": {"played": 0, "reused": 2}}
+        assert hand_offs(remade) == {"played": 2, "reused": 0}
+        assert hand_offs(again) == {"played": 0, "reused": 2}
 
     def test_a_diarization_run_leaves_the_hand_off_a_translation_run_of_the_same_code_reuses(
         self, tmp_path: Path
     ) -> None:
-        diarization, sides = a_run_and_its_sides(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
-        translation = run_again(tmp_path, ENGLISH_TO_KOREAN, sides)
+        diarization, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        again = run_again(tmp_path, DIARIZATION, mac)
+        translation = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
-        # A diarization side plays who-spoke-when, as it is what it measures, even with a hand-off cached.
-        assert hand_offs(diarization) == {"before": {"played": 4, "reused": 0}, "after": {"played": 4, "reused": 0}}
-        assert hand_offs(translation) == {"before": {"played": 0, "reused": 4}, "after": {"played": 0, "reused": 4}}
+        # A diarization run plays who-spoke-when, as it is what it measures, even with a hand-off cached.
+        assert hand_offs(diarization) == hand_offs(again) == {"played": 4, "reused": 0}
+        assert hand_offs(translation) == {"played": 0, "reused": 4}
 
-    def test_a_translation_side_from_a_diarization_runs_hand_off_reads_as_one_played_whole(
-        self, tmp_path: Path
-    ) -> None:
-        # As in a side from the cache read whole: a mumbled line, a speaker split over two voices, and round trips.
+    def test_a_translation_run_from_a_diarization_runs_hand_off_reads_as_one_played_whole(self, tmp_path: Path) -> None:
+        # As in a run from the cache read whole: a mumbled line, a speaker split over two voices, and round trips.
         said = [*TAKING_TURNS[:1], replace(TAKING_TURNS[1], mumbled=True), *TAKING_TURNS[2:]]
         clips = {"turns-1": said, "alone-1": ANN_SPLIT}
-        _, sides = a_run_and_its_sides(tmp_path / "diarized first", DIARIZATION, clips, round_trips=(0.05, 0.3))
-        from_the_cache = run_again(tmp_path / "diarized first", ENGLISH_TO_KOREAN, sides)
+        _, mac = a_run_and_its_mac(tmp_path / "diarized first", DIARIZATION, clips, round_trips=(0.05, 0.3))
+        from_the_cache = run_again(tmp_path / "diarized first", ENGLISH_TO_KOREAN, mac)
         whole = a_run(tmp_path / "played whole", ENGLISH_TO_KOREAN, clips, round_trips=(0.05, 0.3))
 
-        assert hand_offs(from_the_cache)["after"] == {"played": 0, "reused": 4}
-        assert hand_offs(whole)["before"] == {"played": 4, "reused": 0}
+        assert hand_offs(from_the_cache) == {"played": 0, "reused": 4}
+        assert hand_offs(whole) == {"played": 4, "reused": 0}
         # Its Metrics, and each Clip as the Viewer shows it: its Trace, what each Phone was sent, its Errors and Clauses.
-        assert conditions_of(from_the_cache, "after") == conditions_of(whole, "before")
-        assert viewed_clips(from_the_cache, "after") == viewed_clips(whole, "before")
-        assert any(clip["trace"] and clip["clauses"] for clip in viewed_clips(whole, "before"))
+        assert conditions_of(from_the_cache) == conditions_of(whole)
+        assert viewed_clips(from_the_cache) == viewed_clips(whole)
+        assert any(clip["trace"] and clip["clauses"] for clip in viewed_clips(whole))
 
 
 def no_translation(direction: TranslationDirection) -> TranslationBenchmark:
