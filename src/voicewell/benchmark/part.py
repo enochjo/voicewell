@@ -197,8 +197,9 @@ class Benchmark[F: Figures](ABC):
 
     @property
     @abstractmethod
-    def reuses_hand_offs(self) -> bool:
-        """Whether a Clip play takes who-spoke-when's hand-off from the Mac's cache, when one is there."""
+    def cross_validates(self) -> bool:
+        """Whether each Clip is played with the Voice decisions fitted on the other Clips of its Test set (ADR 181),
+        who-spoke-when played every time; else with today's dials, its hand-off taken from the Mac's cache if there."""
 
     @property
     @abstractmethod

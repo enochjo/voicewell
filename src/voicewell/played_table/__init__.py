@@ -22,7 +22,7 @@ from voicewell.bubbles.translator import (
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
-from voicewell.trace import Saying, TraceEntry
+from voicewell.trace import Saying, TraceEntry, TurnAsked
 from voicewell.phone_link import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, phone_connections
 from voicewell.played_table.stand_in_phone import (
     ClosedAs,
@@ -61,6 +61,7 @@ __all__ = [
     "SimulatedPhone",
     "StandInPhones",
     "TraceEntry",
+    "TurnAsked",
     "answered_after",
     "play_table",
 ]
@@ -88,6 +89,8 @@ class PlayedTable:
     # Every change to a Bubble, by each Target language, in the order its readers were told them, each with the
     # clauses it shows and the words they translate, which no Phone is sent.
     bubbles: Mapping[str, tuple[BubbleNow | BubbleGone, ...]] = field(default_factory=dict)
+    # Every beat's Turns as Who said it asked of them, in order.
+    turns_asked: tuple[tuple[TurnAsked, ...], ...] = ()
 
 
 async def play_table(
@@ -133,7 +136,9 @@ async def play_table(
         received = dict(zip(phones, table.received, strict=True))
         as_heard = frozenset(name for name, phone in phones.items() if phone.reads_in in speakable)
         told = {language: tuple(changes) for language, changes in bubbles.items()}
-        played = PlayedTable(session.saved(), closed, shown, received, tuple(kept.moments), as_heard, told)
+        played = PlayedTable(
+            session.saved(), closed, shown, received, tuple(kept.moments), as_heard, told, tuple(kept.turns)
+        )
         await table.name_voices(names_at_the_end(played))
         await session.voices_saved()
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
@@ -141,7 +146,7 @@ async def play_table(
 
 class _Keeping:
     """A Recorder keeping every moment said, in order, each timed on the session's clock `clock` from `started`, as the
-    Stand-in Phones time what each Phone received."""
+    Stand-in Phones time what each Phone received; and every beat's Turns as Who said it asks of them."""
 
     keeps = True
 
@@ -149,10 +154,14 @@ class _Keeping:
         self._clock = clock
         self._started = started
         self.moments: list[TraceEntry] = []
+        self.turns: list[tuple[TurnAsked, ...]] = []
 
     def said(self, saying: Saying) -> None:
         at = (self._clock.now() - self._started).total_seconds()
         self.moments.append(TraceEntry(**vars(saying), at=at))
+
+    def asked(self, turns: tuple[TurnAsked, ...]) -> None:
+        self.turns.append(turns)
 
 
 def answered_after(seconds: float, translator: Translator) -> Callable[[SteppedClock], Translator]:

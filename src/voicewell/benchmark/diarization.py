@@ -9,6 +9,7 @@ import numpy as np
 
 from voicewell.benchmark.clips import Clip, Turn
 from voicewell.benchmark.comparison import beside, counted, figure_said, number_said, percent_said
+from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE, training_examples_in, training_examples_said
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.part import Benchmark, ClauseRule, Identity, MarkedFigure, Metrics, Playing
 from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED, PlayedBack
@@ -16,9 +17,6 @@ from voicewell.benchmark.viewer.file import BenchmarkPart, ErrorKind, ScoredMetr
 from voicewell.hearing import Heard
 from voicewell.played_table import SavedLine
 
-# The one Source language the Diarization benchmark plays: English alone, until one speaker kept as one Voice works
-# there (ADR 0178).
-SOURCE_LANGUAGE = "eng_Latn"
 # Its name, as scripts/bench is asked for it and a run's results keep it.
 DIARIZATION: Final = "diarization"
 # Each Metric's name, as results.json keeps its figures and the Viewer shows them.
@@ -158,21 +156,29 @@ class DiarizationMetrics(Metrics):
         return [*shares, beside(then, clip, _count)]
 
     def run_said(self, now: dict[str, Any]) -> list[str]:
-        return ["- Stored model outputs were replayed; nothing was translated."]
+        made, reused = training_examples_in(now)
+        # Each Clip's Training set is every Clip but itself.
+        others = made + reused - 1
+        return [
+            "- Stored model outputs were replayed; nothing was translated.",
+            f"- Every figure is by Cross-validation: each Clip played with the Voice decisions fitted on the other "
+            f"{counted(others, 'Clip')}. {training_examples_said(made, reused)}",
+        ]
 
 
 @dataclass(frozen=True)
 class DiarizationBenchmark(Benchmark[DiarizationFigures]):
-    """The Diarization benchmark, in English alone, which never translates, so "…" stay unguessed."""
+    """The Diarization benchmark, in English alone, which never translates, so "…" stay unguessed; every Clip played
+    with the Voice decisions fitted on the other Clips, by Cross-validation (ADR 181)."""
 
     @property
     def source(self) -> str:
         return SOURCE_LANGUAGE
 
     @property
-    def reuses_hand_offs(self) -> bool:
+    def cross_validates(self) -> bool:
         # It measures who-spoke-when itself, so always plays it, never taking a cached hand-off.
-        return False
+        return True
 
     @property
     def metrics(self) -> DiarizationMetrics:

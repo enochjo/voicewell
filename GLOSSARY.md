@@ -47,7 +47,7 @@ Everything one **Phone** hears in a session, kept as one audio file.
 _Avoid_: Track, stream
 
 **Home shelf**:
-The store of files on Tigris kept between sessions: each **Group**'s **Enrolled voices**, the app's logs, and the **Benchmark**'s **Test set**, **Training set** and **Stored model outputs**.
+The store of files on Tigris kept between sessions: each **Group**'s **Enrolled voices**, the app's logs, and the **Benchmark**'s **Test set** and **Stored model outputs**.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 **Away limit**:
@@ -127,11 +127,11 @@ The app's guess, for one session, at one **Speaker**, told apart by how they sou
 _Avoid_: Temporary voice, cluster (when talking about the app)
 
 **Clustering threshold**:
-How sure the app must be that a **Turn**, or another **Voice**, is the same **Speaker** as a **Voice** before putting them together: 0.8.
+How sure the app must be that a **Turn** is the same **Speaker** as a **Voice** before putting them together: 0.5, more likely the same than not.
 _Avoid_: Join dial, cutoff
 
 **Merge**:
-The app deciding that two **Voices** are one **Speaker**, after which the second's lines show under the first.
+The app deciding that two **Voices** are one **Speaker**, after which the second's lines show under the first. Today only when both are given one **Voice name**: merging by sound is off until it earns its place again (ADR 181).
 _Avoid_: Join, cleanup
 
 **Enrolled voice**:
@@ -203,7 +203,7 @@ A tool that plays the working copy once, keeps the run, and shows each **Metric*
 _Avoid_: Bench, test suite, gate, before and after
 
 **Diarization benchmark**:
-The part of the **Benchmark** that measures who spoke when, never translating: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** and scored by **Coverage**, **Purity** and **Speaker count error**. A run takes about 30 seconds.
+The part of the **Benchmark** that measures who spoke when, never translating: every **Clip** of the **Test set**, in each **Condition**, replayed from its **Stored model outputs** by **Cross-validation** and scored by **Coverage**, **Purity** and **Speaker count error**. A run takes about 30 seconds.
 _Avoid_: Hearing route, Bench plan, Bench reading, Transcription benchmark (it scores who spoke, not the words)
 
 **Condition**:
@@ -223,16 +223,20 @@ A piece of audio made from **Source meetings**' speech, as **Speakers** in a sim
 _Avoid_: Test clip, case, sample
 
 **Test set**:
-The fixed, stored **Clips** the **Benchmark** plays, from meetings the **Training set** never uses.
+The fixed, stored **Clips** the **Benchmark** plays, each from its own **Source meeting**, no **Speaker** in two of them. The app's learned decisions about **Voices** are fitted on all of them, and judged on them only by **Cross-validation**.
 _Avoid_: Test clip set, corpus, fixtures
 
-**Training set**:
-The fixed, stored **Clips** the app's learned decisions about **Voices** and words are fitted on.
-_Avoid_: Fitting clips, Fitting clip set
+**Cross-validation**:
+Judging the app's learned decisions about **Voices** one **Held-out Clip** at a time: each **Clip** of the **Test set** is played with a fit learned from the **Training set** of all the others, so no figure comes from a **Clip** its fit learned from.
+_Avoid_: Rotation, leave-one-out (unqualified), Validation set
 
-**Validation set**:
-The part of the **Training set**'s meetings held back from fitting, to check a fit on **Speakers** it has not seen.
-_Avoid_: Settings meetings, held-out meetings
+**Training set**:
+The **Clips** of the **Test set** one fit in **Cross-validation** learns from: every one but the **Held-out Clip**.
+_Avoid_: Fitting clips, Fitting clip set, Validation set
+
+**Held-out Clip**:
+The one **Clip** of the **Test set** a fit in **Cross-validation** is judged on and never learns from.
+_Avoid_: Validation set, held-out meetings, Settings meetings, test fold
 
 **Source meeting**:
 A real meeting from a public collection, whose speakers' headset audio **Clips** are made from.

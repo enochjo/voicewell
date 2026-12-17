@@ -14,11 +14,10 @@ The commands you run by hand, and the machinery behind them. Each file says at i
 | run one seam's tests | `uv run pytest tests/<file>` |
 | read the Diarization benchmark: who spoke when in all four Conditions, played once by the working copy and compared with its last kept run, translating nothing | `scripts/bench diarization` |
 | read the Translation benchmark in one Translation direction, such as `eng_Latn→kor_Hang`: all four Conditions, played once by the working copy and compared with its last kept run in that direction | `scripts/bench translation <from>→<to>` |
-| make the Stored model outputs of a spoken language's Test set, and with `training` its Training set, on rented GPUs, so the Benchmark can play them | `scripts/bench make-stored-model-outputs <code> [training]` |
+| make the Stored model outputs of a spoken language's Test set, on rented GPUs, so the Benchmark can play them | `scripts/bench make-stored-model-outputs <code>` |
 | view a run beside its Recordings and the last run it is compared with | `scripts/bench view <run>` |
 | make English's Test set for the Diarization benchmark, 5 one-speaker and 5 two-speaker Clips heard by 2 Phones in the ordinary simulated room, renting nothing | `scripts/make-clips` |
-| make the scorers' training examples from English's Training set and its Stored model outputs, renting nothing | `scripts/make-training-examples` |
-| fit the scorers' learned numbers again from the training examples (spec #709) | `scripts/fit-scorers` |
+| fit the speaker scorer's learned numbers again on every Clip of English's Test set, making or reusing its training examples, renting nothing (#992) | `scripts/fit-scorers` |
 | try Voicewell in a browser, with nothing rented | `scripts/run-on-the-mac` |
 | merge a pull request to main | `scripts/merge <pull request>` |
 

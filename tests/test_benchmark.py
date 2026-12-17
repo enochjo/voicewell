@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import re
+import runpy
 import shutil
 import sqlite3
 import subprocess
@@ -30,6 +31,7 @@ from voicewell.benchmark import (
     BenchmarkMaterial,
     Command,
     Conditions,
+    FitScorers,
     MakingStoredModelOutputs,
     Play,
     PlayedOn,
@@ -40,6 +42,7 @@ from voicewell.benchmark import (
     Stopped,
     play,
     command_asked,
+    fit_scorers,
     hear_on_gpus,
     heard_on_the_gpu,
     kept_clips,
@@ -237,9 +240,7 @@ class TheMac:
 
     def __post_init__(self) -> None:
         # English's Clips are the set the test made.
-        language_material(
-            self.benchmark_folder.parent, "eng_Latn", "clips", {"test": self.fingerprint, "training": None}
-        )
+        language_material(self.benchmark_folder.parent, "eng_Latn", "clips", {"test": self.fingerprint})
 
     @property
     def material(self) -> BenchmarkMaterial:
@@ -280,7 +281,6 @@ def gpus_making_stored_outputs(
     tmp_path: Path,
     shelf: FakeHomeShelf,
     test_set: str,
-    training_set: str = "none made",
     each_clip: timedelta = timedelta(0),
 ) -> tuple[FakeRunPod, MakingStoredModelOutputs]:
     """RunPod's fake, with A5000s free, each GPU booting to hear its order with the Listener's fake, which hears
@@ -299,7 +299,7 @@ def gpus_making_stored_outputs(
     for name in ("pyproject.toml", "uv.lock", "src/code.py"):
         (checkout / name).write_text("# code\n")
     gpus = MakingStoredModelOutputs(
-        test_set, training_set, BUILDS, Renting(runpod, clock), {"TIGRIS_HOME_SECRET": "secret"}, checkout
+        test_set, BUILDS, Renting(runpod, clock), {"TIGRIS_HOME_SECRET": "secret"}, checkout
     )
     return runpod, gpus
 
@@ -330,7 +330,7 @@ class TestMakingStoredModelOutputs:
         # 10 minutes a clip, far slower than planned: by the 2-hour stop, less 5 minutes to end, 11 clips are heard.
         runpod, gpus = gpus_making_stored_outputs(tmp_path, shelf, made, each_clip=timedelta(minutes=10))
 
-        said = hear_on_gpus(False, a_mac(shelf, tmp_path), gpus)
+        said = hear_on_gpus(a_mac(shelf, tmp_path), gpus)
         runpod.boot()
 
         assert said.startswith("Rented 1 GPU to hear 20 clips:")
@@ -485,7 +485,11 @@ def a_run_and_its_mac(
 
 
 def run_again(
-    tmp_path: Path, asked: Sequence[str], mac: TheMac, changed: str | None = None, unsaved_changes: bool = False
+    tmp_path: Path,
+    asked: Sequence[str],
+    mac: TheMac,
+    changed: str | None = None,
+    unsaved_changes: bool = False,
 ) -> Path:
     """The run folder of the 2×2, as scripts/bench `asked` plays it again on `mac`, after first committing a change to
     Voicewell's code in the file `changed`, if any, from a working copy with `unsaved_changes` or none."""
@@ -523,8 +527,19 @@ def conditions_of(run: Path) -> dict[str, dict[str, Any]]:
     return {condition["condition"]: condition for condition in results_of(run)["conditions"]}
 
 
+# Two Speakers taking three turns: the least a Clip can give a fit of both one person and two.
+ANN_AND_BOB = lines([("ann", "ann"), ("bob", "bob"), ("ann", "ann")])
+# Two Clips of two Speakers, beside a test's own Clips, so each Clip's fit, learned from the others, learns from both
+# one person and two.
+TWO_SPEAKERS_BESIDE = {"turns-8": ANN_AND_BOB, "turns-9": ANN_AND_BOB}
 # Ann's last two lines of eight heard as someone else's voice.
 ANN_SPLIT = lines([("ann", "ann")] * 6 + [("ann", "ann-2")] * 2)
+
+
+# What a diarization run's results keep of the fit each Clip play was played with.
+CROSS_VALIDATION = "Cross-validation"
+# How many Clips' training examples it made, and reused from the Mac.
+TRAINING_EXAMPLES = "Training examples"
 
 
 # What a run that found no last run of its part says first.
@@ -535,7 +550,7 @@ class TestComparingWithTheLastKeptRun:
     def test_a_first_run_plays_the_working_copy_once_and_keeps_its_metrics_with_nothing_to_compare(
         self, tmp_path: Path
     ) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT, **TWO_SPEAKERS_BESIDE})
 
         assert sorted(path.name for path in run.iterdir()) == [
             "comparison.json",
@@ -543,7 +558,7 @@ class TestComparingWithTheLastKeptRun:
             "results.json",
             "viewer.json",
         ]
-        assert list(conditions_of(run)) == CONDITIONS[:2]
+        assert list(conditions_of(run)) == CONDITIONS
         assert results_of(run)["commit"] == git(the_working_copy(tmp_path), "rev-parse", "HEAD")
         comparison = comparison_of(run)
         assert comparison["last_run"] is None
@@ -583,7 +598,7 @@ class TestComparingWithTheLastKeptRun:
         assert moved["Quality estimate.median"] == {"last_run": 0.0, "this_run": 25.0}
 
     def test_a_run_played_with_unsaved_changes_is_named_so_by_the_next_run(self, tmp_path: Path) -> None:
-        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, **TWO_SPEAKERS_BESIDE})
         unsaved = run_again(tmp_path, DIARIZATION, mac, unsaved_changes=True)
         after_it = run_again(tmp_path, DIARIZATION, mac)
 
@@ -596,7 +611,7 @@ class TestComparingWithTheLastKeptRun:
         )
 
     def test_a_run_compares_only_with_a_run_of_its_own_part_and_translation_direction(self, tmp_path: Path) -> None:
-        korean, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+        korean, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, **TWO_SPEAKERS_BESIDE})
         chinese = run_again(tmp_path, ("translation", "eng_Latn→zho_Hans"), mac)
         diarization = run_again(tmp_path, DIARIZATION, mac)
         korean_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
@@ -610,7 +625,7 @@ class TestComparingWithTheLastKeptRun:
     def test_the_last_run_is_the_one_that_started_last_even_once_an_older_runs_files_are_rewritten(
         self, tmp_path: Path
     ) -> None:
-        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, **TWO_SPEAKERS_BESIDE})
         second = run_again(tmp_path, DIARIZATION, mac)
         # The first run's files written again after the second's, as copying its folder back in place would.
         for file in first.iterdir():
@@ -637,7 +652,7 @@ class TestComparingWithTheLastKeptRun:
     def test_a_first_run_opens_in_the_viewer_with_its_own_metrics_and_errors_marked_against_nothing(
         self, tmp_path: Path
     ) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT, **TWO_SPEAKERS_BESIDE})
 
         viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
 
@@ -673,7 +688,7 @@ class TestComparingWithTheLastKeptRun:
         }
 
     def test_a_run_whose_last_runs_folder_was_deleted_opens_as_compared_with_nothing(self, tmp_path: Path) -> None:
-        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT, **TWO_SPEAKERS_BESIDE})
         second = run_again(tmp_path, DIARIZATION, mac)
         shutil.rmtree(first)
 
@@ -691,19 +706,21 @@ class TestTheDiarizationBenchmark:
     def test_a_diarization_run_plays_all_four_conditions_and_shows_only_its_metrics_translating_nothing(
         self, tmp_path: Path
     ) -> None:
-        run, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        run, mac = a_run_and_its_mac(
+            tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_AND_BOB}
+        )
 
         played = conditions_of(run)
         assert list(played) == CONDITIONS
         assert [clip["name"] for clip in played["1 speaker heard by 1 phone"]["clips"]] == ["alone-1"]
-        assert [clip["name"] for clip in played["2 speakers heard by 2 phones"]["clips"]] == ["turns-1"]
+        assert [clip["name"] for clip in played["2 speakers heard by 2 phones"]["clips"]] == ["turns-1", "turns-2"]
         # No translator nor Quality estimator was ever built or asked.
         assert (mac.translators, mac.quality_estimator.asked) == ([], [])
         assert "Translation requests" not in results_of(run)
         assert run.name.endswith("-diarization")
         assert comparison_of(run)["played"] == {"part": "diarization", "direction": None}
         said = said_of(run)
-        assert "\n**The Diarization benchmark** (2 Clips, each in its Conditions)\n" in said
+        assert "\n**The Diarization benchmark** (3 Clips, each in its Conditions)\n" in said
         assert all(f"**{condition}**" in said for condition in CONDITIONS)
         assert "- Coverage: median 100%, minimum 100%\n" in said
         assert "- Speaker count error: 1 speaker, median 1 voice, farthest 1 voice\n" in said
@@ -711,7 +728,7 @@ class TestTheDiarizationBenchmark:
             assert translation not in said
 
     def test_a_speaker_split_over_two_voices_reads_the_share_in_the_bigger_as_coverage(self, tmp_path: Path) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT, **TWO_SPEAKERS_BESIDE})
 
         for condition in ("1 speaker heard by 1 phone", "1 speaker heard by 2 phones"):
             [clip] = conditions_of(run)[condition]["clips"]
@@ -723,17 +740,18 @@ class TestTheDiarizationBenchmark:
         self, tmp_path: Path
     ) -> None:
         # Bob's one line in four is heard in Ann's voice.
-        run = a_run(tmp_path, DIARIZATION, {"turns-1": lines([("ann", "ann")] * 3 + [("bob", "ann")])})
+        clips = {"turns-1": lines([("ann", "ann")] * 3 + [("bob", "ann")]), **TWO_SPEAKERS_BESIDE}
+        run = a_run(tmp_path, DIARIZATION, clips)
 
         for condition in ("2 speakers heard by 1 phone", "2 speakers heard by 2 phones"):
             played = conditions_of(run)[condition]
-            [clip] = played["clips"]
+            [clip] = [clip for clip in played["clips"] if clip["name"] == "turns-1"]
             assert (clip["Purity"], clip["speakers"], clip["voices"]) == (0.75, 2, 1)
-            assert played["Purity"] == {"median": 0.75, "minimum": 0.75}
+            assert played["Purity"]["minimum"] == 0.75
         assert "  - turns-1: Coverage 100%; Purity 75%; 2 speakers, 1 voice\n" in said_of(run)
 
     def test_purity_is_absent_on_1_speaker_conditions(self, tmp_path: Path) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_AND_BOB})
 
         played = conditions_of(run)
         for condition in ("1 speaker heard by 1 phone", "1 speaker heard by 2 phones"):
@@ -745,25 +763,99 @@ class TestTheDiarizationBenchmark:
         assert "Purity" in said[said.index("2 speakers heard by 1 phone") + 1]
 
     def test_a_1_phone_condition_plays_only_the_first_phone(self, tmp_path: Path) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ALONE, **TWO_SPEAKERS_BESIDE})
 
         viewed = json.loads((run / "viewer.json").read_text())
         heard_by = {clip["name"]: [phone["name"] for phone in clip["phones"]] for clip in viewed["clips"]}
-        assert heard_by == {"alone-1, 1 phone": ["phone-1"], "alone-1, 2 phones": ["phone-1", "phone-2"]}
+        assert {
+            "alone-1, 1 phone": ["phone-1"],
+            "alone-1, 2 phones": ["phone-1", "phone-2"],
+        }.items() <= heard_by.items()
 
     def test_a_diarization_run_opens_in_the_viewer_with_a_square_for_each_condition_and_its_errors(
         self, tmp_path: Path
     ) -> None:
-        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
+        run = a_run(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT, **TWO_SPEAKERS_BESIDE})
 
         viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
 
         assert [language["name"] for language in viewed["languages"]] == ["English"]
         first = viewed["first_view"]
-        assert [square["name"] for square in first["squares"]] == CONDITIONS[:2]
-        assert [square["place"] for square in first["squares"]] == ["alone-1, 1 phone", "alone-1, 2 phones"]
+        assert [square["name"] for square in first["squares"]] == CONDITIONS
+        assert [square["place"] for square in first["squares"]][:2] == ["alone-1, 1 phone", "alone-1, 2 phones"]
         assert {error["kind"] for error in viewed["errors"]} == {"Voice split"}
-        assert {mark["name"].split(",")[0] for mark in viewed["whole_run"]} == {"Coverage", "Speaker count error"}
+        assert {mark["name"].split(",")[0] for mark in viewed["whole_run"]} == {
+            "Coverage",
+            "Purity",
+            "Speaker count error",
+        }
+
+    def test_each_clip_is_played_with_a_fit_learned_from_every_other_clip_and_never_from_itself(
+        self, tmp_path: Path
+    ) -> None:
+        clips = {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": TAKING_TURNS}
+        run = a_run(tmp_path, DIARIZATION, clips)
+
+        learned_from = {play: fit["learned from"] for play, fit in results_of(run)[CROSS_VALIDATION].items()}
+        assert learned_from == {
+            "alone-1, 1 phone": ["turns-1", "turns-2"],
+            "alone-1, 2 phones": ["turns-1", "turns-2"],
+            "turns-1, 1 phone": ["alone-1", "turns-2"],
+            "turns-1, 2 phones": ["alone-1", "turns-2"],
+            "turns-2, 1 phone": ["alone-1", "turns-1"],
+            "turns-2, 2 phones": ["alone-1", "turns-1"],
+        }
+
+    def test_each_clip_is_grouped_by_the_fit_learned_from_the_others_not_by_the_shipped_numbers(
+        self, tmp_path: Path
+    ) -> None:
+        # The other Clips teach that people who sound alike are often different people.
+        crowd = lines([(speaker, "ann") for speaker in ("ann", "bob", "cat", "dan", "eve", "fay")])
+        run = a_run(
+            tmp_path, DIARIZATION, {"alone-1": ALONE, "crowd-1": crowd, "crowd-2": crowd, **TWO_SPEAKERS_BESIDE}
+        )
+
+        # By the shipped numbers she is one voice; by that fit her lines split over two, 18 s of her 24 s in the bigger.
+        for condition in ("1 speaker heard by 1 phone", "1 speaker heard by 2 phones"):
+            [clip] = conditions_of(run)[condition]["clips"]
+            assert (clip["Coverage"], clip["speakers"], clip["voices"]) == (0.75, 1, 2)
+
+    def test_a_clips_1_phone_and_2_phone_conditions_are_played_with_the_same_fit(self, tmp_path: Path) -> None:
+        clips = {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_AND_BOB}
+        run = a_run(tmp_path, DIARIZATION, clips)
+
+        fits = results_of(run)[CROSS_VALIDATION]
+        for clip in clips:
+            assert fits[f"{clip}, 1 phone"] == fits[f"{clip}, 2 phones"]
+        # Each Clip's fit learned from other Clips than the next's, so is a fit of its own.
+        assert len({json.dumps(fit, sort_keys=True) for fit in fits.values()}) == len(clips)
+
+    def test_a_test_set_of_1_clip_stops_the_run_in_one_line_keeping_nothing(self, tmp_path: Path) -> None:
+        with pytest.raises(Stopped) as stopped:
+            a_run(tmp_path, DIARIZATION, {"alone-1": ALONE})
+
+        said = str(stopped.value)
+        assert "holds 1 Clip" in said and "Cross-validation needs at least 2" in said
+        assert "\n" not in said
+        assert not list((tmp_path / "benchmark" / "runs").glob("*"))
+
+    def test_a_second_run_reuses_the_training_examples_and_new_stored_model_outputs_remake_them(
+        self, tmp_path: Path
+    ) -> None:
+        clips = {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_AND_BOB}
+        first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, clips)
+        again = run_again(tmp_path, DIARIZATION, mac)
+        # Her last line heard as another voice.
+        heard_again(mac, tmp_path, {**clips, "alone-1": lines([("ann", "ann")] * 3 + [("ann", "ann-2")])})
+        remade = run_again(tmp_path, DIARIZATION, mac)
+
+        assert results_of(first)[TRAINING_EXAMPLES] == {"made": 3, "reused": 0}
+        assert results_of(again)[TRAINING_EXAMPLES] == {"made": 0, "reused": 3}
+        assert results_of(remade)[TRAINING_EXAMPLES] == {"made": 3, "reused": 0}
+        assert (
+            "- Every figure is by Cross-validation: each Clip played with the Voice decisions fitted on the other 2 "
+            "Clips. Training examples: 0 made by replaying their Stored model outputs, 3 reused from the Mac.\n"
+        ) in said_of(again)
 
 
 class TestTheTranslationBenchmark:
@@ -1067,31 +1159,82 @@ class TestTheHandOffCache:
         assert hand_offs(remade) == {"played": 2, "reused": 0}
         assert hand_offs(again) == {"played": 0, "reused": 2}
 
-    def test_a_diarization_run_leaves_the_hand_off_a_translation_run_of_the_same_code_reuses(
+    def test_a_translation_run_never_reuses_a_hand_off_a_diarization_run_played_with_its_own_fits(
         self, tmp_path: Path
     ) -> None:
-        diarization, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE, "turns-1": TAKING_TURNS})
+        clips = {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_AND_BOB}
+        diarization, mac = a_run_and_its_mac(tmp_path, DIARIZATION, clips)
         again = run_again(tmp_path, DIARIZATION, mac)
         translation = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        translation_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
         # A diarization run plays who-spoke-when, as it is what it measures, even with a hand-off cached.
-        assert hand_offs(diarization) == hand_offs(again) == {"played": 4, "reused": 0}
-        assert hand_offs(translation) == {"played": 0, "reused": 4}
+        assert hand_offs(diarization) == hand_offs(again) == {"played": 6, "reused": 0}
+        # Its Clips were played with Cross-validation's fits, not the shipped numbers a translation run plays with.
+        assert hand_offs(translation) == {"played": 6, "reused": 0}
+        assert hand_offs(translation_again) == {"played": 0, "reused": 6}
 
-    def test_a_translation_run_from_a_diarization_runs_hand_off_reads_as_one_played_whole(self, tmp_path: Path) -> None:
-        # As in a run from the cache read whole: a mumbled line, a speaker split over two voices, and round trips.
-        said = [*TAKING_TURNS[:1], replace(TAKING_TURNS[1], mumbled=True), *TAKING_TURNS[2:]]
-        clips = {"turns-1": said, "alone-1": ANN_SPLIT}
-        _, mac = a_run_and_its_mac(tmp_path / "diarized first", DIARIZATION, clips, round_trips=(0.05, 0.3))
-        from_the_cache = run_again(tmp_path / "diarized first", ENGLISH_TO_KOREAN, mac)
-        whole = a_run(tmp_path / "played whole", ENGLISH_TO_KOREAN, clips, round_trips=(0.05, 0.3))
 
-        assert hand_offs(from_the_cache) == {"played": 0, "reused": 4}
-        assert hand_offs(whole) == {"played": 4, "reused": 0}
-        # Its Metrics, and each Clip as the Viewer shows it: its Trace, what each Phone was sent, its Errors and Clauses.
-        assert conditions_of(from_the_cache) == conditions_of(whole)
-        assert viewed_clips(from_the_cache) == viewed_clips(whole)
-        assert any(clip["trace"] and clip["clauses"] for clip in viewed_clips(whole))
+# The learned numbers the app ships, in this checkout, which a fit rewrites.
+SHIPPED_NUMBERS = Path(__file__).parents[1] / "src" / "voicewell" / "transcript" / "learned_numbers.py"
+FIT_SCORERS = "fit-scorers"
+
+
+def a_mac_to_fit_on(tmp_path: Path, clips: Mapping[str, Sequence[Line]]) -> tuple[TheMac, Path]:
+    """The Mac of a Test set of `clips` with their Stored model outputs, and a copy of the shipped learned numbers for
+    a fit to write into."""
+    shelf = FakeHomeShelf(SteppedClock())
+    mac = TheMac(shelf, a_two_phone_set(shelf, clips, tmp_path / "a GPU"), tmp_path / "benchmark")
+    written_to = tmp_path / "learned_numbers.py"
+    shutil.copy(SHIPPED_NUMBERS, written_to)
+    return mac, written_to
+
+
+def fitted_on(tmp_path: Path, mac: TheMac, written_to: Path) -> str:
+    """What scripts/fit-scorers says, fitting on `mac` and writing the learned numbers into `written_to`."""
+    asked = mac.asked([FIT_SCORERS, str(written_to)])
+    assert isinstance(asked, FitScorers)
+    return fit_scorers(
+        Mac(mac.shelf, mac.benchmark_folder, mac.clock),
+        mac.material,
+        BUILDS,
+        the_working_copy(tmp_path),
+        asked.written_to,
+    )
+
+
+class TestFittingTheScorers:
+    def test_a_fit_learns_from_every_clip_of_the_test_set_and_writes_the_speaker_scorers_numbers_where_told(
+        self, tmp_path: Path
+    ) -> None:
+        mac, written_to = a_mac_to_fit_on(tmp_path, {"alone-1": ALONE, "turns-1": TAKING_TURNS, "turns-2": ANN_SPLIT})
+
+        said = fitted_on(tmp_path, mac, written_to)
+
+        assert "English's Test set's 3 Clips" in said
+        assert "Training examples: 3 made by replaying their Stored model outputs, 0 reused from the Mac." in said
+        assert str(written_to) in said
+        shipped, written = runpy.run_path(str(SHIPPED_NUMBERS)), runpy.run_path(str(written_to))
+        assert written["SPEAKER_SCORER"] != shipped["SPEAKER_SCORER"]
+        assert written["VOICE_DECISIONS"].speaker_scorer == written["SPEAKER_SCORER"]
+        # The word scorer's numbers and the Clustering threshold aren't fitted.
+        assert written["WORD_SCORER"] == shipped["WORD_SCORER"]
+        assert written["CLUSTERING_THRESHOLD"] == shipped["CLUSTERING_THRESHOLD"] == 0.5
+
+    def test_a_fit_stops_naming_each_clip_with_no_stored_model_outputs_and_writes_nothing(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        mac = TheMac(shelf, a_clip_set(shelf, ["alone-1", "alone-2"]), tmp_path / "benchmark")
+        written_to = tmp_path / "learned_numbers.py"
+        shutil.copy(SHIPPED_NUMBERS, written_to)
+
+        with pytest.raises(Stopped) as stopped:
+            fitted_on(tmp_path, mac, written_to)
+
+        said = str(stopped.value)
+        assert "alone-1 and alone-2 have no Stored model outputs" in said
+        assert "scripts/bench make-stored-model-outputs eng_Latn" in said
+        assert "\n" not in said
+        assert written_to.read_text() == SHIPPED_NUMBERS.read_text()
 
 
 def no_translation(direction: TranslationDirection) -> TranslationBenchmark:
@@ -1100,7 +1243,7 @@ def no_translation(direction: TranslationDirection) -> TranslationBenchmark:
 
 class TestTheCommand:
     @pytest.mark.parametrize("asked", [[], ["eng_Latn"], ["eng_Latn→kor_Hang"], ["diarization", "eng_Latn"], ["bench"]])
-    def test_nothing_an_unknown_word_or_too_much_lists_the_four_commands_and_plays_nothing(
+    def test_nothing_an_unknown_word_or_too_much_lists_the_five_commands_and_plays_nothing(
         self, tmp_path: Path, asked: list[str]
     ) -> None:
         with pytest.raises(Stopped) as stopped:
@@ -1111,7 +1254,8 @@ class TestTheCommand:
             "scripts/bench diarization",
             "scripts/bench translation <from>→<to>",
             "scripts/bench view <run>",
-            "scripts/bench make-stored-model-outputs <code> [training]",
+            "scripts/bench make-stored-model-outputs <code>",
+            "scripts/bench fit-scorers <file>",
         ):
             assert command in listed
 

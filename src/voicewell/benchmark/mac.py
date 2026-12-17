@@ -13,9 +13,9 @@ from voicewell.home_shelf import HomeShelf
 
 @dataclass(frozen=True)
 class Mac:
-    """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns
-    there, and the Mac keeps its copies of Test sets, Training sets and Stored model outputs, its remembered decoding,
-    Haiku's remembered replies and Quality estimates, and who-spoke-when's cached hand-offs, there."""
+    """`benchmark_folder` is shared by every checkout on the Mac: runs are kept there, take turns there, and the Mac
+    keeps its copies of Test sets and Stored model outputs, with the training examples made from them, its remembered
+    decoding, Haiku's remembered replies and Quality estimates, and who-spoke-when's cached hand-offs, there."""
 
     shelf: HomeShelf
     benchmark_folder: Path
@@ -23,12 +23,13 @@ class Mac:
 
     @property
     def local_copies(self) -> Path:
-        """Where the Mac keeps its copies of Test sets and Training sets."""
+        """Where the Mac keeps its copies of Test sets."""
         return self.benchmark_folder / "test-sets"
 
     @property
     def stored_outputs(self) -> Path:
-        """Where the Mac keeps its copies of Stored model outputs."""
+        """Where the Mac keeps its copies of Stored model outputs, and beside each Clip's the training examples made from
+        them."""
         return self.benchmark_folder / "stored-model-outputs"
 
     @property

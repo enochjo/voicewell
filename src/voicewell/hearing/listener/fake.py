@@ -50,7 +50,7 @@ EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
 STRETCH_SHARE = 0.4
 # A voice_unsure line's shares, as a short turn's or a noisy room's: one person's unsure turns about 0.7 alike and 0.57
-# like their others, either side of the Clustering threshold for turn and for whole voice. Chosen, not measured.
+# like their others, less alike than their sure turns. Chosen, not measured.
 VOICE_UNSURE_PERSON_SHARE = 0.4
 VOICE_UNSURE_SHARE = 0.15
 VOICE_UNSURE_STRETCH_SHARE = 0.3

@@ -10,8 +10,9 @@ from typing import NamedTuple
 from voicewell import languages
 from voicewell.hearing import Beat, DrownedWord, Heard, HeardBeat, MissingAudio
 from voicewell.trace import Recorder, Saying
-from voicewell.transcript.learned_numbers import WORD_SCORER
+from voicewell.transcript.learned_numbers import VOICE_DECISIONS, WORD_SCORER
 from voicewell.transcript.lines import SavedLine, Word, words_of
+from voicewell.transcript.speaker_scorer import VoiceDecisions
 from voicewell.transcript.turns import Phone, Turn
 from voicewell.transcript.voices import EnrolledVoice
 from voicewell.transcript.who_said_it import OnMerge, WhoSaidIt
@@ -44,6 +45,7 @@ __all__ = [
     "SavedLine",
     "Transcript",
     "TranscriptChange",
+    "VoiceDecisions",
     "remembering_decoding",
 ]
 
@@ -63,13 +65,14 @@ class Dials:
     """The guessed values the Transcript is made by. A session runs on today's, TODAYS_DIALS; only a played table may be
     given others, to try them. `word_weight` is how much the word list weighs against the speech model, and `word_bonus`
     what each word earns. `kept_guesses`, the guesses kept at each stretch, is at most as many as Guesses hold; it and
-    `beam`, the candidate texts kept, are whole numbers of at least 1."""
+    `beam`, the candidate texts kept, are whole numbers of at least 1; `voice_decisions` group turns into Voices."""
 
     word_weight: float = WEIGHT
     word_bonus: float = WORD_BONUS
     kept_guesses: int = KEPT_GUESSES
     beam: int = BEAM
     word_scorer: WordScorerNumbers = WORD_SCORER
+    voice_decisions: VoiceDecisions = VOICE_DECISIONS
 
     @classmethod
     def trusting_the_speech_model(cls, sureness: float) -> "Dials":
@@ -148,7 +151,7 @@ class Transcript:
         self._word_scorer = dials.word_scorer
         self._phones: dict[str, Phone] = {}
         # The only part of the Transcript asked about voices.
-        self._who = WhoSaidIt(enrolled, recorder, self._phones)
+        self._who = WhoSaidIt(enrolled, recorder, self._phones, dials.voice_decisions)
         # What was last given, so each change gives only what changed.
         self._names_given: dict[int, str] = {}
         self._enrolled_given = {voice.id: voice for voice in enrolled}
@@ -228,12 +231,10 @@ class Transcript:
             lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= PAUSE_SECONDS,
             lambda _: f"a pause after its last word, at least the pause of {PAUSE_SECONDS} s",
         )
-        voices_changed: list[VoiceChange] = []
-        self._who.settle(beat.at, self._on_merge(saved, ended, voices_changed))
         ended += self._hear_live_lines(beat, heard_beat.heard, provisional, fed)
         if keeps:
             self._said_heard(beat, fed, saved)
-        return self._change(saved, ended, voices_changed)
+        return self._change(saved, ended)
 
     def hear_in(self, source_languages: frozenset[str]) -> None:
         """From the next beat on, the session's Source languages are `source_languages`; words already heard stay."""

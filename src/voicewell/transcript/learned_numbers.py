@@ -1,12 +1,13 @@
-"""The scorers' learned numbers, learned from the Training set labelled from the Reference. They are made by
-scripts/fit-scorers: rerun it rather than edit them."""
+"""The scorers' learned numbers. The speaker scorer's are fitted by scripts/fit-scorers on every Clip of English's Test
+set, labelled from the Reference: rerun it rather than edit them. The word scorer's are kept as they were last fitted,
+and are not fitted again."""
 
-from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, VoiceVsVoiceNumbers
+from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, VoiceDecisions
 from voicewell.transcript.word_scorer import WordScorerNumbers
 
-# The Clustering threshold: a turn or voice goes into the voice likeliest the same person, if at least this likely.
-# The owner's pick (#701), kept at the refit on plain likeness: less speech under someone else at every table (#946).
-CLUSTERING_THRESHOLD = 0.8
+# The Clustering threshold: a turn goes into the voice likeliest the same person, if at least this likely: more likely
+# the same person than not, a pick no tuning made (#992).
+CLUSTERING_THRESHOLD = 0.5
 
 # The word scorer's numbers, each weight in its input's own units. The nudge to "…" is the owner's pick, not learned.
 WORD_SCORER = WordScorerNumbers(
@@ -25,19 +26,9 @@ WORD_SCORER = WordScorerNumbers(
 
 # The speaker scorer's numbers for "same person?", each weight in its input's own units.
 SPEAKER_SCORER = SpeakerScorerNumbers(
-    start=-1.6356,
-    likeness=8.1117,
-    log_seconds_since=-1.5303,
-    someone_else_talking=1.7341,
-    same_moment=-0.448,
-    overlap=1.5054,
-    log_shorter_seconds=-0.2608,
-    likeness_by_seconds_since=1.6487,
-    likeness_by_someone_else=-8.6425,
+    start=-3.3466,
+    likeness=9.7933,
 )
 
-# The numbers for whether two whole voices are the same person.
-VOICE_VS_VOICE = VoiceVsVoiceNumbers(
-    start=-5.2995,
-    likeness=12.275,
-)
+# The Voice decisions' numbers above, together, as the app ships them.
+VOICE_DECISIONS = VoiceDecisions(SPEAKER_SCORER, CLUSTERING_THRESHOLD)

@@ -6,8 +6,9 @@ safe to delete; a missing one is remade."""
 import hashlib
 import os
 import pickle
-from collections.abc import Iterable
-from pathlib import Path
+import uuid
+from collections.abc import Callable, Iterable
+from pathlib import Path, PurePath
 
 from voicewell.played_table import HandOff
 
@@ -23,12 +24,13 @@ HAND_OFFS = "Who-spoke-when's hand-offs"
 
 
 class HandOffs:
-    """The hand-offs cached in `folder`, as the code in the checkout `code` plays them: reused only if `reuses`."""
+    """The hand-offs cached in `folder`, as the code in the checkout `code` plays them: reused, and kept, only if
+    `reuses`, as a part that never reuses plays by numbers of its own (ADR 181)."""
 
     def __init__(self, folder: Path, code: Path, reuses: bool) -> None:
         self._folder = folder
         self.reuses = reuses
-        self._code = _fingerprint(_code_files(code))
+        self._code = code_fingerprint(code, lambda file: file.parts[0] != _TRANSLATION)
 
     def label(self, played_as: Iterable[str], stored_outputs: Iterable[Path]) -> str:
         """The label of the hand-off of a Clip in a Condition, `played_as` saying which and how, from the Stored model
@@ -50,33 +52,36 @@ class HandOffs:
         return cached
 
     def keep(self, label: str, hand_off: HandOff) -> None:
-        """Caches `hand_off` by `label`; written whole under another name first, so players keeping at once,
-        or a crash, leave no half file."""
+        """Caches `hand_off` by `label`, if hand-offs are reused."""
+        if not self.reuses:
+            return
         self._folder.mkdir(parents=True, exist_ok=True)
-        kept = self._folder / f"{label}{_KEPT}"
-        keeping = kept.with_name(f"{kept.name}.keeping-{os.getpid()}-{id(hand_off)}")
-        keeping.write_bytes(pickle.dumps(hand_off))
-        keeping.rename(kept)
+        written_whole(self._folder / f"{label}{_KEPT}", pickle.dumps(hand_off))
 
 
-def _code_files(checkout: Path) -> list[tuple[str, bytes]]:
-    """Every file of the code in `checkout` but translation's, by its path there, and its locked libraries."""
+def written_whole(file: Path, content: bytes) -> None:
+    """Writes `content` into `file`, whole: a crash, or others writing it at once, never leaves half a file."""
+    writing = file.with_name(f"{file.name}.writing-{os.getpid()}-{uuid.uuid4().hex}")
+    writing.write_bytes(content)
+    writing.rename(file)
+
+
+def code_fingerprint(checkout: Path, counts: Callable[[PurePath], bool]) -> str:
+    """A fingerprint of each file of Voicewell's code in `checkout` that `counts`, by its path within the code, and of
+    its locked libraries."""
     code = checkout / _CODE
     files = [
         file
         for file in code.rglob("*")
         if file.is_file()
-        and file.relative_to(code).parts[0] != _TRANSLATION
+        and counts(file.relative_to(code))
         and not any(part.startswith(".") or part == "__pycache__" for part in file.relative_to(code).parts)
     ]
     if (checkout / _LOCKED).is_file():
         files.append(checkout / _LOCKED)
-    return [(str(file.relative_to(checkout)), file.read_bytes()) for file in sorted(files)]
-
-
-def _fingerprint(files: list[tuple[str, bytes]]) -> str:
     hashed = hashlib.sha256()
-    for name, content in files:
-        hashed.update(f"{name}\n{len(content)}\n".encode())
+    for file in sorted(files):
+        content = file.read_bytes()
+        hashed.update(f"{file.relative_to(checkout)}\n{len(content)}\n".encode())
         hashed.update(content)
     return hashed.hexdigest()

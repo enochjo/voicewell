@@ -10,27 +10,14 @@ import numpy as np
 import numpy.typing as npt
 
 __all__ = [
-    "RECENT_SECONDS",
-    "WHOLE_VOICE_SECONDS",
     "SpeakerScorerNumbers",
     "TurnHeard",
+    "VoiceDecisions",
     "VoiceHeard",
-    "VoiceVsVoiceNumbers",
     "group",
     "turn_vs_turn",
     "turn_vs_voice",
-    "voice_vs_voice",
 ]
-
-# Two whole voices are asked whether they are one person only once each holds this many seconds of speech, across
-# Phones (prototype #704: below it, a small voice fools the question).
-WHOLE_VOICE_SECONDS = 10.0
-# ...and only while the smaller of the two has spoken in this many seconds, so lines read long ago don't change name
-# (#704: 9 in 10 renamed lines move within 7 s of ending).
-RECENT_SECONDS = 15.0
-# The shortest stretch the scorer weighs a length by, in seconds, and the shortest a same-moment overlap is shared of:
-# shorter stretches are weighed as this long (prototype #701).
-SHORTEST_SECONDS = 0.05
 
 type Vector = npt.NDArray[np.float64]
 
@@ -64,68 +51,35 @@ class VoiceHeard:
 
 @dataclass(frozen=True)
 class SpeakerScorerNumbers:
-    """The speaker scorer's learned numbers: a starting point and one weight per input, in the input's own units."""
+    """The speaker scorer's learned numbers: a starting point and one weight per input, in the input's own units. Its
+    one input is how alike the two stretches sound."""
 
     start: float
     likeness: float
-    log_seconds_since: float
-    someone_else_talking: float
-    same_moment: float
-    overlap: float
-    log_shorter_seconds: float
-    likeness_by_seconds_since: float
-    likeness_by_someone_else: float
 
     def chance(self, inputs: Vector) -> float:
         """The chance two stretches, with the scorer's `inputs` for them, are one person's."""
-        weights = np.array(
-            [
-                self.likeness,
-                self.log_seconds_since,
-                self.someone_else_talking,
-                self.same_moment,
-                self.overlap,
-                self.log_shorter_seconds,
-                self.likeness_by_seconds_since,
-                self.likeness_by_someone_else,
-            ]
-        )
+        weights = np.array([self.likeness])
         return 1 / (1 + math.exp(-(self.start + float(inputs @ weights))))
 
 
 @dataclass(frozen=True)
-class VoiceVsVoiceNumbers:
-    """The learned numbers for whether two whole voices are one person: a starting point and one weight on how alike
-    they sound."""
+class VoiceDecisions:
+    """The Voice decisions' learned numbers, which group turns into Voices: the speaker scorer's, and the Clustering
+    threshold a turn joins the voice likeliest the same person at."""
 
-    start: float
-    likeness: float
-
-    def chance(self, likeness: float) -> float:
-        """The chance two whole voices, `likeness` alike, are one person's."""
-        return 1 / (1 + math.exp(-(self.start + self.likeness * likeness)))
+    speaker_scorer: SpeakerScorerNumbers
+    clustering_threshold: float
 
 
 def turn_vs_voice(turn: TurnHeard, voice: VoiceHeard) -> Vector:
     """The scorer's inputs for whether `turn` was said by `voice`."""
-    likeness = _likeness(turn.voiceprint, voice.summed)
-    since = math.log1p(max(0.0, turn.start - voice.last_end))
-    shorter = math.log(max(min(turn.seconds, voice.seconds), SHORTEST_SECONDS))
-    return _inputs(likeness, since, turn.someone_else, 0.0, 0.0, shorter)
+    return _inputs(_likeness(turn.voiceprint, voice.summed))
 
 
 def turn_vs_turn(one: TurnHeard, other: TurnHeard) -> Vector:
     """The scorer's inputs for whether two turns heard on two Phones at the same moment are one person's."""
-    likeness = _likeness(one.voiceprint, other.voiceprint)
-    shorter = max(min(one.seconds, other.seconds), SHORTEST_SECONDS)
-    overlap = max(0.0, min(one.end, other.end) - max(one.start, other.start)) / shorter
-    someone_else = max(one.someone_else, other.someone_else)
-    return _inputs(likeness, 0.0, someone_else, 1.0, overlap, math.log(shorter))
-
-
-def voice_vs_voice(one: VoiceHeard, other: VoiceHeard) -> float:
-    """How alike two whole voices sound."""
-    return _likeness(one.summed, other.summed)
+    return _inputs(_likeness(one.voiceprint, other.voiceprint))
 
 
 def group(
@@ -187,8 +141,8 @@ def group(
     ]
 
 
-def _inputs(likeness: float, since: float, someone_else: float, job: float, overlap: float, shorter: float) -> Vector:
-    return np.array([likeness, since, someone_else, job, overlap, shorter, likeness * since, likeness * someone_else])
+def _inputs(likeness: float) -> Vector:
+    return np.array([likeness])
 
 
 def _likeness(one: Vector, other: Vector) -> float:

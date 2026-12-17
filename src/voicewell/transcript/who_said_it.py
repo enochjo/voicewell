@@ -7,15 +7,8 @@ from collections.abc import Callable, Mapping, Sequence
 import numpy as np
 
 from voicewell.hearing import Heard
-from voicewell.trace import TurnGivenToVoice, Recorder, Saying
-from voicewell.transcript.learned_numbers import CLUSTERING_THRESHOLD, SPEAKER_SCORER, VOICE_VS_VOICE
-from voicewell.transcript.speaker_scorer import (
-    RECENT_SECONDS,
-    WHOLE_VOICE_SECONDS,
-    SpeakerScorerNumbers,
-    TurnHeard,
-    VoiceVsVoiceNumbers,
-)
+from voicewell.trace import TurnAsked, TurnGivenToVoice, Recorder, Saying
+from voicewell.transcript.speaker_scorer import TurnHeard, VoiceDecisions
 from voicewell.transcript.turns import REMEMBERED_SECONDS, Phone, Turn
 from voicewell.transcript.voices import EnrolledVoice, Voices
 
@@ -28,29 +21,28 @@ OnMerge = Callable[[int, int, int | None, int | None], None]
 
 class WhoSaidIt:
     """Who said each turn and line of a session: groups the Diarizer's turns into Voices by sound, the Group's
-    Enrolled voices among them from the start, merges voices that turn out to be one person, and gives each voice a
-    number once a word is kept for it, so a cough, or a Enrolled voice never heard, is never shown. A Voice name given
-    to two voices makes them one."""
+    Enrolled voices among them from the start, by the Voice decisions `decisions`, and gives each voice a number once a
+    word is kept for it, so a cough, or a Enrolled voice never heard, is never shown. A Voice name given to two voices
+    makes them one."""
 
     def __init__(
         self,
         enrolled: tuple[EnrolledVoice, ...],
         recorder: Recorder,
         phones: Mapping[str, Phone],
-        numbers: SpeakerScorerNumbers = SPEAKER_SCORER,
-        threshold: float = CLUSTERING_THRESHOLD,
-        whole_voices: VoiceVsVoiceNumbers = VOICE_VS_VOICE,
+        decisions: VoiceDecisions,
     ) -> None:
         self._recorder = recorder
         self._phones = phones
-        self._numbers_learned = numbers
-        self._threshold = threshold
-        self._whole_voices = whole_voices
+        self._speaker_scorer = decisions.speaker_scorer
+        self._threshold = decisions.clustering_threshold
         # Every Voice a turn is credited to, and each voice's number once a word is kept for it.
         self._voices = Voices(enrolled)
         self._numbers: dict[int, int] = {}
         # Each turn still going, with its Phone's name: heard at its Phone's last beat.
         self._going: dict[Turn, str] = {}
+        # Each turn asked of, numbered in the order first asked, kept only for a Recorder that keeps.
+        self._asked: dict[Turn, int] = {}
         # Each Phone's Diarizer frames, by its name, in order: when each was, and the second-likeliest speaker's chance.
         self._frames: dict[str, tuple[list[float], list[float]]] = {}
 
@@ -89,9 +81,21 @@ class WhoSaidIt:
             TurnHeard(name, turn.start, turn.end, _scaled(turn), self._someone_else(name, turn.start, turn.end))
             for turn, name in self._going.items()
         ]
-        grouped, made = self._voices.group(
-            asked, [turn.voice for turn in turns], self._numbers_learned, self._threshold
-        )
+        if self._recorder.keeps:
+            self._recorder.asked(
+                tuple(
+                    TurnAsked(
+                        self._asked.setdefault(turn, len(self._asked)),
+                        one.phone,
+                        one.start,
+                        one.end,
+                        tuple(one.voiceprint.tolist()),
+                        one.someone_else,
+                    )
+                    for turn, one in zip(turns, asked, strict=True)
+                )
+            )
+        grouped, made = self._voices.group(asked, [turn.voice for turn in turns], self._speaker_scorer, self._threshold)
         credited: list[tuple[Turn, int]] = []
         for turn, (now, *chances), as_asked in zip(turns, grouped, asked, strict=True):
             if now == turn.voice:
@@ -112,11 +116,6 @@ class WhoSaidIt:
             if name == phone:
                 self._finish(turn, name)
 
-    def settle(self, now: float, on_merge: OnMerge) -> None:
-        """After a beat is taken and its lines saved, `now` on the session's clock: merges every two whole voices that
-        sound like one person, telling `on_merge` of each."""
-        self._merge(self._voices.merge(now, self._whole_voices, self._threshold), on_merge)
-
     def name(self, voice: int, name: str, on_merge: OnMerge) -> None:
         """Gives the Voice numbered `voice` the Voice name `name`, telling `on_merge` of each merge it makes. A
         number no voice has now, such as one just merged into another, names nobody."""
@@ -136,10 +135,10 @@ class WhoSaidIt:
         """The session's Group's Enrolled voices as they are to be kept now."""
         return self._voices.enrolled()
 
-    def _merge(self, merges: list[tuple[int, int, float | None]], on_merge: OnMerge) -> None:
+    def _merge(self, merges: list[tuple[int, int]], on_merge: OnMerge) -> None:
         """Makes each of `merges`, the merged voice's turns and lines going on as the other's, telling `on_merge` of
         each."""
-        for merged, into, likeness in merges:
+        for merged, into in merges:
             for phone in self._phones.values():
                 for turns in phone.turns.values():
                     for turn in turns:
@@ -155,15 +154,13 @@ class WhoSaidIt:
             on_merge(merged, into, was, now)
             if now is None or not self._recorder.keeps:
                 continue
-            why = (
-                "both were given one Voice name"
-                if likeness is None
-                else f"{likeness:.2f} likely one person as whole voices, each holding at least {WHOLE_VOICE_SECONDS:g} s of "
-                f"speech and one spoken in the last {RECENT_SECONDS:g} s, at least the Clustering threshold "
-                f"{self._threshold}"
-            )
             self._recorder.said(
-                Saying("Who said it", None, "voices merged", f"Voice {was} was merged into Voice {now}: {why}.")
+                Saying(
+                    "Who said it",
+                    None,
+                    "voices merged",
+                    f"Voice {was} was merged into Voice {now}: both were given one Voice name.",
+                )
             )
 
     def _ended(self, turn: Turn, phone: str) -> bool:

@@ -153,8 +153,9 @@ class TranslationBenchmark(Benchmark[TranslationFigures]):
         return self.direction.source
 
     @property
-    def reuses_hand_offs(self) -> bool:
-        return True
+    def cross_validates(self) -> bool:
+        # The word scorer isn't fitted on the Test set, and the Voice decisions it plays with are the shipped ones.
+        return False
 
     @property
     def metrics(self) -> TranslationMetrics:

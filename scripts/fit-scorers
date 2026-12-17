@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fits the scorers' learned numbers to the Mac's Benchmark folder, rewrites them into the source, and prints each scorer's
-# honesty on the Validation set. Run by hand on the Mac; it rents nothing and reaches no outside service.
+# Fits the speaker scorer on every Clip of English's Test set, from its Stored model outputs on the Mac, and writes its
+# learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark is its reading.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec uv run --locked python scripts/fit_scorers.py "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark"
+exec scripts/bench fit-scorers "$PWD/src/voicewell/transcript/learned_numbers.py"

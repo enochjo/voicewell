@@ -19,13 +19,16 @@ from typing import Any
 
 from voicewell.benchmark.clips import BenchmarkMaterial, Clip, kept_clips
 from voicewell.benchmark.comparison import counted
+from voicewell.benchmark.fitting.cross_validation import HeldOutFit, cross_validated, kept_in_results
+from voicewell.benchmark.fitting.examples import KeptTrainingExamples
+from voicewell.benchmark.fitting.fit import TrainingExamples
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.part import Benchmark, Figures
 from voicewell.benchmark.remembered import Remembered
 from voicewell.benchmark.scoring import score
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.stored_outputs.hand_offs import HAND_OFFS, HandOffs
-from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
+from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED, StoredModelOutputsOnShelf
 from voicewell.benchmark.viewer.clip import viewed_clip, viewed_row
 from voicewell.benchmark.viewer.file import VIEWER_FILE, ViewerClip, ViewerFile, written
 from voicewell.bubbles.translator import (
@@ -37,7 +40,7 @@ from voicewell.bubbles.translator import (
     Translation,
     Translator,
 )
-from voicewell.played_table import answered_after
+from voicewell.played_table import TODAYS_DIALS, answered_after
 from voicewell.transcript import remembering_decoding
 
 # Measured on the owner's 8 GB Mac: 3 at a time took 41 s for 12 clips, 4 at a time 36 s, without more swap (#785).
@@ -112,13 +115,7 @@ class Conditions:
         """Copies `benchmark`'s Clips and their Stored model outputs onto the Mac, and says how long playing should take.
         Raises Stopped for no Test set, or a Clip with no Stored model outputs heard with today's models."""
         clips = self._clips(mac, benchmark)
-        copied = StoredModelOutputsOnShelf(mac.shelf, self.builds).copied(clips, mac.stored_outputs)
-        if unheard := [clip.name for clip in clips if clip.name not in copied]:
-            raise Stopped(
-                f"{counted(len(unheard), 'Clip')} of the Test set {'have' if len(unheard) > 1 else 'has'} no Stored "
-                f"model outputs heard with today's models, so nothing played: make them first with scripts/bench "
-                f"make-stored-model-outputs {benchmark.source}."
-            )
+        StoredModelOutputsOnShelf(mac.shelf, self.builds).copied_every(clips, mac.stored_outputs)
         audio = [played.clip.seconds() for played in _conditions(clips)]
         expected_s = round(playing_seconds(audio, _AT_A_TIME, _SECONDS_A_PLAYED_SECOND))
         said = (
@@ -132,17 +129,27 @@ class Conditions:
     def played(self, mac: Mac, benchmark: Benchmark[Any], started: datetime) -> PlayedRun:
         """The run of `benchmark` begun at `started`: every Clip played and scored in each Condition, with its Viewer
         file beside. Raises Stopped if one won't replay."""
-        playing = {played.name: played for played in _conditions(self._clips(mac, benchmark))}
+        clips = self._clips(mac, benchmark)
+        playing = {played.name: played for played in _conditions(clips)}
         stored_outputs = StoredModelOutputsOnShelf(mac.shelf, self.builds)
+        fits: dict[str, HeldOutFit] = {}
+        cross_validation: dict[str, Any] = {}
+        if benchmark.cross_validates:
+            examples = self._training_examples(mac, clips, stored_outputs)
+            fits = cross_validated([each for each, _ in examples])
+            made = sum(made_now for _, made_now in examples)
+            by_play = {name: fits[each.clip.name] for name, each in playing.items()}
+            cross_validation = kept_in_results(by_play, made, len(examples) - made)
         decoding = _Decoding(Remembered[bytes](mac.remembered_decoding, "decoded", "key", "words"))
         source = benchmark.source
         benchmark_playing = benchmark.playing(mac)
-        # Every run keeps who-spoke-when's hand-off as it plays, for the next to reuse if its part may.
-        hand_offs = HandOffs(mac.hand_offs, self.code, reuses=benchmark.reuses_hand_offs)
+        # A run of a part not cross-validated keeps each of who-spoke-when's hand-offs as it plays, for the next to reuse.
+        hand_offs = HandOffs(mac.hand_offs, self.code, reuses=not benchmark.cross_validates)
 
         async def played(name: str, guesser: Translator) -> _ClipPlayed:
             each = playing[name]
             clip = each.clip
+            dials = replace(TODAYS_DIALS, voice_decisions=fits[clip.name].decisions) if fits else TODAYS_DIALS
             decoded = _Decoded()
             _DECODED.set(decoded)
             back = await stored_outputs.replayed(
@@ -152,6 +159,7 @@ class Conditions:
                 (source,),
                 benchmark_playing.reader,
                 hand_offs,
+                dials,
             )
             if back is None:
                 raise Stopped(
@@ -189,6 +197,7 @@ class Conditions:
         results = {
             "conditions": [benchmark.condition(condition, clips) for condition, clips in by_condition.items()],
             **counts,
+            **cross_validation,
             DECODING: {
                 "fresh": sum(clip_played.fresh for clip_played in played_all),
                 "remembered": sum(clip_played.remembered for clip_played in played_all),
@@ -200,6 +209,20 @@ class Conditions:
         }
         viewer_file = ViewerFile(started.isoformat(), tuple(clip_played.viewed for clip_played in played_all))
         return PlayedRun(results, {VIEWER_FILE: written(viewer_file)})
+
+    def _training_examples(
+        self, mac: Mac, clips: tuple[Clip, ...], stored_outputs: StoredModelOutputsOnShelf
+    ) -> list[tuple[TrainingExamples, bool]]:
+        """Each of `clips`' training examples, and whether made now rather than reused, made by players at once. Raises
+        Stopped, naming it, for a Clip whose Stored model outputs don't replay."""
+        kept = KeptTrainingExamples(stored_outputs, mac.stored_outputs, self.code)
+        by_name = {clip.name: clip for clip in clips}
+
+        async def made(name: str, _: Translator) -> tuple[TrainingExamples, bool]:
+            # On a thread of its own, as replaying runs a loop of its own.
+            return await asyncio.to_thread(kept.of, by_name[name])
+
+        return played_in_parallel(list(by_name), _AT_A_TIME, 1, NEVER_ASKED, made)
 
     def _clips(self, mac: Mac, benchmark: Benchmark[Any]) -> tuple[Clip, ...]:
         """Every Clip of `benchmark`'s Source language's Test set. Raises Stopped when it has none."""

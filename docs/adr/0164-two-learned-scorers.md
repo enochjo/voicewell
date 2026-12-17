@@ -3,3 +3,5 @@
 Two logistic regressions decide what the Transcript says, both fitted on the Training set's Reference. The speaker scorer asks of each Turn whether it was said by the same Speaker as each Voice so far and each other Phone's Turn at that moment; the Turn joins the likeliest Voice when that chance clears the Clustering threshold, and otherwise starts a Voice of its own. Later, two whole Voices are merged by the same kind of question, and the smaller's lines are renamed with their words as they were. The word scorer lines up every Phone's words in each person's row and shows the likeliest choice at each spot: a spelling heard, silence, or a Drowned word.
 
 We chose this so who said it and what was said are taught from what was really said.
+
+Since ADR 181, the speaker scorer is fitted on the Test set, not the Training set, and starts bare: likeness alone, with no Merge of whole Voices by sound. The word scorer keeps the numbers it was last fitted to here.

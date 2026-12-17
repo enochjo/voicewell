@@ -1,5 +1,5 @@
-"""Clips: the Benchmark's material naming each Source language's Test set and Training set, the turns timed word by
-word by a human transcriber, and a set read as it is kept, each Clip's Reference and its Phones played as composed."""
+"""Clips: the Benchmark's material naming each Source language's Test set, the turns timed word by word by a human
+transcriber, and a set read as it is kept, each Clip's Reference and its Phones played as composed."""
 
 import hashlib
 import json
@@ -21,6 +21,7 @@ from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf import HomeShelf
 from voicewell.played_table import (
     TODAYS_BUBBLE_DIALS,
+    Dials,
     PlayedTable,
     SavedLine,
     SimulatedPhone,
@@ -31,7 +32,7 @@ from voicewell.played_table import (
 
 # The Benchmark's material the code beside it reads.
 MATERIAL = Path(__file__).parent / "material"
-# Its Test set and Training set, by fingerprint.
+# Its Test set, by fingerprint.
 _CLIPS = "clips.json"
 # What a Source language lacks to be played, as refusals say it.
 _NO_TEST_SET = "no Test set yet"
@@ -54,11 +55,6 @@ class BenchmarkMaterial:
     def has_clips(self, language: str) -> bool:
         """Whether `language` has a Test set of Clips, so it can be played and translated from."""
         return bool(self._read(language, _CLIPS).get("test"))
-
-    def training_set(self, language: str) -> str | None:
-        """The fingerprint of `language`'s Training set, which the learned scorers are fitted on; None for none."""
-        fingerprint = self._read(language, _CLIPS).get("training")
-        return str(fingerprint) if fingerprint else None
 
     def _read(self, folder: str, file: str) -> dict[str, Any]:
         """What `file` in `folder` keeps; nothing when it isn't there."""
@@ -159,10 +155,11 @@ class Clip:
         voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
         source: tuple[str, ...],
+        dials: Dials,
         reader: tuple[str, str] | None = None,
     ) -> PlayedTable:
-        """The table its Phones make, with the Group's `voices`, Source languages `source`, and a silent `reader` Phone,
-        a name and a Target language never a Source language, whose messages are kept; voices named by who said most."""
+        """The table its Phones make by `dials`, with the Group's `voices`, Source languages `source`, and a silent
+        `reader` Phone, a name and a Target language never a Source language; voices named by who said most."""
         # Its Phones' readers speak its own language; a silent reader joins for each other Source language, as the
         # Source languages are those the table's readers speak. Left out of what it played, as no Phone of the clip.
         own = self.source_languages[0]
@@ -179,6 +176,7 @@ class Clip:
             translator,
             self._names_at_the_end,
             frozenset(source),
+            dials,
             bubble_dials=TODAYS_BUBBLE_DIALS,
         )
         kept = {*phones, *([reader[0]] if reader is not None else [])}

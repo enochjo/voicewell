@@ -1,7 +1,6 @@
 """Makes English's Test set for the 2×2 Diarization benchmark, keeps it on the Home shelf and records it in the
 Benchmark's material: 5 one-speaker and 5 two-speaker Clips from English Test meetings, each heard by 2 Phones in the
-ordinary simulated room, the room and Phones the Training set was made in too. Run by hand as scripts/make-clips; it
-rents nothing."""
+ordinary simulated room. Run by hand as scripts/make-clips; it rents nothing."""
 
 import hashlib
 import io
@@ -25,7 +24,7 @@ from scipy.signal import lfilter, resample_poly
 
 from voicewell.benchmark.clips import MATERIAL, PHONE_RATE, Turn, Word
 from voicewell.benchmark.stored_outputs import HomeShelfSettings
-from voicewell.benchmark.diarization import SOURCE_LANGUAGE
+from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE
 from voicewell.home_shelf import HomeShelf
 from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.played_table import SimulatedPhone
@@ -55,11 +54,6 @@ ROOM: dict[str, Any] = {
     "gap_share": 0.3,
     "gap_seconds": [0.5, 3.0],
 }
-# AMI's English Source meetings the Training set is made from, sharing no person with the Test meetings (40 people, 2 of
-# them women), as the English Training set was made (git a2d420c6~1, clip_set/scenarios.py).
-TRAINING_MEETINGS = (
-    "TS3004b", "TS3005b", "TS3006b", "TS3007b", "TS3008b", "TS3009b", "TS3010b", "TS3011b", "TS3012b", "IB4003",
-)  # fmt: skip
 AMI = "ami"
 SEED = 20261216
 # Picked by hand from the English Test meetings where each takes the most Turns, each a different person, 3 of the 5

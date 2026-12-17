@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.benchmark.stored_outputs.on_the_gpu import StoredModelOutputsOrder
-from voicewell.benchmark.clips import Clip, kept_clips
+from voicewell.benchmark.clips import kept_clips
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.stopped import Stopped
@@ -43,39 +43,24 @@ _ENDING = timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class MakingStoredModelOutputs:
-    """What the make-stored-model-outputs command hears and how: a Source language's Test set and Training set, each if any, the
-    builds of today's models Stored model outputs must have been heard with to count, Renting, the secrets only the GPU
-    sees, and the checkout whose code the GPU runs."""
+    """What the make-stored-model-outputs command hears and how: a Source language's Test set, the builds of today's
+    models Stored model outputs must have been heard with to count, Renting, the secrets only the GPU sees, and the
+    checkout whose code the GPU runs."""
 
-    test_set: str | None
-    training_set: str | None
+    test_set: str
     builds: tuple[str, ...]
     renting: Renting
     gpu_secrets: Mapping[str, str]
     checkout: Path
 
 
-def hear_on_gpus(training: bool, mac: Mac, gpus: MakingStoredModelOutputs) -> str:
-    """Rents GPUs to hear every Clip of the Test set, and the Training set's if `training`, not yet replaying; says what
-    was rented. Raises Stopped, in one line, for a set the language doesn't have yet."""
-    sets: list[tuple[str, Sequence[Clip]]] = []
-    if gpus.test_set is not None:
-        sets.append((gpus.test_set, kept_clips(gpus.test_set, mac.shelf, mac.local_copies)))
-    elif not training:
-        raise Stopped("This language has no Test set yet, so nothing was rented.")
-    if training:
-        if gpus.training_set is None:
-            raise Stopped("This language has no Training set yet, so nothing was rented.")
-        sets.append((gpus.training_set, kept_clips(gpus.training_set, mac.shelf, mac.local_copies)))
+def hear_on_gpus(mac: Mac, gpus: MakingStoredModelOutputs) -> str:
+    """Rents GPUs to hear every Clip of the Test set not yet replaying; says what was rented."""
+    clips = kept_clips(gpus.test_set, mac.shelf, mac.local_copies)
     stored_outputs = StoredModelOutputsOnShelf(mac.shelf, gpus.builds)
     with mac.turn("the make-stored-model-outputs command"):
-        to_hear = [
-            (fingerprint, clip.name)
-            for fingerprint, clips in sets
-            for usable in [stored_outputs.usable_of(clips, mac.stored_outputs)]
-            for clip in clips
-            if clip.name not in usable
-        ]
+        usable = stored_outputs.usable_of(clips, mac.stored_outputs)
+        to_hear = [(gpus.test_set, clip.name) for clip in clips if clip.name not in usable]
     if not to_hear:
         return "Every clip asked for already has Stored model outputs that replay, so no GPU was rented."
     folder = f"{_RENTALS}/{mac.new_folder(mac.benchmark_folder / _RENTALS, mac.clock.now().strftime('%Y-%m-%d-%H%M%S')).name}/"

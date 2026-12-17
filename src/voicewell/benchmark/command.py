@@ -1,7 +1,7 @@
-"""The command scripts/bench, what it is asked and doing it, its outside services built from settings:
-`diarization` plays the Diarization benchmark, and `translation <from>→<to>` the Translation benchmark in that
-direction, on the 2×2, each played once by this checkout; `view <run>` shows a run; `make-stored-model-outputs <code>
-[training]` rents GPUs for Stored model outputs."""
+"""The command scripts/bench, what it is asked and doing it, its outside services built from settings: `diarization`
+and `translation <from>→<to>` play a benchmark on the 2×2, once by this checkout; `view <run>` shows a run;
+`make-stored-model-outputs <code>` rents GPUs for Stored model outputs; and `fit-scorers <file>` fits the speaker
+scorer on the Test set, writing its numbers into the learned numbers' file, as scripts/fit-scorers asks."""
 
 import asyncio
 import logging
@@ -23,6 +23,7 @@ from voicewell.benchmark.clips import MATERIAL, BenchmarkMaterial
 from voicewell.benchmark.comparison import comparison_said
 from voicewell.benchmark.conditions import Conditions
 from voicewell.benchmark.diarization import DIARIZATION, DiarizationBenchmark
+from voicewell.benchmark.fitting import fit_scorers
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.part import Benchmark
 from voicewell.benchmark.run import PlayedOn, play
@@ -44,14 +45,16 @@ from voicewell.startups import log_to_output
 
 _VIEW = "view"
 _MAKE_STORED_MODEL_OUTPUTS = "make-stored-model-outputs"
-_TRAINING = "training"
+_FIT_SCORERS = "fit-scorers"
 _COMMANDS = (
     "scripts/bench takes one of these commands:\n"
-    "  scripts/bench diarization                                  the Diarization benchmark\n"
-    "  scripts/bench translation <from>→<to>                      the Translation benchmark in that direction, "
+    "  scripts/bench diarization                        the Diarization benchmark\n"
+    "  scripts/bench translation <from>→<to>            the Translation benchmark in that direction, "
     "such as eng_Latn→kor_Hang\n"
-    "  scripts/bench view <run>                                   a run in the Viewer\n"
-    "  scripts/bench make-stored-model-outputs <code> [training]  a language's Stored model outputs, on rented GPUs"
+    "  scripts/bench view <run>                         a run in the Viewer\n"
+    "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
+    "  scripts/bench fit-scorers <file>                 the speaker scorer fitted on the Test set, its numbers "
+    "written into the learned numbers' file, as scripts/fit-scorers asks"
 )
 
 
@@ -72,13 +75,20 @@ class View:
 
 @dataclass(frozen=True)
 class MakeStoredModelOutputs:
-    """Make the Stored model outputs of the Source language `source`'s Test set, and its Training set's if `training`."""
+    """Make the Stored model outputs of the Source language `source`'s Test set."""
 
     source: str
-    training: bool
 
 
-type Command = Play | View | MakeStoredModelOutputs
+@dataclass(frozen=True)
+class FitScorers:
+    """Fit the speaker scorer on every Clip of the Test set, and write its numbers into the learned numbers' file
+    `written_to`."""
+
+    written_to: Path
+
+
+type Command = Play | View | MakeStoredModelOutputs | FitScorers
 
 
 def command_asked(
@@ -99,22 +109,24 @@ def command_asked(
             return View(named[0])
         case [str() as word, *rest] if word == _MAKE_STORED_MODEL_OUTPUTS:
             return _make_stored_model_outputs(rest)
+        case [str() as word, *written_to] if word == _FIT_SCORERS:
+            if len(written_to) != 1:
+                raise Stopped(f"Give scripts/bench {_FIT_SCORERS} the learned numbers' file to write into.")
+            return FitScorers(Path(written_to[0]))
         case _:
             raise Stopped(_COMMANDS)
 
 
 def _make_stored_model_outputs(asked: Sequence[str]) -> MakeStoredModelOutputs:
-    """The Stored model outputs `asked` names as "<code> [training]". Raises Stopped, in one line, for a language
-    Voicewell doesn't know or a word after it other than training."""
+    """The Stored model outputs `asked` names as "<code>". Raises Stopped, in one line, for a language Voicewell doesn't
+    know or any word after it."""
     if not asked or not languages.known(asked[0]):
         raise Stopped(
-            f"Give scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} the code of the Source language whose Test material it "
-            "is for."
+            f"Give scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} the code of the Source language whose Test set it is for."
         )
     for word in asked[1:]:
-        if word != _TRAINING:
-            raise Stopped(f'"{word}" is nothing scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} hears.')
-    return MakeStoredModelOutputs(asked[0], _TRAINING in asked[1:])
+        raise Stopped(f'"{word}" is nothing scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} hears.')
+    return MakeStoredModelOutputs(asked[0])
 
 
 def _direction(asked: Sequence[str], material: BenchmarkMaterial) -> TranslationDirection:
@@ -169,8 +181,8 @@ class _Renting:
 
 
 def main() -> None:
-    """scripts/bench diarization, translation <from>→<to>, make-stored-model-outputs <code> [training] and view print
-    what they did or serve; each exits 1 saying why it couldn't."""
+    """scripts/bench diarization, translation <from>→<to>, make-stored-model-outputs <code>, fit-scorers <file> and
+    view print what they did or serve; each exits 1 saying why it couldn't."""
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
@@ -182,18 +194,16 @@ def main() -> None:
         match command_asked(sys.argv[1:], material, lambda direction: _translation(direction, clock)):
             case View(named):
                 _served(viewer_page(named, mac.runs))
-            case MakeStoredModelOutputs(source, training):
+            case MakeStoredModelOutputs(source):
                 renting = read_settings(os.environ, _Renting)
                 # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the
                 # models' downloads read it by.
                 secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
                 runpod = Renting(RunPodAdapter(renting.runpod_api_key), clock)
-                # A language with no Test set yet may still hear its Training set.
-                test = material.test_set(source) if material.has_clips(source) else None
-                gpus = MakingStoredModelOutputs(
-                    test, material.training_set(source), builds, runpod, secrets, _THIS_CHECKOUT
-                )
-                print(hear_on_gpus(training, mac, gpus))
+                gpus = MakingStoredModelOutputs(material.test_set(source), builds, runpod, secrets, _THIS_CHECKOUT)
+                print(hear_on_gpus(mac, gpus))
+            case FitScorers(written_to):
+                print(fit_scorers(mac, material, builds, _THIS_CHECKOUT, written_to))
             case Play(part):
                 folder_kept = play(mac, Conditions(material, builds, _THIS_CHECKOUT), part, _played_on())
                 print(comparison_said(folder_kept))

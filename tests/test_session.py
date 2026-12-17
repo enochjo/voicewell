@@ -791,8 +791,7 @@ PLAN, HALL, TIME, FOOD = (
 def ann_unsure_then_sure(first_lines: int = 3, full_lines: tuple[str, ...] = (PLAN, HALL, TIME, FOOD)) -> list[Said]:
     """Ann's script at a table of four, each line heard by the Host's Phone and a Guest's, the Guest's fainter: her
     `first_lines` of ANNS_UNSURE, which the voiceprint is unsure of, between the others' short replies; then the others
-    talk a while; and then, from 27 s, her `full_lines`, one after another, a
-    second apart, murmured over, which sound so unlike her first that they start a voice of their own."""
+    talk a while; and then, from 27 s, her `full_lines`, one after another, a second apart, murmured over."""
     heard_by = {"host": 0.1, "guest": 0.05}
     unsure = [
         Said("Ann", at, words, heard_by=heard_by, voice_unsure=True)
@@ -1176,10 +1175,8 @@ class TestEnrolledVoices:
 
         played = play(script, at_anns_table(script), ANNS_SECONDS, voices=a_group_that_named_ann())
 
-        # Her first lines, which sound partly unlike her, and her full lines are shown in two voices, until they are
-        # merged whole; then every line she said shows one voice, with her name.
-        before = {words: voice for voice, words in shown_by(played, "host", at=36.0)}
-        assert before[PLAN] != before[ANNS_UNSURE[0]]
+        # Her first lines, which sound partly unlike her, and her full lines, murmured over, all show one voice, with
+        # her name.
         hers = [(voice, words) for voice, words in shown_by(played, "host") if words not in OTHERS_WORDS]
         assert " ".join(words for _, words in hers) == " ".join([*ANNS_UNSURE, PLAN, HALL, TIME, FOOD])
         (voice,) = {voice for voice, _ in hers}

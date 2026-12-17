@@ -5,7 +5,7 @@ the Viewer; a real session's startup hands in KEEPS_NOTHING."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-__all__ = ["KEEPS_NOTHING", "BubbleLanguage", "TurnGivenToVoice", "Recorder", "Saying", "TraceEntry"]
+__all__ = ["KEEPS_NOTHING", "BubbleLanguage", "TurnAsked", "TurnGivenToVoice", "Recorder", "Saying", "TraceEntry"]
 
 # The lanes the Viewer draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
 type Lane = Literal["Hearing", "Who said it", "Lines", "Translation"]
@@ -19,6 +19,20 @@ class TurnGivenToVoice:
     start: float
     end: float
     voice: str | None
+
+
+@dataclass(frozen=True)
+class TurnAsked:
+    """A Turn going at a beat, as Who said it asks which Voice it is: `turn` numbers it in the order first asked, the
+    same at every beat; heard on the Phone named `phone` from `start` to `end` seconds on the session's clock; its
+    voiceprint scaled to a length of 1; and the Diarizer's chance someone else talks too over it."""
+
+    turn: int
+    phone: str
+    start: float
+    end: float
+    voiceprint: tuple[float, ...]
+    someone_else: float
 
 
 @dataclass(frozen=True)
@@ -56,19 +70,25 @@ class TraceEntry(Saying):
 
 
 class Recorder(Protocol):
-    """Hears each key moment as it happens, and times it on the session's clock itself. A module asks `keeps` before
-    any work done only to say a moment, so a Recorder that keeps nothing costs a session nothing."""
+    """Hears each key moment as it happens, and times it on the session's clock itself, and every beat's Turns as Who
+    said it asks of them, in order. A module asks `keeps` before any work done only to say a moment or a beat's Turns,
+    so a Recorder that keeps nothing costs a session nothing."""
 
     @property
     def keeps(self) -> bool: ...
 
     def said(self, saying: Saying) -> None: ...
 
+    def asked(self, turns: tuple[TurnAsked, ...]) -> None: ...
+
 
 class _KeepsNothing:
     keeps = False
 
     def said(self, saying: Saying) -> None:
+        pass
+
+    def asked(self, turns: tuple[TurnAsked, ...]) -> None:
         pass
 
 

@@ -1,6 +1,4 @@
 {
- "training": "3fdf14340beb55c7c7f5264b57ad02f5014af874eb913007be0e45c546e04fbb",
- "training_holds": "75 Clips of the Training set, which the learned scorers are fitted on and nothing picks from",
  "test": "065ac52320d223ae87b6222ef75e7c776b73a5d2f685a64583c208f36dbe9771",
  "test_holds": "5 one-speaker and 5 two-speaker Clips of the Test set, each heard by 2 Phones"
 }

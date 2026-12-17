@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Benchmark on the Mac: diarization, translation <from>→<to>, make-stored-model-outputs <code> [training] or
+# The Benchmark on the Mac: diarization, translation <from>→<to>, make-stored-model-outputs <code>, fit-scorers <file> or
 # view <run>; alone, or given anything else, it lists these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."

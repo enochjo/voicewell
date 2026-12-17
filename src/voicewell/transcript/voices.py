@@ -1,5 +1,5 @@
-"""Voices: each voice's speech pooled, when two whole voices are merged, and every rule about Voice names and
-the Group's Enrolled voices, which are voices from the session's start, in one place."""
+"""Voices: each voice's speech pooled, and every rule about Voice names and the Group's Enrolled voices, which are
+voices from the session's start, in one place."""
 
 import uuid
 from collections.abc import Mapping, Sequence
@@ -10,20 +10,13 @@ import numpy as np
 import numpy.typing as npt
 
 from voicewell.hearing import Voiceprint
-from voicewell.transcript.speaker_scorer import (
-    RECENT_SECONDS,
-    WHOLE_VOICE_SECONDS,
-    SpeakerScorerNumbers,
-    TurnHeard,
-    VoiceHeard,
-    VoiceVsVoiceNumbers,
-    group,
-    voice_vs_voice,
-)
+from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers, TurnHeard, VoiceHeard, group
 
 # How much a Enrolled voice's start-of-session copy weighs in its voice, as finished turns, so live speech soon
 # outweighs it. An unmeasured starting value (ADR 177).
 SEEDED_TURNS = 3.0
+# ...and as this many seconds of speech, a whole voice's (ADR 177).
+SEEDED_SECONDS = 10.0
 # The Updating line, a likeness, so one wrong match doesn't change who a Enrolled voice sounds like: where about
 # 1 in 1,000 pairs of strangers' pooled voices pass (docs/research/updating-line.md).
 UPDATING_LINE = 0.63
@@ -43,8 +36,8 @@ class EnrolledVoice:
 
 class Voices:
     """The Voices made so far, numbered from 1 in the order made, the first one per `enrolled` voice, named.
-    One Voice name is one person: names differing only in capitals and end spaces are one, a name given to two voices
-    merges them, and two named voices are never merged by sound. A voice renamed takes its Enrolled voice with it, the
+    One Voice name is one person: names differing only in capitals and end spaces are one, and a name given to two
+    voices merges them. A voice renamed takes its Enrolled voice with it, the
     same voice under the new name, unless the new name has one already."""
 
     def __init__(self, enrolled: Sequence[EnrolledVoice]) -> None:
@@ -60,14 +53,14 @@ class Voices:
         # The named voices whose Enrolled voice was forgotten elsewhere, kept again only once a person names them.
         self._unkept: set[int] = set()
         # Each voice made and not merged into another, with its finished turns pooled.
-        self._voices: dict[int, _Voice] = {}
+        self._voices: dict[int, PooledVoice] = {}
         self._made = 0
         for voice in enrolled:
             # As if heard just as the session started, a whole voice's worth, though no turn of it is yet.
             seed = np.array(voice.voiceprint.values)
             seeded = self.new()
-            self._voices[seeded] = _Voice(
-                last_end=0.0, seed=SEEDED_TURNS * seed / np.linalg.norm(seed), seed_seconds=WHOLE_VOICE_SECONDS
+            self._voices[seeded] = PooledVoice(
+                last_end=0.0, seed=SEEDED_TURNS * seed / np.linalg.norm(seed), seed_seconds=SEEDED_SECONDS
             )
             self._names[seeded] = voice.name
             self._seeded.add(seeded)
@@ -75,7 +68,7 @@ class Voices:
     def new(self) -> int:
         """A new voice, with no turn pooled yet."""
         self._made += 1
-        self._voices[self._made] = _Voice()
+        self._voices[self._made] = PooledVoice()
         return self._made
 
     def pool(self, voice: int, phone: str, voiceprint: _Vector, start: float, end: float) -> None:
@@ -120,39 +113,15 @@ class Voices:
         """Whether `voice` is one made so far and not merged into another."""
         return voice in self._voices
 
-    def merge(self, now: float, numbers: VoiceVsVoiceNumbers, threshold: float) -> list[tuple[int, int, float | None]]:
-        """Merges, likeliest first, every two whole, recently heard voices at least `threshold` likely one person, never
-        two heard at once on one Phone nor two named; gives each as the voice merged, the one merged into, the chance."""
-        merges: list[tuple[int, int, float | None]] = []
-        while True:
-            whole = [
-                (voice, one, heard)
-                for voice, one in self._voices.items()
-                if (heard := one.heard()) is not None and heard.seconds >= WHOLE_VOICE_SECONDS
-            ]
-            pairs = [
-                (numbers.chance(voice_vs_voice(mine_heard, theirs_heard)), one, other)
-                for one, mine, mine_heard in whole
-                for other, theirs, theirs_heard in whole
-                if one < other
-                and not (one in self._names and other in self._names)
-                and _heard_lately(mine, theirs, now)
-                and not mine.clashes(theirs)
-            ]
-            chance, one, other = max(pairs, default=(-np.inf, 0, 0))
-            if chance < threshold:
-                return merges
-            merges.append((*self._merged(one, other), chance))
-
-    def name(self, voice: int, name: str) -> list[tuple[int, int, float | None]]:
+    def name(self, voice: int, name: str) -> list[tuple[int, int]]:
         """Gives `voice`, one not merged, the Voice name `name`, merging any other voice of that name with it and giving
-        each merge with no chance. A name of nothing but spaces names nobody."""
+        each merge. A name of nothing but spaces names nobody."""
         if not name.strip():
             return []
-        merges: list[tuple[int, int, float | None]] = []
+        merges: list[tuple[int, int]] = []
         for other in [other for other, given in self._names.items() if _compared(given) == _compared(name)]:
             if other != voice:
-                merges.append((*self._merged(voice, other), None))
+                merges.append(self._merged(voice, other))
                 voice = merges[-1][1]
         was = _compared(self._names.get(voice, name))
         if was != _compared(name) and (renamed := self._kept.pop(was, None)):
@@ -203,7 +172,7 @@ class Voices:
             pooled = summed / np.linalg.norm(summed)
             given = self._enrolled.get(_compared(name))
             if voice in self._seeded:
-                # Only a Enrolled voice given at the start is ever seeded; merged by sound alone, its speech refreshes
+                # Only a Enrolled voice given at the start is ever seeded; joined by sound alone, its speech refreshes
                 # it only if it sounds like it.
                 assert given is not None
                 if _likeness(pooled, np.array(given.voiceprint.values)) < UPDATING_LINE:
@@ -236,8 +205,8 @@ class Voices:
 
 
 @dataclass
-class _Voice:
-    """One voice's finished turns pooled: their Voiceprints, each scaled to a length of 1, summed, None before any;
+class PooledVoice:
+    """One voice's finished turns pooled, as Voices pool them and fitting pools each Speaker's: their Voiceprints, each scaled to a length of 1, summed, None before any;
     how many seconds of speech they hold; when the last ended; and each as its Phone's name, start and end, in the
     order pooled. A voice of a Enrolled voice also holds its start-of-session copy, `seed`, weighed as `seed_seconds`
     of speech."""
@@ -254,20 +223,13 @@ class _Voice:
         return self.seconds + self.seed_seconds
 
     def add(self, phone: str, voiceprint: _Vector, start: float, end: float) -> None:
+        """Pools a finished turn heard on the Phone named `phone` from `start` to `end`, its scaled `voiceprint`."""
         self.summed = voiceprint.copy() if self.summed is None else self.summed + voiceprint
         self.seconds += end - start
         self.last_end = max(self.last_end, end)
         self.stretches.append((phone, start, end))
 
-    def clashes(self, other: "_Voice") -> bool:
-        """Whether this voice and `other` were heard at the same moment on one Phone."""
-        return any(
-            phone == other_phone and min(end, other_end) > max(start, other_start)
-            for phone, start, end in self.stretches
-            for other_phone, other_start, other_end in other.stretches
-        )
-
-    def take(self, other: "_Voice") -> None:
+    def take(self, other: "PooledVoice") -> None:
         """Pools `other`'s turns into this voice's."""
         if other.summed is not None:
             self.summed = other.summed.copy() if self.summed is None else self.summed + other.summed
@@ -284,13 +246,6 @@ class _Voice:
             return None
         summed = sum(part for part in (self.summed, self.seed) if part is not None)
         return VoiceHeard(np.asarray(summed), self.all_seconds, self.last_end)
-
-
-def _heard_lately(one: _Voice, other: _Voice, now: float) -> bool:
-    """Whether the one of two voices with less speech heard in it was last heard recently at `now`; a voice with no
-    speech heard, only a Enrolled voice's start-of-session copy, is left out, and two such were never heard lately."""
-    heard = [voice for voice in (one, other) if voice.stretches]
-    return bool(heard) and min(heard, key=lambda voice: voice.seconds).last_end >= now - RECENT_SECONDS
 
 
 def _renamed(voice: EnrolledVoice, name: str) -> EnrolledVoice:
