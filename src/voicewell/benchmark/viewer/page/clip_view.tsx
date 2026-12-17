@@ -247,7 +247,12 @@ function ClipView({
           choose={choose}
           goTo={goToMoment}
           more={[
-            { key: "Clip scores", title: "This clip's scores", aside: "after", body: <ClipScores scores={scores} /> },
+            {
+              key: "Clip scores",
+              title: "This clip's scores",
+              aside: "this run",
+              body: <ClipScores scores={scores} />,
+            },
           ]}
         />
       }
@@ -677,12 +682,11 @@ function Timeline({
           ),
           title: `${speaker} said this`,
         }))}
-        {drawn(1, timeline.shown, ({ voice, speaker, words, late, givenToOther }) => ({
+        {drawn(1, timeline.shown, ({ voice, speaker, words, givenToOther }) => ({
           style: { border: givenToOther ? `2px solid ${BAD}` : `1px solid ${colourOf(speaker)}`, background: "#fff" },
           words: (
             <>
               <VoiceChip voice={voice} colour={colourOf(speaker)} />
-              {late === null ? null : <b style={{ color: BAD, fontSize: 11 }}>{late} </b>}
               {words}
             </>
           ),
@@ -843,7 +847,9 @@ function CurrentTimePanel({
             <VoiceChip voice={voice} colour={colourOf(speaker)} />
             {words}
             <div style={{ fontSize: 12 }}>
-              <span style={{ color: wait.slow ? BAD : GOOD, fontWeight: wait.slow ? 700 : 400 }}>{wait.text}</span>
+              <span style={{ color: wait.unshown ? BAD : GOOD, fontWeight: wait.unshown ? 700 : 400 }}>
+                {wait.text}
+              </span>
               {mismatch === null ? null : <span style={{ color: BAD }}> · {mismatch}</span>}
             </div>
           </div>
@@ -883,14 +889,14 @@ function CurrentTimePanel({
   );
 }
 
-// The Clip's scores after the change, a row per Metric, past their limit in red.
+// The Clip's scores in this run, a row per Metric.
 function ClipScores({ scores }: { readonly scores: ReturnType<typeof scoresShown> }) {
   const cell = { padding: "3px 8px", borderBottom: "1px solid #f0f0f0" } as const;
   return (
     <table style={{ borderCollapse: "collapse", fontSize: 12, width: "100%", margin: "4px 0" }}>
       <thead>
         <tr>
-          {["Metric", ...scores.rows, "Limit"].map((heading) => (
+          {["Metric", ...scores.rows].map((heading) => (
             <th key={heading} style={{ ...cell, textAlign: "left", borderBottom: `1px solid ${RULE}` }}>
               {heading}
             </th>
@@ -908,7 +914,6 @@ function ClipScores({ scores }: { readonly scores: ReturnType<typeof scoresShown
                 <Figures figures={figures} named />
               </td>
             ))}
-            <td style={{ ...cell, color: "#999" }}>{score.limit ?? "none"}</td>
           </tr>
         ))}
       </tbody>
@@ -916,13 +921,10 @@ function ClipScores({ scores }: { readonly scores: ReturnType<typeof scoresShown
   );
 }
 
-// A Metric's figures, red where past its limit, each named when `named`.
+// A Metric's figures, each named when `named`.
 function Figures({ figures, named }: { readonly figures: readonly ShownFigure[]; readonly named: boolean }) {
   return figures.map((each, index) => (
-    <span
-      key={each.name}
-      style={{ color: each.beyond ? "#c00" : undefined, fontWeight: each.beyond ? 600 : undefined }}
-    >
+    <span key={each.name}>
       {index > 0 ? ", " : ""}
       {named ? `${each.name} ${each.value}` : each.value}
     </span>

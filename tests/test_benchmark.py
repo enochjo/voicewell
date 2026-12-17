@@ -10,6 +10,7 @@ import io
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -28,23 +29,23 @@ from starlette.testclient import TestClient
 from voicewell.benchmark import (
     BenchmarkMaterial,
     Command,
+    Conditions,
     MakingStoredModelOutputs,
     Play,
     PlayedOn,
     TranslationBenchmark,
     TranslationDirection,
-    TwoByTwo,
     Mac,
     StoredModelOutputsOnShelf,
     Stopped,
-    run_two_by_two,
+    play,
     command_asked,
     hear_on_gpus,
     heard_on_the_gpu,
     kept_clips,
     viewer_page,
 )
-from voicewell.benchmark.two_by_two.quality_estimator.fake import FakeQualityEstimator
+from voicewell.benchmark.translation.quality_estimator.fake import FakeQualityEstimator
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
@@ -57,9 +58,9 @@ BUILDS = ("speech model 1", "diarizer 1")
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA")
 
 
-# A room as a Test set keeps it: eight people, each 1 m from the Phone.
+# A room as a Test set keeps it: eight people, each speaking English.
 A_ROOM = {
-    "people": [{"speaker": f"listener-{number}", "nearest_phone_metres": 1.0} for number in range(8)],
+    "people": [{"speaker": f"listener-{number}", "language": "eng_Latn"} for number in range(8)],
     "reverberation_seconds": 0.4,
     "room_metres": [6.0, 5.0, 2.8],
     "other_tables": [],
@@ -69,7 +70,7 @@ A_ROOM = {
 def a_clip_set(shelf: FakeHomeShelf, clips: Sequence[str]) -> str:
     """The fingerprint of a Test set kept on `shelf` as the Benchmark's is, of `clips` by name, each made in the
     Condition its name starts with: a one-Phone Clip in a room where nobody talks, its Phone hearing 5 s
-    of steady noise. The set's record names no Source languages, as English's Training set's names none."""
+    of steady noise, said in English."""
     kept: list[tuple[str, dict[str, Any], bytes]] = []
     for name in clips:
         noise = np.random.default_rng(len(kept)).normal(0, 0.2, 5 * 48_000).clip(-1, 1)
@@ -90,6 +91,7 @@ def a_clip_set(shelf: FakeHomeShelf, clips: Sequence[str]) -> str:
     description = json.dumps(
         {
             "format": "Test set 5",
+            "spoken_languages": ["eng_Latn"],
             "clips": [
                 {
                     "name": name,
@@ -400,6 +402,7 @@ def a_two_phone_set(
     description = json.dumps(
         {
             "format": "Test set 5",
+            "spoken_languages": ["eng_Latn"],
             "clips": [
                 {
                     "name": name,
@@ -424,7 +427,7 @@ def a_two_phone_set(
                     "layout": {
                         **A_ROOM,
                         "people": [
-                            {"speaker": speaker, "nearest_phone_metres": 1.0}
+                            {"speaker": speaker, "language": "eng_Latn"}
                             for speaker in dict.fromkeys(line.speaker for line in said)
                         ],
                     },
@@ -491,9 +494,10 @@ def run_again(
     working_copy = the_working_copy(tmp_path)
     if changed is not None:
         committed(working_copy, f"changed {changed} after {git(working_copy, 'rev-parse', 'HEAD')[:7]}", changed)
-    return run_two_by_two(
+    return play(
         Mac(mac.shelf, mac.benchmark_folder, mac.clock),
-        TwoByTwo(mac.material, BUILDS, playing.part, working_copy),
+        Conditions(mac.material, BUILDS, working_copy),
+        playing.part,
         PlayedOn(git(working_copy, "rev-parse", "HEAD"), unsaved_changes),
     )
 
@@ -504,6 +508,7 @@ def run_again(
 LATENCY = 3.116
 # A Speaker talking alone, heard as one Voice, and two Speakers taking turns, each heard as their own.
 ALONE = lines([("ann", "ann")] * 4)
+PUNCTUATED = [replace(line, words=(*LINE_WORDS[:-1], f"{LINE_WORDS[-1]}.")) for line in ALONE]
 TAKING_TURNS = lines([("ann", "ann"), ("bob", "bob")] * 2)
 CONDITIONS = [
     "1 speaker heard by 1 phone",
@@ -522,8 +527,8 @@ def conditions_of(run: Path) -> dict[str, dict[str, Any]]:
 ANN_SPLIT = lines([("ann", "ann")] * 6 + [("ann", "ann-2")] * 2)
 
 
-# What a run that found no earlier run of its part says first.
-NO_EARLIER = "No earlier run of this part was kept, so this run is compared with nothing.\n"
+# What a run that found no last run of its part says first.
+NO_LAST_RUN = "No last run of this part was kept, so this run is compared with nothing.\n"
 
 
 class TestComparingWithTheLastKeptRun:
@@ -541,14 +546,12 @@ class TestComparingWithTheLastKeptRun:
         assert list(conditions_of(run)) == CONDITIONS[:2]
         assert results_of(run)["commit"] == git(the_working_copy(tmp_path), "rev-parse", "HEAD")
         comparison = comparison_of(run)
-        assert comparison["earlier"] is None
+        assert comparison["last_run"] is None
         assert (comparison["conditions"], comparison["clips"]) == ([], [])
         said = said_of(run)
-        assert said.startswith(NO_EARLIER)
+        assert said.startswith(NO_LAST_RUN)
         assert "  - alone-1: Coverage 75%; 1 speaker, 2 voices\n" in said
         assert "moved" not in said and "→" not in said
-        # Only runs, its turn, and what the Mac keeps for any run: never a copy of the code nor a kept side.
-        assert not {"before-code", "before-sides"} & {path.name for path in (tmp_path / "benchmark").iterdir()}
 
     def test_a_second_run_on_the_same_code_compares_with_the_first_and_names_it(self, tmp_path: Path) -> None:
         first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
@@ -557,8 +560,8 @@ class TestComparingWithTheLastKeptRun:
         second = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
         commit = git(the_working_copy(tmp_path), "rev-parse", "HEAD")
-        earlier = comparison_of(second)["earlier"]
-        assert earlier == {
+        last_run = comparison_of(second)["last_run"]
+        assert last_run == {
             "run": first.name,
             "started_at": results_of(first)["started_at"],
             "commit": commit,
@@ -577,7 +580,7 @@ class TestComparingWithTheLastKeptRun:
         )
         assert "- 4 Condition or Clips moved.\n" in said
         moved = comparison_of(second)["conditions"][0]["moved"]
-        assert moved["Quality estimate.median"] == {"earlier_run": 0.0, "this_run": 25.0}
+        assert moved["Quality estimate.median"] == {"last_run": 0.0, "this_run": 25.0}
 
     def test_a_run_played_with_unsaved_changes_is_named_so_by_the_next_run(self, tmp_path: Path) -> None:
         first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
@@ -599,12 +602,12 @@ class TestComparingWithTheLastKeptRun:
         korean_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
         diarization_again = run_again(tmp_path, DIARIZATION, mac)
 
-        assert comparison_of(chinese)["earlier"] is None
-        assert comparison_of(diarization)["earlier"] is None
-        assert comparison_of(korean_again)["earlier"]["run"] == korean.name
-        assert comparison_of(diarization_again)["earlier"]["run"] == diarization.name
+        assert comparison_of(chinese)["last_run"] is None
+        assert comparison_of(diarization)["last_run"] is None
+        assert comparison_of(korean_again)["last_run"]["run"] == korean.name
+        assert comparison_of(diarization_again)["last_run"]["run"] == diarization.name
 
-    def test_the_earlier_run_is_the_one_that_started_last_even_once_an_older_runs_files_are_rewritten(
+    def test_the_last_run_is_the_one_that_started_last_even_once_an_older_runs_files_are_rewritten(
         self, tmp_path: Path
     ) -> None:
         first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ALONE})
@@ -614,11 +617,9 @@ class TestComparingWithTheLastKeptRun:
             file.write_bytes(file.read_bytes())
         third = run_again(tmp_path, DIARIZATION, mac)
 
-        assert comparison_of(third)["earlier"]["run"] == second.name
+        assert comparison_of(third)["last_run"]["run"] == second.name
 
-    def test_a_run_that_stopped_part_way_or_one_played_before_and_after_is_never_the_earlier_run(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_run_that_stopped_part_way_is_never_the_last_run(self, tmp_path: Path) -> None:
         first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
         # Heard again with a line mumbled, so Haiku is asked to guess it, and fails.
         heard_again(mac, tmp_path, {"alone-1": [*ALONE[:1], replace(ALONE[1], mumbled=True), *ALONE[2:]]})
@@ -626,17 +627,11 @@ class TestComparingWithTheLastKeptRun:
         with pytest.raises(Stopped):
             run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
         mac.haiku_fails_with = None
-        # A run kept by the Benchmark when it played the code before and after a change, kept after the first.
-        two_sided = tmp_path / "benchmark" / "runs" / "2026-12-16-1356-translation"
-        for side in ("before", "after"):
-            (two_sided / side).mkdir(parents=True)
-            shutil.copy(first / "results.json", two_sided / side / "results.json")
-        (two_sided / "comparison.json").write_text(json.dumps({"played": {"part": "translation"}}))
-        after = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
 
-        assert comparison_of(after)["earlier"]["run"] == first.name
+        assert comparison_of(again)["last_run"]["run"] == first.name
         assert sorted(path.name for path in (tmp_path / "benchmark" / "runs").iterdir()) == sorted(
-            [first.name, two_sided.name, after.name]
+            [first.name, again.name]
         )
 
     def test_a_first_run_opens_in_the_viewer_with_its_own_metrics_and_errors_marked_against_nothing(
@@ -646,14 +641,14 @@ class TestComparingWithTheLastKeptRun:
 
         viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
 
-        assert viewed["compared_with"] == NO_EARLIER.strip()
-        assert viewed["earlier_run"] is None
+        assert viewed["compared_with"] == NO_LAST_RUN.strip()
+        assert viewed["last_run"] is None
         assert viewed["errors"] and {error["status"] for error in viewed["errors"]} == {"found"}
-        assert {mark["earlier_run"] for mark in viewed["whole_run"]} == {None}
+        assert {mark["last_run"] for mark in viewed["whole_run"]} == {None}
         assert "75%" in {mark["this_run"] for mark in viewed["whole_run"]}
-        assert viewed["first_view"]["verdict"] == "No earlier run to compare with"
+        assert viewed["first_view"]["verdict"] == "No last run to compare with"
 
-    def test_a_run_opens_in_the_viewer_beside_the_earlier_run_naming_it_and_marking_its_errors_fixed(
+    def test_a_run_opens_in_the_viewer_beside_the_last_run_naming_it_and_marking_its_errors_fixed(
         self, tmp_path: Path
     ) -> None:
         # The fake translator's capitals copy every English word, so each Clause is left untranslated, until it writes
@@ -672,12 +667,12 @@ class TestComparingWithTheLastKeptRun:
         earliest = untranslated[0]
         # From its first word said until its translation reached the reader, once Bob began.
         assert (earliest["said"], earliest["from_s"], earliest["to_s"]) == (" ".join(LINE_WORDS), 0.0, 8.1)
-        assert "APPLE" in earliest["earlier_run"] and "APPLE" not in earliest["this_run"]
+        assert "APPLE" in earliest["last_run"] and "APPLE" not in earliest["this_run"]
         assert {mark["moved"] for mark in viewed["whole_run"] if mark["name"].startswith("Quality estimate")} == {
             "worse"
         }
 
-    def test_a_run_whose_earlier_runs_folder_was_deleted_opens_as_compared_with_nothing(self, tmp_path: Path) -> None:
+    def test_a_run_whose_last_runs_folder_was_deleted_opens_as_compared_with_nothing(self, tmp_path: Path) -> None:
         first, mac = a_run_and_its_mac(tmp_path, DIARIZATION, {"alone-1": ANN_SPLIT})
         second = run_again(tmp_path, DIARIZATION, mac)
         shutil.rmtree(first)
@@ -687,9 +682,9 @@ class TestComparingWithTheLastKeptRun:
         assert viewed["compared_with"] == (
             f"Run {first.name}, which this run was compared with, is no longer kept, so it is compared with nothing."
         )
-        assert viewed["earlier_run"] is None
+        assert viewed["last_run"] is None
         assert {error["status"] for error in viewed["errors"]} == {"found"}
-        assert {mark["earlier_run"] for mark in viewed["whole_run"]} == {None}
+        assert {mark["last_run"] for mark in viewed["whole_run"]} == {None}
 
 
 class TestTheDiarizationBenchmark:
@@ -780,9 +775,8 @@ class TestTheTranslationBenchmark:
         played = conditions_of(run)
         assert list(played) == CONDITIONS
         assert results_of(run)["direction"] == "eng_Latn→kor_Hang"
-        assert all(played[condition]["Latency"]["median_s"] == LATENCY for condition in CONDITIONS)
+        assert all(played[condition]["Latency"]["median"] == LATENCY for condition in CONDITIONS)
         assert all("Coverage" not in played[condition] for condition in CONDITIONS)
-        assert run.name.endswith("-translation")
         assert comparison_of(run)["played"] == {"part": "translation", "direction": "eng_Latn→kor_Hang"}
         said = said_of(run)
         assert (
@@ -791,6 +785,21 @@ class TestTheTranslationBenchmark:
         assert all(f"**{condition}**" in said for condition in CONDITIONS)
         for diarization in ("Coverage", "Purity", "Speaker count error", "voices"):
             assert diarization not in said
+
+    def test_a_translation_runs_folder_names_its_direction(self, tmp_path: Path) -> None:
+        run = a_run(tmp_path, ("translation", "eng_Latn->zho_Hans"), {"alone-1": ALONE})
+
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}-\d{4}-translation-eng_Latn-zho_Hans", run.name)
+
+    def test_a_translation_run_keeps_no_diarization_label_and_the_viewer_names_its_part_and_direction(
+        self, tmp_path: Path
+    ) -> None:
+        run = a_run(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+
+        for kept in ("results.json", "comparison.json", "viewer.json"):
+            assert '"diarization"' not in (run / kept).read_text(), kept
+        viewed = TestClient(viewer_page(str(run), tmp_path / "runs")).get("/viewed").json()
+        assert (viewed["benchmark"], viewed["direction"]) == ("translation", "eng_Latn→kor_Hang")
 
     def test_a_translation_run_plays_only_the_direction_it_is_given(self, tmp_path: Path) -> None:
         run = a_run(tmp_path, ("translation", "eng_Latn->zho_Hans"), {"alone-1": ALONE})
@@ -805,8 +814,8 @@ class TestTheTranslationBenchmark:
 
         for name, played in conditions_of(run).items():
             [clip] = played["clips"]
-            assert clip["Latency"] == {"median_s": LATENCY, "worst_s": LATENCY}, name
-            assert played["Latency"] == {"median_s": LATENCY, "worst_s": LATENCY}, name
+            assert clip["Latency"] == {"median": LATENCY, "worst": LATENCY}, name
+            assert played["Latency"] == {"median": LATENCY, "worst": LATENCY}, name
             # Nothing the reader was shown was taken back, and the fake's capitals keep every English word.
             assert clip["Normalized erasure"] == 0.0, name
             assert played["Normalized erasure"] == {"median": 0.0, "worst": 0.0}, name
@@ -860,6 +869,16 @@ class TestTheTranslationBenchmark:
         estimated = results_of(first)["Quality estimates"]["fresh"]
         assert estimated and len(mac.quality_estimator.asked) == estimated
         assert results["Quality estimates"] == {"fresh": 0, "remembered": estimated}
+
+    def test_a_translation_run_remembers_its_quality_estimates_in_a_file_named_for_them(self, tmp_path: Path) -> None:
+        run, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
+
+        estimated = results_of(run)["Quality estimates"]["fresh"]
+        kept = mac.benchmark_folder / "remembered-quality-estimates.sqlite"
+        with contextlib.closing(sqlite3.connect(kept)) as remembered:
+            [(count,)] = remembered.execute("SELECT count(*) FROM quality_estimates").fetchall()
+        assert estimated and count == estimated
+        assert not (mac.benchmark_folder / "remembered-scores.sqlite").exists()
 
     def test_a_translation_taken_back_raises_normalized_erasure_over_the_final_length(self, tmp_path: Path) -> None:
         # Ann's second line is mumbled, so the reader is first shown its six words each as "…", then each guess instead.
@@ -920,6 +939,52 @@ class TestTheTranslationBenchmark:
             "Quality estimate",
         }
 
+    @pytest.mark.parametrize(
+        ("then", "now", "headline"),
+        [
+            # Each line ending in a full stop is translated as it ends, unlike a line left open until its Bubble ends.
+            (PUNCTUATED, ALONE, "Latency, median"),
+            # Ann's second line mumbled: the reader is first shown "…", then each guess instead.
+            (ALONE, [*ALONE[:1], replace(ALONE[1], mumbled=True), *ALONE[2:]], "Normalized erasure, median"),
+            # The fake translator's capitals keep every English word, estimated best, 0, until it writes Hangul,
+            # estimated worst, 25.
+            (ALONE, "in Hangul", "Quality estimate, median"),
+        ],
+    )
+    def test_a_translation_run_whose_latency_erasure_or_quality_estimate_alone_got_worse_says_so_in_its_verdict(
+        self, tmp_path: Path, then: list[Line], now: list[Line] | str, headline: str
+    ) -> None:
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": then})
+        if isinstance(now, str):
+            mac.in_hangul = True
+        else:
+            heard_again(mac, tmp_path, {"alone-1": now})
+        worse = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        first = TestClient(viewer_page(str(worse), tmp_path / "runs")).get("/viewed").json()["first_view"]
+
+        assert first["verdict"] == "Worse in 2 of 2 Conditions"
+        assert [(square["name"], square["moved"]) for square in first["squares"]] == [
+            (condition, "worse") for condition in CONDITIONS[:2]
+        ]
+        for card in first["cards"]:
+            assert [(mark["name"], mark["moved"]) for mark in card["marks"]] == [(headline, "worse")], card["name"]
+
+    def test_a_translation_run_whose_quality_estimate_improved_says_so_in_its_squares(self, tmp_path: Path) -> None:
+        # Hangul first, estimated worst, 25; then the fake translator's capitals, keeping every English word, 0.
+        _, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE}, in_hangul=True)
+        mac.in_hangul = False
+        better = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+
+        first = TestClient(viewer_page(str(better), tmp_path / "runs")).get("/viewed").json()["first_view"]
+
+        assert first["verdict"] == "Nothing got worse"
+        assert [(square["name"], square["moved"]) for square in first["squares"]] == [
+            (condition, "better") for condition in CONDITIONS[:2]
+        ]
+        assert [card["moved"] for card in first["cards"]] == ["better", "better"]
+        assert first["steady"] == []
+
 
 # How many Clip plays a run played who-spoke-when for, and how many it took who-spoke-when's hand-off from the Mac's
 # cache for instead, as its results keep them.
@@ -952,7 +1017,7 @@ def viewed_clips(run: Path) -> list[dict[str, Any]]:
 
 
 class TestTheHandOffCache:
-    def test_with_only_translation_code_changed_a_run_reuses_the_earlier_runs_hand_off_hearing_nothing(
+    def test_with_only_translation_code_changed_a_run_reuses_the_last_runs_hand_off_hearing_nothing(
         self, tmp_path: Path
     ) -> None:
         first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE, "turns-1": TAKING_TURNS})

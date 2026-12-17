@@ -4,15 +4,16 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Screen, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
 import {
+  benchmarkTitle,
   type ColumnWidths,
   clock,
-  earlierAndThisRun,
   errorsShown,
   firstView,
   type Glide,
   glideAt,
   heading,
   hop,
+  lastAndThisRun,
   runLanguages,
   type ShownError,
   SQUARE_SIGN,
@@ -44,7 +45,7 @@ const STATUS_STYLE: Readonly<Record<Status, { readonly colour: string; readonly 
   new: { colour: BAD, counted: "new" },
   "still there": { colour: STILL, counted: "still there" },
   fixed: { colour: GOOD, counted: "fixed" },
-  found: { colour: AMBER, counted: "found, with no earlier run" },
+  found: { colour: AMBER, counted: "found, with no last run" },
 };
 export const EVERY_STATUS: readonly Status[] = ["new", "still there", "fixed", "found"];
 
@@ -160,17 +161,17 @@ export function ViewerFrame({
       {filter}
       <div style={{ gridColumn: "3 / -1", minWidth: 0, paddingLeft: 4 }}>{title}</div>
       {left}
-      <ResizeBar title="Drag to resize the left column" side="before" resize={resize("errors")} />
+      <ResizeBar title="Drag to resize the left column" column="left" resize={resize("errors")} />
       <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0 }}>{phoneColumn(widths.phone)}</div>
       <ResizeBar
         title="Drag to resize the phone (it keeps iPhone 14 Pro's shape)"
-        side="before"
+        column="left"
         resize={resize("phone")}
       />
       <section style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, minHeight: 0 }}>{main}</section>
       {currentTime === undefined ? null : (
         <>
-          <ResizeBar title="Drag to resize the current-time panel" side="after" resize={resize("currentTime")} />
+          <ResizeBar title="Drag to resize the current-time panel" column="right" resize={resize("currentTime")} />
           {currentTime}
         </>
       )}
@@ -253,7 +254,7 @@ export function TitleRow({
     <div style={{ display: "flex", alignItems: "center", gap: 16, height: "100%", minWidth: 0 }}>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: INK, lineHeight: 1.15 }}>
-          What went wrong <span style={{ color: MUTED, fontWeight: 500 }}>in Diarization and Translation</span>
+          What went wrong <span style={{ color: MUTED, fontWeight: 500 }}>{benchmarkTitle(run)}</span>
         </h1>
         <div style={{ color: MUTED, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {heading(run)}
@@ -777,7 +778,7 @@ export function useGlide(now: number, playing: boolean, glideNext: { current: bo
 
 // The left column as one accordion: each group of Errors, by kind, the whole run, then the benchmark's `more`, each under the same kind of header, one open at a time
 // filling the column, the rest stacked as headers. An Error opened elsewhere opens its group and is scrolled to; the
-// opened Error shows what each side showed in its place.
+// opened Error shows what the last run and this one showed in its place.
 export function LeftColumn({
   run,
   showing,
@@ -833,13 +834,13 @@ export function LeftColumn({
     {
       key: FIRST_VIEW,
       title: first.verdict,
-      aside: quiet("earlier run → this run"),
+      aside: quiet("last run → this run"),
       body: <FirstView first={first} goTo={goTo} />,
     },
     {
       key: WORST_ESTIMATED,
       title: "Worst-estimated Clauses",
-      aside: quiet("after, worst first"),
+      aside: quiet("this run, worst first"),
       body: (
         <div style={{ padding: "6px 0" }}>
           {worst.map(({ condition, clauses }) => (
@@ -894,11 +895,10 @@ export function LeftColumn({
               {marks.map((mark) => (
                 <div
                   key={mark.name}
-                  title={mark.limit === null ? "No limit" : `Limit: ${mark.limit}`}
                   style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
                 >
                   <span>{mark.name}</span>
-                  <Moved earlierRun={mark.earlier_run} thisRun={mark.this_run} moved={mark.moved} />
+                  <Moved lastRun={mark.last_run} thisRun={mark.this_run} moved={mark.moved} />
                 </div>
               ))}
             </div>
@@ -959,7 +959,7 @@ export function LeftColumn({
             </div>
             <div style={{ opacity: shown.error.status === "fixed" ? 0.75 : 1 }}>{shown.text}</div>
             {isChosen
-              ? earlierAndThisRun(shown.error, run).map(([which, text]) => (
+              ? lastAndThisRun(shown.error, run).map(([which, text]) => (
                   <div key={which} style={{ fontSize: 12, marginTop: 3 }}>
                     <span style={{ color: MUTED }}>{which}: </span>
                     {text}
@@ -1046,19 +1046,11 @@ export function LeftColumn({
 const FIRST_VIEW = "First view";
 const WORST_ESTIMATED = "Worst-estimated Clauses";
 
-// A figure's move since the earlier run, as the run's comparison judged it; the figure alone with no earlier run.
-function Moved({
-  earlierRun,
-  thisRun,
-  moved,
-}: {
-  earlierRun: string | null;
-  thisRun: string;
-  moved: WholeRunMark["moved"];
-}) {
+// A figure's move since the last run, as the run's comparison judged it; the figure alone with no last run.
+function Moved({ lastRun, thisRun, moved }: { lastRun: string | null; thisRun: string; moved: WholeRunMark["moved"] }) {
   return (
     <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-      {earlierRun !== null && <span style={{ color: STILL }}>{earlierRun} → </span>}
+      {lastRun !== null && <span style={{ color: STILL }}>{lastRun} → </span>}
       <b>{thisRun}</b> <span style={{ color: MOVED[moved].colour, fontSize: "0.85em" }}>{MOVED[moved].sign}</span>
     </span>
   );
@@ -1180,7 +1172,7 @@ function FirstView({
               style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, padding: "2px 0" }}
             >
               <span>{line.name}</span>
-              <Moved earlierRun={line.earlierRun} thisRun={line.thisRun} moved={line.moved} />
+              <Moved lastRun={line.lastRun} thisRun={line.thisRun} moved={line.moved} />
             </div>
           ))}
           <button
@@ -1340,16 +1332,16 @@ export function Phone({ width, screen }: { readonly width: number; readonly scre
   );
 }
 
-// A handle beside the column on its `side`, a short grip in the gap that a hovered or dragged handle shows as a line
+// A handle beside the column on its left or right, as `column` says, a short grip in the gap that a hovered or dragged handle shows as a line
 // the column's height: dragging it asks to `resize` that column from its width as shown, and a double-click asks to
 // resize it to null, its first width.
 function ResizeBar({
   title,
-  side,
+  column,
   resize,
 }: {
   readonly title: string;
-  readonly side: "before" | "after";
+  readonly column: "left" | "right";
   readonly resize: (width: number | null) => void;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -1365,10 +1357,10 @@ function ResizeBar({
       onPointerDown={(down) => {
         down.preventDefault();
         const bar = down.currentTarget;
-        const column = side === "before" ? bar.previousElementSibling : bar.nextElementSibling;
-        const start = column?.getBoundingClientRect().width ?? 0;
-        // A column after the handle grows as the handle is dragged left.
-        const sign = side === "before" ? 1 : -1;
+        const resized = column === "left" ? bar.previousElementSibling : bar.nextElementSibling;
+        const start = resized?.getBoundingClientRect().width ?? 0;
+        // A column right of the handle grows as the handle is dragged left.
+        const sign = column === "left" ? 1 : -1;
         bar.setPointerCapture(down.pointerId);
         setDragging(true);
         const move = (event: PointerEvent) => resize(start + sign * (event.clientX - down.clientX));
@@ -1404,7 +1396,7 @@ function ResizeBar({
   );
 }
 
-// How the run's figure moved since the earlier run, as its comparison judged it: the mark's colour and sign, and its words.
+// How the run's figure moved since the last run, as its comparison judged it: the mark's colour and sign, and its words.
 const MOVED: Readonly<Record<WholeRunMark["moved"], { colour: string; sign: string }>> = {
   better: { colour: GOOD, sign: "better" },
   worse: { colour: BAD, sign: "worse" },

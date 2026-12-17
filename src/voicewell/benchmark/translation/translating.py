@@ -1,33 +1,16 @@
-"""How a run translates as it plays: the one Translation direction a run plays, a reader Phone reading in its Target
-language beside each Clip's Phones, and from what that reader was sent, each Clause's Latency and forms shown and the
-Clip's Normalized erasure (ADR 179)."""
+"""How a run translates as it plays: a reader Phone reading in its Target language beside each Clip's Phones, and from
+what that reader was sent, each Clause's Latency and forms shown and the Clip's Normalized erasure."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from itertools import islice
 
 from voicewell import languages
-from voicewell.benchmark.two_by_two.metrics import ShownClause
+from voicewell.benchmark.viewer.file import ViewerClause
 from voicewell.hearing import DROWNED_WORD
 from voicewell.played_table import Bubble, BubbleEnded, BubbleGone, BubbleNow, PlayedTable, SavedLine, bubble_sent
 
 # The reader Phone each Clip is played with, by its name, as no Phone of a Clip is named.
 READER = "reader"
-
-
-@dataclass(frozen=True)
-class TranslationDirection:
-    """Translating from the Source language `source` into the Target language `target`, each by its code."""
-
-    source: str
-    target: str
-
-    def __str__(self) -> str:
-        return f"{self.source}→{self.target}"
-
-    def said(self) -> str:
-        """As the owner reads it: "English → Korean"."""
-        return f"{languages.english_name(self.source)} → {languages.english_name(self.target)}"
 
 
 def latencies(played: PlayedTable, target: str, wait_s: float) -> tuple[float, ...]:
@@ -48,9 +31,9 @@ def latencies(played: PlayedTable, target: str, wait_s: float) -> tuple[float, .
 type _At = tuple[tuple[int, int], ...]
 
 
-def shown_clauses(played: PlayedTable, target: str, wait_s: float) -> tuple[ShownClause, ...]:
+def shown_clauses(played: PlayedTable, target: str, wait_s: float) -> tuple[ViewerClause, ...]:
     """Each Clause shown to the reader reading `target` in `played`, first shown first, guesses filling its "…", its
-    Latency less the translator's fixed wait `wait_s`; one whose words were never saved is left out."""
+    Latency less the translator's fixed wait `wait_s`, not yet estimated; one whose words were never saved is left out."""
     words = {(line.live_line, place): word for line in played.saved for place, word in enumerate(line.words)}
     first: dict[_At, tuple[float, str]] = {}
     final: dict[_At, str] = {}
@@ -59,7 +42,7 @@ def shown_clauses(played: PlayedTable, target: str, wait_s: float) -> tuple[Show
             first.setdefault(at, (moment, text))
             final[at] = text
     return tuple(
-        ShownClause(
+        ViewerClause(
             " ".join(words[each].text for each in at),
             text,
             final[at],
@@ -67,6 +50,8 @@ def shown_clauses(played: PlayedTable, target: str, wait_s: float) -> tuple[Show
             words[at[-1]].end,
             moment,
             round(moment - words[at[-1]].end - wait_s, 3),
+            None,
+            None,
         )
         for at, (moment, text) in first.items()
         if at and all(each in words for each in at)

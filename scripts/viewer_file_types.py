@@ -1,15 +1,13 @@
-"""Keeps the Viewer's types of the Viewer file, and the Errors' limits it colours by, generated from their one
-definition. `write` regenerates them. `check` changes no file: it exits 1, printing what differs, when they aren't
-exactly what `write` would make, when the sample couldn't have been sent by the Viewer, or when it lacks a kind of
-Phone message."""
+"""Keeps the Viewer's types of the Viewer file generated from its one definition. `write` regenerates them. `check`
+changes no file: it exits 1, printing what differs, when they aren't exactly what `write` would make, when the sample
+couldn't have been sent by the Viewer, or when it lacks a kind of Phone message."""
 
 import difflib
 import sys
 import typing
 from pathlib import Path
 
-from voicewell.benchmark.viewer.errors import LIMITS
-from voicewell.benchmark.viewer_file import ViewerDiarizationRun, read_viewer_file, typescript
+from voicewell.benchmark.viewer.file import ViewerRun, read_viewer_file, typescript
 from voicewell.phone_link.messages import ToPhone
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +15,7 @@ GENERATED = ROOT / "src/voicewell/benchmark/viewer/page/viewer_file.ts"
 SAMPLE = ROOT / "src/voicewell/benchmark/viewer/page/sample.viewer.json"
 WRITE_COMMAND = "uv run python scripts/viewer_file_types.py write"
 HEADER = (
-    f"// Generated from voicewell.benchmark.viewer_file by `{WRITE_COMMAND}`.\n"
+    f"// Generated from voicewell.benchmark.viewer.file by `{WRITE_COMMAND}`.\n"
     "// Not edited by hand: scripts/check fails when this differs from the Viewer file's definition.\n\n"
 )
 
@@ -32,8 +30,7 @@ def kinds(message: typing.Any) -> set[str]:
 
 
 if __name__ == "__main__":
-    limits = "".join(f"export const {name} = {limit:g};\n" for name, limit in LIMITS.items())
-    expected = f"{HEADER}{typescript()}\n// The Errors' limits, as the Viewer marks Errors by them.\n{limits}"
+    expected = f"{HEADER}{typescript()}"
     match sys.argv[1:]:
         case ["write"]:
             GENERATED.write_text(expected)
@@ -47,7 +44,7 @@ if __name__ == "__main__":
                 print(f"\n{name} differs from the Viewer file's definition. Run {WRITE_COMMAND}")
                 sys.exit(1)
             try:
-                sample = read_viewer_file(SAMPLE.read_text(), ViewerDiarizationRun)
+                sample = read_viewer_file(SAMPLE.read_text(), ViewerRun)
             except ValueError as wrong:
                 sys.exit(f"The sample is nothing the Viewer could send: {wrong!r}")
             # The Viewer's tests show a Sent to Phone row for each message in the sample, so it holds every kind.

@@ -39,7 +39,12 @@ export function menu(
   }));
 }
 
-// The title bar's line under the title: which run, and the earlier run it is compared with, or that there is none.
+// The title's ending, naming the run's own benchmark: "in Translation" or "in Diarization".
+export function benchmarkTitle(viewed: SentToViewer): string {
+  return `in ${viewed.benchmark.charAt(0).toUpperCase()}${viewed.benchmark.slice(1)}`;
+}
+
+// The title bar's line under the title: which run, and the last run it is compared with, or that there is none.
 export function heading(viewed: SentToViewer): string {
   return `Run ${viewed.run} · ${viewed.compared_with}`;
 }
@@ -74,13 +79,13 @@ export function runLanguages(viewed: SentToViewer): {
   };
 }
 
-// Whether an Error is of this run alone, of both it and the earlier run, or of the earlier run alone; or found with no
-// earlier run; in the order listed.
+// Whether an Error is of this run alone, of both it and the last run, or of the last run alone; or found with no
+// last run; in the order listed.
 export type Status = ErrorFound["status"];
 const STATUSES: readonly Status[] = ["new", "still there", "fixed", "found"];
 
 // An Error as listed: the group it is listed in, its kind; when, at the moment of the Clip it is in; where and when,
-// said; and what was said beside what the phone showed, in this run or, for an Error fixed, in the earlier run.
+// said; and what was said beside what the phone showed, in this run or, for an Error fixed, in the last run.
 export interface ShownError {
   readonly error: ErrorFound;
   readonly group: string;
@@ -92,10 +97,8 @@ export interface ShownError {
 // `error` as listed: its moment timed on its Clip's first Phone's Recording, as either run played it; an Error of
 // translation's when its translation reached the reader, where it ends.
 function listed(viewed: SentToViewer, error: ErrorFound): ShownError {
-  const text = `${error.said} → ${shownText((error.status === "fixed" ? error.earlier_run : error.this_run) ?? "")}`;
-  const clip = [...viewed.this_run.clips, ...(viewed.earlier_run?.clips ?? [])].find(
-    ({ name }) => name === error.place,
-  );
+  const text = `${error.said} → ${shownText((error.status === "fixed" ? error.last_run : error.this_run) ?? "")}`;
+  const clip = [...viewed.this_run.clips, ...(viewed.last_run?.clips ?? [])].find(({ name }) => name === error.place);
   const at = sessionAt(
     (clip as ViewerClip).phones[0] as ViewerPhone,
     error.target === null ? error.from_s : error.to_s,
@@ -141,19 +144,19 @@ export function errorsShown(
   return { counts, groups: groups.map((group, place) => ({ ...group, open: place === 0 })) };
 }
 
-// What the earlier run then this one showed in an Error's place, this one's alone with no earlier run: the line shown,
+// What the last run then this one showed in an Error's place, this one's alone with no last run: the line shown,
 // or for an Error of translation the translation, named by its Target language.
-export function earlierAndThisRun(error: ErrorFound, viewed: SentToViewer): readonly (readonly [string, string])[] {
-  const compared = viewed.earlier_run !== null;
+export function lastAndThisRun(error: ErrorFound, viewed: SentToViewer): readonly (readonly [string, string])[] {
+  const compared = viewed.last_run !== null;
   if (error.target !== null) {
     const target = languageNamed(viewed, error.target);
     const read = (translation: string | null) => translation ?? "no Clause said like it";
     const now = [`${target} in this run`, read(error.this_run)] as const;
-    return compared ? [[`${target} in the earlier run`, read(error.earlier_run)], now] : [now];
+    return compared ? [[`${target} in the last run`, read(error.last_run)], now] : [now];
   }
   const shown = (line: string | null) => (line === null ? "no such turn played" : shownText(line));
   const now = ["This run", shown(error.this_run)] as const;
-  return compared ? [["The earlier run", shown(error.earlier_run)], now] : [now];
+  return compared ? [["The last run", shown(error.last_run)], now] : [now];
 }
 
 // The slider's ticks over the session to its `end`: each Error with a status `showing` in the Clip named `place`, at
@@ -237,7 +240,7 @@ export interface FirstCardShown {
   readonly newErrors: number;
   readonly lines: readonly {
     readonly name: string;
-    readonly earlierRun: string | null;
+    readonly lastRun: string | null;
     readonly thisRun: string;
     readonly moved: WholeRunMark["moved"];
   }[];
@@ -268,7 +271,7 @@ export function firstView(viewed: SentToViewer): {
       newErrors: card.new_errors,
       lines: card.marks.map((mark) => ({
         name: mark.row === null ? mark.name : `${mark.row}: ${mark.name}`,
-        earlierRun: mark.earlier_run,
+        lastRun: mark.last_run,
         thisRun: mark.this_run,
         moved: mark.moved,
       })),
@@ -450,12 +453,10 @@ export function clipShown(clip: ViewerClip): ClipShown {
   };
 }
 
-// One Metric of a Clip: what it means, its limit as said or null for none, and its figures in each row, headed by
-// the row's heading in row order, each marked if past that limit.
+// One Metric of a Clip: what it means, and its figures in each row, headed by the row's heading in row order.
 export interface ScoreShown {
   readonly metric: string;
   readonly meaning: string;
-  readonly limit: string | null;
   readonly byRow: readonly { readonly row: string; readonly figures: readonly ShownFigure[] }[];
 }
 
@@ -466,10 +467,9 @@ export function scoresShown(clip: ViewerClip): {
 } {
   const heading = (row: ScoredRow) => row.row.charAt(0).toUpperCase() + row.row.slice(1);
   // Every row holds the same Metrics in the same order.
-  const every = (clip.scores[0] as ScoredRow).metrics.map(({ name, meaning, limit }, index) => ({
+  const every = (clip.scores[0] as ScoredRow).metrics.map(({ name, meaning }, index) => ({
     metric: name,
     meaning,
-    limit,
     byRow: clip.scores.map((row) => ({ row: heading(row), figures: (row.metrics[index] as ScoredMetric).figures })),
   }));
   return {
@@ -557,9 +557,8 @@ export interface ShownBlock extends Block {
   readonly voice: string;
   readonly speaker: string | undefined;
   readonly words: string;
-  // Its wait to appear said, such as "1.4 s late", only when slow; and said in full, and whether slow or never shown.
-  readonly late: string | null;
-  readonly wait: { readonly text: string; readonly slow: boolean };
+  // Its wait to appear said in full, and whether no word of it was shown right.
+  readonly wait: { readonly text: string; readonly unshown: boolean };
   // Whether its voice is one speaker's while another said its words, and that said.
   readonly givenToOther: boolean;
   readonly mismatch: string | null;
@@ -706,13 +705,12 @@ function diarizationTimelineOf(clip: ViewerClip, phone: string): DiarizationTime
           voice,
           speaker,
           words: line.words,
-          late: line.slow ? `${wait.toFixed(1)} s late` : null,
           wait: {
             text:
               line.latency_s === null
                 ? "no word of it shown right"
-                : `appeared ${line.latency_s.toFixed(1)} s after it was said${line.slow ? ", past Latency's limit" : ""}`,
-            slow: line.slow || line.latency_s === null,
+                : `appeared ${line.latency_s.toFixed(1)} s after it was said`,
+            unshown: line.latency_s === null,
           },
           givenToOther: talker !== null,
           mismatch: talker === null ? null : `${voice} is ${speaker}, but ${talker} said it`,
@@ -773,7 +771,7 @@ export interface CurrentTimeShown {
     readonly voice: string;
     readonly speaker: string | undefined;
     readonly words: string;
-    readonly wait: { readonly text: string; readonly slow: boolean };
+    readonly wait: { readonly text: string; readonly unshown: boolean };
     readonly mismatch: string | null;
     readonly litBy: readonly string[];
   }[];

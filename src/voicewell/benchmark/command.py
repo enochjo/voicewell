@@ -1,6 +1,7 @@
-"""The command scripts/bench, its outside services built from settings: `diarization` plays the Diarization benchmark,
-and `translation <from>→<to>` the Translation benchmark in that direction, on the 2×2, each played once by this checkout;
-`view <run>` shows a run; `make-stored-model-outputs <code> [training]` rents GPUs for Stored model outputs."""
+"""The command scripts/bench, what it is asked and doing it, its outside services built from settings:
+`diarization` plays the Diarization benchmark, and `translation <from>→<to>` the Translation benchmark in that
+direction, on the 2×2, each played once by this checkout; `view <run>` shows a run; `make-stored-model-outputs <code>
+[training]` rents GPUs for Stored model outputs."""
 
 import asyncio
 import logging
@@ -9,23 +10,28 @@ import socket
 import subprocess
 import sys
 import webbrowser
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell.benchmark.asked import MakeStoredModelOutputs, Play, View, command_asked
-from voicewell.benchmark.making_stored_model_outputs import MakingStoredModelOutputs, HomeShelfSettings, hear_on_gpus
-from voicewell.benchmark.two_by_two.translating import TranslationDirection
-from voicewell.benchmark.two_by_two import TranslationBenchmark, TwoByTwo
-from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
+from voicewell import languages
+from voicewell.benchmark.clips import MATERIAL, BenchmarkMaterial
+from voicewell.benchmark.comparison import comparison_said
+from voicewell.benchmark.conditions import Conditions
+from voicewell.benchmark.diarization import DIARIZATION, DiarizationBenchmark
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.two_by_two_run import run_two_by_two
-from voicewell.benchmark.run_folder import PlayedOn, comparison_said
+from voicewell.benchmark.part import Benchmark
+from voicewell.benchmark.run import PlayedOn, play
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.two_by_two.quality_estimator.adapter import MetricX
-from voicewell.benchmark.viewer import viewer_page
+from voicewell.benchmark.stored_outputs import HomeShelfSettings, MakingStoredModelOutputs, hear_on_gpus
+from voicewell.benchmark.translation import TranslationBenchmark, TranslationDirection
+from voicewell.benchmark.translation.benchmark import TRANSLATION
+from voicewell.benchmark.translation.quality_estimator.adapter import MetricX
+from voicewell.benchmark.viewer.served import viewer_page
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell.candidates import TODAY
 from voicewell.clock.adapter import SystemClock
@@ -35,6 +41,104 @@ from voicewell.renting import Renting
 from voicewell.renting.runpod.adapter import RunPodAdapter
 from voicewell.settings import as_environment, read_settings
 from voicewell.startups import log_to_output
+
+_VIEW = "view"
+_MAKE_STORED_MODEL_OUTPUTS = "make-stored-model-outputs"
+_TRAINING = "training"
+_COMMANDS = (
+    "scripts/bench takes one of these commands:\n"
+    "  scripts/bench diarization                                  the Diarization benchmark\n"
+    "  scripts/bench translation <from>→<to>                      the Translation benchmark in that direction, "
+    "such as eng_Latn→kor_Hang\n"
+    "  scripts/bench view <run>                                   a run in the Viewer\n"
+    "  scripts/bench make-stored-model-outputs <code> [training]  a language's Stored model outputs, on rented GPUs"
+)
+
+
+@dataclass(frozen=True)
+class Play:
+    """Play a run of the 2×2 by the working copy, as `part` of the Benchmark, compared with the last kept run of that
+    part."""
+
+    part: Benchmark[Any]
+
+
+@dataclass(frozen=True)
+class View:
+    """Show the run `named`, a run folder or a run's name, in the Viewer."""
+
+    named: str
+
+
+@dataclass(frozen=True)
+class MakeStoredModelOutputs:
+    """Make the Stored model outputs of the Source language `source`'s Test set, and its Training set's if `training`."""
+
+    source: str
+    training: bool
+
+
+type Command = Play | View | MakeStoredModelOutputs
+
+
+def command_asked(
+    asked: Sequence[str],
+    material: BenchmarkMaterial,
+    translation: Callable[[TranslationDirection], TranslationBenchmark],
+) -> Command:
+    """The command `asked`, as scripts/bench is given it, names, the Translation benchmark made by `translation`. Raises
+    Stopped listing the commands for no command or an unknown one, and in one line for anything else it can't do."""
+    match asked:
+        case [str() as word] if word == DIARIZATION:
+            return Play(DiarizationBenchmark())
+        case [str() as word, *direction] if word == TRANSLATION and len(direction) <= 1:
+            return Play(translation(_direction(direction, material)))
+        case [str() as word, *named] if word == _VIEW:
+            if len(named) != 1:
+                raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
+            return View(named[0])
+        case [str() as word, *rest] if word == _MAKE_STORED_MODEL_OUTPUTS:
+            return _make_stored_model_outputs(rest)
+        case _:
+            raise Stopped(_COMMANDS)
+
+
+def _make_stored_model_outputs(asked: Sequence[str]) -> MakeStoredModelOutputs:
+    """The Stored model outputs `asked` names as "<code> [training]". Raises Stopped, in one line, for a language
+    Voicewell doesn't know or a word after it other than training."""
+    if not asked or not languages.known(asked[0]):
+        raise Stopped(
+            f"Give scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} the code of the Source language whose Test material it "
+            "is for."
+        )
+    for word in asked[1:]:
+        if word != _TRAINING:
+            raise Stopped(f'"{word}" is nothing scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} hears.')
+    return MakeStoredModelOutputs(asked[0], _TRAINING in asked[1:])
+
+
+def _direction(asked: Sequence[str], material: BenchmarkMaterial) -> TranslationDirection:
+    """The one Translation direction `asked` names as "from→to". Raises Stopped, in one line, for none, an unknown
+    code, a language into itself, or a Source language with no Clips."""
+    direction = TranslationDirection.written_as(asked[0]) if asked else None
+    if direction is None:
+        raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.")
+    for code in (direction.source, direction.target):
+        if not languages.known(code):
+            raise Stopped(
+                f"scripts/bench doesn't know the language {code}: give a code from the languages table, such as zho_Hans."
+            )
+    if direction.source == direction.target:
+        raise Stopped(
+            f"{direction.said()} isn't a Translation direction: name a language other than {direction.source}."
+        )
+    if not material.has_clips(direction.source):
+        raise Stopped(
+            f"{languages.english_name(direction.source)} has no Clips to translate from yet, so "
+            f"{direction.said()} can't be played: make its Test set first."
+        )
+    return direction
+
 
 # The checkout this code runs from, whose code a run plays and a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
@@ -91,8 +195,7 @@ def main() -> None:
                 )
                 print(hear_on_gpus(training, mac, gpus))
             case Play(part):
-                folder_kept = run_two_by_two(mac, TwoByTwo(material, builds, part, _THIS_CHECKOUT), _played_on())
-                # Each Condition and Clip side by side.
+                folder_kept = play(mac, Conditions(material, builds, _THIS_CHECKOUT), part, _played_on())
                 print(comparison_said(folder_kept))
                 print(f"View it: scripts/bench view {folder_kept.name}")
                 print(f"The run is kept in {folder_kept}.")
@@ -101,8 +204,7 @@ def main() -> None:
 
 
 def _translation(direction: TranslationDirection, clock: SystemClock) -> TranslationBenchmark:
-    """The Translation benchmark in `direction`, Haiku translating with the Anthropic key, as in a session, and MetricX
-    giving Quality estimates on the Mac."""
+    """The Translation benchmark in `direction`, translating as a session does and estimating on the Mac."""
     guessing = read_settings(os.environ, _Guessing)
     haiku = HaikuTranslator(guessing.anthropic_api_key, clock)
     return TranslationBenchmark(direction, haiku, haiku.sent, MetricX())

@@ -13,7 +13,7 @@ import re
 import sys
 import zlib
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,7 +21,6 @@ import numpy as np
 import numpy.typing as npt
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
-from voicewell.benchmark.timed_turns import few_speakers
 from voicewell.transcript.learned_numbers import CLUSTERING_THRESHOLD, WORD_SCORER
 from voicewell.transcript.speaker_scorer import (
     WHOLE_VOICE_SECONDS,
@@ -645,6 +644,20 @@ def _pooled(turns: Sequence[_Snapshot]) -> VoiceHeard:
         sum(one.turn.seconds for one in turns),
         max(one.turn.end for one in turns),
     )
+
+
+# How many speakers a Clip of few speakers has, fewest and most: an unmeasured starting value (spec #944).
+FEW_SPEAKERS = (2, 4)
+
+
+def few_speakers(people: int, talk: Iterable[tuple[str, float]]) -> bool:
+    """Whether a table `people` sit at has few speakers: 2 to 4 people, one of whom says over half the talk, `talk`
+    being each stretch of it as its talker and its seconds."""
+    seconds: dict[str, float] = {}
+    for talker, said in talk:
+        seconds[talker] = seconds.get(talker, 0.0) + said
+    fewest, most = FEW_SPEAKERS
+    return fewest <= people <= most and 2 * max(seconds.values(), default=0.0) > sum(seconds.values())
 
 
 def _few_speaker_clips(said: dict[tuple[str, str], list[_Said]]) -> set[str]:

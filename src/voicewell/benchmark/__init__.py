@@ -1,38 +1,38 @@
-"""The Benchmark. This interface is its seam: every outside system is handed in rather than built, so a test enters
-exactly where each command does."""
+"""The Benchmark. This interface is its seam: the command, a run's play, the Translation benchmark, the Mac's folders,
+the Viewer, and what tests plug in: its material, its Conditions and the making of Stored model outputs. Every outside
+system is handed in rather than built, so a test enters exactly where each command does."""
 
-from voicewell.benchmark.asked import Command, Play, command_asked
-from voicewell.benchmark.language_material import BenchmarkMaterial
-from voicewell.benchmark.making_stored_model_outputs import MakingStoredModelOutputs, hear_on_gpus, heard_on_the_gpu
-from voicewell.benchmark.two_by_two import (
-    TranslationBenchmark,
-    TwoByTwo,
-    StoredModelOutputsOnShelf,
-    kept_clips,
-)
+from voicewell.benchmark.clips import BenchmarkMaterial, kept_clips
+from voicewell.benchmark.command import Command, Play, command_asked
+from voicewell.benchmark.conditions import Conditions
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.two_by_two.translating import TranslationDirection
-from voicewell.benchmark.two_by_two_run import run_two_by_two
-from voicewell.benchmark.run_folder import PlayedOn
+from voicewell.benchmark.run import PlayedOn, play
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.viewer import viewer_page
+from voicewell.benchmark.stored_outputs import (
+    MakingStoredModelOutputs,
+    StoredModelOutputsOnShelf,
+    hear_on_gpus,
+    heard_on_the_gpu,
+)
+from voicewell.benchmark.translation import TranslationBenchmark, TranslationDirection
+from voicewell.benchmark.viewer.served import viewer_page
 
 __all__ = [
     "BenchmarkMaterial",
     "Command",
+    "Conditions",
     "MakingStoredModelOutputs",
-    "TwoByTwo",
     "Mac",
     "Play",
     "PlayedOn",
     "Stopped",
+    "StoredModelOutputsOnShelf",
     "TranslationBenchmark",
     "TranslationDirection",
-    "StoredModelOutputsOnShelf",
-    "run_two_by_two",
     "command_asked",
     "hear_on_gpus",
     "heard_on_the_gpu",
     "kept_clips",
+    "play",
     "viewer_page",
 ]

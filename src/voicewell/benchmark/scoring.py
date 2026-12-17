@@ -18,8 +18,8 @@ from meeteval.wer.preprocess import preprocess
 from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_distance
 
 from voicewell import languages
-from voicewell.benchmark.two_by_two.kept_clips import Clip
-from voicewell.benchmark.viewer_file import SpeakerVoices, WrongWord
+from voicewell.benchmark.clips import Clip
+from voicewell.benchmark.viewer.file import SpeakerVoices, WrongWord
 from voicewell.phone_link import ShownWord
 from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, PlayedTable
 

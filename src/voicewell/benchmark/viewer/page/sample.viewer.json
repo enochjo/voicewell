@@ -1,6 +1,8 @@
 {
-  "layout": 15,
+  "layout": 17,
   "run": "2026-12-08-0930-sample",
+  "benchmark": "translation",
+  "direction": "eng_Latn→kor_Hang",
   "compared_with": "Compared with run 2026-12-07-1800-sample, the last kept of this part, played 2026-12-07 18:00 on commit 1a2b3c4.",
   "languages": [
     {
@@ -19,40 +21,36 @@
       "target": null,
       "row": "short reply",
       "name": "Word error rate, share",
-      "earlier_run": "0.2",
+      "last_run": "0.2",
       "this_run": "0.1",
-      "moved": "about the same",
-      "limit": null
+      "moved": "about the same"
     },
     {
       "source": "eng_Latn",
       "target": null,
       "row": "short reply",
       "name": "Latency, median",
-      "earlier_run": "0.8 s",
+      "last_run": "0.8 s",
       "this_run": "1.2 s",
-      "moved": "worse",
-      "limit": "1 s or less, median and slowest"
+      "moved": "worse"
     },
     {
       "source": "eng_Latn",
       "target": null,
       "row": "plain turns",
       "name": "Word error rate, share",
-      "earlier_run": "0.3",
+      "last_run": "0.3",
       "this_run": "0.3",
-      "moved": "about the same",
-      "limit": null
+      "moved": "about the same"
     },
     {
       "source": "eng_Latn",
       "target": null,
       "row": "plain turns",
       "name": "Latency, median",
-      "earlier_run": "0.7 s",
+      "last_run": "0.7 s",
       "this_run": "0.75 s",
-      "moved": "about the same",
-      "limit": "1 s or less, median and slowest"
+      "moved": "about the same"
     }
   ],
   "errors": [
@@ -65,7 +63,7 @@
       "from_s": 3.0,
       "to_s": 3.5,
       "said": "A: hello",
-      "earlier_run": "voice 1: hello",
+      "last_run": "voice 1: hello",
       "this_run": "voice 2: hello"
     },
     {
@@ -77,7 +75,7 @@
       "from_s": 3.5,
       "to_s": 4.0,
       "said": "A: there",
-      "earlier_run": "",
+      "last_run": "",
       "this_run": ""
     },
     {
@@ -89,7 +87,7 @@
       "from_s": 7.0,
       "to_s": 7.5,
       "said": "B: hi",
-      "earlier_run": "voice 2: high",
+      "last_run": "voice 2: high",
       "this_run": ""
     },
     {
@@ -101,7 +99,7 @@
       "from_s": 7.0,
       "to_s": 7.5,
       "said": "B: hi",
-      "earlier_run": "voice 2: high",
+      "last_run": "voice 2: high",
       "this_run": "voice 1: um"
     },
     {
@@ -113,7 +111,7 @@
       "from_s": 7.0,
       "to_s": 10.0,
       "said": "hi",
-      "earlier_run": "음",
+      "last_run": "음",
       "this_run": "음"
     }
   ],
@@ -138,10 +136,9 @@
             "target": null,
             "row": "short reply",
             "name": "Latency, median",
-            "earlier_run": "0.8 s",
+            "last_run": "0.8 s",
             "this_run": "1.2 s",
-            "moved": "worse",
-            "limit": "1 s or less, median and slowest"
+            "moved": "worse"
           }
         ]
       }
@@ -169,9 +166,7 @@
       ]
     }
   ],
-  "benchmark": "diarization",
-  "earlier_run": {
-    "plan": "2026-12-08-0930-sample",
+  "last_run": {
     "started": "2026-12-07T18:00:00+00:00",
     "clips": [
       {
@@ -505,32 +500,6 @@
             "turns": 2,
             "words_said": 4,
             "wrong_words": 1,
-            "headline": [
-              {
-                "name": "Word error rate",
-                "meaning": "The share of the Reference's words the app got wrong: substitutions, deletions, insertions or words under the wrong Voice.",
-                "figures": [
-                  {
-                    "name": "share",
-                    "value": "0.25",
-                    "beyond": false
-                  }
-                ],
-                "limit": null
-              },
-              {
-                "name": "Latency",
-                "meaning": "Median wait from saying a word to its first showing on the screen.",
-                "figures": [
-                  {
-                    "name": "median",
-                    "value": "0.8 s",
-                    "beyond": false
-                  }
-                ],
-                "limit": "1 s or less, median and slowest"
-              }
-            ],
             "metrics": [
               {
                 "name": "Word error rate",
@@ -538,11 +507,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.25",
-                    "beyond": false
+                    "value": "0.25"
                   }
-                ],
-                "limit": null
+                ]
               },
               {
                 "name": "Latency",
@@ -550,16 +517,13 @@
                 "figures": [
                   {
                     "name": "median",
-                    "value": "0.8 s",
-                    "beyond": false
+                    "value": "0.8 s"
                   },
                   {
                     "name": "slowest",
-                    "value": "1.2 s",
-                    "beyond": true
+                    "value": "1.2 s"
                   }
-                ],
-                "limit": "1 s or less, median and slowest"
+                ]
               },
               {
                 "name": "deletions",
@@ -567,11 +531,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0",
-                    "beyond": false
+                    "value": "0"
                   }
-                ],
-                "limit": null
+                ]
               }
             ]
           },
@@ -580,32 +542,6 @@
             "turns": 3,
             "words_said": 10,
             "wrong_words": 5,
-            "headline": [
-              {
-                "name": "Word error rate",
-                "meaning": "The share of the Reference's words the app got wrong: substitutions, deletions, insertions or words under the wrong Voice.",
-                "figures": [
-                  {
-                    "name": "share",
-                    "value": "0.5",
-                    "beyond": false
-                  }
-                ],
-                "limit": null
-              },
-              {
-                "name": "Latency",
-                "meaning": "Median wait from saying a word to its first showing on the screen.",
-                "figures": [
-                  {
-                    "name": "median",
-                    "value": "1.4 s",
-                    "beyond": true
-                  }
-                ],
-                "limit": "1 s or less, median and slowest"
-              }
-            ],
             "metrics": [
               {
                 "name": "Word error rate",
@@ -613,11 +549,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.5",
-                    "beyond": false
+                    "value": "0.5"
                   }
-                ],
-                "limit": null
+                ]
               },
               {
                 "name": "Latency",
@@ -625,16 +559,13 @@
                 "figures": [
                   {
                     "name": "median",
-                    "value": "1.4 s",
-                    "beyond": true
+                    "value": "1.4 s"
                   },
                   {
                     "name": "slowest",
-                    "value": "2.1 s",
-                    "beyond": true
+                    "value": "2.1 s"
                   }
-                ],
-                "limit": "1 s or less, median and slowest"
+                ]
               },
               {
                 "name": "deletions",
@@ -642,11 +573,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.1",
-                    "beyond": false
+                    "value": "0.1"
                   }
-                ],
-                "limit": null
+                ]
               }
             ]
           }
@@ -677,16 +606,14 @@
             "words": "hello",
             "start_s": 3.0,
             "end_s": 3.5,
-            "latency_s": 0.6,
-            "slow": false
+            "latency_s": 0.6
           },
           {
             "voice": "voice 2",
             "words": "high",
             "start_s": 7.0,
             "end_s": 7.5,
-            "latency_s": null,
-            "slow": false
+            "latency_s": null
           }
         ],
         "who_is_who": [
@@ -953,7 +880,6 @@
     ]
   },
   "this_run": {
-    "plan": "2026-12-08-0930-sample",
     "started": "2026-12-08T09:30:00+00:00",
     "clips": [
       {
@@ -1310,32 +1236,6 @@
             "turns": 2,
             "words_said": 4,
             "wrong_words": 1,
-            "headline": [
-              {
-                "name": "Word error rate",
-                "meaning": "The share of the Reference's words the app got wrong: substitutions, deletions, insertions or words under the wrong Voice.",
-                "figures": [
-                  {
-                    "name": "share",
-                    "value": "0.25",
-                    "beyond": false
-                  }
-                ],
-                "limit": null
-              },
-              {
-                "name": "Latency",
-                "meaning": "Median wait from saying a word to its first showing on the screen.",
-                "figures": [
-                  {
-                    "name": "median",
-                    "value": "0.8 s",
-                    "beyond": false
-                  }
-                ],
-                "limit": "1 s or less, median and slowest"
-              }
-            ],
             "metrics": [
               {
                 "name": "Word error rate",
@@ -1343,11 +1243,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.25",
-                    "beyond": false
+                    "value": "0.25"
                   }
-                ],
-                "limit": null
+                ]
               },
               {
                 "name": "Latency",
@@ -1355,16 +1253,13 @@
                 "figures": [
                   {
                     "name": "median",
-                    "value": "0.8 s",
-                    "beyond": false
+                    "value": "0.8 s"
                   },
                   {
                     "name": "slowest",
-                    "value": "1.2 s",
-                    "beyond": true
+                    "value": "1.2 s"
                   }
-                ],
-                "limit": "1 s or less, median and slowest"
+                ]
               },
               {
                 "name": "deletions",
@@ -1372,11 +1267,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0",
-                    "beyond": false
+                    "value": "0"
                   }
-                ],
-                "limit": null
+                ]
               }
             ]
           },
@@ -1385,32 +1278,6 @@
             "turns": 3,
             "words_said": 10,
             "wrong_words": 5,
-            "headline": [
-              {
-                "name": "Word error rate",
-                "meaning": "The share of the Reference's words the app got wrong: substitutions, deletions, insertions or words under the wrong Voice.",
-                "figures": [
-                  {
-                    "name": "share",
-                    "value": "0.5",
-                    "beyond": false
-                  }
-                ],
-                "limit": null
-              },
-              {
-                "name": "Latency",
-                "meaning": "Median wait from saying a word to its first showing on the screen.",
-                "figures": [
-                  {
-                    "name": "median",
-                    "value": "1.4 s",
-                    "beyond": true
-                  }
-                ],
-                "limit": "1 s or less, median and slowest"
-              }
-            ],
             "metrics": [
               {
                 "name": "Word error rate",
@@ -1418,11 +1285,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.5",
-                    "beyond": false
+                    "value": "0.5"
                   }
-                ],
-                "limit": null
+                ]
               },
               {
                 "name": "Latency",
@@ -1430,16 +1295,13 @@
                 "figures": [
                   {
                     "name": "median",
-                    "value": "1.4 s",
-                    "beyond": true
+                    "value": "1.4 s"
                   },
                   {
                     "name": "slowest",
-                    "value": "2.1 s",
-                    "beyond": true
+                    "value": "2.1 s"
                   }
-                ],
-                "limit": "1 s or less, median and slowest"
+                ]
               },
               {
                 "name": "deletions",
@@ -1447,11 +1309,9 @@
                 "figures": [
                   {
                     "name": "share",
-                    "value": "0.1",
-                    "beyond": false
+                    "value": "0.1"
                   }
-                ],
-                "limit": null
+                ]
               }
             ]
           }
@@ -1491,16 +1351,14 @@
             "words": "hello",
             "start_s": 3.0,
             "end_s": 3.5,
-            "latency_s": 1.0,
-            "slow": false
+            "latency_s": 1.0
           },
           {
             "voice": "voice 1",
             "words": "um",
             "start_s": 7.2,
             "end_s": 7.6,
-            "latency_s": 1.4,
-            "slow": true
+            "latency_s": 1.4
           }
         ],
         "who_is_who": [

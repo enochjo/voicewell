@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from voicewell.benchmark.remembered import Remembered
-from voicewell.benchmark.two_by_two.quality_estimator import QualityEstimator
+from voicewell.benchmark.translation.quality_estimator import QualityEstimator
 
 
 class RememberedEstimates:
@@ -17,7 +17,7 @@ class RememberedEstimates:
 
     def __init__(self, estimator: QualityEstimator, file: Path) -> None:
         self._estimator = estimator
-        self._kept = Remembered[float](file, "meaning_scores", "scored", "score")
+        self._kept = Remembered[float](file, "quality_estimates", "pair", "estimate")
         self.fresh = 0
         self.remembered = 0
 

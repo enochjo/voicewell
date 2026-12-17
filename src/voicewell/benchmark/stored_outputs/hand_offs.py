@@ -1,4 +1,4 @@
-"""Who-spoke-when's hand-offs to translation, cached in the Mac's Benchmark folder (ADR 179), each labelled by the
+"""Who-spoke-when's hand-offs to translation, cached in the Mac's Benchmark folder, each labelled by the
 Stored model outputs played and every file of Voicewell's code but Bubbles', with its locked libraries: wider than
 who-spoke-when's own code on purpose, so one is remade more often than needed but never wrongly reused. Entries are
 safe to delete; a missing one is remade."""

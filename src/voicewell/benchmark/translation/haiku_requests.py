@@ -63,7 +63,6 @@ def requests_results(requests: HaikuRequests) -> dict[str, Any]:
     }
 
 
-def requests_made(results: dict[str, Any], kind: str = GUESSES) -> RequestsMade | None:
-    """How the run of `results` asked Haiku for `kind`, guesses or Translation requests; None for a run
-    played before it asked for that kind."""
-    return RequestsMade(**results[kind]) if kind in results else None
+def requests_made(results: dict[str, Any], kind: str = GUESSES) -> RequestsMade:
+    """How the run of `results` asked Haiku for `kind`, guesses or Translation requests."""
+    return RequestsMade(**results[kind])

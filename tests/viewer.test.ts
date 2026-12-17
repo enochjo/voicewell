@@ -4,16 +4,17 @@
 import { describe, expect, test } from "vitest";
 import sample from "../src/voicewell/benchmark/viewer/page/sample.viewer.json";
 import {
+  benchmarkTitle,
   clipShown,
   errorsShown,
   scoresShown,
   wholeRun,
   worstEstimated,
 } from "../src/voicewell/benchmark/viewer/page/shown";
-import type { ViewerClip, ViewerDiarizationRun } from "../src/voicewell/benchmark/viewer/page/viewer_file";
+import type { ViewerClip, ViewerRun } from "../src/voicewell/benchmark/viewer/page/viewer_file";
 
 // JSON is read with plain strings for its kinds; scripts/check holds the sample to the Viewer file's definition.
-const run = sample as unknown as ViewerDiarizationRun;
+const run = sample as unknown as ViewerRun;
 const clip = run.this_run.clips[0] as ViewerClip;
 
 // Each Bubble the Phone page's screen shows at the session's moment `at`, as clipShown shows it of the Phone
@@ -30,6 +31,13 @@ function bubblesAt(phone: number, at: number) {
 function text(words: readonly { readonly text: string }[]): string {
   return words.map((word) => word.text).join(" ");
 }
+
+describe("The title", () => {
+  test("names the run's own benchmark", () => {
+    expect(benchmarkTitle(run)).toBe("in Translation");
+    expect(benchmarkTitle({ ...run, benchmark: "diarization", direction: null })).toBe("in Diarization");
+  });
+});
 
 describe("The Phone's screen", () => {
   test("shows each message its Phone received by the moment, and nothing received after", () => {
@@ -102,28 +110,21 @@ describe("The timeline", () => {
 });
 
 describe("The scores", () => {
-  test("show every Metric of the clip with all its figures, a column per row, marking each figure past its limit", () => {
+  test("show every Metric of the clip with all its figures, a column per row", () => {
     const scores = scoresShown(clip);
     expect(scores.rows).toEqual(["Short reply", "Plain turns"]);
-    expect(scores.every.map(({ metric, limit }) => [metric, limit])).toEqual([
-      ["Word error rate", null],
-      ["Latency", "1 s or less, median and slowest"],
-      ["deletions", null],
-    ]);
     expect(
       scores.every.map((score) => [
         score.metric,
-        score.byRow.map(({ figures }) =>
-          figures.map((each) => `${each.name} ${each.value}${each.beyond ? " beyond" : ""}`),
-        ),
+        score.byRow.map(({ figures }) => figures.map((each) => `${each.name} ${each.value}`)),
       ]),
     ).toEqual([
       ["Word error rate", [["share 0.25"], ["share 0.5"]]],
       [
         "Latency",
         [
-          ["median 0.8 s", "slowest 1.2 s beyond"],
-          ["median 1.4 s beyond", "slowest 2.1 s beyond"],
+          ["median 0.8 s", "slowest 1.2 s"],
+          ["median 1.4 s", "slowest 2.1 s"],
         ],
       ],
       ["deletions", [["share 0"], ["share 0.1"]]],
@@ -149,7 +150,7 @@ describe("The Errors", () => {
   });
 });
 
-describe("The whole run, earlier run → this run", () => {
+describe("The whole run, last run → this run", () => {
   test("its heading counts the figures that got better, worse and stayed about the same", () => {
     expect(wholeRun(run).heading).toBe("0 better · 1 worse · 3 about the same");
   });

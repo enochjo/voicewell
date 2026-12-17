@@ -21,9 +21,8 @@ import soundfile
 from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
 from voicewell import languages
-from voicewell.benchmark.two_by_two import PHONE_RATE, Clip, StoredModelOutputsOnShelf, kept_clips
-from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
-from voicewell.benchmark.making_stored_model_outputs import HomeShelfSettings
+from voicewell.benchmark.clips import MATERIAL, PHONE_RATE, BenchmarkMaterial, Clip, kept_clips
+from voicewell.benchmark.stored_outputs import HomeShelfSettings, StoredModelOutputsOnShelf
 from voicewell.candidates import TODAY
 from voicewell.hearing import StoredModelOutputs
 from voicewell.hearing.listener import RATE
@@ -281,8 +280,12 @@ def main(benchmark_folder: Path) -> None:
     reference_words: list[dict[str, Any]] = []
     for number, kept in enumerate(clips, start=1):
         kept.seconds()
-        outputs = stored_outputs.oldest_copied(kept, on_the_mac)
-        assert outputs is not None, "every Clip's Stored model outputs are copied"
+        outputs = stored_outputs.replaying_outputs(kept, on_the_mac)
+        if outputs is None:
+            sys.exit(
+                f"{kept.name} has no Stored model outputs that replay for today's models: make them again first with "
+                "scripts/bench make-stored-model-outputs eng_Latn training."
+            )
         clip = ClipExamples(kept, outputs, layouts[kept.name])
         heard = benchmark_folder / HEARD_WORDS / f"{kept.name}.pickle"
         if not heard.exists():

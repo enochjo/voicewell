@@ -24,7 +24,7 @@ hear_the_clips() (
   # Hearing stops starting clips in time by itself; should one hang, it is stopped at VOICEWELL_HEARING_ENDS_BY all the
   # same, so the script ends, and RunPod deletes the GPU, before RunPod's 2-hour stop would leave it only stopped.
   timeout "$((VOICEWELL_HEARING_ENDS_BY - $(date +%s)))" env PYTHONUNBUFFERED=1 PYTHONPATH=src \
-    python3 -c 'from voicewell.benchmark.making_stored_model_outputs.gpu_start import main; main()'
+    python3 -c 'from voicewell.benchmark.stored_outputs.on_the_gpu import main; main()'
   echo "Hearing ended, every clip heard kept on the Home shelf, in $SECONDS s in all."
 )
 

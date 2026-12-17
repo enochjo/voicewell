@@ -1,5 +1,5 @@
 """What the Mac remembers between plays, in files of its Benchmark folder: each kept by a key, shared by every checkout,
-by runs played side by side and by the processes each plays at once."""
+by runs played at once and by the processes each plays at once."""
 
 import contextlib
 import os

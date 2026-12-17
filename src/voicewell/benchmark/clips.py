@@ -1,5 +1,5 @@
-"""The Test set or the Training set, read as it is kept: each Clip's Reference, and its Phones played as
-composed."""
+"""Clips: the Benchmark's material naming each Source language's Test set and Training set, the turns timed word by
+word by a human transcriber, and a set read as it is kept, each Clip's Reference and its Phones played as composed."""
 
 import hashlib
 import json
@@ -8,12 +8,13 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import soundfile
 
+from voicewell import languages
 from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.timed_turns import Turn, Word
 from voicewell.bubbles.translator import Translator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
@@ -27,10 +28,75 @@ from voicewell.played_table import (
     play_table,
 )
 
+
+# The Benchmark's material the code beside it reads.
+MATERIAL = Path(__file__).parent / "material"
+# Its Test set and Training set, by fingerprint.
+_CLIPS = "clips.json"
+# What a Source language lacks to be played, as refusals say it.
+_NO_TEST_SET = "no Test set yet"
+
+
+@dataclass(frozen=True)
+class BenchmarkMaterial:
+    """The Benchmark's material kept in `folder`."""
+
+    folder: Path
+
+    def test_set(self, language: str) -> str:
+        """The fingerprint of the Test set of `language`, a Source language. Raises Stopped, in one sentence, when it
+        has none."""
+        fingerprint = self._read(language, _CLIPS).get("test")
+        if not fingerprint:
+            raise Stopped(f"{languages.english_name(language)} has {_NO_TEST_SET}.")
+        return str(fingerprint)
+
+    def has_clips(self, language: str) -> bool:
+        """Whether `language` has a Test set of Clips, so it can be played and translated from."""
+        return bool(self._read(language, _CLIPS).get("test"))
+
+    def training_set(self, language: str) -> str | None:
+        """The fingerprint of `language`'s Training set, which the learned scorers are fitted on; None for none."""
+        fingerprint = self._read(language, _CLIPS).get("training")
+        return str(fingerprint) if fingerprint else None
+
+    def _read(self, folder: str, file: str) -> dict[str, Any]:
+        """What `file` in `folder` keeps; nothing when it isn't there."""
+        kept_in = self.folder / folder / file
+        if not kept_in.exists():
+            return {}
+        kept: dict[str, Any] = json.loads(kept_in.read_text())
+        return kept
+
+
+@dataclass(frozen=True)
+class Word:
+    """Timed by a human transcriber, in seconds from the start of what it was said in."""
+
+    text: str
+    start_s: float
+    end_s: float
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One turn, in seconds from the start of what it was said in, by `speaker`, in their language `language`, a
+    language code such as "eng_Latn"."""
+
+    speaker: str
+    start_s: float
+    end_s: float
+    words: tuple[Word, ...]
+    language: str
+
+    @property
+    def said(self) -> str:
+        """Its words, as one line."""
+        return " ".join(word.text for word in self.words)
+
+
 _SETS = "test-sets/"
 _DESCRIPTION = "set.json"
-# The Source languages of English's Training set, whose description names none.
-_TRAINING_SET_SOURCE = ("eng_Latn",)
 # How many samples a second each Phone's audio in a set holds.
 PHONE_RATE = 48_000
 # The name of each silent reader a table plays beside its Phones, before the language they speak; and how long after
@@ -57,14 +123,6 @@ class KeptPhone:
     seed: int
 
 
-@dataclass(frozen=True)
-class Room:
-    """What a Clip's room was drawn as: how many people sat at the table, and how long the room echoes."""
-
-    people: int
-    reverberation_seconds: float
-
-
 class _Recording:
     """Read whole when first heard, and kept from then on."""
 
@@ -83,17 +141,14 @@ class _Recording:
 
 @dataclass(frozen=True)
 class Clip:
-    """A Clip of the set: its Reference, its Phones, how far each person sits from
-    their nearest Phone, its room, and a fingerprint of everything its Phones send but when, by which its Stored model
-    outputs are kept, with the Source languages its set was said in."""
+    """A Clip of the set: its Reference, its Phones, and a fingerprint of everything its Phones send but when, by which
+    its Stored model outputs are kept, with the Source languages its set was said in."""
 
     name: str
     reference: tuple[Turn, ...]
     audio: str
     source_languages: tuple[str, ...]
     phones: tuple[KeptPhone, ...]
-    nearest_phone_metres: tuple[tuple[str, float], ...]
-    room: Room
     _copy: Path
     _shelf: HomeShelf
     _fingerprint: str
@@ -182,7 +237,7 @@ def kept_clips(fingerprint: str, shelf: HomeShelf, local_copies: Path) -> tuple[
     copy = local_copies / fingerprint
     _fetch_file(_DESCRIPTION, fingerprint, fingerprint, shelf, copy)
     described = json.loads((copy / _DESCRIPTION).read_bytes())
-    source = tuple(described.get("spoken_languages", _TRAINING_SET_SOURCE))
+    source = tuple(described["spoken_languages"])
     return tuple(_clip(clip, source, copy, shelf, fingerprint) for clip in described["clips"])
 
 
@@ -206,33 +261,20 @@ def _clip(clip: dict[str, object], source: tuple[str, ...], copy: Path, shelf: H
         )
         for phone in kept_phones
     )
-    people = layout["people"]
-    speaks = {person["speaker"]: _language_of(person, source) for person in people}
+    speaks = {person["speaker"]: person["language"] for person in layout["people"]}
     turns = tuple(
         Turn(
             turn["speaker"],
             turn["start_s"],
             turn["end_s"],
             tuple(Word(**word) for word in turn["words"]),
-            speaks.get(turn["speaker"]) or _language_of({}, source),
+            speaks[turn["speaker"]],
         )
         for turn in reference
     )
     sent = [[phone.sha256, [list(span) for span in phone.missing]] for phone in phones]
     audio = hashlib.sha256(json.dumps(sent).encode()).hexdigest()
-    nearest = tuple((person["speaker"], float(person["nearest_phone_metres"])) for person in people)
-    room = Room(len(people), float(layout["reverberation_seconds"]))
-    return Clip(str(clip["name"]), turns, audio, source, phones, nearest, room, copy, shelf, fingerprint)
-
-
-def _language_of(person: dict[str, object], source: tuple[str, ...]) -> str:
-    """The language a person at a Clip's table speaks: their own, as the set keeps it, else the one its set was
-    said in, as every speaker of a set made before speakers' languages were kept speaks."""
-    language = person.get("language")
-    if isinstance(language, str):
-        return language
-    assert len(source) == 1, "a set said in several languages keeps each speaker's"
-    return source[0]
+    return Clip(str(clip["name"]), turns, audio, source, phones, copy, shelf, fingerprint)
 
 
 def _plays_as(phone: KeptPhone, recording: _Recording, reads_in: str) -> SimulatedPhone:

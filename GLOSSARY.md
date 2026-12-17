@@ -199,7 +199,7 @@ How long the **Tests** may take before the run warns that they have grown.
 _Avoid_: Slow line, time limit
 
 **Benchmark**:
-A tool that plays the working copy once, keeps the run, and shows each **Metric** beside the last kept run of the same part, with what moved, in two parts run apart: the **Diarization benchmark** and the **Translation benchmark**, compared only within the same **Translation direction**. It never plays old code; a first run, with no earlier run of its part, shows its own **Metrics** alone. No figure passes or fails.
+A tool that plays the working copy once, keeps the run, and shows each **Metric** beside the last kept run of the same part, with what moved, in two parts run apart: the **Diarization benchmark** and the **Translation benchmark**, compared only within the same **Translation direction**. It never plays old code; a first run, with no last run of its part, shows its own **Metrics** alone. No figure passes or fails.
 _Avoid_: Bench, test suite, gate, before and after
 
 **Diarization benchmark**:
@@ -291,11 +291,11 @@ One request to Haiku to translate a **Bubble**'s new **Final words** into one **
 _Avoid_: Translation ask, Ask, Haiku call, API call
 
 **Error**:
-One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as a missed **Turn**, one person shown as two **Voices**, or a **Clause** left untranslated. Against the earlier run it is compared with, each is new, fixed or still there; with no earlier run, each is just found.
+One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as a missed **Turn**, one person shown as two **Voices**, or a **Clause** left untranslated. Against the last run it is compared with, each is new, fixed or still there; with no last run, each is just found.
 _Avoid_: Flag, problem, issue, slip
 
 **Viewer**:
-The page that shows one **Benchmark** run beside the earlier run it is compared with, named at the top, led by its **Errors**: each where it happened, what the **Phone page** showed there, the **Clip**'s audio and **Reference**, and the **Trace**.
+The page that shows one **Benchmark** run beside the last run it is compared with, named at the top, led by its **Errors**: each where it happened, what the **Phone page** showed there, the **Clip**'s audio and **Reference**, and the **Trace**.
 _Avoid_: Watching, replay, playback, At panel
 
 **Trace**:

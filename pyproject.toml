@@ -275,7 +275,7 @@ interface = [
     "voicewell.hearing.listener.fake",
     "voicewell.home_shelf.fake",
     "voicewell.bubbles.translator.fake",
-    "voicewell.benchmark.two_by_two.quality_estimator.fake",
+    "voicewell.benchmark.translation.quality_estimator.fake",
 ]
 
 # The live translator's asks of Anthropic, answered by a stand-in for Anthropic's servers handed to the one adapter
@@ -308,7 +308,6 @@ interface = [
     "src/voicewell/benchmark/viewer/page/shown",
     "src/voicewell/benchmark/viewer/page/viewer_file",
     "src/voicewell/benchmark/viewer/page/sample.viewer.json",
-    "src/voicewell/benchmark/viewer/page/sample.languages.viewer.json",
 ]
 libraries = ["vitest"]
 
@@ -349,7 +348,7 @@ protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
     "voicewell.startups.**",
     "voicewell.benchmark.command",
-    "voicewell.benchmark.making_stored_model_outputs.gpu_start",
+    "voicewell.benchmark.stored_outputs.on_the_gpu",
 ]
 
 # A fake is for tests, so no Benchmark run, which is real, loads one. The Quality estimator's fake sits inside the Benchmark,
@@ -370,7 +369,7 @@ as_packages = false
 [[tool.importlinter.contracts]]
 name = "Nothing but the tests imports the Quality estimator's fake"
 type = "protected"
-protected_modules = ["voicewell.benchmark.two_by_two.quality_estimator.fake"]
+protected_modules = ["voicewell.benchmark.translation.quality_estimator.fake"]
 allowed_importers = []
 
 # Modules are layered one way. Every layer is optional until a ticket creates it;
@@ -425,29 +424,41 @@ name = "The Benchmark's modules are layered one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 layers = [
+    # What scripts/bench is asked, and doing it.
     "command",
-    # The Viewer shows a whole run, beside the earlier run it was compared with.
-    "two_by_two_run | making_stored_model_outputs | viewer",
-    # What scripts/bench is asked.
-    "asked",
-    "two_by_two",
-    # What a run asks of the 2×2 it plays, and the Viewer file each run keeps.
-    "played_run | viewer_file",
-    "mac | metric | remembered | stopped | timed_turns",
+    # A run of one benchmark, and the Viewer, which shows a whole run beside the last run it was compared with.
+    "run | viewer.served",
+    # Each benchmark, which neither knows of the other, and the shared playing across the Conditions and the Viewer's
+    # reading of a run, which know of neither, only of what every benchmark answers for itself.
+    "conditions | diarization | translation | viewer.whole_run | viewer.first_view | viewer.errors",
+    # A run against the last run, and each Clip as the Viewer file keeps it.
+    "comparison | viewer.clip",
+    # What every benchmark answers for itself.
+    "part",
+    # Scoring a played Clip, and the Stored model outputs it replays.
+    "scoring | stored_outputs",
+    # The Viewer file each run keeps.
+    "viewer.file",
+    # The Test set or Training set read into Clips.
+    "clips",
+    "mac | remembered | stopped",
 ]
 
-# A run of the 2×2 plays and scores Clips a few at a time, read by Metrics, remembering their decoding
-# on the Mac.
+# Neither benchmark imports the other, so each is played, compared and shown alone (ADR 179).
 [[tool.importlinter.contracts]]
-name = "The 2×2's modules are layered one way"
+name = "Neither benchmark imports the other"
+type = "independence"
+modules = ["voicewell.benchmark.diarization", "voicewell.benchmark.translation"]
+
+# The Translation benchmark asks Haiku and the Quality estimator, remembering its estimates on the Mac.
+[[tool.importlinter.contracts]]
+name = "The Translation benchmark's modules are layered one way"
 type = "layers"
-containers = ["voicewell.benchmark.two_by_two"]
+containers = ["voicewell.benchmark.translation"]
 layers = [
-    "play",
-    "comparison",
-    "scoring | stored_outputs | players | viewer | translating | remembered_estimates",
-    "metrics",
-    "kept_clips | quality_estimator",
+    "benchmark",
+    "clause_errors | figures | translating | haiku_requests | remembered_estimates",
+    "quality_estimator",
 ]
 
 # What only the session tests and the Benchmark play Phones with is left out of the Front desk's image by .dockerignore, and

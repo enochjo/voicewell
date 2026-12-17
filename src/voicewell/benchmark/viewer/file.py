@@ -9,13 +9,13 @@ import typing
 from dataclasses import dataclass
 from typing import Any, Literal, TypeAliasType
 
-from voicewell.benchmark.timed_turns import Turn
+from voicewell.benchmark.clips import Turn
 from voicewell.played_table import Received, TraceEntry
 
 # The Viewer file's name in a run's folder.
 VIEWER_FILE = "viewer.json"
 # The layout written into every Viewer file, so a file in any other is refused rather than read wrongly.
-LAYOUT = 15
+LAYOUT = 17
 
 
 @dataclass(frozen=True)
@@ -41,36 +41,30 @@ class ViewerPhone(RecordingClock):
 
 @dataclass(frozen=True)
 class ShownFigure:
-    """One figure of a Metric as the Viewer shows it: its name, such as median; its value with its unit, or none; and
-    whether it is beyond its Metric's limit."""
+    """One figure of a Metric as the Viewer shows it: its name, such as median; and its value with its unit, or none."""
 
     name: str
     value: str
-    beyond: bool
 
 
 @dataclass(frozen=True)
 class ScoredMetric:
-    """One Metric of a row: what it means, said plainly; its figures; and the limit beside them as said, or None for
-    none."""
+    """One Metric of a row: what it means, said plainly; and its figures."""
 
     name: str
     meaning: str
     figures: tuple[ShownFigure, ...]
-    limit: str | None
 
 
 @dataclass(frozen=True)
 class ScoredRow:
     """One row of a Clip's scores: its name, its Reference turns, the
-    words said in them and how many came out wrong; its headline, the Metrics the Viewer shows first, each by its first
-    figure; and every Metric, the headline's first. Every row holds the same Metrics in one order."""
+    words said in them and how many came out wrong; and every Metric. Every row holds the same Metrics in one order."""
 
     row: str
     turns: int
     words_said: int
     wrong_words: int
-    headline: tuple[ScoredMetric, ...]
     metrics: tuple[ScoredMetric, ...]
 
 
@@ -93,16 +87,14 @@ class WrongWord:
 @dataclass(frozen=True)
 class ShownLine:
     """A Saved line a Clip's Phones were sent: its voice as saved, such as "voice 2"; its words; when they were
-    heard, its first word's start to its last word's end, on the first Phone's clock; its Latency, the median wait from
-    saying one of its words shown right to that word first showing, or None for none shown right; and whether that is
-    past the limit Latency is held to."""
+    heard, its first word's start to its last word's end, on the first Phone's clock; and its Latency, the median wait
+    from saying one of its words shown right to that word first showing, or None for none shown right."""
 
     voice: str
     words: str
     start_s: float
     end_s: float
     latency_s: float | None
-    slow: bool
 
 
 @dataclass(frozen=True)
@@ -156,34 +148,30 @@ class ViewerClip:
 
 @dataclass(frozen=True)
 class ViewerFile:
-    """A run's Viewer file: the run's name, and when it started, as an ISO time."""
+    """A run's Viewer file: when the run started, as an ISO time, and each Clip it played, in order."""
 
-    plan: str
     started: str
-
-
-@dataclass(frozen=True)
-class ViewerDiarizationFile(ViewerFile):
-    """A run of the 2×2's Viewer file, with each Clip it played, in order."""
-
     clips: tuple[ViewerClip, ...]
+
+
+# How a figure moved since the last run, as their comparison judges it.
+type Moved = Literal["better", "worse", "about the same"]
 
 
 @dataclass(frozen=True)
 class WholeRunMark:
-    """How one figure of a whole run moved since the earlier run, as their comparison judges it: the Source language's
+    """How one figure of a whole run moved since the last run, as their comparison judges it: the Source language's
     code, and the Target language's for a figure of translation, else None; its row, None for none; its name, such as
-    "Latency, median"; its value in the earlier run, None with no earlier run, and in this one, with its unit, or none;
-    better, worse or about the same; and its limit as said, or None."""
+    "Latency, median"; its value in the last run, None with no last run, and in this one, with its unit, or none;
+    and better, worse or about the same."""
 
     source: str
     target: str | None
     row: str | None
     name: str
-    earlier_run: str | None
+    last_run: str | None
     this_run: str
-    moved: Literal["better", "worse", "about the same"]
-    limit: str | None
+    moved: Moved
 
 
 # Each kind of Error, by its name in the Errors list.
@@ -196,7 +184,7 @@ type ErrorKind = Literal[
     "Left untranslated",
     "Slow to appear",
 ]
-# An Error of this run alone, of both it and the earlier run, or of the earlier run alone; or of a run with no earlier run
+# An Error of this run alone, of both it and the last run, or of the last run alone; or of a run with no last run
 # to mark it against.
 type ErrorStatus = Literal["new", "still there", "fixed", "found"]
 
@@ -205,8 +193,8 @@ type ErrorStatus = Literal["new", "still there", "fixed", "found"]
 class ErrorFound:
     """One thing a run got wrong that a reader would notice: its kind; its status; the Source language, and the Target
     language for an Error of translation, else None; its Clip and when, on its first Phone's clock, one of translation
-    until its translation reached the reader; what was said, by whom; and what the earlier run and this one showed
-    there, None for a run that played no such turn or Clause, or no earlier run."""
+    until its translation reached the reader; what was said, by whom; and what the last run and this one showed
+    there, None for a run that played no such turn or Clause, or no last run."""
 
     kind: ErrorKind
     status: ErrorStatus
@@ -216,7 +204,7 @@ class ErrorFound:
     from_s: float
     to_s: float
     said: str
-    earlier_run: str | None
+    last_run: str | None
     this_run: str | None
 
 
@@ -288,14 +276,20 @@ class WorstEstimated:
     clauses: tuple[EstimatedClause, ...]
 
 
+# The Benchmark's two parts by name, as scripts/bench is asked for them and a run's results keep them.
+type BenchmarkPart = Literal["diarization", "translation"]
+
+
 @dataclass(frozen=True)
 class ViewerRun:
-    """What the Viewer shows of a run: the run folder's name; the line naming the earlier run it is compared with, or
-    saying there is none; every language the run said or read, its Translation direction's Source language first; the codes of those it
-    said; how each figure of each Condition moved; the run's Errors, in the order they happened; what it shows first;
-    and each Condition's worst-estimated Clauses, in the order played."""
+    """What the Viewer shows of a run: its folder's name, part and Translation direction, None for none; the line naming
+    the last run, or saying there is none; its languages, the Source language first, and those said; how each figure
+    moved; its Errors, in order; what it shows first; each Condition's worst-estimated Clauses; and the Viewer file of
+    the last run, None for none, and its own."""
 
     run: str
+    benchmark: BenchmarkPart
+    direction: str | None
     compared_with: str
     languages: tuple[ViewerLanguage, ...]
     source_languages: tuple[str, ...]
@@ -303,29 +297,21 @@ class ViewerRun:
     errors: tuple[ErrorFound, ...]
     first_view: FirstView
     worst_estimated: tuple[WorstEstimated, ...]
-
-
-@dataclass(frozen=True)
-class ViewerDiarizationRun(ViewerRun):
-    """A run of the 2×2 as the Viewer shows it, with the Viewer file of the earlier run it is compared with, None for
-    none, and its own."""
-
-    benchmark: Literal["diarization"]
-    earlier_run: ViewerDiarizationFile | None
-    this_run: ViewerDiarizationFile
+    last_run: ViewerFile | None
+    this_run: ViewerFile
 
 
 # What the Viewer shows of a run.
-type SentToViewer = ViewerDiarizationRun
+type SentToViewer = ViewerRun
 
 
-def written(viewed: ViewerDiarizationFile | SentToViewer) -> str:
+def written(viewed: ViewerFile | SentToViewer) -> str:
     """`viewed` as its file holds it, or as the Viewer sends it, in today's layout, which `read_viewer_file` reads back;
     every message as it was sent."""
     return json.dumps({"layout": LAYOUT, **dataclasses.asdict(viewed)})
 
 
-def read_viewer_file[T: (ViewerDiarizationFile, ViewerDiarizationRun)](kept: str, as_: type[T]) -> T:
+def read_viewer_file[T: (ViewerFile, ViewerRun)](kept: str, as_: type[T]) -> T:
     """A Viewer file, or what the Viewer sends, as `written` wrote it; fails with ValueError for any text `written`
     didn't write as `as_` in its layout, such as a file in another layout."""
     try:

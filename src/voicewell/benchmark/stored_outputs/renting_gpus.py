@@ -9,8 +9,9 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.benchmark.making_stored_model_outputs.order import StoredModelOutputsOrder
-from voicewell.benchmark.two_by_two import StoredModelOutputsOnShelf, Clip, kept_clips
+from voicewell.benchmark.stored_outputs.on_the_gpu import StoredModelOutputsOrder
+from voicewell.benchmark.clips import Clip, kept_clips
+from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.stopped import Stopped
 from voicewell.candidates import TODAY

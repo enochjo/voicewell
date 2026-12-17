@@ -44,11 +44,11 @@ class Mac:
     @property
     def remembered_estimates(self) -> Path:
         """The file the Mac remembers Quality estimates in."""
-        return self.benchmark_folder / "remembered-scores.sqlite"
+        return self.benchmark_folder / "remembered-quality-estimates.sqlite"
 
     @property
     def hand_offs(self) -> Path:
-        """Where the Mac caches who-spoke-when's hand-offs to translation (ADR 179)."""
+        """Where the Mac caches who-spoke-when's hand-offs to translation."""
         return self.benchmark_folder / "hand-offs"
 
     @contextlib.contextmanager

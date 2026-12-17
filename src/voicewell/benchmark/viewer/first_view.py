@@ -1,26 +1,22 @@
 """A run's first view, at the top of the Viewer: a one-line verdict, a grid with a square for each Condition, a card only
-for each that moved, and one line for those that held steady, each judged by three headline Metrics, moved as its
+for each that moved, and one line for those that held steady, each judged by its part's headline Metrics, moved as its
 Whole run marks say; and beside it each Condition's worst-estimated Clauses, where a diagnosis of translation starts."""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 from voicewell import languages
-from voicewell.benchmark.viewer_file import (
+from voicewell.benchmark.viewer.file import (
     ErrorFound,
     EstimatedClause,
     FirstCard,
     FirstSquare,
     FirstView,
     SquareMoved,
-    ViewerDiarizationFile,
+    ViewerFile,
     WholeRunMark,
     WorstEstimated,
 )
-
-# The headline figures, by their Whole run marks' names: each Condition's median Coverage, Purity and Voices.
-_HEADLINE = frozenset({"Coverage, median", "Purity, median", "Speaker count error, median voices"})
-
 
 # How many of a Condition's worst-estimated Clauses are listed. Guessed, as a screenful.
 _WORST_LISTED = 10
@@ -28,12 +24,13 @@ _WORST_LISTED = 10
 
 @dataclass(frozen=True)
 class Played:
-    """A run as played: the language said, by its code; how each of its figures moved; its Errors; the first Clip it
-    played, by its picker value; the Condition each Clip played in, by its picker value, so each Condition is a square
-    of its own; and whether it is compared with an earlier run."""
+    """A run as played: the language said, by its code; how each of its figures moved, and the names of those its part
+    judges it by; its Errors; the first Clip it played, by its picker value; the Condition each Clip played in, by its
+    picker value, so each Condition is a square of its own; and whether it is compared with the last run."""
 
     source: str
     marks: tuple[WholeRunMark, ...]
+    headline: frozenset[str]
     errors: tuple[ErrorFound, ...]
     place: str
     conditions: Mapping[str, str]
@@ -46,8 +43,8 @@ def first_view(played: Played) -> FirstView:
     cards: list[FirstCard] = []
     for name, marks, errors, place in _squared(played):
         new = sum(error.status == "new" for error in errors)
-        moved = [mark for mark in marks if mark.name in _HEADLINE and mark.moved != "about the same"]
-        # No figure is held to a limit, each judged by the way its Metric points.
+        moved = [mark for mark in marks if mark.name in played.headline and mark.moved != "about the same"]
+        # Each figure is judged by the way its Metric points.
         said: SquareMoved = "about the same"
         if any(mark.moved == "worse" for mark in moved):
             said = "worse"
@@ -60,7 +57,7 @@ def first_view(played: Played) -> FirstView:
     total = len(squares)
     verdict = f"Worse in {worse} of {total} Condition{'s' * (total != 1)}" if worse else "Nothing got worse"
     return FirstView(
-        verdict if played.compared else "No earlier run to compare with",
+        verdict if played.compared else "No last run to compare with",
         tuple(squares),
         tuple(sorted(cards, key=lambda card: card.moved != "worse")),
         tuple(square.name for square in squares if square.moved == "about the same"),
@@ -84,7 +81,7 @@ def _squared(played: Played) -> Iterator[tuple[str, tuple[WholeRunMark, ...], tu
         )
 
 
-def worst_estimated(run: ViewerDiarizationFile) -> tuple[WorstEstimated, ...]:
+def worst_estimated(run: ViewerFile) -> tuple[WorstEstimated, ...]:
     """Each Condition `run` played, in the order played, with its worst-estimated Clauses, worst first, each by the
     worse estimated of its forms shown, first or final; a Clause not estimated is left out."""
     by_condition: dict[str, list[EstimatedClause]] = {}

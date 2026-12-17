@@ -23,10 +23,9 @@ import pyroomacoustics as pra
 import soundfile
 from scipy.signal import lfilter, resample_poly
 
-from voicewell.benchmark.two_by_two import PHONE_RATE, SOURCE_LANGUAGE
-from voicewell.benchmark.language_material import MATERIAL, BenchmarkMaterial
-from voicewell.benchmark.making_stored_model_outputs import HomeShelfSettings
-from voicewell.benchmark.timed_turns import Turn, Word
+from voicewell.benchmark.clips import MATERIAL, PHONE_RATE, Turn, Word
+from voicewell.benchmark.stored_outputs import HomeShelfSettings
+from voicewell.benchmark.diarization import SOURCE_LANGUAGE
 from voicewell.home_shelf import HomeShelf
 from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.played_table import SimulatedPhone
@@ -134,13 +133,22 @@ class Placed:
         return self.at_s + self.stretch.end_s - self.stretch.start_s
 
 
+def read_test_meetings(language: str) -> tuple[str, ...]:
+    """The names of `language`'s Test meetings, kept in the Benchmark's material; exits, in one sentence, for none."""
+    kept = MATERIAL / language / "meetings.json"
+    meetings = tuple(json.loads(kept.read_text()).get("test") or ()) if kept.exists() else ()
+    if not meetings:
+        sys.exit(f"{language} has no Test meetings yet.")
+    return meetings
+
+
 def main() -> None:
     """Makes the Test set, keeps it, records it in the Benchmark's material and prints what it made."""
     benchmark_folder = Path(sys.argv[1])
     home = read_settings(os.environ, HomeShelfSettings)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     asked = [(meeting, people) for meeting, *people in (*ONE_SPEAKER, *TWO_SPEAKERS)]
-    test_meetings = BenchmarkMaterial(MATERIAL).test_meetings(SOURCE_LANGUAGE).names
+    test_meetings = read_test_meetings(SOURCE_LANGUAGE)
     assert all(meeting in test_meetings for meeting, _ in asked), "every Clip comes from an English Test meeting"
     theirs, speech = read_ami(
         benchmark_folder / "sources" / AMI, tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE
