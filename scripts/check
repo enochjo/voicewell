@@ -76,6 +76,8 @@ check "the research notes' list matches the notes (run uv run python scripts/res
   uv run --locked python scripts/research_index.py check
 check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
 check "the Phone page's types" uv run --locked node_modules/.bin/tsc
+check "the Phone page's look uses only its tokens, in phone_page/src/tokens.css" \
+  uv run --locked node_modules/.bin/stylelint "phone_page/src/**/*.css"
 check "the Phone page builds" scripts/build-phone-page
 check "the Viewer builds" uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 check "the shipped Config plays: each entry right" shipped_config_plays

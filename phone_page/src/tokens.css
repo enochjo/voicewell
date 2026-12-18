@@ -1,0 +1,116 @@
+/*
+ * The Phone page's design tokens: every colour, text size, spacing step, corner, shadow and motion timing it draws
+ * with, and the only place a raw value is written. Changing a value here changes every screen that uses it.
+ */
+:root {
+  /* Colours */
+  --ink: #000;
+  --paper: #fff;
+  --fill: #f0f0f4;
+  --secondary: #8e8e93;
+  --faint: #c7c7cc;
+  --label: #3c3c43;
+  --separator: rgba(60, 60, 67, 0.18);
+  --plain-fill: rgba(118, 118, 128, 0.12);
+  --accent: #007aff;
+  --accent-wash: #eef0ff;
+  --danger: #ff3b30;
+  --recording: #34c759;
+  --not-translated: #9a5b00;
+  --corrected: #fff4c2;
+  --frosted: rgba(255, 255, 255, 0.45);
+  --glass: rgba(246, 246, 248, 0.78);
+  --shadow: rgba(0, 0, 0, 0.22);
+
+  /* Fading: opacity for text that matters less */
+  --faded: 0.6;
+  --fainter: 0.5;
+  --cue-dim: 0.25;
+
+  /* Text sizes, as Apple names them; the em ones follow the text around them */
+  --text-footnote: 13px;
+  --text-subheadline: 15px;
+  --text-body: 17px;
+  --text-title: 20px;
+  --text-heading: 1.4em;
+  --text-capsule: 0.9em;
+  --text-caption: 0.8em;
+  --text-caption-small: 0.75em;
+  --text-fine: 0.7em;
+  --glyph-menu: 20px;
+  --glyph-back: 28px;
+  --cue-letter-spacing: 2px;
+
+  /* Spacing: the one screen margin, and the steps between and inside things */
+  --margin: 12px;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-13: 13px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-em-tiny: 0.15em;
+  --space-em-xs: 0.4em;
+  --space-em-capsule: 0.45em;
+  --space-em-s: 0.5em;
+  --space-em-m: 0.6em;
+  --space-em-bubble: 0.75em;
+  --space-em-l: 0.8em;
+  --space-em-xl: 0.9em;
+  --space-em-page: 1em;
+
+  /* Lines */
+  --hairline: 1px;
+  --separator-width: 0.5px;
+  --selected-width: 2px;
+
+  /* Corners */
+  --corner-bubble: 1em;
+  --corner-choice: 0.8em;
+  --corner-bar: 0.25em;
+  --corner-qr: 8px;
+  --corner-text-box: 22px;
+  --corner-capsule: 999px;
+
+  /* Sizes */
+  --button: 44px;
+  --button-corner: calc(var(--button) / 2);
+  --bar-height: 0.5em;
+  --qr-in-bubble: 112px;
+  --qr-in-menu: 190px;
+  --wide-button-limit: 320px;
+  --full-height: 100dvh;
+  --menu-width: min(355px, calc(100vw - 2 * var(--margin)));
+  --menu-max-height: calc(var(--full-height) - 2 * var(--margin));
+
+  /* Shadows and blurs */
+  --raised: 0 12px 40px var(--shadow);
+  --mic-ring: 0 0 0 2.5px var(--recording);
+  --mic-ring-raised: var(--mic-ring), var(--raised);
+  --text-box-ring: 0 0 0 0.5px var(--faint);
+  --frost: blur(6px);
+  --glass-blur: blur(18px) saturate(180%);
+
+  /* Motion */
+  --motion-bar: 2s;
+  --motion-tint: 0.6s;
+  --motion-cue: 1.2s;
+  --motion-naming: 0.2s;
+  --motion-menu: 0.25s;
+  --grow-from-scale: 0.94;
+  --grow-from-opacity: 0.4;
+}
+
+/* The phone's Reduce motion setting stills every motion: nothing slides, grows, fades or pulses. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-bar: 0s;
+    --motion-tint: 0s;
+    --motion-cue: 0s;
+    --motion-naming: 0s;
+    --motion-menu: 0s;
+  }
+}

@@ -1,0 +1,377 @@
+/* The Phone page's screens, drawn only with the tokens in tokens.css. */
+@import "./tokens.css";
+
+/* The start, join and start-up screens: one column with the page's own padding. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-em-l);
+  padding: var(--space-em-page);
+}
+.title {
+  font-size: var(--text-heading);
+  margin: 0;
+}
+.group-name {
+  margin: 0;
+  opacity: var(--faded);
+}
+.bar-label {
+  margin: 0;
+  font-weight: 600;
+}
+.strong {
+  font-weight: 600;
+}
+.section-label {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-em-s);
+}
+.choice {
+  padding: var(--space-em-m);
+  border-radius: var(--corner-choice);
+  text-align: left;
+  border: var(--hairline) solid var(--fill);
+  background: var(--paper);
+}
+.choice[aria-pressed="true"] {
+  border: var(--selected-width) solid var(--accent);
+  background: var(--accent-wash);
+}
+
+/* The start-up bar: a track filled as far as --filled, sliding between answers. */
+.bar {
+  height: var(--bar-height);
+  border-radius: var(--corner-bar);
+  background: var(--fill);
+  overflow: hidden;
+}
+.bar-filled {
+  height: 100%;
+  width: var(--filled);
+  border-radius: var(--corner-bar);
+  background: var(--accent);
+  transition: width var(--motion-bar) linear;
+}
+
+/* The session-ended screen: one line, centred on the screen. */
+.ended {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-16);
+  min-height: var(--full-height);
+  padding: var(--margin);
+  box-sizing: border-box;
+  text-align: center;
+}
+.ended p {
+  margin: 0;
+}
+.ended-title {
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+.ended .capsule {
+  max-width: var(--wide-button-limit);
+}
+.secondary {
+  color: var(--secondary);
+}
+
+/* Capsule buttons, as Apple's own apps draw them: filled with the accent colour, or plain grey beside one. */
+.capsule {
+  border: none;
+  border-radius: var(--corner-capsule);
+  padding: var(--space-em-capsule) var(--space-em-page);
+  font-size: var(--text-capsule);
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--paper);
+}
+.capsule.plain {
+  background: var(--plain-fill);
+  color: var(--accent);
+}
+.capsule.danger {
+  background: var(--danger);
+}
+.capsule.wide {
+  width: 100%;
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--text-body);
+}
+
+/* A QR code, black on white with round corners. */
+.qr {
+  background: var(--paper);
+  border-radius: var(--corner-qr);
+  flex-shrink: 0;
+  fill: var(--ink);
+}
+.qr.in-bubble {
+  width: var(--qr-in-bubble);
+  height: var(--qr-in-bubble);
+}
+.qr.in-menu {
+  width: var(--qr-in-menu);
+  height: var(--qr-in-menu);
+}
+
+/* The feed: Bubbles, each a grey rounded box with space between, and the notes among them. */
+.feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.bubble {
+  background-color: var(--fill);
+  border-radius: var(--corner-bubble);
+  padding: var(--space-em-s) var(--space-em-bubble);
+  margin-bottom: var(--space-em-m);
+  transition: background-color var(--motion-tint) ease;
+}
+.bubble.corrected {
+  background-color: var(--corrected);
+}
+.spoken {
+  opacity: var(--fainter);
+}
+.speaking-cue {
+  letter-spacing: var(--cue-letter-spacing);
+  animation: speaking-cue var(--motion-cue) infinite;
+}
+@keyframes speaking-cue {
+  50% {
+    opacity: var(--cue-dim);
+  }
+}
+.beneath {
+  font-size: var(--text-caption);
+  opacity: var(--faded);
+}
+.not-translated {
+  font-size: var(--text-caption-small);
+  color: var(--not-translated);
+}
+.note {
+  text-align: center;
+  font-size: var(--text-caption-small);
+  color: var(--label);
+  margin: var(--space-em-xs) 0 var(--space-em-l);
+}
+
+/* The Host's first Bubble: the QR code beside its title, hint, Share link and note. */
+.invite-bubble {
+  display: flex;
+  gap: var(--space-em-xl);
+  align-items: center;
+  background-color: var(--fill);
+  border-radius: var(--corner-bubble);
+  padding: var(--space-em-m) var(--space-em-bubble);
+  margin-bottom: var(--space-em-m);
+}
+.invite-words {
+  flex: 1;
+}
+.invite-hint {
+  margin: var(--space-em-tiny) 0 var(--space-em-m);
+  font-size: var(--text-caption);
+  color: var(--secondary);
+}
+.invite-note {
+  margin: var(--space-em-s) 0 0;
+  font-size: var(--text-fine);
+  color: var(--secondary);
+}
+
+/* The naming card: the tapped Bubble grown over the frosted feed, at the top of what the keyboard leaves shown. */
+.frosted {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: var(--frosted);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
+.naming-card {
+  position: fixed;
+  left: var(--margin);
+  right: var(--margin);
+  top: calc(var(--shown-top) + var(--margin));
+  max-height: calc(var(--shown-height) - 2 * var(--margin));
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: var(--fill);
+  border-radius: var(--corner-bubble);
+  padding: var(--space-16);
+  box-shadow: var(--raised);
+  animation: naming-grow var(--motion-naming) ease-out;
+}
+@keyframes naming-grow {
+  from {
+    transform: scale(var(--grow-from-scale));
+    opacity: var(--grow-from-opacity);
+  }
+}
+.naming-who {
+  font-size: var(--text-subheadline);
+  color: var(--secondary);
+  margin-bottom: var(--space-2);
+}
+.naming-said {
+  font-size: var(--text-body);
+  margin-bottom: var(--space-14);
+}
+.naming-ask {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--space-8);
+}
+/* 17px text, as iOS zooms into a text box whose text is smaller than 16px. */
+.text-box {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--text-body);
+  border-radius: var(--corner-text-box);
+  border: none;
+  background: var(--paper);
+  box-shadow: var(--text-box-ring);
+}
+.save {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-13) var(--space-16);
+  border-radius: var(--corner-capsule);
+  border: none;
+  font-size: var(--text-body);
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--paper);
+}
+
+/* The menu: one glass button at the top right, ringed while the mic is on, growing into its panel from its corner. */
+.menu {
+  position: fixed;
+  top: var(--margin);
+  right: var(--margin);
+  width: var(--button);
+  height: var(--button);
+  box-sizing: border-box;
+  border-radius: var(--button-corner);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.menu.recording {
+  box-shadow: var(--mic-ring);
+}
+.menu.open {
+  width: var(--menu-width);
+  height: auto;
+  max-height: var(--menu-max-height);
+  overflow-y: auto;
+  box-shadow: var(--raised);
+  animation: menu-grow var(--motion-menu) ease-out;
+}
+.menu.open.recording {
+  box-shadow: var(--mic-ring-raised);
+}
+@keyframes menu-grow {
+  from {
+    clip-path: inset(0 0 calc(100% - var(--button)) calc(100% - var(--button)) round var(--button-corner));
+  }
+}
+.menu-button {
+  width: var(--button);
+  height: var(--button);
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  font-size: var(--glyph-menu);
+  color: var(--label);
+}
+.menu-button.back {
+  color: var(--accent);
+  font-size: var(--glyph-back);
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  height: var(--button);
+  padding-left: var(--space-16);
+}
+.menu-head.with-back {
+  padding-left: var(--space-4);
+}
+.menu-title {
+  flex: 1;
+  font-size: var(--text-body);
+}
+.menu-body {
+  padding: 0 var(--space-16) var(--space-16);
+}
+.menu-about {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-footnote);
+  color: var(--secondary);
+}
+.menu-warning {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-subheadline);
+  color: var(--secondary);
+}
+.menu-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+}
+.menu-invite-hint {
+  margin: var(--space-2) 0 var(--space-6);
+  font-size: var(--text-footnote);
+  color: var(--secondary);
+}
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-11) 0;
+  border: none;
+  border-bottom: var(--separator-width) solid var(--separator);
+  background: none;
+  font-size: var(--text-body);
+  text-align: left;
+  color: var(--ink);
+}
+.row.ends {
+  color: var(--danger);
+  justify-content: center;
+  border-bottom: none;
+}
+.row-label {
+  flex: 1;
+}
+.row-opens {
+  color: var(--faint);
+  margin-left: var(--space-8);
+}
+.row-check {
+  color: var(--accent);
+}

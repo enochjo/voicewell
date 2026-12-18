@@ -583,33 +583,17 @@ export function namingCard(
   return { who: voiceShown(screen, screen.naming.voice), said: [...screen.naming.translated, ...screen.naming.spoken] };
 }
 
-/**
- * How `bubble`, one of the Bubbles `screen` shows, looks: a Bubble a correction just changed is tinted, so a reader
- * sees it changed, fading in and out, or at once for a reader who prefers reduced motion.
- */
+/** How `bubble`, one of the Bubbles `screen` shows, looks: "corrected" for a while after a correction changes it. */
 export function bubbleLook(
   screen: Extract<Screen, { readonly kind: "in_session" }>,
   bubble: Bubble,
-  reducedMotion: boolean,
-): { readonly backgroundColor?: string; readonly transition?: string } {
-  return look(screen.highlightedBubbles.has(bubble.id), reducedMotion);
+): "corrected" | "plain" {
+  return screen.highlightedBubbles.has(bubble.id) ? "corrected" : "plain";
 }
 
-// The name of the Speaking cue's pulse, which the page defines once.
-export const SPEAKING_CUE_PULSE = "speaking-cue";
-
-/**
- * The Speaking cue `bubble` shows after its words while more of them may still show, pulsing, or still for a reader
- * who prefers reduced motion; null while it shows none.
- */
-export function speakingCue(
-  bubble: Bubble,
-  reducedMotion: boolean,
-): { readonly text: string; readonly animation?: string } | null {
-  if (!bubble.speaking) {
-    return null;
-  }
-  return reducedMotion ? { text: "• • •" } : { text: "• • •", animation: `${SPEAKING_CUE_PULSE} 1.2s infinite` };
+/** The Speaking cue `bubble` shows after its words while more of them may still show; null while it shows none. */
+export function speakingCue(bubble: Bubble): string | null {
+  return bubble.speaking ? "• • •" : null;
 }
 
 /**
@@ -618,14 +602,6 @@ export function speakingCue(
  */
 export function wordsBeneath(bubble: Bubble): readonly string[] | null {
   return bubble.heard.length === 0 ? null : bubble.heard;
-}
-
-function look(
-  tinted: boolean,
-  reducedMotion: boolean,
-): { readonly backgroundColor?: string; readonly transition?: string } {
-  const tint = tinted ? { backgroundColor: "#fff4c2" } : {};
-  return reducedMotion ? tint : { ...tint, transition: "background-color 0.6s ease" };
 }
 
 /**

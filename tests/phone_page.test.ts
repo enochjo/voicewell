@@ -1,6 +1,7 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
 import {
+  bubbleLook,
   feedShown,
   inviteShown,
   menuItems,
@@ -11,6 +12,7 @@ import {
   opened,
   type Screen,
   type Step,
+  speakingCue,
   startLabel,
 } from "../phone_page/src/pure_piece";
 
@@ -375,6 +377,35 @@ describe("Showing Bubbles", () => {
     ]);
     expect(bubblesOn(ended.screen)).toEqual([[2, "네", ""]]);
     expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
+  });
+
+  test("a Bubble a correction changed shows as just corrected, and plain again once its time is over", () => {
+    const shown = next(readyToRecord().screen, { kind: "message_arrived", text: bubbleSent(0, "좋은") });
+    const corrected = next(shown.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "corrected", "lines": [0], "bubbles": [0]}',
+    });
+    assertInSession(corrected.screen);
+    const over = next(corrected.screen, { kind: "highlight_over", correction: corrected.screen.corrections });
+
+    assertInSession(shown.screen);
+    assertInSession(over.screen);
+    expect(bubbleLook(shown.screen, shown.screen.bubbles[0]!)).toBe("plain");
+    expect(bubbleLook(corrected.screen, corrected.screen.bubbles[0]!)).toBe("corrected");
+    expect(bubbleLook(over.screen, over.screen.bubbles[0]!)).toBe("plain");
+  });
+
+  test("a Bubble shows the Speaking cue while more of its words may show, and none once they won't", () => {
+    const speaking = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [], "spoken": [], "heard": ["good"], "speaking": true, "not_translated": false}',
+    });
+    const done = next(speaking.screen, { kind: "message_arrived", text: bubbleSent(0, "좋은") });
+
+    assertInSession(speaking.screen);
+    assertInSession(done.screen);
+    expect(speakingCue(speaking.screen.bubbles[0]!)).toBe("• • •");
+    expect(speakingCue(done.screen.bubbles[0]!)).toBeNull();
   });
 });
 

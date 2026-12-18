@@ -4,7 +4,7 @@
 /// <reference types="vite/client" />
 import { type CSSProperties, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ACCENT, CopyLinkButton, FILLED_CAPSULE, PLAIN_CAPSULE, QrCode, ShareLinkButton } from "./inviting";
+import { CopyLinkButton, QrCode, ShareLinkButton } from "./inviting";
 import { closedAs, startProgress, startSession, targetLanguages } from "./phone_link";
 import {
   aboutSession,
@@ -43,8 +43,6 @@ interface Held {
 const held = new Map<Connection, Held>();
 // How to keep the recorder just started on each Phone connection, until the pure piece keeps it or lets it go.
 const justStarted = new Map<Connection, () => void>();
-// Whether the reader prefers reduced motion, read as each line is drawn.
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 // Where in the browser's own storage the page keeps the Owner pass, and the mark that gets it back into its session.
 const ownerPassKey = "owner_pass";
 const markKey = "mark";
@@ -285,11 +283,7 @@ function Page({ screen }: { readonly screen: Screen }) {
         <main>
           <Recorder part={screen.recorder} />
           <InviteBubble link={inviteShown(screen, window.location.href)} />
-          <SessionView
-            screen={screen}
-            reducedMotion={reducedMotion.matches}
-            tapped={(bubble) => happen({ kind: "bubble_tapped", bubble })}
-          />
+          <SessionView screen={screen} tapped={(bubble) => happen({ kind: "bubble_tapped", bubble })} />
           <NamingCard screen={screen} />
           <Menu screen={screen} />
         </main>
@@ -313,8 +307,8 @@ function startAction(screen: Screen): Action {
 // answer comes, every 2 s, and slides between them.
 function StartUpBar({ label, filled }: { readonly label: string; readonly filled: number }) {
   return (
-    <main style={{ display: "flex", flexDirection: "column", gap: "0.8em", padding: "1em" }}>
-      <p role="status" style={{ margin: 0, fontWeight: 600 }}>
+    <main className="column">
+      <p role="status" className="bar-label">
         {label}
       </p>
       <div
@@ -322,17 +316,10 @@ function StartUpBar({ label, filled }: { readonly label: string; readonly filled
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(filled * 100)}
-        style={{ height: "0.5em", borderRadius: "0.25em", background: "#e7e8ec", overflow: "hidden" }}
+        className="bar"
       >
-        <div
-          style={{
-            height: "100%",
-            width: `${filled * 100}%`,
-            borderRadius: "0.25em",
-            background: "#4f46e5",
-            transition: reducedMotion.matches ? undefined : "width 2s linear",
-          }}
-        />
+        {/* biome-ignore lint/style/noInlineStyles: only how far the bar is filled, known as the page runs. */}
+        <div className="bar-filled" style={{ "--filled": `${filled * 100}%` } as CSSProperties} />
       </div>
     </main>
   );
@@ -355,25 +342,19 @@ function Choosing({
   readonly why?: string;
 }) {
   return (
-    <main style={{ display: "flex", flexDirection: "column", gap: "0.8em", padding: "1em" }}>
-      <h1 style={{ fontSize: "1.4em", margin: 0 }}>{title}</h1>
-      <p style={{ margin: 0, opacity: 0.6 }}>{GROUP_NAME}</p>
+    <main className="column">
+      <h1 className="title">{title}</h1>
+      <p className="group-name">{GROUP_NAME}</p>
       {why === undefined ? null : <p role="alert">{why}</p>}
-      <p style={{ margin: 0, fontWeight: 600, fontSize: "0.8em", textTransform: "uppercase" }}>I speak</p>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5em" }}>
+      <p className="section-label">I speak</p>
+      <div className="choices">
         {speakChoices.map(({ code, name }) => (
           <button
             key={code}
             type="button"
             aria-pressed={code === speaks}
             onClick={() => happen({ kind: "speaks_chosen", language: code })}
-            style={{
-              padding: "0.6em",
-              borderRadius: "0.8em",
-              textAlign: "left",
-              border: code === speaks ? "2px solid #4f46e5" : "1px solid #e7e8ec",
-              background: code === speaks ? "#eef0ff" : "#fff",
-            }}
+            className="choice"
           >
             {name}
           </button>
@@ -389,29 +370,13 @@ function Choosing({
 // The session has ended: one line saying so, the captions gone, and on the Host's page a capsule Start.
 function Ended({ screen }: { readonly screen: Extract<Screen, { readonly kind: "session_ended" }> }) {
   return (
-    <main
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 16,
-        minHeight: "100dvh",
-        padding: MARGIN,
-        boxSizing: "border-box",
-        textAlign: "center",
-      }}
-    >
-      <p role="status" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+    <main className="ended">
+      <p role="status" className="ended-title">
         This session has ended
       </p>
-      <p style={{ margin: 0, color: GREY }}>{GROUP_NAME}</p>
+      <p className="secondary">{GROUP_NAME}</p>
       {screen.hosted ? (
-        <button
-          type="button"
-          onClick={() => happen(startAction(screen).happening())}
-          style={{ ...FILLED_CAPSULE, ...WIDE_CAPSULE, maxWidth: 320 }}
-        >
+        <button type="button" onClick={() => happen(startAction(screen).happening())} className="capsule wide">
           {startAction(screen).label}
         </button>
       ) : null}
@@ -426,23 +391,13 @@ function InviteBubble({ link }: { readonly link: string | null }) {
     return null;
   }
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: "0.9em",
-        alignItems: "center",
-        backgroundColor: "#f0f0f4",
-        borderRadius: "1em",
-        padding: "0.6em 0.75em",
-        marginBottom: "0.6em",
-      }}
-    >
-      <QrCode link={link} size={112} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600 }}>{INVITE_BUBBLE.title}</div>
-        <p style={{ margin: "0.15em 0 0.6em", fontSize: "0.8em", color: GREY }}>{INVITE_BUBBLE.hint}</p>
-        <ShareLinkButton link={link} />
-        <p style={{ margin: "0.5em 0 0", fontSize: "0.7em", color: GREY }}>{INVITE_BUBBLE.note}</p>
+    <div className="invite-bubble">
+      <QrCode link={link} in="bubble" />
+      <div className="invite-words">
+        <div className="strong">{INVITE_BUBBLE.title}</div>
+        <p className="invite-hint">{INVITE_BUBBLE.hint}</p>
+        <ShareLinkButton link={link} in="bubble" />
+        <p className="invite-note">{INVITE_BUBBLE.note}</p>
       </div>
     </div>
   );
@@ -476,25 +431,21 @@ function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly ki
   }
   return (
     <>
-      <style>{`@keyframes ${NAMING_GROW} { from { transform: scale(0.94); opacity: 0.4; } }`}</style>
-      <button type="button" aria-label="Close" style={FROSTED} onClick={() => happen({ kind: "naming_closed" })} />
+      <button type="button" aria-label="Close" className="frosted" onClick={() => happen({ kind: "naming_closed" })} />
       <form
-        style={{
-          ...GROWN_BUBBLE,
-          top: shown.top + MARGIN,
-          maxHeight: shown.height - 2 * MARGIN,
-          animation: reducedMotion.matches ? undefined : `${NAMING_GROW} 0.2s ease-out`,
-        }}
+        className="naming-card"
+        // biome-ignore lint/style/noInlineStyles: only where the keyboard leaves the screen shown, known as the page runs.
+        style={{ "--shown-top": `${shown.top}px`, "--shown-height": `${shown.height}px` } as CSSProperties}
         onSubmit={(event) => {
           event.preventDefault();
           happen({ kind: "name_saved", name: String(new FormData(event.currentTarget).get("name") ?? "") });
         }}
       >
-        <div style={{ fontSize: 15, color: GREY, marginBottom: 2 }}>{card.who} said</div>
-        <div style={{ fontSize: 17, marginBottom: 14 }}>
+        <div className="naming-who">{card.who} said</div>
+        <div className="naming-said">
           “<Words words={card.said} />”
         </div>
-        <label style={{ display: "block", fontWeight: 600, marginBottom: 8 }} htmlFor="voice-name">
+        <label className="naming-ask" htmlFor="voice-name">
           Who is this?
         </label>
         <input
@@ -506,9 +457,9 @@ function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly ki
           enterKeyHint="done"
           // biome-ignore lint/a11y/noAutofocus: the card opens only to type a name, so the keyboard rises with it.
           autoFocus
-          style={TEXT_BOX}
+          className="text-box"
         />
-        <button type="submit" style={SAVE}>
+        <button type="submit" className="save">
           Save
         </button>
       </form>
@@ -519,56 +470,42 @@ function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly ki
 // The one menu button, floating at the top right over the captions, ringed while the mic is on. Tapped, it grows into
 // its panel from its own corner, keeping its round corners, its ≡ turned × in the same spot.
 function Menu({ screen }: { readonly screen: Extract<Screen, { readonly kind: "in_session" }> }) {
-  const ring = screen.recorder.kind === "recording" ? MIC_RING : "";
+  const recording = screen.recorder.kind === "recording" ? " recording" : "";
   const toggle = (
     <button
       type="button"
       aria-label={screen.menu === "closed" ? "Menu" : "Close menu"}
       aria-expanded={screen.menu !== "closed"}
       onClick={() => happen({ kind: "menu_tapped" })}
-      style={MENU_BUTTON}
+      className="menu-button"
     >
       {screen.menu === "closed" ? "≡" : "×"}
     </button>
   );
   if (screen.menu === "closed") {
-    return <div style={{ ...GLASS, ...AT_THE_CORNER, boxShadow: ring }}>{toggle}</div>;
+    return <div className={`menu${recording}`}>{toggle}</div>;
   }
   const back = screen.menu !== "items";
   return (
-    <>
-      <style>{`@keyframes ${MENU_GROW} { from { clip-path: inset(0 0 calc(100% - ${BUTTON}px) calc(100% - ${BUTTON}px) round ${RADIUS}px); } }`}</style>
-      <div
-        style={{
-          ...GLASS,
-          ...AT_THE_CORNER,
-          width: `min(355px, calc(100vw - ${2 * MARGIN}px))`,
-          height: "auto",
-          maxHeight: `calc(100dvh - ${2 * MARGIN}px)`,
-          overflowY: "auto",
-          boxShadow: [ring, "0 12px 40px rgba(0,0,0,0.22)"].filter(Boolean).join(", "),
-          animation: reducedMotion.matches ? undefined : `${MENU_GROW} 0.25s ease-out`,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", height: BUTTON, paddingLeft: back ? 4 : 16 }}>
-          {back ? (
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={() => happen({ kind: "menu_back_tapped" })}
-              style={{ ...MENU_BUTTON, color: ACCENT, fontSize: 28 }}
-            >
-              ‹
-            </button>
-          ) : null}
-          <strong style={{ flex: 1, fontSize: 17 }}>{menuTitle(screen)}</strong>
-          {toggle}
-        </div>
-        <div style={{ padding: `0 ${MARGIN + 4}px ${MARGIN + 4}px` }}>
-          <MenuPanel screen={screen} />
-        </div>
+    <div className={`menu open${recording}`}>
+      <div className={back ? "menu-head with-back" : "menu-head"}>
+        {back ? (
+          <button
+            type="button"
+            aria-label="Back"
+            onClick={() => happen({ kind: "menu_back_tapped" })}
+            className="menu-button back"
+          >
+            ‹
+          </button>
+        ) : null}
+        <strong className="menu-title">{menuTitle(screen)}</strong>
+        {toggle}
       </div>
-    </>
+      <div className="menu-body">
+        <MenuPanel screen={screen} />
+      </div>
+    </div>
   );
 }
 
@@ -580,22 +517,27 @@ function MenuPanel({ screen }: { readonly screen: Extract<Screen, { readonly kin
     case "items":
       return (
         <>
-          <p style={{ margin: "0 0 6px", fontSize: 13, color: GREY }}>{aboutSession(screen)}</p>
+          <p className="menu-about">{aboutSession(screen)}</p>
           {menuItems(screen).map(({ item, label, value, look }) =>
             look === "ends" ? (
               <button
                 key={item}
                 type="button"
                 onClick={() => happen({ kind: "menu_item_tapped", item })}
-                style={{ ...ROW, color: RED, justifyContent: "center", borderBottom: "none" }}
+                className="row ends"
               >
                 {label}
               </button>
             ) : (
-              <button key={item} type="button" onClick={() => happen({ kind: "menu_item_tapped", item })} style={ROW}>
-                <span style={{ flex: 1 }}>{label}</span>
-                {value === null ? null : <span style={{ color: GREY }}>{value}</span>}
-                {look === "opens" ? <span style={{ color: "#c7c7cc", marginLeft: 8 }}>›</span> : null}
+              <button
+                key={item}
+                type="button"
+                onClick={() => happen({ kind: "menu_item_tapped", item })}
+                className="row"
+              >
+                <span className="row-label">{label}</span>
+                {value === null ? null : <span className="secondary">{value}</span>}
+                {look === "opens" ? <span className="row-opens">›</span> : null}
               </button>
             ),
           )}
@@ -607,34 +549,22 @@ function MenuPanel({ screen }: { readonly screen: Extract<Screen, { readonly kin
         return null;
       }
       return (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-          <QrCode link={link} size={190} />
-          <p style={{ margin: "2px 0 6px", fontSize: 13, color: GREY }}>Point a phone’s camera here</p>
-          <ShareLinkButton link={link} style={WIDE_CAPSULE} />
-          <CopyLinkButton
-            label={copyLinkLabel(screen)}
-            copy={() => happen({ kind: "copy_link_tapped", link })}
-            style={WIDE_CAPSULE}
-          />
+        <div className="menu-invite">
+          <QrCode link={link} in="menu" />
+          <p className="menu-invite-hint">Point a phone’s camera here</p>
+          <ShareLinkButton link={link} in="menu" />
+          <CopyLinkButton label={copyLinkLabel(screen)} copy={() => happen({ kind: "copy_link_tapped", link })} />
         </div>
       );
     }
     case "end_session":
       return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <p style={{ margin: "0 0 6px", fontSize: 15, color: GREY }}>Captions stop on every phone.</p>
-          <button
-            type="button"
-            onClick={() => happen({ kind: "end_confirmed" })}
-            style={{ ...FILLED_CAPSULE, ...WIDE_CAPSULE, background: RED }}
-          >
+        <div className="menu-stack">
+          <p className="menu-warning">Captions stop on every phone.</p>
+          <button type="button" onClick={() => happen({ kind: "end_confirmed" })} className="capsule wide danger">
             End for everyone
           </button>
-          <button
-            type="button"
-            onClick={() => happen({ kind: "menu_back_tapped" })}
-            style={{ ...PLAIN_CAPSULE, ...WIDE_CAPSULE }}
-          >
+          <button type="button" onClick={() => happen({ kind: "menu_back_tapped" })} className="capsule plain wide">
             Cancel
           </button>
         </div>
@@ -648,10 +578,10 @@ function MenuPanel({ screen }: { readonly screen: Extract<Screen, { readonly kin
               type="button"
               aria-pressed={code === screen.speaks}
               onClick={() => happen({ kind: "speaks_chosen", language: code })}
-              style={ROW}
+              className="row"
             >
-              <span style={{ flex: 1 }}>{name}</span>
-              {code === screen.speaks ? <span style={{ color: ACCENT }}>✓</span> : null}
+              <span className="row-label">{name}</span>
+              {code === screen.speaks ? <span className="row-check">✓</span> : null}
             </button>
           ))}
         </>
@@ -677,96 +607,6 @@ function useShownArea(): { readonly top: number; readonly height: number } {
   }, []);
   return shown;
 }
-
-// The naming card's look, as Apple's own apps: one margin, round corners kept as the Bubble grows, a capsule Save.
-const NAMING_GROW = "naming-grow";
-const MARGIN = 12;
-const GREY = "#8e8e93";
-const RED = "#ff3b30";
-const FROSTED: CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  border: "none",
-  background: "rgba(255,255,255,0.45)",
-  backdropFilter: "blur(6px)",
-  WebkitBackdropFilter: "blur(6px)",
-};
-const GROWN_BUBBLE: CSSProperties = {
-  position: "fixed",
-  left: MARGIN,
-  right: MARGIN,
-  overflowY: "auto",
-  boxSizing: "border-box",
-  background: "#f0f0f4",
-  borderRadius: "1em",
-  padding: 16,
-  boxShadow: "0 12px 40px rgba(0,0,0,0.22)",
-};
-// 17px text, as iOS zooms into a text box whose text is smaller than 16px.
-const TEXT_BOX: CSSProperties = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "12px 16px",
-  fontSize: 17,
-  borderRadius: 22,
-  border: "none",
-  background: "#fff",
-  boxShadow: "0 0 0 0.5px #d1d1d6",
-};
-// The menu's look: the button's own corner radius carried to the panel it grows into, both pinned at one corner.
-const MENU_GROW = "menu-grow";
-const BUTTON = 44;
-const RADIUS = BUTTON / 2;
-const MIC_RING = "0 0 0 2.5px #34c759";
-const GLASS: CSSProperties = {
-  background: "rgba(246,246,248,0.78)",
-  backdropFilter: "blur(18px) saturate(180%)",
-  WebkitBackdropFilter: "blur(18px) saturate(180%)",
-};
-const AT_THE_CORNER: CSSProperties = {
-  position: "fixed",
-  top: MARGIN,
-  right: MARGIN,
-  width: BUTTON,
-  height: BUTTON,
-  boxSizing: "border-box",
-  borderRadius: RADIUS,
-};
-const MENU_BUTTON: CSSProperties = {
-  width: BUTTON,
-  height: BUTTON,
-  flexShrink: 0,
-  border: "none",
-  background: "none",
-  fontSize: 20,
-  color: "#3c3c43",
-};
-const ROW: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  width: "100%",
-  padding: "11px 0",
-  border: "none",
-  borderBottom: "0.5px solid rgba(60,60,67,0.18)",
-  background: "none",
-  fontSize: 17,
-  textAlign: "left",
-  color: "#000",
-};
-const WIDE_CAPSULE: CSSProperties = { width: "100%", padding: "12px 16px", fontSize: 17 };
-const SAVE: CSSProperties = {
-  display: "block",
-  width: "100%",
-  marginTop: 8,
-  padding: "13px 16px",
-  borderRadius: 999,
-  border: "none",
-  fontSize: 17,
-  fontWeight: 600,
-  background: ACCENT,
-  color: "#fff",
-};
 
 take(opened(window.location.href, navigator.languages, localStorage.getItem(markKey)));
 

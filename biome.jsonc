@@ -41,5 +41,12 @@
         }
       }
     }
-  }
+  },
+  // The Phone page's look lives in its style sheets, where Stylelint holds it to the tokens, never inline in its code.
+  "overrides": [
+    {
+      "includes": ["phone_page/src/**"],
+      "linter": { "rules": { "style": { "noInlineStyles": "error" } } }
+    }
+  ]
 }
