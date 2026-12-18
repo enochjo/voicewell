@@ -3,6 +3,7 @@
 - When I describe how to do something, treat it as a hint about what I want. If there's a better-known way, or it already exists as a setting or tool, say so, even if the answer is "build nothing."
 - When you bring me a choice, give your recommendation and the trade-offs in terms I'd notice: cost, speed, risk, how it behaves.
 - Use plain language. If a technical term can't be avoided, explain it briefly.
+- When you apply a `principle-*` skill, name it in your report and say what it changed.
 
 ## Accounts
 
