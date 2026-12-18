@@ -306,7 +306,7 @@ _LANGUAGES = {
             clean_up=_SHARED,
             length_vs_english=0.73,
             glotlid_label=None,
-            offered=_NOT_YET,
+            offered=_SPEAKABLE,
             device_tag="km",
         ),
     )

@@ -322,6 +322,7 @@ export const targetLanguages = {
   ben_Beng: "বাংলা",
   swh_Latn: "Kiswahili",
   yor_Latn: "Yorùbá",
+  khm_Khmr: "ខ្មែរ",
 } as const;
 
 /** The BCP 47 language subtag a browser gives a device set to each Target language, by its code. */
@@ -341,6 +342,7 @@ export const targetLanguageDeviceTags = {
   ben_Beng: "bn",
   swh_Latn: "sw",
   yor_Latn: "yo",
+  khm_Khmr: "km",
 } as const;
 
 /**

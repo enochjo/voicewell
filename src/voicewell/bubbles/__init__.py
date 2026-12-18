@@ -40,7 +40,7 @@ ANSWER_UNSEEN = "answer unseen"
 # Unicode's own sentence-ending marks, such as ".", "？" or Khmer's "។", not a hand-made list.
 _SENTENCE_END = regex.compile(r"\p{Sentence_Terminal}$")
 # The marks shown once where two joined Bubbles' clauses meet, if both give them.
-_MARKS = ".,?!。，？！、"
+_MARKS = ".,?!。，？！、។"
 
 
 @dataclass(frozen=True, kw_only=True)
