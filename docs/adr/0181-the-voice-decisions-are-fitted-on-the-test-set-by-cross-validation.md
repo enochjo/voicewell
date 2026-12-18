@@ -6,4 +6,6 @@ This replaces the separate Training set (once "Fitting clips": 75 mixed-table Cl
 
 The scorer starts afresh and bare: one input, likeness, and a start; "same" and "different" examples weighed equally in the fit; a Clustering threshold of 0.5, more likely the same than not; and no Merge. The old scorer's other seven inputs, the 0.8 threshold and the Merge's 10 s and 15 s gates came from the old Training set and are gone unless re-earned. Inputs are re-earned as ADR 183 sets out; the Merge by sound is re-earned as its own change the owner keeps or drops.
 
+Since spec #1037, the word scorer is fitted and judged here the same way: scripts/fit-scorers fits it beside the Voice decision, on every spot of each Speaker's row by the Reference, and each Held-out Clip plays the word scorer fitted without it. The Translation benchmark plays the shipped numbers.
+
 ADR 184, decided and not yet built, replaces the speaker scorer and the Clustering threshold. Its one learned number, how much speech a Local speaker needs before it is compared, is fitted and judged here the same way.

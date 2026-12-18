@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeAliasType
 
-from voicewell.phone_link.messages import SessionChange, ShownWord
+from voicewell.phone_link.messages import SessionChange
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -47,20 +47,6 @@ class FieldType:
     read: Callable[[Any], object]
 
 
-def _shown_word(value: object) -> bool:
-    """Whether `value`, JSON as read, is a ShownWord: exactly its text and one of its kinds."""
-    return (
-        isinstance(value, dict)
-        and sorted(value) == ["kind", "text"]
-        and isinstance(value["text"], str)
-        and value["kind"] in SHOWN_WORD_KINDS
-    )
-
-
-# Every kind a ShownWord may be.
-SHOWN_WORD_KINDS: tuple[str, ...] = typing.get_args(typing.get_type_hints(ShownWord)["kind"])
-
-
 # Every change a Phone may make to the session's languages.
 SESSION_CHANGES: tuple[str, ...] = typing.get_args(SessionChange.__value__)
 
@@ -72,13 +58,6 @@ def _whole(value: object) -> bool:
 # The one reading rule's types, by the Python type a field is defined with. A whole number is any number with no
 # fraction, however it was written, as a browser can't tell them apart.
 FIELD_TYPES: Mapping[object, FieldType] = {
-    tuple[ShownWord, ...]: FieldType(
-        "shown words",
-        "readonly ShownWord[]",
-        lambda value: isinstance(value, list) and all(_shown_word(one) for one in value),
-        "Array.isArray(field) && field.every(isShownWord)",
-        lambda value: tuple(ShownWord(**one) for one in value),
-    ),
     str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
     str | None: FieldType(
         "string or none",

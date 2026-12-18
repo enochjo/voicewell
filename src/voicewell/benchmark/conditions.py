@@ -31,20 +31,12 @@ from voicewell.benchmark.stored_outputs.hand_offs import HAND_OFFS, HandOffs
 from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED, StoredModelOutputsOnShelf
 from voicewell.benchmark.viewer.clip import viewed_clip, viewed_row
 from voicewell.benchmark.viewer.file import VIEWER_FILE, ViewerClip, ViewerFile, written
-from voicewell.bubbles.translator import (
-    Guess,
-    GuessToTranslate,
-    ToGuess,
-    ToTranslate,
-    TranslatedGuess,
-    Translation,
-    Translator,
-)
+from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.played_table import Dials, answered_after
 from voicewell.settings import Config
 from voicewell.transcript import remembering_decoding
 
-# A clip player's seconds per second of audio once warm, 3 at a time on the owner's Mac with Haiku guessing: measured
+# A clip player's seconds per second of audio once warm, 3 at a time on the owner's Mac with Haiku answering: measured
 # 0.027 playing the Test set's 10 Clips in their 4 Conditions, 2,339 s of audio, in 21 s (#958).
 _SECONDS_A_PLAYED_SECOND = 0.027
 # A run expected past this many seconds is warned of; past 30 s by a little more than a clip player's share. Guessed.
@@ -143,16 +135,18 @@ class Conditions:
         # A run of a part not cross-validated keeps each of who-spoke-when's hand-offs as it plays, for the next to reuse.
         hand_offs = HandOffs(mac.hand_offs, self.code, config, reuses=not benchmark.cross_validates)
 
-        async def played(name: str, guesser: Translator) -> _ClipPlayed:
+        async def played(name: str, translator: Translator) -> _ClipPlayed:
             each = playing[name]
             clip = each.clip
-            dials = shipped_dials or Dials(fits[clip.name].decision, config.words_and_lines)
+            dials = shipped_dials or Dials(
+                fits[clip.name].decision, config.words_and_lines, fits[clip.name].word_scorer
+            )
             decoded = _Decoded()
             _DECODED.set(decoded)
             back = await stored_outputs.replayed(
                 clip,
                 mac.stored_outputs,
-                answered_after(benchmark_playing.answered_after_s, guesser),
+                answered_after(benchmark_playing.answered_after_s, translator),
                 (source,),
                 benchmark_playing.reader,
                 hand_offs,
@@ -294,11 +288,11 @@ def played_in_parallel[T](
     names: Sequence[str],
     at_a_time: int,
     each_at_once: int,
-    guesser: Translator,
+    translator: Translator,
     play: Callable[[str, Translator], Coroutine[Any, Any, T]],
 ) -> list[T]:
     """What `play` gives for each of `names`, in order, on `at_a_time` players each playing up to `each_at_once` at once
-    and asking `guesser` through the translator it is handed. Whatever `play` or `guesser` raises is raised at once."""
+    and asking `translator` through the one it is handed. Whatever `play` or `translator` raises is raised at once."""
     context = multiprocessing.get_context("fork")
     ends = [context.Pipe() for _ in range(min(at_a_time, len(names)))]
     # The models' idle worker threads hold no lock a player needs, so copying past them is safe.
@@ -308,7 +302,7 @@ def played_in_parallel[T](
         for player in players:
             player.start()
     try:
-        played: list[T] = asyncio.run(_served(names, [mine for mine, _ in ends], each_at_once, guesser))
+        played: list[T] = asyncio.run(_served(names, [mine for mine, _ in ends], each_at_once, translator))
     except BaseException:
         # A player may be waiting on an answer that will never come.
         for player in players:
@@ -321,10 +315,10 @@ def played_in_parallel[T](
 
 
 async def _served[T](
-    names: Sequence[str], players: Sequence[Connection], each_at_once: int, guesser: Translator
+    names: Sequence[str], players: Sequence[Connection], each_at_once: int, translator: Translator
 ) -> list[T]:
-    """Hands the players names in turn until each plays `each_at_once`, answering each Translation request and guess
-    they ask, until every name is played, then tells them they are done. Raises what a player or the translator did."""
+    """Hands the players names in turn until each plays `each_at_once`, answering each Translation request they
+    ask, until every name is played, then tells them they are done. Raises what a player or the translator did."""
     loop = asyncio.get_running_loop()
     waiting = list(reversed(names))
     played: dict[str, T] = {}
@@ -358,11 +352,7 @@ async def _served[T](
             said = ("failed", RuntimeError(f"The player of {stopped} stopped without a word."))
         match said:
             case ("translate", int() as number, ToTranslate() as request):
-                asks(player, number, guesser.translate(request))
-            case ("guess", int() as number, ToGuess() as request):
-                asks(player, number, guesser.guess(request))
-            case ("translate_guess", int() as number, GuessToTranslate() as request):
-                asks(player, number, guesser.translate_guess(request))
+                asks(player, number, translator.translate(request))
             case ("played", str() as name, value):
                 playing[player].discard(name)
                 played[name] = value
@@ -415,8 +405,8 @@ def _player[T](mac: Connection, each_at_once: int, play: Callable[[str, Translat
 
 
 class _AskingTheMac:
-    """A Translator in a player, for every name it plays at once: each Translation request and guess is asked of the
-    translator by the Benchmark's own process."""
+    """A Translator in a player, for every name it plays at once: each Translation request is asked of the translator
+    by the Benchmark's own process."""
 
     def __init__(self, mac: Connection) -> None:
         self._mac = mac
@@ -427,14 +417,6 @@ class _AskingTheMac:
 
     async def translate(self, request: ToTranslate) -> Translation | None:
         answer: Translation | None = await self._asked("translate", request)
-        return answer
-
-    async def guess(self, request: ToGuess) -> Guess | None:
-        answer: Guess | None = await self._asked("guess", request)
-        return answer
-
-    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
-        answer: TranslatedGuess | None = await self._asked("translate_guess", request)
         return answer
 
     def said(self, saying: object) -> None:

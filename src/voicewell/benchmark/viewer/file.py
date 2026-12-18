@@ -15,7 +15,7 @@ from voicewell.played_table import Received, TraceEntry
 # The Viewer file's name in a run's folder.
 VIEWER_FILE = "viewer.json"
 # The layout written into every Viewer file, so a file in any other is refused rather than read wrongly.
-LAYOUT = 18
+LAYOUT = 19
 
 
 @dataclass(frozen=True)

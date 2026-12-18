@@ -1,5 +1,5 @@
-"""What the Transcript remembers of each Phone: its Turns, each with the Voice Who said it credits it to, and when the
-Diarizer heard two people at once."""
+"""What the Transcript remembers of each Phone: its Turns, each with the Voice Who said it credits it to, and the
+Diarizer's chances."""
 
 import bisect
 from collections.abc import Sequence
@@ -29,11 +29,10 @@ class Phone:
     # Each Diarizer speaker's turns, joined where one follows straight on from another. The speaker tells only where
     # one turn ends and the next starts.
     turns: dict[int, list[Turn]] = field(default_factory=dict)
-    # The middle of each Diarizer frame heard, on the session's clock, in order, the chance of each Diarizer speaker
-    # talking in it, and whether two people talked at once in it.
+    # The middle of each Diarizer frame heard, on the session's clock, in order, and the chance of each Diarizer speaker
+    # talking in it.
     _frames: list[float] = field(default_factory=list)
     _chances: list[tuple[float, ...]] = field(default_factory=list)
-    _two_at_once: list[bool] = field(default_factory=list)
 
     def add_chances(self, chances: Sequence[DiarizerChances]) -> None:
         """Adds the Diarizer's raw chances heard here at a beat, each step after the last."""
@@ -44,15 +43,9 @@ class Phone:
             for number, frame in enumerate(step.frames):
                 self._frames.append(step.start + (number + 0.5) * length)
                 self._chances.append(frame)
-                self._two_at_once.append(len(frame) > 1 and sorted(frame)[-2] > self.entries.two_at_once_chance)
         if self._frames:
             forgotten = bisect.bisect_left(self._frames, self._frames[-1] - self.entries.turns_remembered_seconds)
-            del self._frames[:forgotten], self._chances[:forgotten], self._two_at_once[:forgotten]
-
-    def two_at_once(self, start: float, end: float) -> float:
-        """The share of the Diarizer's frames from `start` to `end` in which two people talked at once, 0 with none."""
-        first, after = bisect.bisect_left(self._frames, start), bisect.bisect_left(self._frames, end)
-        return sum(self._two_at_once[first:after]) / (after - first) if after > first else 0.0
+            del self._frames[:forgotten], self._chances[:forgotten]
 
     def speaker_of(self, start: float, end: float) -> tuple[int, float | None] | None:
         """Of the Diarizer speakers with a turn remembered, the one given the highest chance from `start` to `end`, with

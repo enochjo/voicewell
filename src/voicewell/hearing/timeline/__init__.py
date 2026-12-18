@@ -84,11 +84,6 @@ class Beat:
         """The first beat falling at `seconds` or after it."""
         return Beat(max(1, math.ceil(seconds / SPACING_SECONDS)))
 
-    @staticmethod
-    def hearing_in_its_middle(seconds: float) -> "Beat":
-        """The beat whose middle stretch holds `seconds`."""
-        return Beat(math.floor((seconds + (WINDOW_SECONDS - SPACING_SECONDS) / 2) / SPACING_SECONDS) + 1)
-
     @property
     def at(self) -> float:
         """Where the beat falls: every Grid run at it has its window end there."""
@@ -104,6 +99,11 @@ class Beat:
     def middle_to(self) -> float:
         """Where the beat's middle stretch ends."""
         return self.at - (WINDOW_SECONDS - SPACING_SECONDS) / 2
+
+    @property
+    def heard_to(self) -> float:
+        """Up to where the session's clock is heard by no Grid run after this beat."""
+        return self.at + SPACING_SECONDS - WINDOW_SECONDS
 
     def next(self) -> "Beat":
         """The beat after it."""

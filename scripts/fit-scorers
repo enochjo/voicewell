@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fits the Voice decision on every Clip of English's Test set, from its Stored model outputs on the Mac, and writes its
-# learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark is its reading.
+# Fits the Voice decision and the word scorer on English's Test set from its Stored model outputs on the Mac, writing
+# their learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark reads it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec scripts/bench fit-scorers "$PWD/src/voicewell/transcript/learned_numbers.py"

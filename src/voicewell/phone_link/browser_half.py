@@ -23,7 +23,6 @@ from voicewell.phone_link.messages import (
     Bubble,
     BubbleEnded,
     FromPhone,
-    ShownWord,
     FromPhoneOnText,
     TimingCheckAnswered,
     ToPhone,
@@ -31,7 +30,7 @@ from voicewell.phone_link.messages import (
 )
 from voicewell.phone_link.paths_and_arrivals import TEXT_CONNECTION_PATH, Arrival
 from voicewell.phone_link.phone_recorder import PhoneRecorder
-from voicewell.phone_link.reading_rule import FIELD_TYPES, SHOWN_WORD_KINDS, FieldType, kind_of, kinds_of
+from voicewell.phone_link.reading_rule import FIELD_TYPES, FieldType, kind_of, kinds_of
 
 __all__ = ["browser_half"]
 
@@ -118,22 +117,7 @@ def _reading_rule() -> str:
         f"  {json.dumps(field_type.name)}: (field) => {field_type.holds_in_typescript},\n"
         for field_type in FIELD_TYPES.values()
     )
-    kinds = " | ".join(json.dumps(kind) for kind in SHOWN_WORD_KINDS)
-    kind_checks = " || ".join(f"word.kind === {json.dumps(kind)}" for kind in SHOWN_WORD_KINDS)
     return (
-        f"{_doc_comment(ShownWord)}export interface ShownWord {{\n  readonly text: string;\n  readonly kind: {kinds};\n}}\n\n"
-        "// Whether `word`, JSON as read, is a ShownWord: an object with exactly its text and one of its kinds.\n"
-        "function isShownWord(word: unknown): boolean {\n"
-        "  return (\n"
-        '    typeof word === "object" &&\n'
-        "    word !== null &&\n"
-        "    Object.keys(word).length === 2 &&\n"
-        '    "text" in word &&\n'
-        '    typeof word.text === "string" &&\n'
-        '    "kind" in word &&\n'
-        f"    ({kind_checks})\n"
-        "  );\n"
-        "}\n\n"
         "/** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */\n"
         f"export type FieldType = {field_types};\n\n"
         "// Whether `field`, JSON as read, is of each FieldType.\n"
@@ -287,8 +271,8 @@ def _phone_recorder() -> str:
 def _bubbles_shown() -> str:
     """What a Phone shows from the Bubbles it is sent, the same as in the Phone link."""
 
-    def words(text: str) -> tuple[ShownWord, ...]:
-        return tuple(ShownWord(word, "heard") for word in text.split())
+    def words(text: str) -> tuple[str, ...]:
+        return tuple(text.split())
 
     first = Bubble(0, 0, (), words("good"), (), False, False)
     other = Bubble(1, 2, words("네"), (), words("yes"), False, False)

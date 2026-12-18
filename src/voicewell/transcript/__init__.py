@@ -2,14 +2,17 @@
 at each beat. What each person said is picked from every Phone's words, written in the Source languages' own scripts
 and those they borrow where the speech model heard any, else in its likeliest."""
 
+import bisect
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+import math
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from voicewell import languages
-from voicewell.hearing import Beat, DrownedWord, Heard, HeardBeat, MissingAudio
-from voicewell.trace import Recorder, Saying
+from voicewell.hearing import Beat, Heard, HeardBeat, MissingAudio
+from voicewell.trace import CandidateWeighed, HeardWord, Recorder, Saying, SpotWeighed, WordsTaken
 from voicewell.settings import Config, WordsAndLines
 from voicewell.transcript.learned_numbers import VOICE_DECISION, WORD_SCORER
 from voicewell.transcript.lines import SavedLine, Word, words_of
@@ -18,15 +21,10 @@ from voicewell.transcript.voice_decision import VoiceDecisionNumbers
 from voicewell.transcript.voices import EnrolledVoice
 from voicewell.transcript.who_said_it import Moved, OnMerge, OnMove, WhoSaidIt
 from voicewell.transcript.word_scorer import (
-    SPOT_SECONDS,
     Candidate,
-    HeardWord,
     Kind,
-    Row,
-    RowTurn,
     Spot,
     WordScorerNumbers,
-    rows_of,
     spots_of,
 )
 from voicewell.transcript.word_statistics import WordStatistics, remembering_decoding
@@ -40,6 +38,7 @@ __all__ = [
     "TranscriptChange",
     "VoicesMerged",
     "VoiceDecisionNumbers",
+    "Word",
     "remembering_decoding",
 ]
 
@@ -69,7 +68,7 @@ class LiveLineHeard:
 
     id: int
     final: tuple[Word, ...]
-    provisional: tuple[str | DrownedWord, ...]
+    provisional: tuple[str, ...]
     said_at: float
     voice: int | None
     ends_at: float
@@ -123,10 +122,10 @@ class TranscriptChange:
 
 
 class Transcript:
-    """A session's Live lines and Saved lines, made from the beats Hearing hands on, each answered with what it changed.
-    `source_languages` are written like "eng_Latn": language, then script. A word is final once a Grid run has heard its
-    moment in the middle of its window. A Saved line is one voice's final words, cut at a pause, at the longest line
-    length, at Missing audio, or where another voice speaks on its Phone; merging voices moves their lines."""
+    """A session's Live and Saved lines, from the beats Hearing hands on, each answered with what it changed; Source
+    languages are written like "eng_Latn". A word is final once every Grid run hearing it is heard, on every Phone still
+    heard, and its speaker has a voice; one arriving where its voice's words are final already is dropped. A Saved
+    line is one voice's final words, cut at a pause, the longest line length, Missing audio or another voice."""
 
     def __init__(
         self,
@@ -153,27 +152,43 @@ class Transcript:
         self._pending: dict[int | Turn, _Pending] = {}
         self._live_opened = 0
         self._live_given: dict[int, LiveLineHeard] = {}
-        # Every word heard in every Phone's Grid runs not yet picked from or forgotten; the last beat each Phone was
-        # heard at, by its name; and the middle of each final spot of each voice's row, in the order final.
-        self._heard: list[HeardWord] = []
+        # Every word heard in every Phone's Grid runs not yet picked from or dropped, with how many picks came before it
+        # arrived; the last beat each Phone still heard was heard at, by name; and up to where every word is final.
+        self._heard: dict[HeardWord, int] = {}
+        self._picks = 0
         self._heard_at: dict[str, Beat] = {}
+        self._final_to = -math.inf
+        # Each spot made final, by the voice of its row, in order of start; and the longest of them, so those a spot
+        # overlaps are found among the few starting just before it ends.
+        self._final_spots: dict[int, list[_FinalSpot]] = defaultdict(list)
+        self._longest_spot = 0.0
         # Each word in a row at the last beat, with its Phone's Local speaker it went to and the Diarizer's chance of
         # that Local speaker over it, None if it went there as the one last heard.
         self._whose: dict[HeardWord, tuple[int, float | None]] = {}
-        self._final_spots: dict[int, list[float]] = {}
         # Each Saved line given, by its Live line's id: its voice's number now, and each word's Phone, start and end,
         # so a Local speaker that moves takes its lines.
         self._kept: dict[int, tuple[int, tuple[tuple[str, float, float], ...]]] = {}
 
     def heard_to_the_end(self, phone: str) -> TranscriptChange:
-        """Saves the lines whose last word came from `phone`, ends its Live lines with no word final, and answers with
-        what it changed."""
+        """Makes final the words of `phone`, every Grid run of it heard, that no Phone still heard is to hear; saves the
+        lines whose last word came from a Phone ended; ends its Live lines with no word final; answers what changed."""
         if self._recorder.keeps and phone in self._phones:
             # Each speaker's last turn ends with the Recording.
             self._said_turns_found(phone, [joined[-1] for joined in self._phones[phone].turns.values() if joined])
+        saved: list[SavedLine] = []
+        if (last := self._heard_at.pop(phone, None)) is not None:
+            # With no Phone still heard, every word is final.
+            final_to = max(self._final_to, min((at.heard_to for at in self._heard_at.values()), default=math.inf))
+            if self._heard_at:
+                self._final_to = final_to
+            fed: dict[tuple[str, int], list[tuple[str, bool]]] = {}
+            final, _ = self._picked(last, final_to)
+            self._add_final(final, [], saved, fed)
+            if self._recorder.keeps:
+                self._said_heard(last, fed, saved)
         ended = [pending.id for pending in self._pending.values() if pending.phone == phone]
         self._pending = {one: pending for one, pending in self._pending.items() if pending.phone != phone}
-        saved = self._save_where(lambda line: line.phone == phone, lambda _: "the Recording's end")
+        saved += self._save_where(lambda line: line.phone not in self._heard_at, lambda _: "the Recording's end")
         return self._change(saved, ended)
 
     def take(self, heard_beat: HeardBeat) -> TranscriptChange:
@@ -188,11 +203,8 @@ class Transcript:
             if keeps:
                 self._said_turns_found(heard.phone, ended_turns)
             self._heard_at[heard.phone] = beat
-        heard_now = [word for heard in heard_beat.heard for word in self._words(heard, beat)]
-        forgotten = beat.at - self._entries.words_remembered_seconds
-        self._heard = [word for word in [*self._heard, *heard_now] if word.middle >= forgotten]
-        for middles in self._final_spots.values():
-            middles[:] = [middle for middle in middles if middle >= forgotten]
+        self._heard |= {word: self._picks for heard in heard_beat.heard for word in self._words(heard, beat)}
+        self._final_to = max(self._final_to, min((at.heard_to for at in self._heard_at.values()), default=-math.inf))
         # The Live lines with no word final that end at the beat.
         ended: list[int] = []
         voices_changed: list[VoiceChange] = []
@@ -205,8 +217,30 @@ class Transcript:
             self._credited(turn, credited, ended)
         # The words each Phone heard at the beat that fed a Live line, by Phone and Live line, each whether final.
         fed: dict[tuple[str, int], list[tuple[str, bool]]] = {}
-        final, provisional = self._picked(beat)
-        missing = [gap for gap in heard_beat.missing if gap.start < beat.middle_to]
+        final, provisional = self._picked(beat, self._final_to)
+        self._add_final(final, [gap for gap in heard_beat.missing if gap.start < beat.middle_to], saved, fed)
+        # A Phone heard to the end gave its last words while another was still to hear them.
+        saved += self._save_where(lambda line: line.phone not in self._heard_at, lambda _: "the Recording's end")
+        heard_here = {heard.phone for heard in heard_beat.heard}
+        pause = self._entries.line_pause_seconds
+        saved += self._save_where(
+            lambda line: line.phone in heard_here and beat.heard_to - line.words[-1].end >= pause,
+            lambda _: f"a pause after its last word, at least the pause of {pause} s",
+        )
+        ended += self._hear_live_lines(beat, heard_beat.heard, provisional, fed)
+        if keeps:
+            self._said_heard(beat, fed, saved)
+        return self._change(saved, ended, voices_changed)
+
+    def _add_final(
+        self,
+        final: Sequence["_Final"],
+        missing: Sequence[MissingAudio],
+        saved: list[SavedLine],
+        fed: dict[tuple[str, int], list[tuple[str, bool]]],
+    ) -> None:
+        """Adds each word `final` now to its voice's open line, in the order said, saving to `saved` each line it or
+        `missing` cuts, and noting in `fed` each word's Live line."""
         heard_in_order: list[_Final | MissingAudio] = [*final, *missing]
         for final_or_gap in sorted(heard_in_order, key=lambda final_or_gap: final_or_gap.start):
             match final_or_gap:
@@ -223,18 +257,8 @@ class Transcript:
                     if voice not in self._lines:
                         self._lines[voice] = _Line(self._entries, voice, self._live_line_of(voice))
                     self._lines[voice].words.append(word)
-                    if keeps:
+                    if self._recorder.keeps:
                         fed.setdefault((word.phone, self._lines[voice].live), []).append((word.text, True))
-        heard_here = {heard.phone for heard in heard_beat.heard}
-        pause = self._entries.line_pause_seconds
-        saved += self._save_where(
-            lambda line: line.phone in heard_here and beat.middle_to - line.words[-1].end >= pause,
-            lambda _: f"a pause after its last word, at least the pause of {pause} s",
-        )
-        ended += self._hear_live_lines(beat, heard_beat.heard, provisional, fed)
-        if keeps:
-            self._said_heard(beat, fed, saved)
-        return self._change(saved, ended, voices_changed)
 
     def hear_in(self, source_languages: frozenset[str]) -> None:
         """From the next beat on, the session's Source languages are `source_languages`; words already heard stay."""
@@ -259,71 +283,83 @@ class Transcript:
             self._enrolled_given[voice_id] = voice
         return self._change([], [])
 
-    def _picked(self, beat: Beat) -> tuple[list["_Final"], dict["int | Turn", list[Word]]]:
-        """What is shown at `beat`: each word final now, with its voice, in the order said, and each row's words that
-        may still change. Words heard too late near a final spot, or final in a row with no voice yet, are dropped."""
+    def _picked(self, beat: Beat, final_to: float) -> tuple[list["_Final"], dict["int | Turn", list[Word]]]:
+        """What is shown at `beat`: each word final before `final_to`, with its voice, in the order said, unless it came
+        after its voice's words there were final; and each row's words that may still change, all of a voiceless one."""
         rows = self._rows()
         final: list[_Final] = []
         provisional: dict[int | Turn, list[Word]] = {}
         picked_from: set[HeardWord] = set()
-        for one, spots in zip(rows, spots_of(list(rows.values())), strict=True):
-            final_spots = self._final_spots.get(one, []) if isinstance(one, int) else []
-            for spot in spots:
-                in_the_middle = Beat.hearing_in_its_middle(spot.middle)
-                is_final = any(self._heard_at[heard.phone] >= in_the_middle for heard in spot.heard if heard.top)
-                if any(abs(middle - spot.middle) <= SPOT_SECONDS for middle in final_spots) or (
-                    is_final and not isinstance(one, int)
-                ):
-                    picked_from.update(spot.heard)
-                    continue
-                shown = self._word_scorer.shown(spot, self._entries.drowned_nudge)
-                word = _word(spot, shown, beat.at, self._word_scorer)
+        weighed: list[HeardWord] = []
+        made_final: list[tuple[int, Spot]] = []
+        for one, row in rows.items():
+            for spot in spots_of(row):
+                is_final = spot.end < final_to and isinstance(one, int)
+                saved_over = self._final_over(one, spot) if isinstance(one, int) else None
+                word = _word(spot, self._word_scorer.shown(spot), beat.at)
                 if not is_final:
-                    if word is not None:
+                    if word is not None and saved_over is None:
                         provisional.setdefault(one, []).append(word)
                     continue
                 assert isinstance(one, int)
                 picked_from.update(spot.heard)
-                self._final_spots.setdefault(one, []).append(spot.middle)
+                if saved_over is not None:
+                    if self._recorder.keeps:
+                        self._said_dropped(spot, saved_over)
+                    continue
+                made_final.append((one, spot))
+                weighed += spot.heard
+                if self._recorder.keeps:
+                    self._said_weighed(spot, word)
                 if word is not None:
                     final.append(_Final(word, one))
                     if self._recorder.keeps:
-                        self._said_picked(word, shown, spot)
                         self._said_went(word, spot)
-        self._heard = [heard for heard in self._heard if heard not in picked_from]
+        for one, spot in made_final:
+            self._final_spot(one, spot)
+        self._heard = {heard: came for heard, came in self._heard.items() if heard not in picked_from}
+        self._picks += 1
+        if self._recorder.keeps and weighed:
+            self._recorder.took(WordsTaken(tuple(weighed)))
         return sorted(final, key=lambda one: one.start), provisional
 
-    def _rows(self) -> dict["int | Turn", Row]:
+    def _final_spot(self, voice: int, spot: Spot) -> None:
+        """Notes `spot`, of `voice`'s row, made final at this pick."""
+        made = _FinalSpot(spot.start, spot.end, _surest(spot.heard).phone, self._picks)
+        bisect.insort(self._final_spots[voice], made)
+        self._longest_spot = max(self._longest_spot, spot.end - spot.start)
+
+    def _final_over(self, voice: int, spot: Spot) -> "_FinalSpot | None":
+        """A spot of `voice`'s row that `spot` overlaps, made final before any of `spot`'s words arrived, if any."""
+        arrived = min(self._heard[heard] for heard in spot.heard)
+        made = self._final_spots[voice]
+        place = bisect.bisect_left(made, spot.end, key=lambda made_spot: made_spot.start)
+        while place > 0 and (made_spot := made[place - 1]).start > spot.start - self._longest_spot:
+            if made_spot.end > spot.start and made_spot.pick < arrived:
+                return made_spot
+            place -= 1
+        return None
+
+    def _rows(self) -> dict["int | Turn", list[HeardWord]]:
         """Each row of words not yet picked from, by its voice, or by its turn while that has no voice: each word's, by
         its Phone's likeliest Local speaker over it, through that one's turn nearest it."""
         self._whose = {}
-        words: list[tuple[int | Turn, HeardWord]] = []
+        rows: dict[int | Turn, list[HeardWord]] = defaultdict(list)
         for word in self._heard:
             phone = self._phones[word.phone]
             if (whose := phone.speaker_of(word.start, word.end)) is None:
                 continue
             self._whose[word] = whose
             turn = phone.turn_of(whose[0], word.start, word.end)
-            words.append((turn.voice if turn.voice is not None else turn, word))
-        return rows_of(
-            words,
-            (
-                (
-                    turn.voice if turn.voice is not None else turn,
-                    RowTurn(name, turn.start, turn.end, phone.two_at_once(turn.start, turn.end)),
-                )
-                for name, phone in self._phones.items()
-                for joined in phone.turns.values()
-                for turn in joined
-            ),
-        )
+            rows[turn.voice if turn.voice is not None else turn].append(word)
+        return rows
 
     def _on_merge(self, saved: list[SavedLine], ended: list[int], changed: list[VoiceChange]) -> OnMerge:
         """Carries each merge of two voices to the lines: the merged voice's lines go on as the other's, `saved` and
         `changed` give the voice each is now, and `ended` gains a Live line that ends as the other voice has its own."""
 
         def merged_into(merged: int, into: int, was: int | None, now: int | None) -> None:
-            self._final_spots.setdefault(into, []).extend(self._final_spots.pop(merged, []))
+            self._final_spots[into] = sorted(self._final_spots[into] + self._final_spots.pop(merged, []))
             if (line := self._lines.pop(merged, None)) is not None:
                 if into in self._lines:
                     assert was is not None, "a voice with an open line is numbered"
@@ -354,9 +390,11 @@ class Transcript:
         the other voice's, `saved` and `changed` saying so, and its Live line too, unless it ends, in `ended`."""
 
         def moved(its: Moved, was: int, into: int) -> None:
-            spots = self._final_spots.get(was, [])
-            self._final_spots.setdefault(into, []).extend(middle for middle in spots if its.at(middle))
-            spots[:] = [middle for middle in spots if not its.at(middle)]
+            spots = self._final_spots[was]
+            self._final_spots[was] = [spot for spot in spots if not its.said(spot.phone, spot.start, spot.end)]
+            self._final_spots[into] = sorted(
+                self._final_spots[into] + [spot for spot in spots if its.said(spot.phone, spot.start, spot.end)]
+            )
             if (pending := self._pending.get(was)) is not None and its.said(
                 pending.phone, pending.said_at, pending.said_at
             ):
@@ -404,26 +442,46 @@ class Transcript:
                 )
             )
 
-    def _said_picked(self, word: Word, shown: Candidate, spot: Spot) -> None:
-        """Says the word scorer picked `word`, `shown`, at `spot`, with its chance and those of the rest."""
-        heard, nothing = self._word_scorer.weighed(spot)
-        others = [f'"{spelling}" ({chance:.0%})' for spelling, chance in heard if spelling != shown.spelling]
-        others.append(f"nothing said here ({nothing:.0%})")
-        picked = "a Drowned word" if shown.kind is Kind.DROWNED else f'"{word.text}"'
+    def _said_dropped(self, spot: Spot, saved_over: "_FinalSpot") -> None:
+        """Says `spot` was dropped unshown, as `saved_over`, a spot of its row already final, covers some of it."""
+        surest = _surest(spot.heard)
+        start, end, phone, _ = saved_over
         self._recorder.said(
             Saying(
                 "Hearing",
-                word.phone,
-                f"word picked: {word.text}",
-                f"The word scorer picked {picked}, said at {word.start:.1f} s, {self._word_scorer.chance(shown):.0%} likely, "
-                f"over {', '.join(others)}.",
+                surest.phone,
+                f"word dropped: {surest.spelling}",
+                f'"{surest.spelling}", heard from {spot.start:.1f} s to {spot.end:.1f} s, came after its voice\'s '
+                f"words from {start:.1f} s to {end:.1f} s, heard on {phone}, were final, so it was dropped: a saved "
+                "line never changes.",
+            )
+        )
+
+    def _said_weighed(self, spot: Spot, word: Word | None) -> None:
+        """Says the word scorer made `spot` final, showing `word`, None for nothing, with every candidate's chance."""
+        weighed = sorted(
+            zip(spot.candidates, self._word_scorer.chances(spot), strict=True), key=lambda weighed: -weighed[1]
+        )
+        candidates = tuple(
+            CandidateWeighed(candidate.spelling if candidate.kind is Kind.WORD else None, chance)
+            for candidate, chance in weighed
+        )
+        listed = ", ".join(f"{_said(one.word)} ({one.chance:.0%})" for one in candidates)
+        phone = word.phone if word is not None else _surest(spot.heard).phone
+        self._recorder.said(
+            Saying(
+                "Hearing",
+                phone,
+                "nothing picked" if candidates[0].word is None else f"word picked: {candidates[0].word}",
+                f"The word scorer weighed what was said from {spot.start:.1f} s to {spot.end:.1f} s: {listed}.",
+                weighed=SpotWeighed(spot.start, spot.end, candidates),
             )
         )
 
     def _said_went(self, word: Word, spot: Spot) -> None:
         """Says which of its Phone's Local speakers `word`, picked at `spot`, went to, and why."""
         mine = [heard for heard in spot.heard if heard.phone == word.phone and heard in self._whose]
-        heard = min(mine, key=lambda heard: (abs(heard.start - word.start) + abs(heard.end - word.end), not heard.top))
+        heard = min(mine, key=lambda heard: abs(heard.start - word.start) + abs(heard.end - word.end))
         speaker, chance = self._whose[heard]
         why = (
             f"the Diarizer's likeliest over it, at a mean chance of {chance:.0%}"
@@ -513,7 +571,7 @@ class Transcript:
             LiveLineHeard(
                 line.live,
                 tuple(line.words),
-                tuple(word.said for word in line.provisional),
+                tuple(word.text for word in line.provisional),
                 line.words[0].start,
                 self._number_of(line.voice),
                 (line.provisional or line.words)[-1].end,
@@ -523,7 +581,7 @@ class Transcript:
             LiveLineHeard(
                 pending.id,
                 (),
-                tuple(word.said for word in pending.provisional),
+                tuple(word.text for word in pending.provisional),
                 pending.said_at,
                 self._who.number_of(one) if isinstance(one, int) else None,
                 pending.provisional[-1].end if pending.provisional else pending.said_at,
@@ -560,9 +618,9 @@ class Transcript:
 
     def _words(self, heard: Heard, beat: Beat) -> list[HeardWord]:
         """The words `heard`'s Phone heard in its Grid run at `beat`, in the Source languages' scripts where it heard any,
-        else in its likeliest: its top text's and the runner-ups'."""
+        else in its likeliest."""
         return [
-            HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.top, word.sureness)
+            HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.sureness)
             for word in self._word_statistics.words(heard.guesses, self._in_source_scripts, self._word_list())
         ]
 
@@ -628,23 +686,35 @@ def _mostly(its: Moved, words: Sequence[tuple[str, float, float]]) -> bool:
     return 2 * sum(its.said(phone, start, end) for phone, start, end in words) > len(words)
 
 
-def _word(spot: Spot, shown: Candidate, final: float, scorer: WordScorerNumbers) -> Word | None:
+def _word(spot: Spot, shown: Candidate, final: float) -> Word | None:
     """The word `shown` at `spot`, final at `final` on the session's clock and taken from the Phone surest of it, or
     None for nothing said here."""
     match shown.kind:
         case Kind.NOTHING:
             return None
         case Kind.WORD:
-            heard = max(
-                (word for word in spot.heard if word.spelling == shown.spelling),
-                key=lambda word: (word.sureness, word.top),
-            )
+            heard = _surest(word for word in spot.heard if word.spelling == shown.spelling)
             return Word(shown.spelling, heard.start, heard.end, final, heard.phone)
-        case Kind.DROWNED:
-            tops = [word for word in spot.heard if word.top]
-            surest = max(tops, key=lambda word: word.sureness)
-            start, end = min(word.start for word in tops), max(word.end for word in tops)
-            return Word(DrownedWord(*scorer.weighed(spot)), start, end, final, surest.phone)
+
+
+def _surest(heard: Iterable[HeardWord]) -> HeardWord:
+    """Of `heard`, the word the speech model was surest of."""
+    return max(heard, key=lambda word: word.sureness)
+
+
+def _said(word: str | None) -> str:
+    """A candidate's `word`, None for nothing said here, in a sentence of the Trace."""
+    return "nothing said here" if word is None else f'"{word}"'
+
+
+class _FinalSpot(NamedTuple):
+    """A spot made final: from `start` to `end`, its surest word heard on the Phone named `phone`, at the pick
+    counted from 0, `pick`."""
+
+    start: float
+    end: float
+    phone: str
+    pick: int
 
 
 class _Final(NamedTuple):

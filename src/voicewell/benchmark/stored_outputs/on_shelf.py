@@ -53,7 +53,7 @@ class StoredModelOutputsOnShelf:
         audio, way and places, on any Card, is never replaced."""
         recording = StoredModelOutputsMaker(listener)
         with hearing_times(TODAY.times_heard):
-            # Neither guessing nor the Group's Enrolled voices change anything Hearing asks.
+            # Neither translating nor the Group's Enrolled voices change anything Hearing asks.
             asyncio.run(
                 clip.play(
                     recording,
@@ -233,16 +233,10 @@ class _PlayedWhole:
 
 
 class _NeverAsked:
-    """A translator never answering, so nothing is translated and each "…" stays: for hearing a Clip to keep its Stored
-    model outputs, as Hearing never reads what is shown, and for the Diarization benchmark, which never translates."""
+    """A translator never answering, so nothing is translated: for hearing a Clip to keep its Stored model outputs, as
+    Hearing never reads what is shown, and for the Diarization benchmark, which never translates."""
 
     async def translate(self, request: object) -> None:
-        return None
-
-    async def guess(self, request: object) -> None:
-        return None
-
-    async def translate_guess(self, request: object) -> None:
         return None
 
 

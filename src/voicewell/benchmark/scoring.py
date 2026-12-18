@@ -1,5 +1,6 @@
 """Scores one played Clip whole against its Reference, word by word, for the Viewer's Errors."""
 
+import functools
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
@@ -20,12 +21,11 @@ from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_
 from voicewell import languages
 from voicewell.benchmark.clips import Clip
 from voicewell.benchmark.viewer.file import SpeakerVoices, WrongWord
-from voicewell.phone_link import ShownWord
 from voicewell.played_table import Bubble, LineSaved, LiveLine, LiveLineEnded, PlayedTable
 
 # A word counts as right only if the Transcript places it within this many seconds of when it was said: CHiME-8's
 # tolerance, set by the decision "Words are scored by tcpWER".
-_COLLAR_SECONDS = 5.0
+COLLAR_SECONDS = 5.0
 
 # MeetEval scores sessions; each Clip is scored alone, as one.
 _SESSION = "clip"
@@ -36,22 +36,28 @@ type _LineKey = int
 
 @dataclass(frozen=True)
 class ClipScore:
-    """One Clip scored whole: its words said and the wrong words tcpWER counts. Its said words shown wrong are each
-    kept too, in the order said: as tcpWER counts them, deletions or substitutions, unless
-    counted right with words free to be any voice's, then shown as another person's; who is who, so counted; and
-    each Saved line's Latency, of its words shown right, by its place as saved."""
+    """One Clip scored whole: its words said and the wrong words tcpWER counts. Its said words shown wrong, in the order
+    said: as tcpWER counts them, deletions or substitutions, unless counted right with words free to be any voice's,
+    then shown as another person's; who is who, so counted; each Saved line's Latency, of its words shown right, by its
+    place as saved; and its words shown that nobody said, with words free to be any voice's."""
 
     words_said: int
     wrong_words: int
     said_wrong: tuple[WrongWord, ...]
     firsts_by_line: tuple[tuple[float, ...], ...]
     who_is_who: tuple[SpeakerVoices, ...]
+    words_inserted: int
 
     @property
-    def never_shown(self) -> float:
+    def deletions(self) -> float:
         """Of its words said, the share shown under no Voice at all, whichever they would go under, to four places."""
         deletions = sum(wrong.kind == "deletion" for wrong in self.said_wrong)
         return round(deletions / self.words_said, 4)
+
+    @property
+    def insertions(self) -> float:
+        """Its words shown that nobody said, under whichever Voice, as a share of its words said, to four places."""
+        return round(self.words_inserted / self.words_said, 4)
 
 
 def score(played: PlayedTable, clip: Clip, source: str) -> ClipScore:
@@ -75,7 +81,7 @@ def score(played: PlayedTable, clip: Clip, source: str) -> ClipScore:
         (
             _ScoredWord(
                 f"voice {line.voice}",
-                word.text if word.kind != "drowned" else "",
+                word.text,
                 word.start,
                 word.end,
                 shown_at[number, place],
@@ -135,13 +141,14 @@ def score(played: PlayedTable, clip: Clip, source: str) -> ClipScore:
             wrong_words += 1
         else:
             firsts_by_line[line].append(shown - person["said"][1])
-    _, right_whoever = _tcorc_aligned(said, heard or [nothing_heard], clip)
+    _, right_whoever, inserted = _tcorc_aligned(said, heard or [nothing_heard], clip)
     return ClipScore(
         words_said,
         wrong_words,
         tuple(_said_wrong(person, voice, right_whoever.get(part)) for part, (person, voice) in sorted(wrong.items())),
         tuple(tuple(firsts) for firsts in firsts_by_line),
         _who_is_who([speaker for _, speaker, _ in said_words], right_whoever),
+        inserted,
     )
 
 
@@ -213,7 +220,7 @@ def _first_showings(played: PlayedTable) -> dict[tuple[int, int], float]:
             may_change = [
                 (number, place)
                 for place, word in enumerate(_words_of(line)[finals:], start=finals)
-                if place < len(words) and words[place] == word.text
+                if place < len(words) and words[place] == word
             ]
             for word in (*final, *may_change):
                 shown_at.setdefault(word, at)
@@ -266,7 +273,7 @@ def _bubbles_split(
     sent, with how many words each gives. A Bubble that can't be split into lines the Phone was sent is a bug."""
     # Every set of words each line was sent with, by its first word, with the line's key, and the line as last sent
     # with them and when, by the messages sent before; and, by its key, the Bubble that last showed each line.
-    sent: dict[ShownWord, dict[tuple[_LineKey, tuple[ShownWord, ...]], tuple[int, LineSaved | LiveLine]]] = {}
+    sent: dict[str, dict[tuple[_LineKey, tuple[str, ...]], tuple[int, LineSaved | LiveLine]]] = {}
     shown_in: dict[_LineKey, int] = {}
     # The Live lines that ended with no word final: each leaves its Bubble as it ends, so a later Bubble shows it only
     # as it was before, and it is the last tried.
@@ -287,8 +294,8 @@ def _bubbles_split(
 
 
 def _split_into_lines(
-    words: Sequence[ShownWord],
-    sent: Mapping[ShownWord, Mapping[tuple[_LineKey, tuple[ShownWord, ...]], tuple[int, LineSaved | LiveLine]]],
+    words: Sequence[str],
+    sent: Mapping[str, Mapping[tuple[_LineKey, tuple[str, ...]], tuple[int, LineSaved | LiveLine]]],
     shown_in: Mapping[_LineKey, int],
     ended: Set[_LineKey],
     bubble: int,
@@ -296,7 +303,7 @@ def _split_into_lines(
     """`words`, the Bubble `bubble`'s, as lines `sent`, each once, with how many words each gives, or None when they
     can't be. Of lines alike, those last shown in this Bubble come first, and a Live line that `ended` last."""
 
-    def fits_at(at: int, said: tuple[ShownWord, ...]) -> bool:
+    def fits_at(at: int, said: tuple[str, ...]) -> bool:
         return tuple(words[at : at + len(said)]) == said
 
     # Whether the words from each place on can be lines one after another at all, were each line allowed more than
@@ -305,13 +312,13 @@ def _split_into_lines(
     for at in reversed(range(len(words))):
         can_end[at] = any(can_end[at + len(said)] for _, said in sent.get(words[at], {}) if fits_at(at, said))
     # Lines alike split the rest of the words alike, so each place is tried once per count of each kind used; else a
-    # Bubble where many lines start alike, as runs of "…" do, is split by trying every order of those lines.
-    kind_of: dict[_LineKey, frozenset[tuple[ShownWord, ...]]] = {}
+    # Bubble where many lines start alike is split by trying every order of those lines.
+    kind_of: dict[_LineKey, frozenset[tuple[str, ...]]] = {}
     for at in range(len(words)):
         for key, said in sent.get(words[at], {}):
             if fits_at(at, said) and can_end[at + len(said)]:
                 kind_of[key] = kind_of.get(key, frozenset()) | {said}
-    failed: set[tuple[int, frozenset[tuple[frozenset[tuple[ShownWord, ...]], int]]]] = set()
+    failed: set[tuple[int, frozenset[tuple[frozenset[tuple[str, ...]], int]]]] = set()
 
     def rank(key: _LineKey, when: int) -> tuple[int, int]:
         shown = shown_in.get(key)
@@ -345,7 +352,7 @@ def _line_key(line: LineSaved | LiveLine) -> _LineKey:
     return line.live_line if isinstance(line, LineSaved) else line.id
 
 
-def _words_of(line: LineSaved | LiveLine) -> tuple[ShownWord, ...]:
+def _words_of(line: LineSaved | LiveLine) -> tuple[str, ...]:
     return (*line.final, *line.provisional) if isinstance(line, LiveLine) else line.words
 
 
@@ -364,7 +371,7 @@ def _tcpwer_aligned(said: list["_Segment"], heard: list["_Segment"]) -> list[tup
         remove_empty_segments=False,
         reference_sort="segment",
         hypothesis_sort="segment",
-        collar=_COLLAR_SECONDS,
+        collar=COLLAR_SECONDS,
         reference_pseudo_word_level_timing="character_based",
         hypothesis_pseudo_word_level_timing="character_based_points",
         segment_representation="word",
@@ -410,9 +417,9 @@ def _aligned(said: SegLST, heard: SegLST) -> list[tuple[Any, Any]]:
 
 def _tcorc_aligned(
     said: list["_Segment"], heard: list["_Segment"], clip: Clip
-) -> tuple[list[int], dict[tuple[int, int], str]]:
+) -> tuple[list[int], dict[tuple[int, int], str], int]:
     """Greedy tcORC-WER over one session, each said word free to go to any voice: the turn of each wrong word it counts,
-    an extra word's the turn nearest it in time; and the voice of each said word's part it counts right."""
+    an extra word's the turn nearest it in time; the voice of each said word's part it counts right; its extra words."""
     keys = ("words", "segment_index", "speaker", "start_time", "end_time", "said", "turn", "said_word", "line")
     words, streams, _, _ = preprocess(
         SegLST(said),
@@ -426,7 +433,7 @@ def _tcorc_aligned(
         convert_to_int=True,
         reference_pseudo_word_level_timing="character_based",
         hypothesis_pseudo_word_level_timing="character_based_points",
-        collar=_COLLAR_SECONDS,
+        collar=COLLAR_SECONDS,
     )
     grouped = streams.groupby("speaker")
     # Each said word's parts, timed, with its turn, and each voice's heard words, timed, with when each was said.
@@ -462,6 +469,7 @@ def _tcorc_aligned(
     )
     wrong: list[int] = []
     right: dict[tuple[int, int], str] = {}
+    inserted = 0
     # MeetEval numbers the voices, so each is named again by a Saved line of its.
     voice_of = {word["line"]: word["speaker"] for word in heard}
     for number, stream in enumerate(heard_words):
@@ -475,12 +483,13 @@ def _tcorc_aligned(
         for person, voice in counted["alignment"]:
             if person is None:
                 wrong.append(_nearest_turn(stream[voice][3], clip))
+                inserted += 1
             elif voice is None or given[person][0] != stream[voice][0]:
                 wrong.append(given[person][3])
             else:
                 right[given[person][4]] = voice_of[stream[voice][4]]
     assert len(wrong) == errors, "greedy tcORC-WER's alignments count its wrong words"
-    return wrong, right
+    return wrong, right, inserted
 
 
 class _ScoredWord(NamedTuple):
@@ -527,6 +536,13 @@ def _segments(words: Iterable[_ScoredWord], language: str) -> list[_Segment]:
             said_word=word.said_word,
         )
         for word in words
-        # MeetEval scores space-separated words, so each scoring unit, a word or a character, is one of them.
-        if (cleaned := " ".join(languages.scoring_units(word.text, language)))
+        if (cleaned := scored_text(word.text, language))
     ]
+
+
+# Kept, as the word scorer's fit cleans each spelling again at every spot it is heard at.
+@functools.cache
+def scored_text(text: str, language: str) -> str:
+    """`text`, written in `language`, as it is scored: cleaned up, each scoring unit, a word or a character, one
+    space-separated word of it, as MeetEval scores them; "" if nothing is left."""
+    return " ".join(languages.scoring_units(text, language))

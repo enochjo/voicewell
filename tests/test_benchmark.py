@@ -9,6 +9,7 @@ import io
 import json
 import multiprocessing
 import re
+import runpy
 import subprocess
 import time
 import warnings
@@ -31,6 +32,7 @@ from voicewell.benchmark import (
     BenchmarkMaterial,
     Command,
     Conditions,
+    FitScorers,
     MakingStoredModelOutputs,
     Play,
     PlayedOn,
@@ -43,6 +45,7 @@ from voicewell.benchmark import (
     StoredModelOutputsOnShelf,
     play,
     command_asked,
+    fit_scorers,
     hear_on_gpus,
     heard_on_the_gpu,
     kept_clips,
@@ -177,7 +180,7 @@ class TheMac:
     quality_estimator: FakeQualityEstimator = field(default_factory=FakeQualityEstimator)
     # The Mac's one clock, which every run reads.
     clock: SteppedClock = field(default_factory=SteppedClock)
-    # Each run's translator, standing in for Haiku, guessing each "…" and translating, in the order played.
+    # Each run's translator, standing in for Haiku, translating, in the order played.
     translators: list[FakeTranslator] = field(default_factory=list)
     # How many runs play on it at once.
     runs_at_once: int = 2
@@ -269,7 +272,8 @@ class Line:
     """A line of a tiny Clip: the Speaker who says it, by the Reference; the name the Listener's fake hears it said
     under, which sounds like nobody else's, so is a Voice of its own; when it starts, in seconds; whether the
     Listener's fake hears it at all; whether its Phones' Diarizers hear it as a second Local speaker of that name's;
-    and whose voice it sounds like, if not its own."""
+    whose voice it sounds like, if not its own; and whether the Reference holds it, or it was heard but nobody said
+    it."""
 
     speaker: str
     heard_as: str
@@ -277,6 +281,7 @@ class Line:
     heard: bool = True
     second_local_speaker: bool = False
     sounds_like: str | None = None
+    said: bool = True
 
     @property
     def end(self) -> float:
@@ -328,7 +333,7 @@ def a_two_phone_set(
             "clips": [
                 {
                     "name": name,
-                    "condition": f"{len({line.speaker for line in said})} speakers heard by 2 phones",
+                    "condition": f"{len({line.speaker for line in said if line.said})} speakers heard by 2 phones",
                     "phones": phones,
                     "reference": [
                         {
@@ -345,6 +350,7 @@ def a_two_phone_set(
                             ],
                         }
                         for line in said
+                        if line.said
                     ],
                     "layout": {
                         **A_ROOM,
@@ -492,32 +498,127 @@ class TestComparingWithTheLastKeptRun:
         assert results["Quality estimates"] == {"fresh": 0, "remembered": estimated}
 
 
-class TestReportingWordsNeverShown:
-    def test_the_diarization_benchmark_reports_each_conditions_share_of_words_never_shown_beside_the_last_kept_run(
+class TestReportingDeletionsAndInsertions:
+    def test_the_diarization_benchmark_reports_each_conditions_deletions_and_insertions_beside_the_last_kept_run(
         self, tmp_path: Path
     ) -> None:
-        # Ann's second line is never heard, so a quarter of the words said are never shown on any Phone.
+        # Ann's second line is never heard, so a quarter of the words said are Deletions; and two lines nobody said are
+        # heard well after the last, so words as many as half those said are Insertions.
         missing_a_line = [*TWO_TAKING_TURNS[:2], Line("ann", "ann", TWO_TAKING_TURNS[2].at, heard=False)]
         missing_a_line.append(TWO_TAKING_TURNS[3])
+        missing_a_line += [Line("ann", "ann", 24.0, said=False), Line("bob", "bob", 28.0, said=False)]
         first, mac = a_run_and_its_mac(tmp_path, ("diarization",), {"two-1": missing_a_line, "two-2": missing_a_line})
 
         conditions = results_of(first)["conditions"]
         # Played heard by 1 Phone and by 2.
         assert len(conditions) == 2
         for condition in conditions:
-            assert condition["Words never shown"] == {"median": 0.25}
-            assert [clip["Words never shown"] for clip in condition["clips"]] == [0.25, 0.25]
-        assert said_of(first).count("- Words never shown: median 25%\n") == 2
-        # The last kept run as if it had shown fewer words.
+            assert condition["Deletions"] == {"median": 0.25}
+            assert condition["Insertions"] == {"median": 0.5}
+            assert [clip["Deletions"] for clip in condition["clips"]] == [0.25, 0.25]
+            assert [clip["Insertions"] for clip in condition["clips"]] == [0.5, 0.5]
+        said = said_of(first)
+        assert said.count("- Deletions: median 25%\n") == 2
+        assert said.count("- Insertions: median 50%\n") == 2
+        # The last kept run as if it had shown fewer words, and fewer wrongly.
         kept = results_of(first)
-        kept["conditions"][0]["Words never shown"] = {"median": 0.5}
+        kept["conditions"][0]["Deletions"] = {"median": 0.5}
+        kept["conditions"][0]["Insertions"] = {"median": 0.25}
         (first / "results.json").write_text(json.dumps(kept))
 
         again = run_again(tmp_path, ("diarization",), mac)
 
-        assert said_of(again).count("- Words never shown: median 50% → 25%\n") == 1
+        said = said_of(again)
+        assert said.count("- Deletions: median 50% → 25%\n") == 1
+        assert said.count("- Insertions: median 25% → 50%\n") == 1
         moved = [condition["moved"] for condition in comparison_of(again)["conditions"]]
-        assert moved == [{"Words never shown.median": {"last_run": 0.5, "this_run": 0.25}}]
+        assert moved == [
+            {
+                "Deletions.median": {"last_run": 0.5, "this_run": 0.25},
+                "Insertions.median": {"last_run": 0.25, "this_run": 0.5},
+            }
+        ]
+
+
+class TestReportingTheWordErrorRate:
+    def test_the_diarization_benchmark_reports_each_conditions_word_error_rate_pooled_over_its_clips(
+        self, tmp_path: Path
+    ) -> None:
+        # One Clip says four lines but one is never heard and two nobody said are heard: three lines' words wrong. The
+        # other says two lines, both heard right. Pooled, half the six lines' words are wrong, though the Clips' own
+        # Word error rates are 75% and 0%.
+        missing_a_line = [*TWO_TAKING_TURNS[:2], Line("ann", "ann", TWO_TAKING_TURNS[2].at, heard=False)]
+        missing_a_line.append(TWO_TAKING_TURNS[3])
+        missing_a_line += [Line("ann", "ann", 24.0, said=False), Line("bob", "bob", 28.0, said=False)]
+        first, mac = a_run_and_its_mac(
+            tmp_path, ("diarization",), {"two-1": missing_a_line, "two-2": TWO_TAKING_TURNS[:2]}
+        )
+
+        for condition in results_of(first)["conditions"]:
+            assert condition["Word error rate"] == {"pooled": 0.5}
+            assert [clip["Word error rate"] for clip in condition["clips"]] == [0.75, 0.0]
+        assert said_of(first).count("- Word error rate: pooled 50%\n") == 2
+        # The last kept run as if it had got fewer words wrong.
+        kept = results_of(first)
+        kept["conditions"][0]["Word error rate"] = {"pooled": 0.25}
+        (first / "results.json").write_text(json.dumps(kept))
+
+        again = run_again(tmp_path, ("diarization",), mac)
+
+        assert said_of(again).count("- Word error rate: pooled 25% → 50%\n") == 1
+        moved = [condition["moved"] for condition in comparison_of(again)["conditions"]]
+        assert moved == [{"Word error rate.pooled": {"last_run": 0.25, "this_run": 0.5}}]
+
+
+def a_learned_numbers_file(path: Path) -> Path:
+    """A learned numbers' file at `path`, as scripts/fit-scorers writes it, holding each scorer with no numbers yet."""
+    path.write_text(
+        "from voicewell.transcript.voice_decision import VoiceDecisionNumbers\n"
+        "from voicewell.transcript.word_scorer import WordScorerNumbers\n\n"
+        "VOICE_DECISION = VoiceDecisionNumbers(\n)\n"
+        "WORD_SCORER = WordScorerNumbers(\n)\n"
+    )
+    return path
+
+
+class TestFittingTheScorers:
+    def test_fit_scorers_writes_the_word_scorers_coefficients_beside_the_voice_decisions(self, tmp_path: Path) -> None:
+        shelf = FakeHomeShelf(SteppedClock())
+        mac = TheMac(shelf, a_two_phone_set(shelf, TWO_CLIPS, tmp_path / "a GPU"), tmp_path / "benchmark")
+        written_to = a_learned_numbers_file(tmp_path / "learned_numbers.py")
+        fitting = mac.asked(["fit-scorers", str(written_to)])
+        assert isinstance(fitting, FitScorers)
+
+        said = fit_scorers(
+            Mac(shelf, mac.benchmark_folder, mac.clock, 1),
+            mac.material,
+            BUILDS,
+            the_working_copy(tmp_path),
+            written_to,
+            fitting.config,
+        )
+
+        # The file, run, holds both scorers' numbers, each fitted.
+        written = runpy.run_path(str(written_to))
+        for name in ("WORD_SCORER", "VOICE_DECISION"):
+            numbers = vars(written[name])
+            assert numbers and any(value != 0 for value in numbers.values())
+        assert "word scorer" in said
+
+    def test_a_diarization_run_plays_each_clip_with_a_word_scorer_fitted_on_the_other_clips(
+        self, tmp_path: Path
+    ) -> None:
+        run, _ = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
+
+        fits = results_of(run)["Cross-validation"]
+        assert {play: fit["learned from"] for play, fit in fits.items()} == {
+            "two-1, 1 phone": ["two-2"],
+            "two-1, 2 phones": ["two-2"],
+            "two-2, 1 phone": ["two-1"],
+            "two-2, 2 phones": ["two-1"],
+        }
+        for fit in fits.values():
+            assert fit["word scorer"] and all(isinstance(value, float) for value in fit["word scorer"].values())
 
 
 class TestCountingVoiceChanges:
@@ -591,9 +692,7 @@ class TestPlayingAConfig:
     def test_a_changed_decoding_entry_decodes_every_window_afresh(self, tmp_path: Path) -> None:
         first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
 
-        again = run_again(
-            tmp_path, (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "runner-up-texts-3", runner_up_texts="3"))), mac
-        )
+        again = run_again(tmp_path, (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "beam-40", beam="40"))), mac)
 
         # Only what the run itself decoded before, for another Condition, is remembered: as much as the first run.
         assert results_of(first)["Decoding"]["fresh"]
@@ -609,6 +708,33 @@ class TestPlayingAConfig:
 
         assert "words_and_lines.line_paus_seconds isn't an entry a Config holds" in str(stopped.value)
         assert "words_and_lines.line_pause_seconds is missing" in str(stopped.value)
+
+    @pytest.mark.parametrize(
+        ("section", "entry", "refused"),
+        [
+            ("words_and_lines", "drowned_nudge = 0.0", "words_and_lines.drowned_nudge isn't an entry"),
+            ("words_and_lines", "words_remembered_seconds = 10.0", "words_remembered_seconds isn't an entry"),
+            ("words_and_lines", "runner_up_texts = 4", "words_and_lines.runner_up_texts isn't an entry"),
+            ("words_and_lines", "two_at_once_chance = 0.5", "words_and_lines.two_at_once_chance isn't an entry"),
+            ("needs_a_word_scorer_refit", 'spot_seconds = "switched off"', "needs_a_word_scorer_refit isn't a section"),
+        ],
+    )
+    def test_a_config_holding_a_deleted_word_scorer_entry_stops_the_run_naming_it(
+        self, tmp_path: Path, section: str, entry: str, refused: str
+    ) -> None:
+        mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
+        holding = a_config(tmp_path, "holding")
+        text = holding.read_text()
+        if f"[{section}]" in text:
+            text = text.replace(f"[{section}]\n", f"[{section}]\n{entry}\n")
+        else:
+            text += f"\n[{section}]\n{entry}\n"
+        holding.write_text(text)
+
+        with pytest.raises(Stopped) as stopped:
+            mac.asked(("diarization", str(holding)))
+
+        assert refused in str(stopped.value)
 
     def test_a_config_changing_what_haiku_is_sent_asks_afresh_only_what_no_run_asked_before(
         self, tmp_path: Path
@@ -666,7 +792,6 @@ class TestPlayingAConfig:
         switched_on = a_config(tmp_path, "switched-on")
         text = switched_on.read_text()
         text = re.sub(r'^window_seconds = "switched off"$', "window_seconds = 3.0", text, flags=re.M)
-        text = re.sub(r'^spot_seconds = "switched off"$', "spot_seconds = 0.2", text, flags=re.M)
         switched_on.write_text(text)
 
         with pytest.raises(Stopped) as stopped:
@@ -675,8 +800,6 @@ class TestPlayingAConfig:
         said = str(stopped.value)
         assert "needs_stored_model_outputs_remade.window_seconds is switched off" in said
         assert "it needs Stored model outputs remade" in said
-        assert "needs_a_word_scorer_refit.spot_seconds is switched off" in said
-        assert "it needs a word scorer refit" in said
 
 
 def a_config_playing(tmp_path: Path, players: int, clips_at_once: int) -> Path:

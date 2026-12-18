@@ -23,9 +23,7 @@ from voicewell.hearing.timeline import Beat, JumpedPastAwayLimit, MissingAudio, 
 from voicewell.phone_link import Recording
 
 __all__ = [
-    "DROWNED_WORD",
     "SHORTEST_VOICEPRINT_SECONDS",
-    "DrownedWord",
     "STORED_OUTPUTS_FORMAT",
     "HeardWith",
     "StoredModelOutputs",
@@ -46,21 +44,6 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-
-# How a Drowned word is written as a word: in what a reader is shown and in speech to translate.
-DROWNED_WORD = "…"
-
-
-@dataclass(frozen=True)
-class DrownedWord:
-    """A Drowned word: at a spot where a word was said but none heard there is likely, each word heard there with its
-    chance of being what was said, likeliest first; the chance that `nothing` was said there; and its Guessed word,
-    once a guess replaced it."""
-
-    heard: tuple[tuple[str, float], ...]
-    nothing: float
-    guess: str | None = None
-
 
 # How long past a beat, in session seconds, a Shared trip waits for a Phone that hasn't sent audio up to it before
 # going without it. An unmeasured starting value.

@@ -584,13 +584,20 @@ export interface DriftFlagMark {
   readonly soundsLike: string;
 }
 
+// A spot the word scorer made final, on every Phone: each candidate for what was said there, likeliest first, its word
+// or null for nothing said here, its chance, and whether it is the one shown.
+export interface SpotBlock extends Block {
+  readonly candidates: readonly { readonly word: string | null; readonly chance: number; readonly isShown: boolean }[];
+}
+
 // The Diarization timeline as one Phone is viewed: Said, each turn of the Reference with its words' fates; On the phone,
-// each line from when it appeared; Heard, each Live line the Phone heard; and Who said it, each turn given to a voice,
-// and each drift flag, only watched.
+// each line from when it appeared; Heard, each Live line the Phone heard; Words, each spot made final on any Phone; and
+// Who said it, each turn given to a voice, and each drift flag, only watched.
 export interface DiarizationTimeline {
   readonly said: Row<Block & { readonly speaker: string; readonly words: readonly SaidWord[] }>;
   readonly shown: Row<ShownBlock>;
   readonly heard: Row<Block & { readonly words: string }>;
+  readonly words: Row<SpotBlock>;
   readonly turnsGivenToVoices: Row<TurnGivenToVoiceBlock>;
   readonly driftFlags: readonly DriftFlagMark[];
 }
@@ -737,6 +744,25 @@ function diarizationTimelineOf(clip: ViewerClip, phone: string): DiarizationTime
         return { key: heardKey(line), from: first.at, to: last.at, goTo: first.at + INSIDE, words: last.moment.label };
       }),
       LEAST_BLOCK,
+    ),
+    words: layered(
+      clip.trace.flatMap((moment) => {
+        if (moment.weighed == null) {
+          return [];
+        }
+        const { start, end, candidates } = moment.weighed;
+        const at = onReference(clip, moment.at);
+        return [
+          {
+            key: insideKey(moment),
+            from: onReference(clip, start),
+            to: onReference(clip, end),
+            goTo: at,
+            candidates: candidates.map(({ word, chance }, place) => ({ word, chance, isShown: place === 0 })),
+          },
+        ];
+      }),
+      0,
     ),
     turnsGivenToVoices: layered(
       inside.flatMap(({ moment, at }) => {

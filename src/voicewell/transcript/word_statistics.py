@@ -1,5 +1,5 @@
 """Word statistics: the words one Grid run heard, where a guess that spells a likelier word wins over one only a little
-surer, with runner-up words beside them."""
+surer."""
 
 import copy
 import functools
@@ -70,13 +70,12 @@ def _decoding() -> str:
 
 
 class DecodedWord(NamedTuple):
-    """One word heard, said from `start` to `end` on the session's clock; whether it is in the `top` text or only a
-    runner-up's; and how sure the speech model was of it, `sureness`, a chance a stretch."""
+    """One word heard, said from `start` to `end` on the session's clock, and how sure the speech model was of it,
+    `sureness`, a chance a stretch."""
 
     text: str
     start: float
     end: float
-    top: bool
     sureness: float
 
 
@@ -92,17 +91,15 @@ class WordStatistics:
             entries.word_bonus,
             entries.kept_guesses,
             entries.beam,
-            entries.runner_up_texts,
         ]
         self._kept_guesses = entries.kept_guesses
         self._beam = entries.beam
-        self._runner_up_texts = entries.runner_up_texts
 
     def words(
         self, window: Sequence[Guesses], preferred: Callable[[str], bool], word_list: str | None
     ) -> list[DecodedWord]:
         """The words heard over `window`, from each stretch's guesses `preferred` holds for and its top guess, leaning on
-        the word list named `word_list` or none: the top text's words first, then runner-ups not given there."""
+        the word list named `word_list` or none: its likeliest text's."""
         if word_list not in (None, WORD_LIST_NAME):
             raise ValueError(f"no word list is named {word_list!r}")
         with_word_list = word_list is not None
@@ -149,22 +146,14 @@ class WordStatistics:
             # The decoder keeps the word list in a table shared by every decoder, until it is cleaned up.
             decoder.cleanup()
         words = []
-        # Each word given, with the stretches it was spelt over.
-        given: list[tuple[str, int, int]] = []
-        for rank, (_, _, spelt_in, _, _) in enumerate(texts[: 1 + self._runner_up_texts]):
-            for word, (first, after) in spelt_in:
-                after = max(after, first + 1)
-                # A runner-up text may spell a word of nothing but a break.
-                if not word.strip():
-                    continue
-                if any(
-                    text == word and other_first < after and first < other_after
-                    for text, other_first, other_after in given
-                ):
-                    continue
-                given.append((word, first, after))
-                sureness = _word_sureness(word, guesses[first:after])
-                words.append(DecodedWord(word, window[first].start, window[after - 1].end, rank == 0, sureness))
+        _, _, spelt_in, _, _ = texts[0]
+        for word, (first, after) in spelt_in:
+            after = max(after, first + 1)
+            # A text may spell a word of nothing but a break.
+            if not word.strip():
+                continue
+            sureness = _word_sureness(word, guesses[first:after])
+            words.append(DecodedWord(word, window[first].start, window[after - 1].end, sureness))
         return words
 
 

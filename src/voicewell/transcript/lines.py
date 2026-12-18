@@ -3,44 +3,26 @@ handling."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
-
-from voicewell.hearing import DROWNED_WORD, DrownedWord
 
 
 @dataclass(frozen=True)
 class Word:
-    """One word of a Saved line, with when it was said, from `start` to `end`, and when it became `final`, all on the
-    session's clock, the audio's own, in seconds from the session's start; the name of the Phone it was taken
-    from: the one surest of it; and what was `said`: its spelling, as heard, or a Drowned word, with its Guessed word
-    once guessed."""
+    """One word of a Saved line, its `text` as heard, with when it was said, from `start` to `end`, and when it became
+    `final`, all on the session's clock, the audio's own, in seconds from the session's start; and the name of the Phone
+    it was taken from: the one surest of it."""
 
-    said: "str | DrownedWord"
+    text: str
     start: float
     end: float
     final: float
     phone: str
 
-    @property
-    def text(self) -> str:
-        """The word as written: its spelling, its Guessed word, or DROWNED_WORD."""
-        if isinstance(self.said, str):
-            return self.said
-        return self.said.guess if self.said.guess is not None else DROWNED_WORD
-
-    @property
-    def kind(self) -> Literal["heard", "drowned", "guessed"]:
-        """What it is: a word heard, a Drowned word, or a Drowned word's Guessed word."""
-        if isinstance(self.said, str):
-            return "heard"
-        return "drowned" if self.said.guess is None else "guessed"
-
 
 @dataclass(frozen=True)
 class SavedLine:
-    """One stretch of one person's speech: its words in the order said, which never change once saved but for a Drowned
-    word's guess; its Voice, numbered from 1 in the order voices first had a word kept, changed only when
-    its voice is merged into another; and `live_line`, the Live line it replaces, whose final words are its words."""
+    """One stretch of one person's speech: its words in the order said, which never change once saved; its Voice,
+    numbered from 1 in the order voices first had a word kept, changed only when its voice is merged into another; and
+    `live_line`, the Live line it replaces, whose final words are its words."""
 
     voice: int
     words: tuple[Word, ...]

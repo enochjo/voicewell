@@ -1,17 +1,18 @@
-"""Leave-one-Clip-out Cross-validation of the Voice decision (ADR 181): each Held-out Clip gets a fit learned from its
-Training set, every other Clip of the Test set, and a run's results keep each fit and how its training examples were
-had. Like the fit itself, it knows nothing of files, the Mac or the Home shelf."""
+"""Leave-one-Clip-out Cross-validation of the Voice decision and the word scorer (ADR 181): each Held-out Clip gets a
+fit learned from its Training set, every other Clip of the Test set, and a run's results keep each fit and how its
+training examples were had. Like the fit itself, it knows nothing of files, the Mac or the Home shelf."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from voicewell.benchmark.fitting.fit import TrainingExamples, fitted
+from voicewell.benchmark.fitting.fit import TrainingExamples, fitted, fitted_word_scorer, word_choices_of
 from voicewell.benchmark.stopped import Stopped
 from voicewell.transcript import VoiceDecisionNumbers
+from voicewell.transcript.word_scorer import WordScorerNumbers
 
-# The one Source language whose Test set the Voice decision is fitted on and judged by Cross-validation, the one the
-# Diarization benchmark plays: English alone, until one speaker kept as one Voice works there (ADR 0178).
+# The one Source language the scorers are fitted on and judged by Cross-validation in, the one the Diarization
+# benchmark plays: English alone, until one speaker kept as one Voice works there (ADR 0178).
 SOURCE_LANGUAGE = "eng_Latn"
 # The fit each Clip play was played with, as a run's results.json keeps it by the Clip play's name in the Viewer: the
 # Clips it learned from and its numbers.
@@ -22,11 +23,12 @@ _TRAINING_EXAMPLES = "Training examples"
 
 @dataclass(frozen=True)
 class HeldOutFit:
-    """The Voice decision's Coefficients one Held-out Clip is played with, and the Clips of its Training set, by name,
-    they were learned from."""
+    """The Voice decision's and the word scorer's Coefficients one Held-out Clip is played with, and the Clips of its
+    Training set, by name, they were learned from."""
 
     learned_from: tuple[str, ...]
     decision: VoiceDecisionNumbers
+    word_scorer: WordScorerNumbers
 
 
 def cross_validated(examples: Sequence[TrainingExamples]) -> dict[str, HeldOutFit]:
@@ -38,14 +40,16 @@ def cross_validated(examples: Sequence[TrainingExamples]) -> dict[str, HeldOutFi
             f"The Test set holds {len(by_name)} Clip, and judging the Voice decision by Cross-validation needs at least "
             "2, each played with a fit learned from the others, so nothing played."
         )
+    word_choices = {clip: word_choices_of(each, SOURCE_LANGUAGE) for clip, each in by_name.items()}
     fits = {}
     for held_out in by_name:
         learned_from = tuple(clip for clip in by_name if clip != held_out)
         try:
             decision = fitted(by_name[clip] for clip in learned_from)
+            word_scorer = fitted_word_scorer([choice for clip in learned_from for choice in word_choices[clip]])
         except Stopped as unfitted:
             raise Stopped(f"Holding out {held_out}: {unfitted}") from unfitted
-        fits[held_out] = HeldOutFit(learned_from, decision)
+        fits[held_out] = HeldOutFit(learned_from, decision, word_scorer)
     return fits
 
 
@@ -57,6 +61,7 @@ def kept_in_results(fits: Mapping[str, HeldOutFit], made: int, reused: int) -> d
             play: {
                 "learned from": list(fit.learned_from),
                 "voice decision": asdict(fit.decision),
+                "word scorer": asdict(fit.word_scorer),
             }
             for play, fit in fits.items()
         },

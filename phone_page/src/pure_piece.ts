@@ -24,7 +24,6 @@ import {
   readToPhone,
   readToRecorder,
   type SessionLanguages,
-  type ShownWord,
   type StartProgress,
   type ToPhone,
   type ToRecorder,
@@ -577,7 +576,7 @@ function startRecording(screen: Extract<Screen, { readonly kind: "in_session" }>
  */
 export function namingCard(
   screen: Extract<Screen, { readonly kind: "in_session" }>,
-): { readonly who: string; readonly said: readonly ShownWord[] } | null {
+): { readonly who: string; readonly said: readonly string[] } | null {
   if (screen.naming === null) {
     return null;
   }
@@ -617,7 +616,7 @@ export function speakingCue(
  * The words heard behind `bubble`'s translation, which it shows in small text beneath it, or null for none, as for a
  * Bubble read as heard.
  */
-export function wordsBeneath(bubble: Bubble): readonly ShownWord[] | null {
+export function wordsBeneath(bubble: Bubble): readonly string[] | null {
   return bubble.heard.length === 0 ? null : bubble.heard;
 }
 

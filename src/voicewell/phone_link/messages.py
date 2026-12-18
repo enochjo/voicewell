@@ -34,15 +34,6 @@ type PhoneState = HostsPhone | GuestsPhone
 
 
 @dataclass(frozen=True)
-class ShownWord:
-    """One word of a line or a Bubble as a Phone shows it. Its `kind` is "heard"; "drowned", a word said there that
-    no Phone heard clearly, shown in grey; or "guessed", a guess at a Drowned word, shown marked as a guess."""
-
-    text: str
-    kind: Literal["heard", "drowned", "guessed"]
-
-
-@dataclass(frozen=True)
 class LineSaved:
     """Sends a Phone one Saved line to show: its `id`, unique in the session; the Voice credited with it,
     numbered from 1; its `words`, in the order said; `said_at`, its first word's start in seconds from the session's
@@ -50,7 +41,7 @@ class LineSaved:
 
     id: int
     voice: int
-    words: tuple[ShownWord, ...]
+    words: tuple[str, ...]
     said_at: float
     live_line: int
     kind: Literal["line_saved"] = "line_saved"
@@ -63,8 +54,8 @@ class LiveLine:
     It shows no voice, and listening dots until it has words. Sent again with the same id, it replaces the one shown."""
 
     id: int
-    final: tuple[ShownWord, ...]
-    provisional: tuple[ShownWord, ...]
+    final: tuple[str, ...]
+    provisional: tuple[str, ...]
     said_at: float
     kind: Literal["live_line"] = "live_line"
 
@@ -119,9 +110,9 @@ class Bubble:
 
     id: int
     voice: int
-    translated: tuple[ShownWord, ...]
-    spoken: tuple[ShownWord, ...]
-    heard: tuple[ShownWord, ...]
+    translated: tuple[str, ...]
+    spoken: tuple[str, ...]
+    heard: tuple[str, ...]
     speaking: bool
     not_translated: bool
     kind: Literal["bubble"] = "bubble"

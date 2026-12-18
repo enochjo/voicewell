@@ -1,7 +1,6 @@
 // What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Benchmark's Viewer draws it as the Phone page did.
 import type { KeyboardEvent } from "react";
-import type { ShownWord } from "./phone_link";
 import {
   bubbleLook,
   feedShown,
@@ -105,19 +104,7 @@ const NOTE = {
   margin: "0.4em 0 0.8em",
 } as const;
 
-// `words`, each followed by one space but the last: each Drowned word in grey, and each Guessed word in italics in
-// square brackets, never passing as heard (spec #709).
-export function Words({ words }: { readonly words: readonly ShownWord[] }) {
-  return words.map((word, place) => (
-    <span key={place}>
-      {place === 0 ? "" : " "}
-      {word.kind === "heard" ? (
-        word.text
-      ) : (
-        <span style={word.kind === "drowned" ? { opacity: 0.5 } : { fontStyle: "italic", opacity: 0.75 }}>
-          {word.kind === "guessed" ? `[${word.text}]` : word.text}
-        </span>
-      )}
-    </span>
-  ));
+// `words`, each followed by one space but the last.
+export function Words({ words }: { readonly words: readonly string[] }) {
+  return words.join(" ");
 }

@@ -1,7 +1,7 @@
 """The command scripts/bench, what it is asked and doing it, its outside services built from settings: `diarization`
 and `translation <from>→<to>` play a benchmark on the 2×2, once by this checkout; `view <run>` shows a run;
-`make-stored-model-outputs <code>` rents GPUs for Stored model outputs; and `fit-scorers <file>` fits the speaker
-scorer on the Test set, writing its numbers into the learned numbers' file, as scripts/fit-scorers asks."""
+`make-stored-model-outputs <code>` rents GPUs for Stored model outputs; and `fit-scorers <file>` fits both scorers on
+the Test set, writing their numbers into the learned numbers' file, as scripts/fit-scorers asks."""
 
 import asyncio
 import logging
@@ -54,8 +54,8 @@ _COMMANDS = (
     "such as eng_Latn→kor_Hang, playing the Config file given, else the shipped Config\n"
     "  scripts/bench view <run>                         a run in the Viewer\n"
     "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
-    "  scripts/bench fit-scorers <file>                 the Voice decision fitted on the Test set, its numbers "
-    "written into the learned numbers' file, as scripts/fit-scorers asks"
+    "  scripts/bench fit-scorers <file>                 the Voice decision and word scorer fitted on the Test "
+    "set, their numbers written into the learned numbers' file, as scripts/fit-scorers asks"
 )
 
 
@@ -84,8 +84,8 @@ class MakeStoredModelOutputs:
 
 @dataclass(frozen=True)
 class FitScorers:
-    """Fit the Voice decision on every Clip of the Test set by the shipped `config`, and write its numbers into the
-    learned numbers' file `written_to`."""
+    """Fit the Voice decision and the word scorer on every Clip of the Test set by the shipped `config`, and write their
+    numbers into the learned numbers' file `written_to`."""
 
     written_to: Path
     config: Config
@@ -179,9 +179,8 @@ class _MacBenchmarkFolder:
 
 
 @dataclass(frozen=True)
-class _Guessing:
-    """The Anthropic key, for guessing each "…" and translating as the app does; read only by the Translation
-    benchmark."""
+class _Translating:
+    """The Anthropic key, for translating as the app does; read only by the Translation benchmark."""
 
     anthropic_api_key: str
 
@@ -231,8 +230,8 @@ def main() -> None:
 def _translation(direction: TranslationDirection, config: Config, clock: SystemClock) -> TranslationBenchmark:
     """The Translation benchmark in `direction`, translating as a session playing `config` does and estimating on the
     Mac."""
-    guessing = read_settings(os.environ, _Guessing)
-    haiku = HaikuTranslator(guessing.anthropic_api_key, clock, config.translation)
+    translating = read_settings(os.environ, _Translating)
+    haiku = HaikuTranslator(translating.anthropic_api_key, clock, config.translation)
     return TranslationBenchmark(direction, haiku, haiku.sent, MetricX())
 
 

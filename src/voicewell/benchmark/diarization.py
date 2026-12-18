@@ -1,5 +1,5 @@
-"""The Diarization benchmark: the 2×2 played in English alone, translating nothing, scored by Coverage,
-Purity and Speaker count error, with the share of words never shown and the Voice changes a reader sees reported beside
+"""The Diarization benchmark: the 2×2 played in English alone, translating nothing, scored by Coverage, Purity and
+Speaker count error, with the Word error rate, Deletions, Insertions and the Voice changes a reader sees reported beside
 them; and how its kept results are said, marked and judged."""
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -26,8 +26,11 @@ DIARIZATION: Final = "diarization"
 COVERAGE = "Coverage"
 PURITY = "Purity"
 SPEAKER_COUNT_ERROR = "Speaker count error"
-# Reported, with no target, as who said it moves: the baseline for the words dropped after it.
-NEVER_SHOWN = "Words never shown"
+# Reported, with no target, as the words shown move: words said that no Phone showed, and words shown nobody said.
+DELETIONS = "Deletions"
+INSERTIONS = "Insertions"
+# Reported, with no target, as the words shown move: tcpWER's wrong words as a share of words said.
+WORD_ERROR_RATE = "Word error rate"
 # Reported, with no target: how often a reader sees lines move to another Voice, the cost of Voices correcting themselves.
 VOICE_CHANGES = "Voice changes"
 # What each Metric tells, said plainly, as the Viewer shows beside it.
@@ -35,7 +38,9 @@ MEANINGS = {
     COVERAGE: "Of each Speaker's speech, the share in the one Voice holding most of it; low means a person was split.",
     PURITY: "Of each Voice's speech, the share said by the one Speaker who said most of it; low means people merged.",
     SPEAKER_COUNT_ERROR: "How many Voices were shown against how many Speakers really talked.",
-    NEVER_SHOWN: "Of the words said, the share shown on no Phone under any Voice; high means words were dropped.",
+    DELETIONS: "Of the words said, the share shown on no Phone under any Voice; high means words were dropped.",
+    WORD_ERROR_RATE: "Of the words said, the share shown wrong, missed or under the wrong Voice, with words added.",
+    INSERTIONS: "Words shown that nobody said, as a share of the words said; high means wrong words were added.",
     VOICE_CHANGES: "How many times a reader saw lines already shown move to another Voice; high means flicker.",
 }
 
@@ -61,21 +66,30 @@ _MARKED = (
 )
 
 # The figures kept as one number a Clip, said so, after Coverage, Purity and Speaker count error.
-_COUNTED = ((NEVER_SHOWN, percent_said), (VOICE_CHANGES, number_said))
+_COUNTED = (
+    (WORD_ERROR_RATE, percent_said),
+    (DELETIONS, percent_said),
+    (INSERTIONS, percent_said),
+    (VOICE_CHANGES, number_said),
+)
 
 
 @dataclass(frozen=True)
 class DiarizationFigures:
     """One Clip's figures of the Diarization benchmark: its name, how many Speakers talked and Voices were shown, its
-    Coverage, and on a Clip of several Speakers its Purity, as shares, else None; the share of its words said
-    never shown; and how many times its first Phone's reader saw lines move to another Voice."""
+    Coverage, and on a Clip of several Speakers its Purity, as shares, else None; its words said and tcpWER's wrong
+    words; its Deletions and Insertions, as shares of its words said; and how often its first Phone's reader saw lines
+    move to another Voice."""
 
     name: str
     speakers: int
     voices: int
     coverage: float
     purity: float | None
-    never_shown: float
+    words_said: int
+    wrong_words: int
+    deletions: float
+    insertions: float
     voice_changes: int
 
     def written(self) -> dict[str, Any]:
@@ -84,9 +98,16 @@ class DiarizationFigures:
         written[COVERAGE] = self.coverage
         if self.purity is not None:
             written[PURITY] = self.purity
-        written[NEVER_SHOWN] = self.never_shown
+        written[WORD_ERROR_RATE] = self.word_error_rate
+        written[DELETIONS] = self.deletions
+        written[INSERTIONS] = self.insertions
         written[VOICE_CHANGES] = self.voice_changes
         return written
+
+    @property
+    def word_error_rate(self) -> float:
+        """Its wrong words as a share of its words said, to four places."""
+        return round(self.wrong_words / self.words_said, 4)
 
     @property
     def clauses(self) -> tuple[ViewerClause, ...]:
@@ -105,13 +126,18 @@ class DiarizationFigures:
             MEANINGS[SPEAKER_COUNT_ERROR],
             (ShownFigure("shown", _count_said(self.speakers, self.voices)),),
         )
-        never_shown = ScoredMetric(
-            NEVER_SHOWN, MEANINGS[NEVER_SHOWN], (ShownFigure("share", percent_said(self.never_shown)),)
+        words = tuple(
+            ScoredMetric(metric, MEANINGS[metric], (ShownFigure("share", percent_said(share)),))
+            for metric, share in (
+                (WORD_ERROR_RATE, self.word_error_rate),
+                (DELETIONS, self.deletions),
+                (INSERTIONS, self.insertions),
+            )
         )
         changes = ScoredMetric(
             VOICE_CHANGES, MEANINGS[VOICE_CHANGES], (ShownFigure("seen", number_said(self.voice_changes)),)
         )
-        return (*shares, count, never_shown, changes)
+        return (*shares, count, *words, changes)
 
 
 @dataclass(frozen=True)
@@ -168,10 +194,12 @@ class DiarizationMetrics(Metrics):
         lines.append(
             f"- {SPEAKER_COUNT_ERROR}: {counted(count['speakers'], 'speaker')}, median {median}, farthest {farthest}"
         )
+        # Each is kept as one figure: its median, or the Word error rate pooled.
         lines += [
-            f"- {metric}: median {beside(then, condition, figure_said(said, metric, 'median'))}"
+            f"- {metric}: {figure} {beside(then, condition, figure_said(said, metric, figure))}"
             for metric, said in _COUNTED
             if metric in condition
+            for figure in condition[metric]
         ]
         return lines
 
@@ -192,15 +220,15 @@ class DiarizationMetrics(Metrics):
         others = made + reused - 1
         return [
             "- Stored model outputs were replayed; nothing was translated.",
-            f"- Every figure is by Cross-validation: each Clip played with the Voice decision fitted on the other "
-            f"{counted(others, 'Clip')}. {training_examples_said(made, reused)}",
+            "- Every figure is by Cross-validation: each Clip played with the Voice decision and word scorer fitted on "
+            f"the other {counted(others, 'Clip')}. {training_examples_said(made, reused)}",
         ]
 
 
 @dataclass(frozen=True)
 class DiarizationBenchmark(Benchmark[DiarizationFigures]):
-    """The Diarization benchmark, in English alone, which never translates, so "…" stay unguessed; every Clip played
-    with the Voice decision fitted on the other Clips, by Cross-validation (ADR 181)."""
+    """The Diarization benchmark, in English alone, which never translates; every Clip played with the Voice decision
+    and the word scorer fitted on the other Clips, by Cross-validation (ADR 181)."""
 
     @property
     def source(self) -> str:
@@ -245,12 +273,21 @@ class DiarizationBenchmark(Benchmark[DiarizationFigures]):
         if len(speakers) > 1:
             purity = _share(sum(max(column) for column in zip(*shared, strict=True)), voices.values())
         return DiarizationFigures(
-            clip.name, len(speakers), len(voices), coverage, purity, scored.never_shown, voice_changes(played)
+            clip.name,
+            len(speakers),
+            len(voices),
+            coverage,
+            purity,
+            scored.words_said,
+            scored.wrong_words,
+            scored.deletions,
+            scored.insertions,
+            voice_changes(played),
         )
 
     def condition(self, name: str, clips: Sequence[DiarizationFigures]) -> dict[str, Any]:
         """Its Clips' figures; Coverage and Purity's median and minimum, the median Voices and the farthest from the
-        Speakers, and the median share of words never shown."""
+        Speakers, the Word error rate pooled over its Clips, and the median Deletions and Insertions."""
         figures: dict[str, Any] = {"condition": name, "clips": [clip.written() for clip in clips]}
         voices = [clip.voices for clip in clips]
         speakers = clips[0].speakers
@@ -266,7 +303,10 @@ class DiarizationBenchmark(Benchmark[DiarizationFigures]):
             # The farthest from the Speakers there were, more Voices being the worse of two as far.
             "voices_farthest": max(voices, key=lambda shown: (abs(shown - speakers), shown)),
         }
-        figures[NEVER_SHOWN] = {"median": round(float(np.median([clip.never_shown for clip in clips])), 4)}
+        wrong, said = sum(clip.wrong_words for clip in clips), sum(clip.words_said for clip in clips)
+        figures[WORD_ERROR_RATE] = {"pooled": round(wrong / said, 4)}
+        figures[DELETIONS] = {"median": round(float(np.median([clip.deletions for clip in clips])), 4)}
+        figures[INSERTIONS] = {"median": round(float(np.median([clip.insertions for clip in clips])), 4)}
         figures[VOICE_CHANGES] = {"median": float(np.median([clip.voice_changes for clip in clips]))}
         return figures
 

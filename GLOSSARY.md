@@ -145,8 +145,16 @@ _Avoid_: Label
 ### What was said
 
 **Final words**:
-Heard words that will not change again. Only final words are saved, cut into **Clauses** and translated. In streaming speech recognition, a final result.
+Heard words that will not change again. Words become final once every **Grid run** hearing their moment has arrived, from every **Phone** still heard. Only final words are saved, cut into **Clauses** and translated. In streaming speech recognition, a final result.
 _Avoid_: Settled words, saved words
+
+**Grid run**:
+One hearing of a stretch of one **Phone**'s **Recording** by the speech model and the Diarizer. Grid runs overlap, so each moment is heard by two of them on each Phone.
+_Avoid_: Window, chunk
+
+**Spot**:
+A place in one person's speech where a word may have been said, lined up from every **Grid run**'s words there. The word scorer shows the likeliest of each spelling heard there and nothing said here.
+_Avoid_: Slot, position
 
 **Partial words**:
 Heard words that may still change as more speech arrives. They are shown but never translated. In streaming speech recognition, a partial result.
@@ -171,14 +179,6 @@ _Avoid_: Segment, chunk, piece, sentence (it is often less than one)
 **Speaking cue**:
 A pulsing "• • •" in a reader's **Bubble** while words are heard but their **Clause** is not yet shown.
 _Avoid_: Typing dots, listening dots (those are the Live line's), placeholder
-
-**Drowned word**:
-A place where a word was said but none heard there is likely, such as when someone talked over it. It shows as a grey "…".
-_Avoid_: Gap (alone), unknown word, garbled word
-
-**Guessed word**:
-A word Haiku puts in place of a **Drowned word** from what was said around it, shown in square brackets, such as "[hall]". On the **Benchmark** a guess, like a **Translation request**, is fresh or remembered, and arrives one fixed wait after it is asked for.
-_Avoid_: Filled-in word, inferred word, correction
 
 **Transcript**:
 All of a session's **Saved lines** in order, each with its **Voice** and when it was said.

@@ -275,10 +275,6 @@ class Moved:
         everyone = (self._local, *self._kept)
         return self._nearest([one for one in everyone if one.phone == phone] or everyone, start, end)
 
-    def at(self, moment: float) -> bool:
-        """Whether speech heard at `moment` on any Phone went with it."""
-        return self._nearest((self._local, *self._kept), moment, moment)
-
     def _nearest(self, theirs: Sequence[LocalSpeaker], start: float, end: float) -> bool:
         return max(theirs, key=lambda one: _nearness(one, start, end)) is self._local
 

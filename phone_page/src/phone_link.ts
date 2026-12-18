@@ -1,34 +1,11 @@
 // Generated from voicewell.phone_link by `uv run python scripts/phone_link_browser_half.py write`. Not edited by hand:
 // scripts/check fails when this differs from what the Phone link generates.
 
-/**
- * One word of a line or a Bubble as a Phone shows it. Its `kind` is "heard"; "drowned", a word said there that
- * no Phone heard clearly, shown in grey; or "guessed", a guess at a Drowned word, shown marked as a guess.
- */
-export interface ShownWord {
-  readonly text: string;
-  readonly kind: "heard" | "drowned" | "guessed";
-}
-
-// Whether `word`, JSON as read, is a ShownWord: an object with exactly its text and one of its kinds.
-function isShownWord(word: unknown): boolean {
-  return (
-    typeof word === "object" &&
-    word !== null &&
-    Object.keys(word).length === 2 &&
-    "text" in word &&
-    typeof word.text === "string" &&
-    "kind" in word &&
-    (word.kind === "heard" || word.kind === "drowned" || word.kind === "guessed")
-  );
-}
-
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "shown words" | "string" | "string or none" | "session change" | "number" | "whole number" | "yes or no" | "strings" | "whole numbers";
+export type FieldType = "string" | "string or none" | "session change" | "number" | "whole number" | "yes or no" | "strings" | "whole numbers";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
-  "shown words": (field) => Array.isArray(field) && field.every(isShownWord),
   "string": (field) => typeof field === "string",
   "string or none": (field) => field === null || typeof field === "string",
   "session change": (field) => field === "joined" || field === "left" || field === "changed",
@@ -100,7 +77,7 @@ export interface LineSaved {
   readonly kind: "line_saved";
   readonly id: number;
   readonly voice: number;
-  readonly words: readonly ShownWord[];
+  readonly words: readonly string[];
   readonly said_at: number;
   readonly live_line: number;
 }
@@ -113,8 +90,8 @@ export interface LineSaved {
 export interface LiveLine {
   readonly kind: "live_line";
   readonly id: number;
-  readonly final: readonly ShownWord[];
-  readonly provisional: readonly ShownWord[];
+  readonly final: readonly string[];
+  readonly provisional: readonly string[];
   readonly said_at: number;
 }
 
@@ -169,9 +146,9 @@ export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
   readonly voice: number;
-  readonly translated: readonly ShownWord[];
-  readonly spoken: readonly ShownWord[];
-  readonly heard: readonly ShownWord[];
+  readonly translated: readonly string[];
+  readonly spoken: readonly string[];
+  readonly heard: readonly string[];
   readonly speaking: boolean;
   readonly not_translated: boolean;
 }
@@ -219,13 +196,13 @@ export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLine
 const toPhoneFields = {
   hosts_phone: { invite: "string", audio_path: "string" },
   guests_phone: { audio_path: "string" },
-  line_saved: { id: "whole number", voice: "whole number", words: "shown words", said_at: "number", live_line: "whole number" },
-  live_line: { id: "whole number", final: "shown words", provisional: "shown words", said_at: "number" },
+  line_saved: { id: "whole number", voice: "whole number", words: "strings", said_at: "number", live_line: "whole number" },
+  live_line: { id: "whole number", final: "strings", provisional: "strings", said_at: "number" },
   live_line_ended: { id: "whole number" },
   voice_changed: { was: "whole number", voice: "whole number", lines: "whole numbers" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
-  bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no", not_translated: "yes or no" },
+  bubble: { id: "whole number", voice: "whole number", translated: "strings", spoken: "strings", heard: "strings", speaking: "yes or no", not_translated: "yes or no" },
   bubble_ended: { id: "whole number" },
   session_languages: { spoken: "strings", here: "whole number", change: "session change", language: "string or none", yours: "yes or no" },
   voices_not_read: {},

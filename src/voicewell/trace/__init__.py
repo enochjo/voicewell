@@ -8,12 +8,16 @@ from typing import Literal, Protocol
 __all__ = [
     "KEEPS_NOTHING",
     "BubbleLanguage",
+    "CandidateWeighed",
     "DriftFlag",
+    "HeardWord",
     "LocalSpeakerAsked",
     "TurnGivenToVoice",
     "Recorder",
     "Saying",
+    "SpotWeighed",
     "TraceEntry",
+    "WordsTaken",
 ]
 
 # The lanes the Viewer draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
@@ -67,11 +71,55 @@ class BubbleLanguage:
 
 
 @dataclass(frozen=True)
+class CandidateWeighed:
+    """One candidate for what was said at a spot: its word, None for nothing said here; and the word scorer's chance it
+    is what was said."""
+
+    word: str | None
+    chance: float
+
+
+@dataclass(frozen=True)
+class SpotWeighed:
+    """A spot made final, from `start` to `end` seconds on the session's clock: every candidate for what was said there,
+    likeliest first, their chances adding up to 1. The first is the one shown."""
+
+    start: float
+    end: float
+    candidates: tuple[CandidateWeighed, ...]
+
+
+@dataclass(frozen=True)
+class HeardWord:
+    """One word one Grid run heard on one Phone: the Phone's name, the Grid run's beat number, its spelling, when it
+    was said from `start` to `end` on the session's clock, and the speech model's sureness in it, a chance. Kept here,
+    below the Transcript, so the Trace hands the Benchmark the very words the word scorer weighs."""
+
+    phone: str
+    grid_run: int
+    spelling: str
+    start: float
+    end: float
+    sureness: float
+
+    @property
+    def middle(self) -> float:
+        return (self.start + self.end) / 2
+
+
+@dataclass(frozen=True)
+class WordsTaken:
+    """The words the Transcript weighed at a beat to show, in the spots it made final there."""
+
+    words: tuple[HeardWord, ...]
+
+
+@dataclass(frozen=True)
 class Saying:
     """What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
     session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
     its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; a Bubble's language told,
-    `bubble_language`; and a Local speaker's drift flagged, `drift`; each else None."""
+    `bubble_language`; a Local speaker's drift flagged, `drift`; a spot made final, `weighed`; each else None."""
 
     lane: Lane
     phone: str | None
@@ -81,6 +129,7 @@ class Saying:
     given: TurnGivenToVoice | None = None
     bubble_language: BubbleLanguage | None = None
     drift: DriftFlag | None = None
+    weighed: SpotWeighed | None = None
 
 
 @dataclass(frozen=True)
@@ -91,10 +140,9 @@ class TraceEntry(Saying):
 
 
 class Recorder(Protocol):
-    """Hears each key moment as it happens, and times it on the session's clock itself, and every beat's Local speakers
-    as Who said it hears them, in order. A module asks `keeps` before any work done only to say a moment or a beat's
-    Local speakers,
-    so a Recorder that keeps nothing costs a session nothing."""
+    """Hears each key moment as it happens, and times it on the session's clock itself; every beat's Local speakers as
+    Who said it hears them, in order; and the words the Transcript weighed at every beat to show. A module asks
+    `keeps` before any work done only to say these, so a Recorder that keeps nothing costs a session nothing."""
 
     @property
     def keeps(self) -> bool: ...
@@ -102,6 +150,8 @@ class Recorder(Protocol):
     def said(self, saying: Saying) -> None: ...
 
     def asked(self, local_speakers: tuple[LocalSpeakerAsked, ...]) -> None: ...
+
+    def took(self, taken: WordsTaken) -> None: ...
 
 
 class _KeepsNothing:
@@ -111,6 +161,9 @@ class _KeepsNothing:
         pass
 
     def asked(self, local_speakers: tuple[LocalSpeakerAsked, ...]) -> None:
+        pass
+
+    def took(self, taken: WordsTaken) -> None:
         pass
 
 

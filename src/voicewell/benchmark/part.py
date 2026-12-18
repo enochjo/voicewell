@@ -64,10 +64,10 @@ class Identity:
 
 @dataclass(frozen=True)
 class Playing[F: Figures]:
-    """What playing one run of a part takes: who answers the players' guesses and Translation requests, each answer
-    arriving `answered_after_s` after it is asked for on the session clock; the reader Phone and the language it reads,
-    None for none; and the work once every Clip has played, giving the Clips' figures after it and the counts the run's
-    results keep of it."""
+    """What playing one run of a part takes: who answers the players' Translation requests, each answer arriving
+    `answered_after_s` after it is asked for on the session clock; the reader Phone and the language it reads, None for
+    none; and the work once every Clip has played, giving the Clips' figures after it and the counts the run's results
+    keep of it."""
 
     asked: Translator
     answered_after_s: float
@@ -199,7 +199,7 @@ class Benchmark[F: Figures](ABC):
     @property
     @abstractmethod
     def cross_validates(self) -> bool:
-        """Whether each Clip is played with the Voice decision fitted on the other Clips of its Test set (ADR 181),
+        """Whether each Clip is played with both scorers fitted on the other Clips of its Test set (ADR 181),
         who-spoke-when played every time; else with today's dials, its hand-off taken from the Mac's cache if there."""
 
     @property

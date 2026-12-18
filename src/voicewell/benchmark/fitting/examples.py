@@ -1,7 +1,7 @@
 """Clips' training examples, made by the app's own replay of each Clip's Stored model outputs, never by a copy of its
-rules, and kept on the Mac beside those Stored model outputs. Each is labelled by the Stored model outputs it comes from,
-the code that makes its Local speakers and the Config's entries that can change a Transcript, so it is reused until any
-changes; the Voice decision's Coefficients don't make Local speakers, so a new fit reuses them. Entries are safe to delete."""
+rules, and kept on the Mac beside them, labelled by those outputs, the code making Local speakers and weighing words,
+the shipped Voice decision and the Config's entries that can change a Transcript, so reused until any changes. Spots are
+lined up afresh at each fit, so a new word scorer reuses them. Entries are safe to delete."""
 
 import contextlib
 import hashlib
@@ -15,6 +15,7 @@ import voicewell
 from voicewell import bubbles
 from voicewell.benchmark import clips
 from voicewell.benchmark.clips import Clip
+from voicewell.benchmark.fitting import fit
 from voicewell.benchmark.fitting.fit import TrainingExamples, examples_of
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.stored_outputs import StoredModelOutputsOnShelf, code_fingerprint, on_shelf, written_whole
@@ -36,9 +37,9 @@ def _within_the_code(module: ModuleType) -> PurePath:
     return Path(module.__file__ or "").relative_to(Path(voicewell.__file__ or "").parent)
 
 
-# Of the Benchmark's own code, only these replay a Clip and keep what it heard; the app's code makes Local speakers, but
-# for translation, which comes after, and the learned numbers, which only join them to Voices.
-_REPLAYING = frozenset(_within_the_code(module) for module in (clips, on_shelf, sys.modules[__name__]))
+# Of the Benchmark's own code, only these replay a Clip and keep what it heard; the app's code makes Local speakers and
+# weighs words, but for translation, which comes after, and the learned numbers' file, labelled by its Voice decision.
+_REPLAYING = frozenset(_within_the_code(module) for module in (clips, fit, on_shelf, sys.modules[__name__]))
 _NOT_MAKING_TURNS = (_within_the_code(bubbles).parent, _within_the_code(learned_numbers))
 
 
@@ -59,7 +60,9 @@ class KeptTrainingExamples:
         if not copies:
             raise Stopped(_no_replay(clip))
         label = hashlib.sha256(self._code.encode())
-        for each in [self._config.transcript_fingerprint, clip.name, *sorted(phone.name for phone in clip.phones)]:
+        # The Voice decision decides when each row has a voice, so which words are weighed at each beat.
+        decision = repr(learned_numbers.VOICE_DECISION)
+        for each in [self._config.transcript_fingerprint, decision, clip.name, *sorted(p.name for p in clip.phones)]:
             label.update(f"{each}\n".encode())
         for copy in copies:
             label.update(hashlib.sha256(copy.read_bytes()).digest())
@@ -80,7 +83,13 @@ class KeptTrainingExamples:
         )
         if played is None:
             raise Stopped(_no_replay(clip))
-        made = examples_of(clip.name, played.table.local_speakers_asked, clip.reference)
+        made = examples_of(
+            clip.name,
+            played.table.local_speakers_asked,
+            played.table.words_taken,
+            clip.reference,
+            clip.source_languages[0],
+        )
         written_whole(kept, pickle.dumps(made))
         # Only the latest used are kept, so runs at once of different Configs keep each other's; another run may let
         # one go first.

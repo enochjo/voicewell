@@ -25,19 +25,13 @@ from voicewell.benchmark.translation.figures import (
     TranslationFigures,
     median_and_worst,
 )
-from voicewell.benchmark.translation.haiku_requests import (
-    GUESS_SECONDS,
-    GUESSES,
-    TRANSLATION_REQUESTS,
-    HaikuRequests,
-    requests_made,
-    requests_results,
-)
+from voicewell.benchmark.translation.haiku_requests import ANSWER_SECONDS, requests_made, requests_results
 from voicewell.benchmark.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.translation.remembered_estimates import RememberedEstimates
 from voicewell.benchmark.translation.translating import READER, latencies, normalized_erasure, shown_clauses
 from voicewell.benchmark.viewer.file import BenchmarkPart, ErrorKind
-from voicewell.bubbles.translator import Translator, TranslatorRequest
+from voicewell.bubbles.translator import ToTranslate, Translator
+from voicewell.bubbles.translator.replay import Replay
 
 # How many of the Clauses' forms shown a run estimated fresh and took from those the Mac remembers, as its results.json
 # keeps them: counts, not figures.
@@ -136,17 +130,17 @@ class TranslationMetrics(Metrics):
         ]
 
     def run_said(self, now: dict[str, Any]) -> list[str]:
-        return [*_guesses_said(now), *_hand_offs_said(now)]
+        return [*_requests_said(now), *_hand_offs_said(now)]
 
 
 @dataclass(frozen=True)
 class TranslationBenchmark(Benchmark[TranslationFigures]):
-    """The Translation benchmark: its one Translation direction; the translator, guessing and translating as the app
-    does, its replies remembered by each request whole as `sent` says it; and the Quality estimator."""
+    """The Translation benchmark: its one Translation direction; the translator, translating as the app does, its
+    replies remembered by each request whole as `sent` says it; and the Quality estimator."""
 
     direction: TranslationDirection
     translator: Translator
-    sent: Callable[[TranslatorRequest], str]
+    sent: Callable[[ToTranslate], str]
     quality_estimator: QualityEstimator
 
     @property
@@ -165,7 +159,7 @@ class TranslationBenchmark(Benchmark[TranslationFigures]):
     def playing(self, mac: Mac) -> Playing[TranslationFigures]:
         """The translator's replies remembered across runs, so the same request gets the same answer; and once all have
         played, each Clause's forms shown given their Quality estimates, remembered across runs too."""
-        requests = HaikuRequests(self.translator, self.sent, kept_replies(mac.remembered_replies))
+        requests = Replay(self.translator, self.sent, kept_replies(mac.remembered_replies))
 
         def finished(played: list[TranslationFigures]) -> tuple[list[TranslationFigures], dict[str, Any]]:
             # Estimated here, on the graphics chip, outside the forked players.
@@ -179,16 +173,16 @@ class TranslationBenchmark(Benchmark[TranslationFigures]):
 
         # Its Target language is no Source language, unlike in a session, so the reader leaves hearing, and English's
         # word list, as they would be without it.
-        return Playing(requests, GUESS_SECONDS, (READER, self.direction.target), finished)
+        return Playing(requests, ANSWER_SECONDS, (READER, self.direction.target), finished)
 
     def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> TranslationFigures:
         """Before Quality estimates."""
         target = self.direction.target
         return TranslationFigures(
             clip.name,
-            latencies(back.table, target, GUESS_SECONDS),
+            latencies(back.table, target, ANSWER_SECONDS),
             normalized_erasure(back.table, target),
-            shown_clauses(back.table, target, GUESS_SECONDS),
+            shown_clauses(back.table, target, ANSWER_SECONDS),
         )
 
     def condition(self, name: str, clips: Sequence[TranslationFigures]) -> dict[str, Any]:
@@ -246,19 +240,19 @@ def _hand_offs_said(now: dict[str, Any]) -> list[str]:
     ]
 
 
-def _guesses_said(now: dict[str, Any]) -> list[str]:
-    """How the run asked Haiku for guesses and translations: remembered, each with the same fixed wait, so
-    differences come from the code; and how many were asked fresh."""
-    guesses = requests_made(now)
+def _requests_said(now: dict[str, Any]) -> list[str]:
+    """How the run asked Haiku for translations: remembered, each with the same fixed wait, so differences come from
+    the code; and how many were asked fresh."""
+    made = requests_made(now)
     lines = [
-        f"- Stored model outputs were replayed, and Haiku's guesses and translations remembered, each arriving "
-        f"{number_said(guesses.wait_s)} s after it was asked for."
+        f"- Stored model outputs were replayed, and Haiku's translations remembered, each arriving "
+        f"{number_said(made.wait_s)} s after it was asked for."
     ]
-    unanswered = {GUESSES: 'those "…" stayed unguessed', TRANSLATION_REQUESTS: "those words were asked about again"}
-    for kind, asks in ((GUESSES, "guesses"), (TRANSLATION_REQUESTS, "Translation requests")):
-        made = requests_made(now, kind)
-        if made.fresh:
-            lines.append(f"- Haiku was asked {made.fresh} {asks} fresh; the rest were remembered.")
-        if made.failed:
-            lines.append(f"- Haiku gave no reply to {made.failed} of the run's {asks}; {unanswered[kind]}.")
+    if made.fresh:
+        lines.append(f"- Haiku was asked {made.fresh} Translation requests fresh; the rest were remembered.")
+    if made.failed:
+        lines.append(
+            f"- Haiku gave no reply to {made.failed} of the run's Translation requests; those words were asked about "
+            "again."
+        )
     return lines

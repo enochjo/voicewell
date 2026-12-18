@@ -5,108 +5,37 @@ build them the same way, so the scorer is taught exactly what it is asked."""
 import bisect
 import enum
 import math
-from collections import defaultdict
-from collections.abc import Hashable, Iterable, Sequence
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, fields
+
+from voicewell.trace import HeardWord
 
 __all__ = [
     "INPUTS",
     "Candidate",
     "HeardWord",
     "Kind",
-    "Row",
-    "RowTurn",
     "Spot",
     "WordScorerNumbers",
-    "rows_of",
     "spots_of",
 ]
 
-# A word joins a spot whose middle lies within this many seconds of its own: the Phones agree on a word's middle
-# within 0.055 s for 99% of words (training examples, ticket #699).
-SPOT_SECONDS = 0.1
-# The same spelling in another person's row counts against a word when that row's spot lies within this many seconds
-# (prototype #702).
-OTHER_ROW_SECONDS = 0.25
-# The Diarizer's two-at-once chance is read from the row's turns covering a spot's middle, widened this many seconds
-# each side (prototype #702).
-COVERING_SECONDS = 0.05
-# The speech model's sureness is weighed as log-odds, held this far from 0 and 1, and a spot with no top guess spelt
-# out weighs as if its surest top guess were this sure in log-odds (prototype #702).
-SURENESS_FLOOR = 1e-4
-NO_TOP_GUESS_LOG_ODDS = -4.0
-# A word heard by more of the row's Phones than the row has counts as at most twice its Phones (prototype #702).
-MOST_COVERAGE = 2.0
-
 
 class Kind(enum.Enum):
-    """What a candidate says was said at a spot: a word, nothing said here, or "…", a word was said but none of the
-    heard words is it (a Drowned word)."""
+    """What a candidate says was said at a spot: a word, or nothing said here."""
 
     WORD = "word"
     NOTHING = "nothing"
-    DROWNED = "drowned"
 
 
-# Every input the word scorer weighs a candidate by, in order, each with the kind of candidate it is weighed for
-# (prototype #702). WordScorerNumbers holds a number of the same name for each.
+# Every input the word scorer weighs a candidate by, in order, with the kind of candidate it is weighed for, each kept
+# as it lowered the Cross-validated Word error rate (#1041); WordScorerNumbers holds a number of each name.
 INPUTS: dict[str, Kind] = {
-    "word_start": Kind.WORD,
     "nothing_start": Kind.NOTHING,
-    "drowned_start": Kind.DROWNED,
-    # The share of the Grid runs with a top-text word here whose top text it is.
-    "word_top_guess_share": Kind.WORD,
-    # The speech model's sureness in it, as log-odds, on the Phone surest of it.
+    # The speech model's sureness in it, a chance, on the Phone surest of it.
     "word_sureness": Kind.WORD,
-    # The share of the row's Phones that heard any top-text word here.
-    "word_phones_hearing_share": Kind.WORD,
-    # Its top-guess share here less its largest in another row near the same moment.
-    "word_lead_over_other_rows": Kind.WORD,
-    # How many Grid runs have a top-text word here.
-    "nothing_grid_runs_hearing": Kind.NOTHING,
-    # The sureness, as log-odds, of the surest top-text word here.
-    "drowned_surest_top_guess": Kind.DROWNED,
-    # The Diarizer's chance two people talk at once over the row's turns here.
-    "drowned_two_at_once": Kind.DROWNED,
 }
-
-
-@dataclass(frozen=True)
-class HeardWord:
-    """One word one Grid run heard on one Phone: the Phone's name, the Grid run's beat number, its spelling, when it
-    was said from `start` to `end` on the session's clock, whether it is in the Grid run's top text or only a decoder
-    runner-up's, and the speech model's sureness in it, a chance."""
-
-    phone: str
-    grid_run: int
-    spelling: str
-    start: float
-    end: float
-    top: bool
-    sureness: float
-
-    @property
-    def middle(self) -> float:
-        return (self.start + self.end) / 2
-
-
-@dataclass(frozen=True)
-class RowTurn:
-    """A stretch of a Phone's audio that is the row's person's, from `start` to `end` on the session's clock, with the
-    Diarizer's chance that two people talk at once over it."""
-
-    phone: str
-    start: float
-    end: float
-    two_at_once: float
-
-
-@dataclass(frozen=True)
-class Row:
-    """One person's row: the words heard in their audio, from every Phone's Grid runs, and the turns that are theirs."""
-
-    words: tuple[HeardWord, ...]
-    turns: tuple[RowTurn, ...]
 
 
 @dataclass(frozen=True)
@@ -120,8 +49,8 @@ class Candidate:
 
     @classmethod
     def of(cls, kind: Kind, spelling: str, **inputs: float) -> "Candidate":
-        """The candidate of `kind` and `spelling` with `inputs`, its own kind's inputs by name: its kind's starting point
-        1, and every other input 0."""
+        """The candidate of `kind` and `spelling` with `inputs`, its own kind's inputs by name: its kind's starting
+        point, if it has one, 1, and every other input 0."""
         assert all(INPUTS[name] is kind for name in inputs), "a candidate is weighed only by its own kind's inputs"
         start = f"{kind.value}_start"
         return cls(kind, spelling, tuple(1.0 if name == start else inputs.get(name, 0.0) for name in INPUTS))
@@ -134,8 +63,8 @@ class Candidate:
 @dataclass(frozen=True)
 class Spot:
     """A place in one person's row where a word may have been said, from `start` to `end` on the session's clock,
-    every candidate for what was said there: each spelling heard there once, nothing said here, and "…"; and the words
-    heard there, those of top texts first."""
+    every candidate for what was said there: each spelling heard there once, most heard first, and nothing said here;
+    and the words heard there."""
 
     start: float
     end: float
@@ -146,125 +75,78 @@ class Spot:
 
 @dataclass(frozen=True)
 class WordScorerNumbers:
-    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name."""
+    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name. A spot's candidates share its
+    chance by their weights, and the likeliest is shown."""
 
-    word_start: float
     nothing_start: float
-    drowned_start: float
-    word_top_guess_share: float
     word_sureness: float
-    word_phones_hearing_share: float
-    word_lead_over_other_rows: float
-    nothing_grid_runs_hearing: float
-    drowned_surest_top_guess: float
-    drowned_two_at_once: float
 
-    def chance(self, candidate: Candidate) -> float:
-        """The chance `candidate` is what was said at its spot, fitted for each candidate on its own, so a spot's
-        chances needn't add up to 1."""
-        return 1 / (1 + math.exp(-self._log_odds(candidate)))
+    def chances(self, spot: Spot) -> tuple[float, ...]:
+        """The chance each of `spot`'s candidates, in their order, is what was said there; they add up to 1."""
+        weights = [self._weight(candidate) for candidate in spot.candidates]
+        most = max(weights)
+        shares = [math.exp(weight - most) for weight in weights]
+        return tuple(share / sum(shares) for share in shares)
 
-    def shown(self, spot: Spot, drowned_nudge: float) -> Candidate:
-        """The candidate shown at `spot`: the likeliest, with "…"'s log-odds nudged up by `drowned_nudge`."""
-        return max(
-            spot.candidates,
-            key=lambda c: self._log_odds(c) + (drowned_nudge if c.kind is Kind.DROWNED else 0.0),
-        )
+    def shown(self, spot: Spot) -> Candidate:
+        """The candidate shown at `spot`: the likeliest."""
+        return max(spot.candidates, key=self._weight)
 
-    def weighed(self, spot: Spot) -> tuple[tuple[tuple[str, float], ...], float]:
-        """Each word heard at `spot` with the chance it is what was said there, likeliest first; and the chance nothing
-        was said there."""
-        words = sorted(
-            ((c.spelling, self.chance(c)) for c in spot.candidates if c.kind is Kind.WORD), key=lambda word: -word[1]
-        )
-        nothing = next(c for c in spot.candidates if c.kind is Kind.NOTHING)
-        return tuple(words), self.chance(nothing)
-
-    def _log_odds(self, candidate: Candidate) -> float:
+    def _weight(self, candidate: Candidate) -> float:
         weights: dict[str, float] = vars(self)
         return sum(weights[name] * x for name, x in zip(INPUTS, candidate.inputs, strict=True))
 
 
-def rows_of[Who: Hashable](
-    words: Iterable[tuple[Who, HeardWord]], turns: Iterable[tuple[Who, RowTurn]]
-) -> dict[Who, Row]:
-    """Each person's row, by who they are, from `words` and `turns`, each with whose it is: their words, and their
-    turns over the time their words span."""
-    of: dict[Who, list[RowTurn]] = defaultdict(list)
-    for who, turn in turns:
-        of[who].append(turn)
-    theirs: dict[Who, list[HeardWord]] = defaultdict(list)
-    for who, word in words:
-        theirs[who].append(word)
-    rows: dict[Who, Row] = {}
-    for who, said in theirs.items():
-        start, end = min(word.start for word in said), max(word.end for word in said)
-        rows[who] = Row(tuple(said), tuple(turn for turn in of[who] if turn.start < end and start < turn.end))
-    return rows
+assert [field.name for field in fields(WordScorerNumbers)] == list(INPUTS), "one learned number for each input"
 
 
-def spots_of(rows: Sequence[Row]) -> list[list[Spot]]:
-    """Each row's spots in the order said, for rows heard over the same time. Two people talking at once never compete
-    for a spot; another row only counts against a word heard in it too."""
-    lined_up = [_line_up(row.words) for row in rows]
-    shares = [_SharesBySpelling(spots) for spots in lined_up]
-    return [
-        [_spot(spot, row, [s for o, s in enumerate(shares) if o != r]) for spot in lined_up[r]]
-        for r, row in enumerate(rows)
-    ]
+def spots_of(row: Iterable[HeardWord]) -> list[Spot]:
+    """One person's row, the words heard in their audio from every Phone's Grid runs, lined up into spots in the order
+    said. Two people talking at once never compete for a spot."""
+    return [_spot(spot) for spot in _line_up(row)]
 
 
 @dataclass
 class _Lining:
-    """A spot while lining up: the top-text words in it, one from each Grid run at most, and the runner-ups."""
+    """A spot while lining up: its words, one from each Grid run at most."""
 
-    tops: list[HeardWord]
-    runner_ups: list[HeardWord] = field(default_factory=list)
+    words: list[HeardWord]
 
     @property
     def middle(self) -> float:
-        return sum(w.middle for w in self.tops) / len(self.tops)
+        return sum(w.middle for w in self.words) / len(self.words)
 
-    def top_shares(self) -> dict[str, float]:
-        """Each spelling a top text has here, with its share of the Grid runs whose top text has a word here."""
-        shares: dict[str, float] = {}
-        for word in self.tops:
-            shares[word.spelling] = shares.get(word.spelling, 0.0) + 1 / len(self.tops)
-        return shares
+    @property
+    def start(self) -> float:
+        return min(w.start for w in self.words)
+
+    @property
+    def end(self) -> float:
+        return max(w.end for w in self.words)
 
 
 def _line_up(words: Iterable[HeardWord]) -> list[_Lining]:
-    """`words` lined up into spots in the order said, each Grid run's top text joined in turn."""
+    """`words` lined up into spots in the order said, each Grid run's words joined in turn."""
     runs: dict[tuple[int, str], list[HeardWord]] = {}
-    runner_ups = []
     for word in words:
-        if word.top:
-            runs.setdefault((word.grid_run, word.phone), []).append(word)
-        else:
-            runner_ups.append(word)
+        runs.setdefault((word.grid_run, word.phone), []).append(word)
     spots: list[_Lining] = []
     for run in sorted(runs):
         _join(spots, sorted(runs[run], key=lambda w: w.middle))
-    middles = [spot.middle for spot in spots]
-    for word in runner_ups:
-        place = bisect.bisect_left(middles, word.middle)
-        near = [i for i in (place - 1, place) if 0 <= i < len(spots) and abs(middles[i] - word.middle) <= SPOT_SECONDS]
-        if near:
-            spots[min(near, key=lambda i: (abs(middles[i] - word.middle), i))].runner_ups.append(word)
     return spots
 
 
 def _join(spots: list[_Lining], run: list[HeardWord]) -> None:
-    """Joins one Grid run's top-text words, in the order said, to `spots`: each to a spot near it or to a new one,
-    matching as many as closely as order allows."""
-    middles = [spot.middle for spot in spots]
-    low = bisect.bisect_left(middles, run[0].middle - 2 * SPOT_SECONDS)
-    high = bisect.bisect_right(middles, run[-1].middle + 2 * SPOT_SECONDS)
+    """Joins one Grid run's words, in the order said, to `spots`: each to a spot it overlaps or to a new one, matching
+    as many as closely as order allows."""
+    over = [i for i, spot in enumerate(spots) if spot.end > run[0].start and spot.start < run[-1].end]
+    low = over[0] if over else bisect.bisect_left([spot.middle for spot in spots], run[0].middle)
+    high = over[-1] + 1 if over else low
     near = spots[low:high]
 
     def closeness(word: HeardWord, spot: _Lining) -> float | None:
-        apart = abs(word.middle - spot.middle)
-        return 2 - apart / SPOT_SECONDS if apart <= SPOT_SECONDS else None
+        shared = min(word.end, spot.end) - max(word.start, spot.start)
+        return 1 + shared / (max(word.end, spot.end) - min(word.start, spot.start)) if shared > 0 else None
 
     # best[i][j]: the most closeness from lining up the run's first i words with the first j spots near it.
     best = [[0.0] * (len(near) + 1) for _ in range(len(run) + 1)]
@@ -289,7 +171,7 @@ def _join(spots: list[_Lining], run: list[HeardWord]) -> None:
     while i or j:
         match step[i][j]:
             case "join":
-                near[j - 1].tops.append(run[i - 1])
+                near[j - 1].words.append(run[i - 1])
                 joined.append(near[j - 1])
                 i, j = i - 1, j - 1
             case "new":
@@ -301,68 +183,14 @@ def _join(spots: list[_Lining], run: list[HeardWord]) -> None:
     spots[low:high] = reversed(joined)
 
 
-class _SharesBySpelling:
-    """One row's top-text shares by spelling, to look up near a moment."""
-
-    def __init__(self, spots: Sequence[_Lining]) -> None:
-        self._heard: dict[str, tuple[list[float], list[float]]] = {}
-        for spot in spots:
-            for spelling, share in spot.top_shares().items():
-                middles, shares = self._heard.setdefault(spelling, ([], []))
-                middles.append(spot.middle)
-                shares.append(share)
-        for middles, shares in self._heard.values():
-            order = sorted(range(len(middles)), key=lambda i: middles[i])
-            middles[:] = [middles[i] for i in order]
-            shares[:] = [shares[i] for i in order]
-
-    def most_near(self, spelling: str, middle: float) -> float:
-        """The largest share `spelling` has in a spot within OTHER_ROW_SECONDS of `middle`, 0 if none."""
-        middles, shares = self._heard.get(spelling, ([], []))
-        low = bisect.bisect_left(middles, middle - OTHER_ROW_SECONDS)
-        high = bisect.bisect_right(middles, middle + OTHER_ROW_SECONDS)
-        return max(shares[low:high], default=0.0)
-
-
-def _log_odds(chance: float) -> float:
-    chance = min(max(chance, SURENESS_FLOOR), 1 - SURENESS_FLOOR)
-    return math.log(chance / (1 - chance))
-
-
-def _spot(lining: _Lining, row: Row, others: Sequence[_SharesBySpelling]) -> Spot:
-    words = lining.tops + lining.runner_ups
-    start, end, middle = min(w.start for w in words), max(w.end for w in words), lining.middle
-    shares = lining.top_shares()
+def _spot(lining: _Lining) -> Spot:
+    words = lining.words
     sureness: dict[str, float] = {}
     for word in words:
         sureness[word.spelling] = max(sureness.get(word.spelling, 0.0), word.sureness)
-    phones_in_row = len({turn.phone for turn in row.turns if turn.start < end and start < turn.end})
-    coverage = min(len({w.phone for w in lining.tops}) / max(phones_in_row, 1), MOST_COVERAGE)
-    candidates = []
-    for spelling in sorted(sureness):
-        share = shares.get(spelling, 0.0)
-        elsewhere = max((other.most_near(spelling, middle) for other in others), default=0.0)
-        candidates.append(
-            Candidate.of(
-                Kind.WORD,
-                spelling,
-                word_top_guess_share=share,
-                word_sureness=_log_odds(sureness[spelling]),
-                word_phones_hearing_share=coverage,
-                word_lead_over_other_rows=share - elsewhere,
-            )
-        )
-    surest_top = max((_log_odds(sureness[s]) for s in shares), default=NO_TOP_GUESS_LOG_ODDS)
-    two_at_once = max(
-        (
-            turn.two_at_once
-            for turn in row.turns
-            if turn.start <= middle + COVERING_SECONDS and turn.end >= middle - COVERING_SECONDS
-        ),
-        default=0.0,
-    )
-    candidates.append(Candidate.of(Kind.NOTHING, "", nothing_grid_runs_hearing=len(lining.tops)))
-    candidates.append(
-        Candidate.of(Kind.DROWNED, "", drowned_surest_top_guess=surest_top, drowned_two_at_once=two_at_once)
-    )
-    return Spot(start, end, middle, tuple(candidates), tuple(words))
+    # Most heard first, so of words weighed alike, the one more Grid runs heard is shown.
+    heard = Counter(word.spelling for word in words)
+    spellings = sorted(sureness, key=lambda spelling: (-heard[spelling], spelling))
+    candidates = [Candidate.of(Kind.WORD, spelling, word_sureness=sureness[spelling]) for spelling in spellings]
+    candidates.append(Candidate.of(Kind.NOTHING, ""))
+    return Spot(lining.start, lining.end, lining.middle, tuple(candidates), tuple(words))

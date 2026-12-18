@@ -6,7 +6,6 @@ from itertools import islice
 
 from voicewell import languages
 from voicewell.benchmark.viewer.file import ViewerClause
-from voicewell.hearing import DROWNED_WORD
 from voicewell.played_table import Bubble, BubbleEnded, BubbleGone, BubbleNow, PlayedTable, SavedLine, bubble_sent
 
 # The reader Phone each Clip is played with, by its name, as no Phone of a Clip is named.
@@ -32,8 +31,8 @@ type _At = tuple[tuple[int, int], ...]
 
 
 def shown_clauses(played: PlayedTable, target: str, wait_s: float) -> tuple[ViewerClause, ...]:
-    """Each Clause shown to the reader reading `target` in `played`, first shown first, guesses filling its "…", its
-    Latency less the translator's fixed wait `wait_s`, not yet estimated; one whose words were never saved is left out."""
+    """Each Clause shown to the reader reading `target` in `played`, first shown first, its Latency less the
+    translator's fixed wait `wait_s`, not yet estimated; one whose words were never saved is left out."""
     words = {(line.live_line, place): word for line in played.saved for place, word in enumerate(line.words)}
     first: dict[_At, tuple[float, str]] = {}
     final: dict[_At, str] = {}
@@ -102,15 +101,9 @@ def _screens(played: PlayedTable, target: str) -> list[tuple[float, dict[_At, st
 
 
 def _clauses_shown(bubble: BubbleNow) -> dict[_At, str]:
-    """Each Clause of `bubble` as the reader's screen shows it, each "…" guessed as its guess, by where its words are."""
+    """Each Clause of `bubble` as the reader's screen shows it, by where its words are."""
     words = iter(bubble.translated)
-    return {
-        clause.at: " ".join(
-            word if isinstance(word, str) else word.guess or DROWNED_WORD
-            for word in islice(words, len(clause.text.split()))
-        )
-        for clause in bubble.clauses
-    }
+    return {clause.at: " ".join(islice(words, len(clause.text.split()))) for clause in bubble.clauses}
 
 
 def _reached(played: PlayedTable, target: str) -> list[tuple[float, BubbleNow | BubbleGone]]:

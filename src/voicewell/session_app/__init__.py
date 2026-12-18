@@ -11,11 +11,11 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from voicewell import group_voices, languages, transcript
-from voicewell.bubbles import BubbleGone, BubbleNow, Bubbles, GuessedWord, SaidWord, Speech
+from voicewell.bubbles import BubbleGone, BubbleNow, Bubbles, Speech
 from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
 from voicewell.group_voices import GroupVoices
-from voicewell.hearing import DROWNED_WORD, DrownedWord, HeardBeat, Hearing
+from voicewell.hearing import HeardBeat, Hearing
 from voicewell.settings import TranslationSection
 from voicewell.trace import Recorder
 from voicewell.phone_link import (
@@ -40,7 +40,6 @@ from voicewell.phone_link import (
     SessionChange,
     SessionEnded,
     SessionLanguages,
-    ShownWord,
     VoiceChanged,
     VoiceNamed,
     VoicesNotRead,
@@ -138,9 +137,7 @@ class SessionApp:
         # The latest beat each Phone still being heard was heard at, by its name. Bubbles end by the least of these, so
         # a Phone whose audio lags can't end its speaker's Bubble before their words arrive.
         self._heard_to: dict[str, float] = {}
-        self._bubbles = Bubbles(
-            translator, clock, translation, self._bubble_changed, recorder, self._source_languages, self._guessed
-        )
+        self._bubbles = Bubbles(translator, clock, translation, self._bubble_changed, recorder, self._source_languages)
 
     async def give_host_pass(self) -> str:
         """A fresh Host pass: the one Phone that first arrives with it is let in as the Host's Phone."""
@@ -311,9 +308,7 @@ class SessionApp:
             self._voices.forget(forgotten)
         self._lines.extend(change.saved)
         for live in change.live:
-            self._live[live.id] = LiveLine(
-                live.id, _shown(word.said for word in live.final), _shown(live.provisional), live.said_at
-            )
+            self._live[live.id] = LiveLine(live.id, _texts(live.final), live.provisional, live.said_at)
             told.append(self._live[live.id])
         for ended in change.ended:
             del self._live[ended]
@@ -352,28 +347,6 @@ class SessionApp:
             min(self._heard_to.values(), default=math.inf),
         )
 
-    def _guessed(self, words: tuple[GuessedWord, ...]) -> None:
-        changed: dict[int, None] = {}
-        number_of = {line.live_line: number for number, line in enumerate(self._lines)}
-        for each in words:
-            number = number_of[each.line]
-            line = self._lines[number]
-            said = line.words[each.place]
-            assert isinstance(said.said, DrownedWord), "only a Drowned word is guessed"
-            self._lines[number] = dataclasses.replace(
-                line,
-                words=(
-                    *line.words[: each.place],
-                    dataclasses.replace(said, said=dataclasses.replace(said.said, guess=each.word)),
-                    *line.words[each.place + 1 :],
-                ),
-            )
-            changed[number] = None
-        for number in changed:
-            self._saved[number] = _line_sent(number, self._lines[number])
-            for phone in self._phones:
-                phone.tell(self._saved[number])
-
     def _languages_changed(self, changed: Phone, change: SessionChange, language: str | None) -> None:
         # The Source languages are worked out again, then each Phone is told them, the Phone `changed` that joined, left
         # or chose `language` among them.
@@ -401,7 +374,7 @@ def _saved_speech(line: SavedLine) -> Speech:
         line=line.live_line,
         voice=line.voice,
         said_at=line.words[0].start,
-        words=tuple(word.said for word in line.words),
+        words=_texts(line.words),
         final=len(line.words),
         saved=True,
         ends_at=line.words[-1].end,
@@ -415,7 +388,7 @@ def _live_speech(live: LiveLineHeard) -> Speech:
         line=live.id,
         voice=live.voice,
         said_at=live.said_at,
-        words=(*(word.said for word in live.final), *live.provisional),
+        words=(*_texts(live.final), *live.provisional),
         final=len(live.final),
         saved=False,
         ends_at=live.ends_at,
@@ -442,9 +415,9 @@ def bubble_sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
             return Bubble(
                 id,
                 _NO_VOICE if voice is None else voice,
-                _shown(translated),
-                _shown(partial),
-                _shown(heard),
+                translated,
+                partial,
+                heard,
                 speaking,
                 not_translated,
             )
@@ -454,17 +427,9 @@ def bubble_sent(bubble: BubbleNow | BubbleGone) -> Bubble | BubbleEnded:
 
 def _line_sent(number: int, line: SavedLine) -> LineSaved:
     """`line`, the `number`th Saved line, as Phones are sent it."""
-    return LineSaved(number, line.voice, _shown(word.said for word in line.words), line.words[0].start, line.live_line)
+    return LineSaved(number, line.voice, _texts(line.words), line.words[0].start, line.live_line)
 
 
-def _shown(words: Iterable[SaidWord]) -> tuple[ShownWord, ...]:
-    """`words` as a Phone shows them: each word heard as heard; each Drowned word as "…", in grey; and each Guessed word
-    as its guess, marked guessed."""
-    return tuple(
-        ShownWord(word, "heard")
-        if isinstance(word, str)
-        else ShownWord(DROWNED_WORD, "drowned")
-        if word.guess is None
-        else ShownWord(word.guess, "guessed")
-        for word in words
-    )
+def _texts(words: Iterable[transcript.Word]) -> tuple[str, ...]:
+    """Each of `words`' text, in order."""
+    return tuple(word.text for word in words)

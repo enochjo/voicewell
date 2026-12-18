@@ -55,7 +55,6 @@ def _switched_off(needs: str) -> Any:
 
 
 _REMADE = "Stored model outputs remade on a GPU"
-_REFIT = "a word scorer refit"
 
 
 @dataclass(frozen=True)
@@ -64,15 +63,11 @@ class WordsAndLines:
 
     line_pause_seconds: float = field(metadata=_over(0.0))
     longest_line_seconds: float = field(metadata=_over(0.0))
-    words_remembered_seconds: float = field(metadata=_over(0.0))
     word_list_weight: float = field(metadata=_at_least(0.0))
     word_bonus: float
     kept_guesses: int = field(metadata=_at_least(1))
     beam: int = field(metadata=_at_least(1))
-    runner_up_texts: int = field(metadata=_at_least(0))
-    drowned_nudge: float
     turns_remembered_seconds: float = field(metadata=_over(0.0))
-    two_at_once_chance: float = field(metadata=_between(0.0, 1.0))
 
 
 @dataclass(frozen=True)
@@ -86,22 +81,15 @@ class TranslationSection:
     other_language_seconds: float = field(metadata=_between(0.0, 60.0))
     request_after_seconds: float = field(metadata=_between(0.0, 60.0))
     time_limit_seconds: float = field(metadata=_between(0.0, 600.0))
-    guess_after_seconds: float = field(metadata=_between(0.0, 600.0))
-    guess_time_limit_seconds: float = field(metadata=_between(0.0, 600.0))
     meeting_seconds: float = field(metadata=_between(0.0, 3600.0))
     model: str
     most_tokens: int = field(metadata=_between(1, 1_000_000))
-    most_guess_tokens: int = field(metadata=_between(1, 1_000_000))
     # Only the thinking types asked for without a budget of thinking tokens, which no request sends.
     thinking: str = field(metadata=_one_of("disabled", "adaptive"))
-    shown_heard: int = field(metadata=_between(0, 100))
-    least_chance: float = field(metadata=_between(0.0, 1.0))
     repeat_least_letters: int = field(metadata=_between(0, 1000))
     repeat_likeness: float = field(metadata=_between(0.0, 1.0))
     shared_script_sureness: float = field(metadata=_between(0.0, 1.0))
     translating_instructions: str
-    guessing_instructions: str
-    guess_translating_instructions: str
 
 
 @dataclass(frozen=True)
@@ -158,18 +146,6 @@ class NeedsStoredModelOutputsRemade:
 
 
 @dataclass(frozen=True)
-class NeedsAWordScorerRefit:
-    """The word scorer's windows, fitted with its Coefficients: each switched off."""
-
-    spot_seconds: str = _switched_off(_REFIT)
-    other_row_seconds: str = _switched_off(_REFIT)
-    covering_seconds: str = _switched_off(_REFIT)
-    sureness_floor: str = _switched_off(_REFIT)
-    no_top_guess_log_odds: str = _switched_off(_REFIT)
-    most_coverage: str = _switched_off(_REFIT)
-
-
-@dataclass(frozen=True)
 class Config:
     """Every Hyperparameter, by the section it affects, and those switched off, by what they need first."""
 
@@ -177,7 +153,6 @@ class Config:
     translation: TranslationSection
     how_a_run_plays: HowARunPlays
     needs_stored_model_outputs_remade: NeedsStoredModelOutputsRemade
-    needs_a_word_scorer_refit: NeedsAWordScorerRefit
 
     @property
     def transcript_fingerprint(self) -> str:

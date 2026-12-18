@@ -14,8 +14,6 @@ from voicewell.benchmark.viewer.file import ErrorKind
 # The first prototype's 3× and 30 letters for English → Korean: alike on every such Clause kept by 2026-12-15.
 _EXPLAINED_PAST_NORMAL = 6
 _EXPLAINED_FEWEST_CHARACTERS = 23
-# The English Haiku writes for a stretch of speech it didn't hear, never explained however long its translation.
-_UNHEARD = "…"
 # A Clause whose translation has more than this share of its letters in words copied from its source was left
 # untranslated. Guessed as a majority.
 _LEFT_UNTRANSLATED_COPIED_SHARE = 0.5
@@ -41,11 +39,8 @@ def _explained(source: str, target: str) -> ClauseRule:
 
     def explained(said: str, shown: str, _latency_s: float) -> bool:
         source = said.strip()
-        return (
-            normal is not None
-            and source != _UNHEARD
-            and languages.visible_characters(shown)
-            > max(_EXPLAINED_PAST_NORMAL * normal * languages.visible_characters(source), _EXPLAINED_FEWEST_CHARACTERS)
+        return normal is not None and languages.visible_characters(shown) > max(
+            _EXPLAINED_PAST_NORMAL * normal * languages.visible_characters(source), _EXPLAINED_FEWEST_CHARACTERS
         )
 
     return explained

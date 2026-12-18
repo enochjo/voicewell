@@ -1,5 +1,5 @@
 {
-  "layout": 18,
+  "layout": 19,
   "run": "2026-12-08-0930-sample",
   "benchmark": "translation",
   "direction": "eng_Latn→kor_Hang",
@@ -203,18 +203,8 @@
                 "message": {
                   "kind": "live_line",
                   "id": 1,
-                  "final": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    }
-                  ],
-                  "provisional": [
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "final": ["hello"],
+                  "provisional": ["there"],
                   "said_at": 1.0
                 }
               },
@@ -226,24 +216,9 @@
                   "not_translated": false,
                   "id": 0,
                   "voice": 0,
-                  "translated": [
-                    {
-                      "text": "안녕",
-                      "kind": "heard"
-                    }
-                  ],
-                  "spoken": [
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
-                  "heard": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    }
-                  ]
+                  "translated": ["안녕"],
+                  "spoken": ["there"],
+                  "heard": ["hello"]
                 }
               },
               {
@@ -252,16 +227,7 @@
                   "kind": "line_saved",
                   "id": 1,
                   "voice": 2,
-                  "words": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "words": ["hello", "there"],
                   "said_at": 1.0,
                   "live_line": 1
                 }
@@ -272,12 +238,7 @@
                   "kind": "live_line",
                   "id": 2,
                   "final": [],
-                  "provisional": [
-                    {
-                      "text": "um",
-                      "kind": "heard"
-                    }
-                  ],
+                  "provisional": ["um"],
                   "said_at": 3.0
                 }
               },
@@ -321,16 +282,7 @@
                   "kind": "line_saved",
                   "id": 1,
                   "voice": 1,
-                  "words": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "words": ["hello", "there"],
                   "said_at": 1.0,
                   "live_line": 1
                 }
@@ -343,23 +295,9 @@
                   "not_translated": false,
                   "id": 0,
                   "voice": 1,
-                  "translated": [
-                    {
-                      "text": "안녕하세요",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["안녕하세요"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["hello", "there"]
                 }
               },
               {
@@ -378,19 +316,9 @@
                   "not_translated": false,
                   "id": 1,
                   "voice": 1,
-                  "translated": [
-                    {
-                      "text": "음",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["음"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "um",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["um"]
                 }
               },
               {
@@ -420,12 +348,7 @@
                 "message": {
                   "kind": "live_line",
                   "id": 3,
-                  "final": [
-                    {
-                      "text": "hi",
-                      "kind": "heard"
-                    }
-                  ],
+                  "final": ["hi"],
                   "provisional": [],
                   "said_at": 5.0
                 }
@@ -438,19 +361,9 @@
                   "not_translated": false,
                   "id": 2,
                   "voice": 0,
-                  "translated": [
-                    {
-                      "text": "안녕",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["안녕"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "hi",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["hi"]
                 }
               },
               {
@@ -640,7 +553,8 @@
             "given": null,
             "at": 1.2,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Hearing",
@@ -651,7 +565,8 @@
             "given": null,
             "at": 1.6,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -662,7 +577,8 @@
             "given": null,
             "at": 2.0,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -673,7 +589,8 @@
             "given": null,
             "at": 2.1,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -684,7 +601,8 @@
             "given": null,
             "at": 2.2,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -695,7 +613,8 @@
             "given": null,
             "at": 2.3,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -706,7 +625,8 @@
             "given": null,
             "at": 20.0,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Lines",
@@ -717,7 +637,8 @@
             "given": null,
             "at": 2.4,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Hearing",
@@ -728,7 +649,8 @@
             "given": null,
             "at": 4.8,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -739,7 +661,8 @@
             "given": null,
             "at": 4.9,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Translation",
@@ -750,7 +673,8 @@
             "given": null,
             "at": 7.5,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           }
         ],
         "reader": [
@@ -787,24 +711,9 @@
               "not_translated": false,
               "id": 0,
               "voice": 0,
-              "translated": [
-                {
-                  "text": "안녕",
-                  "kind": "heard"
-                }
-              ],
-              "spoken": [
-                {
-                  "text": "there",
-                  "kind": "heard"
-                }
-              ],
-              "heard": [
-                {
-                  "text": "hello",
-                  "kind": "heard"
-                }
-              ]
+              "translated": ["안녕"],
+              "spoken": ["there"],
+              "heard": ["hello"]
             }
           },
           {
@@ -815,23 +724,9 @@
               "not_translated": false,
               "id": 0,
               "voice": 1,
-              "translated": [
-                {
-                  "text": "안녕하세요",
-                  "kind": "heard"
-                }
-              ],
+              "translated": ["안녕하세요"],
               "spoken": [],
-              "heard": [
-                {
-                  "text": "hello",
-                  "kind": "heard"
-                },
-                {
-                  "text": "there",
-                  "kind": "heard"
-                }
-              ]
+              "heard": ["hello", "there"]
             }
           },
           {
@@ -842,19 +737,9 @@
               "not_translated": false,
               "id": 1,
               "voice": 1,
-              "translated": [
-                {
-                  "text": "음",
-                  "kind": "heard"
-                }
-              ],
+              "translated": ["음"],
               "spoken": [],
-              "heard": [
-                {
-                  "text": "um",
-                  "kind": "heard"
-                }
-              ]
+              "heard": ["um"]
             }
           },
           {
@@ -945,18 +830,8 @@
                 "message": {
                   "kind": "live_line",
                   "id": 1,
-                  "final": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    }
-                  ],
-                  "provisional": [
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "final": ["hello"],
+                  "provisional": ["there"],
                   "said_at": 1.0
                 }
               },
@@ -968,24 +843,9 @@
                   "not_translated": false,
                   "id": 0,
                   "voice": 0,
-                  "translated": [
-                    {
-                      "text": "안녕",
-                      "kind": "heard"
-                    }
-                  ],
-                  "spoken": [
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
-                  "heard": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    }
-                  ]
+                  "translated": ["안녕"],
+                  "spoken": ["there"],
+                  "heard": ["hello"]
                 }
               },
               {
@@ -994,16 +854,7 @@
                   "kind": "line_saved",
                   "id": 1,
                   "voice": 2,
-                  "words": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "words": ["hello", "there"],
                   "said_at": 1.0,
                   "live_line": 1
                 }
@@ -1014,12 +865,7 @@
                   "kind": "live_line",
                   "id": 2,
                   "final": [],
-                  "provisional": [
-                    {
-                      "text": "um",
-                      "kind": "heard"
-                    }
-                  ],
+                  "provisional": ["um"],
                   "said_at": 3.0
                 }
               },
@@ -1063,16 +909,7 @@
                   "kind": "line_saved",
                   "id": 1,
                   "voice": 1,
-                  "words": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ],
+                  "words": ["hello", "there"],
                   "said_at": 1.0,
                   "live_line": 1
                 }
@@ -1085,23 +922,9 @@
                   "not_translated": false,
                   "id": 0,
                   "voice": 1,
-                  "translated": [
-                    {
-                      "text": "안녕하세요",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["안녕하세요"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "hello",
-                      "kind": "heard"
-                    },
-                    {
-                      "text": "there",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["hello", "there"]
                 }
               },
               {
@@ -1120,19 +943,9 @@
                   "not_translated": false,
                   "id": 1,
                   "voice": 1,
-                  "translated": [
-                    {
-                      "text": "음",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["음"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "um",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["um"]
                 }
               },
               {
@@ -1162,12 +975,7 @@
                 "message": {
                   "kind": "live_line",
                   "id": 3,
-                  "final": [
-                    {
-                      "text": "hi",
-                      "kind": "heard"
-                    }
-                  ],
+                  "final": ["hi"],
                   "provisional": [],
                   "said_at": 5.0
                 }
@@ -1180,19 +988,9 @@
                   "not_translated": false,
                   "id": 2,
                   "voice": 0,
-                  "translated": [
-                    {
-                      "text": "안녕",
-                      "kind": "heard"
-                    }
-                  ],
+                  "translated": ["안녕"],
                   "spoken": [],
-                  "heard": [
-                    {
-                      "text": "hi",
-                      "kind": "heard"
-                    }
-                  ]
+                  "heard": ["hi"]
                 }
               },
               {
@@ -1397,7 +1195,8 @@
             "given": null,
             "at": 1.2,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Hearing",
@@ -1408,7 +1207,58 @@
             "given": null,
             "at": 1.6,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
+          },
+          {
+            "lane": "Hearing",
+            "phone": "Phone 1",
+            "label": "word picked: hello",
+            "explanation": "The word scorer weighed what was said from 1.0 s to 1.4 s: \"hello\" (90%), nothing said here (10%).",
+            "live_line": null,
+            "given": null,
+            "at": 4.1,
+            "bubble_language": null,
+            "drift": null,
+            "weighed": {
+              "start": 1.0,
+              "end": 1.4,
+              "candidates": [
+                {
+                  "word": "hello",
+                  "chance": 0.9
+                },
+                {
+                  "word": null,
+                  "chance": 0.1
+                }
+              ]
+            }
+          },
+          {
+            "lane": "Hearing",
+            "phone": "Phone 2",
+            "label": "nothing picked",
+            "explanation": "The word scorer weighed what was said from 1.5 s to 1.7 s: nothing said here (60%), \"uh\" (40%).",
+            "live_line": null,
+            "given": null,
+            "at": 4.1,
+            "bubble_language": null,
+            "drift": null,
+            "weighed": {
+              "start": 1.5,
+              "end": 1.7,
+              "candidates": [
+                {
+                  "word": null,
+                  "chance": 0.6
+                },
+                {
+                  "word": "uh",
+                  "chance": 0.4
+                }
+              ]
+            }
           },
           {
             "lane": "Who said it",
@@ -1419,7 +1269,8 @@
             "given": null,
             "at": 2.0,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1430,7 +1281,8 @@
             "given": null,
             "at": 2.1,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1441,7 +1293,8 @@
             "given": null,
             "at": 2.2,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1452,7 +1305,8 @@
             "given": null,
             "at": 2.3,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1463,7 +1317,8 @@
             "given": null,
             "at": 20.0,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Lines",
@@ -1474,7 +1329,8 @@
             "given": null,
             "at": 2.4,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Hearing",
@@ -1485,7 +1341,8 @@
             "given": null,
             "at": 4.8,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1496,7 +1353,8 @@
             "given": null,
             "at": 4.9,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Translation",
@@ -1507,7 +1365,8 @@
             "given": null,
             "at": 7.5,
             "bubble_language": null,
-            "drift": null
+            "drift": null,
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1522,7 +1381,8 @@
               "start": 6.0,
               "end": 7.5,
               "sounds_like": "Voice 2"
-            }
+            },
+            "weighed": null
           },
           {
             "lane": "Who said it",
@@ -1537,7 +1397,8 @@
               "start": 8.0,
               "end": 9.0,
               "sounds_like": null
-            }
+            },
+            "weighed": null
           }
         ],
         "reader": [
@@ -1574,24 +1435,9 @@
               "not_translated": false,
               "id": 0,
               "voice": 0,
-              "translated": [
-                {
-                  "text": "안녕",
-                  "kind": "heard"
-                }
-              ],
-              "spoken": [
-                {
-                  "text": "there",
-                  "kind": "heard"
-                }
-              ],
-              "heard": [
-                {
-                  "text": "hello",
-                  "kind": "heard"
-                }
-              ]
+              "translated": ["안녕"],
+              "spoken": ["there"],
+              "heard": ["hello"]
             }
           },
           {
@@ -1602,23 +1448,9 @@
               "not_translated": false,
               "id": 0,
               "voice": 1,
-              "translated": [
-                {
-                  "text": "안녕하세요",
-                  "kind": "heard"
-                }
-              ],
+              "translated": ["안녕하세요"],
               "spoken": [],
-              "heard": [
-                {
-                  "text": "hello",
-                  "kind": "heard"
-                },
-                {
-                  "text": "there",
-                  "kind": "heard"
-                }
-              ]
+              "heard": ["hello", "there"]
             }
           },
           {
@@ -1629,19 +1461,9 @@
               "not_translated": false,
               "id": 1,
               "voice": 1,
-              "translated": [
-                {
-                  "text": "음",
-                  "kind": "heard"
-                }
-              ],
+              "translated": ["음"],
               "spoken": [],
-              "heard": [
-                {
-                  "text": "um",
-                  "kind": "heard"
-                }
-              ]
+              "heard": ["um"]
             }
           },
           {

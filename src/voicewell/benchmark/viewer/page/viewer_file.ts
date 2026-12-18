@@ -266,10 +266,29 @@ export interface DriftFlag {
 }
 
 /**
+ * One candidate for what was said at a spot: its word, None for nothing said here; and the word scorer's chance it
+ * is what was said.
+ */
+export interface CandidateWeighed {
+  readonly word: string | null;
+  readonly chance: number;
+}
+
+/**
+ * A spot made final, from `start` to `end` seconds on the session's clock: every candidate for what was said there,
+ * likeliest first, their chances adding up to 1. The first is the one shown.
+ */
+export interface SpotWeighed {
+  readonly start: number;
+  readonly end: number;
+  readonly candidates: readonly CandidateWeighed[];
+}
+
+/**
  * What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
  * session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
  * its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; a Bubble's language told,
- * `bubble_language`; and a Local speaker's drift flagged, `drift`; each else None.
+ * `bubble_language`; a Local speaker's drift flagged, `drift`; a spot made final, `weighed`; each else None.
  */
 export interface Saying {
   readonly lane: Lane;
@@ -280,6 +299,7 @@ export interface Saying {
   readonly given: TurnGivenToVoice | null;
   readonly bubble_language: BubbleLanguage | null;
   readonly drift: DriftFlag | null;
+  readonly weighed: SpotWeighed | null;
 }
 
 /**

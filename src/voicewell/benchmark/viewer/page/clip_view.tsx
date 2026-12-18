@@ -40,6 +40,7 @@ import {
   type SaidWord,
   type ShownError,
   type Silent,
+  type SpotBlock,
   scoresShown,
   scrubbed,
   sessionAt,
@@ -492,6 +493,11 @@ const TIMELINE_KEY = (
   </span>
 );
 
+// One of a spot's candidates, its chance beside it and the one shown marked, as a timeline block's tooltip lists it.
+function candidateSaid({ word, chance, isShown }: SpotBlock["candidates"][number]): string {
+  return `${word === null ? "nothing said here" : `“${word}”`} ${Math.round(chance * 100)}%${isShown ? " (shown)" : ""}`;
+}
+
 // Stripes of `colour`, for a voice not settled yet.
 function hatched(colour: string): string {
   return `repeating-linear-gradient(45deg, #fff 0 4px, ${colour}44 4px 8px)`;
@@ -499,13 +505,20 @@ function hatched(colour: string): string {
 
 // The timeline's rows: each one's name and what it holds, its share of the height, and whether it is inside the app.
 const ROWS = [
-  { name: "Said", sub: "the Reference: who really spoke, and what became of each word", share: 0.3 },
-  { name: "On the phone", sub: "each line when it appeared, under the voice it was given", share: 0.26 },
-  { name: "Heard", sub: "inside: the words as the hearing model wrote them", share: 0.2 },
+  { name: "Said", sub: "the Reference: who really spoke, and what became of each word", share: 0.26, colour: "#222" },
+  {
+    name: "On the phone",
+    sub: "each line when it appeared, under the voice it was given",
+    share: 0.22,
+    colour: "#222",
+  },
+  { name: "Heard", sub: "inside: the words as the hearing model wrote them", share: 0.17, colour: "#2b7bd6" },
+  { name: "Words", sub: "inside: each spot's word shown, “–” for nothing", share: 0.14, colour: "#2b7bd6" },
   {
     name: "Who said it",
     sub: "inside: the voice each turn's Local speaker joined; drift, a turn that sounded like another voice",
-    share: 0.24,
+    share: 0.21,
+    colour: "#8e44ad",
   },
 ] as const;
 // The ruler's height, the gap between rows, a row's least height, in px; and how narrow a block is drawn as a plain
@@ -704,7 +717,12 @@ function Timeline({
           words: <>“{words}”</>,
           title: "What the hearing model wrote",
         }))}
-        {drawn(3, timeline.turnsGivenToVoices, ({ voice, speaker, unsettled, givenToOther }) => ({
+        {drawn(3, timeline.words, ({ candidates }) => ({
+          style: { border: "1px solid #2b7bd6", background: "#f5f9fe" },
+          words: candidates[0]?.word ?? "–",
+          title: `The word scorer's candidates here: ${candidates.map(candidateSaid).join(", ")}`,
+        }))}
+        {drawn(4, timeline.turnsGivenToVoices, ({ voice, speaker, unsettled, givenToOther }) => ({
           style: {
             border: givenToOther ? `2px solid ${BAD}` : `1px solid ${colourOf(speaker)}`,
             background: unsettled ? hatched(colourOf(speaker)) : `${colourOf(speaker)}22`,
@@ -730,8 +748,8 @@ function Timeline({
               style={{
                 position: "absolute",
                 left: frame.x(flag.at) - 1,
-                top: tops[3] as number,
-                height: (heights[3] as number) - 4,
+                top: tops[4] as number,
+                height: (heights[4] as number) - 4,
                 padding: "0 0 0 3px",
                 border: "none",
                 borderLeft: `3px solid ${DRIFT}`,
@@ -772,7 +790,7 @@ function Timeline({
                 right: 6,
                 fontSize: 13,
                 fontWeight: 700,
-                color: index < 2 ? "#222" : index === 2 ? "#2b7bd6" : "#8e44ad",
+                color: row.colour,
               }}
             >
               {row.name}

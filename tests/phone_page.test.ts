@@ -80,7 +80,7 @@ function bubbleSent(id: number, words: string, notTranslated = false) {
     kind: "bubble",
     id,
     voice: 1,
-    translated: [{ text: words, kind: "heard" }],
+    translated: [words],
     spoken: [],
     heard: [],
     speaking: false,
@@ -98,8 +98,8 @@ function bubblesOn(screen: Screen) {
 }
 
 // `words` as one line of text, each followed by one space but the last.
-function text(words: readonly { readonly text: string }[]): string {
-  return words.map((word) => word.text).join(" ");
+function text(words: readonly string[]): string {
+  return words.join(" ");
 }
 
 // Fails the test unless `screen` is in a session.
@@ -356,15 +356,15 @@ describe("Showing Bubbles", () => {
   test("a Bubble shows its words, a later one with its id replaces it in place, and it goes when it ends", () => {
     const ann = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": [{"text": "좋은", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}], "speaking": false, "not_translated": false}',
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": ["좋은"], "spoken": [], "heard": ["good"], "speaking": false, "not_translated": false}',
     });
     const bob = next(ann.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": [{"text": "네", "kind": "heard"}], "spoken": [], "heard": [{"text": "yes", "kind": "heard"}], "speaking": false, "not_translated": false}',
+      text: '{"kind": "bubble", "id": 1, "voice": 2, "translated": ["네"], "spoken": [], "heard": ["yes"], "speaking": false, "not_translated": false}',
     });
     const grown = next(bob.screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [{"text": "좋은", "kind": "heard"}, {"text": "아침입니다", "kind": "heard"}], "spoken": [], "heard": [{"text": "good", "kind": "heard"}, {"text": "morning", "kind": "heard"}], "speaking": false, "not_translated": false}',
+      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": ["좋은", "아침입니다"], "spoken": [], "heard": ["good", "morning"], "speaking": false, "not_translated": false}',
     });
     const ended = next(grown.screen, { kind: "message_arrived", text: '{"kind": "bubble_ended", "id": 0}' });
 
@@ -414,7 +414,7 @@ describe("Naming a voice", () => {
   function showingVoice2() {
     const voice2 = next(readyToRecord().screen, {
       kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 4, "voice": 2, "translated": [{"text": "네", "kind": "heard"}], "spoken": [{"text": "좋아요", "kind": "heard"}], "heard": [], "speaking": false, "not_translated": false}',
+      text: '{"kind": "bubble", "id": 4, "voice": 2, "translated": ["네"], "spoken": ["좋아요"], "heard": [], "speaking": false, "not_translated": false}',
     });
     return next(voice2.screen, {
       kind: "message_arrived",

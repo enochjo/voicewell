@@ -21,8 +21,8 @@ function bubblesAt(phone: number, at: number) {
 }
 
 // `words` as one line of text, each followed by one space but the last.
-function text(words: readonly { readonly text: string }[]): string {
-  return words.map((word) => word.text).join(" ");
+function text(words: readonly string[]): string {
+  return words.join(" ");
 }
 
 describe("The Phone's screen", () => {
@@ -44,5 +44,35 @@ describe("The Diarization timeline", () => {
 
     expect(flags("Phone 1")).toEqual([[shown.toReference(7.6), "V2"]]);
     expect(flags("Phone 2")).toEqual([[shown.toReference(9.1), "no known voice"]]);
+  });
+
+  test("shows each final spot of every Phone in the Words row, with its candidates' chances and the one shown marked", () => {
+    const shown = clipShown(clip);
+    const spots = shown
+      .timeline("Phone 1")
+      .words.blocks.map(({ from, to, candidates }) => [
+        from,
+        to,
+        candidates.map(({ word, chance, isShown }) => [word, chance, isShown]),
+      ]);
+
+    expect(spots).toEqual([
+      [
+        shown.toReference(1.0),
+        shown.toReference(1.4),
+        [
+          ["hello", 0.9, true],
+          [null, 0.1, false],
+        ],
+      ],
+      [
+        shown.toReference(1.5),
+        shown.toReference(1.7),
+        [
+          [null, 0.6, true],
+          ["uh", 0.4, false],
+        ],
+      ],
+    ]);
   });
 });

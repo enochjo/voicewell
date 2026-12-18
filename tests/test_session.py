@@ -12,7 +12,7 @@ import httpx2
 import pytest
 from starlette.applications import Starlette
 
-from voicewell.bubbles.translator.fake import FakeTranslator, said_in
+from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.stepped import SteppedClock
 from voicewell.group_voices import GroupVoices
 from voicewell.home_shelf.fake import FakeHomeShelf
@@ -26,7 +26,6 @@ from voicewell.phone_link import (
     HostsPhone,
     SessionEnded,
     SessionLanguages,
-    ShownWord,
     VoicesNotRead,
 )
 from voicewell.played_table import (
@@ -102,9 +101,8 @@ def play_translating(
     config: Config | None = None,
 ) -> tuple[PlayedTable, FakeTranslator]:
     """A session played as `play` plays it, that may hear `speakable` spoken, playing `config` or the shipped Config,
-    with the translator's fake answering each translation
-    and each guess `translator_delay` seconds after it is asked for, failing each if `translator_fails`; and that fake,
-    as the session left it."""
+    with the translator's fake answering each translation `translator_delay` seconds after it is asked for, failing
+    each if `translator_fails`; and that fake, as the session left it."""
     listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat)
     group = voices if voices is not None else GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group")
     made: list[FakeTranslator] = []
@@ -192,9 +190,9 @@ def asked_about(played: PlayedTable) -> list[str]:
     ]
 
 
-def text(words: Sequence[ShownWord]) -> str:
-    """`words` as one line of text, each followed by one space but the last, a Guessed word in square brackets."""
-    return " ".join(f"[{word.text}]" if word.kind == "guessed" else word.text for word in words)
+def text(words: Sequence[str]) -> str:
+    """`words` as one line of text, each followed by one space but the last."""
+    return " ".join(words)
 
 
 def a_session(clock: SteppedClock, stop_at: datetime | None = None, config: Config | None = None) -> SessionGpu:
@@ -253,6 +251,13 @@ class TestJoining:
                 assert await closed_with(phones, ArrivalWithHostPass("a-made-up-host-pass")) is Close.NOT_LET_IN
 
         asyncio.run(joining())
+
+
+# Ann, then Bob, on one Phone.
+TWO_TURNS = [
+    Said("Ann", 1.0, "shall we start with the hall", heard_by={"host": 0.1}),
+    Said("Bob", 6.0, "yes it is booked", heard_by={"host": 0.1}),
+]
 
 
 class TestTheTranscript:
@@ -455,6 +460,86 @@ class TestTheTranscript:
 
         assert transcript == [(1, "right then"), (1, "shall we start")]
 
+    def test_a_word_heard_by_a_later_grid_run_after_an_earlier_one_covered_its_moment_is_shown(self) -> None:
+        # Ann's "the", loud by the Host's Phone, runs into her "hall", which both Phones hear. The Grid run at 6 s,
+        # hearing from 2 s, hears "the" over the start of "hall", so hears "all"; the one at 8 s, hearing from 4 s,
+        # hears "hall" alone. The Guest's Phone hears "hall" in both.
+        script = [
+            Said("Ann", 1.0, "good morning", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 3.65, "the", heard_by={"host": 0.2}),
+            Said("Ann", 4.0, "hall", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=12)
+
+        assert shown_by(played, "host") == [(1, "good morning"), (1, "the hall")]
+
+    def test_partial_words_show_before_their_line_is_saved(self) -> None:
+        played = play(TWO_TURNS, {"host": SimulatedPhone(sound_at(TWO_TURNS, "host"))}, seconds=13)
+
+        shown = showings(played)
+        assert shown_by(played, "host") == [(1, "shall we start with the hall"), (2, "yes it is booked")]
+        for saved in shown_by(played, "host"):
+            at = next(n for n, showing in enumerate(shown) if saved in showing)
+            # Before it is saved, its Live line shows some of its words that may still change.
+            assert any(
+                line[0] == "live" and line[2] and saved[1].startswith(f"{line[1]} {line[2]}".strip())
+                for showing in shown[:at]
+                for line in showing
+            )
+
+    def test_a_saved_line_never_changes(self) -> None:
+        played = play(TWO_TURNS, {"host": SimulatedPhone(sound_at(TWO_TURNS, "host"))}, seconds=13)
+
+        shown = showings(played)
+        for saved in shown_by(played, "host"):
+            at = next(n for n, showing in enumerate(shown) if saved in showing)
+            assert all(saved in showing for showing in shown[at:])
+
+    def test_a_word_heard_on_every_phone_with_a_sure_top_guess_is_shown(self) -> None:
+        script = [Said("Ann", 1.0, "good morning", heard_by={"host": 0.1, "guest": 0.1})]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest")),
+        }
+
+        played = play(script, phones, seconds=8)
+
+        assert shown_by(played, "host") == [(1, "good morning")]
+
+    def test_the_last_words_of_a_recording_are_in_a_saved_line(self) -> None:
+        # Ann talks until moments before a Phone that alone hears her last words leaves: the Guest's, while the Host's
+        # stays; or the Host's, as both leave at once. A reader's Phone, which never records, stays.
+        for last_heard_by, leaving in [("guest", ("guest",)), ("host", ("host", "guest"))]:
+            script = [
+                Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.1}),
+                Said("Ann", 4.3, "shall we start", heard_by={last_heard_by: 0.1}),
+            ]
+            phones = {
+                name: SimulatedPhone(sound_at(script, name), leaves_at=7.0 if name in leaving else None)
+                for name in ("host", "guest")
+            }
+            phones["reader"] = SimulatedPhone(sound_at([], "reader"), taps_at_own_clock=60.0)
+
+            played = play(script, phones, seconds=12)
+
+            assert shown_by(played, "reader")[-1] == (1, "shall we start")
+
+    def test_a_word_heard_while_its_phone_had_no_diarizer_speaker_is_shown_under_a_voice(self) -> None:
+        # Ann opens with "right then", which the Diarizer misses, long before any speech it marks on her Phone.
+        script = [
+            Said("Ann", 1.0, "right then", heard_by={"host": 0.1}, marked=False),
+            Said("Ann", 16.0, "shall we start", heard_by={"host": 0.1}),
+        ]
+
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(sound_at(script, "host")), seconds=21)
+
+        assert transcript == [(1, "right then"), (1, "shall we start")]
+
     def test_the_trace_says_which_local_speaker_each_shown_word_went_to(self) -> None:
         script = [
             Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
@@ -488,6 +573,29 @@ class TestTheTranscript:
             "yes",
             "please",
         }
+
+    def test_the_trace_gives_each_final_spots_candidates_and_their_chances_the_one_shown_likeliest(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest")),
+        }
+
+        played = play(script, phones, seconds=10)
+
+        weighed = [moment.weighed for moment in played.trace if moment.weighed is not None]
+        # Each spot shows its likeliest candidate, among them nothing said here, None, their chances adding up to 1.
+        shown = [spot.candidates[0].word for spot in weighed if spot.candidates[0].word is not None]
+        assert shown == ["shall", "we", "start", "yes", "please"]
+        for spot in weighed:
+            chances = [candidate.chance for candidate in spot.candidates]
+            assert chances == sorted(chances, reverse=True)
+            assert sum(chances) == pytest.approx(1)
+            assert None in [candidate.word for candidate in spot.candidates]
+            assert spot.start < spot.end
 
     def test_the_trace_says_once_which_voice_each_phones_local_speakers_joined_and_when(self) -> None:
         script = [
@@ -648,7 +756,7 @@ class TestTargetLanguages:
 
         assert last_bubbles(played, "host") == ["안녕하세요 여러분.", "good morning everyone."]
         assert last_bubbles(played, "guest") == ["[zho_Hans] 안녕하세요 여러분.", "good morning everyone."]
-        assert [said_in(request.speech) for request in translator.requests] == ["안녕하세요 여러분."]
+        assert [text(request.speech) for request in translator.requests] == ["안녕하세요 여러분."]
         # What the Phones are sent marks Ann's Bubble, and only hers, not translated.
         assert last_bubbles_sent(played, "host") == [("안녕하세요 여러분.", False), ("good morning everyone.", True)]
         assert last_bubbles_sent(played, "guest") == [
@@ -662,7 +770,7 @@ KOREAN_AND_ENGLISH = frozenset({"eng_Latn", "kor_Hang"})
 
 class TestSourceLanguagesFollowEachPhone:
     def test_changing_i_speak_mid_session_changes_the_source_languages_from_then_on_keeping_bubbles_shown(self) -> None:
-        # Both Phones speak English until the Guest's says "I speak 한국어" at 6 s.
+        # Both Phones speak English until the Guest's says "I speak 한국어" at 7 s.
         script = [
             Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.05}),
             Said("Minji", 9.0, "안녕하세요 여러분.", heard_by={"host": 0.05, "guest": 0.1}),
@@ -675,7 +783,7 @@ class TestSourceLanguagesFollowEachPhone:
                 clock_offset=0.1,
                 stamps_late_by=0.1,
                 reads_in="eng_Latn",
-                speaks_from=((6.0, "kor_Hang"),),
+                speaks_from=((7.0, "kor_Hang"),),
             ),
         }
 
@@ -701,7 +809,7 @@ class TestSourceLanguagesFollowEachPhone:
             "안녕하세요 여러분.",
             "[kor_Hang] SHALL WE BEGIN.",
         ]
-        assert {(said_in(request.speech), request.target_language) for request in translator.requests} == {
+        assert {(text(request.speech), request.target_language) for request in translator.requests} == {
             ("안녕하세요 여러분.", "eng_Latn"),
             ("shall we begin.", "kor_Hang"),
         }

@@ -1,6 +1,5 @@
 """The translator's Replay, for the Benchmark: a request made before, word for word, model and instructions included, is
-answered at once from the reply kept, and only a new one goes to the translator. Translation requests, guesses and guesses
-put into words are each kept so."""
+answered at once from the reply kept, and only a new one goes to the translator."""
 
 import asyncio
 import hashlib
@@ -8,17 +7,7 @@ import json
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
-from voicewell.bubbles.translator import (
-    TranslatorRequest,
-    Clause,
-    Guess,
-    GuessToTranslate,
-    ToGuess,
-    ToTranslate,
-    TranslatedGuess,
-    Translation,
-    Translator,
-)
+from voicewell.bubbles.translator import Clause, ToTranslate, Translation, Translator
 
 
 class KeptReplies(Protocol):
@@ -34,9 +23,9 @@ class Replay:
     """`translator`, its replies kept in `kept` by the request whole, as `sent` says it: a request kept is answered at once
     from its reply, costing nothing; any other goes to `translator`, and a reply is kept. A request already out waits for
     that one's reply, as kept, so requests at once get the same reply as requests one after another. `fresh` and `remembered`
-    count the requests each way, of every kind, and `failed` the fresh ones given no reply."""
+    count the requests each way, and `failed` the fresh ones given no reply."""
 
-    def __init__(self, translator: Translator, sent: Callable[[TranslatorRequest], str], kept: KeptReplies) -> None:
+    def __init__(self, translator: Translator, sent: Callable[[ToTranslate], str], kept: KeptReplies) -> None:
         self._translator = translator
         self._sent = sent
         self._kept = kept
@@ -54,25 +43,9 @@ class Replay:
             lambda kept: Translation(tuple(Clause(last_word, text) for last_word, text in kept), 0.0),
         )
 
-    async def guess(self, request: ToGuess) -> Guess | None:
-        return await self._replied(
-            request,
-            lambda: self._translator.guess(request),
-            lambda reply: list(reply.words),
-            lambda kept: Guess(tuple(kept), 0.0),
-        )
-
-    async def translate_guess(self, request: GuessToTranslate) -> TranslatedGuess | None:
-        return await self._replied(
-            request,
-            lambda: self._translator.translate_guess(request),
-            lambda reply: reply.word,
-            lambda kept: TranslatedGuess(kept, 0.0),
-        )
-
     async def _replied[R](
         self,
-        request: TranslatorRequest,
+        request: ToTranslate,
         fresh: Callable[[], Awaitable[R | None]],
         to_keep: Callable[[R], object],
         from_kept: Callable[[Any], R],
