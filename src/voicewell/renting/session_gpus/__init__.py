@@ -17,16 +17,13 @@ class SessionGpuSettings:
     """The settings a session's GPU runs its Session app with, each set as the variable of its name in capitals, such as
     SHARED_SECRET. Its keys reach it only on the GPU."""
 
-    # The permanent id of the Group the session is held for.
-    group: str
-    # This session's Shared secret, which every Front desk ask it answers carries.
+    # This session's Shared secret, which every Front desk ask it answers carries, as does each ask it makes of the
+    # Front desk.
     shared_secret: str
+    # Where the session reaches the Front desk, such as https://voicewell.stream, for its Group's Enrolled voices.
+    front_desk_address: str
     # The Anthropic key, which translates the session's Bubbles.
     anthropic_api_key: str
-    # The Home shelf's bucket, and the Session key, which reaches only its Groups' Enrolled voices there.
-    tigris_home_bucket: str
-    tigris_session_key_id: str
-    tigris_session_secret: str
     # When RunPod stops the session's GPU, which the session ends itself shortly before.
     stop_at: datetime
 
@@ -37,21 +34,17 @@ CODE_PATH = "/session-code"
 
 class SessionGpus(Protocol):
     """Renting's port to its sessions' GPUs: a GPU rented for a session runs its Session app, holding the session's
-    Shared secret, and is then made any Front desk ask carrying it. Every session's GPU is reached at the one Session
-    address, but only the GPU holding the Shared secret an ask carries answers it."""
+    Shared secret, reached at the Session address its tunnel leads to, and is then made any Front desk ask carrying it
+    there."""
 
-    # The Session address: where every session's GPU is reached, by Phones as by the Front desk asks.
-    @property
-    def session_address(self) -> str: ...
-
-    async def start(self, card: Card, group: str, shared_secret: str, stop_at: datetime) -> str | None:
-        """A new GPU on `card`, or None if none is free, running the Session app for the Group `group` with `shared_secret`
-        until it exits, stopped by RunPod at `stop_at`. Ready once it answers a Front desk ask."""
+    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
+        """A new GPU on `card`, or None if none is free, running the Session app with `shared_secret` until it exits,
+        reached through the tunnel `tunnel_token` opens, stopped at `stop_at`; ready once it answers an ask."""
         ...
 
     async def ask[Answer: DataclassInstance](
-        self, front_desk_ask: FrontDeskAsk[Answer], shared_secret: str
+        self, front_desk_ask: FrontDeskAsk[Answer], session_address: str, shared_secret: str
     ) -> Answer | None:
-        """Makes `front_desk_ask` once, carrying `shared_secret`, of the session holding it, and returns its answer, or
-        None when no GPU gives one that reads as the ask's, such as while its session is still starting."""
+        """Makes `front_desk_ask` once, carrying `shared_secret`, of the session at `session_address`, and returns its
+        answer, or None when no GPU gives one that reads as the ask's, such as while its session is still starting."""
         ...

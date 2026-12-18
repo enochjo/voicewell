@@ -22,6 +22,7 @@ from voicewell.phone_link import (
     ArrivalWithHostPass,
     ArrivalWithInvite,
     Close,
+    CreditsRunningLow,
     GuestsPhone,
     HostsPhone,
     SessionEnded,
@@ -42,8 +43,19 @@ from voicewell.played_table import (
     play_table,
     shipped_config,
 )
-from voicewell.renting import HOST_PASS_ASK, INVITE_ASK, HostPassAnswer
+from voicewell.renting import (
+    CREDITS_LOW_ASK,
+    END_ASK,
+    HAIKU_USED_ASK,
+    HOST_PASS_ASK,
+    INVITE_ASK,
+    CreditsLowAnswer,
+    EndingAnswer,
+    HaikuUsedAnswer,
+    HostPassAnswer,
+)
 from voicewell.startups.session_gpu import SessionGpu, session_gpu
+from voicewell.voice_files import on_the_home_shelf
 
 SHARED_SECRET = "shared-secret-1"
 ENGLISH = frozenset({"eng_Latn"})
@@ -104,7 +116,7 @@ def play_translating(
     with the translator's fake answering each translation `translator_delay` seconds after it is asked for, failing
     each if `translator_fails`; and that fake, as the session left it."""
     listener = FakeListener(script, BUILDS, fails_at_beat=fails_at_beat)
-    group = voices if voices is not None else GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group")
+    group = voices if voices is not None else voices_on(FakeHomeShelf(SteppedClock()), "a group")
     made: list[FakeTranslator] = []
 
     def translator(clock: SteppedClock) -> FakeTranslator:
@@ -195,6 +207,12 @@ def text(words: Sequence[str]) -> str:
     return " ".join(words)
 
 
+def voices_on(shelf: FakeHomeShelf, group: str, clock: SteppedClock | None = None) -> GroupVoices:
+    """The Enrolled voices of the Group whose permanent id is `group`, kept on `shelf` as the Front desk keeps them, a
+    failed save tried again after a wait on `clock`, or at once unless given."""
+    return GroupVoices.kept_in(on_the_home_shelf(shelf, group), clock or SteppedClock())
+
+
 def a_session(clock: SteppedClock, stop_at: datetime | None = None, config: Config | None = None) -> SessionGpu:
     """A session, as its startup puts it together, hearing through the Listener's fake, which hears
     nothing, on the stepped clock `clock`, its GPU stopped by RunPod at `stop_at`, unless given a while off, playing
@@ -203,7 +221,7 @@ def a_session(clock: SteppedClock, stop_at: datetime | None = None, config: Conf
         SHARED_SECRET,
         FakeListener([], BUILDS),
         clock,
-        GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "a group"),
+        voices_on(FakeHomeShelf(SteppedClock()), "a group"),
         FakeTranslator(clock, delay=0),
         stop_at or a_while_off(clock),
         config or shipped_config(),
@@ -923,9 +941,7 @@ class TestNamingVoices:
         }
         shelf = FakeHomeShelf(SteppedClock())
 
-        played = play(
-            script, phones, seconds=16, fails_at_beat=5, voices=GroupVoices.on_the_home_shelf(shelf, "our group")
-        )
+        played = play(script, phones, seconds=16, fails_at_beat=5, voices=voices_on(shelf, "our group"))
 
         assert {name: played.shown[name][-1].names for name in phones} == {"host": {1: "Ann"}, "guest": {1: "Ann"}}
         assert names_enrolled(shelf) == ["Ann"]
@@ -939,7 +955,7 @@ class TestNamingVoices:
         phone = SimulatedPhone(sound_at(script, "host"), names_voices=((8.0, 1, "Anm"), (10.0, 1, "Ann")))
         shelf = FakeHomeShelf(SteppedClock())
 
-        play(script, {"host": phone}, seconds=14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
+        play(script, {"host": phone}, seconds=14, voices=voices_on(shelf, "our group"))
 
         assert names_enrolled(shelf) == ["Ann"]
 
@@ -977,7 +993,7 @@ class TestNamingVoices:
             "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
         }
 
-        played = play(script, phones, seconds=8, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
+        played = play(script, phones, seconds=8, voices=voices_on(shelf, "our group"))
 
         told = {name: [each.message for each in played.received[name]] for name in phones}
         assert VoicesNotRead() in told["host"]
@@ -1000,7 +1016,7 @@ def played_to(
 
     async def playing() -> tuple[dict[str, tuple[Received, ...]], bool]:
         clock = SteppedClock.moved_only_by_steps()
-        voices = GroupVoices.on_the_home_shelf(shelf, "our group")
+        voices = voices_on(shelf, "our group", clock)
         session = session_gpu(
             SHARED_SECRET,
             FakeListener(script, BUILDS),
@@ -1047,7 +1063,7 @@ class TestEndingASession:
 
         async def ending() -> tuple[bool, dict[str, tuple[Received, ...]]]:
             clock = SteppedClock.moved_only_by_steps()
-            voices = GroupVoices.on_the_home_shelf(shelf, "our group")
+            voices = voices_on(shelf, "our group", clock)
             session = session_gpu(
                 SHARED_SECRET,
                 FakeListener(script, BUILDS),
@@ -1073,6 +1089,47 @@ class TestEndingASession:
         assert not ended_while_saving
         assert {name: told(each).count(SessionEnded()) for name, each in received.items()} == {"host": 1, "guest": 1}
         assert names_enrolled(shelf) == ["Ann"]
+
+    def test_a_name_given_while_the_front_desk_is_unreachable_is_saved_once_it_is_back_and_the_session_waits_for_it(
+        self,
+    ) -> None:
+        script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1})]
+        # The Host names Ann's voice, then at once ends the session, while the Front desk can't be reached.
+        phone = SimulatedPhone(sound_at(script, "host"), names_voices=((8.0, 1, "Ann"),), ends_session_at=8.0)
+        shelf = FakeHomeShelf(SteppedClock())
+
+        async def ending() -> tuple[bool, bool, list[str]]:
+            clock = SteppedClock.moved_only_by_steps()
+            voices = voices_on(shelf, "our group", clock)
+            session = session_gpu(
+                SHARED_SECRET,
+                FakeListener(script, BUILDS),
+                clock,
+                voices,
+                FakeTranslator(clock, 0),
+                a_while_off(clock),
+                shipped_config(),
+            )
+            ended = asyncio.ensure_future(session.ended())
+            async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:
+                table = await stand_ins.seat_simulated(
+                    await a_host_pass(session.web_interface), beside_a_listener({"host": phone})
+                )
+                await table.play_until(7.5)
+                shelf.unreachable = True
+                await table.play_until(60)
+                ended_while_unreachable = ended.done()
+                kept_while_unreachable = shelf.files == {}
+                shelf.unreachable = False
+                await clock.step(10)
+                await ended
+                return ended_while_unreachable, kept_while_unreachable, names_enrolled(shelf)
+
+        ended_while_unreachable, kept_while_unreachable, names = asyncio.run(ending())
+
+        assert not ended_while_unreachable
+        assert kept_while_unreachable
+        assert names == ["Ann"]
 
     def test_a_guest_cant_end_a_session(self) -> None:
         script = [Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1})]
@@ -1107,10 +1164,122 @@ class TestEndingASession:
         assert not ended_early
         assert hosts[-1] == guests[-1] == SessionEnded()
 
+    def test_the_front_desks_end_ask_ends_the_session_as_at_the_longest_run(self) -> None:
+        async def running() -> tuple[EndingAnswer | None, list[object], list[object]]:
+            clock = SteppedClock.moved_only_by_steps()
+            session = a_session(clock)
+            ended = asyncio.ensure_future(session.ended())
+            async with StandInPhones(session.web_interface, clock, clock.now()) as phones:
+                host = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session.web_interface)))
+                assert isinstance(host.told, HostsPhone)
+                guest = await phones.arrive(ArrivalWithInvite(host.told.invite))
+                answer = await END_ASK.make(
+                    "https://session.voicewell.test", SHARED_SECRET, httpx2.ASGITransport(app=session.web_interface)
+                )
+                await ended
+                return answer, told(host.received), told(guest.received)
+
+        answer, hosts, guests = asyncio.run(running())
+
+        assert answer == EndingAnswer()
+        assert hosts[-1] == guests[-1] == SessionEnded()
+
+    def test_the_front_desks_credits_low_ask_warns_the_hosts_phone_alone(self) -> None:
+        async def running() -> tuple[CreditsLowAnswer | None, list[object], list[object]]:
+            clock = SteppedClock()
+            session = a_session(clock).web_interface
+            async with StandInPhones(session, clock, clock.now()) as phones:
+                host = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
+                assert isinstance(host.told, HostsPhone)
+                guest = await phones.arrive(ArrivalWithInvite(host.told.invite))
+                answer = await CREDITS_LOW_ASK.make(
+                    "https://session.voicewell.test", SHARED_SECRET, httpx2.ASGITransport(app=session)
+                )
+                return answer, told(host.received), told(guest.received)
+
+        answer, hosts, guests = asyncio.run(running())
+
+        assert answer == CreditsLowAnswer()
+        assert hosts.count(CreditsRunningLow()) == 1
+        assert CreditsRunningLow() not in guests
+
+
+class TestReportingHaiku:
+    def test_the_front_desks_haiku_ask_gets_every_token_haiku_was_charged_for_so_far_only_with_the_shared_secret(
+        self,
+    ) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1})]
+        phone = SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")
+        clock = SteppedClock.moved_only_by_steps()
+        translator = FakeTranslator(clock, 0)
+
+        async def asking() -> tuple[HaikuUsedAnswer | None, HaikuUsedAnswer | None]:
+            session = session_gpu(
+                SHARED_SECRET,
+                FakeListener(script, BUILDS),
+                clock,
+                voices_on(FakeHomeShelf(SteppedClock()), "a group"),
+                translator,
+                a_while_off(clock),
+                shipped_config(),
+            )
+            async with StandInPhones(session.web_interface, clock, clock.now()) as stand_ins:
+                table = await stand_ins.seat_simulated(
+                    await a_host_pass(session.web_interface), beside_a_listener({"host": phone})
+                )
+                await table.play_until(12)
+                address, app = "https://session.voicewell.test", session.web_interface
+                return (
+                    await HAIKU_USED_ASK.make(address, SHARED_SECRET, httpx2.ASGITransport(app=app)),
+                    await HAIKU_USED_ASK.make(address, "another-secret", httpx2.ASGITransport(app=app)),
+                )
+
+        answered, refused = asyncio.run(asking())
+
+        # One translation, of 1,000 tokens read and 200 written.
+        assert answered == HaikuUsedAnswer(1000, 200)
+        assert refused is None
+
+    def test_an_ended_session_waits_to_be_asked_for_haikus_tokens_so_its_last_minute_of_haiku_is_charged_too(
+        self,
+    ) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1})]
+        phone = SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang")
+        clock = SteppedClock.moved_only_by_steps()
+
+        async def ending() -> tuple[bool, HaikuUsedAnswer | None, bool]:
+            session = session_gpu(
+                SHARED_SECRET,
+                FakeListener(script, BUILDS),
+                clock,
+                voices_on(FakeHomeShelf(SteppedClock()), "a group"),
+                FakeTranslator(clock, 0),
+                a_while_off(clock),
+                shipped_config(),
+            )
+            address, app = "https://session.voicewell.test", session.web_interface
+            async with StandInPhones(app, clock, clock.now()) as stand_ins:
+                table = await stand_ins.seat_simulated(await a_host_pass(app), beside_a_listener({"host": phone}))
+                await table.play_until(12)
+                await END_ASK.make(address, SHARED_SECRET, httpx2.ASGITransport(app=app))
+                await session.ended()
+                reported = asyncio.ensure_future(session.haiku_reported())
+                await asyncio.sleep(0)
+                reported_before_asked = reported.done()
+                answer = await HAIKU_USED_ASK.make(address, SHARED_SECRET, httpx2.ASGITransport(app=app))
+                await reported
+                return reported_before_asked, answer, reported.done()
+
+        reported_before_asked, answer, reported = asyncio.run(ending())
+
+        assert not reported_before_asked
+        assert answer == HaikuUsedAnswer(1000, 200)
+        assert reported
+
 
 def names_enrolled(shelf: FakeHomeShelf) -> list[str]:
     """The Voice name of each Enrolled voice the Group named "our group" has on `shelf`, in alphabetical order."""
-    voices = GroupVoices.on_the_home_shelf(shelf, "our group").read(lambda *_: None)
+    voices = voices_on(shelf, "our group").read(lambda *_: None)
     assert voices is not None
     return sorted(voice.name for voice in voices)
 
@@ -1123,7 +1292,7 @@ def a_group_that_named_ann() -> GroupVoices:
         Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
         Said("Ann", 7.0, "first we book the hall", heard_by={"host": 0.1}),
     ]
-    voices = GroupVoices.on_the_home_shelf(FakeHomeShelf(SteppedClock()), "our group")
+    voices = voices_on(FakeHomeShelf(SteppedClock()), "our group")
     phone = SimulatedPhone(sound_at(script, "host"), names_voices=((12.0, 1, "Ann"),))
     play(script, {"host": phone}, seconds=16, voices=voices)
     return voices

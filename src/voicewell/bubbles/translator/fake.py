@@ -3,12 +3,15 @@ plainly not a translation, so no test leans on answers like a real translator's.
 
 import asyncio
 
+from voicewell.anthropic import TokensUsed
 from voicewell.bubbles.translator import Clause, ToTranslate, Translation
 from voicewell.clock import Clock
 
 
 # What each answer the fake gives costs, in US cents.
 CENTS_AN_ANSWER = 1.0
+# The tokens each answer the fake gives is charged for, read and written.
+TOKENS_AN_ANSWER = TokensUsed(1000, 200)
 # What ends a clause of the fake's answers: a comma or anything that ends a sentence.
 _CLAUSE_ENDS = (",", ".", "?", "!")
 
@@ -16,8 +19,8 @@ _CLAUSE_ENDS = (",", ".", "?", "!")
 class FakeTranslator:
     """A Translator answering one clause per comma or sentence end in capitals tagged with the Target language,
     "[kor_Hang] GOOD MORNING,", in Hangul if `in_hangul`, each letter as `each_letter_as`, as any `model`; each `delay`
-    s later on `clock`, for 1 cent. Knobs below; `requests` holds each Translation request, in order; `most_at_once`
-    the most at once."""
+    s later on `clock`, for 1 cent and TOKENS_AN_ANSWER, summed in `used`. Knobs below; `requests` holds each
+    Translation request, in order; `most_at_once` the most at once."""
 
     def __init__(
         self,
@@ -41,6 +44,7 @@ class FakeTranslator:
         self.requests: list[ToTranslate] = []
         self.most_at_once = 0
         self._at_once = 0
+        self.used = TokensUsed(0, 0)
 
     async def translate(self, request: ToTranslate) -> Translation | None:
         self.requests.append(request)
@@ -65,6 +69,7 @@ class FakeTranslator:
             Clause(end, self._written(" ".join([*tag, " ".join(words[start:end]).upper()])))
             for start, end in zip(starts, ends, strict=False)
         )
+        self.used += TOKENS_AN_ANSWER
         return Translation(clauses, CENTS_AN_ANSWER)
 
     def sent(self, request: ToTranslate) -> str:

@@ -6,5 +6,5 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/accounts.sh
 source scripts/accounts.sh
 
-TIGRIS_HOME_BUCKET="$(key tigris-home-bucket || true)" TIGRIS_SESSION_KEY_ID="$(key tigris-session-key-id || true)" \
-  TIGRIS_SESSION_SECRET="$(key tigris-session-secret || true)" exec uv run --locked shelf "$@"
+TIGRIS_HOME_BUCKET="$(key tigris-home-bucket || true)" TIGRIS_HOME_KEY_ID="$(key tigris-home-key-id || true)" \
+  TIGRIS_HOME_SECRET="$(key tigris-home-secret || true)" exec uv run --locked shelf "$@"

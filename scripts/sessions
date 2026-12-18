@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Lists the sessions starting or live, ends any one, and sets the Session cap, run by hand on the Mac; scripts/sessions
+# --help says how. It runs on the Front desk's machine through Fly's own SSH access, so it needs no key of its own.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+exec fly ssh console --app voicewell-front-desk --quiet --command "/app/.venv/bin/sessions $(printf '%q ' "$@")"

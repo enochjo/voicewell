@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Runs Voicewell on the Mac to try in a browser, with RunPod faked so nothing is rented or paid for. Open the link it
-# prints, which carries the Mac's Owner pass; Ctrl-C stops it.
+# prints and sign in with the owner's Google account; Ctrl-C stops it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
 
 scripts/build-phone-page
-uv run --locked on-the-mac
+GOOGLE_CLIENT_ID=$(key voicewell-google-client-id) OWNER_EMAIL=$(key voicewell-owner-email) uv run --locked on-the-mac

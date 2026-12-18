@@ -5,10 +5,14 @@ import asyncio
 import contextlib
 import errno
 import logging
+import os
 import socket
+import tempfile
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -16,19 +20,27 @@ import uvicorn
 from starlette.applications import Starlette
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from voicewell.accounts import Accounts
+from voicewell.accounts.google_sign_in import GoogleAccount, GoogleSignIn
+from voicewell.accounts.google_sign_in.adapter import GoogleTokenInfo
 from voicewell.bubbles.translator.fake import FakeTranslator
 from voicewell.clock.adapter import SystemClock
+from voicewell.credits import Credits
+from voicewell.credits.stripe.fake import FakeStripe
+from voicewell.front_desk_database import FrontDeskDatabase
 from voicewell.group_voices import GroupVoices
 from voicewell.candidates import TODAY
 from voicewell.hearing.listener.fake import FakeListener
+from voicewell.home_shelf.fake import FakeHomeShelf
 from voicewell.renting import SESSION, Card, Renting, Sessions
+from voicewell.renting.cloudflare import Tunnel
 from voicewell.renting.code import packed_code
 from voicewell.renting.runpod import RunPod
 from voicewell.renting.runpod.fake import FakeRunPod
 from voicewell.renting.front_desk_asks import FrontDeskAsk
-from voicewell.settings import shipped_config
+from voicewell.settings import read_settings, shipped_config
 from voicewell.startups import log_to_output
-from voicewell.startups.front_desk import CHECKOUT, PHONE_PAGE_FILES, front_desk
+from voicewell.startups.front_desk import CHECKOUT, PHONE_PAGE_FILES, FrontDesk, front_desk
 from voicewell.startups.session_gpu import session_gpu
 
 if TYPE_CHECKING:
@@ -36,13 +48,22 @@ if TYPE_CHECKING:
 
 FRONT_DESK_PORT = 8080
 SESSION_PORT = 8081
-# The Mac's own Owner pass, apart from the Front desk's on Fly: nothing on the Mac is reachable from other machines.
-OWNER_PASS = "on-the-mac"
+
+
+@dataclass(frozen=True)
+class OnTheMacSettings:
+    """The settings Voicewell on the Mac reads, each from the variable of its name in capitals, as the Front desk's."""
+
+    # Voicewell's Google sign-in client, which the Mac's Phone page signs in with, as the Front desk's does.
+    google_client_id: str
+    # The owner's Google email, as the Front desk's.
+    owner_email: str
 
 
 def main() -> None:
     """Serves the Front desk at http://localhost:8080 and the Session address at http://localhost:8081 until stopped.
     Each session rents from a fake RunPod and hears nothing. Nothing is reachable from other machines."""
+    settings = read_settings(os.environ, OnTheMacSettings)
     # Warnings alone, so a session's entry for every Shared trip doesn't bury them.
     log_to_output(logging.WARNING)
     # One server on both ports, so one Ctrl-C stops both. Each port listens on both of the Mac's own addresses,
@@ -52,17 +73,28 @@ def main() -> None:
         for port in (FRONT_DESK_PORT, SESSION_PORT)
         for address, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6))
     ]
-    print(f"Open http://localhost:{FRONT_DESK_PORT}/#owner={OWNER_PASS} to try Voicewell. Ctrl-C stops it.")
-    asyncio.run(_serve(listening))
+    print(f"Open http://localhost:{FRONT_DESK_PORT} to try Voicewell. Ctrl-C stops it.")
+    asyncio.run(_serve(listening, settings))
 
 
-async def _serve(listening: list[socket.socket]) -> None:
+async def _serve(listening: list[socket.socket], settings: OnTheMacSettings) -> None:
     """Serves the Front desk and its sessions on `listening` until stopped, or until a session fails, which stops it."""
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")], clock)
-    async with SessionsOnTheMac.running(runpod, f"http://localhost:{SESSION_PORT}") as sessions:
-        renting = Renting(runpod, clock, Sessions(sessions, TODAY.memory_gb))
-        desk = front_desk(renting, PHONE_PAGE_FILES, OWNER_PASS, packed_code(CHECKOUT))
+    async with SessionsOnTheMac.running(runpod) as sessions:
+        # The Front desk's database lasts only while the Mac runs it, its copies kept in memory.
+        database = FrontDeskDatabase(Path(tempfile.mkdtemp()) / "front-desk.sqlite3", FakeHomeShelf(clock))
+        tunnels = OneAddressOnTheMac(f"http://localhost:{SESSION_PORT}")
+        # Stripe faked with test keys: Buy shows only to the owner, and its Checkout page leads nowhere.
+        credits = Credits(database, clock, FakeStripe(test_mode=True))
+        google = GiftedOnTheMac(GoogleTokenInfo(settings.google_client_id), credits)
+        # A session on the Mac keeps its Group's voices in memory, so reaches none at the Front desk.
+        voices = FakeHomeShelf(clock)
+        accounts = Accounts(database, google, settings.owner_email, credits, voices)
+        renting = Renting(runpod, clock, Sessions(sessions, tunnels, TODAY.memory_gb, database, accounts, credits))
+        # Every session on the Mac answers at the one Session address, so only one runs at once.
+        renting.set_session_cap(1)
+        desk = front_desk(FrontDesk(renting, accounts, credits, voices), PHONE_PAGE_FILES, packed_code(CHECKOUT))
 
         async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
             app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions
@@ -71,14 +103,32 @@ async def _serve(listening: list[socket.socket]) -> None:
         await uvicorn.Server(uvicorn.Config(by_port, lifespan="off")).serve(sockets=listening)
 
 
+@dataclass(frozen=True)
+class GiftedOnTheMac:
+    """Google sign-in through `google`, giving each Account $5.00 of Gifts in `credits` the first time it signs in, so
+    it can start a session on the Mac, where no Gift can be given by hand."""
+
+    google: GoogleSignIn
+    credits: Credits
+
+    @property
+    def client_id(self) -> str:
+        return self.google.client_id
+
+    async def account(self, id_token: str) -> GoogleAccount | None:
+        account = await self.google.account(id_token)
+        if account is not None and not self.credits.history(account.id):
+            self.credits.give_gift(account.id, 500, "to try Voicewell on the Mac")
+        return account
+
+
 class SessionsOnTheMac:
     """Renting's Session GPUs on the Mac, each rented on `runpod`: each session runs inside this program and hears
     nothing, and once it ends, its GPU on `runpod` ends with it, as RunPod deletes a GPU whose program exits. Called as
-    a web app, it is the Session address, which reaches the newest session, as the real one does, and refuses all that
-    arrives before the first and once it has ended."""
+    a web app, it is the Session address, which reaches the newest session, and refuses all that arrives before the
+    first and once it has ended."""
 
-    def __init__(self, runpod: RunPod, session_address: str, running: asyncio.TaskGroup) -> None:
-        self.session_address = session_address
+    def __init__(self, runpod: RunPod, running: asyncio.TaskGroup) -> None:
         self._runpod = runpod
         # Each session still running, until it ends: a session that fails fails the program, as a GPU's would.
         self._running = running
@@ -91,18 +141,18 @@ class SessionsOnTheMac:
 
     @classmethod
     @contextlib.asynccontextmanager
-    async def running(cls, runpod: RunPod, session_address: str) -> AsyncIterator["SessionsOnTheMac"]:
+    async def running(cls, runpod: RunPod) -> AsyncIterator["SessionsOnTheMac"]:
         """The Session GPUs on the Mac, while the block runs; a session's failure ends the block with it, and every
         session still running ends as the block does."""
         async with asyncio.TaskGroup() as running:
-            sessions = cls(runpod, session_address, running)
+            sessions = cls(runpod, running)
             try:
                 yield sessions
             finally:
                 for session in sessions._sessions:
                     session.cancel()
 
-    async def start(self, card: Card, group: str, shared_secret: str, stop_at: datetime) -> str | None:
+    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
         gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at, lambda _request: None)
         if gpu is None:
             return None
@@ -131,13 +181,30 @@ class SessionsOnTheMac:
         return gpu
 
     async def ask[Answer: DataclassInstance](
-        self, front_desk_ask: FrontDeskAsk[Answer], shared_secret: str
+        self, front_desk_ask: FrontDeskAsk[Answer], session_address: str, shared_secret: str
     ) -> Answer | None:
         # A connection of its own per ask, so no ask depends on another or on the event loop of one before it.
-        return await front_desk_ask.make(self.session_address, shared_secret, httpx2.AsyncHTTPTransport())
+        return await front_desk_ask.make(session_address, shared_secret, httpx2.AsyncHTTPTransport())
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         await self._newest(scope, receive, send)
+
+
+class OneAddressOnTheMac:
+    """Renting's Cloudflare on the Mac: every session is reached at the one `session_address`, the Mac's own, so no
+    tunnel is made or left behind."""
+
+    def __init__(self, session_address: str) -> None:
+        self._session_address = session_address
+
+    async def make_tunnel(self) -> Tunnel:
+        return Tunnel("on-the-mac", self._session_address, "")
+
+    async def tunnel_names(self) -> list[str]:
+        return []
+
+    async def remove_tunnel(self, name: str) -> None:
+        pass
 
 
 def listen(address: str, family: socket.AddressFamily, port: int) -> socket.socket:

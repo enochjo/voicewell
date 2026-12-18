@@ -4,14 +4,15 @@ import asyncio
 import functools
 import os
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
 
+import httpx2
 import uvicorn
 from starlette.applications import Starlette
 
-from voicewell.bubbles.translator import Translator
+from voicewell.bubbles.translator import MeteredTranslator
 from voicewell.bubbles.translator.adapter import HaikuTranslator
 from voicewell import languages
 from voicewell.clock import Clock
@@ -19,9 +20,9 @@ from voicewell.clock.adapter import SystemClock
 from voicewell.group_voices import GroupVoices
 from voicewell.hearing import Listener
 from voicewell.hearing.listener.adapter import GpuListener, GpuModels
-from voicewell.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
 from voicewell.trace import KEEPS_NOTHING
 from voicewell.phone_link import phone_connections
+from voicewell.renting.front_desk_asks import carrying
 from voicewell.renting.front_desk_asks.gpu_end import gpu_end
 from voicewell.renting.session_gpus import SessionGpuSettings
 from voicewell.session_app import SessionApp
@@ -29,6 +30,13 @@ from voicewell.settings import read_settings
 from voicewell.startups import log_to_output
 from voicewell.settings import Config, ConfigProblems, shipped_config
 from voicewell.transcript import Dials
+from voicewell.voice_files import through_the_front_desk
+
+# How long the session gives the Front desk to answer one ask for its Group's voices, in seconds, before it counts as
+# unreachable. An unmeasured starting value.
+FRONT_DESK_SECONDS = 30
+# How long an ended session waits for the Front desk to ask for Haiku's tokens, in seconds: twice how often it asks.
+HAIKU_REPORT_SECONDS = 120
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,8 @@ class SessionGpu:
     # Returns once the session has ended, by the Host or shortly before its GPU's stop, each Phone told so and its last
     # Enrolled voice saved; call it once.
     ended: Callable[[], Awaitable[None]]
+    # Returns once, the session ended, the Front desk has been told every token Haiku used, so it charges them all.
+    haiku_reported: Callable[[], Coroutine[object, object, None]]
 
 
 def session_gpu(
@@ -47,19 +57,28 @@ def session_gpu(
     listener: Listener,
     clock: Clock,
     voices: GroupVoices,
-    translator: Translator,
+    translator: MeteredTranslator,
     stop_at: datetime,
     config: Config,
 ) -> SessionGpu:
     """A new session playing `config`, its clock from `clock` now, on a GPU RunPod stops at `stop_at`, answering Phones
-    and Front desk asks with `shared_secret`. Raises ConfigProblems as Dials.of does."""
+    and Front desk asks, Haiku's tokens among them, with `shared_secret`. Raises ConfigProblems as Dials.of does."""
     speakable = frozenset(languages.speakable())
     session = SessionApp(
-        listener, clock, voices, speakable, Dials.of(config), config.translation, translator, KEEPS_NOTHING
+        listener,
+        clock,
+        voices,
+        speakable,
+        Dials.of(config),
+        config.translation,
+        translator,
+        KEEPS_NOTHING,
+        haiku_used=lambda: translator.used,
     )
     return SessionGpu(
         Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)]),
         functools.partial(session.ended, stop_at),
+        session.haiku_reported,
     )
 
 
@@ -69,16 +88,15 @@ def main() -> None:
     log_to_output()
     settings = read_settings(os.environ, SessionGpuSettings)
     clock = SystemClock()
-    shelf = TigrisHomeShelf(
-        settings.tigris_home_bucket, VOICES_FOLDER, settings.tigris_session_key_id, settings.tigris_session_secret
-    )
+    # The GPU holds no storage key: its Group's voices are reached through the Front desk.
+    front_desk = httpx2.Client(base_url=settings.front_desk_address, timeout=FRONT_DESK_SECONDS)
     try:
         config = shipped_config()
         session = session_gpu(
             settings.shared_secret,
             GpuListener(GpuModels()),
             clock,
-            GroupVoices.on_the_home_shelf(shelf, settings.group),
+            GroupVoices.kept_in(through_the_front_desk(front_desk, carrying(settings.shared_secret)), clock),
             HaikuTranslator(settings.anthropic_api_key, clock, config.translation),
             settings.stop_at,
             config,
@@ -98,4 +116,8 @@ async def _serve_until_ended(session: SessionGpu) -> None:
     async with asyncio.TaskGroup() as running:
         running.create_task(server.serve())
         await session.ended()
+        # Kept reachable until the Front desk's next ask, so the Host is charged for Haiku's last minute too.
+        reported = running.create_task(session.haiku_reported())
+        await asyncio.wait([reported], timeout=HAIKU_REPORT_SECONDS)
+        reported.cancel()
         server.should_exit = True

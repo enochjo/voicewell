@@ -14,8 +14,7 @@ if TYPE_CHECKING:
 
 # Tigris answers Amazon S3's asks here, as scripts/check-accounts reaches it.
 TIGRIS = "https://fly.storage.tigris.dev"
-# The bucket's folders (GLOSSARY.md, Home shelf): the Benchmark's files, and every Group's Enrolled voices, the only
-# folder the Session key reaches.
+# The bucket's folders (GLOSSARY.md, Home shelf): the Benchmark's files, and every Group's Enrolled voices.
 BENCHMARK_FOLDER = "benchmark/"
 VOICES_FOLDER = "voices/"
 # How Tigris refuses a change made only if a file is unchanged since read, or only if it is new: 412, checked on the

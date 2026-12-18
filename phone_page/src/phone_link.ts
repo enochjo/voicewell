@@ -181,13 +181,18 @@ export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
 
+/** Tells the Host's Phone that its Credits cover only 5 minutes more of the session, which then ends. */
+export interface CreditsRunningLow {
+  readonly kind: "credits_running_low";
+}
+
 /** Tells a Phone that its session has ended, for everyone: nothing more is shown of it. */
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
 /** Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | SessionEnded;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | CreditsRunningLow | SessionEnded;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -206,6 +211,7 @@ const toPhoneFields = {
   bubble_ended: { id: "whole number" },
   session_languages: { spoken: "strings", here: "whole number", change: "session change", language: "string or none", yours: "yes or no" },
   voices_not_read: {},
+  credits_running_low: {},
   session_ended: {},
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;
@@ -482,14 +488,292 @@ export interface PhonePageAsk<Answer extends { readonly kind: string }> {
   readonly answers: { readonly [Kind in Answer["kind"]]: Readonly<Record<string, FieldType>> };
 }
 
-/** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */
-export const ownerPassHeader = "Owner-Pass";
+/** The header a signed-in Phone carries its sign-in mark in, starting a session or asking whether it is signed in. */
+export const signInHeader = "Sign-In-Mark";
+
+/** The header signing in carries the ID token Google's sign-in button gave the Phone in. */
+export const googleIdTokenHeader = "Google-Id-Token";
+
+/** The header starting a session carries the permanent id of the Group it is for in. */
+export const groupHeader = "Group";
+
+/** The header making a Group carries its name in, percent-encoded as UTF-8, as encodeURIComponent writes it. */
+export const groupNameHeader = "Group-Name";
+
+/** The header tapping Buy carries the amount tapped in, in US cents. */
+export const buyOfferHeader = "Buy-Offer";
+/** The headers becoming a Member carries the Session address of the session the Phone is in, and its invite, in. */
+export const sessionAddressHeader = "Session-Address";
+export const inviteHeader = "Invite";
 
 /** The header a Phone asking how its start is going carries its mark in. */
 export const markHeader = "Start-Mark";
 
 /** The status the Front desk answers a Phone page ask it doesn't let in with. */
 export const notLetInStatus = 401;
+
+/**
+ * That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
+ * out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
+ * session it hosted, each in lines of words, newest first; and each offer Buy makes it, in words, by its place.
+ */
+export interface SignedIn {
+  readonly kind: "signed_in";
+  readonly mark: string;
+  readonly name: string;
+  readonly credits: string;
+  readonly history: readonly string[];
+  readonly receipts: readonly string[];
+  readonly buy_offers: readonly string[];
+}
+
+/** That the Phone isn't signed in, and signs in with Google's sign-in button for the client `google_client_id`. */
+export interface SignedOut {
+  readonly kind: "signed_out";
+  readonly google_client_id: string;
+}
+
+/** Every answer to a Phone page ask answered with a SignInState. */
+export type SignInState = SignedIn | SignedOut;
+
+// The fields of each SignInState, by its kind.
+const signInStateFields = {
+  signed_in: { mark: "string", name: "string", credits: "string", history: "strings", receipts: "strings", buy_offers: "strings" },
+  signed_out: { google_client_id: "string" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the SignInState it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readSignInState(answer: string): SignInState | undefined {
+  return readNamed<SignInState>(answer, signInStateFields);
+}
+
+/** The Phone page ask account, answered with a SignInState. */
+export const account = {
+  method: "POST",
+  path: "/account",
+  answers: signInStateFields,
+} as const satisfies PhonePageAsk<SignInState>;
+
+/** The Phone page ask sign_in, answered with a SignInState. */
+export const signIn = {
+  method: "POST",
+  path: "/sign-in",
+  answers: signInStateFields,
+} as const satisfies PhonePageAsk<SignInState>;
+
+/** The Phone page ask sign_out, answered with a SignInState. */
+export const signOut = {
+  method: "POST",
+  path: "/sign-out",
+  answers: signInStateFields,
+} as const satisfies PhonePageAsk<SignInState>;
+
+/**
+ * The Groups an Account is a Member of, in the order made: each one's permanent id in `ids`, and its name at the
+ * same place in `names`.
+ */
+export interface Groups {
+  readonly kind: "groups";
+  readonly ids: readonly string[];
+  readonly names: readonly string[];
+}
+
+/** Every answer to a Phone page ask answered with a GroupsAnswer. */
+export type GroupsAnswer = Groups;
+
+// The fields of each GroupsAnswer, by its kind.
+const groupsAnswerFields = {
+  groups: { ids: "strings", names: "strings" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the GroupsAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readGroupsAnswer(answer: string): GroupsAnswer | undefined {
+  return readNamed<GroupsAnswer>(answer, groupsAnswerFields);
+}
+
+/** The Phone page ask groups, answered with a GroupsAnswer. */
+export const groups = {
+  method: "POST",
+  path: "/groups",
+  answers: groupsAnswerFields,
+} as const satisfies PhonePageAsk<GroupsAnswer>;
+
+/** That a Group named `name` was made, with the permanent id `group`, its maker its only Member. */
+export interface GroupMade {
+  readonly kind: "group_made";
+  readonly group: string;
+  readonly name: string;
+}
+
+/** Every answer to a Phone page ask answered with a MakeGroupAnswer. */
+export type MakeGroupAnswer = GroupMade;
+
+// The fields of each MakeGroupAnswer, by its kind.
+const makeGroupAnswerFields = {
+  group_made: { group: "string", name: "string" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the MakeGroupAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readMakeGroupAnswer(answer: string): MakeGroupAnswer | undefined {
+  return readNamed<MakeGroupAnswer>(answer, makeGroupAnswerFields);
+}
+
+/** The Phone page ask make_group, answered with a MakeGroupAnswer. */
+export const makeGroup = {
+  method: "POST",
+  path: "/groups/new",
+  answers: makeGroupAnswerFields,
+} as const satisfies PhonePageAsk<MakeGroupAnswer>;
+
+/**
+ * That the Account is a Member of the Group named `name`, with the permanent id `group`, the Group of the session
+ * its Phone is in.
+ */
+export interface BecameAMember {
+  readonly kind: "became_a_member";
+  readonly group: string;
+  readonly name: string;
+}
+
+/** That the Account didn't become a Member, with `why` in words for the Guest. */
+export interface MembershipRefused {
+  readonly kind: "membership_refused";
+  readonly why: string;
+}
+
+/** Every answer to a Phone page ask answered with a BecomeAMemberAnswer. */
+export type BecomeAMemberAnswer = BecameAMember | MembershipRefused;
+
+// The fields of each BecomeAMemberAnswer, by its kind.
+const becomeAMemberAnswerFields = {
+  became_a_member: { group: "string", name: "string" },
+  membership_refused: { why: "string" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the BecomeAMemberAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readBecomeAMemberAnswer(answer: string): BecomeAMemberAnswer | undefined {
+  return readNamed<BecomeAMemberAnswer>(answer, becomeAMemberAnswerFields);
+}
+
+/** The Phone page ask become_a_member, answered with a BecomeAMemberAnswer. */
+export const becomeAMember = {
+  method: "POST",
+  path: "/groups/join",
+  answers: becomeAMemberAnswerFields,
+} as const satisfies PhonePageAsk<BecomeAMemberAnswer>;
+
+/** Where the Phone pays for Credits: Stripe's Checkout page at `address`, which comes back to the Phone page. */
+export interface CheckoutOpened {
+  readonly kind: "checkout_opened";
+  readonly address: string;
+}
+
+/** Every answer to a Phone page ask answered with a BuyAnswer. */
+export type BuyAnswer = CheckoutOpened;
+
+// The fields of each BuyAnswer, by its kind.
+const buyAnswerFields = {
+  checkout_opened: { address: "string" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the BuyAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readBuyAnswer(answer: string): BuyAnswer | undefined {
+  return readNamed<BuyAnswer>(answer, buyAnswerFields);
+}
+
+/** The Phone page ask buy, answered with a BuyAnswer. */
+export const buy = {
+  method: "POST",
+  path: "/buy",
+  answers: buyAnswerFields,
+} as const satisfies PhonePageAsk<BuyAnswer>;
+
+/**
+ * That the Account's unused bought Credits are refunded to the cards they were paid with, all of them and no Gifts,
+ * as `text` says in words.
+ */
+export interface Refunded {
+  readonly kind: "refunded";
+  readonly text: string;
+}
+
+/** That the refund is made once the session the Account is hosting ends. */
+export interface RefundHeld {
+  readonly kind: "refund_held";
+}
+
+/** Every answer to a Phone page ask answered with a RefundAnswer. */
+export type RefundAnswer = Refunded | RefundHeld;
+
+// The fields of each RefundAnswer, by its kind.
+const refundAnswerFields = {
+  refunded: { text: "string" },
+  refund_held: {},
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the RefundAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readRefundAnswer(answer: string): RefundAnswer | undefined {
+  return readNamed<RefundAnswer>(answer, refundAnswerFields);
+}
+
+/** The Phone page ask refund, answered with a RefundAnswer. */
+export const refund = {
+  method: "POST",
+  path: "/refund",
+  answers: refundAnswerFields,
+} as const satisfies PhonePageAsk<RefundAnswer>;
+
+/** That the Account is deleted: its unused bought Credits refunded, and every Phone signed in to it signed out. */
+export interface AccountDeleted {
+  readonly kind: "account_deleted";
+}
+
+/** That the Account is deleted once the session it is hosting ends. */
+export interface DeletionHeld {
+  readonly kind: "deletion_held";
+}
+
+/** Every answer to a Phone page ask answered with a DeleteAccountAnswer. */
+export type DeleteAccountAnswer = AccountDeleted | DeletionHeld;
+
+// The fields of each DeleteAccountAnswer, by its kind.
+const deleteAccountAnswerFields = {
+  account_deleted: {},
+  deletion_held: {},
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the DeleteAccountAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readDeleteAccountAnswer(answer: string): DeleteAccountAnswer | undefined {
+  return readNamed<DeleteAccountAnswer>(answer, deleteAccountAnswerFields);
+}
+
+/** The Phone page ask delete_account, answered with a DeleteAccountAnswer. */
+export const deleteAccount = {
+  method: "POST",
+  path: "/account/delete",
+  answers: deleteAccountAnswerFields,
+} as const satisfies PhonePageAsk<DeleteAccountAnswer>;
 
 /**
  * That the session is starting or live, with the `mark` the Phone keeps to follow its start and get in: the Host
@@ -500,25 +784,41 @@ export interface Starting {
   readonly mark: string;
 }
 
-/** Every answer to the Phone page ask start_session. */
-export type SessionStart = Starting;
+/** That no session was started, and nothing rented, because as many sessions as may run at once already do. */
+export interface AllRoomsBusy {
+  readonly kind: "all_rooms_busy";
+}
+
+/** That a session couldn't start, with `why` in words for the Host. No GPU was left running. */
+export interface StartFailed {
+  readonly kind: "start_failed";
+  readonly why: string;
+}
+
+/** Every answer to a Phone page ask answered with a SessionStart. */
+export type SessionStart = Starting | AllRoomsBusy | StartFailed;
+
+// The fields of each SessionStart, by its kind.
+const sessionStartFields = {
+  starting: { mark: "string" },
+  all_rooms_busy: {},
+  start_failed: { why: "string" },
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the SessionStart it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readSessionStart(answer: string): SessionStart | undefined {
+  return readNamed<SessionStart>(answer, sessionStartFields);
+}
 
 /** The Phone page ask start_session, answered with a SessionStart. */
 export const startSession = {
   method: "POST",
   path: "/sessions",
-  answers: {
-    starting: { mark: "string" },
-  },
+  answers: sessionStartFields,
 } as const satisfies PhonePageAsk<SessionStart>;
-
-/**
- * `answer`, the text the Front desk answered startSession with, as the SessionStart it is, or undefined when it is none
- * of the ask's answers, field for field.
- */
-export function readSessionStart(answer: string): SessionStart | undefined {
-  return readNamed<SessionStart>(answer, startSession.answers);
-}
 
 /** That the session's GPU isn't running yet. */
 export interface GettingAGpu {
@@ -561,27 +861,30 @@ export interface SessionGone {
   readonly kind: "session_gone";
 }
 
-/** Every answer to the Phone page ask start_progress. */
+/** Every answer to a Phone page ask answered with a StartProgress. */
 export type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed | SessionGone;
+
+// The fields of each StartProgress, by its kind.
+const startProgressFields = {
+  getting_a_gpu: {},
+  setting_up: {},
+  way_in: { session_address: "string", host_pass: "string" },
+  guest_way_in: { session_address: "string", invite: "string" },
+  start_failed: { why: "string" },
+  session_gone: {},
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the StartProgress it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readStartProgress(answer: string): StartProgress | undefined {
+  return readNamed<StartProgress>(answer, startProgressFields);
+}
 
 /** The Phone page ask start_progress, answered with a StartProgress. */
 export const startProgress = {
   method: "POST",
   path: "/sessions/progress",
-  answers: {
-    getting_a_gpu: {},
-    setting_up: {},
-    way_in: { session_address: "string", host_pass: "string" },
-    guest_way_in: { session_address: "string", invite: "string" },
-    start_failed: { why: "string" },
-    session_gone: {},
-  },
+  answers: startProgressFields,
 } as const satisfies PhonePageAsk<StartProgress>;
-
-/**
- * `answer`, the text the Front desk answered startProgress with, as the StartProgress it is, or undefined when it is none
- * of the ask's answers, field for field.
- */
-export function readStartProgress(answer: string): StartProgress | undefined {
-  return readNamed<StartProgress>(answer, startProgress.answers);
-}

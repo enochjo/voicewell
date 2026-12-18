@@ -1,4 +1,5 @@
-# Merging to main deploys the Front desk, once no session is live or starting.
+# Merging to main deploys the Front desk, even while sessions are live: the new Front desk reloads them from its
+# database and catches up their charges.
 # GitHub holds only FLY_API_TOKEN, a key that can deploy the Front desk's app and nothing else; the Front desk's
 # settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/set-up-accounts.
 name: Deploy the Front desk
@@ -56,27 +57,6 @@ jobs:
         run: |
           echo "APP=$(source scripts/accounts.sh && front_desk_app)" >> "$GITHUB_ENV"
           flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
-
-      # Only the Front desk's own small group, to make the deploy gate's ask.
-      - uses: astral-sh/setup-uv@v10.4.0
-        if: *deploying
-        with:
-          enable-cache: false
-      - name: Install the Front desk's libraries
-        if: *deploying
-        run: uv sync --locked --no-default-groups --group front-desk
-
-      # Built first, so the Front desk restarts within seconds of being found with no session.
-      - name: Wait while a session is live or starting
-        if: *deploying
-        run: |
-          # A Front desk with no machine running, before its first deploy or when it won't come up, has no session.
-          running() { flyctl machines list -a "$APP" --json | jq '[.[] | select(.state == "started")] | length'; }
-          # Only a plain no from the Front desk lets the deploy go; one it can't give is waited out like a yes.
-          until [[ "$(running)" == 0 ]] || [[ "$(uv run --no-sync deploy-gate "https://$APP.fly.dev")" == no ]]; do
-            echo "A session is live or starting, or the Front desk didn't say; asking again in a minute."
-            sleep 60
-          done
 
       # One machine only, so the old and new Front desks never run side by side.
       - name: Deploy the image, failing if the Front desk doesn't come up

@@ -27,6 +27,12 @@ interval = "15s"
 timeout = "5s"
 grace_period = "20s"
 
+# The Front desk's own disk, holding its database, kept across deploys and restarts; its one machine alone uses it.
+[mounts]
+source = "front_desk_data"
+destination = "/data"
+initial_size = "1gb"
+
 [[vm]]
 size = "shared-cpu-1x"
 memory = "512mb"

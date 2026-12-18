@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from voicewell import group_voices, languages, transcript
+from voicewell.anthropic import TokensUsed
 from voicewell.bubbles import BubbleGone, BubbleNow, Bubbles, Speech
 from voicewell.bubbles.translator import Translator
 from voicewell.clock import Clock
@@ -26,6 +27,7 @@ from voicewell.phone_link import (
     Bubble,
     BubbleEnded,
     Corrected,
+    CreditsRunningLow,
     EndSession,
     FromPhoneOnText,
     GuestsPhone,
@@ -71,8 +73,8 @@ ENDS_BEFORE_STOP = timedelta(minutes=5)
 class SessionApp:
     """One session, until its GPU is ended, hearing every Phone as `who_spoke_when` says. Each Phone in it is sent every
     line, voice change and Voice name as it happens, and every Bubble in the language it says it speaks; its Source
-    languages, those its Phones speak of `speakable`, are followed by speech from each change on. The Group's
-    Enrolled voices are kept as they change, so a session that ends early, however it ends, loses none of them."""
+    languages, those its Phones speak of `speakable`, are followed by speech from each change on. Enrolled voices are
+    kept as they change, so a session ending early loses none; `haiku_used` gives the Haiku tokens charged so far."""
 
     def __init__(
         self,
@@ -85,12 +87,18 @@ class SessionApp:
         translator: Translator,
         recorder: Recorder,
         bubble_watched: Callable[[str, BubbleNow | BubbleGone], None] | None = None,
+        *,
+        haiku_used: Callable[[], TokensUsed],
     ) -> None:
         self._clock = clock
+        self._haiku_used = haiku_used
         # Told each Bubble change in each Target language as Phones reading it are, as a played table keeps them.
         self._bubble_watched = bubble_watched
-        # Set once the Host's Phone asks to end the session.
+        # Set once the Host's Phone or the Front desk asks to end the session.
         self._end_asked = asyncio.Event()
+        # Set once the session has ended, then once the Front desk has asked for Haiku's tokens since.
+        self._has_ended = False
+        self._haiku_reported = asyncio.Event()
         self._unused_host_passes: set[str] = set()
         # Every Phone let in as the Host's that hasn't left, the only ones that may end the session.
         self._hosts: set[Phone] = set()
@@ -148,6 +156,26 @@ class SessionApp:
     async def give_invite(self) -> str:
         """The session's invite: every Phone that arrives with it is let in as a Guest's Phone."""
         return self._invite
+
+    async def end(self) -> None:
+        """Ends the session as it ends ENDS_BEFORE_STOP before its GPU's stop, as when its Host's Credits run out."""
+        self._end_asked.set()
+
+    async def warn_credits_low(self) -> None:
+        """Tells every Host's Phone in the session that its Credits cover only a few minutes more, returning once sent."""
+        for phone in self._hosts:
+            phone.tell(CreditsRunningLow())
+            await phone.told_all()
+
+    def haiku_used(self) -> TokensUsed:
+        """Every token Anthropic has charged the session for so far, of Haiku's answers."""
+        if self._has_ended:
+            self._haiku_reported.set()
+        return self._haiku_used()
+
+    async def haiku_reported(self) -> None:
+        """Returns once the session has ended and the Front desk has since been told every token Haiku used."""
+        await self._haiku_reported.wait()
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Keeps the PhoneJobs promise: an unused Host pass lets in the Host's Phone, the session's invite a Guest's,
@@ -232,8 +260,8 @@ class SessionApp:
             await phone.told_all()
 
     async def ended(self, stop_at: datetime) -> None:
-        """Returns once the session has ended, when the Host's Phone asks or ENDS_BEFORE_STOP before `stop_at`, when
-        RunPod stops its GPU, and never otherwise, each Phone told so and every Enrolled voice saved. Call it once."""
+        """Returns once the session has ended, when the Host's Phone or the Front desk asks, or ENDS_BEFORE_STOP before
+        `stop_at`, when RunPod stops its GPU, and never otherwise, each Phone told so and every Enrolled voice saved. Call it once."""
 
         async def run_out() -> None:
             await self._clock.sleep((stop_at - ENDS_BEFORE_STOP - self._clock.now()).total_seconds())
@@ -247,6 +275,7 @@ class SessionApp:
             phone.tell(SessionEnded())
         await self._voices.saved()
         await self._told_all()
+        self._has_ended = True
 
     async def voices_saved(self) -> None:
         """Returns once every change to the Group's Enrolled voices so far is saved, or failed to save and was

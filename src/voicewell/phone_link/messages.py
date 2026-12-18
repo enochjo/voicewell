@@ -154,6 +154,13 @@ class VoicesNotRead:
 
 
 @dataclass(frozen=True)
+class CreditsRunningLow:
+    """Tells the Host's Phone that its Credits cover only 5 minutes more of the session, which then ends."""
+
+    kind: Literal["credits_running_low"] = "credits_running_low"
+
+
+@dataclass(frozen=True)
 class SessionEnded:
     """Tells a Phone that its session has ended, for everyone: nothing more is shown of it."""
 
@@ -174,6 +181,7 @@ type ToPhone = (
     | BubbleEnded
     | SessionLanguages
     | VoicesNotRead
+    | CreditsRunningLow
     | SessionEnded
 )
 

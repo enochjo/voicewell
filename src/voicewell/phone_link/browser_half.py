@@ -8,10 +8,16 @@ import typing
 from typing import Any, TypeAliasType
 
 from voicewell.phone_link.asks import (
+    BUY_OFFER_HEADER,
+    GOOGLE_ID_TOKEN_HEADER,
+    GROUP_HEADER,
+    GROUP_NAME_HEADER,
+    INVITE_HEADER,
     MARK_HEADER,
     NOT_LET_IN_STATUS,
-    OWNER_PASS_HEADER,
     PHONE_PAGE_ASKS,
+    SESSION_ADDRESS_HEADER,
+    SIGN_IN_HEADER,
     PhonePageAsk,
 )
 from voicewell.phone_link.audio_frame import AudioFrame
@@ -97,8 +103,25 @@ def browser_half() -> str:
         "}\n"
     )
     parts.append(
-        "/** The header a Phone page ask carries the Owner pass in; until sign-in, only one carrying it is let in. */\n"
-        f"export const ownerPassHeader = {json.dumps(OWNER_PASS_HEADER)};\n"
+        "/** The header a signed-in Phone carries its sign-in mark in, starting a session or asking whether it is signed in. */\n"
+        f"export const signInHeader = {json.dumps(SIGN_IN_HEADER)};\n"
+        "\n"
+        "/** The header signing in carries the ID token Google's sign-in button gave the Phone in. */\n"
+        f"export const googleIdTokenHeader = {json.dumps(GOOGLE_ID_TOKEN_HEADER)};\n"
+        "\n"
+        "/** The header starting a session carries the permanent id of the Group it is for in. */\n"
+        f"export const groupHeader = {json.dumps(GROUP_HEADER)};\n"
+        "\n"
+        "/** The header making a Group carries its name in, percent-encoded as UTF-8, as encodeURIComponent writes it. */\n"
+        f"export const groupNameHeader = {json.dumps(GROUP_NAME_HEADER)};\n"
+        "\n"
+        "/** The header tapping Buy carries the amount tapped in, in US cents. */\n"
+        f"export const buyOfferHeader = {json.dumps(BUY_OFFER_HEADER)};\n"
+        "\
+"
+        "/** The headers becoming a Member carries the Session address of the session the Phone is in, and its invite, in. */\n"
+        f"export const sessionAddressHeader = {json.dumps(SESSION_ADDRESS_HEADER)};\n"
+        f"export const inviteHeader = {json.dumps(INVITE_HEADER)};\n"
         "\n"
         "/** The header a Phone asking how its start is going carries its mark in. */\n"
         f"export const markHeader = {json.dumps(MARK_HEADER)};\n"
@@ -106,7 +129,13 @@ def browser_half() -> str:
         "/** The status the Front desk answers a Phone page ask it doesn't let in with. */\n"
         f"export const notLetInStatus = {NOT_LET_IN_STATUS};\n"
     )
-    parts.extend(_phone_page_ask(ask) for ask in PHONE_PAGE_ASKS)
+    answers_written: set[str] = set()
+    for ask in PHONE_PAGE_ASKS:
+        # Asks that share their answers, such as signing in and out, share one type and one reader of them.
+        if ask.answers.__name__ not in answers_written:
+            answers_written.add(ask.answers.__name__)
+            parts.append(_phone_page_answers(ask))
+        parts.append(_phone_page_ask(ask))
     return "\n".join(parts)
 
 
@@ -194,32 +223,37 @@ def _sent_to_a_phone(union: TypeAliasType, connection: str) -> list[str]:
     return parts
 
 
-def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
+def _phone_page_answers(ask: PhonePageAsk[Any]) -> str:
     answers = kinds_of(ask.answers)
     parts = [_message_type(answer) for answer in answers]
     union = ask.answers.__name__
+    fields = f"{union[0].lower()}{union[1:]}Fields"
+    checked_fields = "".join(f"  {kind_of(answer)}: {_field_checks(answer)},\n" for answer in answers)
     parts.append(
-        f"/** Every answer to the Phone page ask {ask.name}. */\n"
+        f"/** Every answer to a Phone page ask answered with a {union}. */\n"
         f"export type {union} = {' | '.join(answer.__name__ for answer in answers)};\n"
     )
-    checked_fields = "".join(f"    {kind_of(answer)}: {_field_checks(answer)},\n" for answer in answers)
-    name = _camel(ask.name)
-    parts.append(
-        f"/** The Phone page ask {ask.name}, answered with a {union}. */\n"
-        f"export const {name} = {{\n"
-        f"  method: {json.dumps(ask.method)},\n  path: {json.dumps(ask.path)},\n"
-        f"  answers: {{\n{checked_fields}  }},\n}} as const satisfies PhonePageAsk<{union}>;\n"
-    )
+    parts.append(f"// The fields of each {union}, by its kind.\nconst {fields} = {{\n{checked_fields}}} as const;\n")
     parts.append(
         "/**\n"
-        f" * `answer`, the text the Front desk answered {name} with, as the {union} it is, or undefined when it is none\n"
-        " * of the ask's answers, field for field.\n"
+        f" * `answer`, the text the Front desk answered a Phone page ask with, as the {union} it is, or undefined when it\n"
+        " * is none of the ask's answers, field for field.\n"
         " */\n"
         f"export function read{union}(answer: string): {union} | undefined {{\n"
-        f"  return readNamed<{union}>(answer, {name}.answers);\n"
+        f"  return readNamed<{union}>(answer, {fields});\n"
         "}\n"
     )
     return "\n".join(parts)
+
+
+def _phone_page_ask(ask: PhonePageAsk[Any]) -> str:
+    union = ask.answers.__name__
+    return (
+        f"/** The Phone page ask {ask.name}, answered with a {union}. */\n"
+        f"export const {_camel(ask.name)} = {{\n"
+        f"  method: {json.dumps(ask.method)},\n  path: {json.dumps(ask.path)},\n"
+        f"  answers: {union[0].lower()}{union[1:]}Fields,\n}} as const satisfies PhonePageAsk<{union}>;\n"
+    )
 
 
 def _audio_frame() -> str:

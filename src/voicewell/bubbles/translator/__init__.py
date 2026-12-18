@@ -4,9 +4,12 @@ Benchmark, sit beside it."""
 from dataclasses import dataclass
 from typing import Protocol
 
+from voicewell.anthropic import TokensUsed
+
 __all__ = [
     "Clause",
     "MeetingLine",
+    "MeteredTranslator",
     "ToTranslate",
     "Translation",
     "Translator",
@@ -67,4 +70,13 @@ class Translator(Protocol):
     async def translate(self, request: ToTranslate) -> Translation | None:
         """The translation of `request`, clause by clause, or None, no answer, when translating it fails for any reason;
         it never raises."""
+        ...
+
+
+class MeteredTranslator(Translator, Protocol):
+    """A Translator that also keeps every token Anthropic charged it for, which its session's Host pays."""
+
+    @property
+    def used(self) -> TokensUsed:
+        """Every token Anthropic has charged this translator for so far."""
         ...

@@ -1,5 +1,5 @@
 """scripts/shelf, on the Mac: the one way people and agents look at and forget the Groups' Enrolled voices on the
-Home shelf, through the session's own Group voices, with the Session key scripts/shelf read from the Keychain."""
+Home shelf, through the session's own Group voices, with the Home shelf's key scripts/shelf read from the Keychain."""
 
 import argparse
 import asyncio
@@ -8,7 +8,9 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from voicewell.group_voices import GroupVoices, EnrolledVoice, groups
+from voicewell.clock.adapter import SystemClock
+from voicewell.group_voices import GroupVoices, EnrolledVoice
+from voicewell.voice_files import groups, on_the_home_shelf
 from voicewell.home_shelf import HomeShelf
 from voicewell.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
 from voicewell.settings import read_settings
@@ -17,11 +19,11 @@ from voicewell.startups import log_to_output
 
 @dataclass(frozen=True)
 class ShelfSettings:
-    """The Home shelf's bucket, and the Session key, which reaches only the Groups' Enrolled voices."""
+    """The Home shelf's bucket, and the key to all of it."""
 
     tigris_home_bucket: str
-    tigris_session_key_id: str
-    tigris_session_secret: str
+    tigris_home_key_id: str
+    tigris_home_secret: str
 
 
 def main() -> None:
@@ -41,7 +43,7 @@ def main() -> None:
     words = parser.parse_args()
     settings = read_settings(os.environ, ShelfSettings)
     shelf = TigrisHomeShelf(
-        settings.tigris_home_bucket, VOICES_FOLDER, settings.tigris_session_key_id, settings.tigris_session_secret
+        settings.tigris_home_bucket, VOICES_FOLDER, settings.tigris_home_key_id, settings.tigris_home_secret
     )
     match words.subcommand:
         case "list":
@@ -61,7 +63,7 @@ def main() -> None:
 
 
 def _read(shelf: HomeShelf, group: str) -> tuple[GroupVoices, tuple[EnrolledVoice, ...]]:
-    voices = GroupVoices.on_the_home_shelf(shelf, group)
+    voices = GroupVoices.kept_in(on_the_home_shelf(shelf, group), SystemClock())
     # A forget refused as changed meanwhile is found by reading again.
     read = voices.read(lambda _id, _voice: None)
     if read is None:
@@ -90,9 +92,9 @@ def _forget(shelf: HomeShelf, group: str, chosen: Callable[[EnrolledVoice], bool
         await voices.saved()
 
     asyncio.run(forgotten())
-    # A failed save is only logged, and a voice changed elsewhere since read is left as it is, so read what stayed.
+    # A voice changed elsewhere since read is left as it is, so read what stayed.
     left = {voice.id for voice in _read(shelf, group)[1]}
     kept = [voice.name for voice in going if voice.id in left]
     if kept:
-        sys.exit(f"Not forgotten, as it failed or was changed meanwhile: {', '.join(kept)}. Try again.")
+        sys.exit(f"Not forgotten, as it was changed meanwhile: {', '.join(kept)}. Try again.")
     print(f"Forgotten: {', '.join(voice.name for voice in going)}.")

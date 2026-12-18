@@ -1,11 +1,10 @@
-"""Both ends of every ask the Front desk answers, each Phone page ask and the deploy gate, with every answer each may
-get."""
+"""Both ends of every ask the Front desk answers from a Phone page, with every answer each may get."""
 
-import hmac
 import typing
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeAliasType
+from urllib.parse import unquote
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -77,8 +76,11 @@ class Starting:
     kind: Literal["starting"] = "starting"
 
 
-# Every answer to starting a session.
-type SessionStart = Starting
+@dataclass(frozen=True)
+class AllRoomsBusy:
+    """That no session was started, and nothing rented, because as many sessions as may run at once already do."""
+
+    kind: Literal["all_rooms_busy"] = "all_rooms_busy"
 
 
 @dataclass(frozen=True)
@@ -130,97 +132,373 @@ class SessionGone:
     kind: Literal["session_gone"] = "session_gone"
 
 
+# Every answer to starting a session: the mark the Phone keeps, or why it may not start one.
+type SessionStart = Starting | AllRoomsBusy | StartFailed
+
+
 # Every answer to how a start is going: on its way, the Phone's way in once ready, or that it won't be.
 type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed | SessionGone
 
 
 @dataclass(frozen=True)
-class SessionLiveOrStarting:
-    """That a session is live or starting, so deploying the Front desk now would cut it off."""
+class SignedIn:
+    """That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
+    out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
+    session it hosted, each in lines of words, newest first; and each offer Buy makes it, in words, by its place."""
 
-    kind: Literal["session_live_or_starting"] = "session_live_or_starting"
+    mark: str
+    name: str
+    credits: str
+    history: tuple[str, ...]
+    receipts: tuple[str, ...]
+    buy_offers: tuple[str, ...]
+    kind: Literal["signed_in"] = "signed_in"
 
 
 @dataclass(frozen=True)
-class NoSessionLiveOrStarting:
-    """That no session is live or starting, so the Front desk can be deployed now."""
+class SignedOut:
+    """That the Phone isn't signed in, and signs in with Google's sign-in button for the client `google_client_id`."""
 
-    kind: Literal["no_session_live_or_starting"] = "no_session_live_or_starting"
+    google_client_id: str
+    kind: Literal["signed_out"] = "signed_out"
 
 
-# Every answer to the deploy gate: a session is live or starting, or none is.
-type DeployGateAnswer = SessionLiveOrStarting | NoSessionLiveOrStarting
+# Every answer to an ask of whether a Phone is signed in, signing in, or signing out.
+type SignInState = SignedIn | SignedOut
+
+
+@dataclass(frozen=True)
+class Groups:
+    """The Groups an Account is a Member of, in the order made: each one's permanent id in `ids`, and its name at the
+    same place in `names`."""
+
+    ids: tuple[str, ...]
+    names: tuple[str, ...]
+    kind: Literal["groups"] = "groups"
+
+
+@dataclass(frozen=True)
+class GroupMade:
+    """That a Group named `name` was made, with the permanent id `group`, its maker its only Member."""
+
+    group: str
+    name: str
+    kind: Literal["group_made"] = "group_made"
+
+
+@dataclass(frozen=True)
+class BecameAMember:
+    """That the Account is a Member of the Group named `name`, with the permanent id `group`, the Group of the session
+    its Phone is in."""
+
+    group: str
+    name: str
+    kind: Literal["became_a_member"] = "became_a_member"
+
+
+@dataclass(frozen=True)
+class MembershipRefused:
+    """That the Account didn't become a Member, with `why` in words for the Guest."""
+
+    why: str
+    kind: Literal["membership_refused"] = "membership_refused"
+
+
+# Every answer to becoming a Member of a session's Group.
+type BecomeAMemberAnswer = BecameAMember | MembershipRefused
+
+
+@dataclass(frozen=True)
+class CheckoutOpened:
+    """Where the Phone pays for Credits: Stripe's Checkout page at `address`, which comes back to the Phone page."""
+
+    address: str
+    kind: Literal["checkout_opened"] = "checkout_opened"
+
+
+# The answer to tapping Buy.
+type BuyAnswer = CheckoutOpened
+
+
+@dataclass(frozen=True)
+class Refunded:
+    """That the Account's unused bought Credits are refunded to the cards they were paid with, all of them and no Gifts,
+    as `text` says in words."""
+
+    text: str
+    kind: Literal["refunded"] = "refunded"
+
+
+@dataclass(frozen=True)
+class RefundHeld:
+    """That the refund is made once the session the Account is hosting ends."""
+
+    kind: Literal["refund_held"] = "refund_held"
+
+
+# Every answer to tapping Refund.
+type RefundAnswer = Refunded | RefundHeld
+
+
+@dataclass(frozen=True)
+class AccountDeleted:
+    """That the Account is deleted: its unused bought Credits refunded, and every Phone signed in to it signed out."""
+
+    kind: Literal["account_deleted"] = "account_deleted"
+
+
+@dataclass(frozen=True)
+class DeletionHeld:
+    """That the Account is deleted once the session it is hosting ends."""
+
+    kind: Literal["deletion_held"] = "deletion_held"
+
+
+# Every answer to deleting an Account.
+type DeleteAccountAnswer = AccountDeleted | DeletionHeld
+
+
+# The answer to an ask for an Account's Groups.
+type GroupsAnswer = Groups
+
+# The answer to making a Group.
+type MakeGroupAnswer = GroupMade
 
 
 class FrontDeskJobs(Protocol):
     """The jobs that answer the Front desk's asks, one per ask."""
 
-    async def start_session(self) -> SessionStart:
-        """Starts a session, or joins the one starting or live, and answers at once with the mark the Phone keeps."""
+    async def start_session(self, sign_in_mark: str, group: str) -> SessionStart:
+        """Starts a session for `group` from the Phone signed in with `sign_in_mark`, or joins the Group's one starting
+        or live, and answers at once with the mark the Phone keeps, or why it may not start one."""
         ...
 
     async def start_progress(self, mark: str) -> StartProgress:
         """How the start of the session `mark` is for is going, or the Phone's way in once it is ready."""
         ...
 
-    async def any_session_live_or_starting(self) -> bool:
-        """Whether any session is live or starting, from the moment its GPU is rented until that GPU is ended."""
+    async def live_group(self, session_address: str, invite: str) -> str | None:
+        """The permanent id of the Group of the session live at `session_address` whose invite is `invite`, or None
+        when no session live there has that invite."""
+        ...
+
+    async def refund(self, sign_in_mark: str) -> RefundAnswer:
+        """Refunds all the unused bought Credits of the Account the Phone signed in with `sign_in_mark` is signed in to,
+        or once the sessions it is hosting end."""
+        ...
+
+    async def delete_account(self, sign_in_mark: str) -> DeleteAccountAnswer:
+        """Deletes the Account the Phone signed in with `sign_in_mark` is signed in to, refunding its unused bought
+        Credits, or does so once the sessions it is hosting end."""
         ...
 
 
+class AccountJobs(Protocol):
+    """The jobs that answer the Phone page's asks of signing in, one per ask."""
+
+    async def signed_in(self, mark: str) -> SignInState:
+        """Whether a Phone sending `mark` is signed in, as whom."""
+        ...
+
+    async def sign_in(self, google_id_token: str) -> SignInState:
+        """Signs in the Phone that Google's sign-in button gave `google_id_token`, or refuses as signed out."""
+        ...
+
+    async def sign_out(self, mark: str) -> SignInState:
+        """Signs out the Phone sending `mark`, which no longer works anywhere."""
+        ...
+
+    def account_of(self, mark: str) -> object | None:
+        """The Account a Phone sending `mark` is signed in to, or None when it isn't signed in."""
+        ...
+
+    def is_a_member(self, mark: str, group: str) -> bool:
+        """Whether a Phone sending `mark` is signed in to a Member of the Group whose permanent id is `group`."""
+        ...
+
+    async def groups(self, mark: str) -> Groups:
+        """The Groups of the Account a Phone sending `mark` is signed in to, or none when it isn't signed in."""
+        ...
+
+    async def make_group(self, mark: str, name: str) -> GroupMade:
+        """Makes a Group named `name` whose only Member is the Account a Phone sending `mark` is signed in to."""
+        ...
+
+    def may_buy(self, mark: str, offer: str) -> bool:
+        """Whether a Phone sending `mark` is signed in to an Account that is offered Buy, and `offer` is one's place."""
+        ...
+
+    async def buy(self, mark: str, offer: str) -> BuyAnswer:
+        """Opens a Stripe Checkout page where the Account a Phone sending `mark` is signed in to pays for the offer at
+        the place `offer`, as may_buy allows."""
+        ...
+
+    async def become_a_member(self, mark: str, group: str) -> BecomeAMemberAnswer:
+        """Makes the Account a Phone sending `mark` is signed in to a Member of the Group whose permanent id is
+        `group`, with no approval, as it is that Group's session the Phone is in."""
+        ...
+
+
+# The jobs of the Front desk and of Accounts, for an ask that needs both.
+type BothJobs = tuple[FrontDeskJobs, AccountJobs]
+
 # One ask the Phone page makes of the Front desk.
-type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer]
+type PhonePageAsk[Answer] = Ask[FrontDeskJobs, Answer] | Ask[AccountJobs, Answer] | Ask[BothJobs, Answer]
 
 
 # The header a Phone asking how its start is going carries its mark in.
 MARK_HEADER = "Start-Mark"
 
 
+# The header starting a session carries the permanent id of the Group it is for in.
+GROUP_HEADER = "Group"
+
+# The header making a Group carries its name in, as typed, percent-encoded as UTF-8 so any script travels.
+GROUP_NAME_HEADER = "Group-Name"
+
+
 async def _start_session(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> SessionStart:
-    return await jobs.start_session()
+    return await jobs.start_session(headers.get(SIGN_IN_HEADER, ""), headers.get(GROUP_HEADER, ""))
 
 
 async def _start_progress(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> StartProgress:
     return await jobs.start_progress(headers.get(MARK_HEADER, ""))
 
 
-# Starting a session: answered at once with the mark the Phone keeps to follow the start.
-START_SESSION: PhonePageAsk[SessionStart] = Ask("/sessions", _start_session)
+# The header a signed-in Phone carries its sign-in mark in, starting a session or asking whether it is signed in.
+SIGN_IN_HEADER = "Sign-In-Mark"
+
+# The header signing in carries the ID token Google's sign-in button gave the Phone in.
+GOOGLE_ID_TOKEN_HEADER = "Google-Id-Token"
+
+
+# The headers becoming a Member carries the Session address of the session the Phone is in, and the invite that let it
+# in, in: together they show the Phone is in that live session.
+SESSION_ADDRESS_HEADER = "Session-Address"
+INVITE_HEADER = "Invite"
+
+
+async def _account(jobs: AccountJobs, headers: Mapping[str, str]) -> SignInState:
+    return await jobs.signed_in(headers.get(SIGN_IN_HEADER, ""))
+
+
+async def _sign_in(jobs: AccountJobs, headers: Mapping[str, str]) -> SignInState:
+    return await jobs.sign_in(headers.get(GOOGLE_ID_TOKEN_HEADER, ""))
+
+
+async def _sign_out(jobs: AccountJobs, headers: Mapping[str, str]) -> SignInState:
+    return await jobs.sign_out(headers.get(SIGN_IN_HEADER, ""))
+
+
+async def _groups(jobs: AccountJobs, headers: Mapping[str, str]) -> GroupsAnswer:
+    return await jobs.groups(headers.get(SIGN_IN_HEADER, ""))
+
+
+async def _make_group(jobs: AccountJobs, headers: Mapping[str, str]) -> MakeGroupAnswer:
+    return await jobs.make_group(headers.get(SIGN_IN_HEADER, ""), unquote(headers.get(GROUP_NAME_HEADER, "")))
+
+
+# The header tapping Buy carries the place of the offer tapped in, among those SignedIn lists, such as 0.
+BUY_OFFER_HEADER = "Buy-Offer"
+
+
+async def _buy(jobs: AccountJobs, headers: Mapping[str, str]) -> BuyAnswer:
+    return await jobs.buy(headers.get(SIGN_IN_HEADER, ""), headers.get(BUY_OFFER_HEADER, ""))
+
+
+async def _become_a_member(jobs: BothJobs, headers: Mapping[str, str]) -> BecomeAMemberAnswer:
+    renting, accounts = jobs
+    group = await renting.live_group(headers.get(SESSION_ADDRESS_HEADER, ""), headers.get(INVITE_HEADER, ""))
+    if group is None:
+        return MembershipRefused("Only someone in a live session can join its Group.")
+    return await accounts.become_a_member(headers.get(SIGN_IN_HEADER, ""), group)
+
+
+async def _refund(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> RefundAnswer:
+    return await jobs.refund(headers.get(SIGN_IN_HEADER, ""))
+
+
+async def _delete_account(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> DeleteAccountAnswer:
+    return await jobs.delete_account(headers.get(SIGN_IN_HEADER, ""))
+
+
+# Whether the Phone is signed in, asked as the Phone page opens.
+ACCOUNT: Ask[AccountJobs, SignInState] = Ask("/account", _account)
+
+# Signing in, with the ID token Google's sign-in button gave the Phone.
+SIGN_IN: Ask[AccountJobs, SignInState] = Ask("/sign-in", _sign_in)
+
+# Signing out.
+SIGN_OUT: Ask[AccountJobs, SignInState] = Ask("/sign-out", _sign_out)
+
+# The signed-in Phone's Groups, one of which Start is for.
+GROUPS: Ask[AccountJobs, GroupsAnswer] = Ask("/groups", _groups)
+
+# Making a Group at Start, with the name typed.
+MAKE_GROUP: Ask[AccountJobs, MakeGroupAnswer] = Ask("/groups/new", _make_group)
+
+# A Guest's Phone, signed in, making its Account a Member of the Group of the live session it is in.
+BECOME_A_MEMBER: Ask[BothJobs, BecomeAMemberAnswer] = Ask("/groups/join", _become_a_member)
+
+# Tapping Buy for an amount: answered with the Stripe Checkout page the Phone pays on.
+BUY: Ask[AccountJobs, BuyAnswer] = Ask("/buy", _buy)
+
+# Tapping Refund: all the Account's unused bought Credits back to the cards they were paid with.
+REFUND: Ask[FrontDeskJobs, RefundAnswer] = Ask("/refund", _refund)
+
+# Deleting the Account: its unused bought Credits refunded, its Groups left, its money record kept as no one's.
+DELETE_ACCOUNT: Ask[FrontDeskJobs, DeleteAccountAnswer] = Ask("/account/delete", _delete_account)
+
+# Starting a session for a Group: answered at once with the mark the Phone keeps to follow the start.
+START_SESSION: Ask[FrontDeskJobs, SessionStart] = Ask("/sessions", _start_session)
 
 # How a start is going, asked with the Phone's mark, until it answers with the Phone's way in or that it won't come.
-START_PROGRESS: PhonePageAsk[StartProgress] = Ask("/sessions/progress", _start_progress)
+START_PROGRESS: Ask[FrontDeskJobs, StartProgress] = Ask("/sessions/progress", _start_progress)
 
 # Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half.
-PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (START_SESSION, START_PROGRESS)
-
-
-async def _whether_any_session_is_live_or_starting(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> DeployGateAnswer:
-    return SessionLiveOrStarting() if await jobs.any_session_live_or_starting() else NoSessionLiveOrStarting()
-
-
-# The deploy gate: whether any session is live or starting, asked by a merge before it deploys the Front desk.
-# The Phone page never makes it, so the browser half doesn't carry it.
-DEPLOY_GATE: Ask[FrontDeskJobs, DeployGateAnswer] = Ask("/deploy-gate", _whether_any_session_is_live_or_starting)
-
-
-# The header a Phone page ask, such as starting a session, carries the Owner pass in.
-OWNER_PASS_HEADER = "Owner-Pass"
+PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (
+    ACCOUNT,
+    SIGN_IN,
+    SIGN_OUT,
+    GROUPS,
+    MAKE_GROUP,
+    BECOME_A_MEMBER,
+    BUY,
+    REFUND,
+    DELETE_ACCOUNT,
+    START_SESSION,
+    START_PROGRESS,
+)
 
 
 def _anyone(request: Request) -> bool:
-    # The deploy gate is asked from GitHub, which holds no Owner pass, and a start's progress answers only its mark.
+    # Each such ask answers only what its marks open.
     return True
 
 
-def answering_at_the_front_desk(jobs: FrontDeskJobs, owner_pass: str) -> list[BaseRoute]:
-    """The routes of every Phone page ask and the deploy gate. Until sign-in exists, starting a session is let in only
-    when it carries `owner_pass`, the Owner pass; asking how a start is going and the deploy gate let everyone in."""
+def answering_at_the_front_desk(jobs: FrontDeskJobs, accounts: AccountJobs) -> list[BaseRoute]:
+    """Every Phone page ask's route. A start signed in is let in only for its Account's Groups
+    (signed out, it's told to sign in); Groups made or joined, Refund or deleting, only signed in; Buy only if offered; others, anyone."""
 
-    def carries_the_owner_pass(request: Request) -> bool:
-        # Compared in constant time, as the Shared secret is, so it can't be guessed a character at a time.
-        return hmac.compare_digest(request.headers.get(OWNER_PASS_HEADER, "").encode(), owner_pass.encode())
+    def may_start(request: Request) -> bool:
+        mark = request.headers.get(SIGN_IN_HEADER, "")
+        return accounts.account_of(mark) is None or accounts.is_a_member(mark, request.headers.get(GROUP_HEADER, ""))
+
+    def signed_in(request: Request) -> bool:
+        return accounts.account_of(request.headers.get(SIGN_IN_HEADER, "")) is not None
 
     return [
-        *answering((START_SESSION,), jobs, carries_the_owner_pass),
-        *answering((START_PROGRESS, DEPLOY_GATE), jobs, _anyone),
+        *answering((ACCOUNT, SIGN_IN, SIGN_OUT, GROUPS), accounts, _anyone),
+        *answering((MAKE_GROUP,), accounts, signed_in),
+        *answering((BECOME_A_MEMBER,), (jobs, accounts), signed_in),
+        *answering(
+            (BUY,),
+            accounts,
+            lambda request: accounts.may_buy(
+                request.headers.get(SIGN_IN_HEADER, ""), request.headers.get(BUY_OFFER_HEADER, "")
+            ),
+        ),
+        *answering((REFUND, DELETE_ACCOUNT), jobs, signed_in),
+        *answering((START_SESSION,), jobs, may_start),
+        *answering((START_PROGRESS,), jobs, _anyone),
     ]

@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from voicewell.anthropic import Anthropic, as_sent
+from voicewell.anthropic import Anthropic, TokensUsed, as_sent
 from voicewell.bubbles.translator import (
     Clause,
     ToTranslate,
@@ -51,6 +51,10 @@ class HaikuTranslator:
     def __init__(self, api_key: str, clock: Clock, entries: TranslationSection) -> None:
         self._anthropic = Anthropic(api_key, clock, entries.model)
         self._entries = entries
+
+    @property
+    def used(self) -> TokensUsed:
+        return self._anthropic.used
 
     async def translate(self, request: ToTranslate) -> Translation | None:
         body = _translation_request(request, self._entries)

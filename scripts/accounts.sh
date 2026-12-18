@@ -3,11 +3,6 @@
 # shellcheck shell=bash
 
 DOMAIN=voicewell.stream
-# The one fixed Session address: the tunnel sends it to the Session app, on port 8080 of the session's GPU.
-# shellcheck disable=SC2034 # read by the scripts that source this
-SESSION_HOST=session.$DOMAIN
-# shellcheck disable=SC2034 # read by the scripts that source this
-SESSION_APP_URL=http://localhost:8080
 ACCOUNTS_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # key NAME prints the key saved in the Mac's Keychain as NAME, and fails if there is none.
@@ -19,6 +14,10 @@ cloudflare_zone() {
     | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null
 }
 
+# Cloudflare's id for the account that holds the domain, where each session's tunnel is made; empty if the token can't
+# see the domain.
+cloudflare_account() { cloudflare "zones?name=$DOMAIN" | jq -r '.result[0].account.id // empty' 2>/dev/null; }
+
 # The one table of the settings handed over from the Mac's Keychain: each setting's name, then, after its colon, the
 # Keychain key it is saved as. scripts/bench hands over every one; scripts/set-up-accounts stages RunPod's on Fly.
 KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id
@@ -28,8 +27,11 @@ KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigr
 # The RunPod secrets a session's GPU reads, so no key travels in a rental: each Front desk setting naming one, then the
 # secret's name, its Keychain key's with - as _, the only names RunPod fills in (docs.runpod.io/pods/templates/secrets).
 # shellcheck disable=SC2034 # read by the scripts that source this
-RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key SESSION_KEY_ID_RUNPOD_SECRET:tigris_session_key_id
-  SESSION_KEY_SECRET_RUNPOD_SECRET:tigris_session_secret TUNNEL_TOKEN_RUNPOD_SECRET:voicewell_tunnel_token)
+RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key)
+# The RunPod secrets of the retired Session key, which a GPU no longer holds, and the Front desk settings naming them.
+# shellcheck disable=SC2034 # read by the scripts that source this
+RETIRED_RUNPOD_SECRETS=(SESSION_KEY_ID_RUNPOD_SECRET:tigris_session_key_id
+  SESSION_KEY_SECRET_RUNPOD_SECRET:tigris_session_secret)
 
 # runpod_secret_key NAME prints the Keychain key the RunPod secret NAME holds.
 runpod_secret_key() { key "${1//_/-}"; }
@@ -59,17 +61,25 @@ runpod_secrets_held() {
     | jq -r '.data.myself.secrets[]? | [.id, .name, .description // ""] | @tsv' 2>/dev/null
 }
 
-# The Cloudflare account and the tunnel the saved tunnel token belongs to, separated by a space.
-tunnel_ids() {
-  # A tunnel token is base64 JSON naming its account (a) and tunnel (t).
-  key voicewell-tunnel-token | base64 -d 2>/dev/null \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["a"], d["t"])' 2>/dev/null
-}
-
 # cloudflare PATH [CURL ARGS...] asks Cloudflare's API for PATH with the saved token, and prints its answer.
 cloudflare() {
   local path=$1; shift
   curl -s --max-time 15 -H @- "$@" "https://api.cloudflare.com/client/v4/$path" <<< "authorization: Bearer $(key cloudflare-api-token)"
+}
+
+# Where Stripe tells the Front desk of each payment, as the Front desk's startup names its path.
+STRIPE_WEBHOOK_URL="https://$DOMAIN/stripe"
+
+# stripe PATH [CURL ARGS...] asks Stripe's API for PATH with the saved test secret key, and prints its answer.
+stripe() {
+  local path=$1; shift
+  curl -s --max-time 15 -H @- "$@" "https://api.stripe.com/v1/$path" <<< "authorization: Bearer $(key stripe-test-secret-key)"
+}
+
+# The id of the Stripe webhook that tells STRIPE_WEBHOOK_URL of each paid Checkout page; empty if there is none.
+stripe_webhook() {
+  stripe "webhook_endpoints?limit=100" | jq -r --arg url "$STRIPE_WEBHOOK_URL" \
+    '[.data[]? | select(.url == $url and (.enabled_events | index("checkout.session.completed")))][0].id // empty' 2>/dev/null
 }
 
 # setting NAME prints the setting named NAME as the Keychain holds it, and fails if KEYCHAIN_SETTINGS lacks it or the
@@ -91,5 +101,19 @@ front_desk_settings_held() {
     | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]' 2>/dev/null
 }
 
-# Whether the domain reaches this build's Front desk, which alone answers the deploy gate's ask.
-domain_reaches_front_desk() { (cd "$ACCOUNTS_REPO" && uv run --locked deploy-gate "https://$DOMAIN" >/dev/null 2>&1); }
+# The Front desk's disk, which holds its database, as fly.toml mounts it.
+front_desk_disk() { sed -n 's/^source = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml"; }
+
+# Whether the Front desk's app has its disk.
+front_desk_disk_made() {
+  fly volumes list -a "$(front_desk_app)" --json 2>/dev/null \
+    | jq -e --arg disk "$(front_desk_disk)" 'any(.[]; .name == $disk)' >/dev/null
+}
+
+# Whether the domain reaches the Front desk: it serves the same Phone page as the Front desk's own Fly address, in
+# whichever version is deployed.
+domain_reaches_front_desk() {
+  local served
+  served=$(curl -fsS --max-time 30 "https://$DOMAIN/" 2>/dev/null) || return 1
+  [[ -n "$served" && "$served" == "$(curl -fsS --max-time 30 "https://$(front_desk_app).fly.dev/" 2>/dev/null)" ]]
+}

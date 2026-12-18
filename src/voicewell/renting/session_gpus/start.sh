@@ -12,6 +12,6 @@ curl -fsSL --retry 5 -o /usr/local/bin/cloudflared \
   "https://github.com/cloudflare/cloudflared/releases/download/$cloudflared_version/cloudflared-linux-amd64"
 chmod +x /usr/local/bin/cloudflared
 echo "Installed in $SECONDS s; opening the tunnel and starting the session."
-# The tunnel reads its token from TUNNEL_TOKEN, and sends the Session address to the session's port 8080.
+# The tunnel reads its token from TUNNEL_TOKEN, this session's own, and sends its Session address to port 8080.
 cloudflared tunnel --no-autoupdate run &
 PYTHONUNBUFFERED=1 PYTHONPATH=src exec python3 -c 'from voicewell.startups.session_gpu import main; main()'

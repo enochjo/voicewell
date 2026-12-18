@@ -4,7 +4,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from voicewell.renting.card import Card
-from voicewell.renting.front_desk_asks import FrontDeskAsk
+from voicewell.renting.cloudflare.fake import FakeCloudflare
+from voicewell.renting.front_desk_asks import CREDITS_LOW_ASK, END_ASK, FrontDeskAsk
 from voicewell.renting.runpod import SESSION, RunPod
 
 if TYPE_CHECKING:
@@ -12,34 +13,59 @@ if TYPE_CHECKING:
 
 
 class FakeSessionGpus:
-    """Sessions' GPUs rented on `runpod` and reached at `session_address`, each starting at once. Every GPU started and
-    still rented answers each scripted ask carrying its Shared secret at once, every time. An ask never scripted is never
-    answered, as by a GPU whose start failed, and a GPU already ended never answers."""
+    """Sessions' GPUs rented on `runpod`, each starting at once and reached through its tunnel on `cloudflare`. Every
+    GPU started and still rented answers each scripted ask carrying its Shared secret, made at the address its tunnel
+    leads to while that tunnel is there, at once, every time. An ask never scripted is never answered, as by a GPU whose
+    start failed, and a GPU already ended never answers."""
 
-    def __init__(self, runpod: RunPod, session_address: str) -> None:
+    def __init__(self, runpod: RunPod, cloudflare: FakeCloudflare) -> None:
         self._runpod = runpod
-        self.session_address = session_address
+        self.cloudflare = cloudflare
         # The Shared secret each GPU started holds, by the GPU's name.
         self.shared_secrets: dict[str, str] = {}
+        # The token of the tunnel each GPU started dials out through, by the GPU's name.
+        self._tunnel_tokens: dict[str, str] = {}
         self._script: dict[FrontDeskAsk[Any], Any] = {}
+        # How many times each session's Host's Phone was told its Credits run low, by its GPU's name.
+        self.warnings: dict[str, int] = {}
+        # The name of each GPU whose session was told to end.
+        self.told_to_end: set[str] = set()
 
     def answer[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], answer: Answer) -> None:
         """From now on, every GPU started and still rented answers `front_desk_ask` with `answer`, which must be an
         answer to it."""
         self._script[front_desk_ask] = answer
 
-    async def start(self, card: Card, group: str, shared_secret: str, stop_at: datetime) -> str | None:
+    def stops_answering(self, front_desk_ask: FrontDeskAsk[Any]) -> None:
+        """From now on, no GPU answers `front_desk_ask`, as when a session can't be reached for a while."""
+        self._script.pop(front_desk_ask, None)
+
+    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
         gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at, lambda _request: None)
         if gpu is not None:
             self.shared_secrets[gpu] = shared_secret
+            self._tunnel_tokens[gpu] = tunnel_token
         return gpu
 
     async def ask[Answer: DataclassInstance](
-        self, front_desk_ask: FrontDeskAsk[Answer], shared_secret: str
+        self, front_desk_ask: FrontDeskAsk[Answer], session_address: str, shared_secret: str
     ) -> Answer | None:
+        token = self.cloudflare.token_reached_at(session_address)
         sessions = {rented.gpu for rented in await self._runpod.rented() if rented.rented_for == SESSION}
-        if not any(self.shared_secrets.get(gpu) == shared_secret for gpu in sessions):
+        reached = next(
+            (
+                gpu
+                for gpu in sessions
+                if self.shared_secrets.get(gpu) == shared_secret and self._tunnel_tokens.get(gpu) == token
+            ),
+            None,
+        )
+        if reached is None:
             return None
         # `answer` holds each scripted answer to the type of its own ask's answer.
         answer: Answer | None = self._script.get(front_desk_ask)
+        if answer is not None and front_desk_ask == CREDITS_LOW_ASK:
+            self.warnings[reached] = self.warnings.get(reached, 0) + 1
+        if answer is not None and front_desk_ask == END_ASK:
+            self.told_to_end.add(reached)
         return answer

@@ -1,4 +1,4 @@
-"""Group voices: one Group's Enrolled voices, each kept as its own file on the Home shelf and given back. It only
+"""Group voices: one Group's Enrolled voices, each kept as its own file in the Group's folder and given back. It only
 stores; who is who is the Transcript's to decide. A Enrolled voice is a Voice name and one pooled Voiceprint, and
 nothing else: no audio and no words. A change made elsewhere since a voice was read, such as forgetting it, wins over
 this holder's, which follows it."""
@@ -9,12 +9,18 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from voicewell.clock import Clock
 from voicewell.hearing import Voiceprint
-from voicewell.home_shelf import HomeShelf
+from voicewell.home_shelf import Kept
+from voicewell.voice_files import VoiceFiles
 
-__all__ = ["GroupVoices", "EnrolledVoice", "groups"]
+__all__ = ["GroupVoices", "EnrolledVoice"]
 
 log = logging.getLogger(__name__)
+
+# How long a save that failed, as while the Front desk is unreachable, waits before it is tried again, in seconds. An
+# unmeasured starting value.
+SAVE_AGAIN_SECONDS = 5
 
 
 @dataclass(frozen=True)
@@ -27,18 +33,13 @@ class EnrolledVoice:
     voiceprint: Voiceprint
 
 
-def groups(shelf: HomeShelf) -> list[str]:
-    """The permanent id of every Group with a Enrolled voice kept on `shelf`, sorted."""
-    return sorted({name.split("/", 1)[0] for name in shelf.names("")})
-
-
 class GroupVoices:
-    """One Group's Enrolled voices, made by `on_the_home_shelf` or `kept_in_memory`. Each change is saved in the
-    background, the newest change to a voice winning, so the holder never waits on the Home shelf."""
+    """One Group's Enrolled voices, made by `kept_in` or `kept_in_memory`. Each change is saved in the background, the
+    newest change to a voice winning, tried again until it is saved, so the holder never waits on the store."""
 
-    def __init__(self, folder: tuple[HomeShelf, str] | None) -> None:
-        # The shelf and the Group's folder there, or None for a Group kept only in memory.
-        self._folder = folder
+    def __init__(self, store: tuple[VoiceFiles, Clock] | None) -> None:
+        # The Group's store, and the clock its failed saves wait on, or None for a Group kept only in memory.
+        self._store = store
         self._in_memory: dict[str, EnrolledVoice] = {}
         # Each voice's file as last read or saved, by its id: the version of that keep.
         self._versions: dict[str, str] = {}
@@ -51,9 +52,9 @@ class GroupVoices:
         self._saving: asyncio.Task[None] | None = None
 
     @classmethod
-    def on_the_home_shelf(cls, shelf: HomeShelf, group: str) -> "GroupVoices":
-        """The Enrolled voices of the Group whose permanent id is `group`, kept on `shelf` in a folder of its own."""
-        return cls((shelf, f"{group}/"))
+    def kept_in(cls, store: VoiceFiles, clock: Clock) -> "GroupVoices":
+        """The Enrolled voices of the Group whose store is `store`, a failed save tried again after a wait on `clock`."""
+        return cls((store, clock))
 
     @classmethod
     def kept_in_memory(cls) -> "GroupVoices":
@@ -65,16 +66,16 @@ class GroupVoices:
         """Every Enrolled voice of the Group now, or None if they can't be read, then kept only in memory from none.
         Each voice a save later finds changed elsewhere is told to `changed_elsewhere`: its id, and it now or None."""
         self._changed_elsewhere = changed_elsewhere
-        if self._folder is None:
+        if self._store is None:
             return tuple(self._in_memory.values())
-        shelf, folder = self._folder
+        store, _clock = self._store
         try:
-            voices = tuple(self._read_one(shelf, folder, name.removeprefix(folder)) for name in shelf.names(folder))
+            kept = store.every()
         except Exception:
             log.exception("The Group's Enrolled voices couldn't be read, so they are kept only in memory")
-            self._folder = None
+            self._store = None
             return None
-        return voices
+        return tuple(self._noted(voice_id, each) for voice_id, each in kept.items())
 
     def keep(self, voice: EnrolledVoice) -> None:
         """Keeps `voice`, a new Enrolled voice or a change to one, by its id. Call it with an event loop running."""
@@ -85,13 +86,12 @@ class GroupVoices:
         self._changed(voice_id, None)
 
     async def saved(self) -> None:
-        """Returns once every change so far is saved, or failed to save and was logged, to be tried again with the
-        next change."""
+        """Returns once every change so far is saved, however many tries that takes."""
         while self._saving is not None:
             await self._saving
 
     def _changed(self, voice_id: str, change: EnrolledVoice | None) -> None:
-        if self._folder is None:
+        if self._store is None:
             if change is None:
                 self._in_memory.pop(voice_id, None)
             else:
@@ -99,51 +99,49 @@ class GroupVoices:
             return
         self._unsaved[voice_id] = change
         if self._saving is None:
-            self._saving = asyncio.get_running_loop().create_task(self._save(*self._folder))
+            self._saving = asyncio.get_running_loop().create_task(self._save(*self._store))
 
-    async def _save(self, shelf: HomeShelf, folder: str) -> None:
-        """Saves each unsaved change, until none is left or one fails, which stays unsaved."""
+    async def _save(self, store: VoiceFiles, clock: Clock) -> None:
+        """Saves each unsaved change until none is left, waiting after each that fails, which stays unsaved."""
         try:
             while self._unsaved:
                 voice_id, change = next(iter(self._unsaved.items()))
                 del self._unsaved[voice_id]
                 try:
-                    found = await asyncio.to_thread(self._save_one, shelf, folder, voice_id, change)
+                    found = await asyncio.to_thread(self._save_one, store, voice_id, change)
                 except Exception:
-                    log.exception("A change to a Enrolled voice couldn't be saved; the next change tries again")
+                    log.exception("A change to a Enrolled voice couldn't be saved; it is tried again shortly")
                     self._unsaved.setdefault(voice_id, change)
-                    return
+                    await clock.sleep(SAVE_AGAIN_SECONDS)
+                    continue
                 if found is not None:
                     self._changed_elsewhere(voice_id, found.voice)
         finally:
             self._saving = None
 
-    def _save_one(
-        self, shelf: HomeShelf, folder: str, voice_id: str, change: EnrolledVoice | None
-    ) -> "_FoundElsewhere | None":
-        """Saves one voice's `change` in `folder`, unless it was changed elsewhere since read: then the voice as found."""
+    def _save_one(self, store: VoiceFiles, voice_id: str, change: EnrolledVoice | None) -> "_FoundElsewhere | None":
+        """Saves one voice's `change` in `store`, unless it was changed elsewhere since read: then the voice as found."""
         if voice_id in self._gone:
             return None
-        file = folder + voice_id
         version = self._versions.get(voice_id)
         if change is None:
             if version is not None:
-                shelf.delete(file, version)
+                store.delete(voice_id, version)
                 del self._versions[voice_id]
             return None
         content = json.dumps({"name": change.name, "voiceprint": list(change.voiceprint.values)}).encode()
-        saved = shelf.create(file, content) if version is None else shelf.replace(file, content, version)
+        saved = store.create(voice_id, content) if version is None else store.replace(voice_id, content, version)
         if saved is not None:
             self._versions[voice_id] = saved
             return None
-        if file not in shelf.names(folder):
+        found = store.every().get(voice_id)
+        if found is None:
             self._gone.add(voice_id)
             return _FoundElsewhere(None)
-        return _FoundElsewhere(self._read_one(shelf, folder, voice_id))
+        return _FoundElsewhere(self._noted(voice_id, found))
 
-    def _read_one(self, shelf: HomeShelf, folder: str, voice_id: str) -> EnrolledVoice:
-        """The Enrolled voice whose id is `voice_id`, as kept in `folder` now, noting the version read."""
-        kept = shelf.get(folder + voice_id)
+    def _noted(self, voice_id: str, kept: Kept) -> EnrolledVoice:
+        """The Enrolled voice whose id is `voice_id`, as `kept`, noting the version read."""
         stored = json.loads(kept.content)
         self._versions[voice_id] = kept.version
         return EnrolledVoice(voice_id, stored["name"], Voiceprint(tuple(stored["voiceprint"])))

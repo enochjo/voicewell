@@ -8,13 +8,28 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from voicewell.anthropic import TokensUsed
 from voicewell.phone_link import Ask
 
 if TYPE_CHECKING:
     import httpx2
     from _typeshed import DataclassInstance
 
-__all__ = ["HOST_PASS_ASK", "INVITE_ASK", "FrontDeskAsk", "HostPassAnswer", "InviteAnswer", "carries"]
+__all__ = [
+    "CREDITS_LOW_ASK",
+    "END_ASK",
+    "HAIKU_USED_ASK",
+    "HOST_PASS_ASK",
+    "INVITE_ASK",
+    "CreditsLowAnswer",
+    "EndingAnswer",
+    "FrontDeskAsk",
+    "HaikuUsedAnswer",
+    "HostPassAnswer",
+    "InviteAnswer",
+    "carries",
+    "carrying",
+]
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +52,18 @@ class SessionJobs(Protocol):
         """The session's invite, which lets any Phone in as a Guest's."""
         ...
 
+    async def end(self) -> None:
+        """Ends the session the way it ends shortly before RunPod stops its GPU."""
+        ...
+
+    async def warn_credits_low(self) -> None:
+        """Tells the Host's Phone that its Credits cover only a few minutes more."""
+        ...
+
+    def haiku_used(self) -> TokensUsed:
+        """Every token Anthropic has charged the session for so far, of Haiku's answers."""
+        ...
+
 
 @dataclass(frozen=True)
 class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
@@ -55,7 +82,7 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
             async with httpx2.AsyncClient(
                 base_url=session_address, transport=transport, timeout=ANSWER_SECONDS
             ) as client:
-                response = await client.request(self.method, self.path, headers=_headers(shared_secret))
+                response = await client.request(self.method, self.path, headers=carrying(shared_secret))
         except httpx2.TransportError:
             # A GPU that is still starting can't be reached yet.
             return None
@@ -67,15 +94,15 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
             return None
 
 
-def _headers(shared_secret: str) -> dict[str, str]:
-    # The headers every ask is made with, carrying `shared_secret`, the asked GPU's Shared secret.
+def carrying(shared_secret: str) -> dict[str, str]:
+    """The headers an ask between the Front desk and a session's GPU is made with, carrying their `shared_secret`."""
     return {SHARED_SECRET_HEADER: f"Bearer {shared_secret}"}
 
 
 def carries(shared_secret: str, headers: Mapping[str, str]) -> bool:
     """Whether an ask that arrived with `headers` carries `shared_secret`, and no other secret or none."""
     carried = headers.get(SHARED_SECRET_HEADER, "")
-    return hmac.compare_digest(carried.encode(), _headers(shared_secret)[SHARED_SECRET_HEADER].encode())
+    return hmac.compare_digest(carried.encode(), carrying(shared_secret)[SHARED_SECRET_HEADER].encode())
 
 
 @dataclass(frozen=True)
@@ -102,11 +129,58 @@ async def _give_invite(jobs: SessionJobs, headers: Mapping[str, str]) -> InviteA
     return InviteAnswer(await jobs.give_invite())
 
 
+@dataclass(frozen=True)
+class EndingAnswer:
+    """The answer to the end ask: that the session is ending."""
+
+    kind: Literal["ending"] = "ending"
+
+
+async def _end(jobs: SessionJobs, headers: Mapping[str, str]) -> EndingAnswer:
+    await jobs.end()
+    return EndingAnswer()
+
+
+@dataclass(frozen=True)
+class CreditsLowAnswer:
+    """The answer to the Credits-low ask: that the Host's Phone is told."""
+
+    kind: Literal["credits_low"] = "credits_low"
+
+
+async def _warn_credits_low(jobs: SessionJobs, headers: Mapping[str, str]) -> CreditsLowAnswer:
+    await jobs.warn_credits_low()
+    return CreditsLowAnswer()
+
+
+@dataclass(frozen=True)
+class HaikuUsedAnswer:
+    """The answer to the Haiku ask: every token Anthropic has charged the session for so far, read and written."""
+
+    input_tokens: int
+    output_tokens: int
+    kind: Literal["haiku_used"] = "haiku_used"
+
+
+async def _report_haiku_used(jobs: SessionJobs, headers: Mapping[str, str]) -> HaikuUsedAnswer:
+    used = jobs.haiku_used()
+    return HaikuUsedAnswer(used.input_tokens, used.output_tokens)
+
+
 # The ask for a Host pass, to send the Host's Phone into the session.
 HOST_PASS_ASK = FrontDeskAsk("/front-desk/host-pass", _give_host_pass)
 
 # The ask for the session's invite, to send a Guest's Phone in. The first answer to it shows the session is ready.
 INVITE_ASK = FrontDeskAsk("/front-desk/invite", _give_invite)
 
+# The ask to end the session, made when its Host's Credits can't cover its next minute.
+END_ASK = FrontDeskAsk("/front-desk/end", _end)
+
+# The ask to warn the Host's Phone, made when its Credits cover 5 minutes or fewer.
+CREDITS_LOW_ASK = FrontDeskAsk("/front-desk/credits-low", _warn_credits_low)
+
+# The ask for the tokens Haiku was charged for so far, made each minute to charge the Host for them.
+HAIKU_USED_ASK = FrontDeskAsk("/front-desk/haiku-used", _report_haiku_used)
+
 # Every Front desk ask, in the order defined, each answered by the GPU end.
-FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK, INVITE_ASK)
+FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK, INVITE_ASK, END_ASK, CREDITS_LOW_ASK, HAIKU_USED_ASK)

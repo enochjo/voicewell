@@ -375,3 +375,32 @@
 .row-check {
   color: var(--accent);
 }
+
+/* Start's choice of Group: the Account's Groups, and a new Group's name beside its button. */
+.name-form {
+  display: flex;
+  gap: var(--space-em-s);
+}
+.grows {
+  flex: 1;
+}
+
+/* The Account's part: whom the page is signed in as, its Credits, and each of its folds. */
+.signed-in-as {
+  margin: 0;
+  display: flex;
+  gap: var(--space-em-s);
+  align-items: center;
+}
+.account-line {
+  margin: var(--space-em-s) 0 0;
+}
+.history {
+  margin: 0;
+  padding-left: var(--space-em-history);
+}
+.receipt {
+  margin: var(--space-em-s) 0;
+  white-space: pre-line;
+  text-align: left;
+}

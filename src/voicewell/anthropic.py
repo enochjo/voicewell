@@ -1,6 +1,7 @@
 """Anthropic's Messages API, as the live translator asks it: its model's whole answer and what it cost."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import httpx2
@@ -10,8 +11,9 @@ from voicewell.clock import Clock
 API = "https://api.anthropic.com/v1/messages"
 # The Messages API version spoken, sent with every request.
 API_VERSION = "2023-06-01"
-# Haiku's price in US cents per token, read and written (docs/research/scoring-translation-against-opus.md).
-_READ, _WRITTEN = 0.10e-4, 0.50e-4
+# Haiku's price in US dollars per million tokens, input and output, as Anthropic publishes it for claude-haiku-5-5 (the
+# Config's model) for prompts up to 100,000 tokens (platform.claude.com/docs/en/about-claude/pricing, 18 Dec 2026).
+DOLLARS_PER_MILLION_INPUT, DOLLARS_PER_MILLION_OUTPUT = Decimal("0.10"), Decimal("0.50")
 # How long Anthropic is given to answer, in seconds: long enough to write the longest answer; Bubbles gives up on a
 # slow live answer well before this. Guessed.
 WAIT_SECONDS = 300
@@ -25,11 +27,24 @@ _FIRST_WAIT_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
+class TokensUsed:
+    """Tokens Anthropic charges for: `input_tokens` read and `output_tokens` written."""
+
+    input_tokens: int
+    output_tokens: int
+
+    def __add__(self, other: "TokensUsed") -> "TokensUsed":
+        return TokensUsed(self.input_tokens + other.input_tokens, self.output_tokens + other.output_tokens)
+
+
+@dataclass(frozen=True)
 class Answered:
-    """Anthropic's whole answer: its `content` blocks, as the API gives them, and what it cost, in US `cents`."""
+    """Anthropic's whole answer: its `content` blocks, as the API gives them, what it cost, in US `cents`, and the
+    tokens it was charged for, `used`."""
 
     content: list[dict[str, Any]]
     cents: float
+    used: TokensUsed
 
 
 def as_sent(request: dict[str, object], model: str) -> dict[str, object]:
@@ -39,8 +54,8 @@ def as_sent(request: dict[str, object], model: str) -> dict[str, object]:
 
 class Anthropic:
     """Asks only `model`, the live translator's, with the account's Anthropic key, which goes to Anthropic and nowhere
-    else, asking again a few times, waiting on `clock`, while Anthropic is busy or can't be reached. A test hands in
-    `transport`, standing in for Anthropic's servers."""
+    else, asking again a few times, waiting on `clock`, while Anthropic is busy or can't be reached; `used` holds every
+    token charged for so far. A test hands in `transport`, standing in for Anthropic's servers."""
 
     def __init__(
         self, api_key: str, clock: Clock, model: str, *, transport: httpx2.AsyncBaseTransport | None = None
@@ -49,6 +64,7 @@ class Anthropic:
         self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
         self._clock = clock
         self._transport = transport
+        self.used = TokensUsed(0, 0)
 
     async def asked(self, request: dict[str, object]) -> Answered | None:
         """The live translator's model's whole answer to `request`, a Messages API request but for its model; None when
@@ -68,12 +84,19 @@ class Anthropic:
                 await self._clock.sleep(wait)
             else:
                 answered: dict[str, Any] = response.json()
+                used = TokensUsed(answered["usage"]["input_tokens"], answered["usage"]["output_tokens"])
+                # An answer cut off is charged for all the same.
+                self.used += used
                 if answered["stop_reason"] == "max_tokens":
                     return None
-                usage = answered["usage"]
-                read, written = usage["input_tokens"] * _READ, usage["output_tokens"] * _WRITTEN
-                return Answered(answered["content"], float(read + written))
+                return Answered(answered["content"], float(cents(used)), used)
         raise AssertionError("the last try never asks again")
+
+
+def cents(used: TokensUsed) -> Decimal:
+    """What the tokens `used` cost at Haiku's price, in US cents, exactly."""
+    dollars = used.input_tokens * DOLLARS_PER_MILLION_INPUT + used.output_tokens * DOLLARS_PER_MILLION_OUTPUT
+    return dollars * 100 / 1_000_000
 
 
 def _wait_to_ask_again(failed: httpx2.HTTPError, tried: int) -> float | None:

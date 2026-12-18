@@ -4,14 +4,19 @@ import {
   bubbleLook,
   feedShown,
   inviteShown,
+  membershipShown,
   menuItems,
   menuTitle,
   namingCard,
   next,
+  nextSignIn,
   notTranslatedMark,
   opened,
   type Screen,
+  type SignIn,
   type Step,
+  signInOpened,
+  signInShown,
   speakingCue,
   startLabel,
 } from "../phone_page/src/pure_piece";
@@ -19,16 +24,24 @@ import {
 // The page opened at the Front desk's address, with nothing more.
 const frontDesk = "https://voicewell.test/";
 
-// The Host's page, after tapping to start a session, waiting for the Front desk's answer.
+// The Front desk's answer listing the owner's Groups: the trial Group and a Book club.
+const ownersGroups = { kind: "groups", ids: ["trial", "group-2"], names: ["Trial", "Book club"] };
+
+// The Host's page, after tapping Start, shown its Groups to choose from.
+function hostChoosingAGroup() {
+  const tapped = next(opened(frontDesk, ["en-GB"]).screen, { kind: "start_tapped", signInMark: "sign-in-mark-1" });
+  return next(tapped.screen, { kind: "groups_answered", text: JSON.stringify(ownersGroups) });
+}
+
+// The Host's page, after choosing the trial Group to start a session for, waiting for the Front desk's answer.
 function hostStarting() {
-  return next(opened(frontDesk, ["en-GB"]).screen, { kind: "start_tapped", ownerPass: "owner-pass-1" });
+  return next(hostChoosingAGroup().screen, { kind: "group_chosen", group: "trial" });
 }
 
 // The Host's page, told by the Front desk its start has begun, keeping the Host mark "host-mark-1".
 function hostStartingUp() {
   return next(hostStarting().screen, {
     kind: "front_desk_answered",
-    status: 200,
     text: '{"kind": "starting", "mark": "host-mark-1"}',
   });
 }
@@ -126,7 +139,9 @@ describe("Joining a session", () => {
       text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1"}',
     });
 
-    expect(started.effects).toEqual([{ kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } }]);
+    expect(started.effects).toEqual([
+      { kind: "start_session", headers: { "Sign-In-Mark": "sign-in-mark-1", Group: "trial" } },
+    ]);
     expect(sentIn.effects).toEqual([
       { kind: "connect", connection: "text", address: "wss://session.voicewell.test/phone?host_pass=host-pass-1" },
     ]);
@@ -151,6 +166,7 @@ describe("Joining a session", () => {
         mark: "host-mark-1",
         menu: "closed",
         linkCopied: false,
+        membership: null,
       },
       effects: [
         {
@@ -189,6 +205,10 @@ describe("Joining a session", () => {
       mark: null,
       menu: "closed",
       linkCopied: false,
+      membership: {
+        kind: "offered",
+        of: { sessionAddress: "https://session.voicewell.test", invite: "invite-1" },
+      },
     });
   });
 
@@ -269,7 +289,125 @@ describe("The menu", () => {
   });
 });
 
+describe("Becoming a member", () => {
+  // A Guest's page, joined, with the menu open at Become a member's own panel.
+  function guestOnBecomeAMember() {
+    const opened = next(readyToRecord().screen, { kind: "menu_tapped" });
+    return next(opened.screen, { kind: "menu_item_tapped", item: "become_member" });
+  }
+
+  // The ask a Guest's page signed in with sign-in-mark-2 makes to become a Member, from the Invite link's session.
+  const askedToJoin = {
+    kind: "ask_membership",
+    headers: {
+      "Sign-In-Mark": "sign-in-mark-2",
+      "Session-Address": "https://session.voicewell.test",
+      Invite: "invite-1",
+    },
+  };
+
+  test("a Guest signed in becomes a Member of the session's Group from the menu, and is told it is at their Start", () => {
+    const panel = guestOnBecomeAMember();
+    const tapped = next(panel.screen, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
+    const became = next(tapped.screen, {
+      kind: "membership_answered",
+      text: '{"kind": "became_a_member", "group": "group-2", "name": "Book club"}',
+    });
+
+    assertInSession(panel.screen);
+    expect(menuItems(panel.screen).map(({ label }) => label)).toEqual(["I speak", "Mic", "Become a member"]);
+    expect(menuTitle(panel.screen)).toBe("Become a member");
+    expect(membershipShown(panel.screen)).toEqual({
+      kind: "offered",
+      text: "Join this Group with Google to host its sessions too. Your voice is recognised either way.",
+    });
+    expect(tapped.effects).toEqual([askedToJoin]);
+    assertInSession(tapped.screen);
+    expect(membershipShown(tapped.screen)).toEqual({ kind: "asking", text: "Joining…" });
+    assertInSession(became.screen);
+    expect(membershipShown(became.screen)).toEqual({
+      kind: "member",
+      text: "You're a member of Book club. It's at your Start now.",
+    });
+    expect(menuItems(became.screen).find(({ item }) => item === "become_member")?.value).toBe("Member");
+  });
+
+  test("a Guest sent in by the Front desk asks with the invite it was sent in with", () => {
+    const joining = progressed(opened(frontDesk, ["en-GB"], "guest-mark-1").screen, {
+      kind: "guest_way_in",
+      session_address: "https://session.voicewell.test",
+      invite: "invite-1",
+    });
+    const inSession = next(joining.screen, {
+      kind: "message_arrived",
+      text: '{"kind": "guests_phone", "audio_path": "/phone/audio?key=audio-key-2"}',
+    });
+
+    const tapped = next(inSession.screen, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
+
+    expect(tapped.effects).toEqual([askedToJoin]);
+  });
+
+  test("a refusal or no answer is shown in words, and the Guest may try again", () => {
+    const tapped = next(guestOnBecomeAMember().screen, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
+    const refused = next(tapped.screen, {
+      kind: "membership_answered",
+      text: '{"kind": "membership_refused", "why": "Only someone in a live session can join its Group."}',
+    });
+    const again = next(refused.screen, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
+    const unreached = next(again.screen, { kind: "membership_unreached" });
+
+    assertInSession(refused.screen);
+    expect(membershipShown(refused.screen)).toEqual({
+      kind: "refused",
+      text: "Only someone in a live session can join its Group.",
+    });
+    expect(again.effects).toEqual([askedToJoin]);
+    assertInSession(unreached.screen);
+    expect(membershipShown(unreached.screen)).toEqual({
+      kind: "refused",
+      text: "Voicewell couldn't be reached. Please try again.",
+    });
+  });
+
+  test("the Host's page offers no Become a member, as the Host hosts already", () => {
+    const hosts = hostInSession().screen;
+
+    assertInSession(hosts);
+    expect(menuItems(hosts).map(({ item }) => item)).not.toContain("become_member");
+    expect(membershipShown(hosts)).toBeNull();
+  });
+});
+
 describe("Ending a session", () => {
+  test("the Host's page is warned when its Credits cover 5 minutes more", () => {
+    const warned = next(hostInSession().screen, { kind: "message_arrived", text: '{"kind": "credits_running_low"}' });
+
+    expect(warned.screen).toMatchObject({
+      notes: [
+        {
+          after: -1,
+          text: "5 minutes of Credits left. Buy Credits in the menu to carry on, or the session ends when they run out",
+        },
+      ],
+    });
+  });
+
+  test("the Host's menu offers Buy Credits, which opens its own panel in the session", () => {
+    const hosts = next(hostInSession().screen, { kind: "menu_tapped" }).screen;
+    const buying = next(hosts, { kind: "menu_item_tapped", item: "buy_credits" });
+    const guests = readyToRecord().screen;
+
+    assertInSession(hosts);
+    assertInSession(guests);
+    expect(menuItems(hosts)).toContainEqual({ item: "buy_credits", label: "Buy Credits", value: null, look: "opens" });
+    expect(buying.effects).toEqual([]);
+    expect(buying.screen).toMatchObject({ kind: "in_session", menu: "buy_credits" });
+    assertInSession(buying.screen);
+    expect(menuTitle(buying.screen)).toBe("Buy Credits");
+    expect(menuItems(guests).map(({ item }) => item)).not.toContain("buy_credits");
+  });
+
   test("when the session ends, every page lets go of it and shows it has ended, offering the Host alone Start", () => {
     const recording = next(next(hostInSession().screen, { kind: "record_tapped" }).screen, {
       kind: "recorder_started",
@@ -292,9 +430,106 @@ describe("Ending a session", () => {
       screen: { kind: "session_ended", speaks: "kor_Hang", hosted: false },
       effects: [{ kind: "let_go", connection: "text" }],
     });
-    expect(next(hosts.screen, { kind: "start_tapped", ownerPass: "owner-pass-1" }).effects).toEqual([
-      { kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } },
+    expect(next(hosts.screen, { kind: "start_tapped", signInMark: "sign-in-mark-1" }).effects).toEqual([
+      { kind: "ask_groups", ask: "groups", headers: { "Sign-In-Mark": "sign-in-mark-1" } },
     ]);
+  });
+});
+
+describe("Choosing a Group at Start", () => {
+  test("Start asks the Front desk for the Account's Groups and offers each to start a session for", () => {
+    const tapped = next(opened(frontDesk, ["en-GB"]).screen, { kind: "start_tapped", signInMark: "sign-in-mark-1" });
+
+    const shown = next(tapped.screen, { kind: "groups_answered", text: JSON.stringify(ownersGroups) });
+
+    expect(tapped).toEqual({
+      screen: { kind: "choosing_group", speaks: "eng_Latn", signInMark: "sign-in-mark-1", groups: null },
+      effects: [{ kind: "ask_groups", ask: "groups", headers: { "Sign-In-Mark": "sign-in-mark-1" } }],
+    });
+    expect(shown).toEqual({
+      screen: {
+        kind: "choosing_group",
+        speaks: "eng_Latn",
+        signInMark: "sign-in-mark-1",
+        groups: [
+          { id: "trial", name: "Trial" },
+          { id: "group-2", name: "Book club" },
+        ],
+      },
+      effects: [],
+    });
+  });
+
+  test("choosing a Group starts the session for it", () => {
+    const chosen = next(hostChoosingAGroup().screen, { kind: "group_chosen", group: "group-2" });
+
+    expect(chosen).toEqual({
+      screen: { kind: "starting", speaks: "eng_Latn" },
+      effects: [{ kind: "start_session", headers: { "Sign-In-Mark": "sign-in-mark-1", Group: "group-2" } }],
+    });
+  });
+
+  test("a name typed at Start makes a Group, sent in any script, and starts the session for it", () => {
+    const blank = next(hostChoosingAGroup().screen, { kind: "group_named", name: "   " });
+    const named = next(hostChoosingAGroup().screen, { kind: "group_named", name: " 독서 모임 " });
+
+    const made = next(named.screen, {
+      kind: "group_made_answered",
+      text: '{"kind": "group_made", "group": "group-3", "name": "독서 모임"}',
+    });
+
+    expect(blank).toEqual({ screen: hostChoosingAGroup().screen, effects: [] });
+    expect(named).toEqual({
+      screen: { kind: "making_group", speaks: "eng_Latn", signInMark: "sign-in-mark-1" },
+      effects: [
+        {
+          kind: "ask_groups",
+          ask: "make_group",
+          headers: { "Sign-In-Mark": "sign-in-mark-1", "Group-Name": "%EB%8F%85%EC%84%9C%20%EB%AA%A8%EC%9E%84" },
+        },
+      ],
+    });
+    expect(made).toEqual({
+      screen: { kind: "starting", speaks: "eng_Latn" },
+      effects: [{ kind: "start_session", headers: { "Sign-In-Mark": "sign-in-mark-1", Group: "group-3" } }],
+    });
+  });
+
+  test("an answer about Groups the page can't read or get says Voicewell couldn't be reached", () => {
+    const tapped = next(opened(frontDesk, ["en-GB"]).screen, { kind: "start_tapped", signInMark: "sign-in-mark-1" });
+    const making = next(hostChoosingAGroup().screen, { kind: "group_named", name: "Book club" });
+
+    const steps = [
+      next(tapped.screen, { kind: "groups_answered", text: "<html>Bad Gateway</html>" }),
+      next(tapped.screen, { kind: "groups_unreached" }),
+      next(making.screen, { kind: "group_made_answered", text: "" }),
+      next(making.screen, { kind: "groups_unreached" }),
+    ];
+
+    for (const step of steps) {
+      expect(step).toEqual({
+        screen: { kind: "start_failed", why: "Voicewell couldn't be reached. Please try again.", speaks: "eng_Latn" },
+        effects: [],
+      });
+    }
+  });
+
+  test("closing the choice of Group goes back to Start", () => {
+    const closed = next(hostChoosingAGroup().screen, { kind: "group_choice_closed" });
+
+    expect(closed).toEqual({ screen: { kind: "start", speaks: "eng_Latn" }, effects: [] });
+  });
+
+  test("a start while another Group's session is live says all rooms are busy", () => {
+    const busy = next(hostStarting().screen, {
+      kind: "front_desk_answered",
+      text: '{"kind": "all_rooms_busy"}',
+    });
+
+    expect(busy).toEqual({
+      screen: { kind: "start_failed", why: "All rooms are busy, try again soon.", speaks: "eng_Latn" },
+      effects: [],
+    });
   });
 });
 
@@ -311,8 +546,8 @@ describe("Starting a session", () => {
     });
     expect(startLabel(failed.screen)).toBe("Try again");
     expect(startLabel(opened(frontDesk, ["en-GB"]).screen)).toBe("Start session");
-    expect(next(failed.screen, { kind: "start_tapped", ownerPass: "owner-pass-1" }).effects).toEqual([
-      { kind: "start_session", headers: { "Owner-Pass": "owner-pass-1" } },
+    expect(next(failed.screen, { kind: "start_tapped", signInMark: "sign-in-mark-1" }).effects).toEqual([
+      { kind: "ask_groups", ask: "groups", headers: { "Sign-In-Mark": "sign-in-mark-1" } },
     ]);
   });
 
@@ -328,6 +563,123 @@ describe("Starting a session", () => {
         effects: [{ kind: "ask_progress", after: 2, headers: { "Start-Mark": "host-mark-1" } }],
       });
     }
+  });
+});
+
+describe("Signing in", () => {
+  const signedOut = '{"kind": "signed_out", "google_client_id": "client-1"}';
+  const signedIn =
+    '{"kind": "signed_in", "mark": "sign-in-mark-1", "name": "Sam", "credits": "$5.25", "history": ' +
+    '["1 Jan 2026: a Gift of $0.25, a little more", "1 Jan 2026: a Gift of $5.00, for testing"], "receipts": ' +
+    '["1 Jan 2026, NVIDIA RTX A4000 at $0.25 an hour\\nTotal: $0.04"], "buy_offers": []}';
+  const shownSignedIn = {
+    kind: "signed_in",
+    name: "Sam",
+    credits: "$5.25",
+    history: ["1 Jan 2026: a Gift of $0.25, a little more", "1 Jan 2026: a Gift of $5.00, for testing"],
+    receipts: ["1 Jan 2026, NVIDIA RTX A4000 at $0.25 an hour\nTotal: $0.04"],
+    buys: [],
+    buyNote: null,
+    refundNote: null,
+    deleteNote: null,
+  };
+  // The sign-in of a page that opened keeping no sign-in mark, told it is signed out.
+  function offeredGoogle(): SignIn {
+    return nextSignIn(signInOpened(null).signIn, { kind: "sign_in_answered", text: signedOut }).signIn;
+  }
+
+  test("a page opening signed out asks the Front desk and offers Google's sign-in button", () => {
+    const opening = signInOpened(null);
+    const told = nextSignIn(opening.signIn, { kind: "sign_in_answered", text: signedOut });
+
+    expect(opening.effects).toEqual([{ kind: "ask_front_desk", ask: "account", after: 0, headers: {} }]);
+    expect(signInShown(opening.signIn)).toBeNull();
+    expect(told.effects).toEqual([{ kind: "keep_sign_in", mark: null }]);
+    expect(signInShown(told.signIn)).toEqual({ kind: "google_button", googleClientId: "client-1" });
+  });
+
+  test("signing in with Google keeps the sign-in mark, so the page stays signed in after a reload, showing its Credits and their history", () => {
+    const google = nextSignIn(offeredGoogle(), { kind: "google_signed_in", idToken: "id-token-1" });
+    const told = nextSignIn(google.signIn, { kind: "sign_in_answered", text: signedIn });
+    const reloaded = signInOpened("sign-in-mark-1");
+    const toldAfterReload = nextSignIn(reloaded.signIn, { kind: "sign_in_answered", text: signedIn });
+
+    expect(google.effects).toEqual([
+      { kind: "ask_front_desk", ask: "sign_in", after: 0, headers: { "Google-Id-Token": "id-token-1" } },
+    ]);
+    expect(told.effects).toEqual([{ kind: "keep_sign_in", mark: "sign-in-mark-1" }]);
+    expect(signInShown(told.signIn)).toEqual(shownSignedIn);
+    expect(reloaded.effects).toEqual([
+      { kind: "ask_front_desk", ask: "account", after: 0, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+    ]);
+    expect(signInShown(toldAfterReload.signIn)).toEqual(shownSignedIn);
+  });
+
+  test("signing out forgets the sign-in mark and offers Google's sign-in button again", () => {
+    const signedInPage = nextSignIn(signInOpened("sign-in-mark-1").signIn, {
+      kind: "sign_in_answered",
+      text: signedIn,
+    });
+
+    const out = nextSignIn(signedInPage.signIn, { kind: "sign_out_tapped" });
+    const told = nextSignIn(out.signIn, { kind: "sign_in_answered", text: signedOut });
+
+    expect(out.effects).toEqual([
+      { kind: "keep_sign_in", mark: null },
+      { kind: "ask_front_desk", ask: "sign_out", after: 0, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+    ]);
+    expect(signInShown(told.signIn)).toEqual({ kind: "google_button", googleClientId: "client-1" });
+  });
+
+  test("when the Front desk can't be reached, the page asks whether it is signed in again in 2 seconds", () => {
+    const unreached = nextSignIn(signInOpened("sign-in-mark-1").signIn, { kind: "sign_in_unreached" });
+    const unreadable = nextSignIn(unreached.signIn, { kind: "sign_in_answered", text: "<html>Bad Gateway</html>" });
+
+    for (const step of [unreached, unreadable]) {
+      expect(step.effects).toEqual([
+        { kind: "ask_front_desk", ask: "account", after: 2, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+      ]);
+    }
+  });
+
+  test("once a session ends, the page asks for its Account now and again after its GPU's last minute is charged, to show its Receipt", () => {
+    const signedInPage = nextSignIn(signInOpened("sign-in-mark-1").signIn, {
+      kind: "sign_in_answered",
+      text: signedIn,
+    });
+
+    const ended = nextSignIn(signedInPage.signIn, { kind: "session_ended" });
+    const unreached = nextSignIn(ended.signIn, { kind: "sign_in_unreached" });
+    const whileSignedOut = nextSignIn(offeredGoogle(), { kind: "session_ended" });
+
+    expect(ended).toEqual({
+      signIn: signedInPage.signIn,
+      effects: [
+        { kind: "ask_front_desk", ask: "account", after: 0, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+        { kind: "ask_front_desk", ask: "account", after: 75, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+      ],
+    });
+    // A Receipt not reached stays as last shown.
+    expect(unreached).toEqual({ signIn: signedInPage.signIn, effects: [] });
+    expect(whileSignedOut.effects).toEqual([]);
+  });
+
+  test("a start while signed out asks to sign in first, and one the Front desk refuses says why", () => {
+    const signedOutStart = next(opened(frontDesk, ["en-GB"]).screen, { kind: "start_tapped", signInMark: null });
+    const refused = next(hostStarting().screen, {
+      kind: "front_desk_answered",
+      text: '{"kind": "start_failed", "why": "Starting a session needs $0.14 of Credits. You have $0.00."}',
+    });
+
+    expect(signedOutStart).toEqual({
+      screen: { kind: "start_failed", why: "Sign in with Google to start a session.", speaks: "eng_Latn" },
+      effects: [],
+    });
+    expect(refused.screen).toEqual({
+      kind: "start_failed",
+      why: "Starting a session needs $0.14 of Credits. You have $0.00.",
+      speaks: "eng_Latn",
+    });
   });
 });
 
@@ -483,3 +835,169 @@ function feedOf(screen: Screen): string[] {
   }
   return feedShown(screen).map((item) => (item.kind === "note" ? item.text : text(item.bubble.translated)));
 }
+
+describe("Buying Credits", () => {
+  const offeredBuy =
+    '{"kind": "signed_in", "mark": "sign-in-mark-1", "name": "Enoch", "credits": "$0.00", "history": [], "receipts": [], ' +
+    '"buy_offers": ["You pay $5.00, Stripe takes $0.45, Voicewell takes $0.45, ' +
+    'you get $4.10.", "You pay $10.00, Stripe takes $0.59, Voicewell takes $0.94, you get $8.47."]}';
+  // The sign-in of a page signed in to an Account offered Buy.
+  function buying(): SignIn {
+    return nextSignIn(signInOpened("sign-in-mark-1").signIn, { kind: "sign_in_answered", text: offeredBuy }).signIn;
+  }
+
+  test("an Account offered Buy sees each amount with exactly what it gets, and tapping one opens Stripe's Checkout page for it", () => {
+    const tapped = nextSignIn(buying(), { kind: "buy_tapped", offer: 1 });
+    const opened = nextSignIn(tapped.signIn, {
+      kind: "buy_answered",
+      text: '{"kind": "checkout_opened", "address": "https://checkout.stripe.test/1"}',
+    });
+
+    expect(signInShown(buying())).toMatchObject({
+      buys: [
+        "You pay $5.00, Stripe takes $0.45, Voicewell takes $0.45, you get $4.10.",
+        "You pay $10.00, Stripe takes $0.59, Voicewell takes $0.94, you get $8.47.",
+      ],
+      buyNote: null,
+    });
+    expect(tapped.effects).toEqual([
+      { kind: "ask_buy", headers: { "Sign-In-Mark": "sign-in-mark-1", "Buy-Offer": "1" } },
+    ]);
+    expect(opened.effects).toEqual([{ kind: "open_checkout", address: "https://checkout.stripe.test/1" }]);
+  });
+
+  test("when Buy gets no answer it says so, and Buy can be tapped again", () => {
+    const unreached = nextSignIn(nextSignIn(buying(), { kind: "buy_tapped", offer: 0 }).signIn, {
+      kind: "buy_unreached",
+    });
+    const unreadable = nextSignIn(nextSignIn(buying(), { kind: "buy_tapped", offer: 0 }).signIn, {
+      kind: "buy_answered",
+      text: "<html>Bad Gateway</html>",
+    });
+
+    for (const step of [unreached, unreadable]) {
+      expect(step.effects).toEqual([{ kind: "close_checkout" }]);
+      expect(signInShown(step.signIn)).toMatchObject({ buyNote: "Buying couldn't start. Try again." });
+      expect(nextSignIn(step.signIn, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+    }
+  });
+});
+
+describe("Refunds", () => {
+  const signedIn =
+    '{"kind": "signed_in", "mark": "sign-in-mark-1", "name": "Sam", "credits": "$13.47", "history": [], ' +
+    '"receipts": [], "buy_offers": []}';
+  const refundedSignedIn =
+    '{"kind": "signed_in", "mark": "sign-in-mark-1", "name": "Sam", "credits": "$5.00", "history": ' +
+    '["1 Jan 2026: $8.47 of bought Credits refunded to the card paid with"], "receipts": [], "buy_offers": []}';
+  // The sign-in of a page signed in to an Account holding $13.47 of Credits.
+  function holding(): SignIn {
+    return nextSignIn(signInOpened("sign-in-mark-1").signIn, { kind: "sign_in_answered", text: signedIn }).signIn;
+  }
+  // The sign-in after tapping Refund and the Front desk answering `text`.
+  function answered(text: string) {
+    return nextSignIn(nextSignIn(holding(), { kind: "refund_tapped" }).signIn, { kind: "refund_answered", text });
+  }
+
+  test("tapping Refund asks for it, then says how much is coming back and shows the Credits left", () => {
+    const tapped = nextSignIn(holding(), { kind: "refund_tapped" });
+    const refunded = answered(
+      '{"kind": "refunded", "text": "$8.47 is on its way back to the card you paid with. Gifts are never refunded."}',
+    );
+    const shown = nextSignIn(refunded.signIn, { kind: "sign_in_answered", text: refundedSignedIn });
+
+    expect(tapped.effects).toEqual([{ kind: "ask_refund", headers: { "Sign-In-Mark": "sign-in-mark-1" } }]);
+    expect(refunded.effects).toEqual([
+      { kind: "ask_front_desk", ask: "account", after: 0, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
+    ]);
+    expect(signInShown(shown.signIn)).toMatchObject({
+      credits: "$5.00",
+      history: ["1 Jan 2026: $8.47 of bought Credits refunded to the card paid with"],
+      refundNote: "$8.47 is on its way back to the card you paid with. Gifts are never refunded.",
+    });
+  });
+
+  test("a refund asked while hosting says it is made when the session ends", () => {
+    const held = answered('{"kind": "refund_held"}');
+
+    expect(signInShown(held.signIn)).toMatchObject({
+      refundNote: "Your refund will be made when your session ends.",
+    });
+    expect(signInShown(nextSignIn(held.signIn, { kind: "session_ended" }).signIn)).toMatchObject({ refundNote: null });
+  });
+
+  test("when Refund gets no answer it says so, and Refund can be tapped again", () => {
+    const unreached = nextSignIn(nextSignIn(holding(), { kind: "refund_tapped" }).signIn, { kind: "refund_unreached" });
+    const unreadable = answered("<html>Bad Gateway</html>");
+
+    for (const step of [unreached, unreadable]) {
+      expect(step.effects).toEqual([]);
+      expect(signInShown(step.signIn)).toMatchObject({ refundNote: "The refund couldn't be asked for. Try again." });
+      expect(nextSignIn(step.signIn, { kind: "refund_tapped" }).effects).toHaveLength(1);
+    }
+  });
+});
+
+describe("Deleting an Account", () => {
+  const signedIn =
+    '{"kind": "signed_in", "mark": "sign-in-mark-1", "name": "Sam", "credits": "$13.47", "history": [], ' +
+    '"receipts": [], "buy_offers": []}';
+  // The sign-in of a page signed in as Sam.
+  function signedInAsSam(): SignIn {
+    return nextSignIn(signInOpened("sign-in-mark-1").signIn, { kind: "sign_in_answered", text: signedIn }).signIn;
+  }
+  // The sign-in after tapping Delete my Account and the Front desk answering `text`.
+  function answered(text: string) {
+    return nextSignIn(nextSignIn(signedInAsSam(), { kind: "delete_account_tapped" }).signIn, {
+      kind: "delete_account_answered",
+      text,
+    });
+  }
+
+  test("deleting the Account asks for it, then forgets the sign-in and offers Google's button again", () => {
+    const tapped = nextSignIn(signedInAsSam(), { kind: "delete_account_tapped" });
+    const deleted = answered('{"kind": "account_deleted"}');
+    const signedOut = nextSignIn(deleted.signIn, {
+      kind: "sign_in_answered",
+      text: '{"kind": "signed_out", "google_client_id": "client-1"}',
+    });
+
+    expect(tapped.effects).toEqual([{ kind: "ask_delete_account", headers: { "Sign-In-Mark": "sign-in-mark-1" } }]);
+    expect(deleted.effects).toEqual([
+      { kind: "keep_sign_in", mark: null },
+      { kind: "ask_front_desk", ask: "account", after: 0, headers: {} },
+    ]);
+    expect(signInShown(signedOut.signIn)).toEqual({ kind: "google_button", googleClientId: "client-1" });
+  });
+
+  test("deleting while hosting says the Account is deleted when the session ends, and it then signs out", () => {
+    const held = answered('{"kind": "deletion_held"}');
+    const ended = nextSignIn(held.signIn, { kind: "session_ended" });
+
+    expect(held.effects).toEqual([]);
+    expect(signInShown(held.signIn)).toMatchObject({
+      deleteNote: "Your Account will be deleted when your session ends.",
+    });
+    expect(ended.effects).toContainEqual({
+      kind: "ask_front_desk",
+      ask: "account",
+      after: 75,
+      headers: { "Sign-In-Mark": "sign-in-mark-1" },
+    });
+  });
+
+  test("when deleting gets no answer it says so, and it can be tapped again", () => {
+    const unreached = nextSignIn(nextSignIn(signedInAsSam(), { kind: "delete_account_tapped" }).signIn, {
+      kind: "delete_account_unreached",
+    });
+    const unreadable = answered("<html>Bad Gateway</html>");
+
+    for (const step of [unreached, unreadable]) {
+      expect(step.effects).toEqual([]);
+      expect(signInShown(step.signIn)).toMatchObject({
+        deleteNote: "Deleting your Account couldn't be asked for. Try again.",
+      });
+      expect(nextSignIn(step.signIn, { kind: "delete_account_tapped" }).effects).toHaveLength(1);
+    }
+  });
+});

@@ -10,6 +10,7 @@ from datetime import datetime
 from starlette.applications import Starlette
 
 from voicewell.bubbles import BubbleGone, BubbleNow
+from voicewell.anthropic import TokensUsed
 from voicewell.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.clock import Clock
 from voicewell.clock.stepped import SteppedClock
@@ -119,6 +120,8 @@ async def play_table(
         translator(clock),
         kept,
         lambda language, bubble: bubbles.setdefault(language, []).append(bubble),
+        # A played table bills no one for Haiku.
+        haiku_used=lambda: TokensUsed(0, 0),
     )
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)

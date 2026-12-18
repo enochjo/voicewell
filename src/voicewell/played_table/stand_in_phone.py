@@ -44,6 +44,7 @@ from voicewell.phone_link.messages import (
     VoiceChanged,
     VoiceNamed,
     VoicesNotRead,
+    CreditsRunningLow,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite, named_audio_path
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -349,6 +350,7 @@ class StandInPhone:
                 | BubbleEnded
                 | SessionLanguages
                 | VoicesNotRead
+                | CreditsRunningLow
                 | SessionEnded,
             )
             for message in told

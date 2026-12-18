@@ -144,13 +144,6 @@ paste_key() {
   until ask_secret pasted "$2" && [[ -n "$pasted" ]]; do :; done
   to_keychain "$1" "$pasted"
 }
-# paste_tunnel_token asks, hidden, until a command is pasted, and saves its last word, the tunnel's token, in the
-# Keychain as voicewell-tunnel-token.
-paste_tunnel_token() {
-  local pasted=""
-  until ask_secret pasted "Paste the command (hidden):" && [[ -n "$pasted" ]]; do :; done
-  to_keychain voicewell-tunnel-token "${pasted##* }"
-}
 # paste_google_client asks for the Google sign-in client's ID, shown, and secret, hidden, until each is given, and
 # saves them in the Keychain as voicewell-google-client-id and voicewell-google-client-secret.
 paste_google_client() {
@@ -170,9 +163,20 @@ paste_tigris_key() {
 }
 # works ACCOUNT asks scripts/check-accounts, the one probe of each account, whether ACCOUNT is ready.
 works() { "$(dirname "$0")/check-accounts" "$1" >/dev/null; }
+# stripe_key_works says whether Stripe accepts the saved test key, before its webhook is registered at the Fly stage.
+stripe_key_works() { stripe balance | jq -e '.object == "balance"' >/dev/null 2>&1; }
+# google_client_works says whether Google accepts the saved client ID and secret together, before the owner's email
+# and the Fly stage: Google refuses a made-up code from a real client as a bad grant.
+google_client_works() {
+  key voicewell-google-client-id >/dev/null && key voicewell-google-client-secret >/dev/null || return 1
+  key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
+    --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
+    --data-urlencode "code=set-up-accounts" --data-urlencode "redirect_uri=https://$DOMAIN/signed-in" \
+    --data-urlencode "grant_type=authorization_code" | grep -qE 'invalid_grant|redirect_uri_mismatch'
+}
 
 # Stages one Front desk setting on Fly, read from stdin so no value reaches the process list. Staged settings go
-# live with the next deploy, which waits for no session to be live or starting.
+# live with the next deploy.
 stage_setting() {
   fly secrets import --stage -a "$(front_desk_app)" >/dev/null
   printf '  %s✓ staged%s %s on the Front desk\n' "$GREEN" "$RESET" "$1"
@@ -197,36 +201,39 @@ point_domain() {
   printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
 }
 
-# tigris_iam CURL ARGS... asks Tigris's IAM API with the Benchmark's whole-bucket key, which made the Session key and so may
-# replace it, and prints the answer.
+# tigris_iam CURL ARGS... asks Tigris's IAM API with the Benchmark's whole-bucket key, which made the retired Session key
+# and so may delete it, and prints the answer.
 tigris_iam() {
   curl -s --max-time 20 --aws-sigv4 'aws:amz:auto:iam' -K - -X POST https://iam.storage.dev/ \
     --data-urlencode Version=2010-05-08 "$@" <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\""
 }
-# xml_value NAME prints the first value of the element NAME in the XML on stdin.
-xml_value() { python3 -c 'import re,sys; m=re.search(r"<%s>([^<]*)</" % sys.argv[1], sys.stdin.read()); print(m and m[1] or "")' "$1"; }
 
-# make_session_key makes the Session key, saved as tigris-session-key-id and -secret, and deletes the one it replaces.
-make_session_key() {
-  local bucket policy arn made id old
-  bucket=$(key tigris-home-bucket)
-  # Its scope withholds every default power, so its policy alone grants it any. Tigris reads ListBucket on voices/* as
-  # listing only under voices/, as check-accounts proves; AWS would need a prefix condition, which Tigris lacks.
-  policy=$(jq -nc --arg voices "arn:aws:s3:::$bucket/voices/*" '{Version: "2012-10-17", Statement: [{Effect: "Allow",
-    Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"], Resource: [$voices]}]}')
-  arn=$(tigris_iam --data-urlencode Action=ListPolicies | python3 -c 'import re,sys
-print(next(iter(re.findall(r"<Arn>([^<]*policy/voicewell-session)</Arn>", sys.stdin.read())), ""))')
-  [[ -n "$arn" ]] || arn=$(tigris_iam --data-urlencode Action=CreatePolicy --data-urlencode PolicyName=voicewell-session \
-    --data-urlencode "PolicyDocument=$policy" | xml_value Arn)
-  made=$(tigris_iam -H 'X-Tigris-Access-Key-Scope: no_default_allow' --data-urlencode Action=CreateAccessKey \
-    --data-urlencode UserName=voicewell-session)
-  id=$(xml_value AccessKeyId <<< "$made")
-  if [[ -z "$arn" || -z "$id" ]]; then warn "Tigris wouldn't make the Session key or its policy."; return 1; fi
-  tigris_iam --data-urlencode Action=AttachUserPolicy --data-urlencode "UserName=$id" --data-urlencode "PolicyArn=$arn" >/dev/null
-  old=$(key tigris-session-key-id || true)
-  to_keychain tigris-session-key-id "$id"
-  to_keychain tigris-session-secret "$(xml_value SecretAccessKey <<< "$made")"
-  [[ -z "$old" ]] || tigris_iam --data-urlencode Action=DeleteAccessKey --data-urlencode "AccessKeyId=$old" >/dev/null
+# retire_the_session_key removes the retired Session key, which a session's GPU no longer holds as its Group's voices go
+# through the Front desk: its key on Tigris, its RunPod secrets and its Keychain copies. The Fly stage unsets its settings.
+retire_the_session_key() {
+  local id held pair name secret
+  id=$(key tigris-session-key-id || true)
+  held=$(runpod_secrets_held)
+  secret=""
+  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
+    name=${pair#*:}
+    secret+=$(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
+  done
+  if [[ -z "$id$secret" ]]; then return 0; fi
+  say "The Session key is retired: a session's GPU now reaches its Group's voices through the Front desk."
+  confirm "Remove it now? A session still running on a Front desk not yet redeployed could no longer save its voices." \
+    || { note "Left in place. Run scripts/set-up-accounts again to remove it."; return 0; }
+  [[ -z "$id" ]] || tigris_iam --data-urlencode Action=DeleteAccessKey --data-urlencode "AccessKeyId=$id" >/dev/null
+  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
+    name=${pair#*:}
+    while read -r secret; do
+      [[ -z "$secret" ]] || runpod_graphql "$(jq -nc --arg id "$secret" \
+        '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
+    done < <(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
+  done
+  security delete-generic-password -s tigris-session-key-id >/dev/null 2>&1 || true
+  security delete-generic-password -s tigris-session-secret >/dev/null 2>&1 || true
+  printf '  %s✓ removed%s the retired Session key from Tigris, RunPod and the Keychain\n' "$GREEN" "$RESET"
 }
 
 # put_runpod_secrets gives RunPod each session secret the Keychain holds and RunPod lacks or holds stale, replacing a
@@ -249,21 +256,51 @@ put_runpod_secrets() {
   done
 }
 
-# route_session_address sends the Session address through the tunnel to the Session app, and the address's DNS into
-# the tunnel.
-route_session_address() {
-  local account tunnel body
-  read -r account tunnel < <(tunnel_ids)
-  body=$(jq -nc --arg host "$SESSION_HOST" --arg app "$SESSION_APP_URL" \
-    '{config: {ingress: [{hostname: $host, service: $app}, {service: "http_status:404"}]}}')
-  cloudflare "accounts/$account/cfd_tunnel/$tunnel/configurations" -X PUT -H 'content-type: application/json' \
-    --data "$body" >/dev/null
-  put_dns_record CNAME "$SESSION_HOST" "$tunnel.cfargotunnel.com" true
+# register_stripe_webhook has Stripe tell STRIPE_WEBHOOK_URL of each paid Checkout page, saving its signing secret as
+# stripe-test-webhook-secret; Stripe shows it only once, so a webhook whose secret the Keychain lacks is replaced.
+register_stripe_webhook() {
+  local held made
+  held=$(stripe_webhook)
+  if [[ -n "$held" ]] && key stripe-test-webhook-secret >/dev/null; then return 0; fi
+  [[ -z "$held" ]] || stripe "webhook_endpoints/$held" -X DELETE >/dev/null
+  made=$(stripe webhook_endpoints -X POST --data-urlencode "url=$STRIPE_WEBHOOK_URL" \
+    --data-urlencode 'enabled_events[]=checkout.session.completed' \
+    --data-urlencode 'description=Voicewell: adds the Credits each payment bought')
+  if [[ -z "$(jq -r '.secret // empty' <<< "$made")" ]]; then warn "Stripe wouldn't register the webhook."; return 1; fi
+  to_keychain stripe-test-webhook-secret "$(jq -r '.secret' <<< "$made")"
+  printf '  %s✓ registered%s the Stripe webhook to %s\n' "$GREEN" "$RESET" "$STRIPE_WEBHOOK_URL"
+}
+
+# retire_the_fixed_session_address removes the old fixed address's tunnel, DNS record, token (RunPod secret and
+# Keychain key) and the Front desk's settings naming them, now that each session makes its own address.
+retire_the_fixed_session_address() {
+  local zone account record tunnel secret held
+  zone=$(cloudflare_zone)
+  account=$(cloudflare_account)
+  record=$(cloudflare "zones/$zone/dns_records?type=CNAME&name=session.$DOMAIN" | jq -r '.result[0].id // empty')
+  tunnel=$(cloudflare "accounts/$account/cfd_tunnel?name=voicewell-session&is_deleted=false" | jq -r '.result[0].id // empty')
+  secret=$(runpod_secrets_held | awk -F'\t' '$2 == "voicewell_tunnel_token" {print $1}')
+  held=$(front_desk_settings_held | grep -xE 'SESSION_ADDRESS|TUNNEL_TOKEN_RUNPOD_SECRET' || true)
+  if [[ -z "$record$tunnel$secret$held" ]] && ! key voicewell-tunnel-token >/dev/null; then return 0; fi
+  say "The old fixed address, session.$DOMAIN, and its tunnel are no longer used: each session now makes its own."
+  confirm "Remove them now? A session still running on a Front desk not yet redeployed would lose its Phones." \
+    || { note "Left in place. Run scripts/set-up-accounts again to remove them."; return 0; }
+  [[ -z "$record" ]] || cloudflare "zones/$zone/dns_records/$record" -X DELETE >/dev/null
+  if [[ -n "$tunnel" ]]; then
+    cloudflare "accounts/$account/cfd_tunnel/$tunnel/connections" -X DELETE >/dev/null
+    cloudflare "accounts/$account/cfd_tunnel/$tunnel" -X DELETE >/dev/null
+  fi
+  [[ -z "$secret" ]] || runpod_graphql "$(jq -nc --arg id "$secret" \
+    '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
+  security delete-generic-password -s voicewell-tunnel-token >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086 # one setting's name per word
+  [[ -z "$held" ]] || fly secrets unset --stage -a "$(front_desk_app)" $held >/dev/null
+  printf '  %s✓ removed%s the fixed Session address, its tunnel and its token\n' "$GREEN" "$RESET"
 }
 
 run_wizard() {
 
-TOTAL_STAGES=15
+TOTAL_STAGES=12
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -287,7 +324,7 @@ fi
 pause
 
 stage "Stripe: a test-mode account"
-if works stripe; then
+if stripe_key_works; then
   say "Stripe's test key is already saved and works. Nothing to do here."
 else
   say "Credits are bought through Stripe's test mode until launch: test cards, no real money."
@@ -299,7 +336,7 @@ else
 fi
 
 stage "Stripe: the test keys"
-if works stripe; then
+if stripe_key_works; then
   say "Already done."
 else
   open_url "https://dashboard.stripe.com/test/apikeys"
@@ -310,7 +347,7 @@ else
   step "On the Secret key row, click Reveal test key, then copy it (starts sk_test_)."
   until ask_secret SK "Paste the secret key (hidden):" && [[ "$SK" == sk_test_* ]]; do warn "That doesn't start with sk_test_."; done
   to_keychain stripe-test-secret-key "$SK"
-  until works stripe; do
+  until stripe_key_works; do
     warn "Stripe doesn't accept that secret key. Copy it again."
     until ask_secret SK "Paste the secret key (hidden):" && [[ "$SK" == sk_test_* ]]; do :; done
     to_keychain stripe-test-secret-key "$SK"
@@ -323,7 +360,7 @@ stage "Cloudflare: a token limited to voicewell.stream"
 if works cloudflare; then
   say "Cloudflare's token is already saved and works. Nothing to do here."
 else
-  say "This lets agents add addresses and manage the tunnel for voicewell.stream only."
+  say "The Front desk uses this to give each session its own address, a tunnel and a DNS record on voicewell.stream."
   say "It can't touch billing, other domains, or your account."
   open_url "https://dash.cloudflare.com/profile/api-tokens"
   step "Create Token. Token name: Voicewell agents"
@@ -335,32 +372,11 @@ else
   step "Review token > Create, then Copy."
   paste_key cloudflare-api-token "Paste the token (hidden):"
   until works cloudflare; do
-    warn "That token can't read voicewell.stream's DNS. Check the zone and its Zone Read and DNS Edit rows, then paste it again."
+    warn "That token can't reach voicewell.stream's DNS or the account's tunnels. Check its Zone Read, DNS Edit and"
+    warn "Cloudflare Tunnel Edit rows, then paste it again."
     paste_key cloudflare-api-token "Paste the token (hidden):"
   done
   printf '  %s✓ Cloudflare accepts the token%s\n' "$GREEN" "$RESET"
-fi
-pause
-
-stage "Cloudflare: the tunnel each session's GPU dials out through"
-if works tunnel; then
-  say "The tunnel's token is already saved and Cloudflare knows the tunnel. Nothing to do here."
-else
-  say "Each session's GPU dials out through this tunnel, so Phones reach it at session.voicewell.stream."
-  open_url "https://one.dash.cloudflare.com"
-  step "Pick your account, then Networks > Tunnels (it may sit under Connectors). Create a tunnel: Cloudflared."
-  step "Name: voicewell-session. Save tunnel."
-  step "Under Install and run a connector, copy any of the commands shown: each ends with the tunnel's token."
-  paste_tunnel_token
-  step "Save the tunnel, skipping any route or public hostname: a later stage adds it."
-  note "No connector shows as running until a session's GPU starts; that is expected."
-  pause "Press Enter once the tunnel is saved"
-  until works tunnel; do
-    warn "Cloudflare doesn't know that tunnel, or the Cloudflare token lacks Cloudflare Tunnel Edit. If the token"
-    warn "lacks it, add it to the token on Cloudflare's API Tokens page; then copy a command from the tunnel's page again."
-    paste_tunnel_token
-  done
-  printf '  %s✓ Cloudflare knows the tunnel%s\n' "$GREEN" "$RESET"
 fi
 pause
 
@@ -419,22 +435,39 @@ else
 fi
 pause
 
-stage "Google: the sign-in, in Testing mode"
-if works google; then
-  say "Google's sign-in client is already saved and works. Nothing to do here."
+stage "Google: sign-in with Google, for anyone"
+if google_client_works; then
+  say "Google's sign-in client is already saved and works."
 else
-  say "Guests sign in with Google. Until launch, only the testers you list can."
+  say "Everyone signs in to Voicewell with Google."
   open_url "https://console.cloud.google.com/auth/overview"
   step "Pick or create a project named Voicewell. If Google asks you to get started: app name Voicewell, your email."
-  step "Audience: External. Leave it in Testing, and add yourself and your testers as test users."
+  step "Audience: External."
   step "Clients > Create client. Application type: Web application. Name: Voicewell."
   step "Authorized redirect URIs > Add URI: https://$DOMAIN/signed-in. Create."
   paste_google_client
-  until works google; do
+  until google_client_works; do
     warn "Google refuses that client ID and secret together. Copy both from the client again."
     paste_google_client
   done
   printf '  %s✓ Google accepts the sign-in client%s\n' "$GREEN" "$RESET"
+fi
+if [[ -n "$(key voicewell-owner-email)" ]]; then
+  say "Sign-in is open to anyone, and your Google email is saved as the owner's: $(key voicewell-owner-email)."
+else
+  say "The Phone page shows Google's own sign-in button, which works only on the addresses you list."
+  open_url "https://console.cloud.google.com/auth/clients"
+  step "Open the Voicewell client. Under Authorized JavaScript origins, add these three, then Save:"
+  step "  https://$DOMAIN"
+  step "  http://localhost"
+  step "  http://localhost:8080"
+  open_url "https://console.cloud.google.com/auth/audience"
+  step "Under Publishing status, click Publish app, so it is In production and anyone can sign in."
+  note "Voicewell asks Google only for a name and email, so Google needs no verification for this."
+  say "Your Google email names your Account as the owner's: while Stripe is in test mode, only it is offered Buy."
+  owner_email=""
+  until ask owner_email "Your own Google email:" && [[ -n "$owner_email" ]]; do :; done
+  to_keychain voicewell-owner-email "$owner_email"
 fi
 pause
 
@@ -457,37 +490,12 @@ else
 fi
 pause
 
-stage "Tigris: the Session key, which reaches only the Groups' voices"
-if works session-key; then
-  say "The Session key is already saved, reaches voices/ and is refused at benchmark/. Nothing to do here."
-  note "If it may have leaked, a new one replaces it and the old one stops working at once:"
-  note "a session running now could no longer save its voices, so do it when none is."
-  if confirm "Make a new Session key?"; then make_session_key; fi
-else
-  say "Every session's GPU holds this key. It reads and writes the Groups' Enrolled voices, under voices/, and nothing"
-  say "else on the Home shelf. Making it needs nothing from you."
-  make_session_key
-  if works session-key; then printf '  %s✓ the Session key reaches voices/ and only voices/%s\n' "$GREEN" "$RESET"
-  else warn "The Session key doesn't work as it should: scripts/check-accounts session-key says why."; fi
-fi
-pause
-
-stage "Cloudflare: the Session address, through the tunnel"
-if works session-address; then
-  say "The tunnel already sends $SESSION_HOST to the Session app. Nothing to do here."
-else
-  say "Phones reach every session at $SESSION_HOST. The tunnel sends it to the Session app on the GPU."
-  route_session_address
-  if works session-address; then printf '  %s✓ %s leads to the Session app%s\n' "$GREEN" "$SESSION_HOST" "$RESET"
-  else warn "Cloudflare didn't take the route: scripts/check-accounts session-address says why."; fi
-fi
-pause
-
 stage "RunPod: the keys each session's GPU reads, as RunPod secrets"
+retire_the_session_key
 if works runpod-secrets; then
   say "RunPod already holds every session key, each matching the Keychain. Nothing to do here."
 else
-  say "A session's GPU reads the Anthropic key, the Session key and the tunnel's token from RunPod secrets, so no key"
+  say "A session's GPU reads the Anthropic key from a RunPod secret, so no account-wide key"
   say "travels with a rental. RunPod never shows a secret again, even to you, which is expected."
   put_runpod_secrets
   if works runpod-secrets; then printf '  %s✓ RunPod holds every session key%s\n' "$GREEN" "$RESET"
@@ -501,25 +509,49 @@ say "Run this stage again whenever a setting or the RunPod key changes."
 app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 held=$(front_desk_settings_held)
-# The Keychain holds the owner's copy of the RunPod key, so it is staged every time.
+# The Keychain holds the owner's copy of the RunPod key, the Cloudflare token, Stripe's keys and the Home shelf's key,
+# so they are staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
-# Not secret, but staged beside the rest: where Phones reach a session, where its GPU reaches the Front desk, the Home
-# shelf's bucket that keeps its voices, and the names of the RunPod secrets it reads.
+printf 'CLOUDFLARE_API_TOKEN=%s\n' "$(key cloudflare-api-token)" \
+  | stage_setting "CLOUDFLARE_API_TOKEN, with which it makes and removes each session's address"
+register_stripe_webhook
+printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_WEBHOOK_SECRET=%s\n' "$(key stripe-test-secret-key)" "$(key stripe-test-webhook-secret)" \
+  | stage_setting "STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET, the test keys it sells Credits with"
+printf 'TIGRIS_HOME_KEY_ID=%s\nTIGRIS_HOME_SECRET=%s\n' "$(setting TIGRIS_HOME_KEY_ID)" "$(setting TIGRIS_HOME_SECRET)" \
+  | stage_setting "TIGRIS_HOME_KEY_ID and TIGRIS_HOME_SECRET, with which it keeps its database copy and the voices"
+# The disk its database lives on, beside its one machine, in fly.toml's region.
+if ! front_desk_disk_made; then
+  fly volumes create "$(front_desk_disk)" -a "$app" --region "$(sed -n 's/^primary_region = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml")" \
+    --size 1 --yes >/dev/null
+  printf '  %s✓ made%s the disk the Front desk keeps its database on\n' "$GREEN" "$RESET"
+fi
+# Not secret, but staged beside the rest: where a session's GPU reaches the Front desk, under whose domain each session's
+# address is made, the Home shelf's bucket that keeps its voices, and the names of the RunPod secrets it reads.
 {
-  printf 'SESSION_ADDRESS=https://%s\nFRONT_DESK_ADDRESS=https://%s\n' "$SESSION_HOST" "$DOMAIN"
+  printf 'FRONT_DESK_ADDRESS=https://%s\n' "$DOMAIN"
   printf 'TIGRIS_HOME_BUCKET=%s\n' "$(setting TIGRIS_HOME_BUCKET)"
   printf '%s\n' "${RUNPOD_SECRETS[@]/:/=}"
-} | stage_setting "SESSION_ADDRESS, FRONT_DESK_ADDRESS, TIGRIS_HOME_BUCKET and the RunPod secrets' names"
-if ! grep -qx OWNER_PASS <<< "$held" || confirm "Change the Owner pass? Every phone holding the old one is locked out."; then
-  say "The Owner pass lets your phone start sessions until sign-in exists; nobody else can start one."
-  to_keychain voicewell-owner-pass "$(openssl rand -hex 16)"
-  printf 'OWNER_PASS=%s\n' "$(key voicewell-owner-pass)" | stage_setting OWNER_PASS
+} | stage_setting "FRONT_DESK_ADDRESS, TIGRIS_HOME_BUCKET and the RunPod secrets' names"
+retire_the_fixed_session_address
+# Not secret either: the sign-in client Phones sign in with, and the owner's Google email, whose Account alone is
+# offered Buy while Stripe's keys are test keys.
+printf 'GOOGLE_CLIENT_ID=%s\nOWNER_EMAIL=%s\n' "$(key voicewell-google-client-id)" "$(key voicewell-owner-email)" \
+  | stage_setting "GOOGLE_CLIENT_ID and OWNER_EMAIL"
+# The Owner pass, which let the owner's phone start sessions before sign-in, is retired.
+if grep -qx OWNER_PASS <<< "$held"; then
+  fly secrets unset --stage -a "$app" OWNER_PASS >/dev/null
+  printf '  %s✓ removed%s the retired Owner pass from the Front desk\n' "$GREEN" "$RESET"
 fi
-if key voicewell-owner-pass >/dev/null; then
-  say "Open this link once on your phone, so it can start sessions. Don't share it:"
-  say "  https://$DOMAIN/#owner=$(key voicewell-owner-pass)"
-fi
-note "Staged settings go live with the next deploy, which waits for no session to be live or starting."
+security delete-generic-password -s voicewell-owner-pass >/dev/null 2>&1 || true
+# The retired Session key's settings, which named its RunPod secrets.
+for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
+  name=${pair%%:*}
+  if grep -qx "$name" <<< "$held"; then
+    fly secrets unset --stage -a "$app" "$name" >/dev/null
+    printf '  %s✓ removed%s the retired %s from the Front desk\n' "$GREEN" "$RESET" "$name"
+  fi
+done
+note "Staged settings go live with the next deploy."
 note "To make them live now, whatever is running: fly secrets deploy -a $app"
 if gh secret list | grep -q '^FLY_API_TOKEN\b'; then
   say "GitHub already holds the Front desk's deploy key."

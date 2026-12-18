@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Proves every outside account Voicewell needs is ready, by one cheap real call to each; exits 1 if any isn't. It
-# spends nothing, never prints a key and changes nothing but one file of its own, written under voices/ and removed. `scripts/check-accounts runpod` checks only that one.
+# spends nothing, never prints a key and changes nothing. `scripts/check-accounts runpod` checks only that one.
 # shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
 # shellcheck source=scripts/accounts.sh
 source "$(dirname "$0")/accounts.sh"
 
-ACCOUNTS=(github fly front-desk domain cloudflare tunnel session-address runpod runpod-secrets anthropic
-  hugging-face google tigris session-key shelf stripe aihub)
+ACCOUNTS=(github fly front-desk domain cloudflare runpod runpod-secrets anthropic
+  hugging-face google tigris shelf stripe aihub)
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -15,11 +15,6 @@ ok()  { printf '✅ %-16s %s\n' "$1" "$2"; }
 bad() { printf '❌ %-16s %s\n' "$1" "$2"; failed=1; }
 # The HTTP status of a GET whose one secret header comes on stdin, so no key reaches the process list.
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$@"; }
-# session_key_status CURL ARGS... prints the HTTP status of a Tigris request signed with the Session key.
-session_key_status() {
-  curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 'aws:amz:auto:s3' -K - "$@" \
-    <<< "user = \"$(key tigris-session-key-id):$(key tigris-session-secret)\""
-}
 need() { [[ -n "$(key "$2")" ]] || { bad "$1" "no '$2' in the Keychain: run scripts/set-up-accounts"; return 1; }; }
 
 check_github() {
@@ -36,7 +31,7 @@ check_fly() {
   else bad Fly.io "fly isn't signed in: run fly auth login"; fi
 }
 
-# The Front desk's app holds every setting the Front desk reads, and GitHub the key that deploys it.
+# The Front desk's app holds every setting the Front desk reads and its database's disk, and GitHub the key that deploys it.
 check_front_desk() {
   local app wanted held missing
   app=$(front_desk_app)
@@ -48,11 +43,12 @@ print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n"
   if [[ -z "$wanted" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/set-up"
   elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/set-up-accounts"
   elif [[ -n "$missing" ]]; then bad "Front desk" "$app lacks $missing: run scripts/set-up-accounts"
+  elif ! front_desk_disk_made; then bad "Front desk" "$app has no disk for its database: run scripts/set-up-accounts"
   elif ! gh secret list 2>/dev/null | grep -q '^FLY_API_TOKEN\b'; then
     bad "Front desk" "GitHub doesn't hold FLY_API_TOKEN: run scripts/set-up-accounts"
   elif ! domain_reaches_front_desk; then
     bad "Front desk" "$DOMAIN doesn't reach $app yet: merge its deploy, then run scripts/set-up-accounts"
-  else ok "Front desk" "$app holds every setting, GitHub its deploy key, and $DOMAIN reaches it"; fi
+  else ok "Front desk" "$app holds every setting and its disk, GitHub its deploy key, and $DOMAIN reaches it"; fi
 }
 
 check_domain() {
@@ -60,48 +56,18 @@ check_domain() {
   else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
 }
 
+# The Front desk makes each session's address with this token, as a tunnel and a DNS record; staging it on Fly is
+# checked with the Front desk's other settings.
 check_cloudflare() {
-  local zone
+  local zone account
   need Cloudflare cloudflare-api-token || return 0
   zone=$(cloudflare_zone)
-  if [[ -n "$zone" ]] && [[ "$(cloudflare "zones/$zone/dns_records?per_page=1" -o /dev/null -w '%{http_code}')" == 200 ]]; then
-    ok Cloudflare "the token can read $DOMAIN's DNS"
-  else
+  account=$(cloudflare_account)
+  if [[ -z "$zone" ]] || [[ "$(cloudflare "zones/$zone/dns_records?per_page=1" -o /dev/null -w '%{http_code}')" != 200 ]]; then
     bad Cloudflare "the token can't read $DOMAIN's DNS: make it again with scripts/set-up-accounts"
-  fi
-}
-
-check_tunnel() {
-  local account tunnel
-  if [[ -z "$(key cloudflare-api-token)" ]]; then
-    bad Tunnel "can't be checked until the Cloudflare token is saved"; return 0
-  fi
-  need Tunnel voicewell-tunnel-token || return 0
-  read -r account tunnel < <(tunnel_ids)
-  if [[ -n "${tunnel:-}" ]] && [[ "$(cloudflare "accounts/$account/cfd_tunnel/$tunnel" -o /dev/null -w '%{http_code}')" == 200 ]]; then
-    ok Tunnel "the tunnel exists in the Cloudflare account"
-  else
-    bad Tunnel "Cloudflare doesn't know the saved tunnel, or the token can't read tunnels: make them with scripts/set-up-accounts"
-  fi
-}
-
-# Phones reach the Session app at the Session address: the tunnel sends it to the app's port, and the domain's DNS sends
-# it into the tunnel.
-check_session_address() {
-  local account tunnel route record
-  read -r account tunnel < <(tunnel_ids)
-  if [[ -z "${tunnel:-}" || -z "$(key cloudflare-api-token)" ]]; then
-    bad "Session address" "can't be checked until the tunnel's token and the Cloudflare token are saved"; return 0
-  fi
-  route=$(cloudflare "accounts/$account/cfd_tunnel/$tunnel/configurations" \
-    | jq -r --arg host "$SESSION_HOST" '.result.config.ingress[]? | select(.hostname == $host) | .service' | head -1)
-  record=$(cloudflare "zones/$(cloudflare_zone)/dns_records?type=CNAME&name=$SESSION_HOST" \
-    | jq -r '.result[0] | "\(.content) \(.proxied)"' 2>/dev/null)
-  if [[ "$route" != "$SESSION_APP_URL" ]]; then
-    bad "Session address" "the tunnel sends $SESSION_HOST to ${route:-nowhere}, not $SESSION_APP_URL: run scripts/set-up-accounts"
-  elif [[ "$record" != "$tunnel.cfargotunnel.com true" ]]; then
-    bad "Session address" "$SESSION_HOST's DNS doesn't lead into the tunnel: run scripts/set-up-accounts"
-  else ok "Session address" "the tunnel sends $SESSION_HOST to the Session app, on $SESSION_APP_URL"; fi
+  elif [[ "$(cloudflare "accounts/$account/cfd_tunnel?per_page=1" -o /dev/null -w '%{http_code}')" != 200 ]]; then
+    bad Cloudflare "the token can't reach the account's tunnels: add Cloudflare Tunnel Edit with scripts/set-up-accounts"
+  else ok Cloudflare "the token can reach $DOMAIN's DNS and the account's tunnels"; fi
 }
 
 check_runpod() {
@@ -115,7 +81,7 @@ check_runpod() {
 
 # A RunPod secret's value can't be read back, which is expected; checks each holds the Keychain's key all the same.
 check_runpod_secrets() {
-  local held pair name stale=() missing=()
+  local held pair name stale=() missing=() retired=()
   need "Runpod secrets" runpod-api-key || return 0
   held=$(runpod_secrets_held)
   for pair in "${RUNPOD_SECRETS[@]}"; do
@@ -125,9 +91,15 @@ check_runpod_secrets() {
       stale+=("$name")
     fi
   done
+  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
+    name=${pair#*:}
+    if cut -f2 <<< "$held" | grep -qx "$name"; then retired+=("$name"); fi
+  done
   if (( ${#missing[@]} )); then bad "Runpod secrets" "RunPod lacks ${missing[*]}: run scripts/set-up-accounts"
+  elif (( ${#retired[@]} )); then
+    bad "Runpod secrets" "RunPod still holds the retired Session key as ${retired[*]}: run scripts/set-up-accounts"
   elif (( ${#stale[@]} )); then bad "Runpod secrets" "${stale[*]} no longer match the Keychain: run scripts/set-up-accounts"
-  else ok "Runpod secrets" "RunPod holds the session's ${#RUNPOD_SECRETS[@]} keys by name, each the Keychain's own"; fi
+  else ok "Runpod secrets" "RunPod holds each key a session's GPU reads, by name, each the Keychain's own"; fi
 }
 
 check_anthropic() {
@@ -162,17 +134,22 @@ check_aihub() {
   else ok "AI Hub" "the key is accepted"; fi
 }
 
+# The Front desk's own copy of the client ID, and the owner's email, are checked on Fly with its other settings.
 check_google() {
-  local said
-  need Google voicewell-google-client-id && need Google voicewell-google-client-secret || return 0
+  local said held
+  need Google voicewell-google-client-id && need Google voicewell-google-client-secret \
+    && need Google voicewell-owner-email || return 0
   # A made-up code with a real client is refused as a bad grant; a wrong client is refused as a bad client.
   said=$(key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
     --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
     --data-urlencode "code=check-accounts" --data-urlencode "redirect_uri=https://$DOMAIN/signed-in" \
     --data-urlencode "grant_type=authorization_code")
-  if grep -qE 'invalid_grant|redirect_uri_mismatch' <<< "$said"; then
-    ok Google "the sign-in client is accepted (Testing mode: only listed testers can sign in)"
-  else bad Google "Google refuses the client ID and secret together: make a client with scripts/set-up-accounts"; fi
+  held=$(front_desk_settings_held)
+  if ! grep -qE 'invalid_grant|redirect_uri_mismatch' <<< "$said"; then
+    bad Google "Google refuses the client ID and secret together: make a client with scripts/set-up-accounts"
+  elif ! grep -qx GOOGLE_CLIENT_ID <<< "$held" || ! grep -qx OWNER_EMAIL <<< "$held"; then
+    bad Google "the Front desk on Fly lacks GOOGLE_CLIENT_ID or OWNER_EMAIL: run scripts/set-up-accounts"
+  else ok Google "the sign-in client is accepted, and the Front desk on Fly holds it and the owner's email"; fi
 }
 
 check_tigris() {
@@ -182,26 +159,6 @@ check_tigris() {
       <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\"")" == 200 ]]; then
     ok Tigris "the key can read the bucket"
   else bad Tigris "Tigris refuses the key for the bucket: make one with scripts/set-up-accounts"; fi
-}
-
-# The Session key, which every session's GPU holds, can reach the Groups' Enrolled voices under voices/ and nothing
-# else. A refusal of a file that doesn't exist shows the key can't even tell what is there.
-check_session_key() {
-  local bucket put got listed removed benchmark_read benchmark_list
-  need "Session key" tigris-home-bucket && need "Session key" tigris-session-key-id \
-    && need "Session key" tigris-session-secret || return 0
-  bucket="$TIGRIS/$(key tigris-home-bucket)"
-  put=$(session_key_status -X PUT --data-binary 'scripts/check-accounts' "$bucket/voices/check-accounts")
-  got=$(session_key_status "$bucket/voices/check-accounts")
-  listed=$(session_key_status "$bucket?list-type=2&prefix=voices/&max-keys=1")
-  removed=$(session_key_status -X DELETE "$bucket/voices/check-accounts")
-  benchmark_read=$(session_key_status "$bucket/benchmark/check-accounts")
-  benchmark_list=$(session_key_status "$bucket?list-type=2&prefix=benchmark/&max-keys=1")
-  if [[ "$put $got $listed $removed" != "200 200 200 204" ]]; then
-    bad "Session key" "it can't write, read, list and remove under voices/: run scripts/set-up-accounts"
-  elif [[ "$benchmark_read $benchmark_list" != "403 403" ]]; then
-    bad "Session key" "it reaches benchmark/, which it mustn't: make a new one with scripts/set-up-accounts"
-  else ok "Session key" "it reads and writes under voices/ and is refused at benchmark/"; fi
 }
 
 # scripts/shelf is the one way to touch the Groups' Enrolled voices, so it must be able to list them.
@@ -216,9 +173,13 @@ check_stripe() {
   stripe=$(key stripe-test-secret-key)
   if [[ "$stripe" != [sr]k_test_* ]]; then
     bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch"
-  elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" == 200 ]]; then
-    ok Stripe "the test-mode key is accepted"
-  else bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"; fi
+  elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" != 200 ]]; then
+    bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"
+  elif [[ -z "$(stripe_webhook)" ]]; then
+    bad Stripe "no webhook tells $STRIPE_WEBHOOK_URL of payments: run scripts/set-up-accounts"
+  elif [[ -z "$(key stripe-test-webhook-secret)" ]]; then
+    bad Stripe "no 'stripe-test-webhook-secret' in the Keychain: run scripts/set-up-accounts"
+  else ok Stripe "the test-mode key is accepted, and its webhook tells the Front desk of payments"; fi
 }
 
 if (( $# == 0 )); then

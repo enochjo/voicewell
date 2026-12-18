@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-__all__ = ["HomeShelf"]
+__all__ = ["HomeShelf", "Kept"]
 
 
 @dataclass(frozen=True)

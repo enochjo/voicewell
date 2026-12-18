@@ -695,6 +695,12 @@
           {
             "at": 0.1,
             "message": {
+              "kind": "credits_running_low"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
               "kind": "session_languages",
               "spoken": ["eng_Latn"],
               "here": 2,
@@ -802,6 +808,12 @@
                 "at": 0.1,
                 "message": {
                   "kind": "voices_not_read"
+                }
+              },
+              {
+                "at": 0.1,
+                "message": {
+                  "kind": "credits_running_low"
                 }
               },
               {
@@ -1414,6 +1426,12 @@
             "at": 0.1,
             "message": {
               "kind": "voices_not_read"
+            }
+          },
+          {
+            "at": 0.1,
+            "message": {
+              "kind": "credits_running_low"
             }
           },
           {

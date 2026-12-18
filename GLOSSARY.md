@@ -27,7 +27,7 @@ Everyone heard in a session, by **Voice name** or as a **Voice**. A reader can f
 _Avoid_: People filter, participants, attendees
 
 **Group**:
-A named set of people who usually meet together, shared by the **Accounts** invited into it. Each session is held for one Group, and its **Enrolled voices** carry over between sessions.
+A named set of people who usually meet together, shared by its **Members**. Each session is held for one Group, chosen or made by its **Host** at Start, and its **Enrolled voices** carry over between sessions. A Group left with no Members is deleted with its Enrolled voices.
 _Avoid_: Team, room, workspace
 
 **Source languages**:
@@ -47,7 +47,7 @@ Everything one **Phone** hears in a session, kept as one audio file.
 _Avoid_: Track, stream
 
 **Home shelf**:
-The store of files on Tigris kept between sessions: each **Group**'s **Enrolled voices**, the app's logs, and the **Benchmark**'s **Test set** and **Stored model outputs**.
+The store of files on Tigris kept between sessions: each **Group**'s **Enrolled voices**, the app's logs, a copy of the **Front desk**'s database, and the **Benchmark**'s **Test set** and **Stored model outputs**.
 _Avoid_: Remote shelf, backup shelf, storage volume, bucket
 
 **Away limit**:
@@ -60,10 +60,6 @@ _Avoid_: Idle limit, timeout
 The link a **Host** shares so people in the room can join a session as **Guests**. It is new for each session.
 _Avoid_: Join link, guest link
 
-**Owner pass**:
-The secret that lets the owner's **Phone** start a session at the **Front desk** until sign-in exists.
-_Avoid_: Password, admin key, login
-
 **Host pass**:
 The secret that lets the starting **Phone** into its session as **Host**, once.
 _Avoid_: Host token, admin link
@@ -73,16 +69,12 @@ What the starting **Phone** keeps so it gets back in as **Host** after a reload.
 _Avoid_: Host cookie, Host token
 
 **Shared secret**:
-The secret the **Front desk** and one session's GPU share, so each knows the other is real. It is new for each session and dies with it.
-_Avoid_: Boot token, API key
+The secret the **Front desk** and one session's GPU share, so each knows the other is real. It is new for each session and dies with it. It is the only secret of Voicewell's the GPU holds: it reaches its **Group**'s **Enrolled voices** through the Front desk, with no storage key of its own.
+_Avoid_: Boot token, API key, Session key
 
 **Session address**:
-The one fixed web address, session.voicewell.stream, where every **Phone** reaches the session running now. A tunnel carries it to the session's GPU.
+The web address where **Phones** reach one session, such as session-1a2b3c4d5e6f7a8b.voicewell.stream. Each session has its own, made at its start and removed at its end; a tunnel of its own carries it to the session's GPU.
 _Avoid_: GPU address, session URL
-
-**Session key**:
-The Tigris key every session's GPU holds. It reaches only the **Enrolled voices** of all **Groups** on the **Home shelf**, never the **Benchmark**'s files or the logs.
-_Avoid_: GPU key, voices key
 
 **Session app**:
 The app a session runs in, on the GPU rented for it.
@@ -91,26 +83,46 @@ _Avoid_: Server, backend
 ### Accounts and credits
 
 **Account**:
-Someone signed in at the **Front desk** with Google. It belongs to its **Groups** and has its own **Credits**.
-_Avoid_: User, profile, login
+Someone signed in at the **Front desk** with Google, made the first time they sign in. It belongs to its **Groups** and has its own **Credits**. A **Phone** stays signed in until it signs out; a **Guest** needs no Account. An Account can delete itself: its unused bought Credits are refunded, it leaves its Groups, deleting any it was the last **Member** of with their **Enrolled voices**, and its money record is kept as no one's, without its name or email. Deleting while hosting waits until the session ends.
+_Avoid_: User, profile, login, Owner pass
 
 **Host**:
-The **Account** that started a session, which pays for it from its **Credits**.
+The **Account** that started a session, which pays exact cost for it from its **Credits**: its GPU at RunPod's hourly price for every minute begun, start-up included, and Haiku at Anthropic's price per token.
 _Avoid_: Owner (the owner runs Voicewell itself), organiser
 
 **Guest**:
-Anyone in a session other than its **Host**.
-_Avoid_: Participant, attendee, member
+Anyone in a session other than its **Host**, whether or not they are a **Member** of its **Group**.
+_Avoid_: Participant, attendee
+
+**Member**:
+An **Account** that belongs to a **Group**, and so may host it. Whoever makes a Group is its first Member; any **Guest** in a live session of the Group becomes one by tapping "Become a member" and signing in, with no approval. Every Member has the same powers.
+_Avoid_: Owner, admin, user
 
 **Credits**:
-What an **Account** buys at the **Front desk**, in dollars, and spends on the sessions it hosts.
+What an **Account** holds to spend on the sessions it hosts, in dollars and cents: bought at the **Front desk**, less Stripe's fee and the **Cut**, or given as **Gifts**. They never expire. A session can't start without enough Credits for its first 10 minutes on the GPU it would rent.
 _Avoid_: Balance, tokens, minutes
+
+**Gift**:
+**Credits** the owner gives an **Account**, with a note saying why. Gifts are kept apart from bought Credits and spent first, and are never refunded; the owner can take back only what is still unspent.
+_Avoid_: Free credits, bonus, grant
+
+**Cut**:
+Voicewell's share of each purchase of **Credits**: 10% of what was paid less Stripe's fee. Buy shows it before paying, at Stripe's standard fee; the history shows it as taken, from Stripe's real fee.
+_Avoid_: Commission, margin, markup
+
+**Receipt**:
+What every session ends with, kept in its **Host**'s history: its GPU's name and hourly rate, its start-up and session minutes, Haiku's input and output tokens with their price per million, what each part cost, the total, the Host's **Credits** before and after, and whether it ended because they ran out. **Guests** never see one.
+_Avoid_: Invoice, bill, statement
 
 ### Renting GPUs
 
 **Card rule**:
 The conditions, set by the owner, a GPU must meet to be rented, such as a top hourly price and enough memory.
 _Avoid_: Card list, allow list, whitelist
+
+**Session cap**:
+The most sessions that may run at once, across every **Group**, set by the owner (5 unless changed). Each Group runs at most one session at a time; a start past the cap is refused with "All rooms are busy, try again soon" and charges nothing.
+_Avoid_: Room limit, max sessions, quota
 
 ### Who said it
 
