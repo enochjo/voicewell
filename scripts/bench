@@ -13,5 +13,5 @@ fi
 
 settings=()
 for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done
-MAC_BENCHMARK_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark" \
+MAC_BENCHMARK_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark-data" \
   exec env "${settings[@]}" uv run --locked bench "$@"

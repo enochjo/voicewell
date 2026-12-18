@@ -1,6 +1,6 @@
 .DS_Store
 /bench/
-/benchmark/
+/benchmark-data/
 .venv/
 __pycache__/
 .mypy_cache/
