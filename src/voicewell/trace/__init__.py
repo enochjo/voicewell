@@ -5,7 +5,16 @@ the Viewer; a real session's startup hands in KEEPS_NOTHING."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-__all__ = ["KEEPS_NOTHING", "BubbleLanguage", "TurnAsked", "TurnGivenToVoice", "Recorder", "Saying", "TraceEntry"]
+__all__ = [
+    "KEEPS_NOTHING",
+    "BubbleLanguage",
+    "DriftFlag",
+    "LocalSpeakerAsked",
+    "TurnGivenToVoice",
+    "Recorder",
+    "Saying",
+    "TraceEntry",
+]
 
 # The lanes the Viewer draws a session's moments in, but Sent to Phone, which it draws from what each Phone received.
 type Lane = Literal["Hearing", "Who said it", "Lines", "Translation"]
@@ -22,17 +31,28 @@ class TurnGivenToVoice:
 
 
 @dataclass(frozen=True)
-class TurnAsked:
-    """A Turn going at a beat, as Who said it asks which Voice it is: `turn` numbers it in the order first asked, the
-    same at every beat; heard on the Phone named `phone` from `start` to `end` seconds on the session's clock; its
-    voiceprint scaled to a length of 1; and the Diarizer's chance someone else talks too over it."""
+class DriftFlag:
+    """A Local speaker's recent speech, from `start` to `end` seconds on the session's clock, sounding more like
+    `sounds_like`, a Voice as Phones call it then, such as "Voice 2", or like no known Voice if None, than its own
+    pooled voice. Only watched: nothing is split and no Voice changes."""
 
-    turn: int
-    phone: str
     start: float
     end: float
-    voiceprint: tuple[float, ...]
-    someone_else: float
+    sounds_like: str | None
+
+
+@dataclass(frozen=True)
+class LocalSpeakerAsked:
+    """A Local speaker at a beat, as Who said it hears it: its Phone, by name, and its Diarizer speaker there; its
+    latest Turn, from `start` to `end` seconds on the session's clock; and all its speech so far pooled, each Turn's
+    voiceprint scaled to a length of 1 times its seconds, summed, `summed`, holding `seconds` of speech."""
+
+    phone: str
+    speaker: int
+    start: float
+    end: float
+    summed: tuple[float, ...]
+    seconds: float
 
 
 @dataclass(frozen=True)
@@ -50,8 +70,8 @@ class BubbleLanguage:
 class Saying:
     """What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
     session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
-    its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; and a Bubble's language told,
-    `bubble_language`; each else None."""
+    its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; a Bubble's language told,
+    `bubble_language`; and a Local speaker's drift flagged, `drift`; each else None."""
 
     lane: Lane
     phone: str | None
@@ -60,6 +80,7 @@ class Saying:
     live_line: int | None = None
     given: TurnGivenToVoice | None = None
     bubble_language: BubbleLanguage | None = None
+    drift: DriftFlag | None = None
 
 
 @dataclass(frozen=True)
@@ -70,8 +91,9 @@ class TraceEntry(Saying):
 
 
 class Recorder(Protocol):
-    """Hears each key moment as it happens, and times it on the session's clock itself, and every beat's Turns as Who
-    said it asks of them, in order. A module asks `keeps` before any work done only to say a moment or a beat's Turns,
+    """Hears each key moment as it happens, and times it on the session's clock itself, and every beat's Local speakers
+    as Who said it hears them, in order. A module asks `keeps` before any work done only to say a moment or a beat's
+    Local speakers,
     so a Recorder that keeps nothing costs a session nothing."""
 
     @property
@@ -79,7 +101,7 @@ class Recorder(Protocol):
 
     def said(self, saying: Saying) -> None: ...
 
-    def asked(self, turns: tuple[TurnAsked, ...]) -> None: ...
+    def asked(self, local_speakers: tuple[LocalSpeakerAsked, ...]) -> None: ...
 
 
 class _KeepsNothing:
@@ -88,7 +110,7 @@ class _KeepsNothing:
     def said(self, saying: Saying) -> None:
         pass
 
-    def asked(self, turns: tuple[TurnAsked, ...]) -> None:
+    def asked(self, local_speakers: tuple[LocalSpeakerAsked, ...]) -> None:
         pass
 
 

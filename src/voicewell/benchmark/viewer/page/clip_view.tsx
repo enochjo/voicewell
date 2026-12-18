@@ -471,6 +471,8 @@ const FATE_LOOK: Readonly<Record<WrongWord["kind"], React.CSSProperties>> = {
   "speaker confusion": { background: "#f6d77a", borderRadius: 3, padding: "0 2px" },
 };
 
+// A drift flag's colour: only watched, so not the red of a mistake.
+const DRIFT = "#e67e22";
 // The timeline's key to its marks.
 const TIMELINE_KEY = (
   <span
@@ -486,6 +488,7 @@ const TIMELINE_KEY = (
     >
       voice not settled yet
     </span>
+    <span style={{ borderLeft: `3px solid ${DRIFT}`, color: DRIFT, fontWeight: 700, paddingLeft: 3 }}>drift</span>
   </span>
 );
 
@@ -499,7 +502,11 @@ const ROWS = [
   { name: "Said", sub: "the Reference: who really spoke, and what became of each word", share: 0.3 },
   { name: "On the phone", sub: "each line when it appeared, under the voice it was given", share: 0.26 },
   { name: "Heard", sub: "inside: the words as the hearing model wrote them", share: 0.2 },
-  { name: "Who said it", sub: "inside: which voice each stretch of speech was given", share: 0.24 },
+  {
+    name: "Who said it",
+    sub: "inside: the voice each turn's Local speaker joined; drift, a turn that sounded like another voice",
+    share: 0.24,
+  },
 ] as const;
 // The ruler's height, the gap between rows, a row's least height, in px; and how narrow a block is drawn as a plain
 // bar, never words broken a letter a line. Guessed.
@@ -707,6 +714,42 @@ function Timeline({
           words: voice,
           title: "Which voice this speech was given",
         }))}
+        {timeline.driftFlags
+          .filter((flag) => frame.seen({ from: flag.at, to: flag.at }))
+          .map((flag) => (
+            <button
+              type="button"
+              key={flag.key}
+              title={`Drift flagged: this Local speaker's turn sounded more like ${flag.soundsLike} than its own voice. Only watched: nothing was moved.`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (!dragged.current) {
+                  select(flag.key, flag.at);
+                }
+              }}
+              style={{
+                position: "absolute",
+                left: frame.x(flag.at) - 1,
+                top: tops[3] as number,
+                height: (heights[3] as number) - 4,
+                padding: "0 0 0 3px",
+                border: "none",
+                borderLeft: `3px solid ${DRIFT}`,
+                background: "transparent",
+                color: DRIFT,
+                font: "inherit",
+                fontSize: 11,
+                fontWeight: 700,
+                textAlign: "left",
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+                outline: selected === flag.key ? `3px solid ${INK}` : undefined,
+                zIndex: 2,
+              }}
+            >
+              drift → {flag.soundsLike}
+            </button>
+          ))}
         <div
           style={{
             position: "absolute",

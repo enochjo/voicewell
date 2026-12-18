@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fits the speaker scorer on every Clip of English's Test set, from its Stored model outputs on the Mac, and writes its
+# Fits the Voice decision on every Clip of English's Test set, from its Stored model outputs on the Mac, and writes its
 # learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark is its reading.
 set -euo pipefail
 cd "$(dirname "$0")/.."

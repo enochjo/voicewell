@@ -35,7 +35,7 @@ REAL_STREAMING = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16
 # The rate the sound of a script is made at, the rate Phones send at most often.
 SOUND_RATE = 48_000
 # How many numbers the scripted voiceprint model gives, and each voiceprint's shares of every voice's, its person's and
-# its stretch's own: one person's about 0.6 alike, two people's 0.15, so the speaker scorer tells them. Chosen.
+# its stretch's own: one person's about 0.6 alike, two people's 0.15, so the Voice decision tells them. Chosen.
 VOICEPRINT_NUMBERS = 264
 EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
@@ -53,9 +53,10 @@ STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
 
 @dataclass(frozen=True)
 class Said:
-    """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard only
-    by the Phones in `heard_by` at the loudness given. A `voice_unsure` line's voiceprints sound unsure; `murmured_over` is
-    the chance the Diarizer gives each other speaker of its Phone of talking too."""
+    """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard by
+    the Phones in `heard_by` at the loudness given. `voice_unsure` voiceprints sound unsure; `murmured_over` is the chance
+    the Diarizer gives each other speaker of talking too; unless `marked`, it gives nobody any; it hears the line as
+    `heard_as`'s if given, so a Local speaker can change person partway. One that `sounds_like` someone has their voice."""
 
     speaker: str
     at: float
@@ -63,6 +64,14 @@ class Said:
     heard_by: Mapping[str, float]
     voice_unsure: bool = False
     murmured_over: float = 0.0
+    marked: bool = True
+    heard_as: str | None = None
+    sounds_like: str | None = None
+
+    @property
+    def diarized_as(self) -> str:
+        """Whose speech the Diarizer hears it as."""
+        return self.heard_as or self.speaker
 
     @property
     def end(self) -> float:
@@ -137,7 +146,7 @@ class _ScriptedModels:
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds
-        speakers = set(said.speaker for said in script)
+        speakers = {said.speaker for said in script} | {said.sounds_like for said in script if said.sounds_like}
         self._persons_number = {speaker: zlib.crc32(speaker.encode()) % PERSONS_NUMBERS for speaker in speakers}
         assert len(set(self._persons_number.values())) == len(speakers), f"two of {speakers} would sound alike"
 
@@ -165,9 +174,13 @@ class _ScriptedModels:
         """The lines the Phone named `phone` hears, in the script's order."""
         return [said for said in self._script if phone in said.heard_by]
 
+    def _marked(self, phone: str) -> list[Said]:
+        """The lines the Phone named `phone` hears that its Diarizer marks, in the script's order."""
+        return [said for said in self._lines(phone) if said.marked]
+
     def _speakers(self, phone: str) -> list[str]:
         """Phone `phone`'s speakers, in the order its Diarizer numbers them."""
-        return list(dict.fromkeys(said.speaker for said in self._lines(phone)))
+        return list(dict.fromkeys(said.diarized_as for said in self._marked(phone)))
 
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         chances = []
@@ -177,9 +190,9 @@ class _ScriptedModels:
             frames = step.starts_at + torch.arange(frames_per_step, dtype=torch.float64) * frame_samples / RATE
             talking = torch.zeros(frames_per_step, len(speakers))
             murmured = torch.zeros(frames_per_step, len(speakers))
-            for said in self._lines(step.phone):
+            for said in self._marked(step.phone):
                 talks = ((frames >= said.at) & (frames < said.end)).float()
-                column = speakers.index(said.speaker)
+                column = speakers.index(said.diarized_as)
                 talking[:, column] = torch.maximum(talking[:, column], talks)
                 others = torch.arange(len(speakers)) != column
                 murmured[:, others] = torch.maximum(murmured[:, others], said.murmured_over * talks[:, None])
@@ -192,7 +205,7 @@ class _ScriptedModels:
 
     def _voiceprint(self, stretch: Stretch) -> Voiceprint:
         # A speaker's own number is chosen by their name alone, so they sound alike in every script and session.
-        speaker = self._speakers(stretch.phone)[stretch.speaker]
+        speaker = self._person(stretch, self._speakers(stretch.phone)[stretch.speaker])
         seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         heard = torch.randn(
             VOICEPRINT_NUMBERS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
@@ -209,12 +222,23 @@ class _ScriptedModels:
             values[STRETCHS_OWN:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
         return Voiceprint(tuple(values.tolist()))
 
+    def _person(self, stretch: Stretch, heard_as: str) -> str:
+        """Who said most of `stretch`, the Diarizer's speaker `heard_as`, that speaker if no line of it lies within."""
+        ends_at = stretch.starts_at + len(stretch.samples) / RATE
+        said: dict[str, float] = {}
+        for line in self._marked(stretch.phone):
+            if line.diarized_as == heard_as:
+                within = min(ends_at, line.end) - max(stretch.starts_at, line.at)
+                person = line.sounds_like or line.speaker
+                said[person] = said.get(person, 0.0) + max(0.0, within)
+        return max(said, key=lambda person: said[person], default=heard_as) if any(said.values()) else heard_as
+
     def _unsure(self, stretch: Stretch, speaker: str) -> bool:
         """Whether `stretch`, of `speaker`, lies mostly within a voice_unsure line of theirs its Phone hears."""
         ends_at = stretch.starts_at + len(stretch.samples) / RATE
         within = sum(
             max(0.0, min(ends_at, said.end) - max(stretch.starts_at, said.at))
-            for said in self._lines(stretch.phone)
+            for said in self._marked(stretch.phone)
             if said.speaker == speaker and said.voice_unsure
         )
         return within > (ends_at - stretch.starts_at) / 2

@@ -9,7 +9,7 @@ from datetime import datetime
 from voicewell.clock import Clock
 from voicewell.hearing import HeardBeat, Listener
 from voicewell.phone_link import AudioFrame, Recording, TimingCheckAnswered
-from voicewell.trace import Recorder, Saying, TurnAsked
+from voicewell.trace import Recorder, Saying, LocalSpeakerAsked
 from voicewell.transcript import EnrolledVoice, Transcript, TranscriptChange
 
 
@@ -91,8 +91,8 @@ type WhoSpokeWhen = Listener | KeepingHandOff | HandOff
 
 
 class _NotingRecorder:
-    """A Recorder saying each moment to `recorder`, and noting it until taken; each beat's Turns go to `recorder`
-    alone, as a hand-off replayed asks of none."""
+    """A Recorder saying each moment to `recorder`, and noting it until taken; each beat's Local speakers go to
+    `recorder` alone, as a hand-off replayed asks of none."""
 
     def __init__(self, recorder: Recorder) -> None:
         self._recorder = recorder
@@ -103,8 +103,8 @@ class _NotingRecorder:
         self._noted.append(saying)
         self._recorder.said(saying)
 
-    def asked(self, turns: tuple[TurnAsked, ...]) -> None:
-        self._recorder.asked(turns)
+    def asked(self, local_speakers: tuple[LocalSpeakerAsked, ...]) -> None:
+        self._recorder.asked(local_speakers)
 
     def taken(self) -> tuple[Saying, ...]:
         noted, self._noted = tuple(self._noted), []

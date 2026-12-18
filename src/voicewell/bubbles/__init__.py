@@ -949,18 +949,39 @@ class Bubbles:
         self._guessing.guess(heard_to)
 
     def merged(self, was: int, voice: int) -> dict[str, list[int]]:
-        """The Voice `was` is `voice` from now on, and its Bubbles are rebuilt as if the two had always been one, but
-        that every clause already shown stays. Answers with the id of each Bubble made one, by Target language."""
+        """Every line and Bubble of Voice `was` is `voice`'s from now on, each Bubble rebuilt keeping every clause shown.
+        Answers with each Bubble made one's id, by Target language."""
+        return self._given(was, voice, lambda _: True, lambda _: True)
+
+    def moved(self, was: int, voice: int, lines: frozenset[int]) -> dict[str, list[int]]:
+        """The lines `lines` of Voice `was`, by Live line id, are `voice`'s from now on, as is each Bubble mostly of them,
+        rebuilt keeping every clause shown. Answers with each Bubble made one's id, by Target language."""
+
+        def mostly_moved(bubble: _Bubble) -> bool:
+            moving = sum(speech.voice == was and line in lines for line, speech in bubble.lines.items())
+            return 2 * moving >= len(bubble.lines) > 0
+
+        return self._given(was, voice, lines.__contains__, mostly_moved)
+
+    def _given(
+        self, was: int, voice: int, moves: Callable[[int], bool], moves_whole: Callable[[_Bubble], bool]
+    ) -> dict[str, list[int]]:
+        """Each line of Voice `was` that `moves`, by Live line id, is `voice`'s from now on, as is each of its Bubbles
+        that `moves_whole`. Answers with each Bubble made one's id, by Target language."""
         changed: dict[str, list[int]] = {}
+
         for reading in self._readings():
-            merging = {bubble.id for bubble in reading.bubbles.values() if bubble.speaker == was}
+            merging = {
+                bubble.id for bubble in reading.bubbles.values() if bubble.speaker == was and moves_whole(bubble)
+            }
             for bubble in reading.bubbles.values():
                 bubble.lines = {
-                    line: dataclasses.replace(speech, voice=voice) if speech.voice == was else speech
+                    line: dataclasses.replace(speech, voice=voice) if speech.voice == was and moves(line) else speech
                     for line, speech in bubble.lines.items()
                 }
-                if bubble.speaker == was:
-                    bubble.speaker = voice
+                if bubble.id not in merging:
+                    continue
+                bubble.speaker = voice
                 if bubble.voice == was:
                     bubble.voice = voice
                     reading.tell(reading.now(bubble))

@@ -1,4 +1,4 @@
-"""Fitting the Voice decisions on Clips: their training examples, made by the app's replay and kept on the Mac, and one
+"""Fitting the Voice decision on Clips: their training examples, made by the app's replay and kept on the Mac, and one
 fitting module turning Clips' examples into numbers; and scripts/fit-scorers, which fits on every Clip of English's Test
 set and writes the numbers the app ships."""
 

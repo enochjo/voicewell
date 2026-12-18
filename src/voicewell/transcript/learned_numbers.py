@@ -1,8 +1,8 @@
-"""The scorers' learned numbers. The speaker scorer's are fitted by scripts/fit-scorers on every Clip of English's Test
-set, labelled from the Reference: rerun it rather than edit them. The word scorer's are kept as they were last fitted,
+"""The learned numbers. The Voice decision's are fitted by scripts/fit-scorers on every Clip of English's Test set,
+labelled from the Reference: rerun it rather than edit them. The word scorer's are kept as they were last fitted,
 and are not fitted again."""
 
-from voicewell.transcript.speaker_scorer import SpeakerScorerNumbers
+from voicewell.transcript.voice_decision import VoiceDecisionNumbers
 from voicewell.transcript.word_scorer import WordScorerNumbers
 
 # The word scorer's numbers, each weight in its input's own units.
@@ -19,8 +19,9 @@ WORD_SCORER = WordScorerNumbers(
     drowned_two_at_once=0.7351,
 )
 
-# The speaker scorer's numbers for "same person?", each weight by the input it was fitted on, in its own units.
-SPEAKER_SCORER = SpeakerScorerNumbers(
-    start=-3.3466,
-    weights={"likeness": 9.7933},
+# The Voice decision's numbers: the weight of "someone new", and each input's weight, in its own units.
+VOICE_DECISION = VoiceDecisionNumbers(
+    someone_new=5.0901,
+    likeness=14.7617,
+    speech=-0.5428,
 )

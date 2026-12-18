@@ -57,7 +57,7 @@ from voicewell.session_app.hand_off import (
     Took,
     WhoSpokeWhen,
 )
-from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange
+from voicewell.transcript import Dials, LiveLineHeard, SavedLine, Transcript, TranscriptChange, VoicesMerged
 
 __all__ = ["HandOff", "KeepingHandOff", "SessionApp", "WhoSpokeWhen", "bubble_sent"]
 
@@ -109,7 +109,6 @@ class SessionApp:
         def transcript_made(saying: Recorder) -> Transcript:
             return Transcript(self._source_languages, dials, enrolled, saying)
 
-        level_seconds = dials.words_and_lines.level_seconds
         # Who-spoke-when's hand-off to Bubbles, as a played table keeps it or replays it instead of hearing (ADR 179).
         self._transcript: Transcript | KeptTranscript | ReplayedWhoSpokeWhen
         self._hearing: Hearing | ReplayedWhoSpokeWhen
@@ -118,10 +117,10 @@ class SessionApp:
             self._transcript = self._hearing = replayed
         elif isinstance(who_spoke_when, KeepingHandOff):
             self._transcript = KeptTranscript(transcript_made, recorder, who_spoke_when, clock)
-            self._hearing = Hearing(who_spoke_when.listener, clock, self, level_seconds)
+            self._hearing = Hearing(who_spoke_when.listener, clock, self)
         else:
             self._transcript = transcript_made(recorder)
-            self._hearing = Hearing(who_spoke_when, clock, self, level_seconds)
+            self._hearing = Hearing(who_spoke_when, clock, self)
         # Each voice's Voice name, as told Phones, by its number.
         self._names: dict[int, str] = {}
         # Every Saved line so far, as sent to Phones, in the order saved, each line's id its place here.
@@ -290,18 +289,19 @@ class SessionApp:
         renamed: list[int] = []
         # Lines saved before are changed before the lines saved now are added, which the Transcript gives in the
         # voice they have now.
-        for merged in change.voices_changed:
-            renamed += [number for number, line in enumerate(self._lines) if line.voice == merged.was]
-            self._lines = [
-                dataclasses.replace(line, voice=merged.voice) if line.voice == merged.was else line
-                for line in self._lines
+        for moved in change.voices_changed:
+            lines = [
+                number
+                for number, line in enumerate(self._lines)
+                if line.voice == moved.was and (isinstance(moved, VoicesMerged) or line.live_line in moved.lines)
             ]
-            self._saved = [
-                dataclasses.replace(line, voice=merged.voice) if line.voice == merged.was else line
-                for line in self._saved
-            ]
-            told.append(VoiceChanged(merged.was, merged.voice))
-            self._names.pop(merged.was, None)
+            renamed += lines
+            for number in lines:
+                self._lines[number] = dataclasses.replace(self._lines[number], voice=moved.voice)
+                self._saved[number] = dataclasses.replace(self._saved[number], voice=moved.voice)
+            told.append(VoiceChanged(moved.was, moved.voice, tuple(lines)))
+            if isinstance(moved, VoicesMerged):
+                self._names.pop(moved.was, None)
         for named in change.names:
             self._names[named.voice] = named.name
             told.append(VoiceNamed(named.voice, named.name))
@@ -327,10 +327,15 @@ class SessionApp:
             for phone in self._phones:
                 phone.tell(message)
         rebuilt: dict[str, list[int]] = {}
-        for merged in change.voices_changed:
-            for language, bubbles in self._bubbles.merged(merged.was, merged.voice).items():
+        for moved in change.voices_changed:
+            given = (
+                self._bubbles.merged(moved.was, moved.voice)
+                if isinstance(moved, VoicesMerged)
+                else self._bubbles.moved(moved.was, moved.voice, moved.lines)
+            )
+            for language, bubbles in given.items():
                 rebuilt.setdefault(language, []).extend(bubbles)
-        # Then every Phone is told which Saved lines the merge renamed, and which Bubbles in its Target language it
+        # Then every Phone is told which Saved lines each move renamed, and which Bubbles in its Target language it
         # made one, each sent again just before, so it highlights them for a moment.
         if renamed or rebuilt:
             for phone, reads_in in self._phones.items():

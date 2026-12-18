@@ -1,5 +1,5 @@
 {
-  "layout": 17,
+  "layout": 18,
   "run": "2026-12-08-0930-sample",
   "benchmark": "translation",
   "direction": "eng_Latn→kor_Hang",
@@ -303,7 +303,8 @@
                 "message": {
                   "kind": "voice_changed",
                   "was": 2,
-                  "voice": 1
+                  "voice": 1,
+                  "lines": [1]
                 }
               },
               {
@@ -638,7 +639,8 @@
             "live_line": 1,
             "given": null,
             "at": 1.2,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Hearing",
@@ -648,7 +650,8 @@
             "live_line": 1,
             "given": null,
             "at": 1.6,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -658,7 +661,8 @@
             "live_line": null,
             "given": null,
             "at": 2.0,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -668,7 +672,8 @@
             "live_line": null,
             "given": null,
             "at": 2.1,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -678,7 +683,8 @@
             "live_line": null,
             "given": null,
             "at": 2.2,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -688,7 +694,8 @@
             "live_line": null,
             "given": null,
             "at": 2.3,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -698,7 +705,8 @@
             "live_line": null,
             "given": null,
             "at": 20.0,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Lines",
@@ -708,7 +716,8 @@
             "live_line": null,
             "given": null,
             "at": 2.4,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Hearing",
@@ -718,7 +727,8 @@
             "live_line": 3,
             "given": null,
             "at": 4.8,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -728,7 +738,8 @@
             "live_line": null,
             "given": null,
             "at": 4.9,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Translation",
@@ -738,7 +749,8 @@
             "live_line": null,
             "given": null,
             "at": 7.5,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           }
         ],
         "reader": [
@@ -1033,7 +1045,8 @@
                 "message": {
                   "kind": "voice_changed",
                   "was": 2,
-                  "voice": 1
+                  "voice": 1,
+                  "lines": [1]
                 }
               },
               {
@@ -1383,7 +1396,8 @@
             "live_line": 1,
             "given": null,
             "at": 1.2,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Hearing",
@@ -1393,7 +1407,8 @@
             "live_line": 1,
             "given": null,
             "at": 1.6,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1403,7 +1418,8 @@
             "live_line": null,
             "given": null,
             "at": 2.0,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1413,7 +1429,8 @@
             "live_line": null,
             "given": null,
             "at": 2.1,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1423,7 +1440,8 @@
             "live_line": null,
             "given": null,
             "at": 2.2,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1433,7 +1451,8 @@
             "live_line": null,
             "given": null,
             "at": 2.3,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1443,7 +1462,8 @@
             "live_line": null,
             "given": null,
             "at": 20.0,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Lines",
@@ -1453,7 +1473,8 @@
             "live_line": null,
             "given": null,
             "at": 2.4,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Hearing",
@@ -1463,7 +1484,8 @@
             "live_line": 3,
             "given": null,
             "at": 4.8,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Who said it",
@@ -1473,7 +1495,8 @@
             "live_line": null,
             "given": null,
             "at": 4.9,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
           },
           {
             "lane": "Translation",
@@ -1483,7 +1506,38 @@
             "live_line": null,
             "given": null,
             "at": 7.5,
-            "bubble_language": null
+            "bubble_language": null,
+            "drift": null
+          },
+          {
+            "lane": "Who said it",
+            "phone": "Phone 1",
+            "label": "Local speaker 0 drifted",
+            "explanation": "Local speaker 0's turn from 6.0 s to 7.5 s sounds more like Voice 2 than its own speech before it.",
+            "live_line": null,
+            "given": null,
+            "at": 7.6,
+            "bubble_language": null,
+            "drift": {
+              "start": 6.0,
+              "end": 7.5,
+              "sounds_like": "Voice 2"
+            }
+          },
+          {
+            "lane": "Who said it",
+            "phone": "Phone 2",
+            "label": "Local speaker 1 drifted",
+            "explanation": "Local speaker 1's turn from 8.0 s to 9.0 s sounds more like no known voice than its own speech before it.",
+            "live_line": null,
+            "given": null,
+            "at": 9.1,
+            "bubble_language": null,
+            "drift": {
+              "start": 8.0,
+              "end": 9.0,
+              "sounds_like": null
+            }
           }
         ],
         "reader": [

@@ -574,13 +574,25 @@ export interface TurnGivenToVoiceBlock extends Block {
   readonly givenToOther: boolean;
 }
 
+// A drift flag the Trace kept, at its instant on the Reference: the Voice the Local speaker's recent speech sounded
+// like, named short, or "no known voice"; and its turn, which is what selecting it lights.
+export interface DriftFlagMark {
+  readonly key: string;
+  readonly at: number;
+  readonly from: number;
+  readonly to: number;
+  readonly soundsLike: string;
+}
+
 // The Diarization timeline as one Phone is viewed: Said, each turn of the Reference with its words' fates; On the phone,
-// each line from when it appeared; Heard, each Live line the Phone heard; and Who said it, each turn given to a voice.
+// each line from when it appeared; Heard, each Live line the Phone heard; and Who said it, each turn given to a voice,
+// and each drift flag, only watched.
 export interface DiarizationTimeline {
   readonly said: Row<Block & { readonly speaker: string; readonly words: readonly SaidWord[] }>;
   readonly shown: Row<ShownBlock>;
   readonly heard: Row<Block & { readonly words: string }>;
   readonly turnsGivenToVoices: Row<TurnGivenToVoiceBlock>;
+  readonly driftFlags: readonly DriftFlagMark[];
 }
 
 // A voice as the timeline names it, short: V2 for Voice 2, #3 for voice #3 not shown yet.
@@ -747,6 +759,19 @@ function diarizationTimelineOf(clip: ViewerClip, phone: string): DiarizationTime
         ];
       }),
       LEAST_BLOCK,
+    ),
+    driftFlags: inside.flatMap(({ moment, at }) =>
+      moment.drift == null
+        ? []
+        : [
+            {
+              key: insideKey(moment),
+              at,
+              from: onReference(clip, moment.drift.start),
+              to: onReference(clip, moment.drift.end),
+              soundsLike: moment.drift.sounds_like === null ? "no known voice" : named(moment.drift.sounds_like),
+            },
+          ],
     ),
   };
 }

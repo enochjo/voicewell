@@ -13,6 +13,7 @@ from voicewell.benchmark.comparison import beside, counted, figure_said, number_
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.part import Benchmark, ClauseRule, Identity, MarkedFigure, Metrics, Playing
 from voicewell.benchmark.remembered import kept_replies
+from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.hand_offs import HAND_OFFS
 from voicewell.benchmark.stored_outputs.on_shelf import PlayedBack
 from voicewell.benchmark.translation.clause_errors import rules_for
@@ -154,7 +155,7 @@ class TranslationBenchmark(Benchmark[TranslationFigures]):
 
     @property
     def cross_validates(self) -> bool:
-        # The word scorer isn't fitted on the Test set, and the Voice decisions it plays with are the shipped ones.
+        # The word scorer isn't fitted on the Test set, and the Voice decision it plays with is the shipped one.
         return False
 
     @property
@@ -180,7 +181,7 @@ class TranslationBenchmark(Benchmark[TranslationFigures]):
         # word list, as they would be without it.
         return Playing(requests, GUESS_SECONDS, (READER, self.direction.target), finished)
 
-    def figures(self, clip: Clip, back: PlayedBack) -> TranslationFigures:
+    def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> TranslationFigures:
         """Before Quality estimates."""
         target = self.direction.target
         return TranslationFigures(

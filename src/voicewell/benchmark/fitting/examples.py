@@ -1,7 +1,7 @@
 """Clips' training examples, made by the app's own replay of each Clip's Stored model outputs, never by a copy of its
 rules, and kept on the Mac beside those Stored model outputs. Each is labelled by the Stored model outputs it comes from,
-the code that makes its Turns and the Config's entries that can change a Transcript, so it is reused until any changes;
-the speaker scorer's Coefficients don't make Turns, so a new fit reuses them. Entries are safe to delete."""
+the code that makes its Local speakers and the Config's entries that can change a Transcript, so it is reused until any
+changes; the Voice decision's Coefficients don't make Local speakers, so a new fit reuses them. Entries are safe to delete."""
 
 import contextlib
 import hashlib
@@ -36,8 +36,8 @@ def _within_the_code(module: ModuleType) -> PurePath:
     return Path(module.__file__ or "").relative_to(Path(voicewell.__file__ or "").parent)
 
 
-# Of the Benchmark's own code, only these play a Clip back and keep what it asked, so only they make its Turns; the app's
-# code makes them all, but for translation, which comes after, and the learned numbers, which only group them.
+# Of the Benchmark's own code, only these replay a Clip and keep what it heard; the app's code makes Local speakers, but
+# for translation, which comes after, and the learned numbers, which only join them to Voices.
 _REPLAYING = frozenset(_within_the_code(module) for module in (clips, on_shelf, sys.modules[__name__]))
 _NOT_MAKING_TURNS = (_within_the_code(bubbles).parent, _within_the_code(learned_numbers))
 
@@ -75,12 +75,12 @@ class KeptTrainingExamples:
             self._on_the_mac,
             lambda _: NEVER_ASKED,
             clip.source_languages,
-            Dials.fitted(self._config, learned_numbers.SPEAKER_SCORER),
+            Dials(learned_numbers.VOICE_DECISION, self._config.words_and_lines),
             self._config.translation,
         )
         if played is None:
             raise Stopped(_no_replay(clip))
-        made = examples_of(clip.name, played.table.turns_asked, clip.reference)
+        made = examples_of(clip.name, played.table.local_speakers_asked, clip.reference)
         written_whole(kept, pickle.dumps(made))
         # Only the latest used are kept, so runs at once of different Configs keep each other's; another run may let
         # one go first.
@@ -99,7 +99,7 @@ def _last_used(file: Path) -> float:
 
 
 def _makes_turns(file: PurePath) -> bool:
-    """Whether the file of Voicewell's code at `file`, within the code, can change a Clip's Turns as replayed."""
+    """Whether the file of Voicewell's code at `file`, within the code, can change a Clip's Local speakers as replayed."""
     if any(file == left or left in file.parents for left in _NOT_MAKING_TURNS):
         return False
     return _within_the_code(clips).parent not in file.parents or file in _REPLAYING

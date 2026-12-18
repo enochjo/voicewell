@@ -29,6 +29,8 @@ TALKING = 0.5
 # The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. Unmeasured, above the 0.11 s the voiceprint
 # model needs to pool over at all.
 SHORTEST_VOICEPRINT = 4000
+# ...in seconds, so a voiceprint never holds less speech than this.
+SHORTEST_VOICEPRINT_SECONDS = SHORTEST_VOICEPRINT / RATE
 
 
 @dataclass(frozen=True)

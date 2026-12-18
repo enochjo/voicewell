@@ -1,6 +1,7 @@
-"""Fitting the Voice decisions: Clips' training examples in, the speaker scorer's numbers out. It knows nothing of files,
-the Mac or the Home shelf, so the Diarization benchmark's Cross-validation and scripts/fit-scorers fit alike. The
-scorer is asked here exactly as the app asks it, by the speaker scorer's own inputs, of Voices pooled as the app pools."""
+"""Fitting the Voice decision: Clips' training examples in, its Coefficients out. It knows nothing of files, the Mac
+or the Home shelf, so the Diarization benchmark's Cross-validation and scripts/fit-scorers fit alike. The decision is
+asked here exactly as the app asks it, of each Local speaker as its speech grows, against Voices pooled as the app pools
+them, each made of the Local speakers of one Speaker by the Reference."""
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -11,160 +12,168 @@ import numpy.typing as npt
 
 from voicewell.benchmark.clips import Turn
 from voicewell.benchmark.stopped import Stopped
-from voicewell.played_table import TurnAsked
-from voicewell.settings import Config
-from voicewell.transcript import VoiceDecisions
-from voicewell.transcript.speaker_scorer import (
-    SPEAKER_SCORER_INPUTS,
-    SpeakerScorerNumbers,
-    TurnHeard,
-    turn_vs_turn,
-    turn_vs_voice,
-)
-from voicewell.transcript.voices import PooledVoice
+from voicewell.played_table import LocalSpeakerAsked
+from voicewell.transcript import VoiceDecisionNumbers
+from voicewell.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
 
-# The most rounds a fit takes, and the largest step, in scaled units, of a fit settled: guessed, not measured, as a fit
-# settles in a handful of rounds and a smaller step moves no number rounded to 4 places.
-_MOST_ROUNDS = 50
+# The most rounds a fit takes, and the largest step of a fit settled: guessed, not measured, as a fit settles in a
+# handful of rounds and a smaller step moves no number rounded to 4 places.
+_MOST_ROUNDS = 100
 _SETTLED = 1e-10
-# Added to each weight's curvature only so it can always be solved, too small to move a fit. Guessed.
-_SOLVABLE = 1e-9
+# Added to each weight's curvature so it can always be solved, and so Clips that tell people apart perfectly still give
+# finite weights: about one example's worth, too little to move a fit that has an answer. Guessed.
+_SOLVABLE = 1e-3
 
 type _Vector = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
-class TurnExample:
-    """A Turn as one beat left it: the beat, counted from 0 in the order Who said it asked; the Turn, numbered the same
-    at every beat; the Turn as the speaker scorer hears it; and who really said it, the Speaker who said most of it by
-    the Reference, None for nobody."""
+class LocalSpeakerExample:
+    """A Local speaker as one beat left it: the beat, counted from 0 in the order Who said it heard them; its Phone, by
+    name, and its Diarizer speaker there; all its speech pooled so far; when each of its Turns so far was, on the
+    session's clock; and who really said it, the Speaker who said most of its speech's words by the Reference over the
+    whole Clip, None for nobody."""
 
     beat: int
-    turn: int
-    heard: TurnHeard
+    phone: str
+    speaker: int
+    pooled: Pooled
+    stretches: tuple[tuple[float, float], ...]
     said_by: str | None
 
 
 @dataclass(frozen=True)
 class TrainingExamples:
-    """The training examples of the Clip named `clip`: every Turn as each beat left it, in the order asked."""
+    """The training examples of the Clip named `clip`: every Local speaker as each beat left it, in the order heard."""
 
     clip: str
-    turns: tuple[TurnExample, ...]
+    local_speakers: tuple[LocalSpeakerExample, ...]
 
 
-def examples_of(clip: str, turns_asked: Sequence[Sequence[TurnAsked]], reference: Sequence[Turn]) -> TrainingExamples:
-    """The training examples of the Clip named `clip`, from every beat's Turns as the app's replay asked of them,
-    `turns_asked`, each said by whoever said most of its words by its Reference, `reference`."""
+@dataclass(frozen=True)
+class Choice:
+    """One Voice decision the app makes, as the Reference answers it: a Local speaker's speech pooled; each Voice it may
+    join, pooled; the right one's place among them, None for someone new; and how much it weighs in the fit."""
+
+    local: Pooled
+    voices: tuple[Pooled, ...]
+    right: int | None
+    weight: float
+
+
+def examples_of(clip: str, asked: Sequence[Sequence[LocalSpeakerAsked]], reference: Sequence[Turn]) -> TrainingExamples:
+    """The training examples of the Clip named `clip`, from every beat's Local speakers as the app's replay heard them,
+    `asked`, each said by whoever said most of the words in its speech by its Reference, `reference`."""
+    stretches: dict[tuple[str, int], dict[float, float]] = defaultdict(dict)
+    so_far: list[tuple[int, LocalSpeakerAsked, tuple[tuple[float, float], ...]]] = []
+    for beat, local_speakers in enumerate(asked):
+        for one in local_speakers:
+            heard = stretches[one.phone, one.speaker]
+            heard[one.start] = one.end
+            so_far.append((beat, one, tuple(sorted(heard.items()))))
+    said_by = {local: _said_by(sorted(heard.items()), reference) for local, heard in stretches.items()}
     return TrainingExamples(
         clip,
         tuple(
-            TurnExample(
+            LocalSpeakerExample(
                 beat,
-                asked.turn,
-                TurnHeard(asked.phone, asked.start, asked.end, np.array(asked.voiceprint), asked.someone_else),
-                _said_by(asked.start, asked.end, reference),
+                one.phone,
+                one.speaker,
+                Pooled(np.array(one.summed), one.seconds),
+                heard,
+                said_by[one.phone, one.speaker],
             )
-            for beat, turns in enumerate(turns_asked)
-            for asked in turns
+            for beat, one, heard in so_far
         ),
     )
 
 
-def fitted(examples: Iterable[TrainingExamples], config: Config) -> VoiceDecisions:
-    """The Voice decisions fitted on Clips' training examples `examples` as `config` says, its Clustering threshold never
-    fitted. Raises Stopped for an input the scorer lacks, or for no comparison of one person, or none of two."""
-    who = config.who_said_it
-    unknown = [name for name in who.speaker_scorer_inputs if name not in SPEAKER_SCORER_INPUTS]
-    if unknown:
-        raise Stopped(
-            f"The Config names {', '.join(unknown)} as the speaker scorer's inputs, which it has none of: it has "
-            f"{', '.join(SPEAKER_SCORER_INPUTS)}."
-        )
-    inputs: list[_Vector] = []
-    same: list[bool] = []
-    for clip in examples:
-        for compared, one_person in _comparisons(clip.turns, who.speaker_scorer_inputs):
-            inputs.append(compared)
-            same.append(one_person)
-    labels = np.array(same, dtype=float)
-    if labels.size == 0 or labels.min() == labels.max():
-        raise Stopped(
-            "The Clips hold no two stretches of speech by one person, or none by two people, so the speaker scorer "
-            "can't be fitted on them."
-        )
-    weights = (
-        np.where(labels == 1, len(labels) / (2 * labels.sum()), len(labels) / (2 * (len(labels) - labels.sum())))
-        if who.same_and_different_weighed_equally
-        else np.ones(len(labels))
-    )
-    start, learned = _fit_logistic(
-        np.array(inputs).reshape(len(labels), len(who.speaker_scorer_inputs)), labels, weights, who.pulled_toward_zero
-    )
-    return VoiceDecisions(
-        SpeakerScorerNumbers(
-            round(start, 4),
-            {name: round(float(weight), 4) for name, weight in zip(who.speaker_scorer_inputs, learned, strict=True)},
-        ),
-        who.clustering_threshold,
-    )
-
-
-def _comparisons(turns: Sequence[TurnExample], inputs: Sequence[str]) -> list[tuple[_Vector, bool]]:
-    """Every comparison the app makes in one Clip, as the scorer's `inputs` and whether it is one person: each Turn against
-    each Speaker's Turns finished before its beat, pooled as a Voice pools them, and two Phones' Turns at one moment."""
-    # A Turn is finished after the beat it was last asked at, so is pooled from the next beat on, as Who said it pools it.
-    finishing: dict[int, list[tuple[str, TurnHeard]]] = defaultdict(list)
-    for example in {example.turn: example for example in turns}.values():
-        if example.said_by is not None:
-            finishing[example.beat].append((example.said_by, example.heard))
-    at_each_beat: dict[int, list[TurnExample]] = defaultdict(list)
-    for one in turns:
-        at_each_beat[one.beat].append(one)
-    pooled: dict[str, PooledVoice] = {}
-    made: list[tuple[_Vector, bool]] = []
-    for beat, here in sorted(at_each_beat.items()):
-        voices = [(speaker, voice) for speaker, pool in pooled.items() if (voice := pool.heard()) is not None]
-        for at, one in enumerate(here):
-            for speaker, voice in voices:
-                made.append((turn_vs_voice(one.heard, voice, inputs), one.said_by == speaker))
-            for other in here[at + 1 :]:
-                a, b = one.heard, other.heard
-                if a.phone != b.phone and min(a.end, b.end) > max(a.start, b.start):
-                    made.append((turn_vs_turn(a, b, inputs), one.said_by is not None and one.said_by == other.said_by))
-        for speaker, heard in finishing[beat]:
-            pooled.setdefault(speaker, PooledVoice()).add(heard.phone, heard.voiceprint, heard.start, heard.end)
+def choices_of(examples: TrainingExamples) -> list[Choice]:
+    """Every Voice decision one Clip asks, by its Reference: each Local speaker at each beat its speech grew, against one
+    Voice per Speaker of the others decided by then, as the app asks; each Local speaker weighs 1 over its beats."""
+    by_beat: dict[int, list[LocalSpeakerExample]] = defaultdict(list)
+    for one in examples.local_speakers:
+        by_beat[one.beat].append(one)
+    # The order the app first decides them in, and each beat it is asked again at, its speech grown.
+    decided: dict[tuple[str, int], int] = {}
+    first: dict[tuple[str, int], int] = {}
+    seconds: dict[tuple[str, int], float] = {}
+    asked: list[tuple[int, LocalSpeakerExample]] = []
+    for beat, here in sorted(by_beat.items()):
+        by_local = {(one.phone, one.speaker): one for one in here}
+        for local in to_ask({local: one.pooled for local, one in by_local.items()}, seconds):
+            decided.setdefault(local, len(decided))
+            first.setdefault(local, beat)
+            asked.append((beat, by_local[local]))
+    beats_asked: dict[tuple[str, int], int] = defaultdict(int)
+    for _, one in asked:
+        beats_asked[one.phone, one.speaker] += 1
+    made: list[Choice] = []
+    for beat, one in asked:
+        if one.said_by is None:
+            continue
+        local = one.phone, one.speaker
+        before: dict[str, list[LocalSpeakerExample]] = defaultdict(list)
+        for other in by_beat[beat]:
+            key = other.phone, other.speaker
+            if key != local and other.said_by is not None and (decided[key] < decided[local] or first[key] < beat):
+                before[other.said_by].append(other)
+        speakers = [speaker for speaker, theirs in before.items() if not any(at_once(one, o) for o in theirs)]
+        voices = tuple(Pooled.together(o.pooled for o in before[speaker]) for speaker in speakers)
+        right = speakers.index(one.said_by) if one.said_by in speakers else None
+        made.append(Choice(one.pooled, voices, right, 1 / beats_asked[local]))
     return made
 
 
-def _said_by(start: float, end: float, reference: Sequence[Turn]) -> str | None:
-    """The Speaker who said most of the words, by `reference`, from `start` to `end`; None for no word then."""
-    said: dict[str, float] = defaultdict(float)
-    for turn in reference:
-        for word in turn.words:
-            overlap = min(end, word.end_s) - max(start, word.start_s)
-            if overlap > 0:
-                said[turn.speaker] += overlap
-    return max(said, key=lambda speaker: said[speaker]) if said else None
+def fitted(examples: Iterable[TrainingExamples]) -> VoiceDecisionNumbers:
+    """The Voice decision's most likely Coefficients on Clips' training examples `examples`, finite even if they lean
+    all one way. Raises Stopped for Clips with no Local speaker said by a Speaker."""
+    choices = [choice for clip in examples for choice in choices_of(clip)]
+    if not choices:
+        raise Stopped(
+            "The Clips hold no Local speaker who said a word of their Reference, so the Voice decision can't be fitted "
+            "on them."
+        )
+    learned = _fit(choices)
+    return VoiceDecisionNumbers(*(round(float(each), 4) for each in learned))
 
 
-def _fit_logistic(inputs: _Vector, labels: _Vector, weights: _Vector, ridge_by: float) -> tuple[float, _Vector]:
-    """The logistic regression of `labels` on `inputs`, each example weighed by `weights`, each input's weight per its
-    spread pulled toward 0 by `ridge_by`; its starting point and weights, in the inputs' own units."""
-    middle = np.average(inputs, axis=0, weights=weights)
-    spread = np.sqrt(np.average((inputs - middle) ** 2, axis=0, weights=weights))
-    spread[spread == 0] = 1.0
-    scaled = np.hstack([np.ones((len(inputs), 1)), (inputs - middle) / spread])
-    ridge = np.full(scaled.shape[1], ridge_by)
-    ridge[0] = 0.0
-    learned = np.zeros(scaled.shape[1])
+def _fit(choices: Sequence[Choice]) -> _Vector:
+    """The conditional logit's Coefficients most likely given `choices`: the weight of someone new, and of each input."""
+    rows = [
+        (
+            np.vstack([[1.0, 0.0, 0.0], *([0.0, *inputs_of(choice.local, voice)] for voice in choice.voices)]),
+            0 if choice.right is None else choice.right + 1,
+            choice.weight,
+        )
+        for choice in choices
+    ]
+    learned = np.zeros(3)
     for _ in range(_MOST_ROUNDS):
-        chance = 1 / (1 + np.exp(-(scaled @ learned)))
-        slope = scaled.T @ (weights * (chance - labels)) + ridge * learned
-        curve = (scaled * (weights * chance * (1 - chance))[:, None]).T @ scaled + np.diag(ridge + _SOLVABLE)
+        slope = _SOLVABLE * learned
+        curve = np.eye(3) * _SOLVABLE
+        for answers, right, weight in rows:
+            weights = answers @ learned
+            chances = np.exp(weights - weights.max())
+            chances /= chances.sum()
+            middle = chances @ answers
+            slope -= weight * (answers[right] - middle)
+            spread = answers - middle
+            curve += weight * (spread.T * chances) @ spread
         step = np.linalg.solve(curve, slope)
         learned -= step
         if np.abs(step).max() < _SETTLED:
             break
-    raw = learned[1:] / spread
-    return float(learned[0] - raw @ middle), raw
+    return learned
+
+
+def _said_by(stretches: Sequence[tuple[float, float]], reference: Sequence[Turn]) -> str | None:
+    """The Speaker who said most of the words, by `reference`, within `stretches`; None for no word then."""
+    said: dict[str, float] = defaultdict(float)
+    for turn in reference:
+        for word in turn.words:
+            for start, end in stretches:
+                overlap = min(end, word.end_s) - max(start, word.start_s)
+                if overlap > 0:
+                    said[turn.speaker] += overlap
+    return max(said, key=lambda speaker: said[speaker]) if said else None

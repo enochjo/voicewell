@@ -2,23 +2,6 @@
 # The app plays it from the next session started after it is merged; a Benchmark run plays it unless given another.
 # Each entry keeps the reason for its value and where that value came from.
 
-# Who said it: how Turns are grouped into Voices.
-[who_said_it]
-# The Clustering threshold: a Turn joins the Voice likeliest the same person if at least this likely, from 0 to 1.
-# More likely the same person than not: a pick no tuning made (#992, docs/adr/0181).
-clustering_threshold = 0.5
-# The speaker scorer's inputs, by name, each weighed by a Coefficient: likeness alone, how alike two stretches sound
-# (docs/adr/0181). Its Coefficients are fitted on these, so change them only with a refit by scripts/fit-scorers.
-speaker_scorer_inputs = ["likeness"]
-# Whether the fit weighs "same person" and "different people" examples half each, however many there are of each, so
-# the speaker scorer leans neither way (docs/adr/0181).
-same_and_different_weighed_equally = true
-# How hard the fit pulls each Coefficient toward 0, per spread of its input, from 0 for not at all: so a speaker scorer
-# fitted on Clips that tell people apart perfectly still weighs its inputs (prototype #702).
-pulled_toward_zero = 1.0
-# Whether the Merge joins two Voices by how they sound: off, the only value until the Merge is rebuilt (docs/adr/0181).
-merge = false
-
 # Words and lines: how words are picked and cut into Saved lines.
 [words_and_lines]
 # A Saved line is cut where its speech pauses this long, in seconds.
@@ -44,12 +27,6 @@ runner_up_texts = 4
 # Added to the log-odds of "…" when picking what to show, so an honest gap beats a confident wrong word, its chance
 # staying honest. The owner's pick, not learned.
 drowned_nudge = 1.0
-# A Phone's Background noise level is this share of the way up its levels over the last background_seconds.
-# Untuned starting values (docs/research/picking-settings.md: the 10th percentile over 120 s).
-background_share = 0.1
-background_seconds = 120.0
-# How long each of a Phone's levels is measured over, in seconds. An unmeasured starting value.
-level_seconds = 0.02
 # How long, in seconds, Turns and the Diarizer's frames are remembered: longer than any word, than a beat's window and
 # than the longest line length.
 turns_remembered_seconds = 60.0
@@ -247,9 +224,6 @@ stand_in_phone_sends_every_seconds = "switched off"
 
 # Needs a word scorer refit: the word scorer's windows, fitted with its Coefficients (transcript/word_scorer.py).
 [needs_a_word_scorer_refit]
-# A word heard in no turn on its Phone joins the row of the turn nearest it within this many seconds. In the code: 0.5
-# (NEAREST_TURN_SECONDS; training examples, #699).
-nearest_turn_seconds = "switched off"
 # A word joins a spot whose middle lies within this many seconds of its own. In the code: 0.1 (SPOT_SECONDS): the
 # Phones agree on a word's middle within 0.055 s for 99% of words (training examples, #699).
 spot_seconds = "switched off"

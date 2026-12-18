@@ -1,5 +1,6 @@
 """The Diarization benchmark: the 2×2 played in English alone, translating nothing, scored by Coverage,
-Purity and Speaker count error; and how its kept results are said, marked and judged."""
+Purity and Speaker count error, with the share of words never shown and the Voice changes a reader sees reported beside
+them; and how its kept results are said, marked and judged."""
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -7,15 +8,17 @@ from typing import Any, ClassVar, Final, Self
 
 import numpy as np
 
-from voicewell.benchmark.clips import Clip, Turn
+from voicewell.benchmark.clips import Clip
 from voicewell.benchmark.comparison import beside, counted, figure_said, number_said, percent_said
 from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE, training_examples_in, training_examples_said
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.part import Benchmark, ClauseRule, Identity, MarkedFigure, Metrics, Playing
+from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED, PlayedBack
 from voicewell.benchmark.viewer.file import BenchmarkPart, ErrorKind, ScoredMetric, ShownFigure, ViewerClause
 from voicewell.hearing import Heard
-from voicewell.played_table import SavedLine
+from voicewell.phone_link import VoiceChanged
+from voicewell.played_table import Received
 
 # Its name, as scripts/bench is asked for it and a run's results keep it.
 DIARIZATION: Final = "diarization"
@@ -23,11 +26,17 @@ DIARIZATION: Final = "diarization"
 COVERAGE = "Coverage"
 PURITY = "Purity"
 SPEAKER_COUNT_ERROR = "Speaker count error"
+# Reported, with no target, as who said it moves: the baseline for the words dropped after it.
+NEVER_SHOWN = "Words never shown"
+# Reported, with no target: how often a reader sees lines move to another Voice, the cost of Voices correcting themselves.
+VOICE_CHANGES = "Voice changes"
 # What each Metric tells, said plainly, as the Viewer shows beside it.
 MEANINGS = {
     COVERAGE: "Of each Speaker's speech, the share in the one Voice holding most of it; low means a person was split.",
     PURITY: "Of each Voice's speech, the share said by the one Speaker who said most of it; low means people merged.",
     SPEAKER_COUNT_ERROR: "How many Voices were shown against how many Speakers really talked.",
+    NEVER_SHOWN: "Of the words said, the share shown on no Phone under any Voice; high means words were dropped.",
+    VOICE_CHANGES: "How many times a reader saw lines already shown move to another Voice; high means flicker.",
 }
 
 type _Spans = list[tuple[float, float]]
@@ -51,17 +60,23 @@ _MARKED = (
     MarkedFigure(SPEAKER_COUNT_ERROR, "voices_farthest", "farthest voices", number_said, _voices_off_by, False),
 )
 
+# The figures kept as one number a Clip, said so, after Coverage, Purity and Speaker count error.
+_COUNTED = ((NEVER_SHOWN, percent_said), (VOICE_CHANGES, number_said))
+
 
 @dataclass(frozen=True)
 class DiarizationFigures:
     """One Clip's figures of the Diarization benchmark: its name, how many Speakers talked and Voices were shown, its
-    Coverage, and on a Clip of several Speakers its Purity, as shares; else None."""
+    Coverage, and on a Clip of several Speakers its Purity, as shares, else None; the share of its words said
+    never shown; and how many times its first Phone's reader saw lines move to another Voice."""
 
     name: str
     speakers: int
     voices: int
     coverage: float
     purity: float | None
+    never_shown: float
+    voice_changes: int
 
     def written(self) -> dict[str, Any]:
         """As a run's results keep it."""
@@ -69,6 +84,8 @@ class DiarizationFigures:
         written[COVERAGE] = self.coverage
         if self.purity is not None:
             written[PURITY] = self.purity
+        written[NEVER_SHOWN] = self.never_shown
+        written[VOICE_CHANGES] = self.voice_changes
         return written
 
     @property
@@ -88,7 +105,13 @@ class DiarizationFigures:
             MEANINGS[SPEAKER_COUNT_ERROR],
             (ShownFigure("shown", _count_said(self.speakers, self.voices)),),
         )
-        return (*shares, count)
+        never_shown = ScoredMetric(
+            NEVER_SHOWN, MEANINGS[NEVER_SHOWN], (ShownFigure("share", percent_said(self.never_shown)),)
+        )
+        changes = ScoredMetric(
+            VOICE_CHANGES, MEANINGS[VOICE_CHANGES], (ShownFigure("seen", number_said(self.voice_changes)),)
+        )
+        return (*shares, count, never_shown, changes)
 
 
 @dataclass(frozen=True)
@@ -145,6 +168,11 @@ class DiarizationMetrics(Metrics):
         lines.append(
             f"- {SPEAKER_COUNT_ERROR}: {counted(count['speakers'], 'speaker')}, median {median}, farthest {farthest}"
         )
+        lines += [
+            f"- {metric}: median {beside(then, condition, figure_said(said, metric, 'median'))}"
+            for metric, said in _COUNTED
+            if metric in condition
+        ]
         return lines
 
     def clip_said(self, then: dict[str, Any] | None, clip: dict[str, Any]) -> list[str]:
@@ -153,7 +181,10 @@ class DiarizationMetrics(Metrics):
             for metric in (COVERAGE, PURITY)
             if metric in clip
         ]
-        return [*shares, beside(then, clip, _count)]
+        counted_too = [
+            f"{metric} {beside(then, clip, figure_said(said, metric))}" for metric, said in _COUNTED if metric in clip
+        ]
+        return [*shares, beside(then, clip, _count), *counted_too]
 
     def run_said(self, now: dict[str, Any]) -> list[str]:
         made, reused = training_examples_in(now)
@@ -161,7 +192,7 @@ class DiarizationMetrics(Metrics):
         others = made + reused - 1
         return [
             "- Stored model outputs were replayed; nothing was translated.",
-            f"- Every figure is by Cross-validation: each Clip played with the Voice decisions fitted on the other "
+            f"- Every figure is by Cross-validation: each Clip played with the Voice decision fitted on the other "
             f"{counted(others, 'Clip')}. {training_examples_said(made, reused)}",
         ]
 
@@ -169,7 +200,7 @@ class DiarizationMetrics(Metrics):
 @dataclass(frozen=True)
 class DiarizationBenchmark(Benchmark[DiarizationFigures]):
     """The Diarization benchmark, in English alone, which never translates, so "…" stay unguessed; every Clip played
-    with the Voice decisions fitted on the other Clips, by Cross-validation (ADR 181)."""
+    with the Voice decision fitted on the other Clips, by Cross-validation (ADR 181)."""
 
     @property
     def source(self) -> str:
@@ -187,12 +218,39 @@ class DiarizationBenchmark(Benchmark[DiarizationFigures]):
     def playing(self, mac: Mac) -> Playing[DiarizationFigures]:
         return Playing(NEVER_ASKED, 0.0, None, lambda figures: (figures, {}))
 
-    def figures(self, clip: Clip, back: PlayedBack) -> DiarizationFigures:
-        return clip_figures(clip.name, clip.reference, back.table.saved, back.heard)
+    def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> DiarizationFigures:
+        """Each Phone's Turns given the Voice holding most of the Saved lines' words said in them at the end, or none,
+        against the Reference's Speakers."""
+        host = next(iter(back.table.received))
+        # Only what its reader saw while the Clip played, not the merges the Voice names given at the end make.
+        played = [each for each in back.table.received[host] if each.at <= back.table.shown[host][-1].at]
+        speakers = {
+            speaker: _joined((turn.start_s, turn.end_s) for turn in clip.reference if turn.speaker == speaker)
+            for speaker in dict.fromkeys(turn.speaker for turn in clip.reference)
+        }
+        words = [(word.start, word.end, line.voice) for line in back.table.saved for word in line.words]
+        given: dict[int, list[tuple[float, float]]] = {}
+        for start, end in _turns(back.heard):
+            held: dict[int, float] = {}
+            for word_start, word_end, voice in words:
+                held[voice] = held.get(voice, 0.0) + max(0.0, min(end, word_end) - max(start, word_start))
+            if held and max(held.values()) > 0:
+                given.setdefault(max(held, key=lambda voice: held[voice]), []).append((start, end))
+        voices = {
+            voice: _joined(given.get(voice, ())) for voice in dict.fromkeys(line.voice for line in back.table.saved)
+        }
+        shared = [[_overlap(said, shown) for shown in voices.values()] for said in speakers.values()]
+        coverage = _share(sum(max(row, default=0.0) for row in shared), speakers.values())
+        purity = None
+        if len(speakers) > 1:
+            purity = _share(sum(max(column) for column in zip(*shared, strict=True)), voices.values())
+        return DiarizationFigures(
+            clip.name, len(speakers), len(voices), coverage, purity, scored.never_shown, voice_changes(played)
+        )
 
     def condition(self, name: str, clips: Sequence[DiarizationFigures]) -> dict[str, Any]:
-        """Its Clips' figures; Coverage and Purity's median and minimum, and the median Voices and the farthest from the
-        Speakers."""
+        """Its Clips' figures; Coverage and Purity's median and minimum, the median Voices and the farthest from the
+        Speakers, and the median share of words never shown."""
         figures: dict[str, Any] = {"condition": name, "clips": [clip.written() for clip in clips]}
         voices = [clip.voices for clip in clips]
         speakers = clips[0].speakers
@@ -208,6 +266,8 @@ class DiarizationBenchmark(Benchmark[DiarizationFigures]):
             # The farthest from the Speakers there were, more Voices being the worse of two as far.
             "voices_farthest": max(voices, key=lambda shown: (abs(shown - speakers), shown)),
         }
+        figures[NEVER_SHOWN] = {"median": round(float(np.median([clip.never_shown for clip in clips])), 4)}
+        figures[VOICE_CHANGES] = {"median": float(np.median([clip.voice_changes for clip in clips]))}
         return figures
 
 
@@ -224,30 +284,9 @@ def _count_said(speakers: float, voices: float) -> str:
     return f"{counted(speakers, 'speaker')}, {counted(voices, 'voice')}"
 
 
-def clip_figures(
-    name: str, reference: Sequence[Turn], saved: Sequence[SavedLine], heard: Iterable[Heard]
-) -> DiarizationFigures:
-    """The Diarization benchmark's figures of the Clip `name`, by its `reference`, against the Turns `heard` of each Phone, each given the
-    Voice that holds most of the Saved lines' words said in it at the end; a Turn with no word shown is no Voice's."""
-    speakers = {
-        speaker: _joined((turn.start_s, turn.end_s) for turn in reference if turn.speaker == speaker)
-        for speaker in dict.fromkeys(turn.speaker for turn in reference)
-    }
-    words = [(word.start, word.end, line.voice) for line in saved for word in line.words]
-    given: dict[int, list[tuple[float, float]]] = {}
-    for start, end in _turns(heard):
-        held: dict[int, float] = {}
-        for word_start, word_end, voice in words:
-            held[voice] = held.get(voice, 0.0) + max(0.0, min(end, word_end) - max(start, word_start))
-        if held and max(held.values()) > 0:
-            given.setdefault(max(held, key=lambda voice: held[voice]), []).append((start, end))
-    voices = {voice: _joined(given.get(voice, ())) for voice in dict.fromkeys(line.voice for line in saved)}
-    shared = [[_overlap(said, shown) for shown in voices.values()] for said in speakers.values()]
-    coverage = _share(sum(max(row, default=0.0) for row in shared), speakers.values())
-    purity = None
-    if len(speakers) > 1:
-        purity = _share(sum(max(column) for column in zip(*shared, strict=True)), voices.values())
-    return DiarizationFigures(name, len(speakers), len(voices), coverage, purity)
+def voice_changes(received: Iterable[Received]) -> int:
+    """How many times a Phone that `received` so saw lines already shown move to another Voice."""
+    return sum(isinstance(each.message, VoiceChanged) and bool(each.message.lines) for each in received)
 
 
 def _joined(spans: Iterable[tuple[float, float]]) -> _Spans:

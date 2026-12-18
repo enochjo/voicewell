@@ -36,3 +36,13 @@ describe("The Phone's screen", () => {
     expect(bubblesAt(0, 9.5)).toEqual([[1, "음", ""]]);
   });
 });
+
+describe("The Diarization timeline", () => {
+  test("marks each drift flag the Trace kept of the Phone viewed at its instant, with the Voice it sounded like", () => {
+    const shown = clipShown(clip);
+    const flags = (phone: string) => shown.timeline(phone).driftFlags.map(({ at, soundsLike }) => [at, soundsLike]);
+
+    expect(flags("Phone 1")).toEqual([[shown.toReference(7.6), "V2"]]);
+    expect(flags("Phone 2")).toEqual([[shown.toReference(9.1), "no known voice"]]);
+  });
+});

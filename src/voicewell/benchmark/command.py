@@ -54,7 +54,7 @@ _COMMANDS = (
     "such as eng_Latn→kor_Hang, playing the Config file given, else the shipped Config\n"
     "  scripts/bench view <run>                         a run in the Viewer\n"
     "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
-    "  scripts/bench fit-scorers <file>                 the speaker scorer fitted on the Test set, its numbers "
+    "  scripts/bench fit-scorers <file>                 the Voice decision fitted on the Test set, its numbers "
     "written into the learned numbers' file, as scripts/fit-scorers asks"
 )
 
@@ -84,7 +84,7 @@ class MakeStoredModelOutputs:
 
 @dataclass(frozen=True)
 class FitScorers:
-    """Fit the speaker scorer on every Clip of the Test set by the shipped `config`, and write its numbers into the
+    """Fit the Voice decision on every Clip of the Test set by the shipped `config`, and write its numbers into the
     learned numbers' file `written_to`."""
 
     written_to: Path
@@ -103,10 +103,9 @@ def command_asked(
     Stopped listing the commands for no command or an unknown one, and in one line for anything else, a Config too."""
     match asked:
         case [str() as word, *config] if word == DIARIZATION and len(config) <= 1:
-            # The Diarization benchmark refits the speaker scorer for each Clip it holds out.
-            return Play(DiarizationBenchmark(), PlayedConfig.read(_file(config), refits=True))
+            return Play(DiarizationBenchmark(), PlayedConfig.read(_file(config)))
         case [str() as word, *direction] if word == TRANSLATION and len(direction) <= 2:
-            played = PlayedConfig.read(_file(direction[1:]), refits=False)
+            played = PlayedConfig.read(_file(direction[1:]))
             return Play(translation(_direction(direction[:1], material), played.config), played)
         case [str() as word, *named] if word == _VIEW:
             if len(named) != 1:
@@ -115,13 +114,12 @@ def command_asked(
         case [str() as word, *rest] if word == _MAKE_STORED_MODEL_OUTPUTS:
             asked_for = _make_stored_model_outputs(rest)
             # Stored model outputs are heard, and checked to replay, by the shipped Config, so it must play first.
-            PlayedConfig.read(None, refits=False)
+            PlayedConfig.read(None)
             return asked_for
         case [str() as word, *written_to] if word == _FIT_SCORERS:
             if len(written_to) != 1:
                 raise Stopped(f"Give scripts/bench {_FIT_SCORERS} the learned numbers' file to write into.")
-            # The fit is what makes the Coefficients weigh the Config's speaker scorer inputs, so they needn't yet.
-            return FitScorers(Path(written_to[0]), PlayedConfig.read(None, refits=True).config)
+            return FitScorers(Path(written_to[0]), PlayedConfig.read(None).config)
         case _:
             raise Stopped(_COMMANDS)
 

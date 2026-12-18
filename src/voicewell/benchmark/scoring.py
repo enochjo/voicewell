@@ -47,6 +47,12 @@ class ClipScore:
     firsts_by_line: tuple[tuple[float, ...], ...]
     who_is_who: tuple[SpeakerVoices, ...]
 
+    @property
+    def never_shown(self) -> float:
+        """Of its words said, the share shown under no Voice at all, whichever they would go under, to four places."""
+        deletions = sum(wrong.kind == "deletion" for wrong in self.said_wrong)
+        return round(deletions / self.words_said, 4)
+
 
 def score(played: PlayedTable, clip: Clip, source: str) -> ClipScore:
     """`clip`, said in `source`, as `played`, read as heard, scored by one tcpWER alignment (tcpCER in a language scored

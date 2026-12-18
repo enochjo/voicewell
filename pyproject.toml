@@ -429,7 +429,7 @@ layers = [
     # Each benchmark, which neither knows of the other, and the shared playing across the Conditions and the Viewer's
     # reading of a run, which know of neither, only of what every benchmark answers for itself.
     "conditions | diarization | translation | viewer.whole_run | viewer.first_view | viewer.errors",
-    # A run against the last run, each Clip as the Viewer file keeps it, and fitting the Voice decisions on Clips.
+    # A run against the last run, each Clip as the Viewer file keeps it, and fitting the Voice decision on Clips.
     "comparison | viewer.clip | fitting",
     # What every benchmark answers for itself.
     "part",

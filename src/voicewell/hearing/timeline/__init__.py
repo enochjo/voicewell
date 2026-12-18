@@ -20,7 +20,6 @@ __all__ = [
     "WINDOW_SECONDS",
     "Beat",
     "JumpedPastAwayLimit",
-    "Levels",
     "MissingAudio",
     "Timeline",
     "hearing_times",
@@ -56,8 +55,6 @@ CONVERTING_VERSION = 1
 # The Away limit, in seconds: audio that jumps further ahead than this ends its Recording rather than being made
 # silence, so a session never holds hours of made-up audio.
 AWAY_LIMIT_SECONDS = 10 * 60
-# The power given to silence, -100 dB below full scale, so that every level has a decibel value.
-SILENCE_POWER = 1e-10
 
 
 class JumpedPastAwayLimit(Exception):
@@ -72,18 +69,6 @@ class MissingAudio:
     phone: str
     start: float
     end: float
-
-
-@dataclass(frozen=True)
-class Levels:
-    """How loud Phone `phone`'s audio was from `start` to `end` on the session's clock, in seconds from the session's
-    start: the power, not in decibels, of each of the short stretches one after another spread evenly from `start` to
-    `end`. Measured here, where the audio is, and judged by the Transcript."""
-
-    phone: str
-    start: float
-    end: float
-    powers: tuple[float, ...]
 
 
 @dataclass(frozen=True, order=True)
@@ -128,11 +113,10 @@ class Beat:
 class Timeline:
     """Every Phone of a session on the session's clock, from its tap to record until it leaves, known by its Recording's
     name. It sends each Phone the timing checks it needs, keeps its latest KEPT_SECONDS while it gets ready, and once
-    placed hears it from the start of what was kept, beat by beat, its levels over `level_seconds` each. Where a beat
+    placed hears it from the start of what was kept, beat by beat. Where a beat
     falls in its audio, once reached, never moves. Times are session seconds, passed in by the caller, never going back."""
 
-    def __init__(self, level_seconds: float) -> None:
-        self._level_samples = round(level_seconds * RATE)
+    def __init__(self) -> None:
         self._clock_match = ClockMatch()
         self._phones: dict[str, _Phone] = {}
 
@@ -186,9 +170,9 @@ class Timeline:
         """Where the end of placed Phone `phone`'s audio so far falls on the session's clock."""
         return self._clock_match.time(phone, self._phones[phone].audio.end)
 
-    def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...], Levels]:
+    def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...]]:
         """Placed Phone `phone`'s Grid run at its next beat, which it has reached; the Missing audio starting in the
-        beat's middle stretch or later in the window; and its levels since its last beat. Its next beat moves on."""
+        beat's middle stretch or later in the window. Its next beat moves on."""
         timed = self._phones[phone]
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
@@ -205,13 +189,6 @@ class Timeline:
             beat.number,
             place,
         )
-        levels = _measured(
-            phone,
-            self._level_samples,
-            self._clock_match.time(phone, timed.last_place),
-            self._clock_match.time(phone, place),
-            window.samples[len(window.samples) - window.diarizer_owed :],
-        )
         timed.last_place = place
         # The next window starts a grid spacing after this one, give or take the few samples drift may move it.
         timed.audio.needed_from = start
@@ -225,7 +202,7 @@ class Timeline:
             for (first, end), gap in zip(timed.missing, missing, strict=True)
             if gap.start >= beat.middle_to
         ]
-        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.at), levels
+        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.at)
 
     async def _after_arrival(self, phone: str, at: float) -> None:
         """Starts hearing every Phone placed since last asked, and sends Phone `phone` a timing check if one is due."""
@@ -365,17 +342,3 @@ class _Converter:
         skip = self._context // self._block_in * self._block_out
         self._pending = self._pending[ready:]
         return converted[skip : skip + ready // self._block_in * self._block_out]
-
-
-def _measured(phone: str, level_samples: int, start: float, end: float, samples: torch.Tensor) -> Levels:
-    """The levels of Phone `phone`'s `samples`, at the models' rate, each over `level_samples`, which fall from `start`
-    to `end`."""
-    return Levels(
-        phone,
-        start,
-        end,
-        tuple(
-            max(SILENCE_POWER, samples[first : first + level_samples].square().mean().item())
-            for first in range(0, len(samples), level_samples)
-        ),
-    )

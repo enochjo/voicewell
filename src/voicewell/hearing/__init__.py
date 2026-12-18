@@ -9,6 +9,7 @@ from typing import Protocol
 
 from voicewell.clock import Clock
 from voicewell.hearing.listener import DiarizerChances, Guesses, Heard, Listener, SpeakerTurn, Voiceprint, Window
+from voicewell.hearing.listener.listening import SHORTEST_VOICEPRINT_SECONDS
 from voicewell.hearing.listener.replay import (
     FORMAT as STORED_OUTPUTS_FORMAT,
     HeardWith,
@@ -18,11 +19,12 @@ from voicewell.hearing.listener.replay import (
     Replayed,
     heard_with,
 )
-from voicewell.hearing.timeline import Beat, JumpedPastAwayLimit, Levels, MissingAudio, Timeline
+from voicewell.hearing.timeline import Beat, JumpedPastAwayLimit, MissingAudio, Timeline
 from voicewell.phone_link import Recording
 
 __all__ = [
     "DROWNED_WORD",
+    "SHORTEST_VOICEPRINT_SECONDS",
     "DrownedWord",
     "STORED_OUTPUTS_FORMAT",
     "HeardWith",
@@ -35,7 +37,6 @@ __all__ = [
     "Heard",
     "Beat",
     "HeardBeat",
-    "Levels",
     "Hearing",
     "Listener",
     "MissingAudio",
@@ -69,13 +70,11 @@ STALL_SECONDS = 1.0
 @dataclass(frozen=True)
 class HeardBeat:
     """What the Listener heard of some placed Phones at `beat`. `missing` holds each stretch of their Missing audio
-    that starts in the beat's middle stretch or later in the window; a later one comes again at the next beat.
-    `levels` holds how loud each Phone was since its last beat, so its levels follow on without gaps or overlaps."""
+    that starts in the beat's middle stretch or later in the window; a later one comes again at the next beat."""
 
     beat: Beat
     heard: tuple[Heard, ...]
     missing: tuple[MissingAudio, ...]
-    levels: tuple[Levels, ...]
 
 
 class Transcribing(Protocol):
@@ -94,16 +93,16 @@ class Transcribing(Protocol):
 
 class Hearing:
     """Hears every Phone's Recording through `listener` from its tap to record, on beats counted from when Hearing is
-    made, its levels measured over `level_seconds` each. Each Phone's beats go to `transcribing` in order, then word
+    made. Each Phone's beats go to `transcribing` in order, then word
     that it was heard to the end. A trip waits a short while for a lagging Phone, which catches up in later trips. Each
     trip writes one App log entry of where its time went; if hearing fails, the session is lost."""
 
-    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing, level_seconds: float) -> None:
+    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
         self._listener = listener
         self._clock = clock
         self._transcribing = transcribing
         self._started = clock.now()
-        self._timeline = Timeline(level_seconds)
+        self._timeline = Timeline()
         self._tapped: list[str] = []
         self._getting_ready: list[str] = []
         self._heard: list[str] = []
@@ -184,26 +183,21 @@ class Hearing:
                 break
             self._last_beat_released = beat
         trip = [
-            (beat, window, missing, levels)
+            (beat, window, missing)
             for phone in self._heard
-            for beat, (window, missing, levels) in self._windows_released(phone)
+            for beat, (window, missing) in self._windows_released(phone)
         ]
         trip.sort(key=lambda run: (run[0], self._tapped.index(run[1].phone)))
-        beats = sorted({beat for beat, _, _, _ in trip})
-        windows = [window for _, window, _, _ in trip]
+        beats = sorted({beat for beat, _, _ in trip})
+        windows = [window for _, window, _ in trip]
         heard = await self._hear_trip(windows) if trip else []
         for beat in beats:
-            at_beat = [
-                (heard, missing, levels)
-                for (b, _, missing, levels), heard in zip(trip, heard, strict=True)
-                if b == beat
-            ]
+            at_beat = [(heard, missing) for (b, _, missing), heard in zip(trip, heard, strict=True) if b == beat]
             self._transcribing.take(
                 HeardBeat(
                     beat,
-                    tuple(heard for heard, _, _ in at_beat),
-                    tuple(gap for _, missing, _ in at_beat for gap in missing),
-                    tuple(levels for _, _, levels in at_beat),
+                    tuple(heard for heard, _ in at_beat),
+                    tuple(gap for _, missing in at_beat for gap in missing),
                 )
             )
         self._getting_ready = [phone for phone in self._getting_ready if timeline.sending(phone)]
@@ -220,7 +214,7 @@ class Hearing:
         assert beat is not None, "a Phone being heard is placed"
         return beat
 
-    def _windows_released(self, phone: str) -> list[tuple[Beat, tuple[Window, tuple[MissingAudio, ...], Levels]]]:
+    def _windows_released(self, phone: str) -> list[tuple[Beat, tuple[Window, tuple[MissingAudio, ...]]]]:
         """The Phone's Grid runs at every beat it has reached up to the last beat released, each with its beat."""
         runs = []
         while (beat := self._next_beat(phone)) <= self._last_beat_released and self._timeline.reached(phone, beat):

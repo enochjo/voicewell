@@ -255,10 +255,21 @@ export interface BubbleLanguage {
 }
 
 /**
+ * A Local speaker's recent speech, from `start` to `end` seconds on the session's clock, sounding more like
+ * `sounds_like`, a Voice as Phones call it then, such as "Voice 2", or like no known Voice if None, than its own
+ * pooled voice. Only watched: nothing is split and no Voice changes.
+ */
+export interface DriftFlag {
+  readonly start: number;
+  readonly end: number;
+  readonly sounds_like: string | null;
+}
+
+/**
  * What a module says of a key moment as it happens: in `lane`; of the Phone named `phone`, or None for the whole
  * session; `label` a few words, `explanation` what happened and why, plainly, with any score that decided it beside
- * its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; and a Bubble's language told,
- * `bubble_language`; each else None.
+ * its line; the Live line words heard fed, `live_line`; a turn given to a voice, `given`; a Bubble's language told,
+ * `bubble_language`; and a Local speaker's drift flagged, `drift`; each else None.
  */
 export interface Saying {
   readonly lane: Lane;
@@ -268,6 +279,7 @@ export interface Saying {
   readonly live_line: number | null;
   readonly given: TurnGivenToVoice | null;
   readonly bubble_language: BubbleLanguage | null;
+  readonly drift: DriftFlag | null;
 }
 
 /**

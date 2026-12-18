@@ -45,11 +45,6 @@ def _one_of(*values: str) -> dict[str, tuple[str, ...]]:
     return {"one_of": values}
 
 
-def _only(value: object, because: str) -> dict[str, object]:
-    """An entry's metadata: its one value for now, and why."""
-    return {"only": value, "because": because}
-
-
 # How the Config writes an entry that is switched off: shown, with its note, while its value stays in the code.
 SWITCHED_OFF = "switched off"
 
@@ -64,22 +59,8 @@ _REFIT = "a word scorer refit"
 
 
 @dataclass(frozen=True)
-class WhoSaidIt:
-    """How Turns are grouped into Voices: `clustering_threshold` is the chance, from 0 to 1, at which a Turn joins the
-    Voice likeliest the same person. The speaker scorer weighs `speaker_scorer_inputs`, by name, and is fitted as the
-    rest say; the Merge is never on."""
-
-    clustering_threshold: float = field(metadata=_between(0.0, 1.0))
-    speaker_scorer_inputs: tuple[str, ...]
-    same_and_different_weighed_equally: bool
-    pulled_toward_zero: float = field(metadata=_at_least(0.0))
-    merge: bool = field(metadata=_only(False, "there is no Merge until it is rebuilt"))
-
-
-@dataclass(frozen=True)
 class WordsAndLines:
-    """How words are picked and cut into Saved lines, and how a Phone's levels are measured to tell its talk from its
-    background noise."""
+    """How words are picked and cut into Saved lines."""
 
     line_pause_seconds: float = field(metadata=_over(0.0))
     longest_line_seconds: float = field(metadata=_over(0.0))
@@ -90,9 +71,6 @@ class WordsAndLines:
     beam: int = field(metadata=_at_least(1))
     runner_up_texts: int = field(metadata=_at_least(0))
     drowned_nudge: float
-    background_share: float = field(metadata=_between(0.0, 1.0))
-    background_seconds: float = field(metadata=_over(0.0))
-    level_seconds: float = field(metadata=_over(0.0))
     turns_remembered_seconds: float = field(metadata=_over(0.0))
     two_at_once_chance: float = field(metadata=_between(0.0, 1.0))
 
@@ -183,7 +161,6 @@ class NeedsStoredModelOutputsRemade:
 class NeedsAWordScorerRefit:
     """The word scorer's windows, fitted with its Coefficients: each switched off."""
 
-    nearest_turn_seconds: str = _switched_off(_REFIT)
     spot_seconds: str = _switched_off(_REFIT)
     other_row_seconds: str = _switched_off(_REFIT)
     covering_seconds: str = _switched_off(_REFIT)
@@ -196,7 +173,6 @@ class NeedsAWordScorerRefit:
 class Config:
     """Every Hyperparameter, by the section it affects, and those switched off, by what they need first."""
 
-    who_said_it: WhoSaidIt
     words_and_lines: WordsAndLines
     translation: TranslationSection
     how_a_run_plays: HowARunPlays
@@ -206,15 +182,9 @@ class Config:
     @property
     def transcript_fingerprint(self) -> str:
         """Changes when, and only when, an entry that can change a session's Transcript, played with given Coefficients,
-        does; never for one that only changes how Coefficients are fitted."""
-        entries = dataclasses.asdict(self.words_and_lines) | {
-            name: value for name, value in dataclasses.asdict(self.who_said_it).items() if name not in _FIT_ONLY
-        }
+        does."""
+        entries = dataclasses.asdict(self.words_and_lines)
         return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
-
-
-# Who said it's entries that only change how the speaker scorer's Coefficients are fitted, never what Turns are made.
-_FIT_ONLY = frozenset({"same_and_different_weighed_equally", "pulled_toward_zero"})
 
 
 class ConfigProblems(ValueError):
@@ -273,7 +243,7 @@ def _read(kind: type[Any], table: dict[str, Any], at: str, problems: list[str]) 
         elif (problem := _wrong(hint, value, each.metadata)) is not None:
             problems.append(f"{where} {problem}")
         else:
-            values[name] = float(value) if hint is float else tuple(value) if hint == tuple[str, ...] else value
+            values[name] = float(value) if hint is float else value
     return None if len(problems) > before else kind(**values)
 
 
@@ -291,12 +261,8 @@ def _wrong(hint: type[Any], value: object, metadata: typing.Mapping[str, Any]) -
         return f"should be a number, not {value!r}"
     if hint is int and (not isinstance(value, int) or isinstance(value, bool)):
         return f"should be a whole number, not {value!r}"
-    if hint in (str, bool) and not isinstance(value, hint):
-        return f"should be {'text' if hint is str else 'true or false'}, not {value!r}"
-    if hint == tuple[str, ...] and not (isinstance(value, list) and all(isinstance(each, str) for each in value)):
-        return f"should be a list of text, not {value!r}"
-    if "only" in metadata and value != metadata["only"]:
-        return f"can only be {str(metadata['only']).lower()} for now: {metadata['because']}"
+    if hint is str and not isinstance(value, str):
+        return f"should be text, not {value!r}"
     if "one_of" in metadata and value not in metadata["one_of"]:
         return f"should be one of {', '.join(map(repr, metadata['one_of']))}, not {value!r}"
     if "over" in metadata and not typing.cast(float, value) > metadata["over"]:

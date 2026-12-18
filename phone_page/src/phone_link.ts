@@ -128,13 +128,15 @@ export interface LiveLineEnded {
 }
 
 /**
- * Tells a Phone that every Saved line it shows credited to the Voice numbered `was` is credited to the
- * one numbered `voice` from now on, as the two were merged; its words and when it was said are unchanged.
+ * Tells a Phone that each of the Saved lines `lines`, by id, credited to the Voice numbered `was`, is credited to
+ * the one numbered `voice` from now on: a person's lines moved to the Voice they turned out to be, every line of
+ * `was` if the two were merged. Their words and when they were said are unchanged.
  */
 export interface VoiceChanged {
   readonly kind: "voice_changed";
   readonly was: number;
   readonly voice: number;
+  readonly lines: readonly number[];
 }
 
 /**
@@ -148,8 +150,8 @@ export interface VoiceNamed {
 }
 
 /**
- * Tells a Phone that merging two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
- * one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed.
+ * Tells a Phone that moving lines between voices just renamed the Saved lines `lines` and made each of the Bubbles
+ * `bubbles` one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed.
  */
 export interface Corrected {
   readonly kind: "corrected";
@@ -220,7 +222,7 @@ const toPhoneFields = {
   line_saved: { id: "whole number", voice: "whole number", words: "shown words", said_at: "number", live_line: "whole number" },
   live_line: { id: "whole number", final: "shown words", provisional: "shown words", said_at: "number" },
   live_line_ended: { id: "whole number" },
-  voice_changed: { was: "whole number", voice: "whole number" },
+  voice_changed: { was: "whole number", voice: "whole number", lines: "whole numbers" },
   voice_named: { voice: "whole number", name: "string" },
   corrected: { lines: "whole numbers", bubbles: "whole numbers" },
   bubble: { id: "whole number", voice: "whole number", translated: "shown words", spoken: "shown words", heard: "shown words", speaking: "yes or no", not_translated: "yes or no" },

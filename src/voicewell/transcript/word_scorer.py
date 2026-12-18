@@ -22,9 +22,6 @@ __all__ = [
     "spots_of",
 ]
 
-# A word heard in no turn on its Phone is in the row of the turn nearest it there, if that lies within this many
-# seconds (training examples, ticket #699).
-NEAREST_TURN_SECONDS = 0.5
 # A word joins a spot whose middle lies within this many seconds of its own: the Phones agree on a word's middle
 # within 0.055 s for 99% of words (training examples, ticket #699).
 SPOT_SECONDS = 0.1
@@ -96,14 +93,12 @@ class HeardWord:
 @dataclass(frozen=True)
 class RowTurn:
     """A stretch of a Phone's audio that is the row's person's, from `start` to `end` on the session's clock, with the
-    Diarizer's chance that two people talk at once over it, and how far it rises above its Phone's Background noise
-    level, in decibels."""
+    Diarizer's chance that two people talk at once over it."""
 
     phone: str
     start: float
     end: float
     two_at_once: float
-    rise: float
 
 
 @dataclass(frozen=True)
@@ -190,50 +185,17 @@ class WordScorerNumbers:
         return sum(weights[name] * x for name, x in zip(INPUTS, candidate.inputs, strict=True))
 
 
-def rows_of[Who: Hashable](words: Iterable[HeardWord], turns: Iterable[tuple[Who, RowTurn]]) -> dict[Who, Row]:
-    """Each person's row, by who they are, from `words` and `turns`, each turn with whose it is. A word goes to whose
-    turn it falls in on its Phone, to whom that Phone hears best if two talk at once, or else to the nearest turn."""
-    on_phone: dict[str, list[tuple[Who, RowTurn]]] = defaultdict(list)
+def rows_of[Who: Hashable](
+    words: Iterable[tuple[Who, HeardWord]], turns: Iterable[tuple[Who, RowTurn]]
+) -> dict[Who, Row]:
+    """Each person's row, by who they are, from `words` and `turns`, each with whose it is: their words, and their
+    turns over the time their words span."""
     of: dict[Who, list[RowTurn]] = defaultdict(list)
     for who, turn in turns:
-        on_phone[turn.phone].append((who, turn))
         of[who].append(turn)
     theirs: dict[Who, list[HeardWord]] = defaultdict(list)
-    for word in words:
-        mine = on_phone.get(word.phone, [])
-        covering = {
-            at: min(turn.end, word.end) - max(turn.start, word.start)
-            for at, (_, turn) in enumerate(mine)
-            if turn.start < word.end and word.start < turn.end
-        }
-        # A turn barely touching the word is the Diarizer's edge, a little off the words.
-        most = max(covering.values(), default=0.0)
-        overlapping = [mine[at] for at, cover in covering.items() if cover >= min(most, (word.end - word.start) / 2)]
-        if len(overlapping) == 1:
-            theirs[overlapping[0][0]].append(word)
-        elif overlapping:
-
-            def heard_best(one: tuple[Who, RowTurn]) -> tuple[float, float, float]:
-                who, turn = one
-                elsewhere = max(
-                    (
-                        other.rise
-                        for other in of[who]
-                        if other.phone != turn.phone and other.start < turn.end and turn.start < other.end
-                    ),
-                    default=-math.inf,
-                )
-                return turn.rise - elsewhere, turn.rise, turn.start
-
-            theirs[max(overlapping, key=heard_best)[0]].append(word)
-        elif mine:
-            heard_until = max(turn.end for _, turn in mine)
-            apart, who, end = min(
-                ((max(turn.start - word.end, word.start - turn.end), who, turn.end) for who, turn in mine),
-                key=lambda nearest: nearest[0],
-            )
-            if apart <= NEAREST_TURN_SECONDS or (end == heard_until and word.start >= end):
-                theirs[who].append(word)
+    for who, word in words:
+        theirs[who].append(word)
     rows: dict[Who, Row] = {}
     for who, said in theirs.items():
         start, end = min(word.start for word in said), max(word.end for word in said)

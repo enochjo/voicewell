@@ -124,7 +124,7 @@ class Conditions:
 
     def played(self, mac: Mac, benchmark: Benchmark[Any], started: datetime, config: Config) -> PlayedRun:
         """The run of `benchmark` begun at `started`, playing `config`: every Clip played and scored in each Condition,
-        with its Viewer file beside. Raises Stopped if one won't replay; if not cross-validated, as Dials.of does."""
+        with its Viewer file beside. Raises Stopped if one won't replay."""
         shipped_dials = None if benchmark.cross_validates else Dials.of(config)
         clips = self._clips(mac, benchmark)
         playing = {played.name: played for played in _conditions(clips)}
@@ -133,7 +133,7 @@ class Conditions:
         cross_validation: dict[str, Any] = {}
         if benchmark.cross_validates:
             examples = self._training_examples(mac, clips, stored_outputs, config)
-            fits = cross_validated([each for each, _ in examples], config)
+            fits = cross_validated([each for each, _ in examples])
             made = sum(made_now for _, made_now in examples)
             by_play = {name: fits[each.clip.name] for name, each in playing.items()}
             cross_validation = kept_in_results(by_play, made, len(examples) - made)
@@ -146,7 +146,7 @@ class Conditions:
         async def played(name: str, guesser: Translator) -> _ClipPlayed:
             each = playing[name]
             clip = each.clip
-            dials = shipped_dials or Dials.fitted(config, fits[clip.name].decisions.speaker_scorer)
+            dials = shipped_dials or Dials(fits[clip.name].decision, config.words_and_lines)
             decoded = _Decoded()
             _DECODED.set(decoded)
             back = await stored_outputs.replayed(
@@ -163,8 +163,8 @@ class Conditions:
                 raise Stopped(
                     f"{clip.name} has no Stored model outputs that replay for today's models; it needs hearing again."
                 )
-            figures = benchmark.figures(clip, back)
             scored = score(back.table, clip, source)
+            figures = benchmark.figures(clip, back, scored)
             row = viewed_row(figures, len(clip.reference), scored.words_said, scored.wrong_words)
             viewed = viewed_clip(
                 clip,

@@ -10,6 +10,7 @@ from typing import Any, ClassVar, Protocol, Self
 
 from voicewell.benchmark.clips import Clip
 from voicewell.benchmark.mac import Mac
+from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import PlayedBack
 from voicewell.benchmark.viewer.file import (
     BenchmarkPart,
@@ -198,7 +199,7 @@ class Benchmark[F: Figures](ABC):
     @property
     @abstractmethod
     def cross_validates(self) -> bool:
-        """Whether each Clip is played with the Voice decisions fitted on the other Clips of its Test set (ADR 181),
+        """Whether each Clip is played with the Voice decision fitted on the other Clips of its Test set (ADR 181),
         who-spoke-when played every time; else with today's dials, its hand-off taken from the Mac's cache if there."""
 
     @property
@@ -211,8 +212,8 @@ class Benchmark[F: Figures](ABC):
         """What playing one run on `mac` takes."""
 
     @abstractmethod
-    def figures(self, clip: Clip, back: PlayedBack) -> F:
-        """`clip`'s figures as `back` played it."""
+    def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> F:
+        """`clip`'s figures as `back` played it, its words `scored`."""
 
     @abstractmethod
     def condition(self, name: str, clips: Sequence[F]) -> dict[str, Any]:

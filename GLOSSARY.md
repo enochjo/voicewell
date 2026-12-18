@@ -127,8 +127,12 @@ The app's guess, for one session, at one **Speaker**, made of one or more **Loca
 _Avoid_: Temporary voice, cluster (when talking about the app)
 
 **Merge**:
-The app deciding that two **Voices** are one **Speaker**, because they sound alike or are given one **Voice name**, after which the second's lines, earlier ones included, show under the first.
+The app deciding that two **Voices** are one **Speaker**, because they are given one **Voice name**, or because the last **Local speaker** of one moves into the other, leaving it empty; after it, the second's lines, earlier ones included, show under the first.
 _Avoid_: Join, cleanup
+
+**Voice decision**:
+The app's learned choice of which **Voice** a **Local speaker** belongs to, or that it is someone new, from how alike their voices sound and how much speech each holds. It is asked again as the Local speaker's speech grows, which may move it, with its earlier lines, to another Voice. Two Local speakers heard at the same moment on one **Phone** are never put in one Voice.
+_Avoid_: Speaker scorer, clustering, matching
 
 **Enrolled voice**:
 The voice of someone given a **Voice name** in a **Group**'s session, kept with that name. In each of the Group's later sessions it is a **Voice** from the start, already named, which that person's speech joins from their first words, and which shows only once it speaks; at the end it is refreshed from all of it.
@@ -247,7 +251,7 @@ A model or model setting tried beside today's, such as a different speech model 
 _Avoid_: Candidate build, variant, experiment
 
 **Hyperparameter**:
-A choice a person makes about how the app behaves, never learned from **Clips**, such as how long a **Bubble** waits for a pause or which inputs a scorer weighs.
+A choice a person makes about how the app behaves, never learned from **Clips**, such as how long a **Bubble** waits for a pause or how long a **Phone**'s turns are remembered.
 _Avoid_: Voice settings, dial, knob, setting (alone)
 
 **Coefficient**:
@@ -273,6 +277,14 @@ _Avoid_: Wrong person, speaker accuracy
 **Speaker count error**:
 How many **Voices** the app showed in a **Clip** against how many **Speakers** it really holds, such as "1 speaker, 7 voices".
 _Avoid_: Voices a person, groups per person, renamings
+
+**Words never shown**:
+Of a **Clip**'s words said, the share no **Phone** showed under any **Voice**; lower is better. Reported beside the **Diarization benchmark**'s other **Metrics**, with no target.
+_Avoid_: Dropped words, missing words, deletions
+
+**Voice changes**:
+How many times, while a **Clip** plays, a reader sees lines already shown move to another **Voice**, as **Voice decisions** correct themselves; reported with no target.
+_Avoid_: Moves, relabels, flips
 
 **Diarization error rate (DER)**:
 The share of speech time given wrongly: missed speech, false alarm (non-speech taken as speech) and speaker confusion (speech under the wrong **Voice**) added together.
@@ -309,3 +321,7 @@ _Avoid_: Watching, replay, playback, At panel
 **Trace**:
 What happened inside the app during one **Clip** of a **Benchmark** run, each at its instant: what was heard, words picked, words given to **Local speakers**, **Local speakers** given to **Voices**, **Merges**, lines cut, translations requested, and what each **Phone** was sent.
 _Avoid_: Intestines, debug log, internals
+
+**Drift flag**:
+A mark in the **Trace** where a **Local speaker**'s recent speech starts to sound more like another **Voice**, or someone new, than its own earlier speech, as when the app starts hearing a second person as the first. It only marks: nothing is split or moved because of it.
+_Avoid_: Drift alarm, split, speaker change

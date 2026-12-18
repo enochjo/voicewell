@@ -80,11 +80,13 @@ class LiveLineEnded:
 
 @dataclass(frozen=True)
 class VoiceChanged:
-    """Tells a Phone that every Saved line it shows credited to the Voice numbered `was` is credited to the
-    one numbered `voice` from now on, as the two were merged; its words and when it was said are unchanged."""
+    """Tells a Phone that each of the Saved lines `lines`, by id, credited to the Voice numbered `was`, is credited to
+    the one numbered `voice` from now on: a person's lines moved to the Voice they turned out to be, every line of
+    `was` if the two were merged. Their words and when they were said are unchanged."""
 
     was: int
     voice: int
+    lines: tuple[int, ...]
     kind: Literal["voice_changed"] = "voice_changed"
 
 
@@ -100,8 +102,8 @@ class VoiceNamed:
 
 @dataclass(frozen=True)
 class Corrected:
-    """Tells a Phone that merging two voices just renamed the Saved lines `lines` and made each of the Bubbles `bubbles`
-    one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed."""
+    """Tells a Phone that moving lines between voices just renamed the Saved lines `lines` and made each of the Bubbles
+    `bubbles` one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed."""
 
     lines: tuple[int, ...]
     bubbles: tuple[int, ...]

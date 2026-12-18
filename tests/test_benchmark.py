@@ -267,11 +267,16 @@ QUIET_AT_THE_END_SECONDS = 5.0
 @dataclass(frozen=True)
 class Line:
     """A line of a tiny Clip: the Speaker who says it, by the Reference; the name the Listener's fake hears it said
-    under, which sounds like nobody else's, so is a Voice of its own; and when it starts, in seconds."""
+    under, which sounds like nobody else's, so is a Voice of its own; when it starts, in seconds; whether the
+    Listener's fake hears it at all; whether its Phones' Diarizers hear it as a second Local speaker of that name's;
+    and whose voice it sounds like, if not its own."""
 
     speaker: str
     heard_as: str
     at: float
+    heard: bool = True
+    second_local_speaker: bool = False
+    sounds_like: str | None = None
 
     @property
     def end(self) -> float:
@@ -365,8 +370,11 @@ def a_two_phone_set(
                 line.at,
                 " ".join(LINE_WORDS),
                 heard_by={"phone-1": 0.1, "phone-2": 0.1},
+                heard_as=f"{line.heard_as} again" if line.second_local_speaker else None,
+                sounds_like=line.sounds_like,
             )
             for line in clips[clip.name]
+            if line.heard
         ]
         StoredModelOutputsOnShelf(shelf, BUILDS).hear(clip, FakeListener(script, BUILDS), A5000)
     return fingerprint
@@ -416,17 +424,6 @@ def a_config(tmp_path: Path, name: str, **entries: str) -> Path:
         text = re.sub(rf"^{entry} = .*$", f"{entry} = {value}", text, flags=re.M)
     file.write_text(text)
     return file
-
-
-def speaker_scorers_played(run: Path) -> list[Any]:
-    """The speaker scorer's Coefficients the Diarization benchmark's run in `run` played each Clip with, as its results
-    keep them."""
-    return [fit["speaker scorer"] for fit in results_of(run)["Cross-validation"].values()]
-
-
-def clustering_thresholds_played(run: Path) -> set[float]:
-    """Each Clustering threshold the Diarization benchmark's run in `run` played a Clip with, as its results keep it."""
-    return {fit["clustering threshold"] for fit in results_of(run)["Cross-validation"].values()}
 
 
 class TestMakingStoredModelOutputs:
@@ -495,15 +492,75 @@ class TestComparingWithTheLastKeptRun:
         assert results["Quality estimates"] == {"fresh": 0, "remembered": estimated}
 
 
+class TestReportingWordsNeverShown:
+    def test_the_diarization_benchmark_reports_each_conditions_share_of_words_never_shown_beside_the_last_kept_run(
+        self, tmp_path: Path
+    ) -> None:
+        # Ann's second line is never heard, so a quarter of the words said are never shown on any Phone.
+        missing_a_line = [*TWO_TAKING_TURNS[:2], Line("ann", "ann", TWO_TAKING_TURNS[2].at, heard=False)]
+        missing_a_line.append(TWO_TAKING_TURNS[3])
+        first, mac = a_run_and_its_mac(tmp_path, ("diarization",), {"two-1": missing_a_line, "two-2": missing_a_line})
+
+        conditions = results_of(first)["conditions"]
+        # Played heard by 1 Phone and by 2.
+        assert len(conditions) == 2
+        for condition in conditions:
+            assert condition["Words never shown"] == {"median": 0.25}
+            assert [clip["Words never shown"] for clip in condition["clips"]] == [0.25, 0.25]
+        assert said_of(first).count("- Words never shown: median 25%\n") == 2
+        # The last kept run as if it had shown fewer words.
+        kept = results_of(first)
+        kept["conditions"][0]["Words never shown"] = {"median": 0.5}
+        (first / "results.json").write_text(json.dumps(kept))
+
+        again = run_again(tmp_path, ("diarization",), mac)
+
+        assert said_of(again).count("- Words never shown: median 50% → 25%\n") == 1
+        moved = [condition["moved"] for condition in comparison_of(again)["conditions"]]
+        assert moved == [{"Words never shown.median": {"last_run": 0.5, "this_run": 0.25}}]
+
+
+class TestCountingVoiceChanges:
+    def test_the_diarization_benchmark_counts_the_voice_changes_a_reader_sees_beside_the_last_kept_run(
+        self, tmp_path: Path
+    ) -> None:
+        # Partway through, Ann is heard as a second Local speaker; in one Clip its first line sounds like Bob's, so it
+        # is shown as his until she has said more.
+        def late_split(sounds_like: str | None) -> list[Line]:
+            return [
+                *TWO_TAKING_TURNS[:2],
+                Line("ann", "ann", 8.0, second_local_speaker=True, sounds_like=sounds_like),
+                Line("ann", "ann", 12.0, second_local_speaker=True),
+                Line("ann", "ann", 16.0, second_local_speaker=True),
+            ]
+
+        clips = {"two-1": late_split(None), "two-2": late_split(None), "two-3": late_split("bob")}
+        first, mac = a_run_and_its_mac(tmp_path, ("diarization",), clips)
+
+        for condition in results_of(first)["conditions"]:
+            steady, also_steady, moved = (clip["Voice changes"] for clip in condition["clips"])
+            assert steady == also_steady == 0 and moved >= 1
+            assert condition["Voice changes"]["median"] == 0
+        assert said_of(first).count("- Voice changes: median 0\n") == 2
+        # The last kept run as if a Voice had changed in every Clip.
+        kept = results_of(first)
+        for condition in kept["conditions"]:
+            condition["Voice changes"] = {"median": 1.0}
+        (first / "results.json").write_text(json.dumps(kept))
+
+        again = run_again(tmp_path, ("diarization",), mac)
+
+        assert said_of(again).count("- Voice changes: median 1 → 0\n") == 2
+
+
 class TestPlayingAConfig:
     def test_a_run_given_a_config_plays_it_keeps_it_in_its_run_folder_and_names_it(self, tmp_path: Path) -> None:
-        config = a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3")
+        config = a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5")
 
         run, _ = a_run_and_its_mac(tmp_path, ("diarization", str(config)), TWO_CLIPS)
 
-        assert clustering_thresholds_played(run) == {0.3}
         assert (run / "config.toml").read_text() == config.read_text()
-        assert "Played the Config threshold-0.3.toml, not the shipped one." in said_of(run).splitlines()
+        assert "Played the Config pause-0.5.toml, not the shipped one." in said_of(run).splitlines()
 
     def test_a_run_given_no_config_plays_the_shipped_config(self, tmp_path: Path) -> None:
         run, _ = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
@@ -511,7 +568,7 @@ class TestPlayingAConfig:
         assert (run / "config.toml").read_text() == SHIPPED_CONFIG.read_text()
         assert "Played the shipped Config." in said_of(run).splitlines()
 
-    def test_a_changed_clustering_threshold_remakes_training_examples_and_who_spoke_whens_hand_offs(
+    def test_a_changed_words_and_lines_entry_remakes_training_examples_and_who_spoke_whens_hand_offs(
         self, tmp_path: Path
     ) -> None:
         _, diarizing = a_run_and_its_mac(tmp_path / "diarization", ("diarization",), TWO_CLIPS)
@@ -519,12 +576,12 @@ class TestPlayingAConfig:
 
         diarized = run_again(
             tmp_path / "diarization",
-            ("diarization", str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))),
+            ("diarization", str(a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5"))),
             diarizing,
         )
         translated = run_again(
             tmp_path / "translation",
-            (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))),
+            (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5"))),
             translating,
         )
 
@@ -544,14 +601,14 @@ class TestPlayingAConfig:
 
     def test_a_config_with_an_unknown_or_missing_entry_stops_the_run_naming_each(self, tmp_path: Path) -> None:
         mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
-        misspelt = a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3")
-        misspelt.write_text(misspelt.read_text().replace("clustering_threshold", "clustering_treshold"))
+        misspelt = a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5")
+        misspelt.write_text(misspelt.read_text().replace("line_pause_seconds", "line_paus_seconds"))
 
         with pytest.raises(Stopped) as stopped:
             mac.asked(("diarization", str(misspelt)))
 
-        assert "who_said_it.clustering_treshold isn't an entry a Config holds" in str(stopped.value)
-        assert "who_said_it.clustering_threshold is missing" in str(stopped.value)
+        assert "words_and_lines.line_paus_seconds isn't an entry a Config holds" in str(stopped.value)
+        assert "words_and_lines.line_pause_seconds is missing" in str(stopped.value)
 
     def test_a_config_changing_what_haiku_is_sent_asks_afresh_only_what_no_run_asked_before(
         self, tmp_path: Path
@@ -568,53 +625,7 @@ class TestPlayingAConfig:
         assert asked[shipped_again]["fresh"] == 0
         assert [len(translator.requests) > 0 for translator in mac.translators] == [True, True, False]
 
-    def test_a_diarization_run_fits_each_held_out_clip_by_the_fit_settings_of_the_config_it_plays(
-        self, tmp_path: Path
-    ) -> None:
-        # Pulled toward 0 this hard, likeness weighs nothing and, with "same" and "different" weighed equally, the
-        # scorer leans neither way; weighed by how many there are of each, it leans.
-        pulled = a_config(tmp_path, "pulled", pulled_toward_zero="1e9")
-        leaning = a_config(tmp_path, "leaning", pulled_toward_zero="1e9", same_and_different_weighed_equally="false")
-
-        played, mac = a_run_and_its_mac(tmp_path, ("diarization", str(pulled)), TWO_CLIPS)
-        leant = run_again(tmp_path, ("diarization", str(leaning)), mac)
-
-        assert speaker_scorers_played(played) == [{"start": 0.0, "weights": {"likeness": 0.0}}] * 4
-        assert all(scorer["start"] != 0.0 for scorer in speaker_scorers_played(leant))
-
-    def test_a_translation_run_whose_config_names_other_speaker_scorer_inputs_than_its_coefficients_stops_unqueued(
-        self, tmp_path: Path
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        mac = TheMac(shelf, a_two_phone_set(shelf, {"alone-1": ALONE}, tmp_path / "a GPU"), tmp_path / "benchmark")
-        weighing_nothing = a_config(tmp_path, "weighing-nothing", speaker_scorer_inputs="[]")
-
-        # Stopped as it is asked, so before it waits for a turn of the Mac.
-        with pytest.raises(Stopped) as stopped:
-            mac.asked((*ENGLISH_TO_KOREAN, str(weighing_nothing)))
-
-        assert "The Config weighing-nothing.toml can't be played:" in str(stopped.value)
-        assert "scripts/fit-scorers" in str(stopped.value)
-
-    def test_a_config_changing_only_how_the_speaker_scorer_is_fitted_reuses_training_examples(
-        self, tmp_path: Path
-    ) -> None:
-        _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
-
-        refitted = run_again(
-            tmp_path,
-            (
-                "diarization",
-                str(
-                    a_config(tmp_path, "refitted", pulled_toward_zero="2.0", same_and_different_weighed_equally="false")
-                ),
-            ),
-            mac,
-        )
-
-        assert results_of(refitted)["Training examples"] == {"made": 0, "reused": 2}
-
-    def test_a_shipped_config_edited_in_neither_who_said_it_nor_words_and_lines_reuses_training_examples_and_hand_offs(
+    def test_a_shipped_config_edited_outside_words_and_lines_reuses_training_examples_and_hand_offs(
         self, tmp_path: Path
     ) -> None:
         for checkout in ("diarization", "translation"):
@@ -637,7 +648,7 @@ class TestPlayingAConfig:
         self, tmp_path: Path
     ) -> None:
         mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
-        mistyped = a_config(tmp_path, "mistyped", beam="0", level_seconds="0.0", thinking='"disabeld"')
+        mistyped = a_config(tmp_path, "mistyped", beam="0", line_pause_seconds="0.0", thinking='"disabeld"')
 
         with pytest.raises(Stopped) as stopped:
             mac.asked(("diarization", str(mistyped)))
@@ -645,17 +656,17 @@ class TestPlayingAConfig:
         said = str(stopped.value)
         assert said.startswith("The Config mistyped.toml can't be played:")
         assert "words_and_lines.beam should be at least 1, not 0" in said
-        assert "words_and_lines.level_seconds should be over 0, not 0.0" in said
+        assert "words_and_lines.line_pause_seconds should be over 0, not 0.0" in said
         assert "translation.thinking should be one of 'disabled', 'adaptive', not 'disabeld'" in said
 
     def test_a_config_switching_on_an_entry_that_is_switched_off_stops_the_run_saying_what_it_needs(
         self, tmp_path: Path
     ) -> None:
         mac = TheMac(FakeHomeShelf(SteppedClock()), "a test set", tmp_path / "benchmark")
-        switched_on = a_config(tmp_path, "threshold-0.5", clustering_threshold="0.5")
+        switched_on = a_config(tmp_path, "switched-on")
         text = switched_on.read_text()
         text = re.sub(r'^window_seconds = "switched off"$', "window_seconds = 3.0", text, flags=re.M)
-        text = re.sub(r'^nearest_turn_seconds = "switched off"$', "nearest_turn_seconds = 0.4", text, flags=re.M)
+        text = re.sub(r'^spot_seconds = "switched off"$', "spot_seconds = 0.2", text, flags=re.M)
         switched_on.write_text(text)
 
         with pytest.raises(Stopped) as stopped:
@@ -664,7 +675,7 @@ class TestPlayingAConfig:
         said = str(stopped.value)
         assert "needs_stored_model_outputs_remade.window_seconds is switched off" in said
         assert "it needs Stored model outputs remade" in said
-        assert "needs_a_word_scorer_refit.nearest_turn_seconds is switched off" in said
+        assert "needs_a_word_scorer_refit.spot_seconds is switched off" in said
         assert "it needs a word scorer refit" in said
 
 
@@ -708,8 +719,8 @@ class TestPlayingRunsAtOnce:
     ) -> None:
         _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
         low, high = (
-            a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"),
-            a_config(tmp_path, "threshold-0.7", clustering_threshold="0.7"),
+            a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5"),
+            a_config(tmp_path, "pause-0.9", line_pause_seconds="0.9"),
         )
 
         first, second = played_at_once(
@@ -718,14 +729,13 @@ class TestPlayingRunsAtOnce:
         )
 
         assert first != second
-        assert (clustering_thresholds_played(first), clustering_thresholds_played(second)) == ({0.3}, {0.7})
         assert (first / "config.toml").read_text() == low.read_text()
         assert (second / "config.toml").read_text() == high.read_text()
         assert (first / "comparison.json").exists() and (second / "comparison.json").exists()
 
     def test_runs_of_different_configs_each_reuse_their_own_training_examples(self, tmp_path: Path) -> None:
         _, mac = a_run_and_its_mac(tmp_path, ("diarization",), TWO_CLIPS)
-        run_again(tmp_path, ("diarization", str(a_config(tmp_path, "threshold-0.3", clustering_threshold="0.3"))), mac)
+        run_again(tmp_path, ("diarization", str(a_config(tmp_path, "pause-0.5", line_pause_seconds="0.5"))), mac)
 
         shipped_again = run_again(tmp_path, ("diarization",), mac)
 

@@ -27,9 +27,9 @@ def lines_shown(received: Iterable[LineSent]) -> tuple[LineShown, ...]:
                 live[line.id] = line
             case LiveLineEnded():
                 live.pop(line.id, None)
-            case VoiceChanged(was, voice):
+            case VoiceChanged(was, voice, lines):
                 saved = {
-                    number: dataclasses.replace(one, voice=voice) if one.voice == was else one
+                    number: dataclasses.replace(one, voice=voice) if one.voice == was and number in lines else one
                     for number, one in saved.items()
                 }
     shown: list[LineShown] = [*saved.values(), *live.values()]

@@ -4,6 +4,7 @@ as Phones join. Everything heard enters by playing a table of Simulated Phones."
 
 import asyncio
 import dataclasses
+import re
 from datetime import datetime, timedelta
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 
@@ -254,18 +255,6 @@ class TestJoining:
         asyncio.run(joining())
 
 
-class TestStartingASession:
-    def test_a_session_whose_config_names_other_speaker_scorer_inputs_than_its_coefficients_wont_start(self) -> None:
-        # The shipped Coefficients were fitted on likeness; this Config's speaker scorer weighs no input.
-        shipped = shipped_config()
-        weighing_nothing = dataclasses.replace(
-            shipped, who_said_it=dataclasses.replace(shipped.who_said_it, speaker_scorer_inputs=())
-        )
-
-        with pytest.raises(ValueError, match="scripts/fit-scorers"):
-            a_session(SteppedClock(), config=weighing_nothing)
-
-
 class TestTheTranscript:
     def test_a_phones_spoken_words_are_saved_lines_each_credited_to_a_voice_per_person(self) -> None:
         # Ann and Bob take turns on one Phone.
@@ -280,26 +269,296 @@ class TestTheTranscript:
 
         assert transcript == [(1, "shall we start"), (2, "yes please"), (1, "first the hall"), (2, "it is booked")]
 
-    def test_a_session_groups_turns_into_voices_at_the_clustering_threshold_of_the_config_it_plays(self) -> None:
-        # Ann and Bob take turns on one Phone, sounding unalike: the shipped Config tells them apart, and a Config that
-        # joins a Turn to a Voice at any chance hears them as one.
+    def test_one_person_heard_for_minutes_with_short_scraps_shows_as_one_voice(self) -> None:
+        # Ann talks for three minutes by the Host's Phone: long lines, and between them a word or two the voiceprint is
+        # unsure of.
+        script: list[Said] = []
+        while not script or script[-1].end < 180:
+            at = script[-1].end + 1.5 if script else 1.0
+            if len(script) % 3 == 2:
+                script.append(
+                    Said(
+                        "Ann",
+                        at,
+                        ["yes", "right", "okay then"][len(script) % 9 // 3],
+                        heard_by={"host": 0.1},
+                        voice_unsure=True,
+                    )
+                )
+            else:
+                script.append(Said("Ann", at, "and so we go on with the plan for the day", heard_by={"host": 0.1}))
+
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(sound_at(script, "host")), script[-1].end + 6)
+
+        assert {voice for voice, _ in transcript} == {1}
+        assert len(transcript) == len(script)
+
+    def test_two_people_talking_at_once_on_one_phone_are_two_voices(self) -> None:
+        # Bob starts talking while Ann is still talking, and goes on after she stops; then each talks alone.
+        at_once_first = [
+            Said("Ann", 1.0, "shall we start with the hall and the food", heard_by={"host": 0.1}),
+            Said("Bob", 3.0, "yes and then the music for the night", heard_by={"host": 0.1}),
+            Said("Ann", 9.0, "first the hall", heard_by={"host": 0.1}),
+            Said("Bob", 12.0, "it is booked", heard_by={"host": 0.1}),
+        ]
+        # Bob sounds like Ann, so is first shown as her; later he talks while she is still talking.
+        alike_until_at_once = [
+            Said("Ann", 1.0, "shall we start with the hall", heard_by={"host": 0.1}),
+            Said("Bob", 5.0, "yes it is booked", heard_by={"host": 0.1}, sounds_like="Ann"),
+            Said("Ann", 9.0, "and then the food for the night", heard_by={"host": 0.1}),
+            Said("Bob", 11.0, "the music comes at nine on friday", heard_by={"host": 0.1}, sounds_like="Ann"),
+            Said("Ann", 18.0, "good", heard_by={"host": 0.1}),
+        ]
+
+        for script in [at_once_first, alike_until_at_once]:
+            transcript = the_hosts_phone_alone(
+                script, SimulatedPhone(sound_at(script, "host")), seconds=script[-1].end + 6
+            )
+
+            voices = {said.speaker: {voice for voice, words in transcript if words in said.words} for said in script}
+            assert len(voices["Ann"]) == len(voices["Bob"]) == 1
+            assert voices["Ann"] != voices["Bob"]
+
+    def test_one_person_heard_by_two_phones_is_one_voice(self) -> None:
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1, "guest": 0.05}),
+            Said("Ann", 4.0, "yes", heard_by={"host": 0.1, "guest": 0.05}, voice_unsure=True),
+            Said("Ann", 6.0, "shall we start with the hall", heard_by={"host": 0.05, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=14)
+
+        assert {name: {voice for voice, _ in shown_by(played, name)} for name in phones} == {
+            "host": {1},
+            "guest": {1},
+        }
+
+    def test_a_person_who_moves_from_one_phones_hearing_to_anothers_stays_one_voice(self) -> None:
+        # Bob, between the Phones, opens so both hear him; Ann talks by the Host's Phone, which alone hears her, then
+        # walks over to the Guest's, which alone hears her from then on.
+        by_the_host = {"host": 0.1}
+        by_the_guest = {"guest": 0.1}
+        script = [
+            Said("Bob", 1.0, "over to you then", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 4.0, "good morning everyone", heard_by=by_the_host),
+            Said("Ann", 7.0, "let me get the plans", heard_by=by_the_host),
+            Said("Ann", 12.0, "here they are", heard_by=by_the_guest),
+            Said("Ann", 15.0, "the hall is on the left", heard_by=by_the_guest),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=23)
+
+        assert shown_by(played, "host") == [(1 if said.speaker == "Bob" else 2, said.words) for said in script]
+
+    def test_a_person_given_a_second_local_speaker_partway_through_stays_one_voice_on_every_phone(self) -> None:
+        # Ann talks by the Host's Phone; partway through, its Diarizer hears her as a second Local speaker, whose first
+        # word sounds like nobody heard yet, as a short stretch's voiceprint can.
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Ann", 4.0, "shall we start with the hall", heard_by={"host": 0.1}),
+            Said("Ann", 9.0, "right", heard_by={"host": 0.1}, heard_as="Ann again", sounds_like="Zed"),
+            Said(
+                "Ann",
+                11.0,
+                "the hall is booked for the friday night",
+                heard_by={"host": 0.1},
+                heard_as="Ann again",
+            ),
+            Said("Ann", 17.0, "and the food comes at noon", heard_by={"host": 0.1}, heard_as="Ann again"),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=25)
+
+        for name in phones:
+            assert shown_by(played, name) == [(1, said.words) for said in script]
+            assert {bubble.voice for bubble in played.shown[name][-1].bubbles} == {1}
+
+    def test_a_local_speaker_that_moves_to_another_voice_takes_its_earlier_lines_and_bubbles_on_every_phone(
+        self,
+    ) -> None:
+        # Bob, between the Phones, opens so both hear him; Ann talks by the Host's Phone, then walks over to the
+        # Guest's, which alone hears her, and her first word there sounds like Bob, as a short stretch's voiceprint can,
+        # so it is first shown as his.
+        by_the_host = {"host": 0.1}
+        by_the_guest = {"guest": 0.1}
+        script = [
+            Said("Bob", 1.0, "morning shall we start", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 4.0, "good morning everyone", heard_by=by_the_host),
+            Said("Ann", 8.0, "yes let us begin with the hall", heard_by=by_the_host),
+            Said("Bob", 13.0, "the hall is booked for friday", heard_by=by_the_host),
+            Said("Ann", 18.0, "right", heard_by=by_the_guest, sounds_like="Bob"),
+            Said("Ann", 24.0, "and the food is coming from the place on the corner", heard_by=by_the_guest),
+            Said("Ann", 31.0, "they bring it at noon on the day", heard_by=by_the_guest),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=39)
+
+        for name in phones:
+            assert shown_by(played, name) == [(1 if said.speaker == "Bob" else 2, said.words) for said in script]
+            for bubble in played.shown[name][-1].bubbles:
+                heard = text(bubble.translated)
+                assert bubble.voice == (
+                    1 if heard in {"morning shall we start", "the hall is booked for friday"} else 2
+                )
+        # "right" was shown as Bob's before it moved.
+        assert any((1, "right") in showing for showing in showings(played))
+
+    def test_the_trace_says_each_move_of_a_local_speaker_and_each_merge_it_makes_and_when(self) -> None:
+        # Ann's second Local speaker on the Host's Phone first sounds like nobody heard yet, so is a Voice of its own,
+        # then moves into hers, leaving its Voice with nobody, so merged into hers.
+        script = [
+            Said("Ann", 1.0, "good morning everyone", heard_by={"host": 0.1}),
+            Said("Ann", 4.0, "shall we start with the hall", heard_by={"host": 0.1}),
+            Said("Ann", 9.0, "right", heard_by={"host": 0.1}, heard_as="Ann again", sounds_like="Zed"),
+            Said(
+                "Ann",
+                11.0,
+                "the hall is booked for the friday night",
+                heard_by={"host": 0.1},
+                heard_as="Ann again",
+            ),
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=18)
+
+        said = [moment for moment in played.trace if moment.lane == "Who said it"]
+        moved = [moment for moment in said if moment.label.startswith("Local speaker 1 moved")]
+        merged = [moment for moment in said if moment.label == "voices merged"]
+        assert len(moved) == len(merged) == 1
+        assert 9.0 < moved[0].at == merged[0].at < 18.0
+        assert "merged into Voice 1" in merged[0].explanation
+
+    def test_a_word_heard_with_no_diarizer_mark_near_it_is_shown_under_a_voice(self) -> None:
+        # Ann opens with "right then", which the Diarizer misses, over a second before any speech it marks.
+        script = [
+            Said("Ann", 1.0, "right then", heard_by={"host": 0.1}, marked=False),
+            Said("Ann", 4.0, "shall we start", heard_by={"host": 0.1}),
+        ]
+
+        transcript = the_hosts_phone_alone(script, SimulatedPhone(sound_at(script, "host")), seconds=9)
+
+        assert transcript == [(1, "right then"), (1, "shall we start")]
+
+    def test_the_trace_says_which_local_speaker_each_shown_word_went_to(self) -> None:
         script = [
             Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1}),
             Said("Bob", 4.0, "yes please", heard_by={"host": 0.1}),
-            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1}),
+            Said("Ann", 7.0, "right then", heard_by={"host": 0.1}, marked=False),
         ]
-        shipped = shipped_config()
-        joining_anyone = dataclasses.replace(
-            shipped, who_said_it=dataclasses.replace(shipped.who_said_it, clustering_threshold=0.0)
-        )
 
-        played = {
-            name: shown_by(play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, 12, config=config), "host")
-            for name, config in (("shipped", None), ("joining anyone", joining_anyone))
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=12)
+
+        went = {
+            moment.label.split('"')[1]: moment
+            for moment in played.trace
+            if moment.lane == "Who said it" and moment.label.startswith('"')
+        }
+        # Ann is the Phone's first Local speaker, Bob its second; Bob was the last heard before Ann's unmarked words.
+        assert {word: int(re.findall(r"\d+", moment.label)[-1]) for word, moment in went.items()} == {
+            "shall": 0,
+            "we": 0,
+            "start": 0,
+            "yes": 1,
+            "please": 1,
+            "right": 1,
+            "then": 1,
+        }
+        assert {moment.phone for moment in went.values()} == {"host"}
+        # A marked word went by the Diarizer's chance over it, which the Trace gives; an unmarked one by none.
+        assert {word for word, moment in went.items() if re.search(r"\d+%", moment.explanation)} == {
+            "shall",
+            "we",
+            "start",
+            "yes",
+            "please",
         }
 
-        assert [voice for voice, _ in played["shipped"]] == [1, 2, 1]
-        assert [voice for voice, _ in played["joining anyone"]] == [1, 1, 1]
+    def test_the_trace_says_once_which_voice_each_phones_local_speakers_joined_and_when(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(sound_at(script, "guest"), clock_offset=0.1, stamps_late_by=0.1),
+        }
+
+        played = play(script, phones, seconds=12)
+
+        joined = [
+            moment
+            for moment in played.trace
+            if moment.lane == "Who said it" and moment.label.startswith("Local speaker") and "joined" in moment.label
+        ]
+        # Ann and Bob on each Phone, each once, Ann before Bob, as she spoke first; each a new voice on one Phone, and
+        # joining that voice on the other.
+        assert sorted((moment.phone or "") for moment in joined) == ["guest", "guest", "host", "host"]
+        for phone in phones:
+            hers, his = [moment for moment in joined if moment.phone == phone]
+            assert hers.at < his.at
+        assert sum("joined a new voice" in moment.label for moment in joined) == 2
+
+    def test_a_local_speaker_that_changes_person_partway_is_flagged_in_the_trace_and_shown_as_before(self) -> None:
+        # Ann and Bob take turns by the Host's Phone for a while; then the Diarizer hears Bob as Ann's Local speaker.
+        script = [
+            Said("Ann" if number % 2 == 0 else "Bob", 1.0 + 5 * number, "shall we go over the plan", {"host": 0.1})
+            for number in range(8)
+        ] + [
+            Said("Bob", 41.0 + 5 * number, "the food is on its way now", {"host": 0.1}, heard_as="Ann")
+            for number in range(6)
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=script[-1].end + 6)
+
+        # Bob's later lines stay with Ann's, as her Local speaker's: the flag splits nothing. Her Local speaker, by now
+        # mostly Bob's speech, may move whole to the Voice it sounds most like, as any Local speaker may.
+        shown = shown_by(played, "host")
+        assert [words for _, words in shown] == [said.words for said in script]
+        assert (
+            len(
+                {
+                    voice
+                    for (voice, _), said in zip(shown, script, strict=True)
+                    if said.speaker == "Ann" or said.heard_as
+                }
+            )
+            == 1
+        )
+        flags = [moment for moment in played.trace if moment.drift is not None]
+        assert [moment.phone for moment in flags] == ["host"]
+        assert flags[0].at > 41.0
+
+    def test_the_trace_flags_no_drift_while_each_local_speaker_is_one_person(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start with the hall", heard_by={"host": 0.1}),
+            Said("Bob", 5.0, "yes the hall is booked", heard_by={"host": 0.1}),
+            Said("Ann", 9.0, "and then the food for the night", heard_by={"host": 0.1}),
+            Said("Ann", 14.0, "yes", heard_by={"host": 0.1}, voice_unsure=True),
+        ] + [
+            Said("Ann" if number % 2 == 0 else "Bob", 16.0 + 5 * number, "the food is on its way", {"host": 0.1})
+            for number in range(10)
+        ]
+
+        played = play(script, {"host": SimulatedPhone(sound_at(script, "host"))}, seconds=script[-1].end + 6)
+
+        assert [moment for moment in played.trace if moment.drift is not None] == []
 
 
 class TestPhonesShowSavedLines:
@@ -575,6 +834,31 @@ class TestNamingVoices:
         play(script, {"host": phone}, seconds=14, voices=GroupVoices.on_the_home_shelf(shelf, "our group"))
 
         assert names_enrolled(shelf) == ["Ann"]
+
+    def test_naming_two_voices_the_same_merges_them_on_every_phone(self) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Bob", 4.0, "yes please", heard_by={"host": 0.1, "guest": 0.1}),
+            Said("Ann", 7.0, "first the hall", heard_by={"host": 0.1, "guest": 0.1}),
+        ]
+        # The Guest's Phone gives both Voices one name, as if they were one person split in two.
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host")),
+            "guest": SimulatedPhone(
+                sound_at(script, "guest"),
+                clock_offset=0.1,
+                stamps_late_by=0.1,
+                names_voices=((10.0, 1, "Sam"), (11.0, 2, "Sam")),
+            ),
+        }
+
+        played = play(script, phones, seconds=15)
+
+        for name in phones:
+            shown = shown_by(played, name)
+            assert [words for _, words in shown] == [said.words for said in script]
+            assert len({voice for voice, _ in shown}) == 1
+            assert played.shown[name][-1].names == {shown[0][0]: "Sam"}
 
     def test_when_the_groups_voices_cant_be_read_the_session_runs_and_the_host_is_told(self) -> None:
         shelf = FakeHomeShelf(SteppedClock())
