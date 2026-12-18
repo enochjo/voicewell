@@ -5,6 +5,10 @@
 - Use plain language. If a technical term can't be avoided, explain it briefly.
 - When you apply a `principle-*` skill, name it in your report and say what it changed.
 
+## Screens
+
+- Before changing how the Phone page looks (a screen, style sheet, token or icon), read `DESIGN_STANDARDS.md`.
+
 ## Accounts
 
 - A new outside service adds its check to `scripts/check-accounts` and its setup step to `scripts/set-up-accounts` in the same change.
