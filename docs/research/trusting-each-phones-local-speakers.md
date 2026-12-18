@@ -1,8 +1,8 @@
 # What trusting each Phone's Local speakers would change
 
-**Conclusion: taking each Phone's Diarizer slot (its Local speaker) as the person, and nothing else, would show 1 Voice for 1 Speaker where the shipped app shows 8 (median, 1 phone), 2 for 2 where it shows 13, raise Coverage by 9 to 20 points, and keep Purity at 99%. No slot drifted to the other Speaker in any 30 s stretch. What Coverage still lacks is speech the Diarizer never marked, not the wrong person: about four-fifths of the speech in no Voice has no Diarizer turn at all. One of our own rules also drops heard words more than 0.5 s from any Turn. The Clips are 2 minutes long with 1 or 2 Speakers, so this shows nothing about long sessions or more people.**
+**Conclusion: taking each Phone's Diarizer slot (its Local speaker) as the person, and nothing else, would show 1 Voice for 1 Speaker where the shipped app shows 8 (median, 1 phone), 2 for 2 where it shows 13, raise Coverage by 9 to 16 points counting only Turns with a shown word (13 to 20 counting every Turn), and keep Purity at 99%. No slot drifted to the other Speaker in any 30 s stretch, though one Speaker was split late into extra Local speakers in 1-speaker-5. What Coverage still lacks is speech the Diarizer never marked, not the wrong person: about four-fifths of the speech in no Voice has no Diarizer turn at all. Separately, 25 to 37% of the words said are never shown, and that is not caused by who said it. The Clips are 2 minutes long with 1 or 2 Speakers, so this shows nothing about long sessions or more people.**
 
-Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), read-only, at `0a374687`, for ADR 184. Neither measurement changed the app or its Config.
+Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), read-only, at `0a374687`, for ADR 184. Neither measurement changed the app or its Config. Corrected the same day against later replays at `b6f001c4`: the share of words never shown, the half-second rule, the Coverage gain and 1-speaker-5's late split.
 
 ## 1. What the speech in no Voice is
 
@@ -19,8 +19,9 @@ Shares of Speaker time:
 | 2 speakers, 1 phone | 24.5% | 18.9% | 5.6% | 1.5% |
 | 2 speakers, 2 phones | 25.3% | 18.4% | 6.9% | 1.5% |
 
-- Counted by words: 9–14% of Reference words lie mostly in no Voice, and 5–10% have neither a Turn nor any shown word near them. Reference words with no shown word near them in time: 23% with 1 Speaker, 26–30% with 2.
-- One rule drops words for lack of a Turn: a word more than 0.5 s from every Turn on its Phone is never shown, unless it comes after the last Turn (`src/voicewell/transcript/word_scorer.py`, `nearest_turn_seconds`).
+- Counted by words: 9–14% of Reference words lie mostly in no Voice. Reference words with no shown word near them in time: 23% with 1 Speaker, 26–30% with 2.
+- Words never shown, counted as the Benchmark's tcpWER deletions: 25.2% (1 speaker, 1 phone), 24.9% (1 speaker, 2 phones), 36.1% (2 speakers, 1 phone) and 37.2% (2 speakers, 2 phones). A replay that gave every Diarizer stretch to its true Speaker left these unchanged (74.1→74.1, 75.8→75.8, 66.4→65.9 and 66.2→67.1% of words said were shown), so who said it does not cause them. Only 0.3–0.6% of words said had no Turn and nothing heard; about 90% of the missing words lie under a Turn where the speech model heard something, and are dropped later, when the words to show are chosen.
+- The rule that never showed a word more than 0.5 s from every Turn on its Phone (`nearest_turn_seconds`) dropped no words: making the distance unlimited changed nothing. #1030 removed it.
 - The 2-speaker figures here (about 25%) are below the 27–29% in `which-turns-start-extra-voices.md` on the PR 1016 branch, probably because that note averages per Clip rather than pooling time; the 1-speaker figures match.
 
 ## 2. Each Phone's Local speaker as the person
@@ -56,7 +57,8 @@ Clip by Clip, first Phone, time rule (Coverage, Voices; shipped in brackets):
 | 2-speakers-9 | 114 s | 52.5 s, 26.2 s | 73.9% (34.0%) | 2 (11) |
 | 2-speakers-10 | 121 s | 49.9 s, 53.8 s | 80.0% (54.8%) | 2 (13) |
 
-- **Drift.** Each 2-speaker Clip was cut into 30 s quarters. In every quarter, every slot held at most 0.2 s in which only the other Speaker was talking. No slot switched person late in a Clip. Overlap tables show 5 to 15 s of mixing, but that is time both Speakers talk at once, which Purity counts the same way.
+- **Coverage gain.** Against the shipped run, the Local speaker gains 8.6 points (shown) or 13.1 (time) with 1 Speaker, and 16.0 (shown) or 19.8 (time) with 2. The shown rule is the one the Benchmark's Coverage resembles; the app as built for #1031 gained 8.6 to 12.4.
+- **Drift.** Each 2-speaker Clip was cut into 30 s quarters. In every quarter, every slot held at most 0.2 s in which only the other Speaker was talking. No slot in a 2-speaker Clip switched to the other Speaker late in a Clip. Overlap tables show 5 to 15 s of mixing, but that is time both Speakers talk at once, which Purity counts the same way. This check did not cover 1-speaker Clips, where the Speaker can still be split: in 1-speaker-5 the one Speaker took on two extra Local speakers (5.5 s and 1.2 s) late in the Clip.
 - **Slots used.** No Clip used a fourth slot; the extra slots are a few seconds at most (5.5 s in 1-speaker-5) and mostly under 1.5 s.
 - **2 phones.** Each Speaker stayed on one slot on each Phone, but the slot numbers can differ between Phones: in 2-speakers-7 and 2-speakers-9 the two Speakers are swapped between them. The second Phone's own Coverage is lower (52–71%) because it starts hearing later in 2-speakers-7, -8 and -9. Linking slots across Phones needs voiceprints, so the 2-phone Condition was not scored.
 

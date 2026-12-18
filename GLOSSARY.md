@@ -278,9 +278,13 @@ _Avoid_: Wrong person, speaker accuracy
 How many **Voices** the app showed in a **Clip** against how many **Speakers** it really holds, such as "1 speaker, 7 voices".
 _Avoid_: Voices a person, groups per person, renamings
 
-**Words never shown**:
-Of a **Clip**'s words said, the share no **Phone** showed under any **Voice**; lower is better. Reported beside the **Diarization benchmark**'s other **Metrics**, with no target.
-_Avoid_: Dropped words, missing words, deletions
+**Deletions**:
+Of a **Clip**'s words said, the share no **Phone** showed under any **Voice**; lower is better. One of the three kinds of error in the **Word error rate**. Reported beside the **Diarization benchmark**'s other **Metrics**, with no target.
+_Avoid_: Words never shown, dropped words, missing words
+
+**Insertions**:
+Words a **Clip** showed that nobody said, as a share of its words said, like **Deletions**, so the two add into the **Word error rate**. Any cause counts: a word the speech model made up, noise taken for speech, or one word shown twice. Lower is better; it rises when more heard words are shown, so it is read beside **Deletions**. Reported beside the **Diarization benchmark**'s other **Metrics**, with no target.
+_Avoid_: Words never said, hallucinated words (a model's made-up words are only one kind), extra words
 
 **Voice changes**:
 How many times, while a **Clip** plays, a reader sees lines already shown move to another **Voice**, as **Voice decisions** correct themselves; reported with no target.
