@@ -154,6 +154,10 @@ _Avoid_: Remembered voice, known person
 A name someone gives a **Voice** in a session. One Voice name is one person in a **Group**.
 _Avoid_: Label
 
+**Speaker colour**:
+One of eight soft colours a **Voice**'s name shows in on its **Bubbles**, the same for all of them, so a reader learns who is who by colour. Each Phone works it out from the Voice's number, so past eight Voices colours repeat and the **Voice name** tells people apart.
+_Avoid_: Voice colour, avatar colour
+
 ### What was said
 
 **Final words**:
@@ -173,7 +177,7 @@ Heard words that may still change as more speech arrives. They are shown but nev
 _Avoid_: Spoken (for words), unstable words, interim words, draft
 
 **Live line**:
-A line still being heard, shown without a name: its **Final words**, then, faint, its **Partial words**. A **Saved line** replaces it.
+A line still being heard, shown without a name: its **Final words**, then its **Partial words**, underlined with dots. A **Saved line** replaces it.
 _Avoid_: Draft, partial, preview
 
 **Saved line**:

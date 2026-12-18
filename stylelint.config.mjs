@@ -30,7 +30,7 @@ export default {
         "/height$/",
       ],
       {
-        ignoreValues: ["0", "none", "auto", "100%", "inherit", "transparent", "currentcolor", "solid"],
+        ignoreValues: ["0", "none", "auto", "100%", "fit-content", "inherit", "transparent", "currentcolor", "solid"],
         disableFix: true,
         message: `Expected a token for "\${value}" of "\${property}": ${useAToken}`,
       },

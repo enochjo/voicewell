@@ -1303,7 +1303,8 @@ export function Phone({ width, screen }: { readonly width: number; readonly scre
           boxSizing: "border-box",
           border: "3cqw solid #111",
           borderRadius: "14cqw",
-          background: "#fff",
+          // The Phone page's own background, the faint tint its white Bubbles sit on.
+          background: "var(--page)",
           position: "relative",
           display: "flex",
           flexDirection: "column",

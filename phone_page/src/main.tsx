@@ -4,7 +4,8 @@
 /// <reference types="vite/client" />
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CopyLinkButton, QrCode, ShareLinkButton } from "./inviting";
+import { BackIcon, ChosenIcon, CloseIcon, MenuIcon, OpensIcon } from "./icons";
+import { CopyLinkButton, InviteBubble, QrCode, ShareLinkButton } from "./inviting";
 import {
   account,
   becomeAMember,
@@ -28,7 +29,6 @@ import {
   GROUP_NAME,
   type GroupShown,
   type Happening,
-  INVITE_BUBBLE,
   inviteShown,
   membershipShown,
   menuItems,
@@ -54,6 +54,7 @@ import {
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
 import { SessionView, Words } from "./session_view";
+import "./page.css";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
 let screen: Screen;
@@ -423,7 +424,7 @@ function Page({ screen, signIn }: { readonly screen: Screen; readonly signIn: Si
         );
       }
       return (
-        <main>
+        <main className="session">
           <Recorder part={screen.recorder} />
           <InviteBubble link={inviteShown(screen, window.location.href)} />
           <SessionView screen={screen} tapped={(bubble) => happen({ kind: "bubble_tapped", bubble })} />
@@ -743,25 +744,6 @@ function LatestReceipt({ signIn }: { readonly signIn: SignIn }) {
   return receipt === undefined ? null : <Receipt receipt={receipt} />;
 }
 
-// The Host's first Bubble: the Invite link's QR code and Share link. It scrolls away like any other; a Guest's page
-// shows none.
-function InviteBubble({ link }: { readonly link: string | null }) {
-  if (link === null) {
-    return null;
-  }
-  return (
-    <div className="invite-bubble">
-      <QrCode link={link} in="bubble" />
-      <div className="invite-words">
-        <div className="strong">{INVITE_BUBBLE.title}</div>
-        <p className="invite-hint">{INVITE_BUBBLE.hint}</p>
-        <ShareLinkButton link={link} in="bubble" />
-        <p className="invite-note">{INVITE_BUBBLE.note}</p>
-      </div>
-    </div>
-  );
-}
-
 function Recorder({ part }: { readonly part: RecorderPart }) {
   switch (part.kind) {
     case "ready":
@@ -827,7 +809,7 @@ function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly ki
 }
 
 // The one menu button, floating at the top right over the captions, ringed while the mic is on. Tapped, it grows into
-// its panel from its own corner, keeping its round corners, its ≡ turned × in the same spot.
+// its panel from its own corner, keeping its round corners, its icon turned to Close in the same spot.
 function Menu({
   screen,
   signIn,
@@ -844,7 +826,7 @@ function Menu({
       onClick={() => happen({ kind: "menu_tapped" })}
       className="menu-button"
     >
-      {screen.menu === "closed" ? "≡" : "×"}
+      {screen.menu === "closed" ? <MenuIcon /> : <CloseIcon />}
     </button>
   );
   if (screen.menu === "closed") {
@@ -859,9 +841,9 @@ function Menu({
             type="button"
             aria-label="Back"
             onClick={() => happen({ kind: "menu_back_tapped" })}
-            className="menu-button back"
+            className="menu-button"
           >
-            ‹
+            <BackIcon />
           </button>
         ) : null}
         <strong className="menu-title">{menuTitle(screen)}</strong>
@@ -908,7 +890,11 @@ function MenuPanel({
               >
                 <span className="row-label">{label}</span>
                 {value === null ? null : <span className="secondary">{value}</span>}
-                {look === "opens" ? <span className="row-opens">›</span> : null}
+                {look === "opens" ? (
+                  <span className="row-opens">
+                    <OpensIcon />
+                  </span>
+                ) : null}
               </button>
             ),
           )}
@@ -956,7 +942,11 @@ function MenuPanel({
               className="row"
             >
               <span className="row-label">{name}</span>
-              {code === screen.speaks ? <span className="row-check">✓</span> : null}
+              {code === screen.speaks ? (
+                <span className="row-check">
+                  <ChosenIcon />
+                </span>
+              ) : null}
             </button>
           ))}
         </>

@@ -1,0 +1,75 @@
+/* The specimen page's own layout: a light half and a dark half, side by side on a wide screen, one above the other
+   on a phone, each drawn with the tokens in the scheme it shows. */
+@import "./screens.css";
+
+.specimen {
+  display: flex;
+  flex-wrap: wrap;
+}
+.specimen-half {
+  flex: 1 1 var(--menu-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  padding: var(--margin);
+  background: var(--page);
+  color: var(--ink);
+}
+[data-scheme="light"] {
+  color-scheme: light;
+}
+[data-scheme="dark"] {
+  color-scheme: dark;
+}
+.specimen-tokens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+.specimen-token {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+}
+.specimen-value {
+  font-size: var(--text-caption);
+  color: var(--secondary);
+  word-break: break-all;
+}
+.specimen-swatch,
+.specimen-corner {
+  flex-shrink: 0;
+  width: var(--button);
+  height: var(--button);
+  border: var(--separator-width) solid var(--separator);
+  background: var(--surface);
+}
+.specimen-swatch {
+  border-radius: var(--corner-m);
+}
+.specimen-bar {
+  flex-shrink: 0;
+  height: var(--space-s);
+  background: var(--accent);
+}
+.specimen-components {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+.specimen-filled {
+  --filled: 60%;
+}
+.specimen-ended {
+  text-align: center;
+}
+/* The menu and the naming card float over a session; here they sit in the page, one under another. */
+.specimen .menu,
+.specimen .naming-card {
+  position: relative;
+  inset: auto;
+  max-height: none;
+}

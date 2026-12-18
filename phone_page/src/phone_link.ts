@@ -139,9 +139,9 @@ export interface Corrected {
 
 /**
  * Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, unique in the session; its
- * voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, in grey,
- * then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and beneath, the
- * words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown.
+ * voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, marked as still
+ * changing, then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and
+ * beneath, the words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown.
  */
 export interface Bubble {
   readonly kind: "bubble";

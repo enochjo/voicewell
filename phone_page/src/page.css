@@ -1,0 +1,32 @@
+/*
+ * The Phone page's own page, which the Viewer, drawing only its feed, doesn't load: it follows the phone's light or
+ * dark setting, and writes in the phone's own font at the size its text-size setting asks for.
+ */
+@import "./tokens.css";
+
+:root {
+  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+}
+html {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: var(--text-root);
+}
+/* On iPhone, the system font keyword sets the body size from the text-size setting, and every text size follows it. */
+@supports (font: -apple-system-body) {
+  html {
+    /* biome-ignore lint/a11y/useGenericFontNames: iOS's system font keyword, which follows the text-size setting */
+    font: -apple-system-body;
+  }
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  line-height: var(--line);
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+input {
+  font: inherit;
+}

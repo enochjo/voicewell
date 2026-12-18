@@ -5,16 +5,16 @@
 .column {
   display: flex;
   flex-direction: column;
-  gap: var(--space-em-l);
-  padding: var(--space-em-page);
+  gap: var(--space-m);
+  padding: var(--margin);
 }
 .title {
-  font-size: var(--text-heading);
+  font-size: var(--text-large-title);
   margin: 0;
 }
 .group-name {
   margin: 0;
-  opacity: var(--faded);
+  color: var(--secondary);
 }
 .bar-label {
   margin: 0;
@@ -26,20 +26,22 @@
 .section-label {
   margin: 0;
   font-weight: 600;
-  font-size: var(--text-caption);
+  font-size: var(--text-footnote);
+  color: var(--secondary);
   text-transform: uppercase;
 }
 .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-em-s);
+  gap: var(--space-s);
 }
 .choice {
-  padding: var(--space-em-m);
-  border-radius: var(--corner-choice);
+  padding: var(--space-m);
+  border-radius: var(--corner-m);
   text-align: left;
-  border: var(--hairline) solid var(--fill);
-  background: var(--paper);
+  border: var(--hairline) solid var(--separator);
+  background: var(--surface);
+  color: var(--ink);
 }
 .choice[aria-pressed="true"] {
   border: var(--selected-width) solid var(--accent);
@@ -49,14 +51,14 @@
 /* The start-up bar: a track filled as far as --filled, sliding between answers. */
 .bar {
   height: var(--bar-height);
-  border-radius: var(--corner-bar);
-  background: var(--fill);
+  border-radius: var(--corner-s);
+  background: var(--track);
   overflow: hidden;
 }
 .bar-filled {
   height: 100%;
   width: var(--filled);
-  border-radius: var(--corner-bar);
+  border-radius: var(--corner-s);
   background: var(--accent);
   transition: width var(--motion-bar) linear;
 }
@@ -67,7 +69,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-16);
+  gap: var(--space-l);
   min-height: var(--full-height);
   padding: var(--margin);
   box-sizing: border-box;
@@ -87,15 +89,15 @@
   color: var(--secondary);
 }
 
-/* Capsule buttons, as Apple's own apps draw them: filled with the accent colour, or plain grey beside one. */
+/* Capsule buttons, as Apple's own apps draw them: filled with the Voicewell colour, or plain grey beside one. */
 .capsule {
   border: none;
-  border-radius: var(--corner-capsule);
-  padding: var(--space-em-capsule) var(--space-em-page);
-  font-size: var(--text-capsule);
+  border-radius: var(--corner-round);
+  padding: var(--space-s) var(--space-l);
+  font-size: var(--text-subheadline);
   font-weight: 600;
   background: var(--accent);
-  color: var(--paper);
+  color: var(--on-accent);
 }
 .capsule.plain {
   background: var(--plain-fill);
@@ -103,19 +105,20 @@
 }
 .capsule.danger {
   background: var(--danger);
+  color: var(--on-danger);
 }
 .capsule.wide {
   width: 100%;
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-m) var(--space-l);
   font-size: var(--text-body);
 }
 
-/* A QR code, black on white with round corners. */
+/* A QR code, black on white with round corners, in the dark too, so every camera reads it. */
 .qr {
-  background: var(--paper);
-  border-radius: var(--corner-qr);
+  background: var(--qr-paper);
+  border-radius: var(--corner-s);
   flex-shrink: 0;
-  fill: var(--ink);
+  fill: var(--qr-ink);
 }
 .qr.in-bubble {
   width: var(--qr-in-bubble);
@@ -126,21 +129,22 @@
   height: var(--qr-in-menu);
 }
 
-/* The feed: Bubbles, each a grey rounded box with space between, and the notes among them. */
+/* The feed: white Bubbles on the page's faint tint, as in a group chat, each with space below, and notes among them. */
 .feed {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .bubble {
-  background-color: var(--fill);
-  border-radius: var(--corner-bubble);
-  padding: var(--space-em-s) var(--space-em-bubble);
-  margin-bottom: var(--space-em-m);
+  background-color: var(--surface);
+  border-radius: var(--corner-s) var(--corner-l) var(--corner-l) var(--corner-l);
+  padding: var(--space-s) var(--space-m);
+  margin-bottom: var(--space-m);
+  box-shadow: var(--lifted);
 }
 /* A word or Voice name a correction just changed fades in where it stands, quickly, while it glows a little longer. */
 .bubble .corrected {
-  border-radius: var(--corner-bar);
+  border-radius: var(--corner-s);
   animation:
     corrected-fade-in var(--motion-fade-in) ease-out,
     corrected-glow var(--motion-glow) ease-out;
@@ -153,11 +157,11 @@
 @keyframes corrected-glow {
   from {
     background-color: var(--corrected-glow);
-    box-shadow: 0 0 0 var(--space-em-tiny) var(--corrected-glow);
+    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
   }
   to {
     background-color: transparent;
-    box-shadow: 0 0 0 var(--space-em-tiny) transparent;
+    box-shadow: 0 0 0 var(--glow-spread) transparent;
   }
 }
 /* With Reduce motion the glow neither fades nor moves: it shows still, for as long as the change shows as just made. */
@@ -165,14 +169,48 @@
   .bubble .corrected {
     animation: none;
     background-color: var(--corrected-glow);
-    box-shadow: 0 0 0 var(--space-em-tiny) var(--corrected-glow);
+    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
   }
 }
-.spoken {
-  opacity: var(--fainter);
+/* Who said it, in the darker shade of their Speaker colour, above what they said. */
+.voice-name {
+  font-size: var(--text-subheadline);
+  font-weight: 600;
+}
+.speaker-1 {
+  color: var(--speaker-1);
+}
+.speaker-2 {
+  color: var(--speaker-2);
+}
+.speaker-3 {
+  color: var(--speaker-3);
+}
+.speaker-4 {
+  color: var(--speaker-4);
+}
+.speaker-5 {
+  color: var(--speaker-5);
+}
+.speaker-6 {
+  color: var(--speaker-6);
+}
+.speaker-7 {
+  color: var(--speaker-7);
+}
+.speaker-8 {
+  color: var(--speaker-8);
+}
+/* Each word kind's one mark: Final words are plain, Partial words underlined with dots. */
+.partial {
+  text-decoration-line: underline;
+  text-decoration-style: var(--partial-line);
+  text-decoration-color: var(--secondary);
+  text-underline-offset: var(--partial-line-offset);
 }
 .speaking-cue {
   letter-spacing: var(--cue-letter-spacing);
+  color: var(--secondary);
   animation: speaking-cue var(--motion-cue) infinite;
 }
 @keyframes speaking-cue {
@@ -181,41 +219,49 @@
   }
 }
 .beneath {
-  font-size: var(--text-caption);
-  opacity: var(--faded);
+  margin-top: var(--space-s);
+  padding-top: var(--space-s);
+  border-top: var(--separator-width) solid var(--separator);
+  font-size: var(--text-footnote);
+  color: var(--secondary);
 }
 .not-translated {
-  font-size: var(--text-caption-small);
+  font-size: var(--text-caption);
   color: var(--not-translated);
 }
 .note {
+  width: fit-content;
+  margin: var(--space-m) auto var(--space-l);
+  padding: var(--space-xs) var(--space-m);
+  border-radius: var(--corner-round);
   text-align: center;
-  font-size: var(--text-caption-small);
-  color: var(--label);
-  margin: var(--space-em-xs) 0 var(--space-em-l);
+  font-size: var(--text-caption);
+  color: var(--secondary);
+  background: var(--plain-fill);
 }
 
 /* The Host's first Bubble: the QR code beside its title, hint, Share link and note. */
 .invite-bubble {
   display: flex;
-  gap: var(--space-em-xl);
+  gap: var(--space-m);
   align-items: center;
-  background-color: var(--fill);
-  border-radius: var(--corner-bubble);
-  padding: var(--space-em-m) var(--space-em-bubble);
-  margin-bottom: var(--space-em-m);
+  background-color: var(--surface);
+  border-radius: var(--corner-l);
+  padding: var(--space-m);
+  margin-bottom: var(--space-m);
+  box-shadow: var(--lifted);
 }
 .invite-words {
   flex: 1;
 }
 .invite-hint {
-  margin: var(--space-em-tiny) 0 var(--space-em-m);
-  font-size: var(--text-caption);
+  margin: var(--space-xs) 0 var(--space-m);
+  font-size: var(--text-footnote);
   color: var(--secondary);
 }
 .invite-note {
-  margin: var(--space-em-s) 0 0;
-  font-size: var(--text-fine);
+  margin: var(--space-s) 0 0;
+  font-size: var(--text-caption);
   color: var(--secondary);
 }
 
@@ -236,11 +282,11 @@
   max-height: calc(var(--shown-height) - 2 * var(--margin));
   overflow-y: auto;
   box-sizing: border-box;
-  background: var(--fill);
-  border-radius: var(--corner-bubble);
-  padding: var(--space-16);
+  background: var(--surface);
+  border-radius: var(--corner-l);
+  padding: var(--space-l);
   box-shadow: var(--raised);
-  animation: naming-grow var(--motion-naming) ease-out;
+  animation: naming-grow var(--motion-grow) var(--spring);
 }
 @keyframes naming-grow {
   from {
@@ -251,40 +297,41 @@
 .naming-who {
   font-size: var(--text-subheadline);
   color: var(--secondary);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-xs);
 }
 .naming-said {
   font-size: var(--text-body);
-  margin-bottom: var(--space-14);
+  margin-bottom: var(--space-m);
 }
 .naming-ask {
   display: block;
   font-weight: 600;
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-s);
 }
-/* 17px text, as iOS zooms into a text box whose text is smaller than 16px. */
+/* Never below 16px, as iOS zooms into a text box whose text is smaller. */
 .text-box {
   display: block;
   width: 100%;
   box-sizing: border-box;
-  padding: var(--space-12) var(--space-16);
-  font-size: var(--text-body);
-  border-radius: var(--corner-text-box);
+  padding: var(--space-m) var(--space-l);
+  font-size: var(--text-input);
+  border-radius: var(--corner-round);
   border: none;
-  background: var(--paper);
+  background: var(--page);
+  color: var(--ink);
   box-shadow: var(--text-box-ring);
 }
 .save {
   display: block;
   width: 100%;
-  margin-top: var(--space-8);
-  padding: var(--space-13) var(--space-16);
-  border-radius: var(--corner-capsule);
+  margin-top: var(--space-s);
+  padding: var(--space-m) var(--space-l);
+  border-radius: var(--corner-round);
   border: none;
   font-size: var(--text-body);
   font-weight: 600;
   background: var(--accent);
-  color: var(--paper);
+  color: var(--on-accent);
 }
 
 /* The menu: one glass button at the top right, ringed while the mic is on, growing into its panel from its corner. */
@@ -309,7 +356,7 @@
   max-height: var(--menu-max-height);
   overflow-y: auto;
   box-shadow: var(--raised);
-  animation: menu-grow var(--motion-menu) ease-out;
+  animation: menu-grow var(--motion-grow) var(--spring);
 }
 .menu.open.recording {
   box-shadow: var(--mic-ring-raised);
@@ -323,38 +370,37 @@
   width: var(--button);
   height: var(--button);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: none;
   background: none;
-  font-size: var(--glyph-menu);
-  color: var(--label);
-}
-.menu-button.back {
   color: var(--accent);
-  font-size: var(--glyph-back);
 }
 .menu-head {
   display: flex;
   align-items: center;
   height: var(--button);
-  padding-left: var(--space-16);
+  padding-left: var(--space-l);
 }
 .menu-head.with-back {
-  padding-left: var(--space-4);
+  padding-left: 0;
 }
 .menu-title {
   flex: 1;
   font-size: var(--text-body);
 }
 .menu-body {
-  padding: 0 var(--space-16) var(--space-16);
+  padding: 0 var(--space-l) var(--space-l);
 }
 .menu-about {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-s);
   font-size: var(--text-footnote);
   color: var(--secondary);
 }
 .menu-warning {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-s);
   font-size: var(--text-subheadline);
   color: var(--secondary);
 }
@@ -362,23 +408,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-s);
 }
 .menu-invite-hint {
-  margin: var(--space-2) 0 var(--space-6);
+  margin: var(--space-xs) 0 var(--space-s);
   font-size: var(--text-footnote);
   color: var(--secondary);
 }
 .menu-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-s);
 }
 .row {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: var(--space-11) 0;
+  padding: var(--space-m) 0;
   border: none;
   border-bottom: var(--separator-width) solid var(--separator);
   background: none;
@@ -395,17 +441,29 @@
   flex: 1;
 }
 .row-opens {
+  display: flex;
   color: var(--faint);
-  margin-left: var(--space-8);
+  margin-left: var(--space-s);
 }
 .row-check {
+  display: flex;
   color: var(--accent);
+}
+
+/* An icon, Phosphor's Light weight, at the size of the text around it or, in the menu's button, a little larger. */
+.icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+.menu-button .icon {
+  width: var(--icon);
+  height: var(--icon);
 }
 
 /* Start's choice of Group: the Account's Groups, and a new Group's name beside its button. */
 .name-form {
   display: flex;
-  gap: var(--space-em-s);
+  gap: var(--space-s);
 }
 .grows {
   flex: 1;
@@ -415,18 +473,23 @@
 .signed-in-as {
   margin: 0;
   display: flex;
-  gap: var(--space-em-s);
+  gap: var(--space-s);
   align-items: center;
 }
 .account-line {
-  margin: var(--space-em-s) 0 0;
+  margin: var(--space-s) 0 0;
 }
 .history {
   margin: 0;
-  padding-left: var(--space-em-history);
+  padding-left: var(--space-l);
 }
 .receipt {
-  margin: var(--space-em-s) 0;
+  margin: var(--space-s) 0;
   white-space: pre-line;
   text-align: left;
+}
+
+/* The session: the feed and the Host's Invite Bubble, inside the one screen margin. */
+.session {
+  padding: var(--margin);
 }

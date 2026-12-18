@@ -35,7 +35,8 @@
               "vitest": {
                 "importNames": ["vi"],
                 "message": "Mocking is not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
-              }
+              },
+              "@phosphor-icons/react": "Take icons from phone_page/src/icons.tsx, which keeps the one set in its Light weight."
             }
           }
         }

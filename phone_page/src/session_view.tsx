@@ -6,9 +6,11 @@ import {
   feedShown,
   notTranslatedMark,
   type Screen,
+  speakerColour,
   speakingCue,
   voiceShown,
   wordsBeneath,
+  wordsShown,
 } from "./pure_piece";
 import "./screens.css";
 
@@ -42,33 +44,34 @@ export function SessionView({
         const cue = speakingCue(bubble);
         const mark = notTranslatedMark(bubble);
         const look = bubbleLook(screen, bubble);
+        const colour = speakerColour(bubble.voice);
         return (
-          // A Bubble types in its words in the Target language, then as heard the words that may still change, in grey,
-          // or translated the Speaking cue while more may show, and shows the words heard behind its translation, already
-          // read, in small text beneath; it shows no voice until its first Saved line. What a correction just changed,
-          // its voice or some of its words, glows for a moment.
+          // A Bubble shows who said it in their Speaker colour, then types in its words in the Target language, each
+          // word kind with its own mark, then translated the Speaking cue while more may show, and the words heard
+          // behind its translation, already read, in small text beneath; it shows no voice until its first Saved line.
+          // What a correction just changed, its voice or some of its words, glows for a moment.
           <li key={bubble.id} className="bubble" {...(tapped === null ? {} : tappable(() => tapped(bubble.id)))}>
-            {bubble.voice === 0 ? null : (
-              <>
+            {colour === null ? null : (
+              <div className={`voice-name speaker-${colour}`}>
                 <span className={look.kind === "voice_corrected" ? "corrected" : undefined}>
                   {voiceShown(screen, bubble.voice)}
                 </span>
-                {": "}
-              </>
+              </div>
             )}
-            <Typed
-              words={bubble.translated}
-              typesIn={typesIn}
-              corrected={look.kind === "words_corrected" ? look.translated : []}
-            />
-            {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
-            <span className="spoken">
-              <Typed
-                words={bubble.spoken}
-                typesIn={typesIn}
-                corrected={look.kind === "words_corrected" ? look.spoken : []}
-              />
-            </span>
+            {wordsShown(bubble).map((run, at) => (
+              <Fragment key={run.kind}>
+                {at > 0 ? " " : ""}
+                <span className={run.kind}>
+                  <Typed
+                    words={run.words}
+                    typesIn={typesIn}
+                    corrected={
+                      look.kind !== "words_corrected" ? [] : run.kind === "final" ? look.translated : look.spoken
+                    }
+                  />
+                </span>
+              </Fragment>
+            ))}
             {cue === null ? null : (
               <span className="speaking-cue">
                 {bubble.translated.length > 0 ? " " : ""}

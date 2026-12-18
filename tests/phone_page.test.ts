@@ -17,8 +17,10 @@ import {
   type Step,
   signInOpened,
   signInShown,
+  speakerColour,
   speakingCue,
   startLabel,
+  wordsShown,
 } from "../phone_page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
@@ -838,6 +840,41 @@ describe("Showing Bubbles", () => {
     assertInSession(done.screen);
     expect(speakingCue(speaking.screen.bubbles[0]!)).toBe("• • •");
     expect(speakingCue(done.screen.bubbles[0]!)).toBeNull();
+  });
+  test("a Bubble shows each word kind as its own kind: its Final words plain, then its Partial words marked", () => {
+    const live = next(readyToRecord().screen, {
+      kind: "message_arrived",
+      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": ["좋은"], "spoken": ["아침"], "heard": [], "speaking": false, "not_translated": false}',
+    });
+    const saved = next(live.screen, { kind: "message_arrived", text: bubbleSent(0, "좋은 아침") });
+
+    assertInSession(live.screen);
+    assertInSession(saved.screen);
+    expect(wordsShown(live.screen.bubbles[0]!)).toEqual([
+      { kind: "final", words: ["좋은"] },
+      { kind: "partial", words: ["아침"] },
+    ]);
+    expect(wordsShown(saved.screen.bubbles[0]!)).toEqual([{ kind: "final", words: ["좋은 아침"] }]);
+  });
+
+  test("each Voice keeps one of eight Speaker colours, the same for each of its Bubbles, and a line with no voice has none", () => {
+    let screen = readyToRecord().screen;
+    for (const [id, voice] of [
+      [0, 1],
+      [1, 2],
+      [2, 8],
+      [3, 9],
+      [4, 2],
+      [5, 0],
+    ]) {
+      screen = next(screen, {
+        kind: "message_arrived",
+        text: JSON.stringify({ ...JSON.parse(bubbleSent(id as number, "네")), voice }),
+      }).screen;
+    }
+
+    assertInSession(screen);
+    expect(screen.bubbles.map((bubble) => speakerColour(bubble.voice))).toEqual([1, 2, 8, 1, 2, null]);
   });
 });
 

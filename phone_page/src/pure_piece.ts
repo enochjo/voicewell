@@ -236,7 +236,7 @@ export type Happening =
   | { readonly kind: "name_saved"; readonly name: string }
   // The person closed the naming card without saving, tapping beside it.
   | { readonly kind: "naming_closed" }
-  // The person tapped the menu button, ≡ while closed and × while open.
+  // The person tapped the menu button, which opens the menu while closed and closes it while open.
   | { readonly kind: "menu_tapped" }
   // The person tapped `item` on the menu's panel, one it offers.
   | { readonly kind: "menu_item_tapped"; readonly item: MenuItem }
@@ -846,6 +846,30 @@ function changeMade(before: Bubble, after: Bubble): Change | null {
 /** The Speaking cue `bubble` shows after its words while more of them may still show; null while it shows none. */
 export function speakingCue(bubble: Bubble): string | null {
   return bubble.speaking ? "• • •" : null;
+}
+
+/**
+ * The words `bubble` shows in its Target language, each run marked with its word kind: its Final words, then its
+ * Partial words, which may still change; a run with no words is left out.
+ */
+export function wordsShown(
+  bubble: Bubble,
+): readonly { readonly kind: "final" | "partial"; readonly words: readonly string[] }[] {
+  return [
+    { kind: "final" as const, words: bubble.translated },
+    { kind: "partial" as const, words: bubble.spoken },
+  ].filter((run) => run.words.length > 0);
+}
+
+// How many Speaker colours there are; past this many Voices they repeat, and the Voice names tell people apart.
+const SPEAKER_COLOURS = 8;
+
+/**
+ * The Speaker colour, 1 to 8, of the Voice numbered `voice`: the same for each of its Bubbles, so a Bubble moved to
+ * another Voice, or a Voice merged into another, takes that Voice's colour. Null for 0, a line with no voice yet.
+ */
+export function speakerColour(voice: number): number | null {
+  return voice === 0 ? null : ((voice - 1) % SPEAKER_COLOURS) + 1;
 }
 
 /**

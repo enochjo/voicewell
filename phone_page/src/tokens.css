@@ -1,72 +1,91 @@
 /*
  * The Phone page's design tokens: every colour, text size, spacing step, corner, shadow and motion timing it draws
  * with, and the only place a raw value is written. Changing a value here changes every screen that uses it.
+ *
+ * Each colour has a light and a dark value; a page that follows the phone (page.css), or an element marked
+ * data-scheme, shows the one its scheme asks for.
  */
-:root {
-  /* Colours */
-  --ink: #000;
-  --paper: #fff;
-  --fill: #f0f0f4;
-  --secondary: #8e8e93;
-  --faint: #c7c7cc;
-  --label: #3c3c43;
-  --separator: rgba(60, 60, 67, 0.18);
-  --plain-fill: rgba(118, 118, 128, 0.12);
-  --accent: #007aff;
-  --accent-wash: #eef0ff;
-  --danger: #ff3b30;
-  --recording: #34c759;
-  --not-translated: #9a5b00;
-  --corrected: #f5b800;
-  --frosted: rgba(255, 255, 255, 0.45);
-  --glass: rgba(246, 246, 248, 0.78);
-  --shadow: rgba(0, 0, 0, 0.22);
+:root,
+[data-scheme] {
+  /* Colours: neutrals */
+  --page: light-dark(#f3f1ec, #0d1214);
+  --surface: light-dark(#fff, #1c2428);
+  --ink: light-dark(#111, #eef1f2);
+  --secondary: light-dark(#86827b, #8b969c);
+  --faint: light-dark(#cfcac2, #3c474d);
+  --separator: light-dark(rgba(70, 60, 50, 0.14), rgba(140, 160, 170, 0.22));
+  --track: light-dark(#e6e2da, #2a3338);
+  --plain-fill: light-dark(rgba(70, 60, 50, 0.08), rgba(140, 160, 170, 0.16));
+  --frosted: light-dark(rgba(243, 241, 236, 0.5), rgba(13, 18, 20, 0.55));
+  --glass: light-dark(rgba(255, 255, 255, 0.82), rgba(28, 36, 40, 0.82));
+  --shadow: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.5));
+  --lift-shadow: light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.3));
+
+  /* Colours: the Voicewell colour, only for what can be tapped, and the text on it */
+  --accent: light-dark(#0f8b8d, #3cc2c4);
+  --on-accent: light-dark(#fff, #0d1214);
+  --accent-wash: light-dark(#e3f2f2, #12302f);
+
+  /* Colours: red only for danger; green only for the mic being on */
+  --danger: light-dark(#e5372c, #ff5a4f);
+  --on-danger: light-dark(#fff, #0d1214);
+  --recording: light-dark(#2fb15a, #3ed16b);
+
+  /* Colours: what a Bubble says about itself */
+  --not-translated: light-dark(#9a5b00, #e0a54a);
+  --corrected: light-dark(#f5b800, #e0a92e);
   /* The correction glow, washed in at the strongest of the three strengths the owner compared on a phone; one
      colour for every voice */
   --glow-strength: 65%;
   --corrected-glow: color-mix(in srgb, var(--corrected) var(--glow-strength), transparent);
+  --glow-spread: 0.15em;
 
-  /* Fading: opacity for text that matters less */
-  --faded: 0.6;
-  --fainter: 0.5;
+  /* Colours: a QR code stays black on white in the dark, so every camera reads it */
+  --qr-ink: #000;
+  --qr-paper: #fff;
+
+  /* Speaker colours: eight soft slots, none of them teal, which is kept for tapping; past eight they repeat */
+  --speaker-1: light-dark(#3366cc, #7fa6ff);
+  --speaker-2: light-dark(#c2570c, #ffa36b);
+  --speaker-3: light-dark(#23864f, #6fd49a);
+  --speaker-4: light-dark(#c03a73, #ff8dbd);
+  --speaker-5: light-dark(#7445c2, #bb98ff);
+  --speaker-6: light-dark(#7a5236, #d0a37f);
+  --speaker-7: light-dark(#8d6c0b, #e5c35a);
+  --speaker-8: light-dark(#55697e, #a7b8ca);
+
+  /* Fading: only the Speaking cue pulses */
   --cue-dim: 0.25;
   --fade-in-from: 0.3;
 
-  /* Text sizes, as Apple names them; the em ones follow the text around them */
-  --text-footnote: 13px;
-  --text-subheadline: 15px;
-  --text-body: 17px;
-  --text-title: 20px;
-  --text-heading: 1.4em;
-  --text-capsule: 0.9em;
-  --text-caption: 0.8em;
-  --text-caption-small: 0.75em;
-  --text-fine: 0.7em;
-  --glyph-menu: 20px;
-  --glyph-back: 28px;
+  /*
+   * Text sizes, as Apple names them, in em of the body size, which follows the phone's text-size setting (page.css),
+   * or the Viewer's phone as it scales; so no element with a text size holds another that sets one. A text box never
+   * goes below 16px, as iOS zooms into one whose text is smaller.
+   */
+  --text-root: 106.25%;
+  --text-caption: 0.75em;
+  --text-footnote: 0.8125em;
+  --text-subheadline: 0.875em;
+  --text-body: 1em;
+  --text-title: 1.25em;
+  --text-large-title: 1.5em;
+  --text-input: max(16px, 1em);
+  --line: 1.38;
   --cue-letter-spacing: 2px;
 
-  /* Spacing: the one screen margin, and the steps between and inside things */
-  --margin: 12px;
-  --space-2: 2px;
-  --space-4: 4px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-11: 11px;
-  --space-12: 12px;
-  --space-13: 13px;
-  --space-14: 14px;
-  --space-16: 16px;
-  --space-em-tiny: 0.15em;
-  --space-em-xs: 0.4em;
-  --space-em-capsule: 0.45em;
-  --space-em-s: 0.5em;
-  --space-em-m: 0.6em;
-  --space-em-bubble: 0.75em;
-  --space-em-l: 0.8em;
-  --space-em-xl: 0.9em;
-  --space-em-page: 1em;
-  --space-em-history: 1.2em;
+  /* Word kinds: Final words are plain; Partial words, which may still change, have a dotted underline */
+  --partial-line: dotted;
+  --partial-line-offset: 0.2em;
+
+  /* Spacing: one scale, no in-between values, and the one screen margin */
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 12px;
+  --space-l: 20px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --margin: var(--space-m);
 
   /* Lines */
   --hairline: 1px;
@@ -74,17 +93,17 @@
   --selected-width: 2px;
 
   /* Corners */
-  --corner-bubble: 1em;
-  --corner-choice: 0.8em;
-  --corner-bar: 0.25em;
-  --corner-qr: 8px;
-  --corner-text-box: 22px;
-  --corner-capsule: 999px;
+  --corner-s: 4px;
+  --corner-m: 12px;
+  --corner-l: 16px;
+  --corner-round: 999px;
 
   /* Sizes */
-  --button: 44px;
+  --button: 48px;
   --button-corner: calc(var(--button) / 2);
-  --bar-height: 0.5em;
+  --icon: 1.375em;
+  --icon-small: 1.125em;
+  --bar-height: 8px;
   --qr-in-bubble: 112px;
   --qr-in-menu: 190px;
   --wide-button-limit: 320px;
@@ -93,18 +112,44 @@
   --menu-max-height: calc(var(--full-height) - 2 * var(--margin));
 
   /* Shadows and blurs */
-  --raised: 0 12px 40px var(--shadow);
-  --mic-ring: 0 0 0 2.5px var(--recording);
+  --raised: 0 6px 18px var(--shadow);
+  --lifted: 0 1px 1px var(--lift-shadow);
+  --mic-ring: 0 0 0 2px var(--recording);
   --mic-ring-raised: var(--mic-ring), var(--raised);
   --text-box-ring: 0 0 0 0.5px var(--faint);
   --frost: blur(6px);
   --glass-blur: blur(18px) saturate(180%);
 
-  /* Motion */
+  /* Motion: short and springy, nothing decorative. The spring overshoots a touch, then settles. */
+  --spring: linear(
+    0,
+    0.05,
+    0.167,
+    0.316,
+    0.469,
+    0.611,
+    0.734,
+    0.833,
+    0.909,
+    0.964,
+    1.001,
+    1.023,
+    1.034,
+    1.038,
+    1.037,
+    1.033,
+    1.027,
+    1.022,
+    1.016,
+    1.011,
+    1.007,
+    1.004,
+    1.002,
+    1
+  );
+  --motion-grow: 0.45s;
   --motion-bar: 2s;
   --motion-cue: 1.2s;
-  --motion-naming: 0.2s;
-  --motion-menu: 0.25s;
   --motion-glow: 2s;
   --motion-fade-in: 0.4s;
   --grow-from-scale: 0.94;
@@ -114,13 +159,22 @@
   --motion-typing-catch-up: 0.3s;
 }
 
+/*
+ * Light wherever nothing asks otherwise, as in the Viewer, which draws the feed alone; page.css follows the phone.
+ * Every light-dark() needs a scheme declared here or after: the build rewrites it, for iPhones older than iOS 17.5,
+ * into values that only a declared color-scheme picks between.
+ */
+:root {
+  color-scheme: light;
+}
+
 /* The phone's Reduce motion setting stills every motion: nothing slides, grows, fades, pulses or types. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  [data-scheme] {
+    --motion-grow: 0s;
     --motion-bar: 0s;
     --motion-cue: 0s;
-    --motion-naming: 0s;
-    --motion-menu: 0s;
     --motion-typing-letter: 0s;
     --motion-typing-catch-up: 0s;
   }
