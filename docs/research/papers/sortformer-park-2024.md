@@ -20,7 +20,7 @@ Offline; streaming listed as future work.
 
 ## What it means for Voicewell
 
-It needs the speech model retrained. Our Omnilingual model covers every Group language and can't take this in. The idea of speakers ordered by first arrival is what our Diarizer's slots are.
+It needs the speech model fine-tuned or given trained adapters. Our Omnilingual model covers every Group language and can't take this in. The idea of speakers ordered by first arrival is what our Diarizer's slots are.
 
 ## Not verified
 

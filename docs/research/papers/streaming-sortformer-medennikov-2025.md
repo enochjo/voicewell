@@ -13,15 +13,16 @@ One neural model emits up to 4 speakers in order of first arrival. A cache of th
 ## Key numbers
 
 - DIHARD III DER: 18.97 at 1.04 s latency, 19.32 at 0.32 s, against 21.39 offline.
-- 41–44% on DIHARD meetings with 5 or more speakers.
+- DER 41–44% on DIHARD III sessions with 5 or more speakers; built for at most 4, it tracks the four most dominant.
+- Tested on 90 s segments with a 15 s cache.
 
 ## Live or offline
 
-Yes; past output is never revised.
+Yes; past output is not revised, by our reading of its method (not stated outright).
 
 ## What it means for Voicewell
 
-The speaker cache is why one slot can stand for one person for a whole stream, the premise of ADR 184.
+The speaker cache keeps each speaker in the same slot across chunks, the premise of ADR 184. Holding for a whole long session is our inference, not tested here.
 
 ## Not verified
 

@@ -12,10 +12,10 @@ Laptops and phones in the room, aligned in software every 30 s. Channels are com
 
 ## Key numbers
 
-- 7 devices, 5 internal meetings of 3–11 people: average single device WER 27.0, speaker-attributed WER 34.4; live ROVER 24.2 / 27.2; offline CNC plus beamforming 22.3 / 26.7; headset microphones 14.4.
+- 5 internal meetings of 3–11 people, 3 of them on 7 separate consumer devices and 2 on a 7-microphone array treated as unsynchronised: average single device WER 27.0, speaker-attributed WER 34.4; live ROVER 24.2 / 27.2; offline CNC plus beamforming 22.3 / 26.7; headset microphones 14.4.
 - Speaker-attributed WER by devices: 34.4 (1), 29.3 (3), 27.4 (5), 26.7 (7).
-- DER: average channel 15.6 vs CNC 13.6; speaker confusion 1.8 → 1.0. Missed speech (10.2%) is almost all overlap.
-- NIST RT-07: going from 1 to 2 microphones without beamforming made results worse.
+- DER (% of speech time, internal meetings): average channel 15.6 vs CNC 13.6; false alarms 3.3 → 2.4, speaker confusion 1.8 → 1.0 (44% relative), missed speech 10.5 → 10.2, mostly overlap. No speaker-error figure by device count.
+- NIST RT-07 room microphones: going from 1 to 2 microphones with CNC but no beamforming made word error slightly worse (about 15.7 → 15.9); with beamforming, more microphones helped. The paper says CNC fails when inputs differ greatly in quality, unless they are weighted for it.
 
 ## Live or offline
 
@@ -23,7 +23,7 @@ Text and ROVER live; CNC offline.
 
 ## What it means for Voicewell
 
-"Two ears, one word stream" is their design. Its main gain was fewer mix-ups, our 2-Phone problem. Phones of very different quality must not get equal votes, which is why ADR 184 takes each moment from the clearest Phone.
+Combining devices helped words and speakers; speaker mix-ups fell most in relative terms (44%), though false alarms fell about as much in absolute terms. Devices of very different quality shouldn't get equal votes; the paper's own remedy is beamforming or weighting by quality. ADR 184's clearest-Phone rule is one such weighting.
 
 ## Not verified
 

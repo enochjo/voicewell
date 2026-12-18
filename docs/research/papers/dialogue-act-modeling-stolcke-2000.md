@@ -12,7 +12,7 @@ Tags Switchboard utterances with dialogue acts and counts them.
 
 ## Key numbers
 
-- Backchannels are 19% of Switchboard utterances.
+- Backchannel/acknowledge (one merged tag) is 19% of Switchboard utterances; backchannels are about 3% of words. Utterances and turns are not one-to-one.
 
 ## Live or offline
 
@@ -20,7 +20,7 @@ Not applicable.
 
 ## What it means for Voicewell
 
-Same lesson as the AMI count: about a fifth of turns are listener reactions.
+Similar to the AMI count: about a fifth of utterances on phone calls are listener reactions or acknowledgements.
 
 ## Not verified
 

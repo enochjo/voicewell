@@ -13,7 +13,7 @@ Learns VBx's dials (Fa, Fb, Ploop and a smoothing value) by gradient descent on 
 ## Key numbers
 
 - Ploop converged to 0 whatever it started at; fixing it at 0 did not significantly hurt, so all their runs drop the "people keep talking" belief (the model becomes a plain mixture, several times faster).
-- DER learned vs grid-searched: DIHARD II 18.76 vs 18.55; CALLHOME 13.48 vs 13.53; AMI 20.91 vs 20.84. Also refining the PLDA model: AMI 18.99.
+- DER learned (with their new EDE loss; plain cross-entropy was worse) vs grid-searched: DIHARD II 18.76 vs 18.55; CALLHOME 13.48 vs 13.53; AMI 20.91 vs 20.84. Also refining the PLDA model: AMI 18.99.
 
 ## Live or offline
 
@@ -21,7 +21,7 @@ Not discussed.
 
 ## What it means for Voicewell
 
-Two lessons. Dials can be learned from labelled Clips about as well as tuned by hand, which matches our choice to learn Coefficients. And once voiceprints come from a turn-marking Diarizer, the "people keep talking" belief learns itself away.
+Two lessons. Dials can be learned from labelled Clips about as well as tuned by hand, which matches our choice to learn Coefficients. And on voiceprints from fixed windows, with no turn-marker in front, the learned "people keep talking" chance went to zero.
 
 ## Not verified
 

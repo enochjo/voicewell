@@ -21,8 +21,8 @@ Yes, 80 ms to 2.7 s.
 
 ## What it means for Voicewell
 
-The closest existing streaming product, but it means swapping recognisers, and compute grows with speakers. Its gain over a modular chain on real audio is about 4% relative.
+The closest published streaming design, but it means fine-tuning a recogniser for it, and compute grows with speakers. Its gain over a modular chain on real audio is about 4% relative.
 
 ## Not verified
 
-Whether the diarizer input is soft or binarised isn't stated; its DER table was garbled.
+Whether the diarizer input is soft or binarised isn't stated outright; its definition implies soft chances.

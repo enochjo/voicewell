@@ -12,10 +12,10 @@ How people take turns in conversation, with the authors' own analysis of 38 hour
 
 ## Key numbers
 
-- The most common gap between speakers is about 200 ms (citing Heldner and Edlund 2010).
-- Switchboard: 77% one speaker alone, 19.2% silence, 3.8% overlap; 30.1% of speaker changes overlap, median overlap 205 ms.
+- The most common gap between speakers is about 200 ms (citing Heldner and Edlund 2010); averages vary by language from 7 to 468 ms.
+- Switchboard, share of time: 77% one speaker alone, 19.2% silence, 3.8% overlap. 30.1% of speaker changes overlap; overlaps at a speaker change have a median of 205 ms, overlaps within a turn 389 ms.
 - Stretches of speech between pauses of 180 ms or more: mean 1.68 s, median 1.23 s.
-- In 200 sampled overlaps, 73% involved a backchannel or agreement.
+- In 200 sampled overlaps, 73% had a backchannel or agreement present, though in half it was the main speaker who caused the overlap.
 
 ## Live or offline
 
@@ -23,7 +23,7 @@ Not applicable.
 
 ## What it means for Voicewell
 
-One person usually holds the floor, and overlaps are short and mostly listener reactions. Our Diarizer already encodes this, which is why ADR 184 adds no "people keep talking" belief.
+On two-person phone calls one person usually holds the floor, and overlaps are short and often involve listener reactions. Our Diarizer already encodes this, which is why ADR 184 adds no "people keep talking" belief.
 
 ## Not verified
 

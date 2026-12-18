@@ -12,7 +12,7 @@ Where the "sticky" speaker belief comes from. A Bayesian model that learns how m
 
 ## Key numbers
 
-- NIST RT meetings DER: sticky 17.84–19.01% vs 23.91% non-sticky and 18.37% for the best competing system. Ignoring time order entirely: 72.67%.
+- NIST RT meetings DER: sticky 17.84–19.01% (the lower figure after running one hard meeting 5 times longer) vs 23.91% non-sticky and 18.37% for the best competing system. Ignoring time order entirely: 72.67%.
 - Cost: 10 sampling chains × 10,000 iterations per meeting; poor convergence and merged speakers on hard meetings.
 
 ## Live or offline
@@ -21,7 +21,7 @@ No.
 
 ## What it means for Voicewell
 
-Stickiness matters a great deal when nothing else marks turns. Our Diarizer already marks them, which is why ADR 184 leaves the belief out.
+Stickiness matters (about 5 points here) when nothing else marks turns; the paper doesn't test it with a turn-marker in front. Our Diarizer already marks them, which is why ADR 184 leaves the belief out.
 
 ## Not verified
 

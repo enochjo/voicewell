@@ -13,7 +13,7 @@ One 7-microphone array plus a camera, streaming with a few seconds of delay. Con
 ## Key numbers
 
 - WER 18.7 with separation vs 22.3 with plain beamforming.
-- Speaker-attributed WER only 1.0–1.6 points above WER.
+- Speaker-attributed WER only 1.0–1.6 points above WER on the gold set (2.0 on the extended set), with face, sound direction and voiceprints fused; adding voiceprints to face and direction cut it 11.6% relative with all attendees enrolled, 6.0% with half unknown.
 
 ## Live or offline
 
@@ -21,7 +21,7 @@ Yes, a few seconds.
 
 ## What it means for Voicewell
 
-Known voices anchor who is who very well. One device, so nothing on combining devices.
+Known voices, with face and sound direction, anchor who is who well; voiceprints alone weren't tested. One device, so nothing on combining devices.
 
 ## Not verified
 

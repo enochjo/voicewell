@@ -12,7 +12,7 @@ Overlap-aware voting, with labels matched globally across all systems.
 
 ## Key numbers
 
-- LibriCSS, 7 channels of one array, DER: average channel 9.40, best channel 9.11, beamforming 9.33, DOVER-Lap 9.02; missed speech rose from about 2.6 to 3.6.
+- LibriCSS, 7 channels of one array, DER: average channel 9.40, oracle-best channel 9.11, beamforming 9.33, DOVER-Lap 9.02; missed speech rose from about 2.6 to 3.6, while false alarms (0.96 → 0.66) and confusion (5.86 → 4.76) fell against beamforming.
 - Combining different diarizers: best single 7.4 vs combined 5.4.
 
 ## Live or offline
@@ -21,7 +21,7 @@ Offline.
 
 ## What it means for Voicewell
 
-Voting across channels of one device barely beats the best channel; its strength is combining different systems.
+Voting across channels of one device slightly beats even the oracle-best channel and is competitive with beamforming; its larger gains come from combining different systems. Several separate devices were not tested.
 
 ## Not verified
 

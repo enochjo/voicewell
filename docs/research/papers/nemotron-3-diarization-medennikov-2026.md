@@ -12,8 +12,8 @@ The Diarizer Voicewell runs. It extends Streaming Sortformer from 4 to 8 speaker
 
 ## Key numbers
 
-- DER 12.73 at 30.4 s latency and 13.55 at 0.32 s, so short latency costs only 0.8–3.5 points.
-- The model card for `nvidia/Nemotron-3-Diarization` says it "handles up to eight speakers", its output is `[T, 8]` per-frame chances, and "the eight speaker channels are ordered by the speakers' arrival time". Our Stored model outputs, made at the pinned revision, carry 8 chances per frame.
+- DIHARD III DER 12.73 at 30.4 s latency and 13.55 at 0.32 s; across all its test sets short latency costs 0.8–3.5 points.
+- Not from the paper: the model card for `nvidia/Nemotron-3-Diarization` says it "handles up to eight speakers", its output is `[T, 8]` per-frame chances, and "the eight speaker channels are ordered by the speakers' arrival time". Our Stored model outputs, made at the pinned revision, carry 8 chances per frame.
 
 ## Live or offline
 
@@ -21,7 +21,7 @@ Yes; we run it in `low_latency` mode (1.04 s).
 
 ## What it means for Voicewell
 
-Each Phone can keep up to 8 Local speakers. ADR 184 accepts that limit.
+Each Phone can keep up to 8 Local speakers. ADR 184 accepts that limit. The paper doesn't test slot stability over long sessions.
 
 ## Not verified
 

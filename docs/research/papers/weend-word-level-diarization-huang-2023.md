@@ -8,12 +8,13 @@
 
 ## What they did
 
-A side output on a streaming recogniser gives each word a speaker label (up to 8, numbered by first speaking), with no clustering and no enrollment. Baseline: a turn-based diarizer, each word given the speaker overlapping it most.
+A side output on a recogniser with a causal encoder gives each word a speaker label (up to 8, numbered by first speaking), with no clustering and no enrollment. Baseline: a turn-based diarizer, each word given the speaker overlapping it most.
 
 ## Key numbers
 
 - WDER (share of words with the wrong speaker), wins on 2-speaker 30 s clips: Callhome 13.6 → 9.3; Fisher 8.6 → 3.8.
-- Loses badly on long audio and 3+ speakers: AMI full 8.7 → 50.0; AMI 4 speakers at 120 s 9.3 → 20.8.
+- 2 speakers hold up to about 5 minutes (Callhome at 120 s 10.5 → 8.9), but full 10-minute Fisher is worse: 3.6 → 8.0.
+- Real 3–4 speaker meetings lose, already at 60 s (AMI 6.7 → 13.3): AMI full 8.7 → 50.0; AMI 4 speakers at 120 s 9.3 → 20.8. The authors blame too little in-domain training data (80 h).
 
 ## Live or offline
 
@@ -21,8 +22,8 @@ The encoder is causal, but no latency or streaming results are given.
 
 ## What it means for Voicewell
 
-Per-word labels from one end-to-end model break down past about 2 minutes and 3 speakers. Not a fit for our sessions.
+Per-word labels from one end-to-end model broke down on real meetings of 3–4 people, and on 10-minute calls. Not a fit for our sessions.
 
 ## Not verified
 
-Full-length Fisher (3.6 → 8.0) was read with only partial confidence.
+Nothing flagged. The paper gives no rule for words with no overlapping turn.

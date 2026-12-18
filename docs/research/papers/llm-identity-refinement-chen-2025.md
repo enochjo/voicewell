@@ -8,7 +8,7 @@
 
 ## What they did
 
-Sortformer or pyannote diarization, Parakeet word timings, TitaNet voiceprints. A word goes to the turn containing its start; words with no turn become "Unknown" segments, re-transcribed and kept if at least 90% alike, the one paper that explicitly rescues orphan words. Low-confidence segments are rechecked against their 10 nearest voiceprints and an LLM's label by majority vote, and an LLM reading the whole transcript merges labels it is sure are one person.
+Sortformer or pyannote diarization, Parakeet word timings, TitaNet voiceprints. A word goes to the turn containing its start; words with no turn become "Unknown" segments, re-transcribed and kept only if at least 90% alike; an Unknown segment is also skipped when the LLM isn't confident. So orphan words are sometimes rescued and sometimes dropped. Low-confidence segments are rechecked against their 10 nearest voiceprints and an LLM's label by majority vote, and an LLM reading the whole transcript merges labels it is sure are one person.
 
 ## Key numbers
 
@@ -21,7 +21,7 @@ Offline; no latency given.
 
 ## What it means for Voicewell
 
-Words with no turn can be kept, not dropped. Merging labels by meaning targets one person split in many, but the evidence is thin (10 recordings, no significance tests).
+Words with no turn can be kept, but here only if they pass checks; the rest are dropped. Merging labels by meaning targets one person split in many, but the evidence is thin (10 recordings, no significance tests).
 
 ## Not verified
 

@@ -12,7 +12,7 @@ Recognises dialogue acts in the AMI meetings; its Table 1 gives how often each k
 
 ## Key numbers
 
-- AMI: backchannels are 17.6% of dialogue acts, stalls 6.3%.
+- AMI scenario meetings (the only ones annotated): backchannels are 17.6% of dialogue-act units, stalls 6.3%.
 
 ## Live or offline
 
@@ -20,8 +20,8 @@ Not applicable.
 
 ## What it means for Voicewell
 
-About a sixth of what people say in meetings is a backchannel ("mm-hm", "yeah"), short speech that must not start a new person.
+About a sixth of dialogue-act units in meetings are backchannels ("mm-hm", "yeah"); counted by words they are far fewer. Short speech of this kind is what we don't want starting a new person.
 
 ## Not verified
 
-Nothing flagged.
+The venue (ICASSP) isn't printed in the PDF.
