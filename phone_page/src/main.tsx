@@ -231,8 +231,8 @@ function perform(effect: Effect): void {
       held.get(effect.connection)?.letGo();
       held.delete(effect.connection);
       return;
-    case "highlight_for":
-      setTimeout(() => happen({ kind: "highlight_over", correction: effect.correction }), effect.seconds * 1000);
+    case "just_corrected_for":
+      setTimeout(() => happen({ kind: "just_corrected_over", correction: effect.correction }), effect.seconds * 1000);
       return;
     // Only a secure page may copy, so over the Mac's plain address nothing is copied; nor is a refused copy.
     case "copy":

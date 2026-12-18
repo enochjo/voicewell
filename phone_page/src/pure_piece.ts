@@ -96,9 +96,10 @@ export type Screen =
   // The page is in the session, where the Phone's audio connection opens at `audioAddress`. Until it has `joined`, a
   // Guest's page shows the "I speak" grid and Join. It shows the `bubbles` it was sent, as the Phone link shows them,
   // and its feed's `notes` among them, beside its recorder's part, each voice by the
-  // Voice name last told it, in `names`, and nothing of the lines it is sent. Each Bubble a correction changed in the
-  // last 2 seconds is `highlightedBubbles`, by its id, with the number of the last correction that changed it, of the
-  // `corrections` it was told of so far. It keeps the Target language it `speaks`, the session's `sourceLanguages`,
+  // Voice name last told it, in `names`, and nothing of the lines it is sent. While the session is correcting who said
+  // what, the Bubbles shown as it began are `correcting`, else it is null. Each Bubble a correction changed in the last
+  // 2 seconds is `justCorrected`, by its id, with what it changed and the number of the last correction that changed
+  // it, of the `corrections` it was told of so far. It keeps the Target language it `speaks`, the session's `sourceLanguages`,
   // and how many Phones are `here`, which its `menu` shows, closed or open at one of its panels. The Host's page is `hosting` the session at its Session address, which
   // lets in a Guest's Phone with its invite; a Guest's page hosts nothing. While someone names a voice, the Bubble they
   // tapped is `naming`, grown into the naming card as it was when tapped; else it is null. Once Copy link has copied
@@ -110,7 +111,8 @@ export type Screen =
       readonly hosting: { readonly sessionAddress: string; readonly invite: string } | null;
       readonly bubbles: readonly Bubble[];
       readonly names: ReadonlyMap<number, string>;
-      readonly highlightedBubbles: ReadonlyMap<number, number>;
+      readonly correcting: readonly Bubble[] | null;
+      readonly justCorrected: ReadonlyMap<number, JustCorrected>;
       readonly corrections: number;
       readonly recorder: RecorderPart;
       readonly speaks: string | null;
@@ -226,8 +228,8 @@ export type Happening =
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
   // The open Phone connection `connection` closed, as the Phone link names it, after an error too.
   | { readonly kind: "connection_closed"; readonly connection: Connection; readonly closed: ClosedAs }
-  // The highlight of the Bubbles the correction numbered `correction` changed has shown for its time.
-  | { readonly kind: "highlight_over"; readonly correction: number }
+  // What the correction numbered `correction` changed has shown as just corrected for its time.
+  | { readonly kind: "just_corrected_over"; readonly correction: number }
   // The person tapped the Bubble numbered `bubble`, one the page shows.
   | { readonly kind: "bubble_tapped"; readonly bubble: number }
   // The person tapped Save on the naming card, with `name` typed in its text box, as typed.
@@ -297,8 +299,8 @@ export type Effect =
   | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
   // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
   | { readonly kind: "let_go"; readonly connection: Connection }
-  // After `seconds`, come back as highlight_over for the correction numbered `correction`.
-  | { readonly kind: "highlight_for"; readonly seconds: number; readonly correction: number }
+  // After `seconds`, come back as just_corrected_over for the correction numbered `correction`.
+  | { readonly kind: "just_corrected_for"; readonly seconds: number; readonly correction: number }
   // Copy `text` for pasting anywhere; once copied, come back as link_copied. A page that may not copy does nothing.
   | { readonly kind: "copy"; readonly text: string }
   // After `seconds`, come back as copied_over.
@@ -529,15 +531,15 @@ export function next(screen: Screen, happening: Happening): Step {
     }
     case "connection_closed":
       return afterClosed(screen, happening.connection, happening.closed);
-    case "highlight_over": {
+    case "just_corrected_over": {
       // The session may have been lost since.
       if (screen.kind !== "in_session") {
         return unchanged(screen);
       }
-      const highlightedBubbles = new Map(
-        [...screen.highlightedBubbles].filter(([, correction]) => correction !== happening.correction),
+      const justCorrected = new Map(
+        [...screen.justCorrected].filter(([, corrected]) => corrected.correction !== happening.correction),
       );
-      return { screen: { ...screen, highlightedBubbles }, effects: [] };
+      return { screen: { ...screen, justCorrected }, effects: [] };
     }
     case "bubble_tapped": {
       assertShowing(screen, "in_session");
@@ -778,12 +780,67 @@ export function namingCard(
   return { who: voiceShown(screen, screen.naming.voice), said: [...screen.naming.translated, ...screen.naming.spoken] };
 }
 
-/** How `bubble`, one of the Bubbles `screen` shows, looks: "corrected" for a while after a correction changes it. */
-export function bubbleLook(
-  screen: Extract<Screen, { readonly kind: "in_session" }>,
-  bubble: Bubble,
-): "corrected" | "plain" {
-  return screen.highlightedBubbles.has(bubble.id) ? "corrected" : "plain";
+/**
+ * How a Bubble looks: plain; or for a moment after a correction changed it, its Voice name as just corrected; or else
+ * the words the correction changed, by their place among its `translated` words and among its Partial words, `spoken`.
+ */
+export type BubbleLook =
+  | { readonly kind: "plain" }
+  | { readonly kind: "voice_corrected" }
+  | { readonly kind: "words_corrected"; readonly translated: readonly number[]; readonly spoken: readonly number[] };
+
+// What a correction changed of a Bubble: its Voice; or else the `words` it changed, each by its place among the
+// Bubble's translated then Partial words.
+type Change = { readonly kind: "voice" } | { readonly kind: "words"; readonly words: ReadonlyMap<number, string> };
+
+type JustCorrected = { readonly correction: number; readonly change: Change };
+
+/** How `bubble`, one of the Bubbles `screen` shows, looks: what a correction changed of it, for a while after. */
+export function bubbleLook(screen: Extract<Screen, { readonly kind: "in_session" }>, bubble: Bubble): BubbleLook {
+  const change = screen.justCorrected.get(bubble.id)?.change;
+  if (change === undefined) {
+    return { kind: "plain" };
+  }
+  if (change.kind === "voice") {
+    return { kind: "voice_corrected" };
+  }
+  // A word stays marked only while it still shows where it did: one that took its place since, as its translation
+  // does, isn't the correction's.
+  const marked = (words: readonly string[], from: number) =>
+    words.flatMap((word, place) => (change.words.get(from + place) === word ? [place] : []));
+  const translated = marked(bubble.translated, 0);
+  const spoken = marked(bubble.spoken, bubble.translated.length);
+  return translated.length + spoken.length === 0 ? { kind: "plain" } : { kind: "words_corrected", translated, spoken };
+}
+
+// What the correction changed of the Bubble `before`, shown as `after` now: its Voice, else the words it shows that
+// `before` didn't; null for nothing. A word both show, kept in their order, is unchanged, so words a merge joined in
+// mark, not those after them that only moved along.
+function changeMade(before: Bubble, after: Bubble): Change | null {
+  if (before.voice !== after.voice) {
+    return { kind: "voice" };
+  }
+  const was = [...before.translated, ...before.spoken];
+  const now = [...after.translated, ...after.spoken];
+  const kept = Array.from({ length: was.length + 1 }, () => new Array<number>(now.length + 1).fill(0));
+  for (let i = was.length - 1; i >= 0; i--) {
+    for (let j = now.length - 1; j >= 0; j--) {
+      kept[i]![j] = was[i] === now[j] ? kept[i + 1]![j + 1]! + 1 : Math.max(kept[i + 1]![j]!, kept[i]![j + 1]!);
+    }
+  }
+  const words = new Map<number, string>();
+  for (let i = 0, j = 0; j < now.length; ) {
+    if (i < was.length && was[i] === now[j]) {
+      i++;
+      j++;
+    } else if (i < was.length && kept[i + 1]![j]! >= kept[i]![j + 1]!) {
+      i++;
+    } else {
+      words.set(j, now[j]!);
+      j++;
+    }
+  }
+  return words.size === 0 ? null : { kind: "words", words };
 }
 
 /** The Speaking cue `bubble` shows after its words while more of them may still show; null while it shows none. */
@@ -1039,7 +1096,8 @@ function afterTold(screen: Screen, message: ToPhone): Step {
             message.kind === "hosts_phone" ? { sessionAddress: screen.sessionAddress, invite: message.invite } : null,
           bubbles: [],
           names: new Map(),
-          highlightedBubbles: new Map(),
+          correcting: null,
+          justCorrected: new Map(),
           corrections: 0,
           recorder: { kind: "ready" },
           speaks: screen.speaks,
@@ -1066,20 +1124,29 @@ function afterTold(screen: Screen, message: ToPhone): Step {
     case "line_saved":
     case "live_line":
     case "live_line_ended":
-    case "voice_changed":
       assertShowing(screen, "in_session");
       return unchanged(screen);
-    // Each Bubble it changed was sent again just before; each is highlighted for about 2 seconds.
+    // A correction begins by moving lines to another voice, so the page keeps the Bubbles shown before it, to see
+    // what it changes. Each move of a correction comes before any Bubble it sends, so keeping them again at each changes
+    // nothing, and a move that ended in no correction leaves nothing behind.
+    case "voice_changed":
+      assertShowing(screen, "in_session");
+      return { screen: { ...screen, correcting: screen.bubbles }, effects: [] };
+    // Each Bubble it changed was sent again since it began; what it changed of each shows for about 2 seconds.
     case "corrected": {
       assertShowing(screen, "in_session");
       const correction = screen.corrections + 1;
-      const highlightedBubbles = new Map(screen.highlightedBubbles);
-      for (const bubble of message.bubbles) {
-        highlightedBubbles.set(bubble, correction);
+      const justCorrected = new Map(screen.justCorrected);
+      for (const before of screen.correcting ?? []) {
+        const after = screen.bubbles.find((bubble) => bubble.id === before.id);
+        const change = after === undefined ? null : changeMade(before, after);
+        if (change !== null) {
+          justCorrected.set(before.id, { correction, change });
+        }
       }
       return {
-        screen: { ...screen, highlightedBubbles, corrections: correction },
-        effects: [{ kind: "highlight_for", seconds: 2, correction }],
+        screen: { ...screen, correcting: null, justCorrected, corrections: correction },
+        effects: [{ kind: "just_corrected_for", seconds: 2, correction }],
       };
     }
     // A voice's Bubbles show its Voice name, as the Stand-in Phone shows them (spec #615, story 23).
@@ -1246,7 +1313,7 @@ const LET_IN: ToPhone = { kind: "guests_phone", audio_path: "/audio" };
 
 /**
  * Every screen a Phone page showed, from `received`, each message it was sent and the second it arrived, in order:
- * the screen shown at any second, exactly as it was then, each message and each highlight's end taken at its own
+ * the screen shown at any second, exactly as it was then, each message and the end of each just-corrected mark taken at its own
  * second, none twice or skipped. A page `alreadyLetIn` is shown let in as a Guest's from the start, before its first
  * message; any other is shown joining until a message lets it in.
  */
@@ -1257,28 +1324,28 @@ export function screensShown(
   const messages = alreadyLetIn ? [{ at: Number.NEGATIVE_INFINITY, message: LET_IN }, ...received] : received;
   let screen = opened(NEVER_REACHED).screen;
   const shown = [{ at: Number.NEGATIVE_INFINITY, screen }];
-  const highlightsEnding: { at: number; correction: number }[] = [];
+  const correctionsEnding: { at: number; correction: number }[] = [];
   const take = (at: number, step: Step) => {
     screen = step.screen;
     for (const effect of step.effects) {
-      if (effect.kind === "highlight_for") {
-        highlightsEnding.push({ at: at + effect.seconds, correction: effect.correction });
+      if (effect.kind === "just_corrected_for") {
+        correctionsEnding.push({ at: at + effect.seconds, correction: effect.correction });
       }
     }
     shown.push({ at, screen });
   };
-  const endHighlightsUntil = (until: number) => {
-    highlightsEnding.sort((one, other) => one.at - other.at);
-    for (let ending = highlightsEnding[0]; ending !== undefined && ending.at <= until; ending = highlightsEnding[0]) {
-      highlightsEnding.shift();
-      take(ending.at, next(screen, { kind: "highlight_over", correction: ending.correction }));
+  const endCorrectionsUntil = (until: number) => {
+    correctionsEnding.sort((one, other) => one.at - other.at);
+    for (let ending = correctionsEnding[0]; ending !== undefined && ending.at <= until; ending = correctionsEnding[0]) {
+      correctionsEnding.shift();
+      take(ending.at, next(screen, { kind: "just_corrected_over", correction: ending.correction }));
     }
   };
   for (const { at, message } of messages) {
-    endHighlightsUntil(at);
+    endCorrectionsUntil(at);
     take(at, next(screen, { kind: "message_arrived", text: JSON.stringify(message) }));
   }
-  endHighlightsUntil(Number.POSITIVE_INFINITY);
+  endCorrectionsUntil(Number.POSITIVE_INFINITY);
   // The screen shown at `at`: the last that began by then, found by halving.
   return (at) => {
     let low = 0;

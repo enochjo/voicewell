@@ -1,6 +1,6 @@
 // What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Benchmark's Viewer draws it as the Phone page did.
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   bubbleLook,
   feedShown,
@@ -41,20 +41,33 @@ export function SessionView({
         const beneath = wordsBeneath(bubble);
         const cue = speakingCue(bubble);
         const mark = notTranslatedMark(bubble);
+        const look = bubbleLook(screen, bubble);
         return (
           // A Bubble types in its words in the Target language, then as heard the words that may still change, in grey,
           // or translated the Speaking cue while more may show, and shows the words heard behind its translation, already
-          // read, in small text beneath; it shows no voice until its first Saved line.
-          <li
-            key={bubble.id}
-            className={bubbleLook(screen, bubble) === "corrected" ? "bubble corrected" : "bubble"}
-            {...(tapped === null ? {} : tappable(() => tapped(bubble.id)))}
-          >
-            {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
-            <Typed words={bubble.translated} typesIn={typesIn} />
+          // read, in small text beneath; it shows no voice until its first Saved line. What a correction just changed,
+          // its voice or some of its words, glows for a moment.
+          <li key={bubble.id} className="bubble" {...(tapped === null ? {} : tappable(() => tapped(bubble.id)))}>
+            {bubble.voice === 0 ? null : (
+              <>
+                <span className={look.kind === "voice_corrected" ? "corrected" : undefined}>
+                  {voiceShown(screen, bubble.voice)}
+                </span>
+                {": "}
+              </>
+            )}
+            <Typed
+              words={bubble.translated}
+              typesIn={typesIn}
+              corrected={look.kind === "words_corrected" ? look.translated : []}
+            />
             {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
             <span className="spoken">
-              <Typed words={bubble.spoken} typesIn={typesIn} />
+              <Typed
+                words={bubble.spoken}
+                typesIn={typesIn}
+                corrected={look.kind === "words_corrected" ? look.spoken : []}
+              />
             </span>
             {cue === null ? null : (
               <span className="speaking-cue">
@@ -95,8 +108,17 @@ export function Words({ words }: { readonly words: readonly string[] }) {
 }
 
 // `words`, each followed by one space but the last, their new letters typing themselves in quickly enough to keep
-// up with a burst, or all of them shown at once unless `typesIn`; letters a correction changed show at once.
-function Typed({ words, typesIn }: { readonly words: readonly string[]; readonly typesIn: boolean }) {
+// up with a burst, or all of them shown at once unless `typesIn`; letters a correction changed show at once, and the
+// words at the places `corrected` glow as just corrected.
+function Typed({
+  words,
+  typesIn,
+  corrected,
+}: {
+  readonly words: readonly string[];
+  readonly typesIn: boolean;
+  readonly corrected: readonly number[];
+}) {
   const text = words.join(" ");
   const typed = useRef({ text, letters: typesIn ? 0 : text.length });
   if (typed.current.text !== text) {
@@ -124,7 +146,25 @@ function Typed({ words, typesIn }: { readonly words: readonly string[]; readonly
     });
     return () => cancelAnimationFrame(frame);
   }, [text]);
-  return text.slice(0, Math.ceil(typed.current.letters));
+  const shown = Math.ceil(typed.current.letters);
+  if (corrected.length === 0) {
+    return text.slice(0, shown);
+  }
+  let from = 0;
+  return words.map((word, place) => {
+    const start = from;
+    from += word.length + 1;
+    if (start >= shown) {
+      return null;
+    }
+    const letters = word.slice(0, shown - start);
+    return (
+      <Fragment key={place}>
+        {place === 0 ? "" : " "}
+        {corrected.includes(place) ? <span className="corrected">{letters}</span> : letters}
+      </Fragment>
+    );
+  });
 }
 
 // How many letters of `after` show at once, `before` having shown `letters` of its own: those typed stay, a word a

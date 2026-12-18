@@ -128,7 +128,8 @@ export interface VoiceNamed {
 
 /**
  * Tells a Phone that moving lines between voices just renamed the Saved lines `lines` and made each of the Bubbles
- * `bubbles` one, each sent before this. The Phone highlights each Bubble for a moment, so a reader sees what changed.
+ * `bubbles` one, each sent before this. For a moment the Phone marks what the move changed of each Bubble it shows,
+ * its Voice or else only the words it changed, so a reader sees what changed.
  */
 export interface Corrected {
   readonly kind: "corrected";

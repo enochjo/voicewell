@@ -137,10 +137,36 @@
   border-radius: var(--corner-bubble);
   padding: var(--space-em-s) var(--space-em-bubble);
   margin-bottom: var(--space-em-m);
-  transition: background-color var(--motion-tint) ease;
 }
-.bubble.corrected {
-  background-color: var(--corrected);
+/* A word or Voice name a correction just changed fades in where it stands, quickly, while it glows a little longer. */
+.bubble .corrected {
+  border-radius: var(--corner-bar);
+  animation:
+    corrected-fade-in var(--motion-fade-in) ease-out,
+    corrected-glow var(--motion-glow) ease-out;
+}
+@keyframes corrected-fade-in {
+  from {
+    opacity: var(--fade-in-from);
+  }
+}
+@keyframes corrected-glow {
+  from {
+    background-color: var(--corrected-glow);
+    box-shadow: 0 0 0 var(--space-em-tiny) var(--corrected-glow);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 var(--space-em-tiny) transparent;
+  }
+}
+/* With Reduce motion the glow neither fades nor moves: it shows still, for as long as the change shows as just made. */
+@media (prefers-reduced-motion: reduce) {
+  .bubble .corrected {
+    animation: none;
+    background-color: var(--corrected-glow);
+    box-shadow: 0 0 0 var(--space-em-tiny) var(--corrected-glow);
+  }
 }
 .spoken {
   opacity: var(--fainter);

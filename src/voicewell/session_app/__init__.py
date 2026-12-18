@@ -360,7 +360,7 @@ class SessionApp:
             for language, bubbles in given.items():
                 rebuilt.setdefault(language, []).extend(bubbles)
         # Then every Phone is told which Saved lines each move renamed, and which Bubbles in its Target language it
-        # made one, each sent again just before, so it highlights them for a moment.
+        # made one, each sent again just before, so it marks what changed for a moment.
         if renamed or rebuilt:
             for phone, reads_in in self._phones.items():
                 made_one = () if reads_in is None else rebuilt.get(reads_in, ())

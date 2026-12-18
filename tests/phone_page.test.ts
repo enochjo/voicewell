@@ -112,6 +112,22 @@ function bubblesOn(screen: Screen) {
   return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
 }
 
+// The session's message sending Bubble `id` of `voice`, its `translated` words then its Partial words, `spoken`.
+function bubbleOf(id: number, voice: number, translated: readonly string[], spoken: readonly string[] = []) {
+  return { kind: "bubble", id, voice, translated, spoken, heard: [], speaking: false, not_translated: false };
+}
+
+// `screen` told each of `messages` in turn, as the session sends them; the last step, with every effect along the way.
+function told(screen: Screen, messages: readonly object[]): Step {
+  let step: Step = { screen, effects: [] };
+  const effects: Step["effects"][number][] = [];
+  for (const message of messages) {
+    step = next(step.screen, { kind: "message_arrived", text: JSON.stringify(message) });
+    effects.push(...step.effects);
+  }
+  return { screen: step.screen, effects };
+}
+
 // `words` as one line of text, each followed by one space but the last.
 function text(words: readonly string[]): string {
   return words.join(" ");
@@ -154,7 +170,8 @@ describe("Joining a session", () => {
         hosting: { sessionAddress: "https://session.voicewell.test", invite: "invite-1" },
         bubbles: [],
         names: new Map(),
-        highlightedBubbles: new Map(),
+        correcting: null,
+        justCorrected: new Map(),
         corrections: 0,
         recorder: { kind: "ready" },
         speaks: "eng_Latn",
@@ -193,7 +210,8 @@ describe("Joining a session", () => {
       hosting: null,
       bubbles: [],
       names: new Map(),
-      highlightedBubbles: new Map(),
+      correcting: null,
+      justCorrected: new Map(),
       corrections: 0,
       recorder: { kind: "ready" },
       speaks: "kor_Hang",
@@ -731,20 +749,82 @@ describe("Showing Bubbles", () => {
     expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
   });
 
-  test("a Bubble a correction changed shows as just corrected, and plain again once its time is over", () => {
-    const shown = next(readyToRecord().screen, { kind: "message_arrived", text: bubbleSent(0, "좋은") });
-    const corrected = next(shown.screen, {
-      kind: "message_arrived",
-      text: '{"kind": "corrected", "lines": [0], "bubbles": [0]}',
-    });
+  test("after a correction only the words it changed show as just corrected, and plain again once their time is over", () => {
+    const shown = told(readyToRecord().screen, [bubbleOf(0, 1, ["좋은", "아침"], ["입니다"])]);
+    // Voice 2's line is moved to Voice 1, so the session sends Bubble 0 again, made one with it, then the correction.
+    const corrected = told(shown.screen, [
+      { kind: "voice_changed", was: 2, voice: 1, lines: [3] },
+      bubbleOf(0, 1, ["좋은", "저녁", "아침"], ["입니다", "네"]),
+      { kind: "corrected", lines: [3], bubbles: [0] },
+    ]);
     assertInSession(corrected.screen);
-    const over = next(corrected.screen, { kind: "highlight_over", correction: corrected.screen.corrections });
+    const over = next(corrected.screen, { kind: "just_corrected_over", correction: corrected.screen.corrections });
 
     assertInSession(shown.screen);
     assertInSession(over.screen);
-    expect(bubbleLook(shown.screen, shown.screen.bubbles[0]!)).toBe("plain");
-    expect(bubbleLook(corrected.screen, corrected.screen.bubbles[0]!)).toBe("corrected");
-    expect(bubbleLook(over.screen, over.screen.bubbles[0]!)).toBe("plain");
+    expect(bubbleLook(shown.screen, shown.screen.bubbles[0]!)).toEqual({ kind: "plain" });
+    // "저녁" among its translated words and "네" among its Partial words are new.
+    expect(bubbleLook(corrected.screen, corrected.screen.bubbles[0]!)).toEqual({
+      kind: "words_corrected",
+      translated: [1],
+      spoken: [1],
+    });
+    expect(corrected.effects).toEqual([{ kind: "just_corrected_for", seconds: 2, correction: 1 }]);
+    expect(bubbleLook(over.screen, over.screen.bubbles[0]!)).toEqual({ kind: "plain" });
+  });
+
+  test("a word a correction changed stops showing as just corrected once other words take its place", () => {
+    const shown = told(readyToRecord().screen, [bubbleOf(0, 1, ["좋은", "아침"], ["입니다"])]);
+    const corrected = told(shown.screen, [
+      { kind: "voice_changed", was: 2, voice: 1, lines: [3] },
+      bubbleOf(0, 1, ["좋은", "저녁", "아침"], ["입니다", "네"]),
+      { kind: "corrected", lines: [3], bubbles: [0] },
+    ]);
+    // Its Partial words' translation arrives while the correction still shows.
+    const translated = told(corrected.screen, [bubbleOf(0, 1, ["좋은", "저녁", "아침", "이에요", "예"])]);
+
+    assertInSession(translated.screen);
+    expect(bubbleLook(translated.screen, translated.screen.bubbles[0]!)).toEqual({
+      kind: "words_corrected",
+      translated: [1],
+      spoken: [],
+    });
+  });
+
+  test("a voice change that ended in no correction leaves nothing to mark at the next correction", () => {
+    const shown = told(readyToRecord().screen, [bubbleOf(0, 1, ["좋은"])]);
+    // Voice 2 is merged into Voice 1 with no line or Bubble of its own, so no correction is sent.
+    const merged = told(shown.screen, [{ kind: "voice_changed", was: 2, voice: 1, lines: [] }]);
+    const grown = told(merged.screen, [bubbleOf(0, 1, ["좋은", "아침"])]);
+    const corrected = told(grown.screen, [
+      { kind: "voice_changed", was: 3, voice: 1, lines: [4] },
+      bubbleOf(0, 1, ["좋은", "아침", "네"]),
+      { kind: "corrected", lines: [4], bubbles: [0] },
+    ]);
+
+    assertInSession(corrected.screen);
+    expect(bubbleLook(corrected.screen, corrected.screen.bubbles[0]!)).toEqual({
+      kind: "words_corrected",
+      translated: [2],
+      spoken: [],
+    });
+  });
+
+  test("a Bubble a correction moved to another Voice shows its Voice name as just corrected, not its words", () => {
+    const shown = told(readyToRecord().screen, [bubbleOf(0, 1, ["좋은"]), bubbleOf(1, 2, ["네", "맞아요"])]);
+    // Voice 2's lines are moved to Voice 3, so the session sends Bubble 1 again as Voice 3's, then the correction.
+    const corrected = told(shown.screen, [
+      { kind: "voice_changed", was: 2, voice: 3, lines: [1] },
+      bubbleOf(1, 3, ["네", "맞아요"]),
+      { kind: "corrected", lines: [1], bubbles: [] },
+    ]);
+
+    const screen = corrected.screen;
+    assertInSession(screen);
+    expect(screen.bubbles.map((bubble) => bubbleLook(screen, bubble))).toEqual([
+      { kind: "plain" },
+      { kind: "voice_corrected" },
+    ]);
   });
 
   test("a Bubble shows the Speaking cue while more of its words may show, and none once they won't", () => {

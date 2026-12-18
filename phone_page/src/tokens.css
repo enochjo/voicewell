@@ -17,15 +17,20 @@
   --danger: #ff3b30;
   --recording: #34c759;
   --not-translated: #9a5b00;
-  --corrected: #fff4c2;
+  --corrected: #f5b800;
   --frosted: rgba(255, 255, 255, 0.45);
   --glass: rgba(246, 246, 248, 0.78);
   --shadow: rgba(0, 0, 0, 0.22);
+  /* The correction glow, washed in at the strongest of the three strengths the owner compared on a phone; one
+     colour for every voice */
+  --glow-strength: 65%;
+  --corrected-glow: color-mix(in srgb, var(--corrected) var(--glow-strength), transparent);
 
   /* Fading: opacity for text that matters less */
   --faded: 0.6;
   --fainter: 0.5;
   --cue-dim: 0.25;
+  --fade-in-from: 0.3;
 
   /* Text sizes, as Apple names them; the em ones follow the text around them */
   --text-footnote: 13px;
@@ -97,10 +102,11 @@
 
   /* Motion */
   --motion-bar: 2s;
-  --motion-tint: 0.6s;
   --motion-cue: 1.2s;
   --motion-naming: 0.2s;
   --motion-menu: 0.25s;
+  --motion-glow: 2s;
+  --motion-fade-in: 0.4s;
   --grow-from-scale: 0.94;
   --grow-from-opacity: 0.4;
   /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
@@ -112,7 +118,6 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-bar: 0s;
-    --motion-tint: 0s;
     --motion-cue: 0s;
     --motion-naming: 0s;
     --motion-menu: 0s;
