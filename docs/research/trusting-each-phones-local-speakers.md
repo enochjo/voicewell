@@ -1,0 +1,68 @@
+# What trusting each Phone's Local speakers would change
+
+**Conclusion: taking each Phone's Diarizer slot (its Local speaker) as the person, and nothing else, would show 1 Voice for 1 Speaker where the shipped app shows 8 (median, 1 phone), 2 for 2 where it shows 13, raise Coverage by 9 to 20 points, and keep Purity at 99%. No slot drifted to the other Speaker in any 30 s stretch. What Coverage still lacks is speech the Diarizer never marked, not the wrong person: about four-fifths of the speech in no Voice has no Diarizer turn at all. One of our own rules also drops heard words more than 0.5 s from any Turn. The Clips are 2 minutes long with 1 or 2 Speakers, so this shows nothing about long sessions or more people.**
+
+Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), read-only, at `0a374687`, for ADR 184. Neither measurement changed the app or its Config.
+
+## 1. What the speech in no Voice is
+
+The shipped Config was replayed through the Diarization benchmark, which kept run `2026-12-18-0020-diarization`, with a read-only hook.
+
+Coverage counts Reference speech time, not words: each Speaker's Reference spans joined together are the whole, and each Diarizer Turn, all Phones pooled, is credited to the Voice whose shown words overlap it most. A Turn no shown word overlaps is in no Voice (`src/voicewell/benchmark/diarization.py`, the Coverage code). So "in no Voice" is Reference time under no Turn that has a word.
+
+Shares of Speaker time:
+
+| Condition | In no Voice | Under no Diarizer Turn | In a Turn with no word shown | Shown word outside every Turn |
+|---|---|---|---|---|
+| 1 speaker, 1 phone | 19.9% | 16.3% | 3.6% | 0.7% |
+| 1 speaker, 2 phones | 19.5% | 15.8% | 3.7% | 0.8% |
+| 2 speakers, 1 phone | 24.5% | 18.9% | 5.6% | 1.5% |
+| 2 speakers, 2 phones | 25.3% | 18.4% | 6.9% | 1.5% |
+
+- Counted by words: 9–14% of Reference words lie mostly in no Voice, and 5–10% have neither a Turn nor any shown word near them. Reference words with no shown word near them in time: 23% with 1 Speaker, 26–30% with 2.
+- One rule drops words for lack of a Turn: a word more than 0.5 s from every Turn on its Phone is never shown, unless it comes after the last Turn (`src/voicewell/transcript/word_scorer.py`, `nearest_turn_seconds`).
+- The 2-speaker figures here (about 25%) are below the 27–29% in `which-turns-start-extra-voices.md` on the PR 1016 branch, probably because that note averages per Clip rather than pooling time; the 1-speaker figures match.
+
+## 2. Each Phone's Local speaker as the person
+
+Each Clip's Stored model outputs were read directly. For one Phone, every Diarizer Turn was joined by its slot number, and each slot taken as one Voice; Coverage and Purity were then computed by the Diarization benchmark's own helpers, so only the choice of Voice differs from a run. Two crediting rules:
+
+- **Time:** every Turn counts, shown word or not.
+- **Shown:** a Turn counts only if it overlaps a Saved line that run `2026-12-18-0020-diarization` showed for that Clip. Lines stand in for word times, so this is slightly more generous than the benchmark's own rule.
+
+Against that run, the shipped Config played by Cross-validation:
+
+| 1 phone | Coverage median / lowest | Purity median / lowest | Voices median / total |
+|---|---|---|---|
+| 1 speaker, Local speaker (time) | 82.7% / 78.1% | – | 1 / 8 |
+| 1 speaker, Local speaker (shown) | 78.2% / 71.0% | – | 1 / 8 |
+| 1 speaker, shipped | 69.6% / 65.4% | – | 8 / 33 |
+| 2 speakers, Local speaker (time) | 74.6% / 70.5% | 99.1% / 98.7% | 2 / 11 |
+| 2 speakers, Local speaker (shown) | 70.8% / 58.1% | 99.3% / 99.1% | 2 / 11 |
+| 2 speakers, shipped | 54.8% / 34.0% | 98.75% / 96.8% | 13 / 73 |
+
+Clip by Clip, first Phone, time rule (Coverage, Voices; shipped in brackets):
+
+| Clip | Length | Local speakers' speech | Coverage | Voices |
+|---|---|---|---|---|
+| 1-speaker-1 | 120 s | 74.4 s | 78.1% (65.4%) | 1 (8) |
+| 1-speaker-2 | 120 s | 90.6 s | 87.8% (69.6%) | 1 (8) |
+| 1-speaker-3 | 114 s | 79.2 s, 0.3 s | 79.2% (71.8%) | 2 (5) |
+| 1-speaker-4 | 117 s | 93.0 s | 89.3% (87.8%) | 1 (3) |
+| 1-speaker-5 | 120 s | 80.4 s, 5.5 s, 1.2 s | 82.7% (68.3%) | 3 (9) |
+| 2-speakers-6 | 107 s | 43.9 s, 26.4 s | 70.5% (46.2%) | 2 (20) |
+| 2-speakers-7 | 119 s | 61.9 s, 46.1 s, 0.4 s | 84.9% (68.5%) | 3 (12) |
+| 2-speakers-8 | 118 s | 50.6 s, 38.9 s | 74.6% (60.5%) | 2 (17) |
+| 2-speakers-9 | 114 s | 52.5 s, 26.2 s | 73.9% (34.0%) | 2 (11) |
+| 2-speakers-10 | 121 s | 49.9 s, 53.8 s | 80.0% (54.8%) | 2 (13) |
+
+- **Drift.** Each 2-speaker Clip was cut into 30 s quarters. In every quarter, every slot held at most 0.2 s in which only the other Speaker was talking. No slot switched person late in a Clip. Overlap tables show 5 to 15 s of mixing, but that is time both Speakers talk at once, which Purity counts the same way.
+- **Slots used.** No Clip used a fourth slot; the extra slots are a few seconds at most (5.5 s in 1-speaker-5) and mostly under 1.5 s.
+- **2 phones.** Each Speaker stayed on one slot on each Phone, but the slot numbers can differ between Phones: in 2-speakers-7 and 2-speakers-9 the two Speakers are swapped between them. The second Phone's own Coverage is lower (52–71%) because it starts hearing later in 2-speakers-7, -8 and -9. Linking slots across Phones needs voiceprints, so the 2-phone Condition was not scored.
+
+## Method and limits
+
+- The single-Phone play uses the first Phone's beats from the Clip's one Stored model output, as the benchmark's 1-phone Condition does. The Reference is taken to be on the session clock.
+- Voices counted are slots with any credited Turn; the shipped "total" sums Voices over a Condition's Clips.
+- Throwaway scripts, not kept: they imported the Diarization benchmark's private Coverage helpers and the Stored model output reader, and are fully described above.
+- **Not shown:** sessions longer than 2 minutes (ADR 77 held that the Diarizer's memory "splits or swaps speakers over a long session", without a figure), more than 2 Speakers at once, and the Diarizer's limit of 8 Local speakers per Phone (its model card; our Stored model outputs carry 8 chances per frame).

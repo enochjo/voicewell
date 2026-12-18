@@ -9,3 +9,5 @@ We dropped the Recognising line rather than keep it in another form. It answered
 Unmeasured, and worth watching: the three-turn weight; and taking an Enrolled voice as heard at the session's start. The scorer weighs time since a voice last spoke, and was never fitted on a voice from an earlier session, so someone whose first words come many minutes in, and whose voiceprint is only moderately like their Enrolled voice, may show first as a new voice and take their name by a Merge once both hold ten seconds of speech. Treating it as always just heard would make it attract other people's turns. The Diarization benchmark can't show any of this: its Clips have no Group, so it plays with no Enrolled voices (ADR 178).
 
 Since ADR 181, there is no Merge by sound, so whole voices never join an Enrolled voice that way: only Turns do, by the speaker scorer, which now weighs likeness alone. The ten seconds remain only as the Enrolled voice's weight.
+
+ADR 184, decided and not yet built, matches an Enrolled voice to a Local speaker by its pooled voiceprint, on sound alone, rather than Turn by Turn at the Clustering threshold.

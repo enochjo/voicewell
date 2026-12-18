@@ -118,20 +118,16 @@ _Avoid_: Card list, allow list, whitelist
 A real person talking, as a **Reference** records them. What the app guesses about them is a **Voice**.
 _Avoid_: Person (when measuring), participant
 
-**Turn**:
-One stretch of speech the app hears as one **Speaker**'s, before it is given to a **Voice**.
-_Avoid_: Diarizer turn, segment, piece
+**Local speaker**:
+One person the app tells apart by sound in one **Phone**'s audio, kept as the same one for that Phone's whole **Recording**. Each belongs to one **Voice**; Local speakers on different Phones can belong to the same one. In diarization research, a local speaker, as against a global one.
+_Avoid_: Slot, channel, Diarizer speaker, Turn
 
 **Voice**:
-The app's guess, for one session, at one **Speaker**, told apart by how they sound, and shown as "Voice 2" until given a **Voice name**. Each **Saved line** is said by one. In diarization research it is a cluster.
+The app's guess, for one session, at one **Speaker**, made of one or more **Local speakers** that sound alike, and shown as "Voice 2" until given a **Voice name**. Each **Saved line** is said by one. In diarization research it is a cluster.
 _Avoid_: Temporary voice, cluster (when talking about the app)
 
-**Clustering threshold**:
-How sure the app must be that a **Turn** is the same **Speaker** as a **Voice** before putting them together. A **Hyperparameter**, set in the **Config**.
-_Avoid_: Join dial, cutoff
-
 **Merge**:
-The app deciding that two **Voices** are one **Speaker**, after which the second's lines show under the first. Today only when both are given one **Voice name**: merging by sound is off until it earns its place again (ADR 181).
+The app deciding that two **Voices** are one **Speaker**, because they sound alike or are given one **Voice name**, after which the second's lines, earlier ones included, show under the first.
 _Avoid_: Join, cleanup
 
 **Enrolled voice**:
@@ -251,7 +247,7 @@ A model or model setting tried beside today's, such as a different speech model 
 _Avoid_: Candidate build, variant, experiment
 
 **Hyperparameter**:
-A choice a person makes about how the app behaves, never learned from **Clips**, such as the **Clustering threshold** or which inputs a scorer weighs.
+A choice a person makes about how the app behaves, never learned from **Clips**, such as how long a **Bubble** waits for a pause or which inputs a scorer weighs.
 _Avoid_: Voice settings, dial, knob, setting (alone)
 
 **Coefficient**:
@@ -303,7 +299,7 @@ One request to Haiku to translate a **Bubble**'s new **Final words** into one **
 _Avoid_: Translation ask, Ask, Haiku call, API call
 
 **Error**:
-One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as a missed **Turn**, one person shown as two **Voices**, or a **Clause** left untranslated. Against the last run it is compared with, each is new, fixed or still there; with no last run, each is just found.
+One mistake a **Benchmark** run made that a reader would notice, at one moment of a **Clip** or meeting, such as missed speech, one person shown as two **Voices**, or a **Clause** left untranslated. Against the last run it is compared with, each is new, fixed or still there; with no last run, each is just found.
 _Avoid_: Flag, problem, issue, slip
 
 **Viewer**:
@@ -311,5 +307,5 @@ The page that shows one **Benchmark** run beside the last run it is compared wit
 _Avoid_: Watching, replay, playback, At panel
 
 **Trace**:
-What happened inside the app during one **Clip** of a **Benchmark** run, each at its instant: what was heard, words picked, **Turns** given to **Voices** and **Merges**, lines cut, translations requested, and what each **Phone** was sent.
+What happened inside the app during one **Clip** of a **Benchmark** run, each at its instant: what was heard, words picked, words given to **Local speakers**, **Local speakers** given to **Voices**, **Merges**, lines cut, translations requested, and what each **Phone** was sent.
 _Avoid_: Intestines, debug log, internals

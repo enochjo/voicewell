@@ -13,3 +13,5 @@ The Clustering threshold stays at 0.8 by judgement; the fit doesn't choose it. T
 One more loss, in the session tests: where Bob talks over Ann's "we book the hall", her line now shows under a voice of its own (Voice 3) rather than under hers (Voice 1). The guessed-words test checks only the words, since it is about guessing; the split stays, a small case of one person split over two voices.
 
 Since ADR 181, none of this holds for the speaker scorer: the Training set and its Validation set are gone, the scorer is fitted on the Test set with likeness as its one input, the Clustering threshold is 0.5, and there is no Merge by sound; since ADR 183 its inputs are chosen by a penalized fit. The figures above are kept as the record of why plain likeness was chosen.
+
+ADR 184, decided and not yet built, keeps plain likeness but compares voiceprints pooled over a whole Local speaker rather than one Turn's, and retires the Clustering threshold.

@@ -7,3 +7,5 @@ Their inputs are chosen from a fixed pool, by one fit with a penalty that pulls 
 We chose two scorers over one scorer, as before ADR 181, which filled the inputs one question lacks with 0 and added a flag for which question it was. The flag shifts a whole question's chances, but a product with a filled-in 0 has its Coefficient fitted partly on values that mean nothing. The cost, accepted: a second set of Coefficients, and the same-moment scorer learns from 2-phone moments only, so from fewer examples, which the penalty keeps modest.
 
 We chose one penalized fit over adding inputs one at a time, by forward selection or by ranking each input fitted alone. Both are well known to be unstable and to flatter the inputs they pick, and an input fitted alone can't show its worth when, like Turn length, it only helps alongside likeness. This replaces ADR 181's guard of keeping the scorer tiny.
+
+ADR 184, decided and not yet built, replaces both scorers: PR 1016, which built them, was not merged, and who said it will follow each Phone's Local speakers instead.
