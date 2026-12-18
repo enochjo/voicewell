@@ -1,6 +1,6 @@
 // What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the screen the pure piece gives. The Phone page draws
 // it below its recorder's part, and the Benchmark's Viewer draws it as the Phone page did.
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   bubbleLook,
   feedShown,
@@ -20,6 +20,12 @@ export function SessionView({
   readonly screen: Extract<Screen, { readonly kind: "in_session" }>;
   readonly tapped: ((bubble: number) => void) | null;
 }) {
+  // Words already there when the feed is first drawn, on opening or rejoining, were said before: they show whole.
+  const firstDraw = useRef(true);
+  useEffect(() => {
+    firstDraw.current = false;
+  }, []);
+  const typesIn = !firstDraw.current;
   return (
     <ol className="feed">
       {feedShown(screen).map((item, place) => {
@@ -36,19 +42,19 @@ export function SessionView({
         const cue = speakingCue(bubble);
         const mark = notTranslatedMark(bubble);
         return (
-          // A Bubble shows its words in the Target language, then as heard the words that may still change, in grey,
-          // or translated the Speaking cue while more may show, and any words heard behind its translation in small
-          // text beneath; it shows no voice until its first Saved line.
+          // A Bubble types in its words in the Target language, then as heard the words that may still change, in grey,
+          // or translated the Speaking cue while more may show, and shows the words heard behind its translation, already
+          // read, in small text beneath; it shows no voice until its first Saved line.
           <li
             key={bubble.id}
             className={bubbleLook(screen, bubble) === "corrected" ? "bubble corrected" : "bubble"}
             {...(tapped === null ? {} : tappable(() => tapped(bubble.id)))}
           >
             {bubble.voice === 0 ? "" : `${voiceShown(screen, bubble.voice)}: `}
-            <Words words={bubble.translated} />
+            <Typed words={bubble.translated} typesIn={typesIn} />
             {bubble.translated.length > 0 && bubble.spoken.length > 0 ? " " : ""}
             <span className="spoken">
-              <Words words={bubble.spoken} />
+              <Typed words={bubble.spoken} typesIn={typesIn} />
             </span>
             {cue === null ? null : (
               <span className="speaking-cue">
@@ -86,4 +92,67 @@ function tappable(tap: () => void) {
 // `words`, each followed by one space but the last.
 export function Words({ words }: { readonly words: readonly string[] }) {
   return words.join(" ");
+}
+
+// `words`, each followed by one space but the last, their new letters typing themselves in quickly enough to keep
+// up with a burst, or all of them shown at once unless `typesIn`; letters a correction changed show at once.
+function Typed({ words, typesIn }: { readonly words: readonly string[]; readonly typesIn: boolean }) {
+  const text = words.join(" ");
+  const typed = useRef({ text, letters: typesIn ? 0 : text.length });
+  if (typed.current.text !== text) {
+    typed.current = { text, letters: lettersKept(typed.current.text, typed.current.letters, text) };
+  }
+  const [, redraw] = useState(0);
+  useLayoutEffect(() => {
+    const letterTime = motionSeconds("--motion-typing-letter");
+    const from = typed.current.letters;
+    if (letterTime === 0) {
+      typed.current = { text, letters: text.length };
+      redraw((count) => count + 1);
+      return;
+    }
+    // Typing never trails what has arrived by more than the catch-up time, so a reader is never left waiting.
+    const perSecond = Math.max(1 / letterTime, (text.length - from) / motionSeconds("--motion-typing-catch-up"));
+    const startedAt = performance.now();
+    let frame = requestAnimationFrame(function type(now) {
+      const letters = Math.min(text.length, from + (Math.max(0, now - startedAt) / 1000) * perSecond);
+      typed.current = { text, letters };
+      redraw((count) => count + 1);
+      if (letters < text.length) {
+        frame = requestAnimationFrame(type);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [text]);
+  return text.slice(0, Math.ceil(typed.current.letters));
+}
+
+// How many letters of `after` show at once, `before` having shown `letters` of its own: those typed stay, a word a
+// correction changed shows whole once typing reached it, and new words after it still type in.
+function lettersKept(before: string, letters: number, after: string): number {
+  let same = 0;
+  while (same < before.length && same < after.length && before[same] === after[same]) {
+    same += 1;
+  }
+  if (letters <= same) {
+    return letters;
+  }
+  let sameAtEnd = 0;
+  while (
+    sameAtEnd < before.length - same &&
+    sameAtEnd < after.length - same &&
+    before[before.length - 1 - sameAtEnd] === after[after.length - 1 - sameAtEnd]
+  ) {
+    sameAtEnd += 1;
+  }
+  if (letters > before.length - sameAtEnd) {
+    return letters + after.length - before.length;
+  }
+  const wordEnd = after.indexOf(" ", Math.min(letters, after.length));
+  return wordEnd === -1 ? after.length : wordEnd;
+}
+
+// The motion token `name`, in seconds, as the phone's settings leave it.
+function motionSeconds(name: string): number {
+  return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
 }

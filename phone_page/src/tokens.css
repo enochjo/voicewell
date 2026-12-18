@@ -103,9 +103,12 @@
   --motion-menu: 0.25s;
   --grow-from-scale: 0.94;
   --grow-from-opacity: 0.4;
+  /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
+  --motion-typing-letter: 0.02s;
+  --motion-typing-catch-up: 0.3s;
 }
 
-/* The phone's Reduce motion setting stills every motion: nothing slides, grows, fades or pulses. */
+/* The phone's Reduce motion setting stills every motion: nothing slides, grows, fades, pulses or types. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-bar: 0s;
@@ -113,5 +116,7 @@
     --motion-cue: 0s;
     --motion-naming: 0s;
     --motion-menu: 0s;
+    --motion-typing-letter: 0s;
+    --motion-typing-catch-up: 0s;
   }
 }
