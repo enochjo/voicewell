@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sets up a machine to work on Voicewell: every library as the lock files pin it, and the push gate, which refuses a
-# push to main or one that fails the Static checks. Safe to run again at any time.
+# Sets up a machine to work on Voicewell: every library as the lock files pin it, a browser agents can drive, and the
+# push gate, which refuses a push to main or one that fails the Static checks. Safe to run again at any time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,6 +13,16 @@ fi
 uv sync --locked
 uv run --locked npm ci --no-audit --no-fund
 git config core.hooksPath scripts/git-hooks
+
+# A browser agents can drive; browse finds it only through CHROME_PATH, so this machine's settings name it.
+uv run --locked npx playwright install chromium
+main_checkout=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+uv run --locked node -e '
+const fs = require("fs");
+const file = process.argv[1] + "/.claude/settings.local.json";
+const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+settings.env = { ...settings.env, CHROME_PATH: require("playwright").chromium.executablePath() };
+fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");' "$main_checkout"
 
 echo "✅ Set up. Every push now runs the Static checks (no tests) and refuses a push to main."
 echo "   The Static checks and Tests run on GitHub for every pull request; run scripts/check and scripts/test to run them here too."

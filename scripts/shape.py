@@ -13,7 +13,7 @@ from project_settings import ROOT, SEAMS, VITEST_SEAMS, Seam
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
 SCRIPT_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"}
-TEST_LIBRARY_IMPORT = re.compile(r"""(from|import|require\()\s*['"](vitest|@playwright/test)['"]""")
+TEST_LIBRARY_IMPORT = re.compile(r"""(from|import|require\()\s*['"]vitest['"]""")
 SCRIPT_IMPORT = re.compile(r"""(?:from|import|import\(|require\()\s*['"]([^'"]+)['"]""")
 
 
