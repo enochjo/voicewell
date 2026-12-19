@@ -268,9 +268,10 @@ function Parts() {
       <h3 className="section-label">3 · Danger button</h3>
       <DangerButton>End for everyone</DangerButton>
 
-      <h3 className="section-label">4 · Row: a list with icons</h3>
+      <h3 className="section-label">4 · Row: a list with icons, a long value wrapping</h3>
       <Rows>
         <Row icon={<LanguageIcon />} label="I speak" value={nameOf(speaks)} end="opens" />
+        <Row icon={<GroupIcon />} label="Group" value="Thursday evening Korean conversation club" end="opens" />
         <Row icon={<MicIcon />} label="Mic" end="on" />
         <Row icon={<MicIcon />} label="Mic" end="off" />
         <Row icon={<TrashIcon />} label="Delete Account" look="danger" />

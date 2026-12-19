@@ -302,12 +302,21 @@ path = "tests/test_languages.py"
 title = "The languages"
 interface = ["voicewell.languages", "voicewell.settings"]
 
-# Vitest runs it and the Viewer's (vitest.config.ts's include); the others, pytest.
+# Vitest runs it, the drawn Phone page's and the Viewer's (vitest.config.ts's include); the others, pytest.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page.test.ts"
 title = "The Phone page"
 interface = ["phone_page/src/pure_piece"]
 libraries = ["vitest"]
+
+# The Phone page as a phone draws it: the built page in WebKit, its Front desk and session faked at the network by
+# messages typed by the Phone link. It pictures every place and pop-up for scripts/shoot and fails where words are cut
+# off.
+[[tool.voicewell.test-seams]]
+path = "tests/phone_page_drawn.test.ts"
+title = "The Phone page, drawn"
+interface = ["phone_page/src/phone_link"]
+libraries = ["vitest", "playwright", "vite"]
 
 # The Viewer's data half, read from a sample of what the Viewer sends its page, which scripts/check reads through the
 # Viewer file's one definition.

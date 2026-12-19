@@ -113,11 +113,11 @@
 .list-row-label {
   flex: 1;
 }
-/* A value never wraps, so a figure such as a Receipt's reads whole on its line. */
+/* A value too long for its line wraps under itself, kept to the right edge, so no word is ever cut off. */
 .list-row-value {
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: right;
 }
 .list-row.danger {
   color: var(--danger);

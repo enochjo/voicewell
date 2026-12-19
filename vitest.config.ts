@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // its tests, a run takes its turn on the Mac, as pytest's runs do (#424).
 export default defineConfig({
   test: {
-    include: ["tests/phone_page.test.ts", "tests/viewer.test.ts"],
+    include: ["tests/phone_page.test.ts", "tests/phone_page_drawn.test.ts", "tests/viewer.test.ts"],
     globalSetup: ["./scripts/test-runs-take-turns.mjs"],
   },
 });

@@ -1,6 +1,6 @@
 # Installs what the Tests (tests.yml) run on, after the checkout.
 name: Install
-description: Python and its libraries, and the Phone page's libraries, from the lock files.
+description: Python and its libraries, and the Phone page's libraries, from the lock files, and WebKit.
 
 runs:
   using: composite
@@ -25,3 +25,7 @@ runs:
     - name: Install the Phone page's libraries
       shell: bash
       run: uv run --locked npm ci --no-audit --no-fund
+    # WebKit and the Linux libraries it needs, which the drawn Phone page's test draws the page in.
+    - name: Install WebKit
+      shell: bash
+      run: uv run --locked npx playwright install --with-deps webkit

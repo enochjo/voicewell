@@ -13,6 +13,8 @@ fi
 uv sync --locked
 uv run --locked npm ci --no-audit --no-fund
 git config core.hooksPath scripts/git-hooks
+# WebKit, which scripts/shoot and the drawn Phone page's test draw the page in as an iPhone.
+uv run --locked npx playwright install webkit
 
 # A browser agents can drive; browse finds it only through CHROME_PATH, so this machine's settings name it.
 uv run --locked npx playwright install chromium
