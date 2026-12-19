@@ -1,5 +1,5 @@
 // The Phone page as an iPhone draws it, its Front desk and session faked: every place, and every pop-up open on one,
-// in every stress state of DESIGN_STANDARDS.md. Each is pictured into phone_page/shots for a person or agent to look
+// in every stress state below. Each is pictured into phone_page/shots for a person or agent to look
 // at, and the test fails where any words are cut off.
 import { type BrowserContext, devices, type Page, webkit } from "playwright";
 import { build } from "vite";

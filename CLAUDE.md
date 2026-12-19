@@ -1,6 +1,7 @@
 ## Testing
 
 - Run only the Tests for what you touched `scripts/check`.
+- After changing the Phone page's look, run `scripts/shoot` and look at the pictures.
 
 ## Agent skills
 
