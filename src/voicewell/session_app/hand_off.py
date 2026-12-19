@@ -1,5 +1,5 @@
 """Who-spoke-when's hand-off to Bubbles in one session: kept as a session hears, then replayed instead of hearing, so
-the session plays on as it did, Bubbles, Phones and Trace alike, with nothing heard (ADR 179)."""
+the session plays on as it did, Bubbles, Phones and Trace alike, with nothing heard (ADR 180)."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable

@@ -21,7 +21,7 @@ No.
 
 ## What it means for Voicewell
 
-Stickiness matters (about 5 points here) when nothing else marks turns; the paper doesn't test it with a turn-marker in front. Our Diarizer already marks them, which is why ADR 184 leaves the belief out.
+Stickiness matters (about 5 points here) when nothing else marks turns; the paper doesn't test it with a turn-marker in front. Our Diarizer already marks them, which is why ADR 186 leaves the belief out.
 
 ## Not verified
 

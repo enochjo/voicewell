@@ -22,7 +22,7 @@ Yes; no option to correct a label afterwards.
 
 ## What it means for Voicewell
 
-The source of the term "local speaker" (ADR 184 and the glossary). Little speech must not shape a person's voice, though here it can still start a new person.
+The source of the term "local speaker" (ADR 186 and the glossary). Little speech must not shape a person's voice, though here it can still start a new person.
 
 ## Not verified
 

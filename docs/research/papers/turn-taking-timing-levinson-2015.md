@@ -23,7 +23,7 @@ Not applicable.
 
 ## What it means for Voicewell
 
-On two-person phone calls one person usually holds the floor, and overlaps are short and often involve listener reactions. Our Diarizer already encodes this, which is why ADR 184 adds no "people keep talking" belief.
+On two-person phone calls one person usually holds the floor, and overlaps are short and often involve listener reactions. Our Diarizer already encodes this, which is why ADR 186 adds no "people keep talking" belief.
 
 ## Not verified
 

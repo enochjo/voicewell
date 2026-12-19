@@ -23,7 +23,7 @@ Text and ROVER live; CNC offline.
 
 ## What it means for Voicewell
 
-Combining devices helped words and speakers; speaker mix-ups fell most in relative terms (44%), though false alarms fell about as much in absolute terms. Devices of very different quality shouldn't get equal votes; the paper's own remedy is beamforming or weighting by quality. ADR 184's clearest-Phone rule is one such weighting.
+Combining devices helped words and speakers; speaker mix-ups fell most in relative terms (44%), though false alarms fell about as much in absolute terms. Devices of very different quality shouldn't get equal votes; the paper's own remedy is beamforming or weighting by quality. ADR 186's clearest-Phone rule is one such weighting.
 
 ## Not verified
 

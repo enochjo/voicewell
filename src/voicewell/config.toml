@@ -1,4 +1,4 @@
-# The shipped Config: every Hyperparameter, the only place each lives (docs/adr/0182).
+# The shipped Config: every Hyperparameter, kept in one place (docs/adr/0182).
 # The app plays it from the next session started after it is merged; a Benchmark run plays it unless given another.
 # Each entry keeps the reason for its value and where that value came from.
 

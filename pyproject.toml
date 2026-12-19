@@ -459,7 +459,7 @@ layers = [
     "mac | remembered | stopped",
 ]
 
-# Neither benchmark imports the other, so each is played, compared and shown alone (ADR 179).
+# Neither benchmark imports the other, so each is played, compared and shown alone (ADR 180).
 [[tool.importlinter.contracts]]
 name = "Neither benchmark imports the other"
 type = "independence"

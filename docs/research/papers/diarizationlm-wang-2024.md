@@ -24,7 +24,7 @@ Not stated; no latency given. Main results are 2-speaker phone calls.
 
 ## What it means for Voicewell
 
-Its word rule never drops a word. Rereading the words to fix names can pay off, but only with a well fine-tuned model, and mainly on 2-person calls; an untuned one hurt, and some fine-tunes did too. Parked in ADR 184.
+Its word rule never drops a word. Rereading the words to fix names can pay off, but only with a well fine-tuned model, and mainly on 2-person calls; an untuned one hurt, and some fine-tunes did too. Parked in ADR 186.
 
 ## Not verified
 

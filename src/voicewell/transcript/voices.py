@@ -14,7 +14,7 @@ from voicewell.transcript.local_speakers import LocalSpeaker
 from voicewell.transcript.voice_decision import Pooled, VoiceDecisionNumbers, at_once
 
 # How much a Enrolled voice's start-of-session copy weighs in its voice, as seconds of speech, a whole voice's, so live
-# speech soon outweighs it. An unmeasured starting value (ADR 177).
+# speech soon outweighs it. An unmeasured starting value (ADR 186).
 SEEDED_SECONDS = 10.0
 # The Updating line, a likeness, so one wrong match doesn't change who a Enrolled voice sounds like: where about
 # 1 in 1,000 pairs of strangers' pooled voices pass (docs/research/updating-line.md).

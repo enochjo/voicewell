@@ -1,7 +1,3 @@
 # 132. The Host pays exact cost, and Voicewell takes a Cut at purchase
 
-The Host pays for each session from their own Credits at exact cost: the GPU at RunPod's hourly price, its disk included, for every minute begun from renting to the end, start-up minutes and failed starts included, plus Haiku at Anthropic's published price per token. Guests join free. Each minute is charged as it begins. The Host's Phone is warned when 5 minutes' worth is left, and can buy more from the session's menu, paying in a tab of its own so the session carries on; when Credits can't cover the next minute the session ends the way it does at the longest run. An ended session stays reachable until the Front desk next asks for Haiku's tokens, so Haiku's last minute is charged too, at the cost of up to a minute more GPU time. Every session ends with a Receipt showing each figure, and the history shows its start-up minutes, its minutes once ready and Haiku as lines of their own.
-
-Voicewell earns only a Cut stated up front when Credits are bought: the buyer sees what they pay, Stripe's fee, the 10% Cut and what they get, before paying. Unused bought Credits can be refunded at any time, with no conditions. The owner can give Gifts, which are spent first and never refunded. Credits never expire.
-
-We chose a Cut at purchase over a markup on usage so every figure on a Receipt can be checked against RunPod's and Anthropic's own prices, and the only money Voicewell keeps is shown once, before paying.
+The Host pays RunPod's and Anthropic's published prices for their sessions, and Voicewell earns a 10% Cut, shown when Credits are bought. We chose this over a markup on usage so every figure on a Receipt can be checked against those providers' own prices.

@@ -12,7 +12,7 @@ from voicewell.transcript import VoiceDecisionNumbers
 from voicewell.transcript.word_scorer import WordScorerNumbers
 
 # The one Source language the scorers are fitted on and judged by Cross-validation in, the one the Diarization
-# benchmark plays: English alone, until one speaker kept as one Voice works there (ADR 0178).
+# benchmark plays: English alone for now (ADR 180).
 SOURCE_LANGUAGE = "eng_Latn"
 # The fit each Clip play was played with, as a run's results.json keeps it by the Clip play's name in the Viewer: the
 # Clips it learned from and its numbers.

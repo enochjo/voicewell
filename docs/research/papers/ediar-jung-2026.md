@@ -23,7 +23,7 @@ Yes.
 
 ## What it means for Voicewell
 
-It trusts the same Diarizer's slots we will (ADR 184) and only intervenes once all 8 slots are in use, which is the remedy if our slot limit ever matters. Revision buys little within the slots' range: nothing on the real corpora, and a 3 s horizon got most of the gain only on synthetic many-speaker LibriSpeech. Flicker is not measured.
+It trusts the same Diarizer's slots we will (ADR 186) and only intervenes once all 8 slots are in use, which is the remedy if our slot limit ever matters. Revision buys little within the slots' range: nothing on the real corpora, and a 3 s horizon got most of the gain only on synthetic many-speaker LibriSpeech. Flicker is not measured.
 
 ## Not verified
 

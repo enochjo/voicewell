@@ -22,7 +22,7 @@ Yes; the registry is unreliable for roughly the first 1–2 minutes (recall 40% 
 
 ## What it means for Voicewell
 
-Short look-ahead buys a few points; re-clustering with all the evidence fixes several times more. This is why ADR 184 has no fixed window and lets names change whenever evidence changes.
+Short look-ahead buys a few points; re-clustering with all the evidence fixes several times more. This is why ADR 186 has no fixed window and lets names change whenever evidence changes.
 
 ## Not verified
 

@@ -116,7 +116,7 @@ class SessionApp:
         def transcript_made(saying: Recorder) -> Transcript:
             return Transcript(self._source_languages, dials, enrolled, saying)
 
-        # Who-spoke-when's hand-off to Bubbles, as a played table keeps it or replays it instead of hearing (ADR 179).
+        # Who-spoke-when's hand-off to Bubbles, as a played table keeps it or replays it instead of hearing (ADR 180).
         self._transcript: Transcript | KeptTranscript | ReplayedWhoSpokeWhen
         self._hearing: Hearing | ReplayedWhoSpokeWhen
         if isinstance(who_spoke_when, HandOff):

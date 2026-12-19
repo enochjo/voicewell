@@ -22,7 +22,7 @@ Yes; past output is not revised, by our reading of its method (not stated outrig
 
 ## What it means for Voicewell
 
-The speaker cache keeps each speaker in the same slot across chunks, the premise of ADR 184. Holding for a whole long session is our inference, not tested here.
+The speaker cache keeps each speaker in the same slot across chunks, the premise of ADR 186. Holding for a whole long session is our inference, not tested here.
 
 ## Not verified
 

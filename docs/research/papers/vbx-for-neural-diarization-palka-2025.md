@@ -22,7 +22,7 @@ Offline.
 
 ## What it means for Voicewell
 
-This looks like our failure: 91% of our extra Voices start from Turns under 1 s (they show it on one recording, without a frequency). The fix that worked for them is to build people only from long speech and attach short speech afterwards. Their "local speaker" is our Diarizer's slot on one Phone (ADR 184).
+This looks like our failure: 91% of our extra Voices start from Turns under 1 s (they show it on one recording, without a frequency). The fix that worked for them is to build people only from long speech and attach short speech afterwards. Their "local speaker" is our Diarizer's slot on one Phone (ADR 186).
 
 ## Not verified
 

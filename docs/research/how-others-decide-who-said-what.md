@@ -1,6 +1,6 @@
 # How others decide who said what, and what it means for Voicewell
 
-**Conclusion: the closest published system to ours saw our failure: short segments formed a false person, and keeping them out of building people, then attaching them afterwards, helped. Two live systems also hold short speech back from shaping or making a person. The common rule gives a word with no turn the nearest speaker, though not every system keeps every word. Where the "people keep talking" belief was tested without a turn-marker it mattered; with a neural diarizer in front, published work set it to zero without testing it. Short look-ahead buys a few points; re-sorting with all the evidence fixes several times more. On combining devices the evidence is mixed: voting on finished labels usually beats a typical device and often the best one, but devices of very different quality need weighting, and no paper compared picking the clearest device per moment against voting on phones. These findings, with our own measurement in [What trusting each Phone's Local speakers would change](trusting-each-phones-local-speakers.md), led to ADR 184.**
+**Conclusion: the closest published system to ours saw our failure: short segments formed a false person, and keeping them out of building people, then attaching them afterwards, helped. Two live systems also hold short speech back from shaping or making a person. The common rule gives a word with no turn the nearest speaker, though not every system keeps every word. Where the "people keep talking" belief was tested without a turn-marker it mattered; with a neural diarizer in front, published work set it to zero without testing it. Short look-ahead buys a few points; re-sorting with all the evidence fixes several times more. On combining devices the evidence is mixed: voting on finished labels usually beats a typical device and often the best one, but devices of very different quality need weighting, and no paper compared picking the clearest device per moment against voting on phones. These findings, with our own measurement in [What trusting each Phone's Local speakers would change](trusting-each-phones-local-speakers.md), led to ADR 186.**
 
 Read on 18 December 2026, for spec work after PR 1016 showed that tuning the speaker scorer's inputs moves little. 27 papers and one vendor's pages, each read in full unless its note says otherwise. Each has its own note in [papers/](papers/), with its PDF beside it. Checked against the PDFs on 18 December 2026, and corrected where notes or this overview went beyond them.
 
@@ -41,7 +41,7 @@ On the 10 Clips, one Speaker shows as a median of 8 Voices, and 91% of the extra
 
 ## How it led to our decisions
 
-| Finding | Decision in ADR 184 |
+| Finding | Decision in ADR 186 |
 |---|---|
 | Short speech formed false people in the closest system; building people from long speech helped | A new person only when a new Local speaker sounds like no one known; short speech rides on its Local speaker |
 | Our Diarizer keeps people in slots by first arrival, and on our Clips the slots never drifted | Each Phone's Local speakers are trusted, with pooled voiceprints as a check |

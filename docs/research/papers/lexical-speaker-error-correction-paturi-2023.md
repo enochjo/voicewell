@@ -21,7 +21,7 @@ Not discussed; no latency is given.
 
 ## What it means for Voicewell
 
-A trained text-reading corrector helps on mostly 2-person calls. The paper says nothing about words with no turn. Parked in ADR 184 until the Local-speaker design is built and measured.
+A trained text-reading corrector helps on mostly 2-person calls. The paper says nothing about words with no turn. Parked in ADR 186 until the Local-speaker design is built and measured.
 
 ## Not verified
 

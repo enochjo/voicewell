@@ -21,7 +21,7 @@ Yes; we run it in `low_latency` mode (1.04 s).
 
 ## What it means for Voicewell
 
-Each Phone can keep up to 8 Local speakers. ADR 184 accepts that limit. The paper doesn't test slot stability over long sessions.
+Each Phone can keep up to 8 Local speakers. ADR 186 accepts that limit. The paper doesn't test slot stability over long sessions.
 
 ## Not verified
 
