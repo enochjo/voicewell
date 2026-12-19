@@ -45,11 +45,18 @@ from voicewell.phone_link import (
     CheckoutOpened,
     DeleteAccountAnswer,
     DeletionHeld,
+    EndStartAnswer,
+    ReceiptAnswer,
+    ReceiptKept,
+    ReceiptNotYet,
+    END_START,
+    SESSION_RECEIPT,
     GettingAGpu,
     GroupMade,
     Groups,
     GuestWayIn,
     MembershipRefused,
+    Receipt,
     RefundAnswer,
     Refunded,
     RefundHeld,
@@ -58,6 +65,7 @@ from voicewell.phone_link import (
     SignedIn,
     SignedOut,
     SignInState,
+    StartEnded,
     StartFailed,
     Starting,
     StartProgress,
@@ -101,6 +109,7 @@ GOOGLE = FakeGoogleSignIn(GOOGLE_CLIENT_ID)
 # The owner's Google account, named in the Front desk's settings by its email, and someone else's.
 OWNER = GoogleAccount("google-id-1", "Enoch", "owner@voicewell.test")
 SOMEONE = GoogleAccount("google-id-2", "Sam", "sam@voicewell.test")
+SOMEONE_ELSE = GoogleAccount("google-id-3", "Ana", "ana@voicewell.test")
 # The Session addresses Cloudflare's fake makes for the first and second sessions.
 FIRST_ADDRESS = "https://session-1.voicewell.test"
 SECOND_ADDRESS = "https://session-2.voicewell.test"
@@ -267,11 +276,17 @@ def start_a_session(desk: TestClient, mark: str | None, group: str = TRIAL) -> R
 def started(desk: TestClient, folder: Path, group: str = TRIAL, host: GoogleAccount = OWNER) -> str:
     """The mark a Phone keeps on starting a session for `group` signed in as `host`, given a $5.00 Gift first, as the
     Front desk keeping its database in `folder` answered it."""
+    return start_answered(desk, folder, group, host).mark
+
+
+def start_answered(desk: TestClient, folder: Path, group: str = TRIAL, host: GoogleAccount = OWNER) -> Starting:
+    """The Front desk's answer to a Phone starting a session for `group` signed in as `host`, given a $5.00 Gift first,
+    the Front desk keeping its database in `folder`."""
     mark = signed_in(desk, host)
     run_credits(folder, "gift", host.email, "5", "to start")
     answer = START_SESSION.read(start_a_session(desk, mark, group).text)
     assert isinstance(answer, Starting)
-    return answer.mark
+    return answer
 
 
 def starting(desk: TestClient, mark: str, group: str) -> str:
@@ -314,6 +329,18 @@ def become_a_member(desk: TestClient, mark: str | None, session_address: str, in
     return desk.request(BECOME_A_MEMBER.method, BECOME_A_MEMBER.path, headers=headers)
 
 
+def session_receipt(desk: TestClient, mark: str) -> ReceiptAnswer:
+    """The Front desk's answer to a Phone keeping `mark` asking for its ended session's Receipt, as Ended does."""
+    response = desk.request(SESSION_RECEIPT.method, SESSION_RECEIPT.path, headers={MARK_HEADER: mark})
+    return SESSION_RECEIPT.read(response.text)
+
+
+def end_start(desk: TestClient, mark: str) -> EndStartAnswer:
+    """The Front desk's answer to a Phone keeping `mark` tapping End session while its session starts."""
+    response = desk.request(END_START.method, END_START.path, headers={MARK_HEADER: mark})
+    return END_START.read(response.text)
+
+
 def progress(desk: TestClient, mark: str) -> StartProgress:
     """The Front desk's answer to a Phone asking how the start it keeps `mark` for is going."""
     response = desk.request(START_PROGRESS.method, START_PROGRESS.path, headers={MARK_HEADER: mark})
@@ -331,14 +358,41 @@ class TestStartingASession:
             mark = started(desk, tmp_path)
             runpod.has_state("gpu-1", GpuState.STARTING)
             getting = progress(desk, mark)
+            step(desk, clock, 50)
             runpod.has_state("gpu-1", GpuState.RUNNING)
             setting_up = progress(desk, mark)
             made_ready(gpus)
             ready = progress(desk, mark)
 
-        assert getting == GettingAGpu()
-        assert setting_up == SettingUp()
+        # With no Receipt yet, a start-up is expected to take 3 minutes; each answer says how long this one has run.
+        assert getting == GettingAGpu(expected_seconds=180, elapsed_seconds=0)
+        assert setting_up == SettingUp(expected_seconds=180, elapsed_seconds=50)
         assert ready == WayIn(FIRST_ADDRESS, "host-pass-1")
+
+    def test_a_start_up_is_expected_to_take_as_long_as_the_start_ups_of_recent_receipts_took(
+        self, tmp_path: Path
+    ) -> None:
+        clock = a_clock()
+        runpod = FakeRunPod([A5000], clock)
+        gpus = session_gpus(runpod, ready=False)
+        with a_front_desk(runpod, gpus, tmp_path) as desk:
+            hosts = started(desk, tmp_path)
+            # Ready 3 min 30 s after renting: 4 start-up minutes begun. A minute begun is about half a minute less.
+            step_minutes(desk, clock, 3)
+            step(desk, clock, 30)
+            made_ready(gpus)
+            progress(desk, hosts)
+            step_minutes(desk, clock, 2)
+            asyncio.run(runpod.end("gpu-1"))
+            step(desk, clock, 60)
+            gpus.stops_answering(HOST_PASS_ASK)
+            gpus.stops_answering(INVITE_ASK)
+            second = starting(desk, signed_in(desk, OWNER), TRIAL)
+            runpod.has_state("gpu-2", GpuState.STARTING)
+            step(desk, clock, 10)
+            answer = progress(desk, second)
+
+        assert answer == GettingAGpu(expected_seconds=210, elapsed_seconds=10)
 
     def test_a_session_starts_on_the_cheapest_free_card_that_meets_the_card_rule_whatever_order_the_catalog_lists_them(
         self, tmp_path: Path
@@ -356,8 +410,11 @@ class TestStartingASession:
         card = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
         runpod = FakeRunPod([card], a_clock())
         with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
-            started(desk, tmp_path)
+            mark = signed_in(desk, OWNER)
+            run_credits(tmp_path, "gift", OWNER.email, "5", "to start")
+            answer = START_SESSION.read(start_a_session(desk, mark).text)
 
+        assert answer == StartFailed("No GPU is free right now.")
         assert list(runpod.running.values()) == []
 
     def test_when_no_card_that_meets_the_card_rule_is_free_the_session_does_not_start_and_no_gpu_is_left_running(
@@ -369,8 +426,11 @@ class TestStartingASession:
         runpod.has_free(A4000, 0)
         gpus = session_gpus(runpod)
         with a_front_desk(runpod, gpus, tmp_path) as desk:
-            answer = progress(desk, started(desk, tmp_path))
+            mark = signed_in(desk, OWNER)
+            run_credits(tmp_path, "gift", OWNER.email, "5", "to start")
+            answer = START_SESSION.read(start_a_session(desk, mark).text)
 
+        # Answered at once, the start leaving no mark to follow.
         assert answer == StartFailed("No GPU is free right now.")
         assert runpod.running == {}
         assert runpod.ended == {}
@@ -387,7 +447,7 @@ class TestStartingASession:
             step(desk, clock, 1)
             at_it = progress(desk, mark)
 
-        assert just_before == SettingUp()
+        assert just_before == SettingUp(expected_seconds=180, elapsed_seconds=10 * 60 - 1)
         assert at_it == StartFailed("The GPU didn't get ready in 10 minutes.")
         assert runpod.running == {}
         assert runpod.ended == {"gpu-1": A4000}
@@ -423,10 +483,52 @@ class TestStartingASession:
             hosts_way_in = progress(desk, hosts)
             once_live = started(desk, tmp_path)
             guests_ways_in = [progress(desk, while_starting), progress(desk, once_live)]
+            answered_as_host = start_answered(
+                desk, tmp_path, made(desk, signed_in(desk, SOMEONE), "Book club").group, SOMEONE
+            )
+            answered_as_guest = START_SESSION.read(start_a_session(desk, signed_in(desk, OWNER)).text)
 
         assert hosts_way_in == WayIn(FIRST_ADDRESS, "host-pass-1")
         assert guests_ways_in == [GuestWayIn(FIRST_ADDRESS, "invite-1"), GuestWayIn(FIRST_ADDRESS, "invite-1")]
-        assert runpod.running == {"gpu-1": A4000}
+        assert answered_as_host.hosting
+        assert isinstance(answered_as_guest, Starting) and not answered_as_guest.hosting
+
+    def test_the_start_answer_carries_the_session_address_and_the_invite_link_from_the_first_answer(
+        self, tmp_path: Path
+    ) -> None:
+        runpod = FakeRunPod([A4000], a_clock())
+        with a_front_desk(runpod, session_gpus(runpod, ready=False), tmp_path) as desk:
+            hosts = start_answered(desk, tmp_path)
+            # A Member starting it meanwhile is given the same, to invite with too.
+            joined = START_SESSION.read(start_a_session(desk, signed_in(desk, OWNER)).text)
+
+        assert isinstance(joined, Starting)
+        assert hosts.session_address == joined.session_address == FIRST_ADDRESS
+        assert hosts.invite == joined.invite
+        # The invite is never the Host mark, which is never shared.
+        assert hosts.invite not in ("", hosts.mark)
+
+    def test_an_early_guests_invite_is_let_in_to_a_session_still_starting_and_told_once_the_host_ended_it(
+        self, tmp_path: Path
+    ) -> None:
+        runpod = FakeRunPod([A4000], a_clock())
+        gpus = session_gpus(runpod, ready=False)
+        with a_front_desk(runpod, gpus, tmp_path) as desk:
+            hosts = start_answered(desk, tmp_path)
+            runpod.has_state("gpu-1", GpuState.STARTING)
+            getting = progress(desk, hosts.invite)
+            runpod.has_state("gpu-1", GpuState.RUNNING)
+            setting_up = progress(desk, hosts.invite)
+            made_ready(gpus)
+            ready = progress(desk, hosts.invite)
+            # A link the Host's page made from the session's own invite, as one reopened once ready does, lets in too.
+            from_the_sessions_invite = progress(desk, "invite-1")
+            end_start(desk, hosts.mark)
+            ended = progress(desk, hosts.invite)
+
+        assert isinstance(getting, GettingAGpu) and isinstance(setting_up, SettingUp)
+        assert ready == from_the_sessions_invite == GuestWayIn(FIRST_ADDRESS, "invite-1")
+        assert ended == SessionGone()
 
     def test_a_stopped_sessions_gpu_is_deleted_when_the_front_desk_starts_and_hourly(self, tmp_path: Path) -> None:
         clock = a_clock()
@@ -480,10 +582,10 @@ class TestStartingASession:
         with a_front_desk(runpod, gpus, tmp_path) as desk:
             mark = signed_in(desk, SOMEONE)
             book_club = made(desk, mark, "Book club").group
-            with_nothing = progress(desk, starting(desk, mark, book_club))
+            with_nothing = START_SESSION.read(start_a_session(desk, mark, book_club).text)
             # Enough for the RTX 2000 Ada's first 10 minutes, though not the A4000's.
             run_credits(tmp_path, "gift", SOMEONE.email, "0.14", "almost enough")
-            a_cent_short = progress(desk, starting(desk, mark, book_club))
+            a_cent_short = START_SESSION.read(start_a_session(desk, mark, book_club).text)
             refused_running = dict(runpod.running)
             refused_tunnels = dict(gpus.cloudflare.tunnels)
             run_credits(tmp_path, "gift", SOMEONE.email, "0.01", "enough")
@@ -677,16 +779,20 @@ class TestSeveralSessionsAtOnce:
             "The Session cap is 5.\nSession 1: Trial, hosted by owner@voicewell.test, started 1 Jan 2026 00:00 UTC.\n"
         )
         assert shown == (
-            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
-            "Start-up: 1 minute\n"
-            "Session: 2 minutes\n"
-            "GPU cost: $0.03\n"
-            "Haiku input: 0 tokens at $0.10 per million\n"
-            "Haiku output: 0 tokens at $0.50 per million\n"
-            "Haiku cost: $0.00\n"
-            "Total: $0.03\n"
-            "Credits before: $5.00\n"
-            "Credits after: $4.97",
+            Receipt(
+                date="Thu 1 Jan",
+                computer="RTX A5000 · $0.60/hour",
+                start_up="1 min",
+                session="2 min",
+                computer_cost="$0.03",
+                tokens_in="0 · $0.10/M",
+                tokens_out="0 · $0.50/M",
+                translation_cost="$0.00",
+                total="$0.03",
+                credits_before="$5.00",
+                credits_after="$4.97",
+                out_of_credits=False,
+            ),
         )
         assert list(runpod.running) == ["gpu-1"]
 
@@ -736,6 +842,10 @@ class TestSeveralSessionsAtOnce:
         assert held == ["$4.95", "$4.95"]
 
 
+# Why a Phone isn't let into a session's Group.
+REFUSED = "Only someone in a session, or just after it ends, can join its Group."
+
+
 class TestBecomingAMember:
     def test_a_guest_in_a_live_session_becomes_a_member_of_its_group_by_signing_in_and_finds_it_at_start(
         self, tmp_path: Path
@@ -782,22 +892,29 @@ class TestBecomingAMember:
             signed_out = become_a_member(desk, None, FIRST_ADDRESS, "invite-1")
             guests = groups(desk, guest)
 
-        assert set(refusals) == {MembershipRefused("Only someone in a live session can join its Group.")}
+        assert set(refusals) == {MembershipRefused(REFUSED)}
         assert signed_out.status_code == 401
         assert guests == Groups((), ())
 
-    def test_no_one_becomes_a_member_once_the_session_has_ended(self, tmp_path: Path) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
+    def test_a_guest_can_still_become_a_member_for_half_an_hour_after_the_session_ends(self, tmp_path: Path) -> None:
+        clock = a_clock()
+        runpod = FakeRunPod([A4000], clock)
         with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
             progress(desk, started(desk, tmp_path))
-            guest = signed_in(desk, SOMEONE)
+            early, late = signed_in(desk, SOMEONE), signed_in(desk, SOMEONE_ELSE)
             # The session ends itself, and RunPod deletes its GPU.
             asyncio.run(runpod.end("gpu-1"))
-            refused = BECOME_A_MEMBER.read(become_a_member(desk, guest, FIRST_ADDRESS, "invite-1").text)
-            guests = groups(desk, guest)
+            at_once = BECOME_A_MEMBER.read(become_a_member(desk, early, FIRST_ADDRESS, "invite-1").text)
+            step_minutes(desk, clock, 29)
+            made_up = BECOME_A_MEMBER.read(become_a_member(desk, late, FIRST_ADDRESS, "made-up-invite").text)
+            step_minutes(desk, clock, 3)
+            too_late = BECOME_A_MEMBER.read(become_a_member(desk, late, FIRST_ADDRESS, "invite-1").text)
+            earlys, lates = groups(desk, early), groups(desk, late)
 
-        assert refused == MembershipRefused("Only someone in a live session can join its Group.")
-        assert guests == Groups((), ())
+        assert at_once == BecameAMember(TRIAL, "Trial")
+        assert made_up == too_late == MembershipRefused(REFUSED)
+        assert earlys == Groups((TRIAL,), ("Trial",))
+        assert lates == Groups((), ())
 
 
 class TestSigningIn:
@@ -1029,7 +1146,7 @@ def step_minutes(desk: TestClient, clock: SteppedClock, minutes: int) -> None:
         step(desk, clock, 60)
 
 
-def receipts(desk: TestClient, mark: str) -> tuple[str, ...]:
+def receipts(desk: TestClient, mark: str) -> tuple[Receipt, ...]:
     """The Receipts the Phone signed in with `mark` is shown, newest first."""
     answer = whether_signed_in(desk, mark)
     assert isinstance(answer, SignedIn)
@@ -1066,22 +1183,27 @@ class TestChargingTheHost:
             step(desk, clock, 30)
             step_minutes(desk, clock, 8)
             # At 12:00 the 13th minute has begun; then the session ends itself, and RunPod deletes its GPU.
+            not_yet = session_receipt(desk, hosts)
             asyncio.run(runpod.end("gpu-1"))
             step(desk, clock, 60)
+            hosts_receipt = session_receipt(desk, hosts)
+            made_up = session_receipt(desk, "no-such-mark")
             shown = whether_signed_in(desk, owners)
             owners_view = run_credits(tmp_path, "receipts", OWNER.email)
 
-        receipt = (
-            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
-            "Start-up: 4 minutes\n"
-            "Session: 9 minutes\n"
-            "GPU cost: $0.13\n"
-            "Haiku input: 0 tokens at $0.10 per million\n"
-            "Haiku output: 0 tokens at $0.50 per million\n"
-            "Haiku cost: $0.00\n"
-            "Total: $0.13\n"
-            "Credits before: $5.00\n"
-            "Credits after: $4.87"
+        receipt = Receipt(
+            date="Thu 1 Jan",
+            computer="RTX A5000 · $0.60/hour",
+            start_up="4 min",
+            session="9 min",
+            computer_cost="$0.13",
+            tokens_in="0 · $0.10/M",
+            tokens_out="0 · $0.50/M",
+            translation_cost="$0.00",
+            total="$0.13",
+            credits_before="$5.00",
+            credits_after="$4.87",
+            out_of_credits=False,
         )
         assert shown == SignedIn(
             owners,
@@ -1095,7 +1217,63 @@ class TestChargingTheHost:
             (receipt,),
             BREAKDOWNS,
         )
-        assert owners_view == receipt + "\n\n"
+        assert (not_yet, hosts_receipt, made_up) == (ReceiptNotYet(), ReceiptKept(receipt), ReceiptNotYet())
+        assert owners_view == (
+            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
+            "Start-up: 4 minutes\n"
+            "Session: 9 minutes\n"
+            "GPU cost: $0.13\n"
+            "Haiku input: 0 tokens at $0.10 per million\n"
+            "Haiku output: 0 tokens at $0.50 per million\n"
+            "Haiku cost: $0.00\n"
+            "Total: $0.13\n"
+            "Credits before: $5.00\n"
+            "Credits after: $4.87\n\n"
+        )
+
+    def test_ending_a_session_during_start_up_stops_its_rental_and_its_receipt_charges_only_the_minutes_begun(
+        self, tmp_path: Path
+    ) -> None:
+        clock = a_clock()
+        runpod = FakeRunPod([A5000], clock)
+        with a_front_desk(runpod, session_gpus(runpod, ready=False), tmp_path) as desk:
+            hosts = started(desk, tmp_path)
+            # A Member who started it meanwhile joins as a Guest, and ends nothing.
+            guests = starting(desk, signed_in(desk, OWNER), TRIAL)
+            step_minutes(desk, clock, 2)
+            step(desk, clock, 30)
+            by_guest = end_start(desk, guests)
+            by_nobody = end_start(desk, "no-such-mark")
+            still_running = dict(runpod.running)
+            ended = end_start(desk, hosts)
+            # The session is watched each minute from renting, so its GPU is found gone as the third minute ends.
+            step(desk, clock, 30)
+            gone = progress(desk, hosts)
+            shown = receipts(desk, signed_in(desk, OWNER))
+
+        assert (by_guest, by_nobody) == (SessionGone(), SessionGone())
+        assert still_running == {"gpu-1": A5000}
+        assert ended == StartEnded()
+        assert runpod.ended == {"gpu-1": A5000}
+        assert runpod.running == {}
+        assert gone == SessionGone()
+        # Ended 2 min 30 s after renting: 3 minutes begun, all of them start-up, at 1 cent a minute.
+        assert shown == (
+            Receipt(
+                date="Thu 1 Jan",
+                computer="RTX A5000 · $0.60/hour",
+                start_up="3 min",
+                session="0 min",
+                computer_cost="$0.03",
+                tokens_in="0 · $0.10/M",
+                tokens_out="0 · $0.50/M",
+                translation_cost="$0.00",
+                total="$0.03",
+                credits_before="$5.00",
+                credits_after="$4.97",
+                out_of_credits=False,
+            ),
+        )
 
     def test_a_failed_start_is_charged_for_the_minutes_its_gpu_was_held(self, tmp_path: Path) -> None:
         clock = a_clock()
@@ -1106,16 +1284,20 @@ class TestChargingTheHost:
             shown = receipts(desk, signed_in(desk, OWNER))
 
         assert shown == (
-            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
-            "Start-up: 10 minutes\n"
-            "Session: 0 minutes\n"
-            "GPU cost: $0.10\n"
-            "Haiku input: 0 tokens at $0.10 per million\n"
-            "Haiku output: 0 tokens at $0.50 per million\n"
-            "Haiku cost: $0.00\n"
-            "Total: $0.10\n"
-            "Credits before: $5.00\n"
-            "Credits after: $4.90",
+            Receipt(
+                date="Thu 1 Jan",
+                computer="RTX A5000 · $0.60/hour",
+                start_up="10 min",
+                session="0 min",
+                computer_cost="$0.10",
+                tokens_in="0 · $0.10/M",
+                tokens_out="0 · $0.50/M",
+                translation_cost="$0.00",
+                total="$0.10",
+                credits_before="$5.00",
+                credits_after="$4.90",
+                out_of_credits=False,
+            ),
         )
 
     def test_the_hosts_phone_is_warned_at_5_minutes_left_and_the_session_is_ended_when_the_next_is_not_covered(
@@ -1153,17 +1335,20 @@ class TestChargingTheHost:
         assert before_the_end == (1, False)
         assert ended == (1, True)
         assert shown == (
-            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
-            "Start-up: 1 minute\n"
-            "Session: 19 minutes\n"
-            "GPU cost: $0.20\n"
-            "Haiku input: 0 tokens at $0.10 per million\n"
-            "Haiku output: 0 tokens at $0.50 per million\n"
-            "Haiku cost: $0.00\n"
-            "Total: $0.20\n"
-            "Credits before: $0.20\n"
-            "Credits after: $0.00\n"
-            "Ended because the Host's Credits ran out.",
+            Receipt(
+                date="Thu 1 Jan",
+                computer="RTX A5000 · $0.60/hour",
+                start_up="1 min",
+                session="19 min",
+                computer_cost="$0.20",
+                tokens_in="0 · $0.10/M",
+                tokens_out="0 · $0.50/M",
+                translation_cost="$0.00",
+                total="$0.20",
+                credits_before="$0.20",
+                credits_after="$0.00",
+                out_of_credits=True,
+            ),
         )
 
     def test_the_host_pays_haiku_at_anthropics_price_once_a_missed_minute_caught_up_and_the_receipt_shows_it(
@@ -1192,17 +1377,19 @@ class TestChargingTheHost:
             shown = whether_signed_in(desk, mark)
 
         assert [first, missed, caught_up] == ["$4.78", "$4.77", "$4.36"]
-        receipt = (
-            "1 Jan 2026, NVIDIA RTX A5000 at $0.60 an hour\n"
-            "Start-up: 1 minute\n"
-            "Session: 3 minutes\n"
-            "GPU cost: $0.04\n"
-            "Haiku input: 3,000,000 tokens at $0.10 per million\n"
-            "Haiku output: 600,000 tokens at $0.50 per million\n"
-            "Haiku cost: $0.60\n"
-            "Total: $0.64\n"
-            "Credits before: $5.00\n"
-            "Credits after: $4.36"
+        receipt = Receipt(
+            date="Thu 1 Jan",
+            computer="RTX A5000 · $0.60/hour",
+            start_up="1 min",
+            session="3 min",
+            computer_cost="$0.04",
+            tokens_in="3,000,000 · $0.10/M",
+            tokens_out="600,000 · $0.50/M",
+            translation_cost="$0.60",
+            total="$0.64",
+            credits_before="$5.00",
+            credits_after="$4.36",
+            out_of_credits=False,
         )
         assert shown == SignedIn(
             mark,
@@ -1603,7 +1790,7 @@ class TestRestartingTheFrontDesk:
             step(restarted, clock, 1)
             at_it = progress(restarted, hosts)
 
-        assert just_before == SettingUp()
+        assert just_before == SettingUp(expected_seconds=180, elapsed_seconds=10 * 60 - 1)
         assert at_it == StartFailed("The GPU didn't get ready in 10 minutes.")
         assert runpod.ended == {"gpu-1": A4000}
 

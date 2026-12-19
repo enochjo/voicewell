@@ -2,43 +2,82 @@
 // itself (CODING_STANDARDS.md, functional core, imperative shell). It hands on what arrives as it was received, and
 // sends what the pure piece gives as it is.
 /// <reference types="vite/client" />
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BackIcon, ChosenIcon, CloseIcon, MenuIcon, OpensIcon } from "./icons";
-import { CopyLinkButton, InviteBubble, QrCode, ShareLinkButton } from "./inviting";
+import {
+  BecomeMemberIcon,
+  BuyIcon,
+  CloseIcon,
+  CreditsIcon,
+  GroupIcon,
+  InviteIcon,
+  LanguageIcon,
+  MicIcon,
+  ReceiptIcon,
+  RefundIcon,
+  SignOutIcon,
+  TrashIcon,
+} from "./icons";
+import { InviteCard, InviteContent } from "./inviting";
+import { Menu as MenuShown } from "./menu";
+import { NamingForm, SpeaksPanel, SpeaksRows } from "./panels";
+import {
+  Calm,
+  DangerButton,
+  MainButton,
+  Panel,
+  QuietButton,
+  Row,
+  Rows,
+  ScreenTitle,
+  StartupBar,
+  TextField,
+} from "./parts";
 import {
   account,
   becomeAMember,
   buy,
   closedAs,
   deleteAccount,
+  endStart,
   groups,
   makeGroup,
   refund,
+  sessionReceipt,
   signIn as signInAsk,
   signOut,
   startProgress,
   startSession,
-  targetLanguages,
 } from "./phone_link";
 import {
   aboutSession,
   type Connection,
   copyLinkLabel,
   type Effect,
-  GROUP_NAME,
-  type GroupShown,
+  endedShown,
+  endSessionLine,
+  groupChoice,
   type Happening,
+  inviteBubbleShown,
+  invitedShown,
   inviteShown,
+  keptMenuPlace,
+  type Menu,
+  type MenuHappening,
+  type MenuPlace,
+  type MenuRow,
   membershipShown,
-  menuItems,
+  menuOpenAt,
+  menuRows,
   menuTitle,
-  nameOf,
   namingCard,
   next,
+  nextMenu,
   nextSignIn,
   opened,
-  type RecorderPart,
+  type ReceiptLine,
+  readMenuPlace,
+  receiptLines,
   type Screen,
   type SignIn,
   type SignInHappening,
@@ -47,18 +86,22 @@ import {
   signInMark,
   signInOpened,
   signInShown,
-  startLabel,
-  startUpBar,
+  startShown,
+  startTapped,
+  WORDS,
+  waitingShown,
 } from "./pure_piece";
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
-import { SessionView, Words } from "./session_view";
+import { SessionView } from "./session_view";
+import { tokenNumber } from "./token_values";
 import "./page.css";
 
 const root = createRoot(document.getElementById("page") as HTMLElement);
 let screen: Screen;
 let signIn: SignIn;
+let menu: Menu = "closed";
 
 // Each Phone connection the page holds open, by the name the pure piece's effects give it, with how to let go of it.
 interface Held {
@@ -71,6 +114,11 @@ const justStarted = new Map<Connection, () => void>();
 // Where in the browser's own storage the page keeps its sign-in mark, and the mark that gets it back into its session.
 const signInKey = "sign_in";
 const markKey = "mark";
+// Where it keeps the Group and I speak of the last start, for Start to offer next time.
+const startKey = "start";
+// Where it keeps where the reader docked the menu button, and the place kept when the page opened.
+const menuPlaceKey = "menu_button";
+const menuPlaceKept = readMenuPlace(localStorage.getItem(menuPlaceKey));
 // The tab opened for Stripe's Checkout page as Buy was last tapped, or null when the browser opened none.
 let checkoutTab: Window | null = null;
 // Each Phone page ask of signing in, by the name the pure piece's effects give it.
@@ -89,6 +137,18 @@ function take(step: Step): void {
   }
   for (const effect of step.effects) {
     perform(effect);
+  }
+}
+
+function happenToMenu(happening: MenuHappening): void {
+  const step = nextMenu(menu, happening);
+  menu = step.menu;
+  draw();
+  if (step.happening !== null) {
+    happen(step.happening);
+  }
+  if (step.signInHappening !== null) {
+    happenToSignIn(step.signInHappening);
   }
 }
 
@@ -157,32 +217,40 @@ function takeSignIn(step: SignInStep): void {
         checkoutTab?.close();
         checkoutTab = null;
         break;
+      case "ask_groups": {
+        const [ask, answered] =
+          effect.ask === "groups"
+            ? ([groups, "groups_answered"] as const)
+            : ([makeGroup, "group_made_answered"] as const);
+        void fetch(ask.path, { method: ask.method, headers: effect.headers })
+          .then((response) => response.text())
+          .then(
+            (text) => happenToSignIn({ kind: answered, text }),
+            () => happenToSignIn({ kind: "groups_unreached" }),
+          );
+        break;
+      }
     }
   }
 }
 
-// Draws the screen and the sign-in, each as last taken; neither is drawn before both are.
+// Draws the screen, the sign-in and the menu, each as last taken; nothing is drawn before the screen and sign-in are.
 function draw(): void {
   if (screen !== undefined && signIn !== undefined) {
-    root.render(<Page screen={screen} signIn={signIn} />);
+    root.render(
+      <>
+        <Page screen={screen} signIn={signIn} />
+        <PageMenu screen={screen} signIn={signIn} menu={menu} />
+      </>,
+    );
   }
 }
 
 function perform(effect: Effect): void {
   switch (effect.kind) {
-    case "ask_groups": {
-      const [ask, answered] =
-        effect.ask === "groups"
-          ? ([groups, "groups_answered"] as const)
-          : ([makeGroup, "group_made_answered"] as const);
-      void fetch(ask.path, { method: ask.method, headers: effect.headers })
-        .then((response) => response.text())
-        .then(
-          (text) => happen({ kind: answered, text }),
-          () => happen({ kind: "groups_unreached" }),
-        );
+    case "keep_start":
+      localStorage.setItem(startKey, effect.kept);
       return;
-    }
     case "start_session":
       void fetch(startSession.path, { method: startSession.method, headers: effect.headers })
         .then((response) => response.text())
@@ -244,6 +312,26 @@ function perform(effect: Effect): void {
       return;
     case "copied_for":
       setTimeout(() => happen({ kind: "copied_over" }), effect.seconds * 1000);
+      return;
+    case "end_start":
+      setTimeout(() => {
+        void fetch(endStart.path, { method: endStart.method, headers: effect.headers })
+          .then((response) => response.text())
+          .then(
+            (text) => happen({ kind: "start_end_answered", text, headers: effect.headers }),
+            () => happen({ kind: "start_end_unreached", headers: effect.headers }),
+          );
+      }, effect.after * 1000);
+      return;
+    case "ask_receipt":
+      setTimeout(() => {
+        void fetch(sessionReceipt.path, { method: sessionReceipt.method, headers: effect.headers })
+          .then((response) => response.text())
+          .then(
+            (text) => happen({ kind: "receipt_answered", text, headers: effect.headers }),
+            () => happen({ kind: "receipt_unreached", headers: effect.headers }),
+          );
+      }, effect.after * 1000);
       return;
     case "ask_membership":
       void fetch(becomeAMember.path, { method: becomeAMember.method, headers: effect.headers })
@@ -371,234 +459,167 @@ function record(connection: Connection, { mic, audio, recorder, socket }: OpenRe
 function Page({ screen, signIn }: { readonly screen: Screen; readonly signIn: SignIn }) {
   switch (screen.kind) {
     case "start":
-      return (
-        <Choosing
-          title="Start a session"
-          speaks={screen.speaks}
-          action={startAction(screen, signIn)}
-          above={<SignInPart signIn={signIn} />}
-        />
-      );
-    case "starting_up": {
-      const bar = startUpBar(screen, pageClock());
-      if (bar !== null) {
-        return <StartUpBar label={bar.label} filled={bar.filled} />;
-      }
-      return (
-        <main>
-          <p role="status">Starting the session…</p>
-        </main>
-      );
-    }
-    case "choosing_group":
-      return <ChoosingAGroup groups={screen.groups} />;
-    case "making_group":
+      return <Start screen={screen} signIn={signIn} />;
+    // Waiting, inside the session: the Host's Invite card, then the start-up bar where the first Bubble will appear.
     case "starting":
+    case "starting_up":
     case "joining":
       return (
-        <main>
-          <p role="status">Starting the session…</p>
+        <main className="session">
+          <ol className="feed">
+            <SessionInvite screen={screen} />
+            <Waiting screen={screen} />
+          </ol>
         </main>
-      );
-    case "start_failed":
-    case "session_lost":
-      return (
-        <Choosing
-          title="Start a session"
-          speaks={screen.speaks}
-          action={startAction(screen, signIn)}
-          why={screen.why}
-          above={<SignInPart signIn={signIn} />}
-        />
       );
     case "session_ended":
       return <Ended screen={screen} signIn={signIn} />;
     case "in_session":
-      if (!screen.joined) {
-        return (
-          <Choosing
-            title="You're invited"
-            speaks={screen.speaks}
-            action={{ label: "Join", happening: () => ({ kind: "join_tapped" }) }}
-          />
-        );
+      if (invitedShown(screen) !== null) {
+        return <Invited screen={screen} />;
       }
       return (
         <main className="session">
-          <Recorder part={screen.recorder} />
-          <InviteBubble link={inviteShown(screen, window.location.href)} />
-          <SessionView screen={screen} tapped={(bubble) => happen({ kind: "bubble_tapped", bubble })} />
+          <SessionView
+            screen={screen}
+            tapped={(bubble, from) => {
+              namingFrom = from;
+              happen({ kind: "bubble_tapped", bubble });
+            }}
+            glides
+            first={
+              <>
+                <SessionInvite screen={screen} />
+                <Waiting screen={screen} />
+              </>
+            }
+          />
           <NamingCard screen={screen} />
-          <Menu screen={screen} signIn={signIn} />
         </main>
       );
   }
 }
 
-// Start's choice of Group: each of the Account's Groups to start a session for, and a name to type to make a new one.
-function ChoosingAGroup({ groups }: { readonly groups: readonly GroupShown[] | null }) {
-  const [name, setName] = useState("");
-  if (groups === null) {
+// Start. Signed out: what Voicewell does, and Continue with Google. Signed in: the Group and I speak rows, each
+// growing its own panel, and Start session. Either way, any problem as a calm message above.
+function Start({
+  screen,
+  signIn,
+}: {
+  readonly screen: Extract<Screen, { readonly kind: "start" }>;
+  readonly signIn: SignIn;
+}) {
+  const [panel, setPanel] = useState<{ readonly asks: "group" | "speaks"; readonly from: HTMLElement } | null>(null);
+  const shown = startShown(screen, signIn);
+  if (shown === null) {
+    return <main className="start" />;
+  }
+  const problem = shown.problem === null ? null : <Calm>{shown.problem}</Calm>;
+  if (shown.kind === "signed_out") {
     return (
-      <main>
-        <p role="status">Finding your Groups…</p>
+      <main className="start">
+        <ScreenTitle>{shown.title}</ScreenTitle>
+        <Calm>{shown.line}</Calm>
+        {problem}
+        <GoogleButton clientId={shown.googleClientId} />
       </main>
     );
   }
   return (
-    <main className="column">
-      <h1 className="title">Which Group is this session for?</h1>
-      {groups.map((group) => (
-        <button
-          key={group.id}
-          type="button"
-          className="capsule plain"
-          onClick={() => happen({ kind: "group_chosen", group: group.id })}
-        >
-          {group.name}
-        </button>
-      ))}
-      <form
-        className="name-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          happen({ kind: "group_named", name });
-        }}
-      >
-        <input
-          aria-label="New Group's name"
-          placeholder="New Group's name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          className="grows"
+    <main className="start">
+      <ScreenTitle>{shown.title}</ScreenTitle>
+      {problem}
+      <Rows>
+        <Row
+          icon={<GroupIcon />}
+          label={WORDS.group}
+          {...(shown.group === null ? {} : { value: shown.group })}
+          end="opens"
+          onClick={(from) => {
+            happenToSignIn({ kind: "group_row_tapped" });
+            setPanel({ asks: "group", from });
+          }}
         />
-        <button type="submit" className="capsule">
-          Make and start
-        </button>
-      </form>
-      <button type="button" onClick={() => happen({ kind: "group_choice_closed" })}>
-        Back
-      </button>
+        <Row
+          icon={<LanguageIcon />}
+          label={WORDS.iSpeak}
+          {...(shown.speaks === null ? {} : { value: shown.speaks })}
+          end="opens"
+          onClick={(from) => setPanel({ asks: "speaks", from })}
+        />
+      </Rows>
+      <MainButton onClick={() => happen(startTapped(signIn, pageClock()))}>{shown.start}</MainButton>
+      {panel === null ? null : (
+        <Panel from={panel.from} closed={() => setPanel(null)}>
+          {(close) =>
+            panel.asks === "group" ? (
+              <GroupPanel signIn={signIn} close={close} />
+            ) : (
+              <SpeaksPanel speaks={screen.speaks} chose={(language) => speaksChosen(language, close)} />
+            )
+          }
+        </Panel>
+      )}
     </main>
   );
 }
 
-interface Action {
-  readonly label: string;
-  readonly happening: () => Happening;
+// I speak chosen on a panel grown from an I speak row: the page speaks `language`, and the panel closes.
+function speaksChosen(language: string, close: () => void): void {
+  happen({ kind: "speaks_chosen", language });
+  close();
 }
 
-function startAction(screen: Screen, signIn: SignIn): Action {
-  return {
-    label: startLabel(screen),
-    happening: () => ({ kind: "start_tapped", signInMark: signInMark(signIn) }),
-  };
-}
-
-// Where the page offers to start a session: Google's sign-in button, or whom the page is signed in as and Sign out.
-function SignInPart({ signIn }: { readonly signIn: SignIn }) {
-  const shown = signInShown(signIn);
-  switch (shown?.kind) {
-    case undefined:
-      return null;
-    case "google_button":
-      return <GoogleButton clientId={shown.googleClientId} />;
-    case "signed_in":
-      return (
-        <div>
-          <p className="signed-in-as">
-            <span>Signed in as {shown.name}</span>
-            <button type="button" onClick={() => happenToSignIn({ kind: "sign_out_tapped" })}>
-              Sign out
-            </button>
-          </p>
-          <p className="account-line">Credits: {shown.credits}</p>
-          {shown.buys.length > 0 && (
-            <details>
-              <summary>Buy Credits</summary>
-              <BuyOffers buys={shown.buys} buyNote={shown.buyNote} />
-            </details>
-          )}
-          <details>
-            <summary>Refund</summary>
-            <p className="account-line">
-              All your unused bought Credits go back to the card you paid with. Gifts are never refunded.{" "}
-              <button type="button" onClick={() => happenToSignIn({ kind: "refund_tapped" })}>
-                Refund
-              </button>
-            </p>
-            {shown.refundNote !== null && <p className="account-line">{shown.refundNote}</p>}
-          </details>
-          {shown.history.length > 0 && (
-            <details>
-              <summary>History</summary>
-              <ul className="history">
-                {shown.history.map((line, at) => (
-                  // The history is shown whole, newest first, so a line's place names it.
-                  <li key={at}>{line}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {shown.receipts.length > 0 && (
-            <details>
-              <summary>Receipts</summary>
-              {shown.receipts.map((receipt, at) => (
-                // The Receipts are shown whole, newest first, so a Receipt's place names it.
-                <Receipt key={at} receipt={receipt} />
-              ))}
-            </details>
-          )}
-          <details>
-            <summary>Delete my Account</summary>
-            <p className="account-line">
-              Your unused bought Credits are refunded to the card you paid with, and you leave your Groups. A Group you
-              are the last Member of is deleted with its voices. Your money history is kept without your name or email.
-              If you are hosting a session, this happens when it ends.{" "}
-              <button type="button" onClick={() => happenToSignIn({ kind: "delete_account_tapped" })}>
-                Delete my Account
-              </button>
-            </p>
-            {shown.deleteNote !== null && <p className="account-line">{shown.deleteNote}</p>}
-          </details>
-        </div>
-      );
-  }
-}
-
-// Each offer Buy makes, each with its own Buy, and why Buy last failed, if it did.
-function BuyOffers({ buys, buyNote }: { readonly buys: readonly string[]; readonly buyNote: string | null }) {
-  return (
-    <>
-      {buys.map((offer, place) => (
-        <p key={offer} className="account-line">
-          <button type="button" onClick={() => happenToSignIn({ kind: "buy_tapped", offer: place })}>
-            Buy
-          </button>{" "}
-          {offer}
-        </p>
-      ))}
-      {buyNote !== null && <p className="account-line">{buyNote}</p>}
-    </>
-  );
-}
-
-// Buy Credits' own panel in a session: the Host's Credits and each offer Buy makes them, paid in a tab of its own.
-function BuyInSession({ signIn }: { readonly signIn: SignIn }) {
-  const shown = signInShown(signIn);
-  if (shown?.kind !== "signed_in") {
-    return null;
+// Start's Group panel: the Account's Groups, the chosen one ticked, ending in New Group, which turns it into the New
+// Group form; an Account with none opens straight to the form.
+function GroupPanel({ signIn, close }: { readonly signIn: SignIn; readonly close: () => void }) {
+  const choice = groupChoice(signIn);
+  const [making, setMaking] = useState(choice.making);
+  if (making) {
+    return (
+      <form
+        className="panel-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          happenToSignIn({ kind: "group_named", name: String(new FormData(event.currentTarget).get("name") ?? "") });
+          close();
+        }}
+      >
+        <p className="panel-title">{WORDS.newGroup}</p>
+        <TextField placeholder={WORDS.groupName} name="name" autoCapitalize="words" />
+        <MainButton>{WORDS.makeGroup}</MainButton>
+      </form>
+    );
   }
   return (
-    <div className="menu-stack">
-      <p className="menu-warning">Credits: {shown.credits}</p>
-      {shown.buys.length === 0 ? (
-        <p className="menu-warning">Buying Credits isn't open to your Account yet.</p>
+    <div className="panel-stack">
+      <p className="panel-title">{WORDS.group}</p>
+      {choice.groups === null ? (
+        <Calm>{WORDS.findingGroups}</Calm>
       ) : (
-        <BuyOffers buys={shown.buys} buyNote={shown.buyNote} />
+        <Rows>
+          {choice.groups.map((group) => (
+            <Row
+              key={group.id}
+              label={group.name}
+              end={group.chosen ? "chosen" : undefined}
+              onClick={() => {
+                happenToSignIn({ kind: "group_chosen", group: { id: group.id, name: group.name } });
+                close();
+              }}
+            />
+          ))}
+          <Row label={WORDS.newGroup} look="action" onClick={() => setMaking(true)} />
+        </Rows>
       )}
     </div>
   );
+}
+
+// Google's sign-in button where a Guest is asked to sign in; nothing once signed in, or while the page waits.
+function SignInPart({ signIn }: { readonly signIn: SignIn }) {
+  const shown = signInShown(signIn);
+  return shown?.kind === "google_button" ? <GoogleButton clientId={shown.googleClientId} /> : null;
 }
 
 // What of Google's sign-in script the page uses (developers.google.com/identity/gsi/web/reference/js-reference).
@@ -606,7 +627,16 @@ interface GoogleIdentity {
   readonly accounts: {
     readonly id: {
       initialize(options: { client_id: string; callback: (answer: { credential: string }) => void }): void;
-      renderButton(parent: HTMLElement, options: { theme: "outline"; size: "large"; text: "signin_with" }): void;
+      renderButton(
+        parent: HTMLElement,
+        options: {
+          theme: "outline" | "filled_black";
+          size: "large";
+          text: "continue_with";
+          shape: "rectangular";
+          width: number;
+        },
+      ): void;
     };
   };
 }
@@ -624,7 +654,8 @@ function loadGoogle(): Promise<GoogleIdentity> {
   return googleLoaded;
 }
 
-// Google's own sign-in button for the client `clientId`, whose ID token comes back as google_signed_in.
+// Google's own sign-in button for the client `clientId`, whose ID token comes back as google_signed_in: Continue with
+// Google, as wide as the page allows (Google's widest is 400px), dark on a dark phone.
 function GoogleButton({ clientId }: { readonly clientId: string }) {
   const parent = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -634,86 +665,101 @@ function GoogleButton({ clientId }: { readonly clientId: string }) {
         callback: (answer) => happenToSignIn({ kind: "google_signed_in", idToken: answer.credential }),
       });
       if (parent.current !== null) {
-        google.accounts.id.renderButton(parent.current, { theme: "outline", size: "large", text: "signin_with" });
+        google.accounts.id.renderButton(parent.current, {
+          theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "filled_black" : "outline",
+          size: "large",
+          text: "continue_with",
+          shape: "rectangular",
+          width: Math.min(parent.current.clientWidth, 400),
+        });
       }
     });
   }, [clientId]);
-  return <div ref={parent} />;
+  return <div ref={parent} className="google-button" />;
 }
 
-// The start-up bar: what the start is doing, and a bar filled as far as `filled`, from 0 to 1. It is redrawn as each
-// answer comes, every 2 s, and slides between them.
-function StartUpBar({ label, filled }: { readonly label: string; readonly filled: number }) {
+// The Waiting part on `screen`, if any: the start-up bar spanning the page, redrawn every --bar-step as it fills, which
+// its width slides over; once ready, Start session, whose tap starts the session and the mic.
+function Waiting({ screen }: { readonly screen: Screen }) {
+  const [, redrawn] = useState(0);
+  const waiting = waitingShown(screen, pageClock());
+  const filling = waiting !== null && !waiting.ready;
+  useEffect(() => {
+    if (!filling) {
+      return;
+    }
+    const every = tokenNumber(document.documentElement, "--bar-step");
+    const redrawing = setInterval(() => redrawn((times) => times + 1), every);
+    return () => clearInterval(redrawing);
+  }, [filling]);
+  if (waiting === null) {
+    return null;
+  }
   return (
-    <main className="column">
-      <p role="status" className="bar-label">
-        {label}
-      </p>
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(filled * 100)}
-        className="bar"
-      >
-        {/* biome-ignore lint/style/noInlineStyles: only how far the bar is filled, known as the page runs. */}
-        <div className="bar-filled" style={{ "--filled": `${filled * 100}%` } as CSSProperties} />
-      </div>
+    <li className="waiting">
+      <StartupBar
+        words={waiting.words}
+        filled={waiting.filled}
+        ready={waiting.ready}
+        onTap={() => happen({ kind: "record_tapped" })}
+      />
+    </li>
+  );
+}
+
+// You're invited: a Guest's way into a running session. Its title, a calm line, the I speak row, growing its own
+// panel, and Join, which joins and starts the mic.
+function Invited({ screen }: { readonly screen: Extract<Screen, { readonly kind: "in_session" }> }) {
+  const [from, setFrom] = useState<HTMLElement | null>(null);
+  const shown = invitedShown(screen);
+  if (shown === null) {
+    return null;
+  }
+  return (
+    <main className="start">
+      <ScreenTitle>{shown.title}</ScreenTitle>
+      <Calm>{shown.line}</Calm>
+      <Rows>
+        <Row
+          icon={<LanguageIcon />}
+          label={WORDS.iSpeak}
+          {...(shown.speaks === null ? {} : { value: shown.speaks })}
+          end="opens"
+          onClick={setFrom}
+        />
+      </Rows>
+      <MainButton onClick={() => happen({ kind: "join_tapped" })}>{shown.join}</MainButton>
+      {from === null ? null : (
+        <Panel from={from} closed={() => setFrom(null)}>
+          {(close) => <SpeaksPanel speaks={screen.speaks} chose={(language) => speaksChosen(language, close)} />}
+        </Panel>
+      )}
     </main>
   );
 }
 
-// Every Target language a reader may say they speak, in the order offered, each with its name in its own script.
-const speakChoices = Object.keys(targetLanguages).map((code) => ({ code, name: nameOf(code) }));
-
-// The start and join screens: the Group's name, the "I speak" grid of every Target language, and Start or Join, which
-// shows once a language is chosen.
-function Choosing({
-  title,
-  speaks,
-  action,
-  why,
-  above,
-}: {
-  readonly title: string;
-  readonly speaks: string | null;
-  readonly action: Action;
-  readonly why?: string;
-  readonly above?: ReactNode;
-}) {
+// One Receipt, a short line per figure, its total bold.
+function ReceiptLines({ receipt }: { readonly receipt: readonly ReceiptLine[] }) {
   return (
-    <main className="column">
-      {above}
-      <h1 className="title">{title}</h1>
-      <p className="group-name">{GROUP_NAME}</p>
-      {why === undefined ? null : <p role="alert">{why}</p>}
-      <p className="section-label">I speak</p>
-      <div className="choices">
-        {speakChoices.map(({ code, name }) => (
-          <button
-            key={code}
-            type="button"
-            aria-pressed={code === speaks}
-            onClick={() => happen({ kind: "speaks_chosen", language: code })}
-            className="choice"
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <button type="button" disabled={speaks === null} onClick={() => happen(action.happening())}>
-        {action.label}
-      </button>
-    </main>
+    <>
+      {receipt.map((line) =>
+        line.kind === "note" ? (
+          <Row key={line.label} label={line.label} />
+        ) : (
+          <Row
+            key={line.label}
+            label={line.label}
+            value={line.value}
+            {...(line.kind === "total" ? { look: "total" } : {})}
+          />
+        ),
+      )}
+    </>
   );
 }
 
-// One Receipt, its lines as sent.
-function Receipt({ receipt }: { readonly receipt: string }) {
-  return <p className="receipt">{receipt}</p>;
-}
-
-// The session has ended: one line saying so, the captions gone, and on the Host's page its Receipt and a capsule Start.
+// Ended. The Host's: what this session cost and the Credits left, then its whole Receipt, folded, then Start another
+// session. A Guest's: that it has ended, and Become a member unless the Guest is a Member already.
 function Ended({
   screen,
   signIn,
@@ -721,184 +767,195 @@ function Ended({
   readonly screen: Extract<Screen, { readonly kind: "session_ended" }>;
   readonly signIn: SignIn;
 }) {
+  const [unfolded, setUnfolded] = useState(false);
+  const shown = endedShown(screen);
+  if (shown.kind === "guest") {
+    return (
+      <main className="ended" role="status">
+        <ScreenTitle>{shown.title}</ScreenTitle>
+        {shown.line === null ? null : <Calm>{shown.line}</Calm>}
+        {shown.becomeMember ? <EndedBecomeMember screen={screen} signIn={signIn} /> : null}
+      </main>
+    );
+  }
   return (
-    <main className="ended">
-      <p role="status" className="ended-title">
-        This session has ended
-      </p>
-      <p className="secondary">{GROUP_NAME}</p>
-      {screen.hosted ? <LatestReceipt signIn={signIn} /> : null}
-      {screen.hosted ? (
-        <button type="button" onClick={() => happen(startAction(screen, signIn).happening())} className="capsule wide">
-          {startAction(screen, signIn).label}
-        </button>
-      ) : null}
+    <main className="ended" role="status">
+      <ScreenTitle>{shown.title}</ScreenTitle>
+      {shown.receipt === null ? null : (
+        <>
+          <Rows>
+            <Row icon={<ReceiptIcon />} label={WORDS.sessionCost} value={shown.receipt.cost} />
+            <Row icon={<CreditsIcon />} label={WORDS.creditsLeft} value={shown.receipt.creditsLeft} />
+          </Rows>
+          <Rows>
+            <Row label={WORDS.receipt} end={unfolded ? "unfolded" : "folded"} onClick={() => setUnfolded(!unfolded)} />
+            {unfolded ? <ReceiptLines receipt={shown.receipt.lines} /> : null}
+          </Rows>
+        </>
+      )}
+      <MainButton onClick={() => happen(startTapped(signIn, pageClock()))}>{shown.start}</MainButton>
     </main>
   );
 }
 
-// The Receipt of the session the Host's page was in, the newest of its Account's, once the Front desk has kept it.
-function LatestReceipt({ signIn }: { readonly signIn: SignIn }) {
-  const shown = signInShown(signIn);
-  const receipt = shown?.kind === "signed_in" ? shown.receipts[0] : undefined;
-  return receipt === undefined ? null : <Receipt receipt={receipt} />;
-}
-
-function Recorder({ part }: { readonly part: RecorderPart }) {
-  switch (part.kind) {
-    case "ready":
-      return (
-        <>
-          <p role="status">The session is ready.</p>
-          <button type="button" onClick={() => happen({ kind: "record_tapped" })}>
-            Record
-          </button>
-        </>
-      );
-    // The ring around the menu button shows the Phone records.
-    case "record_starting":
-    case "recording":
-      return null;
-  }
-}
-
-// The tapped Bubble grown into the naming card over the frosted feed: who said it and what, "Who is this?", a text
-// box and Save. It sits at the top of what the screen shows beside the keyboard, so the keyboard never covers it.
-function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly kind: "in_session" }> }) {
-  const card = namingCard(screen);
-  const shown = useShownArea();
-  if (card === null) {
+// Become a member on a Guest's Ended: the offer, or why it was refused, with Google's button while signed out, else
+// Become a member; or that it is joining, or a Member now.
+function EndedBecomeMember({
+  screen,
+  signIn,
+}: {
+  readonly screen: Extract<Screen, { readonly kind: "session_ended" }>;
+  readonly signIn: SignIn;
+}) {
+  const shown = membershipShown(screen);
+  if (shown === null) {
     return null;
   }
+  const mark = signInMark(signIn);
+  const asks = shown.kind === "offered" || shown.kind === "refused";
   return (
     <>
-      <button type="button" aria-label="Close" className="frosted" onClick={() => happen({ kind: "naming_closed" })} />
-      <form
-        className="naming-card"
-        // biome-ignore lint/style/noInlineStyles: only where the keyboard leaves the screen shown, known as the page runs.
-        style={{ "--shown-top": `${shown.top}px`, "--shown-height": `${shown.height}px` } as CSSProperties}
-        onSubmit={(event) => {
-          event.preventDefault();
-          happen({ kind: "name_saved", name: String(new FormData(event.currentTarget).get("name") ?? "") });
-        }}
-      >
-        <div className="naming-who">{card.who} said</div>
-        <div className="naming-said">
-          “<Words words={card.said} />”
-        </div>
-        <label className="naming-ask" htmlFor="voice-name">
-          Who is this?
-        </label>
-        <input
-          id="voice-name"
-          name="name"
-          placeholder="Their name"
-          autoComplete="off"
-          autoCapitalize="words"
-          enterKeyHint="done"
-          // biome-ignore lint/a11y/noAutofocus: the card opens only to type a name, so the keyboard rises with it.
-          autoFocus
-          className="text-box"
-        />
-        <button type="submit" className="save">
-          Save
-        </button>
-      </form>
+      <Calm>{shown.text}</Calm>
+      {!asks ? null : mark === null ? (
+        <SignInPart signIn={signIn} />
+      ) : (
+        <MainButton
+          icon={<BecomeMemberIcon />}
+          onClick={() => happen({ kind: "become_member_tapped", signInMark: mark })}
+        >
+          {WORDS.becomeMember}
+        </MainButton>
+      )}
     </>
   );
 }
 
-// The one menu button, floating at the top right over the captions, ringed while the mic is on. Tapped, it grows into
-// its panel from its own corner, keeping its round corners, its icon turned to Close in the same spot.
-function Menu({
-  screen,
-  signIn,
-}: {
-  readonly screen: Extract<Screen, { readonly kind: "in_session" }>;
-  readonly signIn: SignIn;
-}) {
-  const recording = screen.recorder.kind === "recording" ? " recording" : "";
-  const toggle = (
-    <button
-      type="button"
-      aria-label={screen.menu === "closed" ? "Menu" : "Close menu"}
-      aria-expanded={screen.menu !== "closed"}
-      onClick={() => happen({ kind: "menu_tapped" })}
-      className="menu-button"
-    >
-      {screen.menu === "closed" ? <MenuIcon /> : <CloseIcon />}
-    </button>
-  );
-  if (screen.menu === "closed") {
-    return <div className={`menu${recording}`}>{toggle}</div>;
-  }
-  const back = screen.menu !== "items";
+// The Host's Invite card, first in the feed, while waiting too, copying the Invite link as the menu's Copy link does;
+// none on a Guest's page.
+function SessionInvite({ screen }: { readonly screen: Screen }) {
+  const link = inviteBubbleShown(screen, window.location.href);
   return (
-    <div className={`menu open${recording}`}>
-      <div className={back ? "menu-head with-back" : "menu-head"}>
-        {back ? (
-          <button
-            type="button"
-            aria-label="Back"
-            onClick={() => happen({ kind: "menu_back_tapped" })}
-            className="menu-button"
-          >
-            <BackIcon />
-          </button>
-        ) : null}
-        <strong className="menu-title">{menuTitle(screen)}</strong>
-        {toggle}
-      </div>
-      <div className="menu-body">
-        <MenuPanel screen={screen} signIn={signIn} />
-      </div>
-    </div>
+    <InviteCard
+      link={link}
+      copyLabel={copyLinkLabel(screen)}
+      copy={() => (link === null ? undefined : happen({ kind: "copy_link_tapped", link }))}
+    />
   );
 }
 
-// What the open menu shows below its title: its items, or one item's own panel.
-function MenuPanel({
-  screen,
-  signIn,
-}: {
-  readonly screen: Extract<Screen, { readonly kind: "in_session" }>;
-  readonly signIn: SignIn;
-}) {
-  switch (screen.menu) {
+// The Bubble last tapped, which the naming card grows from and snaps back onto.
+let namingFrom: HTMLElement | null = null;
+
+// The naming card, grown from the tapped Bubble; the name saved, if any, is told once it has snapped back.
+function NamingCard({ screen }: { readonly screen: Extract<Screen, { readonly kind: "in_session" }> }) {
+  const card = namingCard(screen);
+  const saved = useRef<string | null>(null);
+  if (card === null || namingFrom === null) {
+    return null;
+  }
+  return (
+    <Panel
+      key={screen.naming?.id}
+      from={namingFrom}
+      closed={() =>
+        happen(saved.current === null ? { kind: "naming_closed" } : { kind: "name_saved", name: saved.current })
+      }
+    >
+      {(close) => (
+        <NamingForm
+          said={card.said.join(" ")}
+          saved={(name) => {
+            saved.current = name;
+            close();
+          }}
+        />
+      )}
+    </Panel>
+  );
+}
+
+// The one menu, on every place: its button, ringed while the mic is on, grown into the rows the place offers or one
+// row's own panel.
+function PageMenu({ screen, signIn, menu }: { readonly screen: Screen; readonly signIn: SignIn; readonly menu: Menu }) {
+  const at = menuOpenAt(screen, signIn, menu);
+  return (
+    <MenuShown
+      open={at !== "closed"}
+      recording={screen.kind === "in_session" && screen.recorder.kind === "recording"}
+      kept={menuPlaceKept}
+      keep={keepMenuPlace}
+      title={menuTitle(screen, signIn, menu)}
+      back={at === "closed" || at === "rows" ? null : backInMenu}
+      tapped={tappedMenu}
+      left={leftMenu}
+    >
+      <MenuOpen screen={screen} signIn={signIn} at={at} />
+    </MenuShown>
+  );
+}
+
+const tappedMenu = () => happenToMenu({ kind: "menu_tapped" });
+const keepMenuPlace = (place: MenuPlace) => localStorage.setItem(menuPlaceKey, keptMenuPlace(place));
+const leftMenu = () => happenToMenu({ kind: "menu_left" });
+const backInMenu = () => happenToMenu({ kind: "menu_back_tapped" });
+
+// Each row's icon: every row of the menu has one.
+const ROW_ICONS: { readonly [Shown in MenuRow]: () => ReactNode } = {
+  i_speak: LanguageIcon,
+  mic: MicIcon,
+  invite_people: InviteIcon,
+  become_member: GroupIcon,
+  end_session: CloseIcon,
+  credits: CreditsIcon,
+  buy_credits: BuyIcon,
+  receipts: ReceiptIcon,
+  refund: RefundIcon,
+  sign_out: SignOutIcon,
+  delete_account: TrashIcon,
+};
+
+// What the open menu shows: the rows the place offers, the session's over the Account's, or a calm line if none; or
+// one row's own panel.
+function MenuOpen({ screen, signIn, at }: { readonly screen: Screen; readonly signIn: SignIn; readonly at: Menu }) {
+  const shown = signInShown(signIn);
+  const account = shown?.kind === "signed_in" ? shown : null;
+  switch (at) {
     case "closed":
-      return null;
-    case "items":
+    case "rows": {
+      const { session, account: accountRows, calm } = menuRows(screen, signIn);
       return (
         <>
-          <p className="menu-about">{aboutSession(screen)}</p>
-          {menuItems(screen).map(({ item, label, value, look }) =>
-            look === "ends" ? (
-              <button
-                key={item}
-                type="button"
-                onClick={() => happen({ kind: "menu_item_tapped", item })}
-                className="row ends"
-              >
-                {label}
-              </button>
-            ) : (
-              <button
-                key={item}
-                type="button"
-                onClick={() => happen({ kind: "menu_item_tapped", item })}
-                className="row"
-              >
-                <span className="row-label">{label}</span>
-                {value === null ? null : <span className="secondary">{value}</span>}
-                {look === "opens" ? (
-                  <span className="row-opens">
-                    <OpensIcon />
-                  </span>
-                ) : null}
-              </button>
+          {screen.kind === "in_session" && session.length > 0 ? <Calm>{aboutSession(screen)}</Calm> : null}
+          {[session, accountRows].map((rows) =>
+            rows.length === 0 ? null : (
+              <Rows key={rows[0]?.row}>
+                {rows.map(({ row, label, value, end, danger }) => {
+                  const Icon = ROW_ICONS[row];
+                  return (
+                    <Row
+                      key={row}
+                      icon={<Icon />}
+                      label={label}
+                      {...(value === null ? {} : { value })}
+                      end={end ?? undefined}
+                      {...(danger ? { look: "danger" } : {})}
+                      onClick={() => happenToMenu({ kind: "menu_row_tapped", row })}
+                    />
+                  );
+                })}
+              </Rows>
             ),
           )}
+          {calm === null ? null : <Calm>{calm}</Calm>}
         </>
+      );
+    }
+    case "i_speak":
+      return screen.kind !== "in_session" ? null : (
+        <SpeaksRows
+          speaks={screen.speaks}
+          chose={(language) => happenToMenu({ kind: "menu_language_chosen", language })}
+        />
       );
     case "invite_people": {
       const link = inviteShown(screen, window.location.href);
@@ -907,48 +964,94 @@ function MenuPanel({
       }
       return (
         <div className="menu-invite">
-          <QrCode link={link} in="menu" />
-          <p className="menu-invite-hint">Point a phone’s camera here</p>
-          <ShareLinkButton link={link} in="menu" />
-          <CopyLinkButton label={copyLinkLabel(screen)} copy={() => happen({ kind: "copy_link_tapped", link })} />
+          <InviteContent
+            link={link}
+            copyLabel={copyLinkLabel(screen)}
+            copy={() => happen({ kind: "copy_link_tapped", link })}
+          />
         </div>
       );
     }
     case "end_session":
       return (
-        <div className="menu-stack">
-          <p className="menu-warning">Captions stop on every phone.</p>
-          <button type="button" onClick={() => happen({ kind: "end_confirmed" })} className="capsule wide danger">
-            End for everyone
-          </button>
-          <button type="button" onClick={() => happen({ kind: "menu_back_tapped" })} className="capsule plain wide">
-            Cancel
-          </button>
-        </div>
+        <>
+          <Calm>{endSessionLine(screen)}</Calm>
+          <DangerButton onClick={() => happenToMenu({ kind: "menu_end_confirmed" })}>
+            {WORDS.endForEveryone}
+          </DangerButton>
+          <QuietButton onClick={backInMenu}>{WORDS.cancel}</QuietButton>
+        </>
+      );
+    case "become_member":
+      return screen.kind !== "in_session" ? null : <BecomeAMember screen={screen} signIn={signIn} />;
+    case "credits":
+      return account === null ? null : (
+        <>
+          <Calm>You have {account.credits}.</Calm>
+          {account.history.length === 0 ? null : (
+            <Rows>
+              {account.history.map((line, place) => (
+                // The history is shown whole, newest first, so a line's place names it.
+                <Row key={place} label={line} />
+              ))}
+            </Rows>
+          )}
+        </>
       );
     case "buy_credits":
-      return <BuyInSession signIn={signIn} />;
-    case "become_member":
-      return <BecomeAMember screen={screen} signIn={signIn} />;
-    case "i_speak":
-      return (
+      return account === null ? null : (
         <>
-          {speakChoices.map(({ code, name }) => (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={code === screen.speaks}
-              onClick={() => happen({ kind: "speaks_chosen", language: code })}
-              className="row"
-            >
-              <span className="row-label">{name}</span>
-              {code === screen.speaks ? (
-                <span className="row-check">
-                  <ChosenIcon />
-                </span>
-              ) : null}
-            </button>
+          <Calm>
+            You have {account.credits}.{" "}
+            {account.buys.length === 0
+              ? "Buying Credits isn't open to your Account yet."
+              : "Each offer opens its payment in a tab of its own."}
+          </Calm>
+          {account.buys.length === 0 ? null : (
+            <Rows>
+              {account.buys.map((offer, place) => (
+                <Row
+                  key={offer}
+                  label={offer}
+                  end="opens"
+                  onClick={() => happenToSignIn({ kind: "buy_tapped", offer: place })}
+                />
+              ))}
+            </Rows>
+          )}
+          {account.buyNote === null ? null : <Calm>{account.buyNote}</Calm>}
+        </>
+      );
+    case "receipts":
+      return account === null ? null : account.receipts.length === 0 ? (
+        <Calm>{WORDS.noReceipts}</Calm>
+      ) : (
+        <>
+          {account.receipts.map((receipt, place) => (
+            // The Receipts are shown whole, newest first, so a Receipt's place names it.
+            <Rows key={place}>
+              <ReceiptLines receipt={receiptLines(receipt)} />
+            </Rows>
           ))}
+        </>
+      );
+    case "refund":
+      return account === null ? null : (
+        <>
+          <Calm>{WORDS.refundLine}</Calm>
+          <MainButton onClick={() => happenToSignIn({ kind: "refund_tapped" })}>{WORDS.refund}</MainButton>
+          {account.refundNote === null ? null : <Calm>{account.refundNote}</Calm>}
+        </>
+      );
+    case "delete_account":
+      return account === null ? null : (
+        <>
+          <Calm>{WORDS.deleteLine}</Calm>
+          <DangerButton onClick={() => happenToSignIn({ kind: "delete_account_tapped" })}>
+            {WORDS.deleteAccount}
+          </DangerButton>
+          <QuietButton onClick={backInMenu}>{WORDS.cancel}</QuietButton>
+          {account.deleteNote === null ? null : <Calm>{account.deleteNote}</Calm>}
         </>
       );
   }
@@ -970,44 +1073,19 @@ function BecomeAMember({
   const mark = signInMark(signIn);
   const asks = shown.kind === "offered" || shown.kind === "refused";
   return (
-    <div className="menu-stack">
-      <p className="menu-warning">{shown.text}</p>
+    <>
+      <Calm>{shown.text}</Calm>
       {!asks ? null : mark === null ? (
         <SignInPart signIn={signIn} />
       ) : (
-        <button
-          type="button"
-          onClick={() => happen({ kind: "become_member_tapped", signInMark: mark })}
-          className="capsule wide"
-        >
-          Join
-        </button>
+        <MainButton onClick={() => happen({ kind: "become_member_tapped", signInMark: mark })}>{WORDS.join}</MainButton>
       )}
-    </div>
+    </>
   );
 }
 
-// The part of the page the screen shows, in page pixels from its top: all of it, or what the keyboard leaves.
-function useShownArea(): { readonly top: number; readonly height: number } {
-  const read = () => ({
-    top: window.visualViewport?.offsetTop ?? 0,
-    height: window.visualViewport?.height ?? window.innerHeight,
-  });
-  const [shown, setShown] = useState(read);
-  useEffect(() => {
-    const update = () => setShown(read());
-    window.visualViewport?.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("scroll", update);
-    return () => {
-      window.visualViewport?.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("scroll", update);
-    };
-  }, []);
-  return shown;
-}
-
-takeSignIn(signInOpened(localStorage.getItem(signInKey)));
-take(opened(window.location.href, navigator.languages, localStorage.getItem(markKey)));
+takeSignIn(signInOpened(localStorage.getItem(signInKey), localStorage.getItem(startKey)));
+take(opened(window.location.href, navigator.languages, localStorage.getItem(markKey), localStorage.getItem(startKey)));
 
 // The page's own clock, in seconds: one that never goes back, read the same way for every message the page sends.
 function pageClock(): number {

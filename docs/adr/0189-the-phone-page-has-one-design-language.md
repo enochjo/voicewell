@@ -1,6 +1,6 @@
 # 189. The Phone page has one design language
 
-**Status:** Accepted for spec #1061, written for #1068. It takes over ADR 175's "the look follows Apple's own apps"; the rest of ADR 175 stands.
+**Status:** Accepted for spec #1061, written for #1068. It takes over ADR 175's "the look follows Apple's own apps"; the rest of ADR 175 stood until ADR 190 replaced it. ADR 192 settles the shape of its controls.
 
 Every screen of the Phone page, and so the Viewer's phone (ADR 173), follows one design language: rules in `DESIGN_STANDARDS.md`, values in one style sheet of tokens, `phone_page/src/tokens.css`, a check that fails any raw value outside the tokens, and a hidden specimen page showing every token and component. Its one idea is that **the captions are the product, and everything else gets out of the way.** The look follows Apple's own apps, laid out as a group chat: every Bubble on the left with its Voice name in its Speaker colour, a small palette whose one Voicewell colour marks only what can be tapped, the phone's own font, and one spacing scale.
 

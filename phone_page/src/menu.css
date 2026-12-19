@@ -1,0 +1,160 @@
+/*
+ * The one menu (menu.tsx), drawn only with the tokens in tokens.css: a round button growing into its menu as one
+ * shape, its corner always its button's radius, so the curve it starts with is the curve it keeps.
+ */
+@import "./tokens.css";
+
+/* Measured by menu.tsx: the safe area at each edge, with room for the clock where Safari reports none, the margin
+   the button keeps from it, the button's size and the open menu's width. */
+.menu-probe {
+  position: fixed;
+  visibility: hidden;
+  width: var(--panel-width);
+  height: var(--button);
+  margin-left: var(--margin);
+  padding: var(--safe-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.menu-shape {
+  position: fixed;
+  z-index: 10;
+  overflow: hidden;
+  border-radius: calc(var(--button) / 2);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--raised);
+  touch-action: none;
+  transition:
+    left var(--motion-grow) var(--spring),
+    top var(--motion-grow) var(--spring),
+    width var(--motion-grow) var(--spring),
+    height var(--motion-grow) var(--spring),
+    box-shadow var(--motion-fade-in) ease;
+}
+/* Closing, it snaps back into its button without passing it. */
+.menu-shape[data-moment="closing"] {
+  transition:
+    left var(--motion-snap) var(--snap),
+    top var(--motion-snap) var(--snap),
+    width var(--motion-snap) var(--snap),
+    height var(--motion-snap) var(--snap),
+    box-shadow var(--motion-fade-in) ease;
+}
+/* Dragged, it follows the finger at once, lifted higher. */
+.menu-shape[data-moment="dragged"] {
+  box-shadow: var(--dragged);
+  transition: box-shadow var(--motion-fade-in) ease;
+}
+/* The ring shows the mic is on, and stays on as the button grows into the menu. */
+.menu-shape[data-recording="true"] {
+  box-shadow: var(--mic-ring-raised);
+}
+.menu-inside {
+  position: absolute;
+  box-sizing: border-box;
+  overflow-y: auto;
+  pointer-events: none;
+  transition: opacity var(--motion-words) ease;
+}
+.menu-shape:not([data-moment="open"]) .menu-inside {
+  opacity: 0;
+}
+.menu-shape[data-moment="open"] .menu-inside {
+  pointer-events: auto;
+  transition-delay: calc(var(--motion-grow) * 0.4);
+}
+.menu-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--gap-in) var(--gap-in);
+}
+.menu-shape[data-up="true"] .menu-content {
+  padding: var(--gap-in) var(--gap-in) 0;
+}
+.menu-button {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--button);
+  height: var(--button);
+  padding: 0;
+  border: none;
+  border-radius: var(--corner-round);
+  background: transparent;
+  color: var(--ink);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.menu-button .icon,
+.menu-back .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+/* The title shares the button's row: at the top when the menu opens down, at the bottom when it opens up. When the
+   rows don't all fit, they scroll and the title row stays put at the button's edge, beside its ✕. */
+.menu-title-row {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  height: var(--button);
+  margin-inline: calc(-1 * var(--gap-in));
+  padding-inline: var(--text-in) calc(var(--button) + var(--space-xs));
+  background: var(--surface);
+  font-weight: 600;
+}
+.menu-shape[data-up="true"] .menu-title-row {
+  order: 3;
+  top: auto;
+  bottom: 0;
+}
+.menu-shape[data-on-right="false"] .menu-title-row {
+  padding-inline: calc(var(--button) + var(--space-xs)) var(--text-in);
+}
+.menu-back {
+  display: flex;
+  margin-left: calc(-1 * var(--space-xs));
+  padding: var(--space-xs);
+  border: none;
+  background: none;
+  color: var(--accent);
+}
+.menu-body {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+/* In the menu a list sits on the menu itself: no card of its own, its words still a step in. */
+.menu-shape .rows {
+  border-radius: 0;
+  box-shadow: none;
+}
+.menu-shape .list-row {
+  padding-inline: var(--space-xs) 0;
+}
+.menu-shape .list-row + .list-row::before {
+  left: var(--space-xs);
+}
+.menu-shape .rows:has(.list-row-icon) .list-row + .list-row::before {
+  left: calc(var(--space-xs) + var(--icon) + var(--space-m));
+}
+.menu-shape .calm {
+  padding-inline: var(--space-xs);
+}
+/* The Invite card in the menu: its QR code, centred, above its hint and buttons. */
+.menu-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-m);
+}
+.menu-invite .button-pair {
+  width: 100%;
+}

@@ -1,0 +1,305 @@
+/*
+ * The eight shared parts (parts.tsx), drawn only with the tokens in tokens.css: every control one height with one
+ * corner, and a surface holding controls rounder by the gap between, so corners nest.
+ */
+@import "./tokens.css";
+
+/* Controls: one height, one corner, as wide as what holds them. */
+.main-button,
+.quiet-button,
+.danger-button,
+.text-field,
+.startup-bar {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--button);
+  border: none;
+  border-radius: var(--control-r);
+}
+.main-button,
+.quiet-button,
+.danger-button,
+.startup-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  padding: var(--space-m) var(--space-l);
+  font-weight: 600;
+}
+.main-button .icon,
+.quiet-button .icon,
+.danger-button .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+
+/* 1. Main button: filled with the Voicewell colour. */
+.main-button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 2. Quiet button: the same shape, tinted rather than filled. */
+.quiet-button {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.button-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-s);
+}
+
+/* 3. Danger button: red, for danger only. */
+.danger-button {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* 4. Row: one line of a list. A list's rows are one height, their words on one line down the list, and the hairline
+   between two rows starts where the words do. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--container-r);
+  background: var(--surface);
+  box-shadow: var(--lifted);
+}
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--button);
+  padding: var(--space-s) var(--gap-in) var(--space-s) var(--text-in);
+  border: none;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+}
+.list-row + .list-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--text-in);
+  border-top: var(--separator-width) solid var(--separator);
+}
+.rows:has(.list-row-icon) .list-row + .list-row::before {
+  left: calc(var(--text-in) + var(--icon) + var(--space-m));
+}
+.list-row-icon,
+.list-row-end,
+.list-row-chosen {
+  display: inline-flex;
+}
+.list-row .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+/* An icon takes the colour of the words beside it; only the arrow and the fold mark are quieter. The fold mark turns to
+   point up as what it folds opens. */
+.list-row-end {
+  color: var(--secondary);
+  transition: transform var(--motion-grow) var(--spring);
+}
+.list-row-end.unfolded {
+  transform: rotate(180deg);
+}
+.list-row-label {
+  flex: 1;
+}
+/* A value never wraps, so a figure such as a Receipt's reads whole on its line. */
+.list-row-value {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.list-row.danger {
+  color: var(--danger);
+}
+/* An action ends a list as the Voicewell colour's words, as in Settings: no icon breaks the line the words make. */
+.list-row.action {
+  color: var(--accent);
+}
+/* A Receipt's total: the one line in its list that is bold, words and value. */
+.list-row.total {
+  font-weight: 600;
+}
+.list-row.total .list-row-value {
+  color: var(--ink);
+}
+/* The switch keeps iPhone's own capsule, as the round menu button keeps its circle: shapes a reader already knows.
+   Green, as it only ever says the mic is on. */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: calc(var(--button) - var(--space-s));
+  height: calc(var(--button) / 2);
+  border-radius: var(--corner-round);
+  background: var(--faint);
+  transition: background-color var(--motion-grow) ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-xs) / 2);
+  left: calc(var(--space-xs) / 2);
+  width: calc(var(--button) / 2 - var(--space-xs));
+  height: calc(var(--button) / 2 - var(--space-xs));
+  border-radius: var(--corner-round);
+  background: var(--surface);
+  box-shadow: var(--lifted);
+  transition: transform var(--motion-grow) var(--spring);
+}
+.switch.on {
+  background: var(--recording);
+}
+.switch.on::after {
+  transform: translateX(calc(var(--button) / 2 - var(--space-s)));
+}
+
+/* 5. Panel: grows out of what was tapped and snaps back onto it, over the page frosted behind; parts.tsx moves it. */
+.panel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  padding: 0;
+  border: none;
+  background: var(--frosted);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  touch-action: none;
+  transition: opacity var(--motion-snap) ease;
+}
+.panel-veil:not(.open) {
+  opacity: 0;
+}
+/* While a panel is open the page under it holds still. */
+html.held {
+  overflow: hidden;
+}
+.panel {
+  position: fixed;
+  z-index: 21;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+}
+.panel-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--panel-width);
+  max-height: var(--panel-max-height);
+  padding: var(--gap-in);
+  overflow-y: auto;
+  transition: opacity var(--motion-words) ease;
+}
+.panel-inner.hidden {
+  opacity: 0;
+}
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+/* Words in a surface sit a step further in than its controls. */
+.panel-title {
+  margin: 0;
+  padding: var(--space-s) var(--space-xs) 0;
+  font-weight: 600;
+}
+/* In a panel a list sits on the panel itself: no card of its own, its words still a step in. */
+.panel .rows {
+  border-radius: 0;
+  box-shadow: none;
+}
+.panel .list-row {
+  padding-inline: var(--space-xs) 0;
+}
+.panel .list-row + .list-row::before {
+  left: var(--space-xs);
+}
+.panel .rows:has(.list-row-icon) .list-row + .list-row::before {
+  left: calc(var(--space-xs) + var(--icon) + var(--space-m));
+}
+
+/* 6. Screen title, and the calm message: one title size, and one look for what happened and what to do. */
+.screen-title {
+  margin: 0;
+  font-size: var(--text-large-title);
+  font-weight: 700;
+}
+.calm {
+  margin: 0;
+  color: var(--secondary);
+}
+/* A calm message alone at the middle of what holds it, as the Invite card's hint or a Guest's empty feed, is centred. */
+.invite-card .calm,
+.menu-invite .calm,
+.listening .calm {
+  text-align: center;
+}
+
+/* 7. Text field: a control like the buttons, saying what it is for inside itself; never below 16px, as iOS zooms
+   into a field whose text is smaller. */
+.text-field {
+  display: block;
+  padding: 0 var(--space-m);
+  background: var(--plain-fill);
+  color: var(--ink);
+  font-size: var(--text-input);
+}
+.text-field::placeholder {
+  color: var(--secondary);
+}
+.text-field:focus {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 8. The start-up bar: a control filling in a neutral colour, sliding between answers, that turns the Voicewell colour
+   only as it becomes the main button. */
+.startup-bar {
+  position: relative;
+  overflow: hidden;
+  background: var(--track);
+  color: var(--ink);
+  transition:
+    background-color var(--motion-morph) ease,
+    color var(--motion-morph) ease;
+}
+.startup-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--filled);
+  background: var(--faint);
+  transition:
+    width var(--motion-bar) linear,
+    opacity var(--motion-morph) ease;
+}
+.startup-words {
+  position: relative;
+  animation: startup-words-in var(--motion-words) ease-out;
+}
+@keyframes startup-words-in {
+  from {
+    opacity: 0;
+  }
+}
+.startup-bar[data-ready="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.startup-bar[data-ready="true"] .startup-fill {
+  opacity: 0;
+}
+.startup-bar:disabled {
+  cursor: default;
+}

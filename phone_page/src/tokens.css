@@ -17,7 +17,6 @@
   --track: light-dark(#e6e2da, #2a3338);
   --plain-fill: light-dark(rgba(70, 60, 50, 0.08), rgba(140, 160, 170, 0.16));
   --frosted: light-dark(rgba(243, 241, 236, 0.5), rgba(13, 18, 20, 0.55));
-  --glass: light-dark(rgba(255, 255, 255, 0.82), rgba(28, 36, 40, 0.82));
   --shadow: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.5));
   --lift-shadow: light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.3));
 
@@ -34,9 +33,9 @@
   /* Colours: what a Bubble says about itself */
   --not-translated: light-dark(#9a5b00, #e0a54a);
   --corrected: light-dark(#f5b800, #e0a92e);
-  /* The correction glow, washed in at the strongest of the three strengths the owner compared on a phone; one
-     colour for every voice */
-  --glow-strength: 65%;
+  /* The correction glow, washed in at the strength the owner picked on a phone in the look's prototype; one colour
+     for every voice */
+  --glow-strength: 50%;
   --corrected-glow: color-mix(in srgb, var(--corrected) var(--glow-strength), transparent);
   --glow-spread: 0.15em;
 
@@ -44,7 +43,8 @@
   --qr-ink: #000;
   --qr-paper: #fff;
 
-  /* Speaker colours: eight soft slots, none of them teal, which is kept for tapping; past eight they repeat */
+  /* Speaker colours: eight soft slots, none of them teal, which is kept for tapping; past eight they repeat. The round
+     mark beside a Bubble is tinted with --mark-tint of its own */
   --speaker-1: light-dark(#3366cc, #7fa6ff);
   --speaker-2: light-dark(#c2570c, #ffa36b);
   --speaker-3: light-dark(#23864f, #6fd49a);
@@ -53,16 +53,14 @@
   --speaker-6: light-dark(#7a5236, #d0a37f);
   --speaker-7: light-dark(#8d6c0b, #e5c35a);
   --speaker-8: light-dark(#55697e, #a7b8ca);
+  --mark-tint: 20%;
 
   /* Fading: only the Speaking cue pulses */
   --cue-dim: 0.25;
   --fade-in-from: 0.3;
 
-  /*
-   * Text sizes, as Apple names them, in em of the body size, which follows the phone's text-size setting (page.css),
-   * or the Viewer's phone as it scales; so no element with a text size holds another that sets one. A text box never
-   * goes below 16px, as iOS zooms into one whose text is smaller.
-   */
+  /* Text sizes, as Apple names them, in em of the body size, which follows the phone's text-size setting; so no
+     element with a text size holds another that sets one. A text box stays 16px or more, or iOS zooms in. */
   --text-root: 106.25%;
   --text-caption: 0.75em;
   --text-footnote: 0.8125em;
@@ -85,7 +83,11 @@
   --space-l: 20px;
   --space-xl: 32px;
   --space-xxl: 48px;
-  --margin: var(--space-m);
+  --margin: var(--space-l);
+  /* Spacing inside a surface. A list's, a card's or a panel's controls sit one gap in from its edge, and its words a
+     step further, so words line up down a list whatever holds them */
+  --gap-in: var(--space-m);
+  --text-in: calc(var(--gap-in) + var(--space-xs));
 
   /* Lines */
   --hairline: 1px;
@@ -97,28 +99,33 @@
   --corner-m: 12px;
   --corner-l: 16px;
   --corner-round: 999px;
+  /* Corners that nest. Every control (a button, a text field, the start-up bar) has one corner, and a surface holding
+     controls (a list, a card, a panel) is rounder by exactly the gap between them, so their edges run parallel */
+  --control-r: var(--corner-m);
+  --container-r: calc(var(--control-r) + var(--gap-in));
 
   /* Sizes */
   --button: 48px;
-  --button-corner: calc(var(--button) / 2);
   --icon: 1.375em;
   --icon-small: 1.125em;
-  --bar-height: 8px;
-  --qr-in-bubble: 112px;
-  --qr-in-menu: 190px;
-  --wide-button-limit: 320px;
+  --qr: 188px;
+  --mark: 32px;
   --full-height: 100dvh;
-  --menu-width: min(355px, calc(100vw - 2 * var(--margin)));
-  --menu-max-height: calc(var(--full-height) - 2 * var(--margin));
+  --panel-width: min(355px, calc(100vw - 2 * var(--margin)));
+  --panel-max-height: calc(var(--full-height) - 2 * var(--margin));
+  /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
+     clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
+  --clock-room: 44px;
+  --safe-top: max(env(safe-area-inset-top), var(--clock-room));
 
   /* Shadows and blurs */
   --raised: 0 6px 18px var(--shadow);
   --lifted: 0 1px 1px var(--lift-shadow);
   --mic-ring: 0 0 0 2px var(--recording);
+  --dragged: 0 12px 28px var(--shadow);
   --mic-ring-raised: var(--mic-ring), var(--raised);
-  --text-box-ring: 0 0 0 0.5px var(--faint);
+  --focus-ring: 0 0 0 var(--selected-width) var(--accent);
   --frost: blur(6px);
-  --glass-blur: blur(18px) saturate(180%);
 
   /* Motion: short and springy, nothing decorative. The spring overshoots a touch, then settles. */
   --spring: linear(
@@ -148,15 +155,26 @@
     1
   );
   --motion-grow: 0.45s;
-  --motion-bar: 2s;
+  --bar-step: 2s;
+  --motion-bar: var(--bar-step);
   --motion-cue: 1.2s;
   --motion-glow: 2s;
   --motion-fade-in: 0.4s;
   --grow-from-scale: 0.94;
-  --grow-from-opacity: 0.4;
+  /* Motion closing, fading and turning. What grew snaps back onto what was tapped without passing it; words inside
+     fade quickly, out first and in last; the start-up bar turns the Voicewell colour as it becomes a button. */
+  --snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --motion-snap: 0.28s;
+  --motion-words: 0.15s;
+  --motion-morph: 0.35s;
   /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
+  /* Motion in the feed. A new item rises in with the spring from a little below its place, and the page glides to
+     follow new words, closing most of the gap left in about this long. */
+  --motion-rise: 0.45s;
+  --rise-from: 16px;
+  --motion-glide: 0.11s;
 }
 
 /*
@@ -173,9 +191,14 @@
   :root,
   [data-scheme] {
     --motion-grow: 0s;
+    --motion-snap: 0s;
+    --motion-words: 0s;
+    --motion-morph: 0s;
     --motion-bar: 0s;
     --motion-cue: 0s;
     --motion-typing-letter: 0s;
     --motion-typing-catch-up: 0s;
+    --motion-rise: 0s;
+    --motion-glide: 0s;
   }
 }

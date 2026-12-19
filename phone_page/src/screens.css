@@ -1,27 +1,9 @@
 /* The Phone page's screens, drawn only with the tokens in tokens.css. */
 @import "./tokens.css";
 
-/* The start, join and start-up screens: one column with the page's own padding. */
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-m);
-  padding: var(--margin);
-}
 .title {
   font-size: var(--text-large-title);
   margin: 0;
-}
-.group-name {
-  margin: 0;
-  color: var(--secondary);
-}
-.bar-label {
-  margin: 0;
-  font-weight: 600;
-}
-.strong {
-  font-weight: 600;
 }
 .section-label {
   margin: 0;
@@ -30,117 +12,94 @@
   color: var(--secondary);
   text-transform: uppercase;
 }
-.choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-s);
-}
-.choice {
-  padding: var(--space-m);
-  border-radius: var(--corner-m);
-  text-align: left;
-  border: var(--hairline) solid var(--separator);
-  background: var(--surface);
-  color: var(--ink);
-}
-.choice[aria-pressed="true"] {
-  border: var(--selected-width) solid var(--accent);
-  background: var(--accent-wash);
-}
-
-/* The start-up bar: a track filled as far as --filled, sliding between answers. */
-.bar {
-  height: var(--bar-height);
-  border-radius: var(--corner-s);
-  background: var(--track);
-  overflow: hidden;
-}
-.bar-filled {
-  height: 100%;
-  width: var(--filled);
-  border-radius: var(--corner-s);
-  background: var(--accent);
-  transition: width var(--motion-bar) linear;
-}
-
-/* The session-ended screen: one line, centred on the screen. */
+/* Start, You're invited and Ended: a column down the page, title first and one main button last; the page's own
+   padding keeps each below the clock and inside the margin. */
+.start,
 .ended {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: var(--space-l);
-  min-height: var(--full-height);
-  padding: var(--margin);
-  box-sizing: border-box;
-  text-align: center;
-}
-.ended p {
-  margin: 0;
-}
-.ended-title {
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-.ended .capsule {
-  max-width: var(--wide-button-limit);
-}
-.secondary {
-  color: var(--secondary);
 }
 
-/* Capsule buttons, as Apple's own apps draw them: filled with the Voicewell colour, or plain grey beside one. */
-.capsule {
-  border: none;
-  border-radius: var(--corner-round);
-  padding: var(--space-s) var(--space-l);
-  font-size: var(--text-subheadline);
-  font-weight: 600;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.capsule.plain {
-  background: var(--plain-fill);
-  color: var(--accent);
-}
-.capsule.danger {
-  background: var(--danger);
-  color: var(--on-danger);
-}
-.capsule.wide {
-  width: 100%;
-  padding: var(--space-m) var(--space-l);
-  font-size: var(--text-body);
-}
-
-/* A QR code, black on white with round corners, in the dark too, so every camera reads it. */
+/* A QR code, black on white, in the dark too, so every camera reads it; in a card or the menu it nests like a control. */
 .qr {
+  width: var(--qr);
+  height: var(--qr);
   background: var(--qr-paper);
-  border-radius: var(--corner-s);
+  border-radius: var(--control-r);
   flex-shrink: 0;
   fill: var(--qr-ink);
 }
-.qr.in-bubble {
-  width: var(--qr-in-bubble);
-  height: var(--qr-in-bubble);
-}
-.qr.in-menu {
-  width: var(--qr-in-menu);
-  height: var(--qr-in-menu);
-}
 
-/* The feed: white Bubbles on the page's faint tint, as in a group chat, each with space below, and notes among them. */
+/* The feed: one grid of a mark column and a Bubble column for everything in a session, white Bubbles on the page's
+   faint tint, as in a group chat, each with space below, and notes among them. */
 .feed {
   list-style: none;
   padding: 0;
   margin: 0;
 }
+.feed-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+  margin-bottom: var(--space-m);
+}
+.feed-column {
+  flex: 1;
+  min-width: 0;
+}
+/* A new item rises into its place with a short spring. */
+.feed-item.rises {
+  animation: rise var(--motion-rise) var(--spring) both;
+  transform-origin: left bottom;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-from)) scale(var(--grow-from-scale));
+  }
+}
+/* The round mark beside each item: the Voice name's first letter, or a person, in its Speaker colour on a tint of it;
+   grey for Voicewell's V and a line with no voice yet. A new letter fades in where it stands. */
+.mark {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mark);
+  height: var(--mark);
+  border-radius: var(--corner-round);
+  font-size: var(--text-subheadline);
+  font-weight: 600;
+  color: var(--secondary);
+  background: color-mix(in srgb, currentcolor var(--mark-tint), var(--surface));
+  animation: corrected-fade-in var(--motion-fade-in) ease-out;
+}
+.mark .icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+/* A Bubble is a line of chat, not a container: its own corners, as narrow as its words. */
 .bubble {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   background-color: var(--surface);
   border-radius: var(--corner-s) var(--corner-l) var(--corner-l) var(--corner-l);
   padding: var(--space-s) var(--space-m);
-  margin-bottom: var(--space-m);
   box-shadow: var(--lifted);
+}
+/* A Guest's calm line while no one has spoken yet, and the notes among the Bubbles, sit in the Bubble column. */
+.listening,
+.note {
+  margin-left: calc(var(--mark) + var(--space-s));
+}
+.listening {
+  padding: var(--space-xl) var(--space-l);
+}
+/* Waiting: the start-up bar where the first Bubble will appear, spanning the feed with no mark beside it. */
+.waiting {
+  margin-bottom: var(--space-m);
 }
 /* A word or Voice name a correction just changed fades in where it stands, quickly, while it glows a little longer. */
 .bubble .corrected {
@@ -231,7 +190,8 @@
 }
 .note {
   width: fit-content;
-  margin: var(--space-m) auto var(--space-l);
+  margin-top: var(--space-m);
+  margin-bottom: var(--space-l);
   padding: var(--space-xs) var(--space-m);
   border-radius: var(--corner-round);
   text-align: center;
@@ -240,256 +200,33 @@
   background: var(--plain-fill);
 }
 
-/* The Host's first Bubble: the QR code beside its title, hint, Share link and note. */
-.invite-bubble {
+/* The Invite card, in the Bubble column: a surface holding controls, everything on one centred line. */
+.invite-card {
   display: flex;
-  gap: var(--space-m);
+  flex-direction: column;
   align-items: center;
+  gap: var(--space-m);
+  padding: var(--gap-in);
+  border-radius: var(--container-r);
   background-color: var(--surface);
-  border-radius: var(--corner-l);
-  padding: var(--space-m);
-  margin-bottom: var(--space-m);
   box-shadow: var(--lifted);
 }
-.invite-words {
-  flex: 1;
-}
-.invite-hint {
-  margin: var(--space-xs) 0 var(--space-m);
-  font-size: var(--text-footnote);
-  color: var(--secondary);
-}
-.invite-note {
-  margin: var(--space-s) 0 0;
-  font-size: var(--text-caption);
-  color: var(--secondary);
-}
-
-/* The naming card: the tapped Bubble grown over the frosted feed, at the top of what the keyboard leaves shown. */
-.frosted {
-  position: fixed;
-  inset: 0;
-  border: none;
-  background: var(--frosted);
-  -webkit-backdrop-filter: var(--frost);
-  backdrop-filter: var(--frost);
-}
-.naming-card {
-  position: fixed;
-  left: var(--margin);
-  right: var(--margin);
-  top: calc(var(--shown-top) + var(--margin));
-  max-height: calc(var(--shown-height) - 2 * var(--margin));
-  overflow-y: auto;
-  box-sizing: border-box;
-  background: var(--surface);
-  border-radius: var(--corner-l);
-  padding: var(--space-l);
-  box-shadow: var(--raised);
-  animation: naming-grow var(--motion-grow) var(--spring);
-}
-@keyframes naming-grow {
-  from {
-    transform: scale(var(--grow-from-scale));
-    opacity: var(--grow-from-opacity);
-  }
-}
-.naming-who {
-  font-size: var(--text-subheadline);
-  color: var(--secondary);
-  margin-bottom: var(--space-xs);
-}
-.naming-said {
-  font-size: var(--text-body);
-  margin-bottom: var(--space-m);
-}
-.naming-ask {
-  display: block;
+.invite-card-title {
+  align-self: stretch;
+  padding-inline: var(--space-xs);
+  font-size: var(--text-title);
   font-weight: 600;
-  margin-bottom: var(--space-s);
 }
-/* Never below 16px, as iOS zooms into a text box whose text is smaller. */
-.text-box {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--space-m) var(--space-l);
-  font-size: var(--text-input);
-  border-radius: var(--corner-round);
-  border: none;
-  background: var(--page);
-  color: var(--ink);
-  box-shadow: var(--text-box-ring);
-}
-.save {
-  display: block;
-  width: 100%;
-  margin-top: var(--space-s);
-  padding: var(--space-m) var(--space-l);
-  border-radius: var(--corner-round);
-  border: none;
-  font-size: var(--text-body);
-  font-weight: 600;
-  background: var(--accent);
-  color: var(--on-accent);
+.invite-card .button-pair {
+  align-self: stretch;
 }
 
-/* The menu: one glass button at the top right, ringed while the mic is on, growing into its panel from its corner. */
-.menu {
-  position: fixed;
-  top: var(--margin);
-  right: var(--margin);
-  width: var(--button);
-  height: var(--button);
-  box-sizing: border-box;
-  border-radius: var(--button-corner);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-}
-.menu.recording {
-  box-shadow: var(--mic-ring);
-}
-.menu.open {
-  width: var(--menu-width);
-  height: auto;
-  max-height: var(--menu-max-height);
-  overflow-y: auto;
-  box-shadow: var(--raised);
-  animation: menu-grow var(--motion-grow) var(--spring);
-}
-.menu.open.recording {
-  box-shadow: var(--mic-ring-raised);
-}
-@keyframes menu-grow {
-  from {
-    clip-path: inset(0 0 calc(100% - var(--button)) calc(100% - var(--button)) round var(--button-corner));
-  }
-}
-.menu-button {
-  width: var(--button);
-  height: var(--button);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-}
-.menu-head {
-  display: flex;
-  align-items: center;
-  height: var(--button);
-  padding-left: var(--space-l);
-}
-.menu-head.with-back {
-  padding-left: 0;
-}
-.menu-title {
-  flex: 1;
-  font-size: var(--text-body);
-}
-.menu-body {
-  padding: 0 var(--space-l) var(--space-l);
-}
-.menu-about {
-  margin: 0 0 var(--space-s);
-  font-size: var(--text-footnote);
-  color: var(--secondary);
-}
-.menu-warning {
-  margin: 0 0 var(--space-s);
-  font-size: var(--text-subheadline);
-  color: var(--secondary);
-}
-.menu-invite {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-s);
-}
-.menu-invite-hint {
-  margin: var(--space-xs) 0 var(--space-s);
-  font-size: var(--text-footnote);
-  color: var(--secondary);
-}
-.menu-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-s);
-}
-.row {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: var(--space-m) 0;
-  border: none;
-  border-bottom: var(--separator-width) solid var(--separator);
-  background: none;
-  font-size: var(--text-body);
-  text-align: left;
-  color: var(--ink);
-}
-.row.ends {
-  color: var(--danger);
-  justify-content: center;
-  border-bottom: none;
-}
-.row-label {
-  flex: 1;
-}
-.row-opens {
-  display: flex;
-  color: var(--faint);
-  margin-left: var(--space-s);
-}
-.row-check {
-  display: flex;
-  color: var(--accent);
-}
-
-/* An icon, Phosphor's Light weight, at the size of the text around it or, in the menu's button, a little larger. */
+/* An icon, Phosphor's Light weight, at the size of the text around it; the menu's and a row's are a little larger. */
 .icon {
   width: var(--icon-small);
   height: var(--icon-small);
 }
-.menu-button .icon {
-  width: var(--icon);
-  height: var(--icon);
-}
 
-/* Start's choice of Group: the Account's Groups, and a new Group's name beside its button. */
-.name-form {
-  display: flex;
-  gap: var(--space-s);
-}
 .grows {
   flex: 1;
-}
-
-/* The Account's part: whom the page is signed in as, its Credits, and each of its folds. */
-.signed-in-as {
-  margin: 0;
-  display: flex;
-  gap: var(--space-s);
-  align-items: center;
-}
-.account-line {
-  margin: var(--space-s) 0 0;
-}
-.history {
-  margin: 0;
-  padding-left: var(--space-l);
-}
-.receipt {
-  margin: var(--space-s) 0;
-  white-space: pre-line;
-  text-align: left;
-}
-
-/* The session: the feed and the Host's Invite Bubble, inside the one screen margin. */
-.session {
-  padding: var(--margin);
 }

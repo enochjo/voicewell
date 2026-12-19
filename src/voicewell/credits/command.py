@@ -40,7 +40,9 @@ def credits_command(arguments: Sequence[str], accounts: Accounts, credits: Credi
                 for who, id_ in listed
             )
         case "receipts":
-            return "".join(f"{receipt}\n\n" for receipt in credits.receipts(_with_email(accounts, words.email).id))
+            return "".join(
+                f"{receipt}\n\n" for receipt in credits.worded_receipts(_with_email(accounts, words.email).id)
+            )
         case "gift":
             account = _with_email(accounts, words.email)
             credits.give_gift(account.id, words.amount, " ".join(words.note))

@@ -1,5 +1,7 @@
 # 175. The menu grows from its button
 
+**Status:** Replaced by [ADR 190](0190-the-menu-button-is-the-readers-to-place.md) for spec #1079: the button is now the reader's to drag and dock, on every place, and its menu opens toward the middle of the screen. ADR 190 keeps "something tapped grows out of what was tapped" and "closing is where it opened".
+
 In a session, everyone has one menu button. It floats at the top right over the captions and takes no strip of its own, and a ring around it shows the mic is on. Tapped, it grows into its panel in place, from its own corner, keeping its round corners, and its ≡ turns into × in the same spot, so closing is where it opened. The panel holds I speak and Mic for everyone, and Invite people and End session for the Host. Something tapped grows out of what was tapped: the menu from its button, the naming card from its Bubble. The rest of the look is ADR 189's.
 
 This replaces the rule of the deleted ADR 52 that every pop-up is one kind of sheet sliding up from the bottom. We chose this because the owner, comparing prototypes (#922), found a panel growing from the button it came from reads as one object opening and closing, and it keeps the captions in view around it. A sheet sliding up from the bottom covers more of the captions and appears far from the button the person tapped. The cost is no single pop-up pattern: each new one decides what it grows from.

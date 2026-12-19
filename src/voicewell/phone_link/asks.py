@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
 from voicewell.phone_link.reading_rule import as_sent, read_exactly
+from voicewell.phone_link.receipt import Receipt
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,14 @@ def answering[Jobs](asks: Iterable[Ask[Jobs, Any]], jobs: Jobs, let_in: Callable
 @dataclass(frozen=True)
 class Starting:
     """That the session is starting or live, with the `mark` the Phone keeps to follow its start and get in: the Host
-    mark on the Phone that started it, and on any other a mark that lets it in as a Guest."""
+    mark on the Phone that started it, `hosting` it, and on any other a mark that lets it in as a Guest. From this first
+    answer it carries the session's Session address and the `invite` its Invite link carries, which lets any Phone in as
+    a Guest's while the session starts or runs, so the Host can invite people during the wait."""
 
     mark: str
+    hosting: bool
+    session_address: str
+    invite: str
     kind: Literal["starting"] = "starting"
 
 
@@ -85,15 +91,21 @@ class AllRoomsBusy:
 
 @dataclass(frozen=True)
 class GettingAGpu:
-    """That the session's GPU isn't running yet."""
+    """That the session's GPU isn't running yet, its start-up having run `elapsed_seconds` of the `expected_seconds`
+    recent start-ups took."""
 
+    expected_seconds: int
+    elapsed_seconds: int
     kind: Literal["getting_a_gpu"] = "getting_a_gpu"
 
 
 @dataclass(frozen=True)
 class SettingUp:
-    """That the session's GPU is running, and the session on it isn't ready yet."""
+    """That the session's GPU is running, and the session on it isn't ready yet, its start-up having run
+    `elapsed_seconds` of the `expected_seconds` recent start-ups took."""
 
+    expected_seconds: int
+    elapsed_seconds: int
     kind: Literal["setting_up"] = "setting_up"
 
 
@@ -132,7 +144,39 @@ class SessionGone:
     kind: Literal["session_gone"] = "session_gone"
 
 
-# Every answer to starting a session: the mark the Phone keeps, or why it may not start one.
+@dataclass(frozen=True)
+class StartEnded:
+    """That the session the Host asked to end while it started is ending: its GPU, and its billing, stop."""
+
+    kind: Literal["start_ended"] = "start_ended"
+
+
+@dataclass(frozen=True)
+class ReceiptKept:
+    """The Receipt of the ended session whose Host mark was asked with."""
+
+    receipt: Receipt
+    kind: Literal["receipt_kept"] = "receipt_kept"
+
+
+@dataclass(frozen=True)
+class ReceiptNotYet:
+    """That the mark asked with is the Host mark of no session with a Receipt yet: one still starting or live, one just
+    ended but not yet found ended, or none."""
+
+    kind: Literal["receipt_not_yet"] = "receipt_not_yet"
+
+
+# Every answer to asking for an ended session's Receipt.
+type ReceiptAnswer = ReceiptKept | ReceiptNotYet
+
+
+# Every answer to ending a session while it starts: ending, or that the mark is the Host mark of no session starting or
+# live.
+type EndStartAnswer = StartEnded | SessionGone
+
+
+# Every answer to starting a session: the mark the Phone keeps, or why it may not start one or couldn't.
 type SessionStart = Starting | AllRoomsBusy | StartFailed
 
 
@@ -144,13 +188,13 @@ type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed 
 class SignedIn:
     """That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
     out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
-    session it hosted, each in lines of words, newest first; and each offer Buy makes it, in words, by its place."""
+    session it hosted, figure by figure, newest first; and each offer Buy makes it, in words, by its place."""
 
     mark: str
     name: str
     credits: str
     history: tuple[str, ...]
-    receipts: tuple[str, ...]
+    receipts: tuple[Receipt, ...]
     buy_offers: tuple[str, ...]
     kind: Literal["signed_in"] = "signed_in"
 
@@ -274,12 +318,21 @@ class FrontDeskJobs(Protocol):
         ...
 
     async def start_progress(self, mark: str) -> StartProgress:
-        """How the start of the session `mark` is for is going, or the Phone's way in once it is ready."""
+        """How the start of the session `mark` is for is going, or the Phone's way in once it is ready. An Invite link's
+        invite is a Guest's mark."""
         ...
 
-    async def live_group(self, session_address: str, invite: str) -> str | None:
-        """The permanent id of the Group of the session live at `session_address` whose invite is `invite`, or None
-        when no session live there has that invite."""
+    async def end_start(self, mark: str) -> EndStartAnswer:
+        """Ends the session whose Host mark is `mark` while it starts, or once ready, so its GPU and billing stop."""
+        ...
+
+    async def session_receipt(self, mark: str) -> ReceiptAnswer:
+        """The Receipt of the ended session whose Host mark is `mark`, once it is found ended and charged."""
+        ...
+
+    async def joinable_group(self, session_address: str, invite: str) -> str | None:
+        """The permanent id of the Group of the session at `session_address` whose invite is `invite`, while it is live
+        or just after it ends, or None when no such session there has that invite."""
         ...
 
     async def refund(self, sign_in_mark: str) -> RefundAnswer:
@@ -365,6 +418,14 @@ async def _start_progress(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> St
     return await jobs.start_progress(headers.get(MARK_HEADER, ""))
 
 
+async def _end_start(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> EndStartAnswer:
+    return await jobs.end_start(headers.get(MARK_HEADER, ""))
+
+
+async def _session_receipt(jobs: FrontDeskJobs, headers: Mapping[str, str]) -> ReceiptAnswer:
+    return await jobs.session_receipt(headers.get(MARK_HEADER, ""))
+
+
 # The header a signed-in Phone carries its sign-in mark in, starting a session or asking whether it is signed in.
 SIGN_IN_HEADER = "Sign-In-Mark"
 
@@ -408,9 +469,9 @@ async def _buy(jobs: AccountJobs, headers: Mapping[str, str]) -> BuyAnswer:
 
 async def _become_a_member(jobs: BothJobs, headers: Mapping[str, str]) -> BecomeAMemberAnswer:
     renting, accounts = jobs
-    group = await renting.live_group(headers.get(SESSION_ADDRESS_HEADER, ""), headers.get(INVITE_HEADER, ""))
+    group = await renting.joinable_group(headers.get(SESSION_ADDRESS_HEADER, ""), headers.get(INVITE_HEADER, ""))
     if group is None:
-        return MembershipRefused("Only someone in a live session can join its Group.")
+        return MembershipRefused("Only someone in a session, or just after it ends, can join its Group.")
     return await accounts.become_a_member(headers.get(SIGN_IN_HEADER, ""), group)
 
 
@@ -455,6 +516,12 @@ START_SESSION: Ask[FrontDeskJobs, SessionStart] = Ask("/sessions", _start_sessio
 # How a start is going, asked with the Phone's mark, until it answers with the Phone's way in or that it won't come.
 START_PROGRESS: Ask[FrontDeskJobs, StartProgress] = Ask("/sessions/progress", _start_progress)
 
+# The Host's End session while the session starts, asked with the Host mark: stops its GPU and its billing.
+END_START: Ask[FrontDeskJobs, EndStartAnswer] = Ask("/sessions/end", _end_start)
+
+# The Receipt of the session the Host's page ended in, as Ended shows it.
+SESSION_RECEIPT: Ask[FrontDeskJobs, ReceiptAnswer] = Ask("/sessions/receipt", _session_receipt)
+
 # Every Phone page ask, in the order defined, each answered by the Front desk and carried by the browser half.
 PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (
     ACCOUNT,
@@ -468,6 +535,8 @@ PHONE_PAGE_ASKS: tuple[PhonePageAsk[Any], ...] = (
     DELETE_ACCOUNT,
     START_SESSION,
     START_PROGRESS,
+    END_START,
+    SESSION_RECEIPT,
 )
 
 
@@ -500,5 +569,5 @@ def answering_at_the_front_desk(jobs: FrontDeskJobs, accounts: AccountJobs) -> l
         ),
         *answering((REFUND, DELETE_ACCOUNT), jobs, signed_in),
         *answering((START_SESSION,), jobs, may_start),
-        *answering((START_PROGRESS,), jobs, _anyone),
+        *answering((START_PROGRESS, END_START, SESSION_RECEIPT), jobs, _anyone),
     ]

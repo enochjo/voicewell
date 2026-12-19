@@ -7,7 +7,7 @@
   flex-wrap: wrap;
 }
 .specimen-half {
-  flex: 1 1 var(--menu-width);
+  flex: 1 1 var(--panel-width);
   display: flex;
   flex-direction: column;
   gap: var(--space-l);
@@ -60,16 +60,46 @@
   flex-direction: column;
   gap: var(--space-m);
 }
-.specimen-filled {
-  --filled: 60%;
+.specimen-icon {
+  display: inline-flex;
 }
-.specimen-ended {
-  text-align: center;
+.specimen-icon .icon {
+  width: var(--icon);
+  height: var(--icon);
 }
-/* The menu and the naming card float over a session; here they sit in the page, one under another. */
-.specimen .menu,
-.specimen .naming-card {
+/* Each place sample sits in a frame standing for a phone's screen, with the page's own margin inside it. */
+.specimen-place {
+  padding: var(--margin);
+  border: var(--hairline) solid var(--separator);
+  border-radius: var(--container-r);
+  background: var(--page);
+}
+/* Each menu sample moves in a frame standing for a phone's screen, rather than over the whole page. */
+.specimen-menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m);
+}
+.specimen-menu-frame {
   position: relative;
-  inset: auto;
-  max-height: none;
+  overflow: hidden;
+  flex: 1 1 var(--panel-width);
+  height: calc(var(--panel-width) * 1.6);
+  border: var(--hairline) solid var(--separator);
+  border-radius: var(--container-r);
+  background: var(--page);
+}
+.specimen-menu-frame .menu-shape {
+  position: absolute;
+}
+/* The round marks, in rows of eight. */
+.specimen-marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+.specimen-mark-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
 }

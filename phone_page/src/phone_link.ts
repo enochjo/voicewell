@@ -2,7 +2,7 @@
 // scripts/check fails when this differs from what the Phone link generates.
 
 /** The type of a field of a message or an answer besides its kind, as the Phone link reads it. */
-export type FieldType = "string" | "string or none" | "session change" | "number" | "whole number" | "yes or no" | "strings" | "whole numbers";
+export type FieldType = "string" | "string or none" | "session change" | "number" | "whole number" | "yes or no" | "strings" | "whole numbers" | "receipt" | "receipts";
 
 // Whether `field`, JSON as read, is of each FieldType.
 const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
@@ -14,6 +14,8 @@ const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
   "yes or no": (field) => typeof field === "boolean",
   "strings": (field) => Array.isArray(field) && field.every((one) => typeof one === "string"),
   "whole numbers": (field) => Array.isArray(field) && field.every(Number.isInteger),
+  "receipt": (field) => holdsRecord(field, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", tokens_in: "string", tokens_out: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" }),
+  "receipts": (field) => Array.isArray(field) && field.every((one) => holdsRecord(one, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", tokens_in: "string", tokens_out: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" })),
 };
 
 // `text`, as received, as the named shape its kind gives, when it is JSON of an object with exactly that kind's
@@ -46,6 +48,21 @@ function readNamed<Named extends { readonly kind: string }>(
       return type !== undefined && holds[type](field);
     });
   return matches ? (value as Named) : undefined;
+}
+
+// Whether `record`, JSON as read, is an object with exactly `fields`, each of its FieldType.
+function holdsRecord(record: unknown, fields: Readonly<Record<string, FieldType>>): boolean {
+  if (typeof record !== "object" || record === null || Array.isArray(record)) {
+    return false;
+  }
+  const arrived = Object.entries(record);
+  return (
+    arrived.length === Object.keys(fields).length &&
+    arrived.every(([name, field]) => {
+      const type = Object.hasOwn(fields, name) ? fields[name] : undefined;
+      return type !== undefined && holds[type](field);
+    })
+  );
 }
 
 /**
@@ -516,7 +533,7 @@ export const notLetInStatus = 401;
 /**
  * That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
  * out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
- * session it hosted, each in lines of words, newest first; and each offer Buy makes it, in words, by its place.
+ * session it hosted, figure by figure, newest first; and each offer Buy makes it, in words, by its place.
  */
 export interface SignedIn {
   readonly kind: "signed_in";
@@ -524,7 +541,7 @@ export interface SignedIn {
   readonly name: string;
   readonly credits: string;
   readonly history: readonly string[];
-  readonly receipts: readonly string[];
+  readonly receipts: readonly { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly tokens_in: string; readonly tokens_out: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean }[];
   readonly buy_offers: readonly string[];
 }
 
@@ -539,7 +556,7 @@ export type SignInState = SignedIn | SignedOut;
 
 // The fields of each SignInState, by its kind.
 const signInStateFields = {
-  signed_in: { mark: "string", name: "string", credits: "string", history: "strings", receipts: "strings", buy_offers: "strings" },
+  signed_in: { mark: "string", name: "string", credits: "string", history: "strings", receipts: "receipts", buy_offers: "strings" },
   signed_out: { google_client_id: "string" },
 } as const;
 
@@ -778,11 +795,16 @@ export const deleteAccount = {
 
 /**
  * That the session is starting or live, with the `mark` the Phone keeps to follow its start and get in: the Host
- * mark on the Phone that started it, and on any other a mark that lets it in as a Guest.
+ * mark on the Phone that started it, `hosting` it, and on any other a mark that lets it in as a Guest. From this first
+ * answer it carries the session's Session address and the `invite` its Invite link carries, which lets any Phone in as
+ * a Guest's while the session starts or runs, so the Host can invite people during the wait.
  */
 export interface Starting {
   readonly kind: "starting";
   readonly mark: string;
+  readonly hosting: boolean;
+  readonly session_address: string;
+  readonly invite: string;
 }
 
 /** That no session was started, and nothing rented, because as many sessions as may run at once already do. */
@@ -801,7 +823,7 @@ export type SessionStart = Starting | AllRoomsBusy | StartFailed;
 
 // The fields of each SessionStart, by its kind.
 const sessionStartFields = {
-  starting: { mark: "string" },
+  starting: { mark: "string", hosting: "yes or no", session_address: "string", invite: "string" },
   all_rooms_busy: {},
   start_failed: { why: "string" },
 } as const;
@@ -821,14 +843,24 @@ export const startSession = {
   answers: sessionStartFields,
 } as const satisfies PhonePageAsk<SessionStart>;
 
-/** That the session's GPU isn't running yet. */
+/**
+ * That the session's GPU isn't running yet, its start-up having run `elapsed_seconds` of the `expected_seconds`
+ * recent start-ups took.
+ */
 export interface GettingAGpu {
   readonly kind: "getting_a_gpu";
+  readonly expected_seconds: number;
+  readonly elapsed_seconds: number;
 }
 
-/** That the session's GPU is running, and the session on it isn't ready yet. */
+/**
+ * That the session's GPU is running, and the session on it isn't ready yet, its start-up having run
+ * `elapsed_seconds` of the `expected_seconds` recent start-ups took.
+ */
 export interface SettingUp {
   readonly kind: "setting_up";
+  readonly expected_seconds: number;
+  readonly elapsed_seconds: number;
 }
 
 /**
@@ -867,8 +899,8 @@ export type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | Start
 
 // The fields of each StartProgress, by its kind.
 const startProgressFields = {
-  getting_a_gpu: {},
-  setting_up: {},
+  getting_a_gpu: { expected_seconds: "whole number", elapsed_seconds: "whole number" },
+  setting_up: { expected_seconds: "whole number", elapsed_seconds: "whole number" },
   way_in: { session_address: "string", host_pass: "string" },
   guest_way_in: { session_address: "string", invite: "string" },
   start_failed: { why: "string" },
@@ -889,3 +921,75 @@ export const startProgress = {
   path: "/sessions/progress",
   answers: startProgressFields,
 } as const satisfies PhonePageAsk<StartProgress>;
+
+/** That the session the Host asked to end while it started is ending: its GPU, and its billing, stop. */
+export interface StartEnded {
+  readonly kind: "start_ended";
+}
+
+/** That the mark asked with is for no session starting or live now, as once its session has ended. */
+export interface SessionGone {
+  readonly kind: "session_gone";
+}
+
+/** Every answer to a Phone page ask answered with a EndStartAnswer. */
+export type EndStartAnswer = StartEnded | SessionGone;
+
+// The fields of each EndStartAnswer, by its kind.
+const endStartAnswerFields = {
+  start_ended: {},
+  session_gone: {},
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the EndStartAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readEndStartAnswer(answer: string): EndStartAnswer | undefined {
+  return readNamed<EndStartAnswer>(answer, endStartAnswerFields);
+}
+
+/** The Phone page ask end_start, answered with a EndStartAnswer. */
+export const endStart = {
+  method: "POST",
+  path: "/sessions/end",
+  answers: endStartAnswerFields,
+} as const satisfies PhonePageAsk<EndStartAnswer>;
+
+/** The Receipt of the ended session whose Host mark was asked with. */
+export interface ReceiptKept {
+  readonly kind: "receipt_kept";
+  readonly receipt: { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly tokens_in: string; readonly tokens_out: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean };
+}
+
+/**
+ * That the mark asked with is the Host mark of no session with a Receipt yet: one still starting or live, one just
+ * ended but not yet found ended, or none.
+ */
+export interface ReceiptNotYet {
+  readonly kind: "receipt_not_yet";
+}
+
+/** Every answer to a Phone page ask answered with a ReceiptAnswer. */
+export type ReceiptAnswer = ReceiptKept | ReceiptNotYet;
+
+// The fields of each ReceiptAnswer, by its kind.
+const receiptAnswerFields = {
+  receipt_kept: { receipt: "receipt" },
+  receipt_not_yet: {},
+} as const;
+
+/**
+ * `answer`, the text the Front desk answered a Phone page ask with, as the ReceiptAnswer it is, or undefined when it
+ * is none of the ask's answers, field for field.
+ */
+export function readReceiptAnswer(answer: string): ReceiptAnswer | undefined {
+  return readNamed<ReceiptAnswer>(answer, receiptAnswerFields);
+}
+
+/** The Phone page ask session_receipt, answered with a ReceiptAnswer. */
+export const sessionReceipt = {
+  method: "POST",
+  path: "/sessions/receipt",
+  answers: receiptAnswerFields,
+} as const satisfies PhonePageAsk<ReceiptAnswer>;

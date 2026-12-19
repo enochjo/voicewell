@@ -1,6 +1,6 @@
 # Design standards
 
-The rules the Phone page's look is held to at review, on every screen: the session, sign-in, Groups, Credits, and the Viewer's phone, which draws the real Phone page (ADR 173); the rest of the Viewer is outside them. Each ends with how it is held: *checked* when a check in `scripts/check` fails on a breach, naming the rule; *judged* when only review can tell. A reviewer never accepts a breach of a ★ rule. ADR 189 records why the look is this one.
+The rules the Phone page's look is held to at review, on every place: Start, the session with its Waiting, Ended and You're invited, and the Viewer's phone, which draws the real Phone page (ADR 173); the rest of the Viewer is outside them. Each ends with how it is held: *checked* when a check in `scripts/check` fails on a breach, naming the rule; *judged* when only review can tell. A reviewer never accepts a breach of a ★ rule. ADR 189 records why the look is this one.
 
 The **specimen page** shows every token and component together, in light and dark: `phone_page/specimen.html`, served at `/specimen.html` and linked from nowhere. Open it before changing the look, to see what already exists.
 
@@ -8,13 +8,52 @@ The **specimen page** shows every token and component together, in light and dar
 
 ## The captions are the hero
 
-★ **Everything else gets out of the way.** The captions are the product: a screen in a session is its Bubbles, on the plain page tint, with as little around them as a reader can manage with. Controls float over the captions rather than taking a strip of their own (ADR 175). A new element on the session screen earns its place by what a reader would miss without it, said in the pull request. *Judged.*
+★ **Everything else gets out of the way.** The captions are the product: a screen in a session is its Bubbles, on the plain page tint, with as little around them as a reader can manage with. Controls float over the captions rather than taking a strip of their own (ADR 190). A new element on the session screen earns its place by what a reader would miss without it, said in the pull request. *Judged.*
+
+★ **Four places, no loading screen.** The Phone page is four places, Start, the session, Ended, and You're invited for a Guest, each with its title top left. Waiting for a session to start happens inside the session, on the start-up bar where the first Bubble will appear (ADR 191); a problem is a calm message on the place the reader is on, never a screen of its own. *Judged.*
+
+★ **One menu button, the reader's to place.** Every place has the same one round menu button, ringed green while the mic is on. The reader drags it anywhere and it docks to the nearer side edge, never into the clock area or onto the home-swipe bar, and it stays where it was put, on every place and on later visits. Its menu grows from it toward the middle of the screen, with its ✕ where the button was; its rows depend on the place (ADR 190). *Judged.*
 
 ## Foundations
 
 ★ **Tokens only.** Every colour, text size, spacing step, corner, shadow and timing is a token, and the look lives in the style sheets. A value no token holds becomes a new token in `tokens.css`, with a light and a dark value for a colour, under one of its titled comments so the specimen page shows it. *Checked (Stylelint holds the style sheets to tokens; Biome holds styles out of code); which token, and whether a new one was needed, judged.*
 
-★ **One spacing scale and one shared margin.** Space comes from the six steps `--space-xs` to `--space-xxl`, and every screen edge is `--margin`. A gap that looks wrong takes the nearer step. *Judged.*
+★ **One spacing scale and one shared margin.** Space comes from the six steps `--space-xs` to `--space-xxl`. The page runs edge to edge, under the clock and Safari's bar, and scrolls on under them; the margin applies to content, not to the page: no content sits closer than `--margin` (20px) to the edge of the visible area, so at rest each place starts just below the clock and ends just above Safari's bar. A gap that looks wrong takes the nearer step. *Judged.*
+
+## Shapes and layout
+
+★ **Controls share one shape.** Every control (main, quiet and danger buttons, a text field, the start-up bar) is `--button` tall with the corner `--control-r` (12px). Two shapes a reader already knows keep iPhone's own: the round menu button and the switch (ADR 192). *Judged.*
+
+★ **Every button has a shape.** A main button is filled with the Voicewell colour; a quiet button is the same shape tinted with it; a danger button is filled red. No button is bare words, except an action ending a list. *Judged.*
+
+★ **Corners nest.** A surface holding controls (a card, a list, a panel, the open menu) has the corner `--container-r`: the controls' corner plus the gap between them and its edge (12 + 12 = 24px), so their edges run parallel. A QR code in a card nests like a control. A Bubble is a line of chat, not a surface: it keeps its own corners. *Judged.*
+
+**Words sit a step in.** Inside a surface, controls sit `--gap-in` (12px) from its edge and words `--text-in` (16px), so every title, row and message in it starts on one line. *Judged.*
+
+★ **Lists line up.** In a list either every row has an icon or none does, and the hairline between rows starts where the words do. An action that adds to a list ends it as teal words, as in Settings, with no icon. *Judged.*
+
+**A Receipt is one short line per figure.** Each line is a label and its value, never wrapping; the total is bold. The same lines show on Ended and in the menu's Receipts. *Judged.*
+
+**Fields say what they are for inside themselves.** A text field shows its purpose as its placeholder ("Group name", "Their name"), with no label above it; a form is a title, its fields, and one main button. Tapping outside closes it. *Judged.*
+
+★ **One grid per screen.** Everything on a screen hangs off the same lines. In a session that is a mark column and a Bubble column: every item of the feed, the Invite card included, sits in the Bubble column with its mark beside it. The start-up bar is not an item of the feed: it spans the page, with no mark. *Judged.*
+
+**Space has a hierarchy.** The gap between groups is a clear step larger than the gap inside one. A place's title sits top left, and its one main action comes last in its content. *Judged.*
+
+## The eight parts
+
+★ **Every place is built from the eight shared parts.** They live in `phone_page/src/parts.tsx`, styled by `parts.css`, and the specimen page shows each in light and dark. A place that needs something none of them gives adds to a part, or adds a part here and to the specimen page, rather than drawing its own. *Judged.*
+
+1. **Main button**: the one big action on a place, filled with the Voicewell colour.
+2. **Quiet button**: a secondary action, the same shape tinted with the Voicewell colour; two may sit side by side.
+3. **Danger button**: End session, Delete Account; filled red.
+4. **Row**: one line of a list (the menu, Groups, languages, a Receipt), with an icon or none, words, and an optional value, switch, arrow, tick or fold. Rows sit together on one surface.
+5. **Panel**: the shape that grows out of what was tapped, such as the Group and I speak choices on Start and You're invited.
+6. **Screen title** and **calm message**: one title size, and one style for "what happened, what to do", problems included.
+7. **Text field**: its purpose is its placeholder.
+8. **Start-up bar**: fills in a neutral colour while the session starts, then turns to the Voicewell colour and becomes Start session for the Host or Join for a Guest.
+
+The round menu button (`menu.tsx`) and the session's Bubbles and marks (`session_view.tsx`) are drawn apart from the parts, since each has one shape of its own; the open menu's rows and buttons are parts.
 
 **The phone's own font, at the phone's own size.** Text is the system font, sized by the text-size tokens, which are in em of the body size, so on iPhone it grows with the phone's text-size setting like a normal app's. *Judged.*
 
@@ -34,9 +73,11 @@ The **specimen page** shows every token and component together, in light and dar
 
 ## Motion
 
-★ **What is tapped grows from what was tapped.** A pop-up opens out of the thing tapped, keeping its corners, and closes back into it: the menu from its button, the naming card from its Bubble (ADR 175). *Judged.*
+★ **What is tapped grows from what was tapped.** A pop-up opens out of the thing tapped, keeping its corners, and closes back into it: the menu from its button, the naming card from its Bubble, a choice from its row (ADR 190). *Judged.*
 
-**Short, springy, and only to help a reader follow.** Motion uses the `--motion-*` timings, and what grows uses `--spring`; each motion shows where something came from or went. The phone's Reduce motion setting stills every motion: its timing token is set to `0s` in the Reduce motion block of `tokens.css`, or, for a mark that must still show, as the correction glow does, its own Reduce motion block shows it still. *Raw timings checked; the rest judged.*
+★ **Two motions: open with the spring, close with the snap.** What opens grows with `--spring`. What closes snaps straight back with `--snap`, slowing into place without passing it, solid: it doesn't fade, and what it grew from takes its place in the same frame. Only words inside a shape fade, quickly: out first as it closes, in last as it opens; and only the frosted page behind it fades. A panel springs to its new height when what it holds changes, and the page under it holds still. *Judged.*
+
+**Short, and only to help a reader follow.** Motion uses the `--motion-*` timings; each motion shows where something came from or went. The phone's Reduce motion setting stills every motion: its timing token is set to `0s` in the Reduce motion block of `tokens.css`, or, for a mark that must still show, as the correction glow does, its own Reduce motion block shows it still. *Raw timings checked; the rest judged.*
 
 ## Icons
 

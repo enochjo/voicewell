@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeAliasType
 
 from voicewell.phone_link.messages import SessionChange
+from voicewell.phone_link.receipt import Receipt
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -55,9 +56,9 @@ def _whole(value: object) -> bool:
     return isinstance(value, float) and value.is_integer()
 
 
-# The one reading rule's types, by the Python type a field is defined with. A whole number is any number with no
+# The one reading rule's types, by the Python type a field is defined with, but for records, below. A whole number is any number with no
 # fraction, however it was written, as a browser can't tell them apart.
-FIELD_TYPES: Mapping[object, FieldType] = {
+_FLAT_TYPES: dict[object, FieldType] = {
     str: FieldType("string", "string", lambda value: isinstance(value, str), 'typeof field === "string"', str),
     str | None: FieldType(
         "string or none",
@@ -90,6 +91,49 @@ FIELD_TYPES: Mapping[object, FieldType] = {
         "Array.isArray(field) && field.every(Number.isInteger)",
         lambda value: tuple(int(one) for one in value),
     ),
+}
+
+
+def _record(record: type) -> FieldType:
+    """A field holding one `record`, a dataclass whose every field is of a flat type above: an object with exactly those
+    fields, each of its type."""
+    hints = typing.get_type_hints(record)
+    types = {field.name: _FLAT_TYPES[hints[field.name]] for field in dataclasses.fields(record)}
+
+    def holds(value: object) -> bool:
+        return (
+            isinstance(value, dict)
+            and sorted(value) == sorted(types)
+            and all(field_type.holds(value[name]) for name, field_type in types.items())
+        )
+
+    shape = "; ".join(f"readonly {name}: {field_type.typescript_type}" for name, field_type in types.items())
+    checks = ", ".join(f"{name}: {json.dumps(field_type.name)}" for name, field_type in types.items())
+    return FieldType(
+        record.__name__.lower(),
+        f"{{ {shape} }}",
+        holds,
+        f"holdsRecord(field, {{ {checks} }})",
+        lambda value: record(**{name: field_type.read(value[name]) for name, field_type in types.items()}),
+    )
+
+
+def _records(record: type) -> FieldType:
+    """A field holding any number of `record`s, each as _record holds one."""
+    one = _record(record)
+    return FieldType(
+        f"{one.name}s",
+        f"readonly {one.typescript_type}[]",
+        lambda value: isinstance(value, list) and all(one.holds(each) for each in value),
+        f"Array.isArray(field) && field.every((one) => {one.holds_in_typescript.replace('(field,', '(one,')})",
+        lambda value: tuple(one.read(each) for each in value),
+    )
+
+
+FIELD_TYPES: Mapping[object, FieldType] = {
+    **_FLAT_TYPES,
+    Receipt: _record(Receipt),
+    tuple[Receipt, ...]: _records(Receipt),
 }
 
 

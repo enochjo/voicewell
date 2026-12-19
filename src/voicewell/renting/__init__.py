@@ -22,6 +22,10 @@ from voicewell.phone_link import (
     AllRoomsBusy,
     DeleteAccountAnswer,
     DeletionHeld,
+    EndStartAnswer,
+    ReceiptAnswer,
+    ReceiptKept,
+    ReceiptNotYet,
     GettingAGpu,
     GuestWayIn,
     RefundAnswer,
@@ -30,6 +34,7 @@ from voicewell.phone_link import (
     SessionGone,
     SessionStart,
     SettingUp,
+    StartEnded,
     StartFailed,
     Starting,
     StartProgress,
@@ -95,6 +100,8 @@ START_LIMIT = timedelta(minutes=10)
 WATCH_EVERY = timedelta(minutes=1)
 # How often tunnels whose session has ended are swept up, besides at each start. An unmeasured starting value.
 SWEEP_EVERY = timedelta(hours=1)
+# How long after a session ends its Guests may still become Members of its Group, from Ended.
+JOINABLE_AFTER_THE_END = timedelta(minutes=30)
 # The Host's Phone is warned once its Credits cover this many minutes or fewer.
 WARN_AT_MINUTES_LEFT = 5
 # The most sessions starting or live at once until the owner sets another, so a bug can't run up many GPUs on the
@@ -210,6 +217,12 @@ def _note_of(row: tuple[Any, ...]) -> _Note:
     return _Note(id_, group, host, host_mark, guest_mark, start, bool(out_of_credits))
 
 
+def _starting(note: _Note, mark: str) -> Starting:
+    """The answer that the session `note` is of is starting or live, to the Phone that keeps `mark` for it."""
+    assert isinstance(note.start, _OnItsGpu), "a session starting or live is on a GPU"
+    return Starting(mark, mark == note.host_mark, note.start.session_address, note.guest_mark)
+
+
 def _held(note: _Note, started: _OnItsGpu) -> GpuHeld:
     """The GPU the session `note` is of holds, `started`, as Credits charges for it."""
     return GpuHeld(started.card, started.dollars_per_hour, started.rented_at, started.ready_at, note.out_of_credits)
@@ -303,7 +316,7 @@ class Renting:
             live = await self._live_notes()
             joined = next((note for note in live if note.group == group), None)
             if joined is not None:
-                return Starting(joined.guest_mark)
+                return _starting(joined, joined.guest_mark)
             if len(live) >= self.session_cap():
                 return AllRoomsBusy()
             # Stopped GPUs and tunnels that ended sessions left are cleared away first.
@@ -315,17 +328,19 @@ class Renting:
                 secrets.token_urlsafe(32),
                 await self._started_on_a_gpu(account.id),
             )
-            if isinstance(note.start, _OnItsGpu):
-                self._watch(note)
-            return Starting(note.host_mark)
+            if isinstance(note.start, StartFailed):
+                return note.start
+            self._watch(note)
+            return _starting(note, note.host_mark)
 
     async def start_progress(self, mark: str) -> StartProgress:
-        """How the start of the session whose start gave the Phone `mark` is going: its way in once the session is
-        ready, as the Host's for the Host mark. SessionGone for any other mark, or once its GPU is gone."""
+        """How the start of the session whose Host mark, Guests' mark (as Invite links carry) or own invite is `mark`
+        is going: its way in once ready, the Host's for the Host mark. SessionGone for any other, or once its GPU is gone."""
         with self._database().changing() as database:
             row = database.execute(
-                f"SELECT {_NOTE_COLUMNS} FROM sessions WHERE host_mark = ? OR guest_mark = ? ORDER BY id DESC LIMIT 1",
-                (mark, mark),
+                f"SELECT {_NOTE_COLUMNS} FROM sessions WHERE host_mark = ? OR guest_mark = ? OR invite = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (mark, mark, mark),
             ).fetchone()
         if row is None:
             return SessionGone()
@@ -340,22 +355,24 @@ class Renting:
         if gpu is None:
             return SessionGone()
         sessions = self._sessions_gpus()
+        expected = self._credits().expected_start_up_seconds()
+        elapsed = int((self._clock.now() - note.start.rented_at).total_seconds())
         if note.start.invite is None and gpu.state != GpuState.RUNNING:
-            return GettingAGpu()
+            return GettingAGpu(expected, elapsed)
         invite = await self._ready(note.id, note.start)
         if invite is None:
-            return SettingUp()
+            return SettingUp(expected, elapsed)
         address = note.start.session_address
-        if mark == note.guest_mark:
+        if mark != note.host_mark:
             return GuestWayIn(address, invite)
         answer = await sessions.ask(HOST_PASS_ASK, address, note.start.shared_secret)
-        return SettingUp() if answer is None else WayIn(address, answer.host_pass)
+        return SettingUp(expected, elapsed) if answer is None else WayIn(address, answer.host_pass)
 
     async def _started_on_a_gpu(self, host: str) -> _OnItsGpu | StartFailed:
         """A new session's GPU on the cheapest free Card whose first minutes the Credits of the Account with the Google
         id `host` cover, with its Session app starting at a new Session address, or why there is none."""
         session_gpus = self._sessions_gpus()
-        credits = self._started_sessions().credits
+        credits = self._credits()
         shared_secret = secrets.token_hex(32)
         tunnel = await self._started_sessions().cloudflare.make_tunnel()
         rented_at = self._clock.now()
@@ -379,20 +396,24 @@ class Renting:
             gpu, card.name, card.dollars_per_hour, rented_at, tunnel.name, tunnel.address, shared_secret, None, None
         )
 
-    async def live_group(self, session_address: str, invite: str) -> str | None:
-        """The permanent id of the Group of the session live at `session_address` whose invite is `invite`: one ready,
-        so holding an invite, with its GPU not yet gone or stopped. None for any other."""
+    async def joinable_group(self, session_address: str, invite: str) -> str | None:
+        """The permanent id of the Group of the session at `session_address` whose invite is `invite`, while it is live
+        and for JOINABLE_AFTER_THE_END once it has ended. None for any other."""
         with self._database().changing() as database:
             row = database.execute(
-                f"SELECT {_NOTE_COLUMNS} FROM sessions WHERE ended_at IS NULL AND session_address = ?",
+                f"SELECT {_NOTE_COLUMNS}, ended_at FROM sessions WHERE session_address = ? ORDER BY id DESC LIMIT 1",
                 (session_address,),
             ).fetchone()
         if row is None:
             return None
-        note = _note_of(row)
-        if not isinstance(note.start, _OnItsGpu) or await self._live_or_starting(note) is None:
+        note, ended_at = _note_of(row[:-1]), row[-1]
+        if not isinstance(note.start, _OnItsGpu):
             return None
-        kept = await self._ready(note.id, note.start)
+        if ended_at is not None and datetime.fromisoformat(ended_at) + JOINABLE_AFTER_THE_END < self._clock.now():
+            return None
+        kept = note.start.invite
+        if kept is None and await self._live_or_starting(note) is not None:
+            kept = await self._ready(note.id, note.start)
         return note.group if kept is not None and hmac.compare_digest(invite, kept) else None
 
     async def group_carrying(self, headers: Mapping[str, str]) -> str | None:
@@ -439,6 +460,30 @@ class Renting:
         await self._runpod.end(note.start.gpu)
         return "gpu_ended"
 
+    async def end_start(self, mark: str) -> EndStartAnswer:
+        """Ends the session whose Host mark is `mark`, starting or live, as the owner's end does, so its GPU and its
+        billing stop and its Receipt charges only the minutes begun. Ends nothing for any other mark, a Guest's too."""
+        note = next((note for note in await self._live_notes() if hmac.compare_digest(note.host_mark, mark)), None)
+        if note is None:
+            return SessionGone()
+        assert isinstance(note.start, _OnItsGpu), "a session live or starting is on a GPU"
+        if note.start.invite is None:
+            # Not ready, so no session there can answer an ask to end.
+            await self._runpod.end(note.start.gpu)
+        else:
+            await self.end_session(note.id)
+        return StartEnded()
+
+    async def session_receipt(self, mark: str) -> ReceiptAnswer:
+        """The Receipt of the session whose Host mark is `mark`, once it is found ended and charged in full."""
+        # A live session's Receipt grows each minute, so it is handed over only once ended.
+        with self._database().changing() as database:
+            row = database.execute(
+                "SELECT id FROM sessions WHERE host_mark = ? AND ended_at IS NOT NULL", (mark,)
+            ).fetchone()
+        receipt = None if row is None else self._credits().receipt(row[0])
+        return ReceiptNotYet() if receipt is None else ReceiptKept(receipt)
+
     async def _live_notes(self) -> list[_Note]:
         """The note of every session whose GPU is starting or live, first started first."""
         with self._database().changing() as database:
@@ -476,7 +521,7 @@ class Renting:
                     note.id, f"The GPU didn't get ready in {START_LIMIT // timedelta(minutes=1)} minutes."
                 )
             note = self._noted(note.id)
-        self._started_sessions().credits.charge_gpu_ended(note.host, note.id, _held(note, started))
+        self._credits().charge_gpu_ended(note.host, note.id, _held(note, started))
         await self._removed(started.tunnel)
         with self._database().changing() as database:
             database.execute("UPDATE sessions SET ended_at = ? WHERE id = ?", (self._clock.now().isoformat(), note.id))
@@ -562,7 +607,7 @@ class Renting:
     async def _charged(self, note: _Note, started: _OnItsGpu) -> None:
         """Charges the Host of `note`'s session on `started` for its GPU so far, and for Haiku's tokens so far once the
         session is ready and reports them; an unanswered ask is made again next minute."""
-        credits = self._started_sessions().credits
+        credits = self._credits()
         credits.charge_gpu(note.host, note.id, _held(note, started))
         if started.invite is None:
             return
@@ -573,13 +618,13 @@ class Renting:
     async def _covered(self, note: _Note, started: _OnItsGpu, warned: bool) -> bool:
         """Asks the session `note` is of to end once its Host's Credits can't cover its next minute, or else to warn
         their Phone, unless `warned`, at 5 or fewer; answers whether warned. An unanswered ask is made next minute."""
-        left = self._started_sessions().credits.minutes_left(note.host, started.dollars_per_hour)
+        left = self._credits().minutes_left(note.host, started.dollars_per_hour)
         gpus = self._sessions_gpus()
         if left < 1:
             if not note.out_of_credits and await gpus.ask(END_ASK, started.session_address, started.shared_secret):
                 with self._database().changing() as database:
                     database.execute("UPDATE sessions SET out_of_credits = 1 WHERE id = ?", (note.id,))
-                self._started_sessions().credits.charge_gpu(note.host, note.id, _held(self._noted(note.id), started))
+                self._credits().charge_gpu(note.host, note.id, _held(self._noted(note.id), started))
             return warned
         if left <= WARN_AT_MINUTES_LEFT and not warned:
             return await gpus.ask(CREDITS_LOW_ASK, started.session_address, started.shared_secret) is not None
@@ -668,6 +713,9 @@ class Renting:
 
     def _sessions_gpus(self) -> SessionGpus:
         return self._started_sessions().gpus
+
+    def _credits(self) -> Credits:
+        return self._started_sessions().credits
 
     def _sessions_memory_gb(self) -> int:
         return self._started_sessions().memory_gb

@@ -1,11 +1,39 @@
 // The specimen page, hidden at /specimen.html and linked from nowhere: every design token and every component the
 // Phone page draws with, once in light and once in dark, for the owner to review on a phone.
 /// <reference types="vite/client" />
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BackIcon, ChosenIcon, CloseIcon, EVERY_ICON, MenuIcon, OpensIcon } from "./icons";
-import { CopyLinkButton, InviteBubble, QrCode } from "./inviting";
-import { GROUP_NAME, next, opened, type Screen } from "./pure_piece";
+import {
+  BuyIcon,
+  CloseIcon,
+  CreditsIcon,
+  EVERY_ICON,
+  GroupIcon,
+  InviteIcon,
+  LanguageIcon,
+  MicIcon,
+  PersonIcon,
+  ReceiptIcon,
+  RefundIcon,
+  SignOutIcon,
+  TrashIcon,
+} from "./icons";
+import { InviteCard } from "./inviting";
+import { docked, firstPlace, MenuShape, type Point, type Room, roomIn } from "./menu";
+import { NamingForm, SpeaksPanel } from "./panels";
+import {
+  Calm,
+  DangerButton,
+  MainButton,
+  Panel,
+  QuietButton,
+  Row,
+  Rows,
+  ScreenTitle,
+  StartupBar,
+  TextField,
+} from "./parts";
+import { GROUP_NAME, nameOf, next, opened, type Screen } from "./pure_piece";
 import { SessionView } from "./session_view";
 import tokensText from "./tokens.css?raw";
 import "./page.css";
@@ -40,6 +68,16 @@ function sampleSession(): Extract<Screen, { readonly kind: "in_session" }> {
   const arrives = (message: object) => {
     screen = next(screen, { kind: "message_arrived", text: JSON.stringify(message) }).screen;
   };
+  // The Front desk sends the Guest's page in, and the session lets it in.
+  screen = next(screen, {
+    kind: "progress_answered",
+    text: JSON.stringify({
+      kind: "guest_way_in",
+      session_address: "https://session.voicewell.test",
+      invite: "invite-1",
+    }),
+    at: 0,
+  }).screen;
   arrives({ kind: "guests_phone", audio_path: "/phone/audio?key=specimen" });
   screen = next(screen, { kind: "join_tapped" }).screen;
   const bubble = (id: number, voice: number, translated: string, more: object = {}) =>
@@ -73,6 +111,41 @@ function sampleSession(): Extract<Screen, { readonly kind: "in_session" }> {
     throw new Error(`The specimen's sample session shows ${screen.kind}`);
   }
   return screen;
+}
+
+// The sample session as it was before anyone spoke: a Guest's page, with no Bubbles yet.
+function emptySession(): Extract<Screen, { readonly kind: "in_session" }> {
+  return { ...sampleSession(), bubbles: [], notes: [], names: new Map(), justCorrected: new Map() };
+}
+
+// The round mark beside a Bubble in each of the eight Speaker colours: named, with its Voice name's first letter, and
+// unnamed, with the person; then Voicewell's grey V and a line with no voice yet, as the Invite card and feed show them.
+function RoundMarks() {
+  const colours = [1, 2, 3, 4, 5, 6, 7, 8];
+  return (
+    <div className="specimen-marks">
+      <div className="specimen-mark-row">
+        {colours.map((colour) => (
+          <span key={colour} className={`mark speaker-${colour}`}>
+            {"ABCDEFGH"[colour - 1]}
+          </span>
+        ))}
+      </div>
+      <div className="specimen-mark-row">
+        {colours.map((colour) => (
+          <span key={colour} className={`mark speaker-${colour}`}>
+            <PersonIcon />
+          </span>
+        ))}
+      </div>
+      <div className="specimen-mark-row">
+        <span className="mark">V</span>
+        <span className="mark">
+          <PersonIcon />
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function Specimen() {
@@ -124,7 +197,7 @@ function Half({
         <ul className="specimen-tokens">
           {Object.entries(EVERY_ICON).map(([name, Icon]) => (
             <li key={name} className="specimen-token">
-              <span className="menu-button">
+              <span className="specimen-icon">
                 <Icon />
               </span>
               {name}
@@ -132,12 +205,18 @@ function Half({
           ))}
         </ul>
       </section>
+      <section key={`parts-${replays}`}>
+        <h2 className="section-label">The eight parts</h2>
+        <Parts />
+      </section>
+      <section>
+        <h2 className="section-label">The menu: at rest, dragged and open (tap a button to open or close it)</h2>
+        <Menus />
+      </section>
       <section key={replays}>
         <h2 className="section-label">Components</h2>
-        <button type="button" className="capsule plain" onClick={() => setReplays(replays + 1)}>
-          Replay motion
-        </button>
-        <Components session={session} scheme={scheme} />
+        <QuietButton onClick={() => setReplays(replays + 1)}>Replay motion</QuietButton>
+        <Components session={session} />
       </section>
     </main>
   );
@@ -167,156 +246,318 @@ function Sample({ name, title }: { readonly name: string; readonly title: string
   return null;
 }
 
-// Every component, drawn with the Phone page's own classes; the feed is the real one, from the sample session.
-function Components({
-  session,
-  scheme,
-}: {
-  readonly session: Extract<Screen, { readonly kind: "in_session" }>;
-  readonly scheme: "light" | "dark";
-}) {
-  const link = "https://voicewell.test/#invite=specimen";
+// The eight shared parts every place is built from, each in every state it has.
+function Parts() {
+  const [speaks, setSpeaks] = useState("eng_Latn");
+  const [grownFrom, setGrownFrom] = useState<{ readonly row: HTMLElement; readonly asks: "speaks" | "group" } | null>(
+    null,
+  );
   return (
     <div className="specimen-components">
-      <h3 className="section-label">Buttons</h3>
-      <div className="menu-stack">
-        <button type="button" className="capsule">
-          Start session
-        </button>
-        <button type="button" className="capsule plain">
-          Cancel
-        </button>
-        <button type="button" className="capsule wide danger">
-          End for everyone
-        </button>
-        <CopyLinkButton label="Copy link" copy={() => undefined} />
+      <h3 className="section-label">1 · Main button</h3>
+      <MainButton>Start session</MainButton>
+      <MainButton icon={<GroupIcon />}>Start another session</MainButton>
+
+      <h3 className="section-label">2 · Quiet button</h3>
+      <QuietButton>Copy link</QuietButton>
+      <div className="button-pair">
+        <QuietButton>Share link</QuietButton>
+        <QuietButton>Copy link</QuietButton>
       </div>
 
-      <h3 className="section-label">I speak</h3>
-      <div className="choices">
-        <button type="button" className="choice" aria-pressed="true">
-          English
-        </button>
-        <button type="button" className="choice" aria-pressed="false">
-          한국어
-        </button>
-      </div>
+      <h3 className="section-label">3 · Danger button</h3>
+      <DangerButton>End for everyone</DangerButton>
 
-      <h3 className="section-label">Starting</h3>
-      <p className="bar-label">Setting up the session…</p>
-      <div className="bar">
-        <div className="bar-filled specimen-filled" />
-      </div>
+      <h3 className="section-label">4 · Row: a list with icons</h3>
+      <Rows>
+        <Row icon={<LanguageIcon />} label="I speak" value={nameOf(speaks)} end="opens" />
+        <Row icon={<MicIcon />} label="Mic" end="on" />
+        <Row icon={<MicIcon />} label="Mic" end="off" />
+        <Row icon={<TrashIcon />} label="Delete Account" look="danger" />
+      </Rows>
+      <h3 className="section-label">4 · Row: a list without, ending in an action</h3>
+      <Rows>
+        <Row label="Spring trip" end="chosen" />
+        <Row label="Book club" />
+        <Row label="New Group" look="action" />
+      </Rows>
+      <h3 className="section-label">4 · Row: a Receipt, folded open, its total bold</h3>
+      <Rows>
+        <Row label="Receipt" end="unfolded" onClick={() => undefined} />
+        <Row label="Session" value="74 min" />
+        <Row label="Tokens in" value="412,300 · $0.10/M" />
+        <Row label="Total" value="$3.15" look="total" />
+      </Rows>
+      <Rows>
+        <Row label="Receipt" end="folded" onClick={() => undefined} />
+      </Rows>
 
-      <h3 className="section-label">A session</h3>
-      <InviteBubble link={link} />
-      <SessionView screen={session} tapped={null} />
+      <h3 className="section-label">5 · Panel: tap a row</h3>
+      <Rows>
+        <Row
+          icon={<LanguageIcon />}
+          label="I speak"
+          value={nameOf(speaks)}
+          end="opens"
+          onClick={(row) => setGrownFrom({ row, asks: "speaks" })}
+        />
+        <Row
+          icon={<GroupIcon />}
+          label="Group"
+          value="Spring trip"
+          end="opens"
+          onClick={(row) => setGrownFrom({ row, asks: "group" })}
+        />
+      </Rows>
+      {grownFrom === null ? null : (
+        <Panel from={grownFrom.row} closed={() => setGrownFrom(null)}>
+          {(close) =>
+            grownFrom.asks === "speaks" ? (
+              <SpeaksPanel
+                speaks={speaks}
+                chose={(language) => {
+                  setSpeaks(language);
+                  close();
+                }}
+              />
+            ) : (
+              <GroupChoice close={close} />
+            )
+          }
+        </Panel>
+      )}
 
-      <h3 className="section-label">The menu</h3>
-      <div className="menu open recording">
-        <div className="menu-head">
-          <strong className="menu-title">Voicewell</strong>
-          <span className="menu-button">
-            <CloseIcon />
-          </span>
-        </div>
-        <div className="menu-body">
-          <p className="menu-about">Translating · English ⇄ 한국어 · 3 here</p>
-          <button type="button" className="row">
-            <span className="row-label">Invite people</span>
-            <span className="row-opens">
-              <OpensIcon />
-            </span>
-          </button>
-          <button type="button" className="row">
-            <span className="row-label">I speak</span>
-            <span className="secondary">English</span>
-            <span className="row-opens">
-              <OpensIcon />
-            </span>
-          </button>
-          <button type="button" className="row ends">
-            End session
-          </button>
-        </div>
-      </div>
-      <div className="menu open">
-        <div className="menu-head with-back">
-          <span className="menu-button">
-            <BackIcon />
-          </span>
-          <strong className="menu-title">I speak</strong>
-          <span className="menu-button">
-            <CloseIcon />
-          </span>
-        </div>
-        <div className="menu-body">
-          <button type="button" className="row" aria-pressed="true">
-            <span className="row-label">English</span>
-            <span className="row-check">
-              <ChosenIcon />
-            </span>
-          </button>
-          <button type="button" className="row" aria-pressed="false">
-            <span className="row-label">한국어</span>
-          </button>
-        </div>
-      </div>
-      <div className="menu open">
-        <div className="menu-head with-back">
-          <span className="menu-button">
-            <BackIcon />
-          </span>
-          <strong className="menu-title">Invite people</strong>
-        </div>
-        <div className="menu-body">
-          <div className="menu-invite">
-            <QrCode link={link} in="menu" />
-            <p className="menu-invite-hint">Point a phone’s camera here</p>
-          </div>
-          <div className="menu-stack">
-            <p className="menu-warning">Captions stop on every phone.</p>
-          </div>
-        </div>
-      </div>
-      <div className="menu recording">
-        <span className="menu-button">
-          <MenuIcon />
-        </span>
-      </div>
+      <h3 className="section-label">6 · Screen title and calm message</h3>
+      <ScreenTitle>New session</ScreenTitle>
+      <Calm>The session couldn't start, as no computer was free. Try again in a minute.</Calm>
 
-      <h3 className="section-label">Naming a voice</h3>
-      <form className="naming-card" onSubmit={(event) => event.preventDefault()}>
-        <div className="naming-who">Voice 3 said</div>
-        <div className="naming-said">“Je peux partager”</div>
-        <label className="naming-ask" htmlFor={`voice-name-${scheme}`}>
-          Who is this?
-        </label>
-        <input id={`voice-name-${scheme}`} placeholder="Their name" className="text-box" />
-        <button type="submit" className="save">
-          Save
-        </button>
+      <h3 className="section-label">7 · Text field: empty, then filled</h3>
+      <TextField placeholder="Group name" />
+      <TextField placeholder="Voice name" defaultValue="Chloé" />
+
+      <h3 className="section-label">8 · The start-up bar: finding, setting up, ready</h3>
+      <StartupBar words="Finding a computer…" filled={0.08} ready={false} onTap={() => undefined} />
+      <StartupBar words="Setting up…" filled={0.6} ready={false} onTap={() => undefined} />
+      <StartupBar words="Start session" filled={1} ready onTap={() => undefined} />
+      <h3 className="section-label">8 · The start-up bar, running (Replay motion runs it again)</h3>
+      <RunningBar />
+    </div>
+  );
+}
+
+// The Group panel: the Account's Groups ending in New Group, which turns the panel into a form, so it springs taller.
+function GroupChoice({ close }: { readonly close: () => void }) {
+  const [making, setMaking] = useState(false);
+  if (making) {
+    return (
+      <form
+        className="panel-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          close();
+        }}
+      >
+        <p className="panel-title">New Group</p>
+        <TextField placeholder="Group name" />
+        <MainButton>Make Group</MainButton>
       </form>
+    );
+  }
+  return (
+    <div className="panel-stack">
+      <p className="panel-title">Group</p>
+      <Rows>
+        <Row label="Spring trip" end="chosen" onClick={close} />
+        <Row label="Book club" onClick={close} />
+        <Row label="New Group" look="action" onClick={() => setMaking(true)} />
+      </Rows>
+    </div>
+  );
+}
 
-      <h3 className="section-label">Signed in</h3>
-      <p className="group-name">{GROUP_NAME}</p>
-      <p className="signed-in-as">Signed in as ana@example.com</p>
-      <p className="account-line">Credits: 120</p>
-      <ul className="history">
-        <li>Bought 100 Credits</li>
-      </ul>
-      <p className="receipt">{"Receipt\n12 minutes · 24 Credits"}</p>
-      <div className="name-form">
-        <input placeholder="New Group's name" className="text-box grows" />
-        <button type="button" className="capsule">
-          Make
-        </button>
+// The start-up bar as a start runs it: a step every 2 s, as the Front desk's answers come, then ready.
+const RUN = [
+  { words: "Finding a computer…", filled: 0 },
+  { words: "Finding a computer…", filled: 0.08 },
+  { words: "Setting up…", filled: 0.6 },
+  { words: "Setting up…", filled: 0.95 },
+] as const;
+function RunningBar() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (step > RUN.length - 1) {
+      return;
+    }
+    const later = setTimeout(() => setStep(step + 1), 2000);
+    return () => clearTimeout(later);
+  }, [step]);
+  const now = RUN[step];
+  return now === undefined ? (
+    <StartupBar words="Start session" filled={1} ready onTap={() => setStep(0)} />
+  ) : (
+    <StartupBar words={now.words} filled={now.filled} ready={false} onTap={() => undefined} />
+  );
+}
+
+// The one menu three times, in frames standing for a phone's screen: at rest and ringed, being dragged, and open;
+// tapping a button opens or closes its menu.
+function Menus() {
+  return (
+    <div className="specimen-menus">
+      <SpecimenMenu place={firstPlace} recording />
+      <SpecimenMenu place={(room) => ({ x: room.width * 0.4, y: room.height * 0.3 })} dragging />
+      <SpecimenMenu place={(room) => ({ x: 0, y: room.margin })} startsOpen recording />
+    </div>
+  );
+}
+
+function SpecimenMenu({
+  place,
+  dragging = false,
+  startsOpen = false,
+  recording = false,
+}: {
+  readonly place: (room: Room) => Point;
+  readonly dragging?: boolean;
+  readonly startsOpen?: boolean;
+  readonly recording?: boolean;
+}) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const [open, setOpen] = useState(startsOpen);
+  useLayoutEffect(() => {
+    if (frame.current !== null) {
+      setRoom(roomIn(frame.current));
+    }
+  }, []);
+  const at = room === null ? null : place(room);
+  return (
+    <div className="specimen-menu-frame" ref={frame}>
+      {room === null || at === null ? null : (
+        <MenuShape
+          at={dragging ? at : docked(at, room)}
+          room={room}
+          moment={dragging ? "dragged" : open ? "open" : "resting"}
+          recording={recording}
+          title={GROUP_NAME}
+          back={null}
+          press={{ onClick: () => setOpen(!open) }}
+        >
+          <Rows>
+            <Row icon={<LanguageIcon />} label="I speak" value="English" end="opens" onClick={() => undefined} />
+            <Row icon={<MicIcon />} label="Mic" end={recording ? "on" : "off"} onClick={() => undefined} />
+            <Row icon={<InviteIcon />} label="Invite people" end="opens" onClick={() => undefined} />
+            <Row icon={<CloseIcon />} label="End session" look="danger" onClick={() => undefined} />
+          </Rows>
+          <Rows>
+            <Row icon={<CreditsIcon />} label="Credits" value="$5.25" end="opens" onClick={() => undefined} />
+            <Row icon={<BuyIcon />} label="Buy Credits" end="opens" onClick={() => undefined} />
+            <Row icon={<ReceiptIcon />} label="Receipts" end="opens" onClick={() => undefined} />
+            <Row icon={<RefundIcon />} label="Refund" end="opens" onClick={() => undefined} />
+            <Row icon={<SignOutIcon />} label="Sign out" onClick={() => undefined} />
+            <Row icon={<TrashIcon />} label="Delete Account" look="danger" onClick={() => undefined} />
+          </Rows>
+        </MenuShape>
+      )}
+    </div>
+  );
+}
+
+// Every component, drawn with the Phone page's own classes; the feed is the real one, from the sample session.
+function Components({ session }: { readonly session: Extract<Screen, { readonly kind: "in_session" }> }) {
+  const link = "https://voicewell.test/#invite=specimen";
+  const [naming, setNaming] = useState<{ readonly from: HTMLElement; readonly said: string } | null>(null);
+  return (
+    <div className="specimen-components">
+      <h3 className="section-label">You're invited</h3>
+      <div className="specimen-place start">
+        <ScreenTitle>You're invited</ScreenTitle>
+        <Calm>The session is on. Choose the language you read, then join.</Calm>
+        <Rows>
+          <Row icon={<LanguageIcon />} label="I speak" value="한국어" end="opens" onClick={() => undefined} />
+        </Rows>
+        <MainButton>Join</MainButton>
+      </div>
+
+      <h3 className="section-label">Waiting, as the Host sees it once ready</h3>
+      <ol className="feed">
+        <InviteCard link={link} copyLabel="Copy link" copy={() => undefined} />
+        <li className="waiting">
+          <StartupBar words="Start session" filled={1} ready onTap={() => undefined} />
+        </li>
+      </ol>
+
+      <h3 className="section-label">Waiting, as an early Guest sees it, then once ready</h3>
+      <ol className="feed">
+        <li className="waiting">
+          <StartupBar words="The session is starting…" filled={0.4} ready={false} onTap={() => undefined} />
+        </li>
+        <li className="waiting">
+          <StartupBar words="Join" filled={1} ready onTap={() => undefined} />
+        </li>
+      </ol>
+
+      <h3 className="section-label">Round marks</h3>
+      <RoundMarks />
+
+      <h3 className="section-label">A session (tap a Bubble to name its Voice)</h3>
+      <SessionView
+        screen={session}
+        tapped={(bubble, from) =>
+          setNaming({ from, said: session.bubbles.find(({ id }) => id === bubble)?.translated.join(" ") ?? "" })
+        }
+        first={<InviteCard link={link} copyLabel="Copy link" copy={() => undefined} />}
+        glides={false}
+      />
+      {naming === null ? null : (
+        <Panel from={naming.from} closed={() => setNaming(null)}>
+          {(close) => <NamingForm said={naming.said} saved={close} />}
+        </Panel>
+      )}
+
+      <h3 className="section-label">An empty session, as a Guest sees it</h3>
+      <SessionView screen={emptySession()} tapped={null} first={null} glides={false} />
+
+      <h3 className="section-label">Start, signed out</h3>
+      <div className="specimen-place start">
+        <ScreenTitle>Voicewell</ScreenTitle>
+        <Calm>Live captions for everyone in the room, each in the language they read.</Calm>
+      </div>
+
+      <h3 className="section-label">Start, after a session couldn't start</h3>
+      <div className="specimen-place start">
+        <ScreenTitle>New session</ScreenTitle>
+        <Calm>All rooms are busy, try again soon.</Calm>
+        <Rows>
+          <Row icon={<GroupIcon />} label="Group" value="Book club" end="opens" onClick={() => undefined} />
+          <Row icon={<LanguageIcon />} label="I speak" value="English" end="opens" onClick={() => undefined} />
+        </Rows>
+        <MainButton>Start session</MainButton>
       </div>
 
       <h3 className="section-label">Ended</h3>
-      <div className="specimen-ended">
-        <p className="ended-title">The session has ended.</p>
-        <p className="secondary">{GROUP_NAME}</p>
+      <div className="specimen-place ended">
+        <ScreenTitle>This session has ended.</ScreenTitle>
+        <Rows>
+          <Row icon={<ReceiptIcon />} label="This session cost" value="$1.84" />
+          <Row icon={<CreditsIcon />} label="Credits left" value="$12.40" />
+        </Rows>
+        <Rows>
+          <Row label="Receipt" end="folded" onClick={() => undefined} />
+        </Rows>
+        <MainButton>Start another session</MainButton>
+      </div>
+
+      <h3 className="section-label">Ended, as an early Guest sees it</h3>
+      <div className="specimen-place ended">
+        <ScreenTitle>This session has ended.</ScreenTitle>
+        <Calm>The Host ended it before it started.</Calm>
+      </div>
+
+      <h3 className="section-label">Ended, as an early Guest sees it when the start fails</h3>
+      <div className="specimen-place ended">
+        <ScreenTitle>This session has ended.</ScreenTitle>
+        <Calm>The session couldn't start. The Host can try again.</Calm>
       </div>
     </div>
   );

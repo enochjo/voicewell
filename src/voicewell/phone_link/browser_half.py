@@ -188,6 +188,21 @@ function readNamed<Named extends { readonly kind: string }>(
     });
   return matches ? (value as Named) : undefined;
 }
+
+// Whether `record`, JSON as read, is an object with exactly `fields`, each of its FieldType.
+function holdsRecord(record: unknown, fields: Readonly<Record<string, FieldType>>): boolean {
+  if (typeof record !== "object" || record === null || Array.isArray(record)) {
+    return false;
+  }
+  const arrived = Object.entries(record);
+  return (
+    arrived.length === Object.keys(fields).length &&
+    arrived.every(([name, field]) => {
+      const type = Object.hasOwn(fields, name) ? fields[name] : undefined;
+      return type !== undefined && holds[type](field);
+    })
+  );
+}
 """
 
 

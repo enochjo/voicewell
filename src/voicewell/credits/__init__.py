@@ -8,12 +8,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from voicewell.anthropic import DOLLARS_PER_MILLION_INPUT, DOLLARS_PER_MILLION_OUTPUT, TokensUsed, cents
 from voicewell.clock import Clock
 from voicewell.credits.stripe import Stripe
 from voicewell.front_desk_database import FrontDeskDatabase
+from voicewell.phone_link import Receipt
 
 __all__ = ["Credits", "GpuHeld", "dollars", "worded_day"]
 
@@ -62,6 +63,12 @@ def worded_day(moment: datetime) -> str:
 def dollars(cents: int) -> str:
     """`cents` as a person reads an amount of money, such as $5.00, or -$0.03 below nothing."""
     return f"{'-' if cents < 0 else ''}${abs(cents) // 100}.{abs(cents) % 100:02d}"
+
+
+# How many of the most recent start-ups a session's start-up is expected to take as long as, and how long it is expected
+# to take, in seconds, before any session has got ready.
+RECENT_START_UPS = 10
+DEFAULT_START_UP_SECONDS = 3 * 60
 
 
 class Credits:
@@ -221,16 +228,38 @@ class Credits:
         """How many whole minutes more of a GPU costing `dollars_per_hour` `account`'s Credits cover."""
         return max(0, math.floor(self.held(account) * 60 / (dollars_per_hour * 100)))
 
-    def receipts(self, account: str) -> tuple[str, ...]:
-        """Every Receipt of the sessions `account` hosted, newest first, each in lines of words for a person."""
+    def receipts(self, account: str) -> tuple[Receipt, ...]:
+        """Every Receipt of the sessions `account` hosted, newest first, figure by figure."""
+        return tuple(_receipt(*row) for row in self._receipt_rows("account = ?", account))
+
+    def receipt(self, session: int) -> Receipt | None:
+        """The Receipt of session number `session` so far, figure by figure, or None until it is first charged."""
+        return next((_receipt(*row) for row in self._receipt_rows("session = ?", session)), None)
+
+    def worded_receipts(self, account: str) -> tuple[str, ...]:
+        """Every Receipt of the sessions `account` hosted, newest first, each in lines of words for the owner."""
+        return tuple(_worded_receipt(*row) for row in self._receipt_rows("account = ?", account))
+
+    def _receipt_rows(self, where: Literal["account = ?", "session = ?"], value: str | int) -> list[tuple[Any, ...]]:
         with self._database.changing() as tables:
-            rows = tables.execute(
+            return tables.execute(
                 "SELECT at, gpu, dollars_per_hour, start_up_minutes, session_minutes, gpu_cents, haiku_input_tokens, "
                 "haiku_output_tokens, dollars_per_million_input, dollars_per_million_output, haiku_cents, "
-                "credits_before, credits_after, out_of_credits FROM receipts WHERE account = ? ORDER BY session DESC",
-                (account,),
+                f"credits_before, credits_after, out_of_credits FROM receipts WHERE {where} ORDER BY session DESC",
+                (value,),
             ).fetchall()
-        return tuple(_receipt(*row) for row in rows)
+
+    def expected_start_up_seconds(self) -> int:
+        """How long a session's start-up is expected to take, in seconds: the average of the last RECENT_START_UPS
+        Receipts' start-ups of sessions that got ready, else DEFAULT_START_UP_SECONDS."""
+        # A Receipt counts each start-up minute begun, on average half a minute more than it took.
+        with self._database.changing() as tables:
+            (average,) = tables.execute(
+                "SELECT AVG(start_up_minutes) FROM (SELECT start_up_minutes FROM receipts WHERE session_minutes > 0 "
+                "ORDER BY session DESC LIMIT ?)",
+                (RECENT_START_UPS,),
+            ).fetchone()
+        return DEFAULT_START_UP_SECONDS if average is None else round(average * 60 - 30)
 
     def give_gift(self, account: str, cents: int, note: str) -> None:
         """Adds a Gift of `cents` to `account`'s Credits, with the owner's `note`."""
@@ -420,8 +449,43 @@ def _receipt(
     credits_before: int,
     credits_after: int,
     out_of_credits: int,
+) -> Receipt:
+    """One Receipt, kept as its columns, figure by figure, each short enough for one line on a phone."""
+    day = datetime.fromisoformat(at)
+    return Receipt(
+        date=f"{day:%a} {day.day} {day:%b}",
+        # Every GPU RunPod rents is NVIDIA's, so its maker's name says nothing.
+        computer=f"{gpu.removeprefix('NVIDIA ')} · ${dollars_per_hour}/hour",
+        start_up=f"{start_up_minutes} min",
+        session=f"{session_minutes} min",
+        computer_cost=dollars(gpu_cents),
+        tokens_in=f"{haiku_input_tokens:,} · ${dollars_per_million_input}/M",
+        tokens_out=f"{haiku_output_tokens:,} · ${dollars_per_million_output}/M",
+        translation_cost=dollars(haiku_cents),
+        total=dollars(gpu_cents + haiku_cents),
+        credits_before=dollars(credits_before),
+        credits_after=dollars(credits_after),
+        out_of_credits=bool(out_of_credits),
+    )
+
+
+def _worded_receipt(
+    at: str,
+    gpu: str,
+    dollars_per_hour: str,
+    start_up_minutes: int,
+    session_minutes: int,
+    gpu_cents: int,
+    haiku_input_tokens: int,
+    haiku_output_tokens: int,
+    dollars_per_million_input: str,
+    dollars_per_million_output: str,
+    haiku_cents: int,
+    credits_before: int,
+    credits_after: int,
+    out_of_credits: int,
 ) -> str:
-    """One Receipt, kept as its columns, in lines of words for a person."""
+    """One Receipt, kept as its columns, in lines of words for the owner."""
     lines = [
         f"{worded_day(datetime.fromisoformat(at))}, {gpu} at ${dollars_per_hour} an hour",
         f"Start-up: {_minutes(start_up_minutes)}",

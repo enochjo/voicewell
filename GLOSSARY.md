@@ -18,6 +18,10 @@ _Avoid_: Website, server
 The one page a person sees on their phone: signing in, **Groups**, **Credits**, and the session itself.
 _Avoid_: App, page hub, controller, Phone reader
 
+**Place**:
+One of the four things the **Phone page** shows, each with its title top left: Start, the session, Ended, and You're invited for a **Guest**. Waiting and problems happen on a place, never as screens of their own.
+_Avoid_: Screen, view, page
+
 **Reader**:
 A person following a session on their **Phone**, in its **Target language**. On the **Benchmark**, a **Phone** that only reads, added to every **Clip** so its translation can be measured.
 _Avoid_: Listener, follower, audience
@@ -57,8 +61,20 @@ _Avoid_: Idle limit, timeout
 ### Starting a session
 
 **Invite link**:
-The link a **Host** shares so people in the room can join a session as **Guests**. It is new for each session.
+The link shared so people in the room can join a session as **Guests**: by the **Host**, from the moment the session starts, or by any Guest already in it. It is new for each session.
 _Avoid_: Join link, guest link
+
+**Invite card**:
+The **Host**'s first item in a session's feed, showing the **Invite link** as a QR code, with Share link and Copy link. Only the Host sees it; the menu's Invite people shows the same to anyone in the session.
+_Avoid_: Invite Bubble, share card
+
+**Waiting**:
+The time between tapping Start session and the session being ready, spent inside the session on the **Start-up bar**, where the **Host** can already invite people or end the session.
+_Avoid_: Loading screen, starting screen
+
+**Start-up bar**:
+The bar spanning the session during **Waiting**, filling in a neutral colour as it says each real step, then becoming Start session for the **Host**, or Join for an early **Guest**, once the session is ready.
+_Avoid_: Progress bar, loading bar
 
 **Host pass**:
 The secret that lets the starting **Phone** into its session as **Host**, once.
@@ -95,7 +111,7 @@ Anyone in a session other than its **Host**, whether or not they are a **Member*
 _Avoid_: Participant, attendee
 
 **Member**:
-An **Account** that belongs to a **Group**, and so may host it. Whoever makes a Group is its first Member; any **Guest** in a live session of the Group becomes one by tapping "Become a member" and signing in, with no approval. Every Member has the same powers.
+An **Account** that belongs to a **Group**, and so may host it. Whoever makes a Group is its first Member; any **Guest** in a session of the Group, or on Ended for half an hour after it, becomes one by tapping "Become a member" and signing in, with no approval. Every Member has the same powers.
 _Avoid_: Owner, admin, user
 
 **Credits**:
@@ -115,6 +131,10 @@ What every session ends with, kept in its **Host**'s history: its GPU's name and
 _Avoid_: Invoice, bill, statement
 
 ### Renting GPUs
+
+**GPU**:
+The computer rented from RunPod that one session runs on, kept only while the session starts or runs. The **Phone page** calls it a "computer", since a **Reader** needn't know the word GPU.
+_Avoid_: Server, pod, machine
 
 **Card rule**:
 The conditions, set by the owner, a GPU must meet to be rented, such as a top hourly price and enough memory.
