@@ -40,7 +40,7 @@ Everything one **Phone** hears in a session.
 The languages spoken in a session.
 
 **Target language**:
-The language a person reads a session in.
+The language a person reads a session in. When the session can hear that language, it also becomes one of the session's **Source languages**, so the session listens for it.
 
 **Translation direction**:
 One **Source language** read in one **Target language**, such as `kor_Hang → eng_Latn`.
