@@ -4,8 +4,6 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ## Look
 
-★ **The content is the hero; everything else steps back.** What the person came for gets the screen, and everything around it is as little and as quiet as they can manage with; in a session, that is the captions (Refactoring UI, "Hierarchy is everything": what is secondary is de-emphasised, rather than what matters emphasised). A new element earns its place by what a person would miss without it. *Judged.*
-
 ★ **Every visual value is a named token.** Every colour, text size, spacing step, corner, shadow and timing is written once, as a named token in `phone_page/src/tokens.css`, and used by name everywhere else. A value no token holds becomes a new token. *Raw values checked; which token judged.*
 
 ★ **No words are ever cut off.** Every word shows whole: nothing ends in "…", and nothing is clipped by what holds it, the screen's edge, or what floats or sits over it. What doesn't fit on a line wraps; what doesn't fit on the screen scrolls. *Ellipses and clipping checked; covering judged.*
