@@ -24,13 +24,9 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color"). *Judged.*
 
-★ **Follow the phone** (Apple, Human Interface Guidelines). The page uses the phone's own font, grows with its text-size setting, follows its light or dark setting, and keeps content out of the areas the phone reserves. Where these rules are silent, the Guidelines decide. *Judged.*
-
 ## Motion
 
 ★ **What opens grows from what was tapped, and closes back into it**, so a person sees where it came from and where it went (Norman, *The Design of Everyday Things*, feedback and mapping). *Judged.*
-
-**Motion is short and only helps a person follow.** Nothing moves for decoration, and the phone's Reduce Motion setting stills every motion (Apple, Human Interface Guidelines, "Motion"). *Judged.*
 
 ## Words
 
