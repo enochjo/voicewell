@@ -2,10 +2,12 @@
 // side edge; tapped, it grows toward the middle of the screen into its menu, a pop-up whose ✕ is the button, and a
 // row's own page grows from that row over it. It only draws and moves; what it shows and what a tap does come from the
 // place using it. Its look is menu.css.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { CloseIcon, MenuIcon } from "./icons";
+import { type Timed, useChanged } from "./motion";
 import { type Placed, PopUp, useKept } from "./parts";
 import type { MenuPlace } from "./pure_piece";
+import { tokenNumber } from "./token_values";
 import "./menu.css";
 
 /** A point on screen, in CSS pixels from its top left: where the button's top left corner is. */
@@ -97,7 +99,7 @@ function screenRoom(): Room {
   const probe = getComputedStyle(element);
   const room = {
     width: document.documentElement.clientWidth,
-    height: window.innerHeight,
+    height: tokenNumber(document.documentElement, "--visible-height"),
     safe: {
       top: px(probe.paddingTop),
       right: px(probe.paddingRight),
@@ -115,6 +117,19 @@ function screenRoom(): Room {
 function px(value: string): number {
   return Number.parseFloat(value) || 0;
 }
+
+// How a layer of the button's look fades in or out as it turns into the ✕, lifts or rings.
+const LAYER_FADES: Timed = { lasts: "--motion-fade-in", waits: [], eases: "gently" };
+
+// One layer of the button's look, its face or one of its shadows, fading in or out as `changes` change.
+function Layer({ className, changes }: { readonly className: string; readonly changes: readonly unknown[] }) {
+  const layer = useRef<HTMLSpanElement>(null);
+  useChanged(layer, ["opacity"], LAYER_FADES, changes);
+  return <span className={`menu-layer ${className}`} ref={layer} aria-hidden="true" />;
+}
+
+// How the button docks once let go: springily.
+const DOCKS: Timed = { lasts: "--motion-grow", waits: [], eases: "springy" };
 
 // How far a press moves before it is a drag rather than a tap, in CSS pixels. Guessed.
 const DRAG_FROM = 6;
@@ -155,6 +170,14 @@ export function Menu({
   const [at, setAt] = useState(() => keptIn(screenRoom(), kept));
   const [dragging, setDragging] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const drawn = useRef<HTMLButtonElement | null>(null);
+  const drawnAs = useCallback((element: HTMLButtonElement | null) => {
+    drawn.current = element;
+    setButton(element);
+  }, []);
+  // Dragged, it follows the finger at once; let go, it docks springily.
+  useChanged(drawn, ["transform"], dragging ? null : DOCKS, [at.x, at.y, dragging]);
+  const turns = [open, recording, dragging];
   const press = useRef<{ readonly start: Point; readonly from: Point; moved: boolean } | null>(null);
   const [rowsShown, rowsGone, rowsTimes] = useKept(open ? rows : null);
   const [pageShown, pageGone, pageTimes] = useKept(open ? page : null);
@@ -181,7 +204,11 @@ export function Menu({
       setAt((was) => docked(was, now));
     };
     window.addEventListener("resize", resized);
-    return () => window.removeEventListener("resize", resized);
+    window.visualViewport?.addEventListener("resize", resized);
+    return () => {
+      window.removeEventListener("resize", resized);
+      window.visualViewport?.removeEventListener("resize", resized);
+    };
   }, []);
 
   return (
@@ -189,11 +216,11 @@ export function Menu({
       <button
         type="button"
         className="menu-button"
-        ref={setButton}
+        ref={drawnAs}
         data-dragged={dragging}
         data-recording={recording}
         // biome-ignore lint/style/noInlineStyles: only where the reader put the button, known as the page runs.
-        style={{ left: at.x, top: at.y }}
+        style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
         aria-label={open ? "Close menu" : "Menu"}
         aria-expanded={open}
         onPointerDown={(event) => {
@@ -244,6 +271,10 @@ export function Menu({
           }
         }}
       >
+        <Layer className="menu-raised" changes={turns} />
+        <Layer className="menu-dragged" changes={turns} />
+        <Layer className="menu-ring" changes={turns} />
+        <Layer className="menu-face" changes={turns} />
         {open ? <CloseIcon /> : <MenuIcon />}
       </button>
       {button === null || rowsShown === null ? null : (

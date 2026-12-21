@@ -136,3 +136,43 @@ The file of tunable values a session or **Benchmark** run uses.
 
 **Latency**:
 How long after a **Clause** is said its translation appears, leaving out the translator's own wait.
+
+**World**:
+Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic, the browser's storage and its clock, met through one interface.
+_Avoid_: Environment, backend
+
+**Real World**:
+The **World** the shipped **Phone page** lives in, reaching the real **Front desk**, session and phone.
+_Avoid_: Production
+
+**Scripted World**:
+The **World** in checks and on the **try page**: it plays a **Scene**, then answers the page as the **Front desk** and the session would, on a clock that moves only when stepped.
+_Avoid_: Mock, fake server
+
+**Try page**:
+The **Phone page** opened in the **Scripted World** on a **Scene** picked by name, for a person to tap through on the Mac or their phone, and for the drawing test to check.
+_Avoid_: Playground, storybook
+
+**Stress state**:
+One way the drawing test draws a place: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
+_Avoid_: Variant
+
+**Scene**:
+A named starting point of the Phone page, reached by playing taps and the Front desk's and session's answers through its real state machine, which checks and the try page open it on.
+_Avoid_: Fixture, mock-up
+
+**Shot**:
+A picture of the Phone page where a tap landed, once it stands still, as a check draws it.
+_Avoid_: Screenshot, golden
+
+**Filmstrip**:
+Nine evenly spaced frames of the motion a gesture sets off on the Phone page, or of one loop of what it sets moving for good, side by side, taken by stepping time exactly.
+_Avoid_: Recording, video
+
+**Motion report**:
+The numbers a check measures for one **Filmstrip**'s motion: whether only transform and opacity animate, the largest jump against neighbouring frames, start snap, end snap, flashes and overshoot; quoted in place of judging motion by eye.
+_Avoid_: Smoothness
+
+**Contact sheet**:
+One picture per kind of place the pure piece types (Start, starting, in session, Ended and the rest) gathering every **Shot** of it, in every **Stress state**, and the **Filmstrip** of every tap that landed on it, for looking at a handful of pictures in place of hundreds.
+_Avoid_: Overview, gallery

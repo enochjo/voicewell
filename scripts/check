@@ -79,6 +79,8 @@ check "the Phone page's types" uv run --locked node_modules/.bin/tsc
 check "the Phone page's look uses only its tokens, in phone_page/src/tokens.css" \
   uv run --locked node_modules/.bin/stylelint "phone_page/src/**/*.css"
 check "the Phone page builds" scripts/build-phone-page
+check "the shipped Phone page imports no Scripted World or Scene" \
+  uv run --locked python scripts/shipped_page_holds_no_scene.py
 check "the Viewer builds" uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 check "the shipped Config plays: each entry right" shipped_config_plays
 check "the Front desk installs no machine-learning library" front_desk_has_no_ml

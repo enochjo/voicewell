@@ -50,6 +50,15 @@ export default {
       { "/^(transform|animation|transition)/": ["/(?<![\\w-])\\.?\\d/"] },
       { message: (property, value) => `A raw number in "${value}" of "${property}": ${useAToken}` },
     ],
+    // Motion runs only through the motion module, which steps it on the page's clock.
+    "property-disallowed-list": [
+      ["/^transition/", "/^animation/"],
+      { message: "Motion runs through phone_page/src/motion.ts, on the page's clock" },
+    ],
+    "at-rule-disallowed-list": [
+      ["keyframes"],
+      { message: "Motion runs through phone_page/src/motion.ts, on the page's clock" },
+    ],
     "unit-disallowed-list": [
       ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
       { message: `A raw size or timing: ${useAToken}` },

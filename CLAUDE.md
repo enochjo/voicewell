@@ -1,7 +1,9 @@
 ## Testing
 
-- Run only the Tests for what you touched `scripts/check`.
-- After changing the Phone page's look, run `scripts/shoot` and look at the pictures.
+- Run the Tests for what you touched with the test runner: one seam's file alone, `uv run pytest tests/<file>` for a Python seam or `uv run node_modules/.bin/vitest run tests/<file>` for the Phone page's and the Viewer's; `scripts/test` runs them all.
+- Run the Static checks with `scripts/check`.
+- After changing the Phone page's look or motion, run the drawing test, `uv run node_modules/.bin/vitest run tests/phone_page_drawn.test.ts`, then look at the contact sheets it writes, one per kind of place, in `phone_page/shots/contact sheets/`; the Shots and Filmstrips they gather are beside them in `phone_page/shots/`.
+- Describe motion only by quoting the numbers in its Motion report (`phone_page/shots/<film>.motion.json`); never call motion smooth by eye.
 
 ## Agent skills
 

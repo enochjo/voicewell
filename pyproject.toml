@@ -309,15 +309,17 @@ title = "The Phone page"
 interface = ["phone_page/src/pure_piece"]
 libraries = ["vitest"]
 
-# The Phone page as a phone draws it: the built page in WebKit, its Front desk and session faked at the network by
-# messages typed by the Phone link. It pictures every place and pop-up for scripts/shoot and fails where words are cut
-# off, a Bubble's divider isn't drawn, the Invite link's QR code can't be read or is covered, or Reduce Motion leaves
-# something moving.
+# The Phone page as a phone draws it: the built try page in WebKit, its Front desk and session played by a Scene. From
+# every Scene it taps every control, a few taps deep, failing where a kind of place or menu page the pure piece types
+# is never reached. It pictures every place and pop-up reached, with a contact sheet for each kind of place, and fails
+# where words are cut off, a control behind a pop-up can be reached, a Bubble's divider isn't drawn, or the Invite
+# link's QR code can't be read or is covered. It films every tap as a Filmstrip and a Motion report, failing where
+# motion breaks a rule, but for the breaks it lists against an open issue each.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page_drawn.test.ts"
 title = "The Phone page, drawn"
-interface = ["phone_page/src/phone_link"]
-libraries = ["vitest", "playwright", "vite", "jsqr"]
+interface = ["phone_page/src/pure_piece", "phone_page/src/try"]
+libraries = ["vitest", "playwright", "vite", "jsqr", "node:fs/promises"]
 
 # The Viewer's data half, read from a sample of what the Viewer sends its page, which scripts/check reads through the
 # Viewer file's one definition.

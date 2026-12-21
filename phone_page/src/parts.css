@@ -113,7 +113,6 @@ button.mark:active,
    point up as what it folds opens. */
 .list-row-end {
   color: var(--secondary);
-  transition: transform var(--motion-grow) var(--spring);
 }
 .list-row-end.unfolded {
   transform: rotate(var(--turned-over));
@@ -146,10 +145,8 @@ button.mark:active,
   height: var(--switch-height);
   border-radius: var(--corner-round);
   background: var(--faint);
-  transition: background-color var(--motion-grow) ease;
 }
-.switch::after {
-  content: "";
+.switch-knob {
   position: absolute;
   top: var(--switch-inset);
   left: var(--switch-inset);
@@ -158,12 +155,18 @@ button.mark:active,
   border-radius: var(--corner-round);
   background: var(--surface);
   box-shadow: var(--lifted);
-  transition: transform var(--motion-grow) var(--spring);
 }
-.switch.on {
+/* On, its colour fades in as a layer over the track. */
+.switch-on {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--corner-round);
   background: var(--recording);
 }
-.switch.on::after {
+.switch.off .switch-on {
+  opacity: 0;
+}
+.switch.on .switch-knob {
   transform: translateX(var(--switch-travel));
 }
 
@@ -178,7 +181,6 @@ button.mark:active,
   -webkit-backdrop-filter: var(--frost);
   backdrop-filter: var(--frost);
   touch-action: none;
-  transition: opacity var(--motion-snap) ease;
 }
 .pop-up-veil:not(.open) {
   opacity: 0;
@@ -187,22 +189,38 @@ button.mark:active,
 html.held {
   overflow: hidden;
 }
+/* It grows and shrinks by scaling from its top left, its inside scaled back as far so its words keep their size. As it
+   starts growing it looks like what it grows from, corners and all, its own look coming in over that. */
 .pop-up {
   position: fixed;
   z-index: var(--layer-pop-up);
-  overflow: hidden;
-  background: var(--surface);
+  transform-origin: top left;
   color: var(--ink);
   outline: none;
+}
+.pop-up-from,
+.pop-up-surface {
+  position: absolute;
+  inset: 0;
+  background: var(--surface);
+}
+/* What it grows from casts no shadow of its own, as it lies under the pop-up's own look while that shrinks back. */
+.pop-up-from {
+  opacity: 0;
+}
+.pop-up-surface {
+  overflow: hidden;
+  border-radius: var(--container-r);
+  box-shadow: var(--raised);
 }
 .pop-up-inner {
   position: absolute;
   top: 0;
   left: 0;
+  transform-origin: top left;
   box-sizing: border-box;
   width: var(--pop-up-width);
   overflow-y: auto;
-  transition: opacity var(--motion-words) ease;
 }
 .pop-up-inner.hidden {
   opacity: 0;

@@ -30,12 +30,14 @@ body {
    them, the margin in from the visible area's edge. */
 html {
   background: var(--page);
+  /* Pulled past its top or bottom, the page stays put rather than rubber-banding, which carries its fixed parts away. */
+  overscroll-behavior: none;
 }
 #page > main {
   box-sizing: border-box;
-  min-height: var(--full-height);
-  padding: calc(var(--safe-top) + var(--margin)) calc(env(safe-area-inset-right) + var(--margin))
-    calc(env(safe-area-inset-bottom) + var(--button) + var(--space-xl)) calc(env(safe-area-inset-left) + var(--margin));
+  min-height: var(--visible-height);
+  padding: calc(var(--safe-top) + var(--margin)) calc(var(--safe-area-right) + var(--margin))
+    calc(var(--safe-area-bottom) + var(--button) + var(--space-xl)) calc(var(--safe-area-left) + var(--margin));
 }
 button,
 input {

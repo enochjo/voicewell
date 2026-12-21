@@ -26,6 +26,8 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ★ **What opens grows from what was tapped, and closes back into it**, so a person sees where it came from and where it went (Norman, *The Design of Everyday Things*, feedback and mapping). *Judged.*
 
+★ **Motion animates only transform and opacity.** A phone moves and fades without laying the page out again, so only these stay smooth on it (web.dev, "Stick to compositor-only properties and manage layer count"). Anything else that changes in motion, a size, colour, corner or shadow, changes by moving, scaling or fading a layer that shows it. *Checked: the drawing test's Motion report fails a film whose motion animates any other property; stylelint keeps transitions and keyframes out of the CSS, so all motion goes through the motion module the report sees.*
+
 ## Words
 
 ★ **Short, plain and calm.** A button's label is a short verb phrase. A message says what happened and what to do, in a calm sentence, on the place the person is on, never on a screen of its own. *Judged.*

@@ -48,13 +48,16 @@
   max-width: min(var(--qr-large), (var(--full-width) + 100%) / 2 - var(--menu-column));
 }
 /* In the menu, Invite people is no taller than the pop-up's room, so Share link and Copy link show with no scrolling:
-   the code shrinks to fit, as on the waiting card. */
+   the code shrinks to fit, as on the waiting card. Where the room can't hold the code at its least size above them,
+   as on a small phone with Safari's toolbar shown, they scroll into view below it. The code sits a step below the
+   title, so the title row never reaches into the quiet space at the code's very edge. */
 .pop-up-content:has(> .pop-up-body > .invite-content) {
   box-sizing: border-box;
   max-height: inherit;
 }
 .pop-up-body:has(> .invite-content) {
-  min-height: 0;
+  min-height: calc(var(--qr-least) + var(--space-l) + var(--button));
+  padding-top: var(--space-xs);
 }
 
 /* The waiting place: the waiting card alone, centred across and down the screen inside its safe areas. */
@@ -62,11 +65,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: var(--full-height);
-  padding-bottom: calc(env(safe-area-inset-bottom) + var(--margin));
+  height: var(--visible-height);
+  padding-bottom: calc(var(--safe-area-bottom) + var(--margin));
 }
 /* The waiting card: a surface that is its own progress bar, its filled part in the track colour with stripes drifting
-   slowly across. Once ready, its words fade, then it closes in place into the main button's shape and colour. */
+   slowly across. Once ready, its words and fill fade, then it closes in place into the main button's shape and colour,
+   its box staying as it was, so nothing else moves. */
 .waiting-card {
   position: relative;
   display: flex;
@@ -76,41 +80,74 @@
   max-width: calc(var(--qr-large) + 2 * var(--card-in));
   max-height: 100%;
   min-height: var(--button);
-  overflow: hidden;
   padding: var(--card-in);
-  border-radius: var(--card-r);
-  background-color: var(--surface);
-  box-shadow: var(--lifted);
-  transition:
-    background-color var(--motion-morph) ease var(--motion-words),
-    border-radius var(--motion-morph) ease var(--motion-words);
 }
-.waiting-card::before {
-  content: "";
+/* The card's surface, and the button's, each drawn as a top, a middle and a bottom, so either shrinks or grows in
+   height with its corners kept. The button's sits across the card's middle, a button tall. */
+.waiting-look {
   pointer-events: none;
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--filled) * 100%);
+  inset: 0;
+}
+.waiting-look > * {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--look);
+  box-shadow: var(--look-shadow);
+}
+.waiting-look > .shape-top {
+  top: 0;
+  height: var(--look-r);
+  border-radius: var(--look-r) var(--look-r) 0 0;
+}
+/* The middle reaches a hairline under the top and the bottom, so no seam shows between them. */
+.waiting-look > .shape-middle {
+  top: calc(var(--look-r) - var(--hairline));
+  bottom: calc(var(--look-r) - var(--hairline));
+}
+.waiting-look > .shape-bottom {
+  bottom: 0;
+  height: var(--look-r);
+  border-radius: 0 0 var(--look-r) var(--look-r);
+}
+.card-look {
+  --look: var(--surface);
+  --look-r: var(--card-r);
+  --look-shadow: var(--lifted);
+}
+.button-look {
+  --look: var(--accent);
+  --look-r: var(--control-r);
+  --look-shadow: none;
+  inset: calc(50% - var(--button) / 2) 0 auto;
+  height: var(--button);
+}
+/* The fill: a bar as wide as the card, slid in from its left as far as the card has filled, the stripes on it slid back
+   as far so they stay put on the card as it fills, one tile wider to drift across it. */
+.waiting-fill {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--card-r);
+}
+.waiting-bar,
+.waiting-stripes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.waiting-drift {
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--stripe-tile));
   background-image: var(--stripes);
   background-size: var(--stripe-tile) var(--stripe-tile);
-  animation: stripes-drift var(--motion-stripes) linear infinite;
-  transition:
-    width var(--motion-bar) linear,
-    opacity var(--motion-morph) ease var(--motion-words);
-}
-@keyframes stripes-drift {
-  to {
-    background-position-x: var(--stripe-tile);
-  }
 }
 .waiting-content {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  transition:
-    opacity var(--motion-words) ease,
-    visibility var(--motion-words);
 }
 /* The status reads with the title above it as one header, further from the code below. */
 .waiting-card .place-head {
@@ -120,43 +157,20 @@
   margin: 0;
   font-size: var(--text-footnote);
   color: var(--secondary);
-  animation: words-in var(--motion-words) ease-out;
 }
-@keyframes words-in {
-  from {
-    opacity: 0;
-  }
-}
-.waiting-card[data-ready="true"] {
-  padding: 0;
-  border-radius: var(--control-r);
-  background-color: var(--accent);
-  box-shadow: none;
-}
-.waiting-card[data-ready="true"]::before {
-  opacity: 0;
-  animation-play-state: paused;
-}
+.waiting-card[data-ready="true"] .card-look,
+.waiting-card[data-ready="true"] .waiting-fill,
 .waiting-card[data-ready="true"] .waiting-content {
-  position: absolute;
-  inset: var(--card-in) var(--card-in) auto;
   opacity: 0;
-  visibility: hidden;
 }
-/* The button fills the shrunk card, whose colour it shows, and its words come in once the card is the button's shape. */
+.waiting-card[data-ready="false"] .button-look {
+  opacity: 0;
+}
+/* The button sits on the button's surface, whose colour it shows, and its words come in once the card has turned. */
 .waiting-card > .main-button {
-  position: relative;
-  flex: 1;
+  position: absolute;
+  inset: calc(50% - var(--button) / 2) 0 auto;
   background: transparent;
-}
-.waiting-card > .main-button span {
-  animation: words-in var(--motion-words) ease-out calc(var(--motion-words) + var(--motion-morph)) backwards;
-}
-/* Under Reduce motion nothing shrinks: the button simply fades in where the card was. */
-@media (prefers-reduced-motion: reduce) {
-  .waiting-card[data-ready="true"] {
-    animation: words-in var(--reduced-motion-fade) ease-out;
-  }
 }
 
 /* The feed: one grid of a mark column and a Bubble column for everything in a session, white Bubbles on the page's
@@ -183,16 +197,6 @@
   flex: 1;
   min-width: 0;
 }
-/* A new item rises plainly into its place, settling without passing it. */
-.feed-item.rises {
-  animation: rise var(--motion-rise) var(--snap) both;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--rise-from));
-  }
-}
 /* The round mark beside the first item of a run: the Voice name's first letter in the deeper shade of its Speaker
    colour on its fill; a dashed ring with a "?" while the Voice is unnamed; grey for a line with no voice yet. A new letter fades in where it stands. Tapped, it names its Voice, reaching a full tap's size. */
 .mark {
@@ -211,7 +215,6 @@
   font-weight: var(--weight-strong);
   color: var(--secondary);
   background: var(--speaker-fill, var(--plain-fill));
-  animation: corrected-fade-in var(--motion-fade-in) ease-out;
 }
 button.mark::after {
   content: "";
@@ -253,34 +256,25 @@ button.mark:focus-visible {
 .listening {
   padding: var(--space-xl) var(--space-l);
 }
-/* A word or Voice name a correction just changed fades in where it stands, quickly, while it glows a little longer. */
+/* A word or Voice name a correction just changed fades in where it stands, quickly, while its glow, a layer behind its
+   words, fades a little longer. */
 .bubble .corrected {
+  position: relative;
+}
+.bubble .corrected-glow {
+  position: absolute;
+  inset: 0;
   border-radius: var(--corner-s);
-  animation:
-    corrected-fade-in var(--motion-fade-in) ease-out,
-    corrected-glow var(--motion-glow) ease-out;
+  background-color: var(--corrected-glow);
+  box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
 }
-@keyframes corrected-fade-in {
-  from {
-    opacity: var(--fade-in-from);
-  }
-}
-@keyframes corrected-glow {
-  from {
-    background-color: var(--corrected-glow);
-    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
-  }
-  to {
-    background-color: transparent;
-    box-shadow: 0 0 0 var(--glow-spread) transparent;
-  }
+.bubble .corrected-words {
+  position: relative;
 }
 /* With Reduce motion the glow neither fades nor moves: it shows still, for as long as the change shows as just made. */
-@media (prefers-reduced-motion: reduce) {
-  .bubble .corrected {
-    animation: none;
-    background-color: var(--corrected-glow);
-    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
+@media (prefers-reduced-motion: no-preference) {
+  .bubble .corrected-glow {
+    opacity: 0;
   }
 }
 /* Who said it, in the deeper shade of their Speaker colour, above what they said; grey while unnamed. */
@@ -325,12 +319,6 @@ button.mark:focus-visible {
 .speaking-cue {
   letter-spacing: var(--cue-letter-spacing);
   color: var(--secondary);
-  animation: speaking-cue var(--motion-cue) infinite;
-}
-@keyframes speaking-cue {
-  50% {
-    opacity: var(--cue-dim);
-  }
 }
 .beneath {
   margin-top: var(--space-s);

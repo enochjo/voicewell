@@ -1,8 +1,8 @@
 // The Phone page's pure piece: every decision the page makes, as one function from what it shows and what just
 // happened to what it shows next and what it does (CODING_STANDARDS.md, functional core, imperative shell).
-// The runner, main.tsx, only does those things and draws the place: what arrives comes here as it was received, and
-// what is sent leaves here finished. The Phone link's browser half holds the rules of every connection, reading what
-// arrives and writing what is sent, and this piece only calls them.
+// The runner, page.tsx, has its World do those things and draws the place: what arrives comes here as it was
+// received, and what is sent leaves here finished. The Phone link's browser half holds the rules of every
+// connection, reading what arrives and writing what is sent, and this piece only calls them.
 import {
   type Arrival,
   answerTimingCheck,
@@ -327,6 +327,8 @@ export type Happening =
   | { readonly kind: "receipt_unreached"; readonly headers: Readonly<Record<string, string>> }
   // The person tapped Copy link, to copy the Invite link, `link`.
   | { readonly kind: "copy_link_tapped"; readonly link: string }
+  // The person tapped Share link, to share the Invite link, `link`.
+  | { readonly kind: "share_link_tapped"; readonly link: string }
   // The Invite link was copied.
   | { readonly kind: "link_copied" }
   // Copied has shown for its time.
@@ -385,6 +387,9 @@ export type Effect =
   | { readonly kind: "just_corrected_for"; readonly seconds: number; readonly correction: number }
   // Copy `text` for pasting anywhere; once copied, come back as link_copied. A page that may not copy does nothing.
   | { readonly kind: "copy"; readonly text: string }
+  // Open the phone's share sheet with `link`; nothing comes back, as closing it unshared is no failure. A page that
+  // may not share does nothing.
+  | { readonly kind: "share"; readonly link: string }
   // After `seconds`, come back as copied_over.
   | { readonly kind: "copied_for"; readonly seconds: number }
   // Ask the Front desk to become a Member, where the Phone link's becomeAMember says, with `headers`; its answer comes
@@ -765,6 +770,11 @@ export function next(place: Place, happening: Happening): Step {
         throw new Error(`The person tapped Copy link while showing ${place.kind}, with no Invite link`);
       }
       return { place, effects: [{ kind: "copy", text: happening.link }] };
+    case "share_link_tapped":
+      if (invitingOf(place) === null) {
+        throw new Error(`The person tapped Share link while showing ${place.kind}, with no Invite link`);
+      }
+      return { place, effects: [{ kind: "share", link: happening.link }] };
     // The session may have ended since.
     case "link_copied": {
       const copied = withCopied(place, true);

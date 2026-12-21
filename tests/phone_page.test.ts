@@ -576,6 +576,15 @@ describe("Inviting people", () => {
     expect(inviteShown(hostStarting().place, frontDesk)).toBeNull();
   });
 
+  test("the Host can share the Invite link during the wait, and the page shows no change while the share sheet is up", () => {
+    const startingUp = progressed(hostStartingUp().place, settingUpFor("getting_a_gpu", 200, 1)).place;
+
+    const tapped = next(startingUp, { kind: "share_link_tapped", link: inviteLink });
+
+    expect(tapped.effects).toEqual([{ kind: "share", link: inviteLink }]);
+    expect(tapped.place).toEqual(startingUp);
+  });
+
   test("a Host's page reopened once ready invites with the session's own invite, which the Front desk lets in too", () => {
     const reopened = progressed(opened(frontDesk, ["en-GB"], "host-mark-1").place, hostsWayIn).place;
     const hosts = next(reopened, {

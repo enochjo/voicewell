@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Pictures every place of the Phone page, and every pop-up open on one, in every stress state into phone_page/shots,
-# failing where words are cut off.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-rm -rf phone_page/shots
-uv run --locked node_modules/.bin/vitest run tests/phone_page_drawn.test.ts
-echo "Pictures in phone_page/shots, named <place or pop-up> -- <state>.png: open each one your change touches and look."

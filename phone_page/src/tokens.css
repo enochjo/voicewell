@@ -5,6 +5,23 @@
  * Each colour has a light and a dark value; a page that follows the phone (page.css), or an element marked
  * data-scheme, shows the one its scheme asks for.
  */
+/* The safe area's top and bottom, and the visible height, as lengths, so the page's code reads them in pixels. */
+@property --safe-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-area-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --visible-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root,
 [data-scheme] {
   /* Colours: neutrals */
@@ -146,15 +163,24 @@
   /* The least a control can be to tap, Apple's 44pt, and how far a smaller one's tap reaches past its own edge */
   --tap-min: 44px;
   --tap-overhang: min(0px, calc((100% - var(--tap-min)) / 2));
-  --full-height: 100dvh;
+  /* The phone's surroundings, the page's only inputs from Safari: the safe area at each edge, clear of the notch,
+     the clock and the home bar, and the height and width of what the screen shows of the page now, which Safari's
+     toolbar and the keyboard change. The drawing test gives them a real iPhone's, the keyboard through the visual
+     viewport as Safari does. */
+  --safe-area-top: env(safe-area-inset-top);
+  --safe-area-right: env(safe-area-inset-right);
+  --safe-area-bottom: env(safe-area-inset-bottom);
+  --safe-area-left: env(safe-area-inset-left);
+  /* Until the page reads it from Safari's visual viewport, which the keyboard shrinks and the layout doesn't */
+  --visible-height: 100dvh;
   --full-width: 100vw;
   /* The strip at the screen's right edge the menu's button first sits in, with a step more for its shadow */
-  --menu-column: calc(var(--margin) + var(--button) + var(--space-s) + env(safe-area-inset-right));
+  --menu-column: calc(var(--margin) + var(--button) + var(--space-s) + var(--safe-area-right));
   --pop-up-width: min(355px, calc(var(--full-width) - 2 * var(--margin)));
   /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
      clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
   --clock-room: 44px;
-  --safe-top: max(env(safe-area-inset-top), var(--clock-room));
+  --safe-top: max(var(--safe-area-top), var(--clock-room));
 
   /* Layers, bottom to top: something above its neighbours inside its surface, the menu's button, then a pop-up over
      the page frosted behind it, and the open menu's button, its ✕, over the menu's pop-ups */
@@ -209,7 +235,14 @@
     1.002,
     1
   );
+  /* The plainer ways a motion eases: gently in and out, slowing to its end, or at one speed. */
+  --ease-gently: ease;
+  --ease-slowing: ease-out;
+  --ease-steady: linear;
   --motion-grow: 0.45s;
+  /* How far through growing, of 1, a pop-up's words come in, and its own look is all in over what it grew from */
+  --motion-grow-words-in: 0.4;
+  --motion-grow-all-but: 0.9;
   --bar-step: 2s;
   --motion-bar: var(--bar-step);
   --motion-cue: 1.2s;
@@ -225,6 +258,7 @@
      and the card becoming a button is this short fade instead of a shrink */
   --motion-stripes: 3s;
   --reduced-motion-fade: 0.2s;
+  --motion-ready-fade: 0s;
   /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
@@ -261,5 +295,6 @@
     --motion-typing-catch-up: 0s;
     --motion-rise: 0s;
     --motion-glide: 0s;
+    --motion-ready-fade: var(--reduced-motion-fade);
   }
 }

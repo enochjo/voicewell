@@ -12,11 +12,15 @@
   width: var(--pop-up-width);
   height: var(--button);
   margin-left: var(--margin);
-  padding: var(--safe-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
 }
 
+/* It sits where the reader put it, moved there from the top left, and turns into the ✕ and lifts by fading the layers
+   of its look: its face, and each of its shadows. */
 .menu-button {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--layer-menu);
   display: flex;
   align-items: center;
@@ -26,37 +30,44 @@
   padding: 0;
   border: none;
   border-radius: var(--corner-round);
-  background: var(--surface);
+  background: transparent;
   color: var(--ink);
-  box-shadow: var(--raised);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
-  transition:
-    left var(--motion-grow) var(--spring),
-    top var(--motion-grow) var(--spring),
-    background-color var(--motion-fade-in) ease,
-    box-shadow var(--motion-fade-in) ease;
 }
 .menu-button .icon {
+  position: relative;
   width: var(--icon);
   height: var(--icon);
 }
-/* Dragged, it follows the finger at once, lifted higher. */
-.menu-button[data-dragged="true"] {
-  box-shadow: var(--dragged);
-  transition: box-shadow var(--motion-fade-in) ease;
+.menu-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--corner-round);
 }
-/* Open, it is the menu's ✕, on the menu's own corner, over every pop-up the menu shows. */
-.menu-button[aria-expanded="true"] {
-  z-index: var(--layer-menu-open);
-  background: transparent;
-  box-shadow: none;
+.menu-face {
+  background: var(--surface);
+}
+.menu-raised {
+  box-shadow: var(--raised);
+}
+/* Dragged, it follows the finger at once, lifted higher. */
+.menu-dragged {
+  box-shadow: var(--dragged);
 }
 /* The ring shows the mic is on, and stays on as the menu opens. */
-.menu-button[data-recording="true"] {
-  box-shadow: var(--mic-ring-raised);
-}
-.menu-button[data-recording="true"][aria-expanded="true"] {
+.menu-ring {
   box-shadow: var(--mic-ring);
+}
+/* Open, it is the menu's ✕, on the menu's own corner, over every pop-up the menu shows, with neither face nor lift. */
+.menu-button[aria-expanded="true"] {
+  z-index: var(--layer-menu-open);
+}
+.menu-button[aria-expanded="true"] .menu-face,
+.menu-button[aria-expanded="true"] .menu-raised,
+.menu-button[data-dragged="true"][data-recording="false"] .menu-raised,
+.menu-button:not([data-dragged="true"][data-recording="false"]) .menu-dragged,
+.menu-button[data-recording="false"] .menu-ring {
+  opacity: 0;
 }
