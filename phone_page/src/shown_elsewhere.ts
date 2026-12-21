@@ -2,5 +2,5 @@
 // nothing else. It shows the real Phone page, never a copy, so a change to how a Phone looks shows there too.
 
 export type { ToPhone } from "./phone_link";
-export { type Screen, screensShown } from "./pure_piece";
+export { type Place, placesShown } from "./pure_piece";
 export { SessionView } from "./session_view";

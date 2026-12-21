@@ -9,10 +9,12 @@ import {
   Check,
   Coins,
   CreditCard,
+  IdentificationBadge,
   List,
   Microphone,
   Receipt,
   SignOut,
+  StopCircle,
   Translate,
   Trash,
   User,
@@ -27,15 +29,15 @@ const light = { weight: "light", className: "icon", "aria-hidden": true } as con
 export const MenuIcon = () => <List {...light} />;
 /** The menu's button while it is open, which closes it. */
 export const CloseIcon = () => <X {...light} />;
-/** Back to the menu's panel from one item's own. */
+/** Back to the menu's rows from one row's own page. */
 export const BackIcon = () => <CaretLeft {...light} />;
-/** A menu row that opens a panel of its own. */
+/** A menu row that opens a page of its own. */
 export const OpensIcon = () => <CaretRight {...light} />;
 /** A row that folds open what is under it, pointing up once it has. */
 export const FoldIcon = () => <CaretDown {...light} />;
 /** The chosen row of a list. */
 export const ChosenIcon = () => <Check {...light} />;
-/** I speak: the language a reader reads and speaks. */
+/** My language: the language a reader reads and speaks. */
 export const LanguageIcon = () => <Translate {...light} />;
 /** The mic. */
 export const MicIcon = () => <Microphone {...light} />;
@@ -58,27 +60,7 @@ export const PersonIcon = () => <User {...light} />;
 export const ReceiptIcon = () => <Receipt {...light} />;
 /** Credits, the Account's or a session's. */
 export const CreditsIcon = () => <Coins {...light} />;
-/** Becoming a member of a Group. */
-export const BecomeMemberIcon = () => <UserPlus {...light} />;
-
-/** Every icon, by what it shows, for the specimen page. */
-export const EVERY_ICON = {
-  Menu: MenuIcon,
-  Close: CloseIcon,
-  Back: BackIcon,
-  Opens: OpensIcon,
-  Fold: FoldIcon,
-  Chosen: ChosenIcon,
-  Language: LanguageIcon,
-  Mic: MicIcon,
-  Group: GroupIcon,
-  Trash: TrashIcon,
-  Invite: InviteIcon,
-  Buy: BuyIcon,
-  Refund: RefundIcon,
-  "Sign out": SignOutIcon,
-  Person: PersonIcon,
-  Receipt: ReceiptIcon,
-  Credits: CreditsIcon,
-  "Become member": BecomeMemberIcon,
-} as const;
+/** Becoming a Member of the session's Group: a badge, apart from the Group's own icon and from inviting people. */
+export const BecomeMemberIcon = () => <IdentificationBadge {...light} />;
+/** Ending the session for everyone: a stop, apart from the ✕ that closes the menu. */
+export const EndSessionIcon = () => <StopCircle {...light} />;

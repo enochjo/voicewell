@@ -57,7 +57,7 @@ import type { Lane, ShownFigure, ViewerClip, ViewerPhone, WrongWord } from "./vi
 // A run's Clip `viewed`, its Recording played, as the Clip view shows it.
 export function ClipViewer({ viewed, ...view }: View & { readonly viewed: ViewerClip }) {
   const { error, wentTo } = view;
-  // Whether the phone shows the reader Phone's screen, in the Target language, rather than the chosen Phone's.
+  // Whether the phone shows the reader Phone's place, in the Target language, rather than the chosen Phone's.
   const [reading, setReading] = useState(false);
   // Phone 1 first. One audio player for every Phone, so its own volume, the one volume, carries across switches.
   const [chosen, setChosen] = useState(0);
@@ -76,7 +76,7 @@ export function ClipViewer({ viewed, ...view }: View & { readonly viewed: Viewer
   const [playing, setPlaying] = useState(false);
   // The session's moment shown, in seconds.
   const [moment, setMoment] = useState(0);
-  // At the Recording's end, the session's end, so the screen shows what arrived after it, such as the Voice names.
+  // At the Recording's end, the session's end, so the place shows what arrived after it, such as the Voice names.
   const now = () => {
     const player = audio.current as HTMLAudioElement;
     return held.current ?? (player.ended ? shown.end : sessionAt(loaded.current, player.currentTime));
@@ -152,8 +152,8 @@ export function ClipViewer({ viewed, ...view }: View & { readonly viewed: Viewer
   };
   useSpaceBarToggles(toggle);
   useOpenedErrorMovesTime(error, seek);
-  // An Error opened shows the reader's screen for an Error of translation, else the chosen Phone's; a Clause gone to
-  // shows the reader's screen at its moment.
+  // An Error opened shows the reader's place for an Error of translation, else the chosen Phone's; a Clause gone to
+  // shows the reader's place at its moment.
   useEffect(() => {
     if (error !== null) {
       setReading(error.error.target !== null);
@@ -233,7 +233,7 @@ function ClipView({
     setPicked({ key, error });
     goTo(at);
   };
-  const screen = player.reading ? shown.readerAt(player.moment) : shown.screenAt(player.chosen, player.moment);
+  const place = player.reading ? shown.readerAt(player.moment) : shown.placeAt(player.chosen, player.moment);
   const target = run.languages[1]?.name ?? "its Target language";
   return (
     <ViewerFrame
@@ -260,7 +260,7 @@ function ClipView({
       underPhone={UNDER_THE_PHONE}
       phoneColumn={(width) => (
         <>
-          <Phone width={width} screen={screen} />
+          <Phone width={width} place={place} />
           <ReaderSwitch target={target} reading={player.reading} setReading={player.setReading} />
           {player.reading ? null : <PhonePicker phones={viewed.phones} chosen={player.chosen} choose={player.choose} />}
           <WhoIsWho who={who} colourOf={colourOf} />
@@ -300,7 +300,7 @@ function ClipView({
   );
 }
 
-// Whether the phone shows the reader Phone's screen, reading in `target`, or a Phone of the Clip's; switching asks to
+// Whether the phone shows the reader Phone's place, reading in `target`, or a Phone of the Clip's; switching asks to
 // `setReading`. The Recording heard stays the chosen Phone's.
 function ReaderSwitch({
   target,
@@ -325,7 +325,7 @@ function ReaderSwitch({
   );
 }
 
-// Which Phone's screen and Recording, `chosen` picked, stepped through by Previous and Next; stepping asks to
+// Which Phone's place and Recording, `chosen` picked, stepped through by Previous and Next; stepping asks to
 // `choose`. A clip heard by one Phone has nothing to step through.
 function PhonePicker({
   phones,

@@ -311,12 +311,13 @@ libraries = ["vitest"]
 
 # The Phone page as a phone draws it: the built page in WebKit, its Front desk and session faked at the network by
 # messages typed by the Phone link. It pictures every place and pop-up for scripts/shoot and fails where words are cut
-# off.
+# off, a Bubble's divider isn't drawn, the Invite link's QR code can't be read or is covered, or Reduce Motion leaves
+# something moving.
 [[tool.voicewell.test-seams]]
 path = "tests/phone_page_drawn.test.ts"
 title = "The Phone page, drawn"
 interface = ["phone_page/src/phone_link"]
-libraries = ["vitest", "playwright", "vite"]
+libraries = ["vitest", "playwright", "vite", "jsqr"]
 
 # The Viewer's data half, read from a sample of what the Viewer sends its page, which scripts/check reads through the
 # Viewer file's one definition.

@@ -12,20 +12,22 @@ from voicewell import languages
 @dataclass(frozen=True)
 class HostsPhone:
     """Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
-    other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
-    address where this Phone alone opens its audio connection."""
+    other Phone that arrives with it in as a Guest's Phone while the session runs, the path under the Session address
+    where this Phone alone opens its audio connection, and the name of the Group the session is held for."""
 
     invite: str
     audio_path: str
+    group_name: str
     kind: Literal["hosts_phone"] = "hosts_phone"
 
 
 @dataclass(frozen=True)
 class GuestsPhone:
     """Tells a Phone that its session is ready and it is a Guest's Phone, with the path under the Session address
-    where this Phone alone opens its audio connection."""
+    where this Phone alone opens its audio connection, and the name of the Group the session is held for."""
 
     audio_path: str
+    group_name: str
     kind: Literal["guests_phone"] = "guests_phone"
 
 
@@ -251,7 +253,7 @@ READING_LANGUAGE_DEVICE_TAGS: Mapping[str, str] = {code: languages.device_tag(co
 
 @dataclass(frozen=True)
 class TargetLanguageChosen:
-    """Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
+    """Tells the session, on a Phone's text connection, that its reader chose `language` as My language, one of
     TARGET_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
     any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing."""
 

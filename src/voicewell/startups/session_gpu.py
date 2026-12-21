@@ -57,17 +57,19 @@ def session_gpu(
     listener: Listener,
     clock: Clock,
     voices: GroupVoices,
+    group_name: str,
     translator: MeteredTranslator,
     stop_at: datetime,
     config: Config,
 ) -> SessionGpu:
-    """A new session playing `config`, its clock from `clock` now, on a GPU RunPod stops at `stop_at`, answering Phones
-    and Front desk asks, Haiku's tokens among them, with `shared_secret`. Raises ConfigProblems as Dials.of does."""
+    """A new session of the Group named `group_name`, playing `config` from `clock`'s now on a GPU RunPod stops at
+    `stop_at`, answering Phones and Front desk asks, Haiku's among them, with `shared_secret`. Raises as Dials.of does."""
     speakable = frozenset(languages.speakable())
     session = SessionApp(
         listener,
         clock,
         voices,
+        group_name,
         speakable,
         Dials.of(config),
         config.translation,
@@ -97,6 +99,7 @@ def main() -> None:
             GpuListener(GpuModels()),
             clock,
             GroupVoices.kept_in(through_the_front_desk(front_desk, carrying(settings.shared_secret)), clock),
+            settings.group_name,
             HaikuTranslator(settings.anthropic_api_key, clock, config.translation),
             settings.stop_at,
             config,

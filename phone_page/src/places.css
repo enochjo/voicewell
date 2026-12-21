@@ -1,0 +1,359 @@
+/* The Phone page's places, drawn only with the tokens in tokens.css. */
+@import "./tokens.css";
+
+/* Start, You're invited and Ended: a column down the page, title first and one main button last, each group apart by
+   the largest step; the page's own padding keeps each below the clock and inside the margin. */
+.start,
+.ended {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+/* What belongs together inside a place or pop-up, as a line and the button it offers: close, by the gap inside one. */
+.together,
+.lost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+/* A lost session's why and Try again, at the end of its feed, apart from the Bubbles above. */
+.lost {
+  margin-top: var(--space-l);
+}
+
+/* Inviting, on the waiting card and in the menu: the QR code as large as fits, its squares on whatever is behind it,
+   drawn from the left edge it shares with the words above, then Share link and Copy link. The code shrinks to keep a
+   waiting card on one screen, never below the least size, and keeps its quiet margin as its only inset. */
+.invite-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  min-height: 0;
+}
+.qr {
+  display: block;
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: var(--qr-large);
+  height: auto;
+  min-height: var(--qr-least);
+  aspect-ratio: 1;
+  fill: var(--qr-ink);
+}
+
+/* The menu's button first sits on the right edge beside the waiting card, so there the code leaves the button's column
+   clear: nothing covers the code or its quiet space as the card first shows. The card is centred, so its content's
+   right edge is half the screen and half the content's width from the left. */
+.waiting-card .qr {
+  max-width: min(var(--qr-large), (var(--full-width) + 100%) / 2 - var(--menu-column));
+}
+/* In the menu, Invite people is no taller than the pop-up's room, so Share link and Copy link show with no scrolling:
+   the code shrinks to fit, as on the waiting card. */
+.pop-up-content:has(> .pop-up-body > .invite-content) {
+  box-sizing: border-box;
+  max-height: inherit;
+}
+.pop-up-body:has(> .invite-content) {
+  min-height: 0;
+}
+
+/* The waiting place: the waiting card alone, centred across and down the screen inside its safe areas. */
+#page > .waiting-place {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--full-height);
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--margin));
+}
+/* The waiting card: a surface that is its own progress bar, its filled part in the track colour with stripes drifting
+   slowly across. Once ready, its words fade, then it closes in place into the main button's shape and colour. */
+.waiting-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--qr-large) + 2 * var(--card-in));
+  max-height: 100%;
+  min-height: var(--button);
+  overflow: hidden;
+  padding: var(--card-in);
+  border-radius: var(--card-r);
+  background-color: var(--surface);
+  box-shadow: var(--lifted);
+  transition:
+    background-color var(--motion-morph) ease var(--motion-words),
+    border-radius var(--motion-morph) ease var(--motion-words);
+}
+.waiting-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--filled) * 100%);
+  background-image: var(--stripes);
+  background-size: var(--stripe-tile) var(--stripe-tile);
+  animation: stripes-drift var(--motion-stripes) linear infinite;
+  transition:
+    width var(--motion-bar) linear,
+    opacity var(--motion-morph) ease var(--motion-words);
+}
+@keyframes stripes-drift {
+  to {
+    background-position-x: var(--stripe-tile);
+  }
+}
+.waiting-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  transition:
+    opacity var(--motion-words) ease,
+    visibility var(--motion-words);
+}
+/* The status reads with the title above it as one header, further from the code below. */
+.waiting-card .place-head {
+  margin-bottom: var(--space-l);
+}
+.waiting-status {
+  margin: 0;
+  font-size: var(--text-footnote);
+  color: var(--secondary);
+  animation: words-in var(--motion-words) ease-out;
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+  }
+}
+.waiting-card[data-ready="true"] {
+  padding: 0;
+  border-radius: var(--control-r);
+  background-color: var(--accent);
+  box-shadow: none;
+}
+.waiting-card[data-ready="true"]::before {
+  opacity: 0;
+  animation-play-state: paused;
+}
+.waiting-card[data-ready="true"] .waiting-content {
+  position: absolute;
+  inset: var(--card-in) var(--card-in) auto;
+  opacity: 0;
+  visibility: hidden;
+}
+/* The button fills the shrunk card, whose colour it shows, and its words come in once the card is the button's shape. */
+.waiting-card > .main-button {
+  position: relative;
+  flex: 1;
+  background: transparent;
+}
+.waiting-card > .main-button span {
+  animation: words-in var(--motion-words) ease-out calc(var(--motion-words) + var(--motion-morph)) backwards;
+}
+/* Under Reduce motion nothing shrinks: the button simply fades in where the card was. */
+@media (prefers-reduced-motion: reduce) {
+  .waiting-card[data-ready="true"] {
+    animation: words-in var(--reduced-motion-fade) ease-out;
+  }
+}
+
+/* The feed: one grid of a mark column and a Bubble column for everything in a session, white Bubbles on the page's
+   faint tint, as in a group chat, and notes among them. A Voice's run of Bubbles sits close together, with more space
+   before the next Voice. */
+.feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.feed-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+  margin-top: var(--space-m);
+}
+.feed-item.continues {
+  margin-top: var(--space-xs);
+}
+.feed > :first-child {
+  margin-top: 0;
+}
+.feed-column {
+  flex: 1;
+  min-width: 0;
+}
+/* A new item rises plainly into its place, settling without passing it. */
+.feed-item.rises {
+  animation: rise var(--motion-rise) var(--snap) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-from));
+  }
+}
+/* The round mark beside the first item of a run: the Voice name's first letter in the deeper shade of its Speaker
+   colour on its fill; a dashed ring with a "?" while the Voice is unnamed; grey for a line with no voice yet. A new letter fades in where it stands. Tapped, it names its Voice, reaching a full tap's size. */
+.mark {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  padding: 0;
+  border: none;
+  border-radius: var(--corner-round);
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-strong);
+  color: var(--secondary);
+  background: var(--speaker-fill, var(--plain-fill));
+  animation: corrected-fade-in var(--motion-fade-in) ease-out;
+}
+button.mark::after {
+  content: "";
+  position: absolute;
+  inset: var(--tap-overhang);
+}
+button.mark:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mark.unnamed {
+  border: var(--waiting-ring);
+  background: transparent;
+}
+.mark .icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+/* The mark column's room beside an item that shows no mark, as one inside a Voice's run. */
+.mark-space {
+  flex-shrink: 0;
+  width: var(--mark-column);
+}
+/* A Bubble is a line of chat, not a container: its own corners, as narrow as its words. */
+.bubble {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  background-color: var(--surface);
+  border-radius: var(--corner-s) var(--corner-l) var(--corner-l) var(--corner-l);
+  padding: var(--space-s) var(--space-m);
+  box-shadow: var(--lifted);
+}
+/* A Guest's calm line while no one has spoken yet, and the notes among the Bubbles, sit in the Bubble column. */
+.listening,
+.note {
+  margin-left: calc(var(--mark-column) + var(--space-s));
+}
+.listening {
+  padding: var(--space-xl) var(--space-l);
+}
+/* A word or Voice name a correction just changed fades in where it stands, quickly, while it glows a little longer. */
+.bubble .corrected {
+  border-radius: var(--corner-s);
+  animation:
+    corrected-fade-in var(--motion-fade-in) ease-out,
+    corrected-glow var(--motion-glow) ease-out;
+}
+@keyframes corrected-fade-in {
+  from {
+    opacity: var(--fade-in-from);
+  }
+}
+@keyframes corrected-glow {
+  from {
+    background-color: var(--corrected-glow);
+    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 var(--glow-spread) transparent;
+  }
+}
+/* With Reduce motion the glow neither fades nor moves: it shows still, for as long as the change shows as just made. */
+@media (prefers-reduced-motion: reduce) {
+  .bubble .corrected {
+    animation: none;
+    background-color: var(--corrected-glow);
+    box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
+  }
+}
+/* Who said it, in the deeper shade of their Speaker colour, above what they said; grey while unnamed. */
+.voice-name {
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-strong);
+}
+.voice-name.unnamed {
+  color: var(--secondary);
+}
+.speaker-1 {
+  --speaker-fill: var(--speaker-1-fill);
+  color: var(--speaker-1);
+}
+.speaker-2 {
+  --speaker-fill: var(--speaker-2-fill);
+  color: var(--speaker-2);
+}
+.speaker-3 {
+  --speaker-fill: var(--speaker-3-fill);
+  color: var(--speaker-3);
+}
+.speaker-4 {
+  --speaker-fill: var(--speaker-4-fill);
+  color: var(--speaker-4);
+}
+.speaker-5 {
+  --speaker-fill: var(--speaker-5-fill);
+  color: var(--speaker-5);
+}
+.speaker-6 {
+  --speaker-fill: var(--speaker-6-fill);
+  color: var(--speaker-6);
+}
+/* Each word kind's one mark: Final words are plain, Partial words underlined with dots. */
+.partial {
+  text-decoration-line: underline;
+  text-decoration-style: var(--partial-line);
+  text-decoration-color: var(--secondary);
+  text-underline-offset: var(--partial-line-offset);
+}
+.speaking-cue {
+  letter-spacing: var(--cue-letter-spacing);
+  color: var(--secondary);
+  animation: speaking-cue var(--motion-cue) infinite;
+}
+@keyframes speaking-cue {
+  50% {
+    opacity: var(--cue-dim);
+  }
+}
+.beneath {
+  margin-top: var(--space-s);
+  padding-top: var(--space-s);
+  border-top: var(--separator-width) solid var(--separator);
+  font-size: var(--text-footnote);
+  color: var(--secondary);
+}
+/* "Not translated" and a note among the Bubbles are plain small grey words, a note centred in the Bubble column. */
+.not-translated {
+  font-size: var(--text-caption);
+  color: var(--secondary);
+}
+.note {
+  margin-top: var(--space-l);
+  margin-bottom: var(--space-l);
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--secondary);
+}
+
+/* An icon, Phosphor's Light weight, at the size of the text around it; the menu's and a row's are a little larger. */
+.icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}

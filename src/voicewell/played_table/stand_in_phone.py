@@ -419,7 +419,7 @@ class StandInPhone:
         self._recorder, _ = self._recorder.heard(count)
 
     async def speak(self, language: str) -> None:
-        """Tells the session its reader says "I speak `language`", returning once dealt with; as the page does, it
+        """Tells the session its reader chose `language` as My language, returning once dealt with; as the page does, it
         keeps the Bubbles it shows."""
         await self._text.send(TargetLanguageChosen(language))
         await self._text.settled()
@@ -597,10 +597,10 @@ class SimulatedPhone:
     names_voices: tuple[tuple[float, int, str], ...] = ()
     # It asks the session to end for everyone at its first send from then, after any names it gives then.
     ends_session_at: float | None = None
-    # The language its reader says "I speak" as soon as it is let in, as the Phone page does, so reads in: by default
+    # The language its reader chooses as My language as soon as it is let in, as the Phone page does, so reads in: by default
     # the first a session may hear, as for a phone whose device is in it; with none, it never chooses.
     reads_in: str | None = languages.speakable()[0]
-    # Each a moment and a language its reader then says "I speak" instead, at its first send from then.
+    # Each a moment and a language its reader then chooses as My language instead, at its first send from then.
     speaks_from: tuple[tuple[float, str], ...] = ()
 
     def clock[T: (float, np.ndarray)](self, t: T) -> T:

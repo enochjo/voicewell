@@ -10,14 +10,14 @@ import type { ViewerClip, ViewerRun } from "../src/voicewell/benchmark/viewer/pa
 const run = sample as unknown as ViewerRun;
 const clip = run.this_run.clips[0] as ViewerClip;
 
-// Each Bubble the Phone page's screen shows at the session's moment `at`, as clipShown shows it of the Phone
+// Each Bubble the Phone page's place shows at the session's moment `at`, as clipShown shows it of the Phone
 // numbered `phone`: its Voice, its words in the Target language, and its Partial words, not yet translated.
 function bubblesAt(phone: number, at: number) {
-  const screen = clipShown(clip).screenAt(phone, at);
-  if (screen.kind !== "in_session") {
+  const place = clipShown(clip).placeAt(phone, at);
+  if (place.kind !== "in_session") {
     return [];
   }
-  return screen.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
+  return place.bubbles.map((bubble) => [bubble.voice, text(bubble.translated), text(bubble.spoken)]);
 }
 
 // `words` as one line of text, each followed by one space but the last.

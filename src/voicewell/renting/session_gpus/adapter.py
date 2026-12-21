@@ -30,9 +30,11 @@ class RunPodSessionGpus:
         self._code_address = front_desk_address.rstrip("/") + CODE_PATH
         self._anthropic_key_secret = anthropic_key_secret
 
-    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
+    async def start(
+        self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
+    ) -> str | None:
         settings = SessionGpuSettings(
-            shared_secret, self._front_desk_address, _secret(self._anthropic_key_secret), stop_at
+            shared_secret, self._front_desk_address, _secret(self._anthropic_key_secret), stop_at, group_name
         )
         # The start-up's own: where it fetches the code, and the tunnel's token.
         start_up = {"CODE_ADDRESS": self._code_address, "TUNNEL_TOKEN": tunnel_token}

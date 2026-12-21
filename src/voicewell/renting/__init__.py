@@ -326,7 +326,7 @@ class Renting:
                 account.id,
                 secrets.token_urlsafe(32),
                 secrets.token_urlsafe(32),
-                await self._started_on_a_gpu(account.id),
+                await self._started_on_a_gpu(account.id, self._started_sessions().accounts.group_name(group)),
             )
             if isinstance(note.start, StartFailed):
                 return note.start
@@ -368,9 +368,9 @@ class Renting:
         answer = await sessions.ask(HOST_PASS_ASK, address, note.start.shared_secret)
         return SettingUp(expected, elapsed) if answer is None else WayIn(address, answer.host_pass)
 
-    async def _started_on_a_gpu(self, host: str) -> _OnItsGpu | StartFailed:
-        """A new session's GPU on the cheapest free Card whose first minutes the Credits of the Account with the Google
-        id `host` cover, with its Session app starting at a new Session address, or why there is none."""
+    async def _started_on_a_gpu(self, host: str, group_name: str) -> _OnItsGpu | StartFailed:
+        """A new session's GPU, for the Group named `group_name`, on the cheapest free Card whose first minutes the
+        Account with the Google id `host`'s Credits cover, its Session app at a new Session address; or why there is none."""
         session_gpus = self._sessions_gpus()
         credits = self._credits()
         shared_secret = secrets.token_hex(32)
@@ -384,7 +384,7 @@ class Renting:
             short = short or credits.short_of_starting(host, card.dollars_per_hour)
             if short is not None:
                 return None
-            gpu = await session_gpus.start(card, shared_secret, tunnel.token, self._stop_at())
+            gpu = await session_gpus.start(card, shared_secret, tunnel.token, self._stop_at(), group_name)
             return None if gpu is None else (gpu, card)
 
         rented = await self._rent_on_the_cheapest_free_card(self._sessions_memory_gb(), started)

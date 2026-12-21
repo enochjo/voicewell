@@ -58,6 +58,8 @@ from voicewell.startups.session_gpu import SessionGpu, session_gpu
 from voicewell.voice_files import on_the_home_shelf
 
 SHARED_SECRET = "shared-secret-1"
+# The name of the Group every session in these tests is held for.
+GROUP_NAME = "독서 모임"
 ENGLISH = frozenset({"eng_Latn"})
 # The models' builds the Listener's fake gives, which a session never asks for.
 BUILDS = ("the Listener's fake",)
@@ -222,6 +224,7 @@ def a_session(clock: SteppedClock, stop_at: datetime | None = None, config: Conf
         FakeListener([], BUILDS),
         clock,
         voices_on(FakeHomeShelf(SteppedClock()), "a group"),
+        GROUP_NAME,
         FakeTranslator(clock, delay=0),
         stop_at or a_while_off(clock),
         config or shipped_config(),
@@ -234,7 +237,7 @@ def a_while_off(clock: SteppedClock) -> datetime:
 
 
 class TestJoining:
-    def test_the_hosts_phone_and_the_front_desk_are_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in(
+    def test_the_hosts_phone_and_the_front_desk_are_told_the_invite_and_a_guests_phone_that_arrives_with_it_is_let_in_each_told_the_groups_name(
         self,
     ) -> None:
         async def joining() -> None:
@@ -243,7 +246,7 @@ class TestJoining:
             async with StandInPhones(session, clock, clock.now()) as phones:
                 hosts_phone = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session)))
                 assert isinstance(hosts_phone.told, HostsPhone)
-                assert hosts_phone.told == HostsPhone(hosts_phone.told.invite, hosts_phone.told.audio_path)
+                assert hosts_phone.told == HostsPhone(hosts_phone.told.invite, hosts_phone.told.audio_path, GROUP_NAME)
                 front_desks = await INVITE_ASK.make(
                     "https://session.voicewell.test", SHARED_SECRET, httpx2.ASGITransport(app=session)
                 )
@@ -251,7 +254,7 @@ class TestJoining:
                 assert front_desks.invite == hosts_phone.told.invite
 
                 guests_phone = await phones.arrive(ArrivalWithInvite(hosts_phone.told.invite))
-                assert guests_phone.told == GuestsPhone(guests_phone.told.audio_path)
+                assert guests_phone.told == GuestsPhone(guests_phone.told.audio_path, GROUP_NAME)
 
         asyncio.run(joining())
 
@@ -787,8 +790,10 @@ KOREAN_AND_ENGLISH = frozenset({"eng_Latn", "kor_Hang"})
 
 
 class TestSourceLanguagesFollowEachPhone:
-    def test_changing_i_speak_mid_session_changes_the_source_languages_from_then_on_keeping_bubbles_shown(self) -> None:
-        # Both Phones speak English until the Guest's says "I speak 한국어" at 7 s.
+    def test_changing_my_language_mid_session_changes_the_source_languages_from_then_on_keeping_bubbles_shown(
+        self,
+    ) -> None:
+        # Both Phones speak English until the Guest's chooses 한국어 as My language at 7 s.
         script = [
             Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1, "guest": 0.05}),
             Said("Minji", 9.0, "안녕하세요 여러분.", heard_by={"host": 0.05, "guest": 0.1}),
@@ -1022,6 +1027,7 @@ def played_to(
             FakeListener(script, BUILDS),
             clock,
             voices,
+            GROUP_NAME,
             FakeTranslator(clock, 0),
             a_while_off(clock),
             shipped_config(),
@@ -1069,6 +1075,7 @@ class TestEndingASession:
                 FakeListener(script, BUILDS),
                 clock,
                 voices,
+                GROUP_NAME,
                 FakeTranslator(clock, 0),
                 a_while_off(clock),
                 shipped_config(),
@@ -1106,6 +1113,7 @@ class TestEndingASession:
                 FakeListener(script, BUILDS),
                 clock,
                 voices,
+                GROUP_NAME,
                 FakeTranslator(clock, 0),
                 a_while_off(clock),
                 shipped_config(),
@@ -1219,6 +1227,7 @@ class TestReportingHaiku:
                 FakeListener(script, BUILDS),
                 clock,
                 voices_on(FakeHomeShelf(SteppedClock()), "a group"),
+                GROUP_NAME,
                 translator,
                 a_while_off(clock),
                 shipped_config(),
@@ -1253,6 +1262,7 @@ class TestReportingHaiku:
                 FakeListener(script, BUILDS),
                 clock,
                 voices_on(FakeHomeShelf(SteppedClock()), "a group"),
+                GROUP_NAME,
                 FakeTranslator(clock, 0),
                 a_while_off(clock),
                 shipped_config(),

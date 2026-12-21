@@ -67,22 +67,24 @@ function holdsRecord(record: unknown, fields: Readonly<Record<string, FieldType>
 
 /**
  * Tells a Phone that its session is ready and it is the Host's Phone, with the session's invite, which lets any
- * other Phone that arrives with it in as a Guest's Phone while the session runs, and the path under the Session
- * address where this Phone alone opens its audio connection.
+ * other Phone that arrives with it in as a Guest's Phone while the session runs, the path under the Session address
+ * where this Phone alone opens its audio connection, and the name of the Group the session is held for.
  */
 export interface HostsPhone {
   readonly kind: "hosts_phone";
   readonly invite: string;
   readonly audio_path: string;
+  readonly group_name: string;
 }
 
 /**
  * Tells a Phone that its session is ready and it is a Guest's Phone, with the path under the Session address
- * where this Phone alone opens its audio connection.
+ * where this Phone alone opens its audio connection, and the name of the Group the session is held for.
  */
 export interface GuestsPhone {
   readonly kind: "guests_phone";
   readonly audio_path: string;
+  readonly group_name: string;
 }
 
 /**
@@ -217,8 +219,8 @@ export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLine
  * other fields. A Phone connection refuses an arriving message that doesn't match its kind's entry.
  */
 const toPhoneFields = {
-  hosts_phone: { invite: "string", audio_path: "string" },
-  guests_phone: { audio_path: "string" },
+  hosts_phone: { invite: "string", audio_path: "string", group_name: "string" },
+  guests_phone: { audio_path: "string", group_name: "string" },
   line_saved: { id: "whole number", voice: "whole number", words: "strings", said_at: "number", live_line: "whole number" },
   live_line: { id: "whole number", final: "strings", provisional: "strings", said_at: "number" },
   live_line_ended: { id: "whole number" },
@@ -309,7 +311,7 @@ export interface NameVoice {
 }
 
 /**
- * Tells the session, on a Phone's text connection, that its reader says "I speak `language`", one of
+ * Tells the session, on a Phone's text connection, that its reader chose `language` as My language, one of
  * TARGET_LANGUAGES by its code, from now on: it reads in it, and the session hears it spoken if it may. One naming
  * any other is no message. A Phone that hasn't chosen reads no Bubbles and speaks nothing.
  */

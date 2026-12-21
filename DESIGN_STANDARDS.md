@@ -4,9 +4,9 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ## Look
 
-★ **Every visual value is a named token.** Every colour, text size, spacing step, corner, shadow and timing is written once, as a named token in `phone_page/src/tokens.css`, and used by name everywhere else. A value no token holds becomes a new token. *Raw values checked; which token judged.*
+★ **Every visual value is a named token.** Every colour, text size, spacing step, corner, shadow and timing is written once, as a named token in `phone_page/src/tokens.css`, and used by name everywhere else. A value no token holds becomes a new token. Google's sign-in button alone keeps Google's own look, as Google's rules ask and people recognise it, though it still follows the phone's light or dark setting. *Raw values checked; which token judged.*
 
-★ **No words are ever cut off.** Every word shows whole: nothing ends in "…", and nothing is clipped by what holds it, the screen's edge, or what floats or sits over it. What doesn't fit on a line wraps; what doesn't fit on the screen scrolls. *Ellipses and clipping checked; covering judged.*
+★ **No words are ever cut off.** Every word shows whole: nothing ends in "…", and nothing is clipped by what holds it, the screen's edge, or what floats or sits over it. What doesn't fit on a line wraps; what doesn't fit on the screen scrolls. The floating menu button alone may cover words for a moment: it stays free to drag anywhere, so a reader moves it off them. Where it first sits, it covers nothing a person must read or scan. *Ellipses and clipping checked; covering judged.*
 
 ★ **Space comes from one scale, and shows what belongs together.** Every gap is a step of one fixed scale, and the gap between groups is a clear step larger than the gap inside one, so the space alone shows the grouping (Refactoring UI, "Layout and spacing": start with too much white space, and use a fixed spacing scale). *Judged.*
 
@@ -14,7 +14,7 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them, so their edges run parallel. *Judged.*
 
-**Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. *Judged.*
+**Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's. *Judged.*
 
 ## Meaning
 

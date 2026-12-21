@@ -61,6 +61,9 @@ __all__ = [
     "shipped_config",
 ]
 
+# The name a played table's session tells its Phones for its Group, as it is held for none.
+PLAYED_GROUP_NAME = "A played table"
+
 
 @dataclass(frozen=True)
 class PlayedTable:
@@ -114,6 +117,7 @@ async def play_table(
         who_spoke_when,
         clock,
         voices,
+        PLAYED_GROUP_NAME,
         speakable,
         dials,
         translation,

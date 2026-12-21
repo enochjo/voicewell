@@ -26,6 +26,8 @@ class SessionGpuSettings:
     anthropic_api_key: str
     # When RunPod stops the session's GPU, which the session ends itself shortly before.
     stop_at: datetime
+    # The name of the Group the session is held for, which it tells every Phone.
+    group_name: str
 
 
 # Where, at the Front desk, a session's GPU fetches the code it runs, carrying its Shared secret as a Front desk ask does.
@@ -37,9 +39,11 @@ class SessionGpus(Protocol):
     Shared secret, reached at the Session address its tunnel leads to, and is then made any Front desk ask carrying it
     there."""
 
-    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
-        """A new GPU on `card`, or None if none is free, running the Session app with `shared_secret` until it exits,
-        reached through the tunnel `tunnel_token` opens, stopped at `stop_at`; ready once it answers an ask."""
+    async def start(
+        self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
+    ) -> str | None:
+        """A new GPU on `card`, or None if none is free, running the Group `group_name`'s Session app with `shared_secret`
+        till it exits, reached via `tunnel_token`'s tunnel, stopped at `stop_at`; ready once it answers an ask."""
         ...
 
     async def ask[Answer: DataclassInstance](

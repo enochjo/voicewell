@@ -11,10 +11,13 @@ declare abstract class AudioWorkletProcessor {
 }
 declare function registerProcessor(name: string, processor: new () => AudioWorkletProcessor): void;
 
+// The samples in each stretch handed on.
+const STRETCH = 4096;
+
 registerProcessor(
   "phone-recorder",
   class extends AudioWorkletProcessor {
-    heard = new Float32Array(4096);
+    heard = new Float32Array(STRETCH);
     filled = 0;
     override process(inputs: readonly (readonly Float32Array[])[]): boolean {
       for (const sample of inputs[0]?.[0] ?? []) {

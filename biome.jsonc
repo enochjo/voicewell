@@ -43,11 +43,15 @@
       }
     }
   },
-  // The Phone page's look lives in its style sheets, where Stylelint holds it to the tokens, never inline in its code.
+  // The Phone page's look lives in its style sheets, where Stylelint holds it to the tokens, never inline in its code;
+  // a timing or distance its code needs as a number is read from the tokens too (token_values.ts), or, if it isn't the
+  // page's own look, is a named constant that says whose it is.
   "overrides": [
     {
       "includes": ["phone_page/src/**"],
-      "linter": { "rules": { "style": { "noInlineStyles": "error" } } }
+      "linter": { "rules": { "style": { "noInlineStyles": "error", "noMagicNumbers": "error" } } },
+      // No word the page shows is written with an ellipsis.
+      "plugins": ["./phone_page_words.grit"]
     }
   ]
 }

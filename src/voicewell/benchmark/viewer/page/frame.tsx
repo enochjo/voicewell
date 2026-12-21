@@ -2,7 +2,7 @@
 // accordion, the phone, the player bar and the handles between columns; and the pieces both benchmarks' panels move time
 // with. Each benchmark's view fills the frame with its own panel.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Screen, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
+import { type Place, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
 import {
   benchmarkTitle,
   type ColumnWidths,
@@ -1289,10 +1289,10 @@ export function useDrag(
   return { onPointerDown, dragged };
 }
 
-// The real Phone page showing `screen`, in a phone `width` px wide in an iPhone 14 Pro's shape: frame, Dynamic Island,
+// The real Phone page showing `place`, in a phone `width` px wide in an iPhone 14 Pro's shape: frame, Dynamic Island,
 // text and Bubbles all scale with its width, at 17px text, iOS's body size, when 393 wide, and the screen is clipped
-// inside its frame. Only a session is drawn; any other screen leaves it blank.
-export function Phone({ width, screen }: { readonly width: number; readonly screen: Screen }) {
+// inside its frame. Only a session is drawn; any other place leaves it blank.
+export function Phone({ width, place }: { readonly width: number; readonly place: Place }) {
   return (
     // Never grown or shrunk by what it shows or where it sits: a long transcript would otherwise stretch its frame.
     <div style={{ width, aspectRatio: "393 / 852", containerType: "inline-size", flex: "none", minHeight: 0 }}>
@@ -1326,9 +1326,7 @@ export function Phone({ width, screen }: { readonly width: number; readonly scre
           }}
         />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "15cqw 4cqw 6cqw", fontSize: "4.3cqw" }}>
-          {screen.kind === "in_session" ? (
-            <SessionView screen={screen} tapped={null} first={null} glides={false} />
-          ) : null}
+          {place.kind === "in_session" ? <SessionView place={place} tapped={null} glides={false} /> : null}
         </div>
       </div>
     </div>

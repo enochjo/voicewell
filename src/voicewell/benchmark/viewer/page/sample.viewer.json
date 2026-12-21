@@ -185,7 +185,8 @@
                 "message": {
                   "kind": "hosts_phone",
                   "invite": "invite-1",
-                  "audio_path": "/phone/audio?key=1"
+                  "audio_path": "/phone/audio?key=1",
+                  "group_name": "A played table"
                 }
               },
               {
@@ -340,7 +341,8 @@
                 "at": 0.2,
                 "message": {
                   "kind": "guests_phone",
-                  "audio_path": "/phone/audio?key=2"
+                  "audio_path": "/phone/audio?key=2",
+                  "group_name": "A played table"
                 }
               },
               {
@@ -683,7 +685,8 @@
             "message": {
               "kind": "hosts_phone",
               "invite": "invite-1",
-              "audio_path": "/phone/audio?key=3"
+              "audio_path": "/phone/audio?key=3",
+              "group_name": "A played table"
             }
           },
           {
@@ -801,7 +804,8 @@
                 "message": {
                   "kind": "hosts_phone",
                   "invite": "invite-1",
-                  "audio_path": "/phone/audio?key=1"
+                  "audio_path": "/phone/audio?key=1",
+                  "group_name": "A played table"
                 }
               },
               {
@@ -979,7 +983,8 @@
                 "at": 0.2,
                 "message": {
                   "kind": "guests_phone",
-                  "audio_path": "/phone/audio?key=2"
+                  "audio_path": "/phone/audio?key=2",
+                  "group_name": "A played table"
                 }
               },
               {
@@ -1419,7 +1424,8 @@
             "message": {
               "kind": "hosts_phone",
               "invite": "invite-1",
-              "audio_path": "/phone/audio?key=3"
+              "audio_path": "/phone/audio?key=3",
+              "group_name": "A played table"
             }
           },
           {

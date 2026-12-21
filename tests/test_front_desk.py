@@ -634,7 +634,7 @@ class TestGroupsAtStart:
         # The trial Group's Enrolled voices are kept in its folder, by its permanent id.
         assert {voice: kept.content for voice, kept in reached.items()} == {"ann": b"Ann's voice"}
 
-    def test_a_group_made_at_start_is_listed_for_its_maker_alone_and_its_session_is_held_for_it(
+    def test_a_group_made_at_start_is_listed_for_its_maker_alone_and_its_session_is_held_for_it_by_name(
         self, tmp_path: Path
     ) -> None:
         runpod = FakeRunPod([A4000], a_clock())
@@ -652,6 +652,8 @@ class TestGroupsAtStart:
         assert owners == Groups((TRIAL, book_club.group), ("Trial", "독서 모임"))
         assert someones == Groups((), ())
         assert shelf.files == {f"{book_club.group}/ann": b"Ann's voice"}
+        # The session tells every Phone in it the Group's name.
+        assert gpus.group_names == {"gpu-1": "독서 모임"}
 
     def test_a_phone_signed_out_makes_no_group(self, tmp_path: Path) -> None:
         runpod = FakeRunPod([A4000], a_clock())

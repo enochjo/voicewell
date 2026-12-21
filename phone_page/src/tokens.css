@@ -30,8 +30,7 @@
   --on-danger: light-dark(#fff, #0d1214);
   --recording: light-dark(#2fb15a, #3ed16b);
 
-  /* Colours: what a Bubble says about itself */
-  --not-translated: light-dark(#9a5b00, #e0a54a);
+  /* Colours: what a Bubble says about itself; yellow means only "just corrected" */
   --corrected: light-dark(#f5b800, #e0a92e);
   /* The correction glow, washed in at the strength the owner picked on a phone in the look's prototype; one colour
      for every voice */
@@ -39,25 +38,43 @@
   --corrected-glow: color-mix(in srgb, var(--corrected) var(--glow-strength), transparent);
   --glow-spread: 0.15em;
 
-  /* Colours: a QR code stays black on white in the dark, so every camera reads it */
-  --qr-ink: #000;
-  --qr-paper: #fff;
+  /* Colours: a QR code's squares, black in the light and white in the dark, with nothing between them, so what is
+     behind shows through; cameras read a code drawn light on dark as well */
+  --qr-ink: light-dark(#000, #fff);
 
-  /* Speaker colours: eight soft slots, none of them teal, which is kept for tapping; past eight they repeat. The round
-     mark beside a Bubble is tinted with --mark-tint of its own */
-  --speaker-1: light-dark(#3366cc, #7fa6ff);
-  --speaker-2: light-dark(#c2570c, #ffa36b);
-  --speaker-3: light-dark(#23864f, #6fd49a);
-  --speaker-4: light-dark(#c03a73, #ff8dbd);
-  --speaker-5: light-dark(#7445c2, #bb98ff);
-  --speaker-6: light-dark(#7a5236, #d0a37f);
-  --speaker-7: light-dark(#8d6c0b, #e5c35a);
-  --speaker-8: light-dark(#55697e, #a7b8ca);
-  --mark-tint: 20%;
+  /* Colours: the waiting card's stripes, soft and wide, drifting across its filled part in the track colour and one
+     a shade apart */
+  --stripe: var(--track);
+  --stripe-faint: light-dark(#ddd8cf, #313b40);
+  --stripe-tile: 56px;
+  --stripes: linear-gradient(
+    -45deg,
+    var(--stripe-faint) 25%,
+    var(--stripe) 25% 50%,
+    var(--stripe-faint) 50% 75%,
+    var(--stripe) 75%
+  );
 
-  /* Fading: only the Speaking cue pulses */
+  /* Speaker colours: six pastels of one OKLCH family, only the hue changing, clear of teal, green, red and yellow,
+     which mean tapping, the mic, danger and a correction; past six they repeat. A Voice's circle takes the -fill, and
+     its name and letter the deeper shade, which reads at WCAG AA on a Bubble. From the palette prototype (#1110) */
+  --speaker-1: light-dark(#2065a3, #a4ccf5);
+  --speaker-1-fill: light-dark(#cae6ff, #2b445e);
+  --speaker-2: light-dark(#595bae, #bdc2fa);
+  --speaker-2-fill: light-dark(#dbe0ff, #3c3f61);
+  --speaker-3: light-dark(#7f4d9b, #d8b9ed);
+  --speaker-3-fill: light-dark(#efd9fe, #4d3959);
+  --speaker-4: light-dark(#9e3e71, #f2b1cf);
+  --speaker-4-fill: light-dark(#ffd4e8, #5b3447);
+  --speaker-5: light-dark(#8d5737, #e4beaa);
+  --speaker-5-fill: light-dark(#f8ddce, #533d30);
+  --speaker-6: light-dark(#4c6676, #b9cad5);
+  --speaker-6-fill: light-dark(#d9e5ed, #39444b);
+
+  /* Fading: only the Speaking cue pulses; every control held down shows it is pressed, dimmed alike */
   --cue-dim: 0.25;
   --fade-in-from: 0.3;
+  --pressed: 0.55;
 
   /* Text sizes, as Apple names them, in em of the body size, which follows the phone's text-size setting; so no
      element with a text size holds another that sets one. A text box stays 16px or more, or iOS zooms in. */
@@ -65,12 +82,15 @@
   --text-caption: 0.75em;
   --text-footnote: 0.8125em;
   --text-subheadline: 0.875em;
-  --text-body: 1em;
   --text-title: 1.25em;
   --text-large-title: 1.5em;
   --text-input: max(16px, 1em);
   --line: 1.38;
   --cue-letter-spacing: 2px;
+
+  /* Weights: words that stand out, and a place's title */
+  --weight-strong: 600;
+  --weight-title: 700;
 
   /* Word kinds: Final words are plain; Partial words, which may still change, have a dotted underline */
   --partial-line: dotted;
@@ -82,41 +102,76 @@
   --space-m: 12px;
   --space-l: 20px;
   --space-xl: 32px;
-  --space-xxl: 48px;
   --margin: var(--space-l);
-  /* Spacing inside a surface. A list's, a card's or a panel's controls sit one gap in from its edge, and its words a
-     step further, so words line up down a list whatever holds them */
+  /* Spacing inside a surface. A list's, a card's or a pop-up's controls sit one gap in from its edge, and its words the
+     next step in, so words line up down a list whatever holds them; in a pop-up, a list's words sit the difference in
+     from its controls' edge */
   --gap-in: var(--space-m);
-  --text-in: calc(var(--gap-in) + var(--space-xs));
+  --text-in: var(--space-l);
 
   /* Lines */
   --hairline: 1px;
   --separator-width: 0.5px;
   --selected-width: 2px;
+  /* A ring drawn round what is still waiting for something, as an unnamed Voice's circle */
+  --waiting-ring: 1.5px dashed var(--secondary);
 
   /* Corners */
   --corner-s: 4px;
   --corner-m: 12px;
   --corner-l: 16px;
   --corner-round: 999px;
-  /* Corners that nest. Every control (a button, a text field, the start-up bar) has one corner, and a surface holding
-     controls (a list, a card, a panel) is rounder by exactly the gap between them, so their edges run parallel */
+  /* Corners that nest. Every control (a button, a text field) has one corner, and a surface holding
+     controls (a list, a card, a pop-up) is rounder by exactly the gap between them, so their edges run parallel */
   --control-r: var(--corner-m);
   --container-r: calc(var(--control-r) + var(--gap-in));
+  /* The waiting card, roomier than other surfaces, its corner still nesting its buttons' */
+  --card-in: var(--space-l);
+  --card-r: calc(var(--control-r) + var(--card-in));
 
   /* Sizes */
   --button: 48px;
   --icon: 1.375em;
   --icon-small: 1.125em;
-  --qr: 188px;
-  --mark: 32px;
+  /* The waiting card's QR code: as wide as the card lets it be, up to the large size, shrinking to keep the card on
+     one screen but never below the least size a camera across a table reads */
+  --qr-large: 360px;
+  --qr-least: 160px;
+  /* The Voice circle: its letter's size times --mark-ratio, 32px at the default text size, so it keeps that
+     proportion as the phone's text size grows and can hold a photo. --mark is in the circle's own letter size,
+     --mark-column the same width in the text around it */
+  --mark-ratio: 2.15;
+  --mark: calc(var(--mark-ratio) * 1em);
+  --mark-column: calc(var(--mark-ratio) * var(--text-subheadline));
+  /* The least a control can be to tap, Apple's 44pt, and how far a smaller one's tap reaches past its own edge */
+  --tap-min: 44px;
+  --tap-overhang: min(0px, calc((100% - var(--tap-min)) / 2));
   --full-height: 100dvh;
-  --panel-width: min(355px, calc(100vw - 2 * var(--margin)));
-  --panel-max-height: calc(var(--full-height) - 2 * var(--margin));
+  --full-width: 100vw;
+  /* The strip at the screen's right edge the menu's button first sits in, with a step more for its shadow */
+  --menu-column: calc(var(--margin) + var(--button) + var(--space-s) + env(safe-area-inset-right));
+  --pop-up-width: min(355px, calc(var(--full-width) - 2 * var(--margin)));
   /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
      clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
   --clock-room: 44px;
   --safe-top: max(env(safe-area-inset-top), var(--clock-room));
+
+  /* Layers, bottom to top: something above its neighbours inside its surface, the menu's button, then a pop-up over
+     the page frosted behind it, and the open menu's button, its ✕, over the menu's pop-ups */
+  --layer-above: 1;
+  --layer-menu: 10;
+  --layer-veil: 20;
+  --layer-pop-up: 21;
+  --layer-menu-open: 22;
+
+  /* The switch, iPhone's own proportions: its capsule, and its knob one step in from the capsule's edge */
+  --switch-width: 52px;
+  --switch-height: 32px;
+  --switch-inset: var(--space-xs);
+
+  /* Turns and moves: a fold mark turned to point the other way, and how far the switch's knob slides across */
+  --turned-over: 180deg;
+  --switch-travel: calc(var(--switch-width) - var(--switch-height));
 
   /* Shadows and blurs */
   --raised: 0 6px 18px var(--shadow);
@@ -160,18 +215,21 @@
   --motion-cue: 1.2s;
   --motion-glow: 2s;
   --motion-fade-in: 0.4s;
-  --grow-from-scale: 0.94;
   /* Motion closing, fading and turning. What grew snaps back onto what was tapped without passing it; words inside
-     fade quickly, out first and in last; the start-up bar turns the Voicewell colour as it becomes a button. */
+     fade quickly, out first and in last; the waiting card turns the Voicewell colour as it becomes a button. */
   --snap: cubic-bezier(0.2, 0.9, 0.3, 1);
   --motion-snap: 0.28s;
   --motion-words: 0.15s;
   --motion-morph: 0.35s;
+  /* The waiting card's stripes drift one tile across in this long, slowly. Under Reduce motion they stand still,
+     and the card becoming a button is this short fade instead of a shrink */
+  --motion-stripes: 3s;
+  --reduced-motion-fade: 0.2s;
   /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
-  /* Motion in the feed. A new item rises in with the spring from a little below its place, and the page glides to
-     follow new words, closing most of the gap left in about this long. */
+  /* Motion in the feed. A new item rises in from a little below its place, without passing it, and the page glides
+     to follow new words, closing most of the gap left in about this long. */
   --motion-rise: 0.45s;
   --rise-from: 16px;
   --motion-glide: 0.11s;
@@ -194,8 +252,11 @@
     --motion-snap: 0s;
     --motion-words: 0s;
     --motion-morph: 0s;
+    --motion-stripes: 0s;
     --motion-bar: 0s;
     --motion-cue: 0s;
+    --motion-glow: 0s;
+    --motion-fade-in: 0s;
     --motion-typing-letter: 0s;
     --motion-typing-catch-up: 0s;
     --motion-rise: 0s;

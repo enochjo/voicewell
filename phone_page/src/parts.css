@@ -1,5 +1,5 @@
 /*
- * The eight shared parts (parts.tsx), drawn only with the tokens in tokens.css: every control one height with one
+ * The shared parts (parts.tsx), drawn only with the tokens in tokens.css: every control one height with one
  * corner, and a surface holding controls rounder by the gap between, so corners nest.
  */
 @import "./tokens.css";
@@ -8,8 +8,7 @@
 .main-button,
 .quiet-button,
 .danger-button,
-.text-field,
-.startup-bar {
+.text-field {
   box-sizing: border-box;
   width: 100%;
   min-height: var(--button);
@@ -18,20 +17,13 @@
 }
 .main-button,
 .quiet-button,
-.danger-button,
-.startup-bar {
+.danger-button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-s);
   padding: var(--space-m) var(--space-l);
-  font-weight: 600;
-}
-.main-button .icon,
-.quiet-button .icon,
-.danger-button .icon {
-  width: var(--icon);
-  height: var(--icon);
+  font-weight: var(--weight-strong);
 }
 
 /* 1. Main button: filled with the Voicewell colour. */
@@ -45,6 +37,11 @@
   background: var(--accent-wash);
   color: var(--accent);
 }
+/* One that can't be tapped yet, as Share link before the link is known, is grey, so it doesn't look tappable. */
+.quiet-button:disabled {
+  background: var(--plain-fill);
+  color: var(--secondary);
+}
 .button-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -55,6 +52,17 @@
 .danger-button {
   background: var(--danger);
   color: var(--on-danger);
+}
+
+/* Pressed: every control held down dims the same way, so a tap shows it registered. */
+.main-button:active,
+.quiet-button:active,
+.danger-button:active,
+button.list-row:active,
+button.mark:active,
+.pop-up-back:active,
+.menu-button:not([data-dragged="true"]):active {
+  opacity: var(--pressed);
 }
 
 /* 4. Row: one line of a list. A list's rows are one height, their words on one line down the list, and the hairline
@@ -108,7 +116,7 @@
   transition: transform var(--motion-grow) var(--spring);
 }
 .list-row-end.unfolded {
-  transform: rotate(180deg);
+  transform: rotate(var(--turned-over));
 }
 .list-row-label {
   flex: 1;
@@ -122,13 +130,9 @@
 .list-row.danger {
   color: var(--danger);
 }
-/* An action ends a list as the Voicewell colour's words, as in Settings: no icon breaks the line the words make. */
-.list-row.action {
-  color: var(--accent);
-}
 /* A Receipt's total: the one line in its list that is bold, words and value. */
 .list-row.total {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 .list-row.total .list-row-value {
   color: var(--ink);
@@ -138,8 +142,8 @@
 .switch {
   position: relative;
   flex-shrink: 0;
-  width: calc(var(--button) - var(--space-s));
-  height: calc(var(--button) / 2);
+  width: var(--switch-width);
+  height: var(--switch-height);
   border-radius: var(--corner-round);
   background: var(--faint);
   transition: background-color var(--motion-grow) ease;
@@ -147,10 +151,10 @@
 .switch::after {
   content: "";
   position: absolute;
-  top: calc(var(--space-xs) / 2);
-  left: calc(var(--space-xs) / 2);
-  width: calc(var(--button) / 2 - var(--space-xs));
-  height: calc(var(--button) / 2 - var(--space-xs));
+  top: var(--switch-inset);
+  left: var(--switch-inset);
+  width: calc(var(--switch-height) - 2 * var(--switch-inset));
+  height: calc(var(--switch-height) - 2 * var(--switch-inset));
   border-radius: var(--corner-round);
   background: var(--surface);
   box-shadow: var(--lifted);
@@ -160,14 +164,14 @@
   background: var(--recording);
 }
 .switch.on::after {
-  transform: translateX(calc(var(--button) / 2 - var(--space-s)));
+  transform: translateX(var(--switch-travel));
 }
 
-/* 5. Panel: grows out of what was tapped and snaps back onto it, over the page frosted behind; parts.tsx moves it. */
-.panel-veil {
+/* 5. Pop-up: the one surface that grows from what was tapped, over the page frosted behind it, its title row first. */
+.pop-up-veil {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--layer-veil);
   padding: 0;
   border: none;
   background: var(--frosted);
@@ -176,73 +180,136 @@
   touch-action: none;
   transition: opacity var(--motion-snap) ease;
 }
-.panel-veil:not(.open) {
+.pop-up-veil:not(.open) {
   opacity: 0;
 }
-/* While a panel is open the page under it holds still. */
+/* While a pop-up is open the page under it holds still. */
 html.held {
   overflow: hidden;
 }
-.panel {
+.pop-up {
   position: fixed;
-  z-index: 21;
+  z-index: var(--layer-pop-up);
   overflow: hidden;
   background: var(--surface);
   color: var(--ink);
+  outline: none;
 }
-.panel-inner {
+.pop-up-inner {
   position: absolute;
   top: 0;
   left: 0;
   box-sizing: border-box;
-  width: var(--panel-width);
-  max-height: var(--panel-max-height);
-  padding: var(--gap-in);
+  width: var(--pop-up-width);
   overflow-y: auto;
   transition: opacity var(--motion-words) ease;
 }
-.panel-inner.hidden {
+.pop-up-inner.hidden {
   opacity: 0;
 }
-.panel-stack {
+.pop-up-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--gap-in) var(--gap-in);
+}
+/* The title row is first, whichever way the pop-up grew, at least a button tall, and taller as a long title wraps.
+   When the content scrolls it stays put. Beside the menu's ✕ it leaves the ✕ its room. */
+.pop-up-title-row {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-above);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  min-height: var(--button);
+  margin-inline: calc(-1 * var(--gap-in));
+  padding: var(--space-xs) var(--text-in);
+  background: var(--surface);
+}
+.pop-up[data-clear="top-right"] .pop-up-title-row {
+  padding-right: calc(var(--button) + var(--space-xs));
+}
+.pop-up[data-clear="top-left"] .pop-up-title-row {
+  padding-left: calc(var(--button) + var(--space-xs));
+}
+.pop-up-title {
+  margin: 0;
+  font: inherit;
+  font-weight: var(--weight-strong);
+}
+.pop-up-back {
+  display: flex;
+  margin-left: calc(-1 * var(--space-xs));
+  padding: var(--space-xs);
+  border: none;
+  background: none;
+  color: var(--accent);
+}
+.pop-up-back .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+/* A form in a pop-up stacks as its body does. */
+.pop-up-body,
+.pop-up-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
 }
-/* Words in a surface sit a step further in than its controls. */
-.panel-title {
-  margin: 0;
-  padding: var(--space-s) var(--space-xs) 0;
-  font-weight: 600;
+/* Two lists in a pop-up, as the menu's session rows over the Account's, are two groups: the space between them is the
+   largest step, clearly more than the hairline between rows. */
+.row-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
 }
-/* In a panel a list sits on the panel itself: no card of its own, its words still a step in. */
-.panel .rows {
+/* In a pop-up a list sits on the pop-up itself: no card of its own, its words still a step in. */
+.pop-up .rows {
   border-radius: 0;
   box-shadow: none;
 }
-.panel .list-row {
-  padding-inline: var(--space-xs) 0;
+.pop-up .list-row {
+  padding-inline: var(--space-s) 0;
 }
-.panel .list-row + .list-row::before {
-  left: var(--space-xs);
+.pop-up .list-row + .list-row::before {
+  left: var(--space-s);
 }
-.panel .rows:has(.list-row-icon) .list-row + .list-row::before {
-  left: calc(var(--space-xs) + var(--icon) + var(--space-m));
+.pop-up .rows:has(.list-row-icon) .list-row + .list-row::before {
+  left: calc(var(--space-s) + var(--icon) + var(--space-m));
+}
+/* Words in a pop-up, its title, a calm line and what a field holds, share one left edge, a step in from its edge. */
+.pop-up .calm,
+.pop-up .text-field {
+  padding-inline: var(--space-s);
+}
+/* A list that is a card of its own in a pop-up, as each Receipt: outlined, its corners nested in the pop-up's, its
+   words a step in from either side. */
+.pop-up .rows.card {
+  border: var(--hairline) solid var(--separator);
+  border-radius: var(--control-r);
+}
+.pop-up .rows.card .list-row {
+  padding-inline: var(--space-s);
 }
 
-/* 6. Screen title, and the calm message: one title size, and one look for what happened and what to do. */
-.screen-title {
+/* 6. Place title, and the calm message: one title size, and one look for what happened and what to do. A title and its
+   line sit close, as one group. */
+.place-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+.place-title {
   margin: 0;
   font-size: var(--text-large-title);
-  font-weight: 700;
+  font-weight: var(--weight-title);
 }
 .calm {
   margin: 0;
   color: var(--secondary);
 }
-/* A calm message alone at the middle of what holds it, as the Invite card's hint or a Guest's empty feed, is centred. */
-.invite-card .calm,
-.menu-invite .calm,
+/* A calm message alone at the middle of what holds it, as an empty feed's, is centred. */
 .listening .calm {
   text-align: center;
 }
@@ -262,44 +329,4 @@ html.held {
 .text-field:focus {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-
-/* 8. The start-up bar: a control filling in a neutral colour, sliding between answers, that turns the Voicewell colour
-   only as it becomes the main button. */
-.startup-bar {
-  position: relative;
-  overflow: hidden;
-  background: var(--track);
-  color: var(--ink);
-  transition:
-    background-color var(--motion-morph) ease,
-    color var(--motion-morph) ease;
-}
-.startup-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--filled);
-  background: var(--faint);
-  transition:
-    width var(--motion-bar) linear,
-    opacity var(--motion-morph) ease;
-}
-.startup-words {
-  position: relative;
-  animation: startup-words-in var(--motion-words) ease-out;
-}
-@keyframes startup-words-in {
-  from {
-    opacity: 0;
-  }
-}
-.startup-bar[data-ready="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.startup-bar[data-ready="true"] .startup-fill {
-  opacity: 0;
-}
-.startup-bar:disabled {
-  cursor: default;
 }

@@ -152,7 +152,9 @@ class SessionsOnTheMac:
                 for session in sessions._sessions:
                     session.cancel()
 
-    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
+    async def start(
+        self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
+    ) -> str | None:
         gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at, lambda _request: None)
         if gpu is None:
             return None
@@ -163,6 +165,7 @@ class SessionsOnTheMac:
             FakeListener([], ("the Listener's fake",)),
             clock,
             self._voices,
+            group_name,
             FakeTranslator(clock, delay=0),
             stop_at,
             shipped_config(),

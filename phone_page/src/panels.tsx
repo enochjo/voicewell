@@ -1,5 +1,5 @@
-// What the Phone page's panels hold, wherever they grow: the I speak choice and the naming card. They only draw; what
-// a choice or a name does comes from the place using them.
+// What the Phone page's pop-ups hold, wherever they grow: the My language choice and the naming card. They only draw;
+// what a choice or a name does comes from the place using them.
 import { Calm, MainButton, Row, Rows, TextField } from "./parts";
 import { targetLanguages } from "./phone_link";
 import { nameOf, WORDS } from "./pure_piece";
@@ -24,30 +24,22 @@ export function SpeaksRows({
   );
 }
 
-/** The I speak panel: its title over SpeaksRows. */
-export function SpeaksPanel({
-  speaks,
-  chose,
+/**
+ * The naming card, under its title, "Who is this?": what the Voice said, as `said`, a field for their name starting on
+ * `name`, and Save, which hands the name typed to `saved`; Save with nothing typed does nothing.
+ */
+export function NamingForm({
+  said,
+  name,
+  saved,
 }: {
-  readonly speaks: string | null;
-  readonly chose: (language: string) => void;
+  readonly said: string;
+  readonly name: string;
+  readonly saved: (name: string) => void;
 }) {
   return (
-    <div className="panel-stack">
-      <p className="panel-title">{WORDS.iSpeak}</p>
-      <SpeaksRows speaks={speaks} chose={chose} />
-    </div>
-  );
-}
-
-/**
- * The naming card: "Who is this?", what the Voice said, as `said`, a field for their name and Save, which hands the
- * name typed to `saved`; Save with nothing typed does nothing.
- */
-export function NamingForm({ said, saved }: { readonly said: string; readonly saved: (name: string) => void }) {
-  return (
     <form
-      className="panel-stack"
+      className="pop-up-form"
       onSubmit={(event) => {
         event.preventDefault();
         const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
@@ -56,9 +48,8 @@ export function NamingForm({ said, saved }: { readonly said: string; readonly sa
         }
       }}
     >
-      <p className="panel-title">{WORDS.whoIsThis}</p>
       <Calm>“{said}”</Calm>
-      <TextField placeholder={WORDS.theirName} name="name" autoCapitalize="words" autoFocus />
+      <TextField placeholder={WORDS.theirName} name="name" defaultValue={name} autoCapitalize="words" autoFocus />
       <MainButton>{WORDS.save}</MainButton>
     </form>
   );

@@ -1,7 +1,7 @@
 // The Viewer's data half: what the Viewer shows of a run, and of a saved Clip at a moment, with no drawing in it, so it
 // can be tested without a browser.
 
-import { type Screen, screensShown } from "../../../../../phone_page/src/shown_elsewhere";
+import { type Place, placesShown } from "../../../../../phone_page/src/shown_elsewhere";
 import {
   type ErrorFound,
   type FirstSquare,
@@ -412,11 +412,11 @@ export function sessionAt(phone: ViewerPhone, recording: number): number {
 
 // A Clip as the Viewer shows it: worked out once, then asked at each moment.
 export interface ClipShown {
-  // The Phone page's screen of the Phone numbered `phone`, Phone 1 first, at the session's moment `session`.
-  readonly screenAt: (phone: number, session: number) => Screen;
-  // The Phone page's screen of the reader Phone, reading in the run's Target language, at the session's moment
+  // The Phone page's place on the Phone numbered `phone`, Phone 1 first, at the session's moment `session`.
+  readonly placeAt: (phone: number, session: number) => Place;
+  // The Phone page's place on the reader Phone, reading in the run's Target language, at the session's moment
   // `session`.
-  readonly readerAt: (session: number) => Screen;
+  readonly readerAt: (session: number) => Place;
   // The session's end, the same whichever Phone is viewed: the last moment any Phone received a message, such as the
   // Voice names given at the end, or the Trace kept one.
   readonly end: number;
@@ -436,11 +436,11 @@ export function clipShown(clip: ViewerClip): ClipShown {
     timelines.set(phone, made);
     return made;
   };
-  const shown = clip.phones.map((phone) => screensShown(phone.received, false));
-  const nothingSent = screensShown([], false);
-  const reader = screensShown(clip.reader, false);
+  const shown = clip.phones.map((phone) => placesShown(phone.received, false));
+  const nothingSent = placesShown([], false);
+  const reader = placesShown(clip.reader, false);
   return {
-    screenAt: (phone, session) => (shown[phone] ?? nothingSent)(session),
+    placeAt: (phone, session) => (shown[phone] ?? nothingSent)(session),
     readerAt: reader,
     timeline,
     currentTime: (phone, at) => currentTimePanelOf(timeline(phone), insideOf(clip, phone), at),

@@ -28,6 +28,9 @@ export default {
         "left",
         "/width$/",
         "/height$/",
+        "font-weight",
+        "z-index",
+        "line-height",
       ],
       {
         ignoreValues: ["0", "none", "auto", "100%", "fit-content", "inherit", "transparent", "currentcolor", "solid"],
@@ -41,6 +44,11 @@ export default {
     "function-disallowed-list": [
       ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color"],
       { message: `A raw colour: ${useAToken}` },
+    ],
+    // A raw number can hide among a motion's or a transform's names and keywords, which the rule above can't split.
+    "declaration-property-value-disallowed-list": [
+      { "/^(transform|animation|transition)/": ["/(?<![\\w-])\\.?\\d/"] },
+      { message: (property, value) => `A raw number in "${value}" of "${property}": ${useAToken}` },
     ],
     "unit-disallowed-list": [
       ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
@@ -56,6 +64,7 @@ export default {
         "color-named": null,
         "function-disallowed-list": null,
         "unit-disallowed-list": null,
+        "declaration-property-value-disallowed-list": null,
       },
     },
   ],

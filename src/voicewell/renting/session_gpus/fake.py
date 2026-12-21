@@ -23,6 +23,8 @@ class FakeSessionGpus:
         self.cloudflare = cloudflare
         # The Shared secret each GPU started holds, by the GPU's name.
         self.shared_secrets: dict[str, str] = {}
+        # The name of the Group each GPU started holds its session for, by the GPU's name.
+        self.group_names: dict[str, str] = {}
         # The token of the tunnel each GPU started dials out through, by the GPU's name.
         self._tunnel_tokens: dict[str, str] = {}
         self._script: dict[FrontDeskAsk[Any], Any] = {}
@@ -40,10 +42,13 @@ class FakeSessionGpus:
         """From now on, no GPU answers `front_desk_ask`, as when a session can't be reached for a while."""
         self._script.pop(front_desk_ask, None)
 
-    async def start(self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime) -> str | None:
+    async def start(
+        self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
+    ) -> str | None:
         gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at, lambda _request: None)
         if gpu is not None:
             self.shared_secrets[gpu] = shared_secret
+            self.group_names[gpu] = group_name
             self._tunnel_tokens[gpu] = tunnel_token
         return gpu
 

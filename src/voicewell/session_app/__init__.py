@@ -81,6 +81,7 @@ class SessionApp:
         who_spoke_when: WhoSpokeWhen,
         clock: Clock,
         voices: GroupVoices,
+        group_name: str,
         speakable: frozenset[str],
         dials: Dials,
         translation: TranslationSection,
@@ -105,6 +106,8 @@ class SessionApp:
         # One invite for the whole session, so every Phone the Host shares it with gets in.
         self._invite = secrets.token_urlsafe(16)
         self._voices = voices
+        # Told every Phone, as it is let in.
+        self._group_name = group_name
         read = voices.read(self._changed_elsewhere)
         # Told the Host's Phone, as it is let in.
         self._voices_not_read = read is None
@@ -184,11 +187,11 @@ class SessionApp:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
                 self._unused_host_passes.remove(host_pass)
                 self._hosts.add(phone)
-                phone.tell(HostsPhone(self._invite, phone.audio_path))
+                phone.tell(HostsPhone(self._invite, phone.audio_path, self._group_name))
                 if self._voices_not_read:
                     phone.tell(VoicesNotRead())
             case ArrivalWithInvite(invite) if invite == self._invite:
-                phone.tell(GuestsPhone(phone.audio_path))
+                phone.tell(GuestsPhone(phone.audio_path, self._group_name))
             case _:
                 return Admission.REFUSED
         told: list[LineSaved | LiveLine | VoiceNamed] = [*self._saved, *self._live.values()]
