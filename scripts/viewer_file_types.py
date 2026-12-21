@@ -7,6 +7,7 @@ import sys
 import typing
 from pathlib import Path
 
+from interface_marks import marked_public
 from voicewell.benchmark.viewer.file import ViewerRun, read_viewer_file, typescript
 from voicewell.phone_link.messages import ToPhone
 
@@ -30,7 +31,7 @@ def kinds(message: typing.Any) -> set[str]:
 
 
 if __name__ == "__main__":
-    expected = f"{HEADER}{typescript()}"
+    expected = f"{HEADER}{marked_public(typescript())}"
     match sys.argv[1:]:
         case ["write"]:
             GENERATED.write_text(expected)

@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# Runs the Tests, in seconds, and says how long they took; exits 1 if a test failed or the run hit its Hang stop.
-# One seam's tests alone: uv run pytest tests/<file>.
+# Runs the Tests, unless this clean tree passed them, every seam even after one fails; says how long they took and,
+# last, whether each seam passed; exits 1 if a test failed or hung. Some seams only, always run: scripts/test <file>...
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
-exec uv run --locked python scripts/check_runs.py tests
+# shellcheck source=scripts/entry.sh
+source scripts/entry.sh
+# The Tests draw every Scene: a partial Drawing, which scripts/shoot makes, vouches for no tree.
+unset VOICEWELL_DRAWING_SCENES
+# shellcheck source=scripts/tree_passes.sh
+source scripts/tree_passes.sh
+# Some seams passing vouches for no tree.
+(($#)) || once_per_tree "The Tests"
+match_lock_files
+needs webkit
+uv run --locked python scripts/check_runs.py tests "$@"

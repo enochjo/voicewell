@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Makes a Drawing, or gets back this clean tree's passed one; named Scenes (whole or a start ending in *) make a partial
+# one. Ends saying whether it passed and how long it took, then any wait for the Mac. --publish, --compare: their .py.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/entry.sh
+source scripts/entry.sh
+# shellcheck source=scripts/tree_passes.sh
+source scripts/tree_passes.sh
+# A partial Drawing vouches for no tree; --publish and --compare draw only through scripts/shoot, so they're never skipped.
+(($#)) || once_per_tree "$drawing_pass"
+match_lock_files
+if [[ ${1:-} == --publish ]]; then
+  needs gh
+  uv run --locked python scripts/publish_pictures.py "${@:2}"
+  exit
+fi
+if [[ ${1:-} == --compare ]]; then
+  needs gh
+  (($# == 2)) || entry_refuses "Name one ref to compare this tree's Drawing with: scripts/shoot --compare <ref>."
+  uv run --locked python scripts/compare_drawings.py "$2" \
+    "$(drawing_stored_for "$(git rev-parse "$2^{tree}")")" "$(drawing_stored_for "$(git rev-parse 'HEAD^{tree}')")"
+  exit
+fi
+needs webkit
+
+outcome=passed
+VOICEWELL_DRAWING_SCENES=$(printf '%s\n' "$@") uv run --locked node_modules/.bin/vitest run --reporter=verbose \
+  phone_page/page.drawn.test.ts || outcome=failed
+echo "The contact sheets, one per kind of place, in pages, are in $drawing_folder/contact-sheets/, and the Shots and"
+echo "Filmstrips they gather beside them in $drawing_folder/, each found by its name in $drawing_folder/index.json:"
+echo "open each one your change touches and look."
+drawing="The Drawing"
+scenes=$(printf '%s, ' "$@")
+(($#)) && drawing="The partial Drawing, of ${scenes%, },"
+echo "$drawing $outcome in $(awk -v s="$entry_started" -v e="$(entry_now)" 'BEGIN { printf "%.1f", e - s }') s."
+[[ $outcome == passed ]]

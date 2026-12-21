@@ -1,0 +1,24 @@
+{
+  // What every program's type check shares, each program's own tsconfig.json adding its environment and the programs it
+  // may use. Strict, plus the checks that catch bugs strict leaves out, as mypy's are in pyproject.toml. Only types are
+  // written, out of the way, so a program using another reads what that one offers.
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "target": "es2023",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "noEmitOnError": true
+  }
+}

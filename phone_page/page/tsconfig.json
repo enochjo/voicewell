@@ -1,0 +1,11 @@
+{
+  // The Page, shipped to phones: it sees only the browser's names, and uses no other program.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "outDir": "../../node_modules/.cache/types/page"
+  },
+  "include": ["src"],
+  "references": []
+}

@@ -1,23 +1,17 @@
 {
-  // The Phone page's type check, run by scripts/check. Strict, plus the checks that catch bugs
-  // strict leaves out, as mypy's are in pyproject.toml.
+  // Each program's seam test, beside it, and the tools' configs, and through them every program's type check (tsc -b).
+  // The tests see the browser's names too, for code they run in the page; Node's they import by name.
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true,
-    "noImplicitReturns": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "verbatimModuleSyntax": true,
-    "target": "es2023",
     "lib": ["es2023", "dom", "dom.iterable"],
-    "module": "preserve",
-    "moduleResolution": "bundler",
-    "skipLibCheck": true,
-    "noEmit": true,
-    "jsx": "react-jsx"
+    "types": [],
+    "outDir": "node_modules/.cache/types/tests"
   },
-  "include": ["phone_page", "src/voicewell/benchmark/viewer/page", "tests", "*.ts"]
+  "include": ["**/*.test.ts", "*.ts"],
+  "references": [
+    { "path": "phone_page/page" },
+    { "path": "phone_page/scripted" },
+    { "path": "phone_page/harness" },
+    { "path": "src/voicewell/benchmark/viewer/page" }
+  ]
 }

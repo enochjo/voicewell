@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Adds a model to the Model mirror, run on the Mac with the owner's Tigris key; scripts/mirror-model --help says how.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/accounts.sh
+source scripts/accounts.sh
+TIGRIS_HOME_KEY_ID=$(key tigris-home-key-id) TIGRIS_HOME_SECRET=$(key tigris-home-secret) \
+  exec uv run --locked python scripts/mirror_model.py "$@"

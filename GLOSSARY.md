@@ -33,6 +33,10 @@ The web address where **Phones** reach one session.
 The files kept between sessions, on Tigris.
 _Avoid_: Bucket
 
+**Model mirror**:
+Every pinned model's files, kept where the project controls them and anyone may read them.
+_Avoid_: Model cache, Hugging Face
+
 **Recording**:
 Everything one **Phone** hears in a session.
 
@@ -154,7 +158,7 @@ The **Phone page** opened in the **Scripted World** on a **Scene** picked by nam
 _Avoid_: Playground, storybook
 
 **Stress state**:
-One way the drawing test draws a place: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
+One way the **Harness** draws a place: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
 _Avoid_: Variant
 
 **Scene**:
@@ -174,5 +178,13 @@ The numbers a check measures for one **Filmstrip**'s motion: whether only transf
 _Avoid_: Smoothness
 
 **Contact sheet**:
-One picture per kind of place the pure piece types (Start, starting, in session, Ended and the rest) gathering every **Shot** of it, in every **Stress state**, and the **Filmstrip** of every tap that landed on it, for looking at a handful of pictures in place of hundreds.
+The pictures, in pages of a few thousand pixels, for one kind of place the pure piece types (Start, starting, in session, Ended and the rest) gathering every **Shot** of it, in every **Stress state**, and the **Filmstrip** of every tap that landed on it, each under its name, for looking at a handful of pictures in place of hundreds.
 _Avoid_: Overview, gallery
+
+**Harness**:
+What drives the **Phone page** through its **Scenes** in each **Stress state**, as a finger and a stepped clock would, and gives back every place reached, as facts, with its **Shots**, **Filmstrips** and **Motion reports**; it states nothing about what must hold.
+_Avoid_: Fixture, helpers, test utils
+
+**Drawing**:
+One run of the **Harness** over the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made, kept under the code it drew; a drawing of some **Scenes** only is partial. Its index lists each file by a name the shell needs no quotes for, with its readable name, its **Scene** and the taps that led there.
+_Avoid_: Run, shots folder

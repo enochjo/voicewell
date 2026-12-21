@@ -1,12 +1,12 @@
 # Design standards
 
-The rules a change to the Phone page's look is held to at review. Each names its source and ends with how it is held: *checked* when a check fails on a breach, naming the rule; *judged* when only review can tell. A reviewer never accepts a breach of a ★ rule.
+The rules a change to the Phone page's look is held to at review. Each names its source and ends with how it is held: *checked* when a check fails on a breach, naming the rule, and the rule names each Static check that holds it by its id in `scripts/check`; *judged* when only review can tell. A reviewer never accepts a breach of a ★ rule.
 
 ## Look
 
-★ **Every visual value is a named token.** Every colour, text size, spacing step, corner, shadow and timing is written once, as a named token in `phone_page/src/tokens.css`, and used by name everywhere else. A value no token holds becomes a new token. Google's sign-in button alone keeps Google's own look, as Google's rules ask and people recognise it, though it still follows the phone's light or dark setting. *Raw values checked; which token judged.*
+★ **Every visual value is a named token.** Every colour, text size, spacing step, corner, shadow and timing is written once, as a named token in `phone_page/page/src/tokens.css`, and used by name everywhere else. A value no token holds becomes a new token. Google's sign-in button alone keeps Google's own look, as Google's rules ask and people recognise it, though it still follows the phone's light or dark setting. *Raw values checked (`look-tokens`, `js-lint`); which token judged.*
 
-★ **No words are ever cut off.** Every word shows whole: nothing ends in "…", and nothing is clipped by what holds it, the screen's edge, or what floats or sits over it. What doesn't fit on a line wraps; what doesn't fit on the screen scrolls. The floating menu button alone may cover words for a moment: it stays free to drag anywhere, so a reader moves it off them. Where it first sits, it covers nothing a person must read or scan. *Ellipses and clipping checked; covering judged.*
+★ **No words are ever cut off.** Every word shows whole: nothing ends in "…", and nothing is clipped by what holds it, the screen's edge, or what floats or sits over it. What doesn't fit on a line wraps; what doesn't fit on the screen scrolls. The floating menu button alone may cover words for a moment: it stays free to drag anywhere, so a reader moves it off them. Where it first sits, it covers nothing a person must read or scan. *Ellipses checked (`js-lint`), and clipping by the drawing test; covering judged.*
 
 ★ **Space comes from one scale, and shows what belongs together.** Every gap is a step of one fixed scale, and the gap between groups is a clear step larger than the gap inside one, so the space alone shows the grouping (Refactoring UI, "Layout and spacing": start with too much white space, and use a fixed spacing scale). *Judged.*
 
@@ -26,7 +26,7 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ★ **What opens grows from what was tapped, and closes back into it**, so a person sees where it came from and where it went (Norman, *The Design of Everyday Things*, feedback and mapping). *Judged.*
 
-★ **Motion animates only transform and opacity.** A phone moves and fades without laying the page out again, so only these stay smooth on it (web.dev, "Stick to compositor-only properties and manage layer count"). Anything else that changes in motion, a size, colour, corner or shadow, changes by moving, scaling or fading a layer that shows it. *Checked: the drawing test's Motion report fails a film whose motion animates any other property; stylelint keeps transitions and keyframes out of the CSS, so all motion goes through the motion module the report sees.*
+★ **Motion animates only transform and opacity.** A phone moves and fades without laying the page out again, so only these stay smooth on it (web.dev, "Stick to compositor-only properties and manage layer count"). Anything else that changes in motion, a size, colour, corner or shadow, changes by moving, scaling or fading a layer that shows it. *Checked: the drawing test's Motion report fails a film whose motion animates any other property; stylelint (`look-tokens`) keeps transitions and keyframes out of the CSS, so all motion goes through the motion module the report sees.*
 
 ## Words
 
@@ -36,4 +36,4 @@ The rules a change to the Phone page's look is held to at review. Each names its
 
 ## Icons
 
-**One icon set, in the colour of its words.** Every icon comes from one set, drawn in the colour of the text around it. *Where icons come from checked; the rest judged.*
+**One icon set, in the colour of its words.** Every icon comes from one set, drawn in the colour of the text around it. *Where icons come from checked (`js-lint`); the rest judged.*

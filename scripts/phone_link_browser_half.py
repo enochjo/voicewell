@@ -6,10 +6,11 @@ import difflib
 import sys
 from pathlib import Path
 
+from interface_marks import marked_public
 from voicewell.phone_link.browser_half import browser_half
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = ROOT / "phone_page/src/phone_link.ts"
+GENERATED = ROOT / "phone_page/page/src/phone_link.ts"
 WRITE_COMMAND = "uv run python scripts/phone_link_browser_half.py write"
 HEADER = (
     f"// Generated from voicewell.phone_link by `{WRITE_COMMAND}`. Not edited by hand:\n"
@@ -18,7 +19,7 @@ HEADER = (
 
 
 if __name__ == "__main__":
-    expected = HEADER + browser_half()
+    expected = HEADER + marked_public(browser_half())
     match sys.argv[1:]:
         case ["write"]:
             GENERATED.write_text(expected)

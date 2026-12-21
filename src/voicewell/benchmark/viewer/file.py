@@ -355,7 +355,7 @@ def _read(hint: Any, kept: Any) -> Any:
 
 
 # The Phone page's one doorway for another page that shows it, from the Viewer.
-_PHONE_PAGE_SHOWN_ELSEWHERE = "../../../../../phone_page/src/shown_elsewhere"
+_PHONE_PAGE_SHOWN_ELSEWHERE = "../../../../../phone_page/page/src/shown_elsewhere"
 
 
 def typescript() -> str:

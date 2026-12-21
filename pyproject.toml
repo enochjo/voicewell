@@ -192,6 +192,8 @@ select = [
 # Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
 "urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
 "http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+# Reading a model from Hugging Face, anywhere but where a model is added to the Model mirror.
+"huggingface_hub".msg = "Every pinned model is read from the Model mirror, never from Hugging Face (ADR 191)."
 
 [tool.ruff.lint.flake8-bandit]
 # A named exception caught and then skipped is refused too (CODING_STANDARDS.md, Define errors out of existence).
@@ -200,6 +202,12 @@ check-typed-exception = true
 [tool.ruff.lint.per-file-ignores]
 # The clock's adapter is where the computer's clock is read.
 "src/voicewell/clock/adapter.py" = ["TID251"]
+# Adding a model to the Model mirror is the one time Hugging Face is read.
+"scripts/mirror_model.py" = ["TID251"]
+# The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
+"scripts/memory_budget.py" = ["TID251"]
+"scripts/check_runs.py" = ["TID251"]
+"scripts/test_tooling.py" = ["TID251"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -207,8 +215,8 @@ strict = true
 # A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
 enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 warn_unreachable = true
-# The tests too, so a fake scripted with the wrong answer to an ask fails here.
-files = ["src", "scripts", "tests"]
+# The tests beside the programs too, so a fake scripted with the wrong answer to an ask fails here.
+files = ["src", "scripts"]
 
 # torchaudio ships no type information; Hearing's converter is its one user. Nor do the Benchmark's room
 # simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list, nor
@@ -227,124 +235,48 @@ module = [
 ]
 ignore_missing_imports = true
 
-# The test seams, the one place they are listed (CODING_STANDARDS.md, Tests): each seam's one test file,
-# the program its tests are printed under, and what its test may import. For a Python seam, the Voicewell modules: the
-# program's startup, the interfaces of the modules that offer the definitions it enters with, and each fake it
-# enters with from the fake's own module, as no interface offers one; nothing deeper. For the
-# Phone page, the path of its pure piece, and its test library. scripts/project_settings.py reads this; the shape check
-# fails when a seam's file is missing or vitest.config.ts disagrees.
-[[tool.voicewell.test-seams]]
-path = "tests/test_front_desk.py"
-title = "The Front desk"
-interface = [
-    "voicewell.startups.front_desk",
-    "voicewell.renting",
-    "voicewell.renting.runpod.fake",
-    "voicewell.accounts.google_sign_in",
-    "voicewell.accounts.google_sign_in.fake",
-    "voicewell.credits.command",
-    "voicewell.renting.command",
-    "voicewell.credits.stripe.fake",
-    "voicewell.renting.session_gpus.fake",
-    "voicewell.renting.cloudflare.fake",
-    "voicewell.voice_files",
-    "voicewell.home_shelf.fake",
-    "voicewell.clock.stepped",
-    "voicewell.phone_link",
-]
+# The Mac's memory that test runs share at once, in MB (scripts/memory_budget.py): runs reserve from it, and one waits
+# only while the runs on the Mac would hold more. Measured on the 8 GB Mac in December 2026.
+[tool.voicewell.memory]
+# Guessed: the 8 GB less what macOS and the agents themselves hold, about 3 GB by vm_stat.
+budget-mb = 5000
+# A WebKit browser and the Vitest run driving it, held while a Drawing runs: WebKit's processes, 389 MB with one page
+# open, less a page; and Vitest's, 490 MB at most, by ps sampled every 2 s through a full Drawing.
+webkit-browser-mb = 660
+# Each page open: WebKit's processes held 2852 MB at most with 12 pages open through a full Drawing, by ps sampled
+# every 2 s, 2463 MB more than with one open, over 11 pages.
+webkit-page-mb = 225
 
-# A session is entered two ways: by its startup, for joining and the Front desk asks, and by the Played table, which
-# plays a table of Simulated Phones, for everything heard, and offers the Stand-in Phones that join (#346). With them,
-# the definitions it speaks, and the fakes it is entered with.
-[[tool.voicewell.test-seams]]
-path = "tests/test_session.py"
-title = "A session"
-interface = [
-    "voicewell.startups.session_gpu",
-    "voicewell.played_table",
-    "voicewell.phone_link",
-    "voicewell.renting",
-    "voicewell.hearing.listener.fake",
-    "voicewell.clock.stepped",
-    "voicewell.group_voices",
-    "voicewell.voice_files",
-    "voicewell.home_shelf.fake",
-    "voicewell.bubbles.translator.fake",
-]
-
-# A run, as scripts/bench plays it, on a tiny Test set each test makes, its Stored model outputs heard by
-# the Listener's fake.
-[[tool.voicewell.test-seams]]
-path = "tests/test_benchmark.py"
-title = "The Benchmark"
-interface = [
-    "voicewell.benchmark",
-    "voicewell.renting",
-    "voicewell.renting.runpod.fake",
-    "voicewell.clock.stepped",
-    "voicewell.hearing.listener.fake",
-    "voicewell.home_shelf.fake",
-    "voicewell.bubbles.translator.fake",
-    "voicewell.benchmark.translation.quality_estimator.fake",
-]
-
-# The live translator's asks of Anthropic, answered by a stand-in for Anthropic's servers handed to the one adapter
-# whose own promise, asking again while Anthropic is busy, no other seam's fake reaches.
-[[tool.voicewell.test-seams]]
-path = "tests/test_anthropic.py"
-title = "Asking Anthropic"
-interface = ["voicewell.anthropic", "voicewell.clock.stepped"]
-
-# The languages table, asked its questions with real text in each language: the one place languages differ, so the
-# one seam every language varies across.
-[[tool.voicewell.test-seams]]
-path = "tests/test_languages.py"
-title = "The languages"
-interface = ["voicewell.languages", "voicewell.settings"]
-
-# Vitest runs it, the drawn Phone page's and the Viewer's (vitest.config.ts's include); the others, pytest.
-[[tool.voicewell.test-seams]]
-path = "tests/phone_page.test.ts"
-title = "The Phone page"
-interface = ["phone_page/src/pure_piece"]
-libraries = ["vitest"]
-
-# The Phone page as a phone draws it: the built try page in WebKit, its Front desk and session played by a Scene. From
-# every Scene it taps every control, a few taps deep, failing where a kind of place or menu page the pure piece types
-# is never reached. It pictures every place and pop-up reached, with a contact sheet for each kind of place, and fails
-# where words are cut off, a control behind a pop-up can be reached, a Bubble's divider isn't drawn, or the Invite
-# link's QR code can't be read or is covered. It films every tap as a Filmstrip and a Motion report, failing where
-# motion breaks a rule, but for the breaks it lists against an open issue each.
-[[tool.voicewell.test-seams]]
-path = "tests/phone_page_drawn.test.ts"
-title = "The Phone page, drawn"
-interface = ["phone_page/src/pure_piece", "phone_page/src/try"]
-libraries = ["vitest", "playwright", "vite", "jsqr", "node:fs/promises"]
-
-# The Viewer's data half, read from a sample of what the Viewer sends its page, which scripts/check reads through the
-# Viewer file's one definition.
-[[tool.voicewell.test-seams]]
-path = "tests/viewer.test.ts"
-title = "The Viewer"
-interface = [
-    "src/voicewell/benchmark/viewer/page/shown",
-    "src/voicewell/benchmark/viewer/page/viewer_file",
-    "src/voicewell/benchmark/viewer/page/sample.viewer.json",
-]
-libraries = ["vitest"]
-
-# Run one seam's tests by hand as `uv run pytest tests/<file>`.
+# Run one seam's tests by hand as `uv run pytest <its test file>`.
 [tool.pytest.ini_options]
-# Every run takes its turn on the Mac, however it was started (scripts/taking_turns.py, #424).
+# Every run reserves from the Mac's memory budget, however it was started (scripts/memory_budget.py).
 pythonpath = ["scripts"]
-# Only the test seams.
-testpaths = ["tests"]
-addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "taking_turns"]
+# Where the Python programs and the tooling are, so their tests beside them.
+testpaths = ["src", "scripts"]
+addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
 
 [tool.importlinter]
 root_package = "voicewell"
 # So the contract below can name the standard library's commands and sockets.
 include_external_packages = true
+contract_types = ["tests_enter_at_interfaces: scripts.seam_contract.TestsEnterAtInterfaces"]
+
+# Every program is a seam (CODING_STANDARDS.md): a test, a module named test_*, imports a Voicewell module only where
+# one is an interface. Besides these, a port's own module is one, as its fake is beside it.
+[[tool.importlinter.contracts]]
+name = "A test enters each program only through its interface (CODING_STANDARDS.md, Every program is a seam)"
+type = "tests_enter_at_interfaces"
+interfaces = [
+    # Each program's interface, by its own name.
+    "voicewell.*",
+    # Each startup, which starts a program, and each command a person runs.
+    "voicewell.startups.*",
+    "voicewell.**.command",
+    # Each fake, from its own module beside its port (Fake only what lies outside the program under test), and the
+    # clock's, which the Played table and the Benchmark run on too.
+    "voicewell.**.fake",
+    "voicewell.clock.stepped",
+]
 
 # Commands and sockets are outside systems, so only what plugs outside systems in uses them, as with adapters above;
 # scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
@@ -357,6 +289,8 @@ allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.startups.**",
     "voicewell.benchmark.command",
+    # The Benchmark's tests, which commit to a checkout of their own as the owner would before a run.
+    "voicewell.test_benchmark",
 ]
 
 # Each adapter lives in a module named `adapter`, in its port's own package beside its fake,
@@ -392,7 +326,7 @@ as_packages = false
 name = "Nothing but the tests imports the Quality estimator's fake"
 type = "protected"
 protected_modules = ["voicewell.benchmark.translation.quality_estimator.fake"]
-allowed_importers = []
+allowed_importers = ["voicewell.test_benchmark"]
 
 # Modules are layered one way. Every layer is optional until a ticket creates it;
 # each module ticket moves its module into its own place in the middle.
@@ -424,7 +358,12 @@ layers = [
     # The Candidate models are plain names and numbers, kept outside Hearing so the Front desk reads today's build
     # without loading torch.
     "(clock) | (settings) | (trace) | (candidates) | (languages)",
+    # Every pinned model's files, which the languages read GlotLID from, as Hearing and the Benchmark read theirs.
+    "model_mirror",
 ]
+# A session's tests, beside its startup, play Phones with the Played table, as the Benchmark does; no deployed program
+# holds a test (.dockerignore).
+ignore_imports = ["voicewell.startups.test_session_gpu -> voicewell.played_table"]
 
 # The Phone link is split by job inside, behind its one interface (#391): nothing outside it imports its insides but the
 # Played table's Stand-in Phone, the Phone link's Phone end in Python, which reads and writes its messages as the Phone
@@ -495,6 +434,8 @@ name = "No deployed program loads the Played table"
 type = "forbidden"
 source_modules = ["voicewell.startups"]
 forbidden_modules = ["voicewell.played_table"]
+# As in the layers above: a session's tests aren't deployed.
+ignore_imports = ["voicewell.startups.test_session_gpu -> voicewell.played_table"]
 
 # Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
 # uses offers one, so neither it nor a session's GPU, as deployed, loads test code. Nor the stepped clock,

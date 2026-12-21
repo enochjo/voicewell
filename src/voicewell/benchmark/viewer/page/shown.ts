@@ -1,7 +1,7 @@
 // The Viewer's data half: what the Viewer shows of a run, and of a saved Clip at a moment, with no drawing in it, so it
 // can be tested without a browser.
 
-import { type Place, placesShown } from "../../../../../phone_page/src/shown_elsewhere";
+import { type Place, placesShown } from "../../../../../phone_page/page/src/shown_elsewhere";
 import {
   type ErrorFound,
   type FirstSquare,
@@ -195,8 +195,7 @@ export function hop<Tick extends ShownError>(
 }
 
 // The Whole run panel: its heading, how many figures got better, worse and stayed about the same, as each Condition's
-// comparison judged them; and the figures, a group for each Translation direction and row, in the order given, each named
-// only in a run of several, and the row none on a benchmark with no rows.
+// comparison judged them; and the figures, a group for each Translation direction and row, in the order given.
 export function wholeRun(viewed: SentToViewer): {
   readonly heading: string;
   readonly groups: readonly {
@@ -247,9 +246,8 @@ export interface FirstCardShown {
   }[];
 }
 
-// What a run shows first, as the Benchmark judged it: its verdict, and whether anything got worse; its grid, a row per
-// Condition; a card for each Condition that moved, worse first; those about the same, folded into one line, or null for
-// none; and the title of the fold holding every Metric.
+// What a run shows first: its verdict, whether anything got worse, a grid row per Condition, a card for each that
+// moved, worse first; those about the same in one line, or null for none; and the title of the fold of every Metric.
 export function firstView(viewed: SentToViewer): {
   readonly verdict: string;
   readonly worse: boolean;
@@ -309,9 +307,8 @@ export function worstEstimated(
   }));
 }
 
-// Where a square or card of the first view, by its Condition's `name`, goes: its Condition's first Error as listed,
-// new first, in that Error's Clip, every Error of the run counting for a run kept with no Condition; or, with no
-// Errors, the first Clip it played.
+// Where a square or card of the first view, by its Condition's `name`, goes: its Condition's first Error as listed, new
+// first, in that Error's Clip (any of the run's, for a run with no Condition); or, with no Errors, its first Clip.
 export function squareGoesTo(
   viewed: SentToViewer,
   name: string,
@@ -429,6 +426,7 @@ export interface ClipShown {
   readonly fromReference: (at: number) => number;
 }
 
+/** @public */
 export function clipShown(clip: ViewerClip): ClipShown {
   const timelines = new Map<string, DiarizationTimeline>();
   const timeline = (phone: string) => {
@@ -885,9 +883,8 @@ export const TIMELINE_LABELS = 112;
 export const ZOOMS = [12, 20, 34, 55, 90, 150, 240] as const;
 export const FIRST_ZOOM = 2;
 
-// The Diarization timeline `width` px wide, labels and all, at `pxPerSecond`, showing the Reference's second `view` under
-// its red line, which stays in the middle: where each second is drawn, the seconds across, its ruler's marks, and
-// whether a span is in sight right of the labels.
+// The Diarization timeline `width` px wide at `pxPerSecond`, the Reference's second `view` under its middle red line:
+// where each second is drawn, the seconds across, its ruler's marks, and whether a span shows right of the labels.
 export function timelineFrame(
   view: number,
   width: number,

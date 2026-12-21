@@ -1,4 +1,4 @@
-"""Checks that every command in a tracked shell script or Python file that installs the session's group also asks for
+"""Checks that every command in a kept shell script or Python file that installs the session's group also asks for
 torch-cuda, PyTorch's GPU build: without it, a GPU silently runs the template's own PyTorch. Prints each command that
 doesn't, with its file and first line, and exits 1 if there is any."""
 
@@ -55,7 +55,12 @@ def is_shell_script(path: Path) -> bool:
 
 
 def commands_missing_cuda() -> Iterator[str]:
-    tracked = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True, text=True).stdout
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
     for name in sorted(filter(None, tracked.split("\0"))):
         path = Path(name)
         if not path.is_file():

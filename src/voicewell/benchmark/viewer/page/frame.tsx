@@ -2,7 +2,7 @@
 // accordion, the phone, the player bar and the handles between columns; and the pieces both benchmarks' panels move time
 // with. Each benchmark's view fills the frame with its own panel.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Place, SessionView } from "../../../../../phone_page/src/shown_elsewhere";
+import { type Place, SessionView } from "../../../../../phone_page/page/src/shown_elsewhere";
 import {
   benchmarkTitle,
   type ColumnWidths,
@@ -116,10 +116,8 @@ function viewHeight(): number {
 // A handle's column, in px: room for its grip and to catch the pointer.
 const HANDLE = 14;
 
-// Either benchmark's columns under the status filter, `filter`, and the title row, `title`: the `left` column; the
-// `phoneColumn`, drawn at the phone's width, kept `underPhone` px of room under it; the benchmark's `main` column, taking
-// the rest; and on Diarization the current-time panel. A handle between each two resizes the one beside it, and a double-click
-// sets it back.
+// Either benchmark's columns under the status `filter` and the `title` row: `left`, the `phoneColumn` with `underPhone`
+// px under it, and `main`, taking the rest. A handle between each two resizes one, and a double-click sets it back.
 export function ViewerFrame({
   filter,
   title,
@@ -530,9 +528,8 @@ type Before = ReturnType<typeof sessionBar>;
 // Where the scrubber's track runs, in px from its top.
 const TRACK_Y = 26;
 
-// The scrubber over the session to its `end` at its moment `now`: a thin track, hatched as `before` says, the
-// Errors `ticked` as slim markers above it, the one `opened` marked. Dragging asks to `seek`; a marker hovered says its
-// Error, and clicked asks to `open` it.
+// The scrubber over the session to its `end` at `now`, hatched as `before` says, the Errors `ticked` above it, the one
+// `opened` marked. Dragging asks to `seek`; a marker hovered says its Error, and clicked asks to `open` it.
 function Scrubber({
   now,
   end,
@@ -776,9 +773,8 @@ export function useGlide(now: number, playing: boolean, glideNext: { current: bo
   return shownAt.current;
 }
 
-// The left column as one accordion: each group of Errors, by kind, the whole run, then the benchmark's `more`, each under the same kind of header, one open at a time
-// filling the column, the rest stacked as headers. An Error opened elsewhere opens its group and is scrolled to; the
-// opened Error shows what the last run and this one showed in its place.
+// The left column as one accordion, one open at a time: each group of Errors, by kind, the whole run, then `more`. An
+// Error opened elsewhere opens its group and is scrolled to, showing what the last run and this one showed there.
 export function LeftColumn({
   run,
   showing,
@@ -1289,9 +1285,8 @@ export function useDrag(
   return { onPointerDown, dragged };
 }
 
-// The real Phone page showing `place`, in a phone `width` px wide in an iPhone 14 Pro's shape: frame, Dynamic Island,
-// text and Bubbles all scale with its width, at 17px text, iOS's body size, when 393 wide, and the screen is clipped
-// inside its frame. Only a session is drawn; any other place leaves it blank.
+// The real Phone page showing `place`, in an iPhone 14 Pro's shape `width` px wide, all of it scaled to that width.
+// Only a session is drawn; any other place leaves it blank.
 export function Phone({ width, place }: { readonly width: number; readonly place: Place }) {
   return (
     // Never grown or shrunk by what it shows or where it sits: a long transcript would otherwise stretch its frame.
@@ -1333,9 +1328,8 @@ export function Phone({ width, place }: { readonly width: number; readonly place
   );
 }
 
-// A handle beside the column on its left or right, as `column` says, a short grip in the gap that a hovered or dragged handle shows as a line
-// the column's height: dragging it asks to `resize` that column from its width as shown, and a double-click asks to
-// resize it to null, its first width.
+// A handle beside the column on its left or right, as `column` says: dragging it asks to `resize` that column from its
+// width as shown, and a double-click asks to resize it to null, its first width.
 function ResizeBar({
   title,
   column,

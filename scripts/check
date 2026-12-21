@@ -1,17 +1,40 @@
 #!/usr/bin/env bash
-# Runs the Static checks, in seconds and with no tests: prints one line per check, ✅ or ❌ with what it said, and exits 1 if
-# any failed. It changes no kept file, though it may bring the installed libraries to the lock files.
+# Runs the Static checks, unless this clean tree passed them all, or only those whose ids are named or names hold a part
+# named: a line per check, ✅ or ❌ with what it said and the rules it holds; exits 1 if any failed. It changes no kept file, but installs what the locks pin.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=scripts/entry.sh
+source scripts/entry.sh
+# shellcheck source=scripts/tree_passes.sh
+source scripts/tree_passes.sh
+# Some checks passing vouch for no tree.
+(($#)) || once_per_tree "The Static checks"
 
+# Checks that import Voicewell read this checkout's, even through a Python environment other checkouts share.
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 failed=0
+named=("$@")
+names=()
+ran=0
+# With no words named, every check is.
+named_so() {
+  local part
+  ((${#named[@]})) || return 0
+  for part in "${named[@]}"; do [[ $1 == "$part" || $2 == *"$part"* ]] && return 0; done
+  return 1
+}
+# check <id> <name> <command>...: the id is how the rules it holds name it (CODING_STANDARDS.md, Tooling).
 check() {
-  local name="$1" said; shift
+  local id="$1" name="$2" said; shift 2
+  names+=("$id: $name")
+  named_so "$id" "$name" || return 0
+  ran=1
   if said=$("$@" 2>&1); then
     printf '✅ %s\n' "$name"
   else
-    printf '❌ %s\n%s\n\n' "$name" "$said"
+    # Frozen: a stale lock file is a breach this names, not a reason to say nothing.
+    printf '❌ %s\n%s\n%s\n\n' "$name" "$said" "$(uv run --frozen --quiet python scripts/checked_rules.py rules "$id")"
     failed=1
   fi
 }
@@ -40,12 +63,6 @@ except ConfigProblems as problems:
     sys.exit(problems.said("The shipped Config, src/voicewell/config.toml,"))'
 }
 
-# Brings the Phone page's installed libraries to the lock file, as uv run --locked does for Python's.
-phone_page_libraries_match_lock() {
-  uv run --locked npm ci --dry-run >/dev/null || return 1
-  uv run --locked npm ls --all >/dev/null 2>&1 || uv run --locked npm ci --no-audit --no-fund
-}
-
 # Most scripts have no .sh name. Run from the root, where their `# shellcheck source=` paths start.
 shell_scripts_pass_shellcheck() {
   local file scripts=()
@@ -57,40 +74,58 @@ shell_scripts_pass_shellcheck() {
   uv run --locked shellcheck --external-sources "${scripts[@]}"
 }
 
-# Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first.
-check "lock file matches pyproject.toml (run uv lock if not)" uv lock --check
-check "the Phone page's lock file matches package.json (run uv run npm install if not)" phone_page_libraries_match_lock
+# A merge is finished before it is kept: git's conflict markers, as it writes them, open a line.
+no_merge_markers() {
+  ! git grep --untracked -I -n -E '^(<{7}|\|{7}|>{7})( |$)'
+}
+
+# Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first, checked before the
+# setup, which a stale one would stop without naming its rule.
+may_install
+check python-lock "lock file matches pyproject.toml (run uv lock if not)" uv lock --check
+check js-lock "the Phone page's lock file matches package.json (run uv run npm install if not)" uv run --locked npm ci --dry-run --loglevel=error
 ((failed)) && exit 1
-check "format" uv run --locked ruff format --check
-check "lint" uv run --locked ruff check
+match_lock_files
+check python-format "format" uv run --locked ruff format --check
+check python-lint "lint" uv run --locked ruff check
 # The lint above fails on these too; this names the rule they hold, which ruff's own words don't.
-check "no error is caught and then skipped, unless marked why (CODING_STANDARDS.md, Define errors out of existence)" \
-  uv run --locked ruff check --select S110,S112
-check "types" uv run --locked mypy
-check "layers" uv run --locked lint-imports --no-cache
-check "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
+check swallowed-errors "no error is caught and then skipped, unless marked why, and no task is left unowned" \
+  uv run --locked ruff check --select S110,S112,RUF006
+check python-types "types" uv run --locked mypy
+# The layers, and every program a seam: a Python test reaches each program only through its interface.
+check python-imports "layers" uv run --locked lint-imports --no-cache
+check phone-link-types "the Phone page's message types match the Phone link (run uv run python scripts/phone_link_browser_half.py write if not)" \
   uv run --locked python scripts/phone_link_browser_half.py check
-check "the Viewer's types match the Viewer file (run uv run python scripts/viewer_file_types.py write if not)" \
+check viewer-types "the Viewer's types match the Viewer file (run uv run python scripts/viewer_file_types.py write if not)" \
   uv run --locked python scripts/viewer_file_types.py check
-check "the research notes' list matches the notes (run uv run python scripts/research_index.py write if not)" \
+check research-index "the research notes' list matches the notes (run uv run python scripts/research_index.py write if not)" \
   uv run --locked python scripts/research_index.py check
-check "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
-check "the Phone page's types" uv run --locked node_modules/.bin/tsc
-check "the Phone page's look uses only its tokens, in phone_page/src/tokens.css" \
-  uv run --locked node_modules/.bin/stylelint "phone_page/src/**/*.css"
-check "the Phone page builds" scripts/build-phone-page
-check "the shipped Phone page imports no Scripted World or Scene" \
-  uv run --locked python scripts/shipped_page_holds_no_scene.py
-check "the Viewer builds" uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
-check "the shipped Config plays: each entry right" shipped_config_plays
-check "the Front desk installs no machine-learning library" front_desk_has_no_ml
-check "the Front desk loads with only its own libraries" front_desk_loads_with_its_own_libraries
-check "the Front desk's image leaves out what only tests and the Benchmark load" \
+check js-lint "the Phone page's format and lint" uv run --locked node_modules/.bin/biome ci --colors=off .
+# Each program is checked against only the names its environment has and the programs it may use (tsconfig.json), so
+# the shipped Page can't take in the try page or the Harness. Forced: a past build's types are never trusted.
+check js-types "the Phone page's types" uv run --locked node_modules/.bin/tsc --build --force
+check look-tokens "the Phone page's look uses only its tokens, in phone_page/page/src/tokens.css" \
+  uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
+check phone-page-builds "the Phone page builds" scripts/build-phone-page
+check viewer-builds "the Viewer builds" uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
+check shipped-config "the shipped Config plays: each entry right" shipped_config_plays
+check front-desk-no-ml "the Front desk installs no machine-learning library" front_desk_has_no_ml
+check front-desk-libraries "the Front desk loads with only its own libraries" front_desk_loads_with_its_own_libraries
+check front-desk-image "the Front desk's image leaves out what only tests and the Benchmark load" \
   uv run --locked python scripts/deployed_image.py
-check "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
-check "tests live only at their seams and enter only through them, and each folder offers only what is used" uv run --locked python scripts/shape.py
-check "comments state their promise, briefly, and say why in a line (CODING_STANDARDS.md)" uv run --locked python scripts/comment_lengths.py
-check "the GitHub guard and the merge's wait outlast the Tests' Hang stop" \
+check cuda-torch "every GPU install asks for PyTorch's CUDA build" uv run --locked python scripts/gpu_installs_name_cuda_torch.py
+check shape "every test is named as one, so its runner finds it, and each folder offers only what is used" uv run --locked python scripts/shape.py
+check named-commands "the documents agents follow name only commands that exist" uv run --locked python scripts/named_commands_exist.py
+check comment-lengths "comments state their promise, briefly, and say why in a line" uv run --locked python scripts/comment_lengths.py
+check hang-stop "the GitHub guard and the merge's wait outlast the Tests' Hang stop" \
   uv run --locked python scripts/check_runs.py limits
-check "every shell script passes shellcheck" shell_scripts_pass_shellcheck
+check shellcheck "every shell script passes shellcheck" shell_scripts_pass_shellcheck
+check merge-markers "no file holds a merge-conflict marker" no_merge_markers
+check checked-rules "every checked rule names the checks that hold it, and every check holds one" \
+  uv run --locked python scripts/checked_rules.py check
+if ((!ran)); then
+  printf "No Static check's name holds %s. The checks are:\n" "${named[*]}" >&2
+  printf '  %s\n' "${names[@]}" >&2
+  exit 2
+fi
 exit "$failed"

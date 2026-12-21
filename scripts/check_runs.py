@@ -1,6 +1,7 @@
-"""`tests` runs the Tests on the clock: it fails when a test fails, a seam holds no tests, or the run hits its Hang
-stop, and says how long they took. On the Mac it first waits its turn, untimed. `limits`, one of the Static checks,
-fails when GitHub's guard or scripts/merge's wait could end before the Hang stop."""
+"""`tests [seam file...]` runs the Tests, or only the named seams', on the clock, every seam even after one fails: it
+fails when a test fails, a seam holds no tests, or the run hits its Hang stop, and says how long they took and whether
+each seam passed, then any wait for the Mac's memory budget. `limits`, one of the Static checks, fails when GitHub's
+guard or scripts/merge's wait could end before the Hang stop."""
 
 import json
 import os
@@ -14,8 +15,8 @@ import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 
-from project_settings import PYTHON_SEAMS, ROOT, VITEST_SEAMS
-from taking_turns import taking_turns
+from project_settings import ROOT, SEAM_TEST
+from memory_budget import a_run, started_as
 
 # A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
@@ -27,39 +28,61 @@ SLOWEST_SHOWN = 5
 
 
 @dataclass(frozen=True)
+class Seam:
+    """One program's seam, by its one test file from the repository's root."""
+
+    path: str
+
+    @property
+    def is_python(self) -> bool:
+        return self.path.endswith(".py")
+
+
+def seams() -> list[Seam]:
+    """Every seam, by the test files git would keep, the Python ones first."""
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    tests = [path for path in listed if SEAM_TEST.search(path) and (ROOT / path).is_file()]
+    return [Seam(path) for path in sorted(tests, key=lambda path: (not path.endswith(".py"), path))]
+
+
+@dataclass(frozen=True)
 class Test:
-    """One test, as its name is printed: under the program it enters, and its feature."""
+    """One test, as its name is printed: under the program it enters, and its feature; and how long it took."""
 
     program: str
     # The feature the test sits under, its class or describe block; empty when it sits under none.
     feature: str
     name: str
-
-
-@dataclass(frozen=True)
-class Timed:
-    """One test, by its full name, and how long it took."""
-
-    name: str
     seconds: float
 
 
-class RunFailed(Exception):
-    """A test runner's tests failed; the message is what it said, and any advice on fixing it."""
+@dataclass(frozen=True)
+class SeamRun:
+    """One seam's run: its tests, each with its time in seconds, or, when they failed, what its test runner said."""
+
+    seam: Seam
+    tests: list[Test]
+    failure: str | None
 
 
 class Stuck(Exception):
     """A test runner was still going at the Hang stop and was stopped; the message is what it had said."""
 
 
-def run_and_time() -> int:
-    """Runs and prints the Tests and how long they took: 0 when its tests pass, 1 when they fail or it is stuck. On the
-    Mac it waits its turn first, untimed."""
-    with taking_turns():
-        started = time.monotonic()  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
+def run_and_time(seams: list[Seam]) -> int:
+    """Runs these seams' tests, each even after one fails, and prints how long they took and, last, whether each seam
+    passed, then any wait for the memory budget: 0 when every seam passes, 1 when one fails or the run is stuck."""
+    with a_run(started_as(), print):
+        started = time.monotonic()
         try:
             with tempfile.TemporaryDirectory() as scratch:
-                tests, times = run_tests(Path(scratch), started + HANG_STOP_SECONDS)
+                runs = [run_seam(seam, Path(scratch), started + HANG_STOP_SECONDS) for seam in seams]
         except Stuck as stuck:
             print(stuck)
             print(
@@ -67,18 +90,23 @@ def run_and_time() -> int:
                 "stuck, not slow. What it said up to then is above."
             )
             return 1
-        except RunFailed as failure:
-            print(failure)
-            return 1
-        slowest = sorted(times, key=lambda timed: timed.seconds, reverse=True)[:SLOWEST_SHOWN]
-        took = time.monotonic() - started  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
+        failed = [run for run in runs if run.failure is not None]
+        for run in failed:
+            print(run.failure)
+        took = time.monotonic() - started
         print(f"The Tests took {as_duration(took)}.")
-        print(f"The {len(slowest)} slowest tests:")
-        for timed in slowest:
-            print(f"  {as_duration(timed.seconds)}  {timed.name}")
-        print(f"\nWhat the product promises: {len(tests)} tests")
-        print_test_names(tests)
-        return 0
+        if not failed:
+            tests = [test for run in runs for test in run.tests]
+            slowest = sorted(tests, key=lambda test: test.seconds, reverse=True)[:SLOWEST_SHOWN]
+            print(f"The {len(slowest)} slowest tests:")
+            for test in slowest:
+                print(f"  {as_duration(test.seconds)}  {full_name(test)}")
+            print(f"\nWhat the product promises: {len(tests)} tests")
+            print_test_names(tests)
+        print("\nEach seam:")
+        for run in runs:
+            print(f"  {'failed' if run.failure is not None else 'passed'}  {run.seam.path}")
+        return 1 if failed else 0
 
 
 def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.CompletedProcess[str]:
@@ -93,7 +121,7 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
         start_new_session=True,
     ) as process:
         try:
-            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))  # noqa: TID251 - the tooling isn't Voicewell, so it times real runs by the machine's clock
+            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGINT)
             try:
@@ -105,33 +133,43 @@ def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.C
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def run_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """Every test of both test runners, and each one's time, within one Hang stop. RunFailed when a test fails, Stuck at
-    the Hang stop."""
-    python, python_times = python_tests(scratch, hang_stop_at)
-    pages, page_times = page_tests(scratch, hang_stop_at)
-    return python + pages, python_times + page_times
+def run_seam(seam: Seam, scratch: Path, hang_stop_at: float) -> SeamRun:
+    """One seam's tests, run by its own test runner until the Tests' Hang stop; Stuck at the Hang stop. A seam file
+    missing, or holding no tests, fails the seam."""
+    report = scratch / f"{Path(seam.path).name}.report"
+    if seam.is_python:
+        command = [sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", seam.path]
+    else:
+        # The default reporter says what failed; the JSON one gives the names.
+        command = [
+            str(ROOT / "node_modules/.bin/vitest"),
+            "run",
+            "--reporter=default",
+            "--reporter=json",
+            f"--outputFile.json={report}",
+            seam.path,
+        ]
+    ran = run_until_hang_stop(command, hang_stop_at)
+    if ran.returncode != 0:
+        return SeamRun(seam, [], ran.stdout + ran.stderr)
+    return SeamRun(seam, python_tests(seam, report) if seam.is_python else page_tests(seam, report), None)
 
 
-def python_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """The Python seams' tests and each test's time, from pytest's report."""
-    report = scratch / "pytest.xml"
-    # A seam file missing, or holding no tests, fails the run.
-    run_seam_tests([sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *PYTHON_SEAMS], hang_stop_at)
+def python_tests(seam: Seam, report: Path) -> list[Test]:
+    """A Python seam's tests and each one's time, from pytest's report."""
     tests = []
-    times = []
     for case in ElementTree.parse(report).getroot().iter("testcase"):
-        folder, file, *test_class = case.attrib["classname"].split(".")
-        seam = f"{folder}/{file}.py"
-        took = float(case.attrib["time"])
-        test = Test(
-            PYTHON_SEAMS[seam].title,
-            readable_feature("".join(test_class)),
-            case.attrib["name"].removeprefix("test_").replace("_", " "),
+        # The class name pytest reports is the test file's dotted path, then its class, if any.
+        test_class = case.attrib["classname"].split(".")[len(Path(seam.path).with_suffix("").parts) :]
+        tests.append(
+            Test(
+                seam.path,
+                readable_feature("".join(test_class)),
+                case.attrib["name"].removeprefix("test_").replace("_", " "),
+                float(case.attrib["time"]),
+            )
         )
-        tests.append(test)
-        times.append(Timed(full_name(test), took))
-    return tests, times
+    return tests
 
 
 def full_name(test: Test) -> str:
@@ -139,37 +177,15 @@ def full_name(test: Test) -> str:
     return " › ".join(part for part in (test.program, test.feature, test.name) if part)
 
 
-def page_tests(scratch: Path, hang_stop_at: float) -> tuple[list[Test], list[Timed]]:
-    """The page seam's tests, the Phone page's, and each one's time."""
-    report = scratch / "vitest.json"
-    # The default reporter says what failed; the JSON one gives the names.
-    run_seam_tests(
-        [
-            str(ROOT / "node_modules/.bin/vitest"),
-            "run",
-            "--reporter=default",
-            "--reporter=json",
-            f"--outputFile.json={report}",
-        ],
-        hang_stop_at,
-    )
+def page_tests(seam: Seam, report: Path) -> list[Test]:
+    """A page seam's tests and each one's time, from Vitest's report."""
     tests = []
-    times = []
     for file in json.loads(report.read_text())["testResults"]:
-        seam = VITEST_SEAMS[Path(file["name"]).relative_to(ROOT).as_posix()]
         for result in file["assertionResults"]:
             # A describe block is the feature, as a test class is in Python.
-            test = Test(seam.title, " › ".join(result["ancestorTitles"]), result["title"])
-            tests.append(test)
-            times.append(Timed(full_name(test), (result.get("duration") or 0) / 1000))
-    return tests, times
-
-
-def run_seam_tests(command: list[str], hang_stop_at: float) -> None:
-    """Runs one test runner until the Tests' Hang stop; RunFailed carries what it said on a failure."""
-    run = run_until_hang_stop(command, hang_stop_at)
-    if run.returncode != 0:
-        raise RunFailed(run.stdout + run.stderr)
+            feature = " › ".join(result["ancestorTitles"])
+            tests.append(Test(seam.path, feature, result["title"], (result.get("duration") or 0) / 1000))
+    return tests
 
 
 def readable_feature(test_class: str) -> str:
@@ -243,6 +259,13 @@ if __name__ == "__main__":
                 print(breach)
             sys.exit(1 if breaches else 0)
         case ["tests"]:
-            sys.exit(run_and_time())
+            sys.exit(run_and_time(seams()))
+        case ["tests", *paths]:
+            by_path = {seam.path: seam for seam in seams()}
+            for path in paths:
+                if path not in by_path:
+                    print(f"{path} is no test seam. The seams are:", *by_path, sep="\n  ", file=sys.stderr)
+                    sys.exit(2)
+            sys.exit(run_and_time([by_path[path] for path in paths]))
         case _:
-            sys.exit("Usage: check_runs.py tests|limits")
+            sys.exit("Usage: check_runs.py tests [seam file...] | limits")

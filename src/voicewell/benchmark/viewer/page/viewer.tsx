@@ -1,8 +1,7 @@
-// The Viewer: a whole run, beside the last run it is compared with, in one frame. A status filter and a title row with
-// the Clip picker head its columns: the left column's accordion of Errors, the whole run and the Clip's scores; the
-// real Phone page's screen in an iPhone 14 Pro's shape, fed each message the Phone received at its moment in this run;
-// and a player bar over the timeline of what was said, shown and done inside, with the current-time panel beside it. Built apart
-// from the Phone page, so it never ships with the Front desk.
+// The Viewer: a whole run, beside the last run it is compared with, in one frame: the left column's accordion of
+// Errors, the whole run and the Clip's scores; the real Phone page's screen, fed each message the Phone received at its
+// moment in this run; and a player bar over the timeline of what was said, shown and done inside. Built apart from the
+// Phone page, so it never ships with the Front desk.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClipViewer } from "./clip_view";

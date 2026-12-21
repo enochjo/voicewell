@@ -1,6 +1,6 @@
-"""The shape check: fails, printing what is wrong, when a test or anything kept for tests sits outside the seam files,
-a seam test imports past its seam, a seam file is missing, Vitest's seams disagree with the project settings, or a
-folder offers a name nothing outside it imports, or misses one that something does."""
+"""The shape check: fails, printing what is wrong, when a test or anything kept for tests isn't named as a seam's test
+file, so its test runner would miss it, or a folder offers a name nothing outside it imports, or misses one that
+something does."""
 
 import ast
 import re
@@ -8,13 +8,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from project_settings import ROOT, SEAMS, VITEST_SEAMS, Seam
+from project_settings import ROOT, SEAM_TEST
 
 TEST_FOLDERS = {"tests", "test", "__tests__"}
 TEST_FILE_NAME = re.compile(r"^(test_.*\.py|.*_test\.py|conftest\.py|.*\.(test|spec)\.[cm]?[jt]sx?)$")
 SCRIPT_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"}
 TEST_LIBRARY_IMPORT = re.compile(r"""(from|import|require\()\s*['"]vitest['"]""")
-SCRIPT_IMPORT = re.compile(r"""(?:from|import|import\(|require\()\s*['"]([^'"]+)['"]""")
 
 
 def project_files() -> list[str]:
@@ -29,17 +28,13 @@ def project_files() -> list[str]:
     return [path for path in listed.splitlines() if (ROOT / path).is_file()]
 
 
-def is_allowed_place(path: str) -> bool:
-    return any(path == seam.path for seam in SEAMS)
-
-
 def looks_like_a_test(path: str) -> bool:
     """A test file by its name or folder, or a file that uses a test library."""
     file = Path(path)
     if TEST_FILE_NAME.match(file.name) or TEST_FOLDERS.intersection(file.parts[:-1]):
         return True
     if file.suffix == ".py":
-        # pytest runs only the seam files, so a test function elsewhere never runs; using pytest is what shows one.
+        # pytest runs only files named as tests, so a test function elsewhere never runs; using pytest is what shows one.
         tree = ast.parse((ROOT / file).read_text(), filename=path)
         return any(
             isinstance(node, ast.Import | ast.ImportFrom) and "pytest" in imported_modules(node)
@@ -66,55 +61,6 @@ def is_module(dotted: str) -> bool:
     path = ROOT / "src" / Path(*dotted.split("."))
     # Named exactly, since the Mac's disk would also find conditions.py for CONDITIONS.
     return path.parent.is_dir() and bool({path.name, f"{path.name}.py"} & {one.name for one in path.parent.iterdir()})
-
-
-def python_seam_breaches(seam: Seam) -> list[str]:
-    path = seam.path
-    tree = ast.parse((ROOT / path).read_text(), filename=path)
-    breaches = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Import | ast.ImportFrom):
-            continue
-        reached = ["(a relative import)"] if isinstance(node, ast.ImportFrom) and node.level else imported_modules(node)
-        for module in reached:
-            if module.split(".")[0] in ("voicewell", "(a relative import)") and module not in seam.interface:
-                breaches.append(
-                    f"{path}:{node.lineno} imports {module}, past its seam; "
-                    f"its seam test imports only {', '.join(sorted(seam.interface))}"
-                )
-    return breaches
-
-
-def page_seam_breaches(seam: Seam) -> list[str]:
-    breaches = []
-    text = (ROOT / seam.path).read_text()
-    allowed = {(ROOT / interface).as_posix() for interface in seam.interface}
-    for match in SCRIPT_IMPORT.finditer(text):
-        target = match.group(1)
-        if target in seam.libraries:
-            continue
-        reached = (ROOT / seam.path).parent.joinpath(target).resolve()
-        if re.sub(r"\.[cm]?[jt]sx?$", "", reached.as_posix()) not in allowed:
-            line = text.count("\n", 0, match.start()) + 1
-            breaches.append(
-                f"{seam.path}:{line} imports {target}, past its seam; "
-                f"{seam.title}'s test imports only {', '.join(sorted(seam.interface))}"
-            )
-    return breaches
-
-
-def test_runner_config_breaches() -> list[str]:
-    """Where vitest.config.ts, which can't read pyproject.toml, disagrees with it."""
-    breaches = []
-    vitest = (ROOT / "vitest.config.ts").read_text()
-    include = re.search(r"\binclude:\s*\[([^\]]*)\]", vitest)
-    included = re.findall(r"""['"]([^'"]+)['"]""", include.group(1)) if include else []
-    if included != list(VITEST_SEAMS):
-        breaches.append(
-            f"vitest.config.ts includes {', '.join(included) or 'nothing'}, but pyproject.toml's seams Vitest runs "
-            f"are {', '.join(VITEST_SEAMS)}"
-        )
-    return breaches
 
 
 def offered_names(init: Path) -> set[str]:
@@ -194,25 +140,15 @@ def interface_breaches(files: list[str]) -> list[str]:
 def check_shape() -> int:
     files = project_files()
     breaches = [
-        f"{path} is a test, or kept for tests, outside pyproject.toml's seam files"
+        f"{path} is a test, or kept for tests, but isn't named as a test: a program's tests sit in one file beside it, "
+        "named test_<program>.py or <program>.test.ts, and anything else kept for tests is a program of its own"
         for path in files
-        if not is_allowed_place(path) and looks_like_a_test(path)
+        if looks_like_a_test(path) and not SEAM_TEST.search(path)
     ]
-    for seam in SEAMS:
-        if seam.path not in files:
-            breaches.append(f"{seam.path}, {seam.title}'s seam test file in pyproject.toml, is missing")
-        elif seam.is_python:
-            breaches += python_seam_breaches(seam)
-        else:
-            breaches += page_seam_breaches(seam)
-    breaches += test_runner_config_breaches()
     for breach in breaches:
         print(breach)
     if breaches:
-        print(
-            "Tests live only in the seam files pyproject.toml lists, and reach a program only through its seam "
-            "(CODING_STANDARDS.md)."
-        )
+        print("Every program is a seam, its tests in one file beside it (CODING_STANDARDS.md).")
     interface = interface_breaches(files)
     for breach in interface:
         print(breach)

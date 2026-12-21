@@ -300,7 +300,7 @@ retire_the_fixed_session_address() {
 
 run_wizard() {
 
-TOTAL_STAGES=12
+TOTAL_STAGES=11
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -377,23 +377,6 @@ else
     paste_key cloudflare-api-token "Paste the token (hidden):"
   done
   printf '  %s✓ Cloudflare accepts the token%s\n' "$GREEN" "$RESET"
-fi
-pause
-
-stage "Hugging Face: a read-only token"
-if works hugging-face; then
-  say "Hugging Face's token is already saved and works. Nothing to do here."
-else
-  say "A GPU downloads the speech models from Hugging Face as it starts, with this token."
-  say "It only reads: it can't change anything on your Hugging Face account."
-  open_url "https://huggingface.co/settings/tokens"
-  step "Create new token. Token type: Read. Name: voicewell. Create token, then copy it."
-  paste_key huggingface-token "Paste the token (hidden):"
-  until works hugging-face; do
-    warn "Hugging Face refuses that token. Copy it again."
-    paste_key huggingface-token "Paste the token (hidden):"
-  done
-  printf '  %s✓ Hugging Face accepts the token%s\n' "$GREEN" "$RESET"
 fi
 pause
 

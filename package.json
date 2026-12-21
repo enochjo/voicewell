@@ -2,25 +2,25 @@
   "name": "voicewell-phone-page",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "phone_page/page",
+    "phone_page/scripted",
+    "phone_page/harness",
+    "src/voicewell/benchmark/viewer/page"
+  ],
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
     "jsqr": "1.4.0",
     "playwright": "1.66.1",
+    "rolldown": "1.3.4",
     "stylelint": "18.2.0",
     "stylelint-declaration-strict-value": "1.13.0",
     "typescript": "7.0.2",
+    "uqr": "0.1.3",
     "vite": "8.4.0",
     "vitest": "5.1.2"
   },
   "allowScripts": {
     "fsevents": false
-  },
-  "dependencies": {
-    "@phosphor-icons/react": "2.1.10",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "uqr": "0.1.3"
   }
 }

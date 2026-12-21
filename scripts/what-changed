@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# scripts/what-changed <commit> [<later commit, HEAD if left out>] prints `documents` when only Markdown files or docs/
-# changed, or nothing did, so no check is needed; otherwise `other`. The one place that says what a document is.
+# scripts/what-changed <commit> [<later commit, HEAD if left out>] prints `documents` when only Markdown files, images
+# or docs/ changed, or nothing did, so no check is needed; otherwise `other`. The one place that says what a document is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 changed=$(git diff --name-only "$1" "${2:-HEAD}")
-not_documents=$(grep -vE '\.md$|^docs/' <<< "$changed" || true)
+not_documents=$(grep -viE '\.(md|png|jpe?g|gif|webp|avif|svg)$|^docs/' <<< "$changed" || true)
 if [[ -z "$not_documents" ]]; then echo documents; else echo other; fi

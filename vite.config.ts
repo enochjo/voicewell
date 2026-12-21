@@ -1,10 +1,10 @@
 import { defineConfig } from "vite";
 
-// Builds the Phone page into plain browser files in phone_page/dist, which the Front desk serves.
+// Builds the Page into plain browser files in phone_page/dist, which the Front desk serves.
 export default defineConfig({
-  root: "phone_page",
+  root: "phone_page/page",
   build: {
-    outDir: "dist",
+    outDir: "../dist",
     emptyOutDir: true,
   },
 });

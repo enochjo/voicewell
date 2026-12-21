@@ -7,7 +7,7 @@ set -uo pipefail
 source "$(dirname "$0")/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare runpod runpod-secrets anthropic
-  hugging-face google tigris shelf stripe aihub)
+  google tigris shelf stripe aihub)
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -114,13 +114,6 @@ check_anthropic() {
     return 0
   fi
   ok Anthropic "the key reaches $haiku"
-}
-
-check_hugging_face() {
-  need "Hugging Face" huggingface-token || return 0
-  if [[ "$(status https://huggingface.co/api/whoami-v2 <<< "authorization: Bearer $(key huggingface-token)")" == 200 ]]; then
-    ok "Hugging Face" "the token is accepted"
-  else bad "Hugging Face" "Hugging Face refuses the token: make one with scripts/set-up-accounts"; fi
 }
 
 # AI Hub's key-check address, which aihubshell names: it answers {"msg":"login fail","code":401} to a wrong key.

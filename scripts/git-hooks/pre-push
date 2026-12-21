@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# The push gate: refuses any push to main, and any push whose changes fail the Static checks; a push of only documents is not
-# checked, but one that merges in main counts main's files. git push --no-verify skips it.
+# The push gate: refuses any push to main, and any push whose changes fail the Static checks; only documents go unchecked.
+# A push that merges in main counts main's files, one sharing no history all its files; git push --no-verify skips it.
 set -euo pipefail
 # The checkout being pushed from, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)"
+# It needs no library itself: the Static checks set themselves up, and only if they run.
+# shellcheck source=scripts/entry.sh
+source scripts/entry.sh
 
 # A deleted ref's local commit, and a new branch's remote commit, are all zeros.
 remote="$1"
@@ -18,7 +21,11 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   # A new branch is compared with the newest of its commits the remote already has.
   if [[ "$remote_sha" =~ ^0+$ ]]; then
     # shellcheck disable=SC2046 # each of the remote's branch tips is its own argument, and a commit id has no space
-    remote_sha=$(git merge-base "$local_sha" $(git for-each-ref --format='%(objectname)' "refs/remotes/$remote"))
+    if ! remote_sha=$(git merge-base "$local_sha" $(git for-each-ref --format='%(objectname)' "refs/remotes/$remote") 2>/dev/null); then
+      echo "$remote_ref: this branch shares no history with the remote, so all its files count as changed."
+      # Git's empty tree, which every file differs from.
+      remote_sha=$(git hash-object -t tree /dev/null)
+    fi
   fi
   [[ "$(scripts/what-changed "$remote_sha" "$local_sha")" == documents ]] || to_check+=("$local_sha")
 done

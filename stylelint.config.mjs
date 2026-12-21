@@ -1,6 +1,6 @@
 // The Phone page's look check, run by scripts/check: every colour, size, spacing step, corner and timing in its style
-// sheets is a token from phone_page/src/tokens.css, the one sheet that may write a raw value.
-const useAToken = "use a token from phone_page/src/tokens.css";
+// sheets is a token from phone_page/page/src/tokens.css, the one sheet that may write a raw value.
+const useAToken = "use a token from phone_page/page/src/tokens.css";
 
 export default {
   plugins: ["stylelint-declaration-strict-value"],
@@ -53,11 +53,11 @@ export default {
     // Motion runs only through the motion module, which steps it on the page's clock.
     "property-disallowed-list": [
       ["/^transition/", "/^animation/"],
-      { message: "Motion runs through phone_page/src/motion.ts, on the page's clock" },
+      { message: "Motion runs through phone_page/page/src/motion.ts, on the page's clock" },
     ],
     "at-rule-disallowed-list": [
       ["keyframes"],
-      { message: "Motion runs through phone_page/src/motion.ts, on the page's clock" },
+      { message: "Motion runs through phone_page/page/src/motion.ts, on the page's clock" },
     ],
     "unit-disallowed-list": [
       ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
@@ -66,7 +66,7 @@ export default {
   },
   overrides: [
     {
-      files: ["phone_page/src/tokens.css"],
+      files: ["phone_page/page/src/tokens.css"],
       rules: {
         "scale-unlimited/declaration-strict-value": null,
         "color-no-hex": null,

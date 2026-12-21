@@ -19,12 +19,12 @@ import torch
 import torchaudio.compliance.kaldi
 import torchaudio.functional
 import torchaudio.pipelines
-from huggingface_hub import hf_hub_download
 from transformers import AutoModelForAudioFrameClassification, AutoModelForCTC, AutoProcessor
 from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization import (
     Nemotron3DiarizationSpeakerCache,
 )
 
+from voicewell import model_mirror
 from voicewell.candidates import TODAY
 from voicewell.hearing.listener import GUESSES, RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.hearing.listener.listening import (
@@ -40,16 +40,64 @@ _machine_seconds = time.perf_counter  # noqa: TID251 - an adapter may reach the 
 # The speech model's pinned build of each size, as a Candidate model names it, each run at half precision: the 3B is
 # today's, the 7B and 1B candidates the Benchmark records.
 SPEECH_MODELS = {
-    "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
-    "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
-    "1B": ("hf-audio/omniasr-ctc-1b-v2", "9e5b822cfca5bdbb03d8a0d42ff736189e15f5b2"),
+    "3B": model_mirror.PinnedModel(
+        fetched_from="hf-audio/omniasr-ctc-3b-v2 at e7483763385b84177e31d6c211ba6e95b3be1688",
+        licence="Apache 2.0",
+        files={
+            "config.json": "d91f074e40a382b8179739df6b210f7663414b146cb06b8d212d9ef859cc0423",
+            "generation_config.json": "a8611bc29e775ff76a386561dbca93a109942a0af892b3f5ef3e34177631530b",
+            "processor_config.json": "a10989ad59cb43856bea75bdbee9aa5b35767bfc5c71c51bca3e312a517403c4",
+            "tokenizer.json": "ad1af93a20c047647cbbaeaee9194571785287aa020b92cc4bf73a2c2906d41b",
+            "tokenizer_config.json": "bef82574b666d6d3ad0d28f7047e72bb8f6fa3e05c99b2e67ac03ddc80656d44",
+            "model.safetensors": "7a90b7745fe668cc13c9611eaaae1e696c2fbffff1bb33986f6fcc161409de3f",
+            "README.md": "eb1567e7500e13a9ac55bb2de40e6ad3f821ec63579f0687d833d4a76ea4b40a",
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        },
+    ),
+    "7B": model_mirror.PinnedModel(
+        fetched_from="hf-audio/omniasr-ctc-7b-v2 at c301762661677195556eae00df715d9cd6f73111",
+        licence="Apache 2.0",
+        files={
+            "config.json": "6ac6f142e5c6bf0fd32797aef8454af81fe30b2d0d40552ed6b76c09788e4c56",
+            "generation_config.json": "a8611bc29e775ff76a386561dbca93a109942a0af892b3f5ef3e34177631530b",
+            "processor_config.json": "a10989ad59cb43856bea75bdbee9aa5b35767bfc5c71c51bca3e312a517403c4",
+            "tokenizer.json": "ad1af93a20c047647cbbaeaee9194571785287aa020b92cc4bf73a2c2906d41b",
+            "tokenizer_config.json": "bef82574b666d6d3ad0d28f7047e72bb8f6fa3e05c99b2e67ac03ddc80656d44",
+            "model.safetensors": "c8308c64146def0f890227900bdbe73bb4430aa471e198e6b9c5b3b61e5faa58",
+            "README.md": "5c15666a1ddb69382dc579d4a0eb06c64ad73d6ddf0ad85d9c906420b93a2fe8",
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        },
+    ),
+    "1B": model_mirror.PinnedModel(
+        fetched_from="hf-audio/omniasr-ctc-1b-v2 at 9e5b822cfca5bdbb03d8a0d42ff736189e15f5b2",
+        licence="Apache 2.0",
+        files={
+            "config.json": "b18148c6a926b2c4b2841eb88c732a8e36af94a832d21ee4025fcea92f5b1227",
+            "generation_config.json": "a8611bc29e775ff76a386561dbca93a109942a0af892b3f5ef3e34177631530b",
+            "processor_config.json": "a10989ad59cb43856bea75bdbee9aa5b35767bfc5c71c51bca3e312a517403c4",
+            "tokenizer.json": "ad1af93a20c047647cbbaeaee9194571785287aa020b92cc4bf73a2c2906d41b",
+            "tokenizer_config.json": "bef82574b666d6d3ad0d28f7047e72bb8f6fa3e05c99b2e67ac03ddc80656d44",
+            "model.safetensors": "0e01db42fe37ee6fc60b69652e0c92433ce94b79009a2bf98735f783f3bab897",
+            "README.md": "8582aabc832467871e59fef5e8e459ce80d8cbff9a64cd5109a38bc687ef322f",
+            "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        },
+    ),
 }
 SPEECH_MODEL_PRECISION = torch.float16
 # Each window is brought to zero mean and unit variance at this precision, before the speech model hears it at its own.
 SPEECH_NORM_PRECISION = torch.float32
 # The Diarizer's pinned build, at full precision in its low_latency streaming mode.
-DIARIZER = "nvidia/Nemotron-3-Diarization"
-DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+DIARIZER = model_mirror.PinnedModel(
+    fetched_from="nvidia/Nemotron-3-Diarization at 52a432672732425e4c19765b9fec9b5810e6f4ba",
+    licence="OpenMDW 1.1",
+    files={
+        "config.json": "dd795ec07ffa09acf18d231aa3fa8642aa5c521760953754e02559a7413b6873",
+        "processor_config.json": "91726746788a024a2f0f2f699a6c3667f0d74e6a0e9288fc44fe3018e23af68e",
+        "model.safetensors": "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6",
+        "README.md": "111370508eeeb0f397b13cef6c0d5c6cfa55a0f7089c8df7dd54dd2e8e597e86",
+        "LICENSE": "1acdff543cba247654df9aef60c38e28585a6fa0cd9cdf8eea92d23207a62401",
+    },
+)
 DIARIZER_PRECISION = torch.float32
 DIARIZER_MODE = "low_latency"
 # The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
@@ -61,9 +109,16 @@ SHORTEST_WINDOW = 400
 # The audio, in samples, behind each frame of the Diarizer's: 10 ms.
 DIARIZER_FRAME_SAMPLES = 160
 # The voiceprint model's pinned build, WeSpeaker's ResNet34-LM trained on VoxCeleb, at full precision: its weights
-# alone, CC BY 4.0, the same as pyannote's copy measured in docs/research/voiceprint-models-on-test-clips.md.
-VOICEPRINT_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
-VOICEPRINT_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
+# alone, the same as pyannote's copy measured in docs/research/voiceprint-models-on-test-clips.md.
+VOICEPRINT_MODEL = model_mirror.PinnedModel(
+    fetched_from="Wespeaker/wespeaker-voxceleb-resnet34-LM at f0c48c298fd835726c27956a5d617bad7115627e",
+    licence="CC BY 4.0",
+    files={
+        "avg_model": "9872b375f2c6a3851ca471cbbf59e06efd23a627d78bf5872e1f0269fd298449",
+        "README.md": "af2f6592a73d1333b872f75c6047f24bd1bb53346c0597edc1544140aa9c7e73",
+        "LICENSE": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+    },
+)
 VOICEPRINT_MODEL_PRECISION = torch.float32
 # How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi filter banks over frames this long
 # and this far apart, through this window, with no dither or energy, of sound scaled as 16-bit samples.
@@ -86,17 +141,17 @@ _PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
 CGROUPS = Path("/sys/fs/cgroup")
 
 
-def _builds(size: str, model: str, revision: str) -> tuple[str, ...]:
-    """The models' builds with the Omnilingual CTC speech model of `size`, `model` at `revision`."""
+def _builds(size: str, speech_model: model_mirror.PinnedModel) -> tuple[str, ...]:
+    """The models' builds with the Omnilingual CTC speech model of `size`, `speech_model`."""
     return (
-        f"Omnilingual CTC {size}, {model} at {revision}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
+        f"Omnilingual CTC {size}, {speech_model.fetched_from}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
         f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
         f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
         f"{SPEECH_NORM_GUARD}",
-        f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
+        f"Nemotron 3 Diarization, {DIARIZER.fetched_from}, {_PRECISION[DIARIZER_PRECISION]}, "
         f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
         f"frames of {DIARIZER_FRAME_SAMPLES} samples",
-        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL} at {VOICEPRINT_MODEL_REVISION}, "
+        f"WeSpeaker ResNet34-LM, {VOICEPRINT_MODEL.fetched_from}, "
         f"{_PRECISION[VOICEPRINT_MODEL_PRECISION]}, hearing {VOICEPRINT_BANDS} Kaldi filter banks over "
         f"{VOICEPRINT_FRAME_MS} ms {VOICEPRINT_WINDOW} frames {VOICEPRINT_SHIFT_MS} ms apart, no dither, no energy, "
         f"of sound scaled by {VOICEPRINT_SCALE}, its spread guarded by {VOICEPRINT_SPREAD_GUARD}",
@@ -105,7 +160,7 @@ def _builds(size: str, model: str, revision: str) -> tuple[str, ...]:
 
 class GpuModels:
     """The GPU listener's three models at their pinned builds, the speech model of the size `speech_model` names, loaded
-    once on this machine's GPU and shared by every session it hears, downloaded first with HF_TOKEN's key if missing.
+    once on this machine's GPU and shared by every session it hears, read first from the Model mirror if missing.
     Made once per program; holds the program's CPU threads to the `cores_offered` by this machine. Stops the program,
     saying why, before downloading anything when this machine has no GPU: the models never run on a CPU."""
 
@@ -113,8 +168,7 @@ class GpuModels:
     def builds_of(speech_model: str) -> tuple[str, ...]:
         """The models' builds with the speech model of the size `speech_model`: everything that changes what the models
         put out, so a change to any makes all Stored model outputs stale."""
-        model, revision = SPEECH_MODELS[speech_model]
-        return _builds(speech_model, model, revision)
+        return _builds(speech_model, SPEECH_MODELS[speech_model])
 
     def __init__(self, speech_model: str = TODAY.speech_model) -> None:
         if not torch.cuda.is_available():
@@ -133,23 +187,24 @@ class GpuModels:
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
         self.builds = self.builds_of(speech_model)
-        model, revision = SPEECH_MODELS[speech_model]
-        self.speech_model: Any = AutoModelForCTC.from_pretrained(model, revision=revision, dtype=SPEECH_MODEL_PRECISION)
+        speech_folder = model_mirror.folder(SPEECH_MODELS[speech_model])
+        self.speech_model: Any = AutoModelForCTC.from_pretrained(speech_folder, dtype=SPEECH_MODEL_PRECISION)
         self.speech_model.to(self.device).eval()
         # transformers leaves AutoProcessor.from_pretrained unannotated.
-        tokenizer = AutoProcessor.from_pretrained(model, revision=revision).tokenizer  # type: ignore[no-untyped-call]
+        tokenizer = AutoProcessor.from_pretrained(speech_folder).tokenizer  # type: ignore[no-untyped-call]
         silent = {*tokenizer.all_special_ids, self.speech_model.config.blank_token_id}
         # What each of the speech model's tokens adds to what was said: its letters, a word break " ", or nothing.
         self.spellings = [
             "" if number in silent else token
             for number, token in enumerate(tokenizer.convert_ids_to_tokens(list(range(len(tokenizer)))))
         ]
+        diarizer_folder = model_mirror.folder(DIARIZER)
         self.diarizer: Any = AutoModelForAudioFrameClassification.from_pretrained(
-            DIARIZER, revision=DIARIZER_REVISION, dtype=DIARIZER_PRECISION
+            diarizer_folder, dtype=DIARIZER_PRECISION
         )
         self.diarizer.to(self.device).eval()
         # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU.
-        processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)  # type: ignore[no-untyped-call]
+        processor: Any = AutoProcessor.from_pretrained(diarizer_folder)  # type: ignore[no-untyped-call]
         processor.set_streaming_mode(DIARIZER_MODE)
         # A step's own frames, without the look-ahead after them that its next step opens with.
         self.chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
@@ -162,7 +217,7 @@ class GpuModels:
         )
         self.diarizer_view = _DiarizerView(processor, self.device)
         weights = torch.load(
-            hf_hub_download(VOICEPRINT_MODEL, "avg_model", revision=VOICEPRINT_MODEL_REVISION),
+            model_mirror.folder(VOICEPRINT_MODEL) / "avg_model",
             map_location="cpu",
             weights_only=True,
         )

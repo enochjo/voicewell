@@ -528,9 +528,8 @@ const ROW_GAP = 10;
 const LEAST_ROW = 48;
 const BARE_BELOW = 46;
 
-// The Diarization timeline at the Reference's second `now`, under a red line in its middle: Said and On the phone, then
-// inside the app, Heard and Who said it. A block clicked asks to `select` it and go to it, the timeline gliding there;
-// a drag asks to `scrub`; the block `selected` is outlined.
+// The Diarization timeline at the Reference's second `now`, under a red line in its middle. A block clicked asks to
+// `select` it and go to it, the timeline gliding there; a drag asks to `scrub`; the block `selected` is outlined.
 function Timeline({
   timeline,
   colourOf,

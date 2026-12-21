@@ -1,42 +1,24 @@
-"""What the checks read from the project settings file: the test seams and the modules kept out of the Front desk's
-image. Read on import; a missing or misshapen table stops the check that imported it."""
+"""What the tooling reads from the project settings file, and how it finds a seam's tests. Read on import; a missing or
+misshapen table stops the check that imported it."""
 
+import re
 import tomllib
-from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-
-@dataclass(frozen=True)
-class Seam:
-    """One test seam, as pyproject.toml's [[tool.voicewell.test-seams]] lists it."""
-
-    # Its one test file, from the repository's root.
-    path: str
-    # The program its tests are printed under.
-    title: str
-    # What its test may import: for a Python seam, Voicewell modules; for a page, the paths of what its test reads.
-    interface: frozenset[str]
-    # Test libraries a page's test may import besides its interface; none for a Python seam.
-    libraries: frozenset[str]
-
-    @property
-    def is_python(self) -> bool:
-        return self.path.endswith(".py")
-
+# A seam's one test file, by its path from the root, as its test runner finds it beside its program: test_<program>.py
+# for pytest, or <program>.test.ts for Vitest, whose vitest.config.ts includes the same.
+SEAM_TEST = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*\.test\.ts)$")
 
 with (ROOT / "pyproject.toml").open("rb") as _file:
     _SETTINGS = tomllib.load(_file)["tool"]
-_VOICEWELL = _SETTINGS["voicewell"]
 
-SEAMS = [
-    Seam(seam["path"], seam["title"], frozenset(seam["interface"]), frozenset(seam.get("libraries", [])))
-    for seam in _VOICEWELL["test-seams"]
-]
-PYTHON_SEAMS = {seam.path: seam for seam in SEAMS if seam.is_python}
-# The seams Vitest runs, the Phone page's, by its test file.
-VITEST_SEAMS = {seam.path: seam for seam in SEAMS if not seam.is_python}
+# What test runs on the Mac may hold of its memory at once, and what a WebKit browser and each page it opens hold, in
+# MB, by name: "budget", "webkit-browser", "webkit-page" (scripts/memory_budget.py).
+MEMORY_MB_OF: dict[str, int] = {
+    name.removesuffix("-mb"): size for name, size in _SETTINGS["voicewell"]["memory"].items()
+}
 
 # The contract naming the modules only the session tests and the Benchmark play Phones with.
 KEPT_OUT_OF_THE_IMAGE = "No deployed program loads the Played table"

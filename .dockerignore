@@ -5,11 +5,14 @@
 !package.json
 !package-lock.json
 !vite.config.ts
-!tsconfig.json
-!phone_page/
-phone_page/dist/
+!tsconfig.base.json
+!phone_page/page/
+!phone_page/scripted/package.json
+!phone_page/harness/package.json
 !scripts/build-phone-page
 !src/
 **/__pycache__/
+# Tests sit beside the programs they test, and no deployed program holds one.
+**/test_*.py
 # Only the session tests and the Benchmark play Phones; no deployed program loads the Played table (pyproject.toml's contracts).
 src/voicewell/played_table/
