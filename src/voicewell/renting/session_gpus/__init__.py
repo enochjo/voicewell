@@ -24,6 +24,8 @@ class SessionGpuSettings:
     front_desk_address: str
     # The Anthropic key, which translates the session's Bubbles.
     anthropic_api_key: str
+    # The Hugging Face token the models are downloaded with, under the name its library reads.
+    hf_token: str
     # When RunPod stops the session's GPU, which the session ends itself shortly before.
     stop_at: datetime
     # The name of the Group the session is held for, which it tells every Phone.

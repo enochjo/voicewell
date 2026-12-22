@@ -192,8 +192,6 @@ select = [
 # Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
 "urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
 "http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
-# Reading a model from Hugging Face, anywhere but where a model is added to the Model mirror.
-"huggingface_hub".msg = "Every pinned model is read from the Model mirror, never from Hugging Face (ADR 191)."
 
 [tool.ruff.lint.flake8-bandit]
 # A named exception caught and then skipped is refused too.
@@ -202,8 +200,6 @@ check-typed-exception = true
 [tool.ruff.lint.per-file-ignores]
 # The clock's adapter is where the computer's clock is read.
 "src/voicewell/clock/adapter.py" = ["TID251"]
-# Adding a model to the Model mirror is the one time Hugging Face is read.
-"scripts/mirror_model.py" = ["TID251"]
 # The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
 "scripts/memory_budget.py" = ["TID251"]
 "scripts/check_runs.py" = ["TID251"]
@@ -361,8 +357,6 @@ layers = [
     # The Candidate models are plain names and numbers, kept outside Hearing so the Front desk reads today's build
     # without loading torch.
     "(clock) | (settings) | (trace) | (candidates) | (languages)",
-    # Every pinned model's files, which the languages read GlotLID from, as Hearing and the Benchmark read theirs.
-    "model_mirror",
 ]
 # A session's tests, beside its startup, play Phones with the Played table, as the Benchmark does; no deployed program
 # holds a test (.dockerignore).

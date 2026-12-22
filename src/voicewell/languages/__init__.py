@@ -11,8 +11,6 @@ from typing import Any
 
 import regex
 
-from voicewell import model_mirror
-
 __all__ = [
     "ScoredIn",
     "device_tag",
@@ -375,17 +373,11 @@ def language_of(text: str, source_languages: frozenset[str], last: str | None, s
     return last if last in tied else tied[0]
 
 
-# GlotLID v4's pinned build, run on the processor; the full model, not the small one, far less accurate on short text
-# (docs/research/telling-apart-shared-scripts.md, on branch research/telling-apart-shared-scripts).
-_GLOTLID = model_mirror.PinnedModel(
-    fetched_from="cis-lmu/glotlid at 3895306d5b941d8847d61ab162f68be3aac1964e",
-    licence="Apache 2.0, with its training data's notices in its LICENSE",
-    files={
-        "model_v4.bin": "8885cf6216d3da75aa684fd9f829737f54dc6f26ad865fd1eca85cdbc1358e3c",
-        "LICENSE": "0f817bb60691dd6b649d9602a9fe2134a99c43cc20815a3b73c66d8f76f99ccd",
-        "README.md": "18e5e75d6b4f7797c717a0a9f5fd091502ed881a745f831566caa101cacd9469",
-    },
-)
+# GlotLID v4's pinned build, Apache 2.0 plus notices, run on the processor; the full model, not the small one, far less
+# accurate on short text (docs/research/telling-apart-shared-scripts.md, on branch research/telling-apart-shared-scripts).
+_GLOTLID = "cis-lmu/glotlid"
+_GLOTLID_REVISION = "3895306d5b941d8847d61ab162f68be3aac1964e"
+_GLOTLID_FILE = "model_v4.bin"
 
 
 def _told_apart(text: str, tied: list[str], sure: float) -> str | None:
@@ -404,8 +396,9 @@ def _glotlid() -> Any:
     """The language-telling model, loaded once, the first time a tie needs it. Only the programs that hear speech
     install it, so the Front desk, which names languages too, never loads it."""
     import fasttext
+    from huggingface_hub import hf_hub_download
 
-    return fasttext.load_model(str(model_mirror.folder(_GLOTLID) / "model_v4.bin"))
+    return fasttext.load_model(hf_hub_download(_GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
 
 
 def in_their_scripts(word: str, source_languages: frozenset[str]) -> bool:

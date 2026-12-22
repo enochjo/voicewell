@@ -21,20 +21,29 @@ START_UP = (Path(__file__).parent / "start.sh").read_text()
 
 class RunPodSessionGpus:
     """Keeps the Session GPUs port's promises on `runpod`. A GPU fetches its code from, and reaches its Group's voices
-    through, the Front desk at `front_desk_address`. The Anthropic key reaches it only as the RunPod secret named
-    `anthropic_key_secret`, so no account-wide key is in a rental request; only its own tunnel's token is."""
+    through, the Front desk at `front_desk_address`. The Anthropic key and the Hugging Face token reach it only as the
+    RunPod secrets named `anthropic_key_secret` and `huggingface_token_secret`, so a rental request holds no
+    account-wide key, only its own tunnel's token."""
 
-    def __init__(self, runpod: RunPod, front_desk_address: str, anthropic_key_secret: str) -> None:
+    def __init__(
+        self, runpod: RunPod, front_desk_address: str, anthropic_key_secret: str, huggingface_token_secret: str
+    ) -> None:
         self._runpod = runpod
         self._front_desk_address = front_desk_address
         self._code_address = front_desk_address.rstrip("/") + CODE_PATH
         self._anthropic_key_secret = anthropic_key_secret
+        self._huggingface_token_secret = huggingface_token_secret
 
     async def start(
         self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
     ) -> str | None:
         settings = SessionGpuSettings(
-            shared_secret, self._front_desk_address, _secret(self._anthropic_key_secret), stop_at, group_name
+            shared_secret,
+            self._front_desk_address,
+            _secret(self._anthropic_key_secret),
+            _secret(self._huggingface_token_secret),
+            stop_at,
+            group_name,
         )
         # The start-up's own: where it fetches the code, and the tunnel's token.
         start_up = {"CODE_ADDRESS": self._code_address, "TUNNEL_TOKEN": tunnel_token}

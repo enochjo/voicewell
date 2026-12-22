@@ -72,8 +72,10 @@ class FrontDeskSettings:
     tigris_home_bucket: str
     tigris_home_key_id: str
     tigris_home_secret: str
-    # The name of the RunPod secret a session's GPU reads the Anthropic key from, so no key travels in a rental request.
+    # The names of the RunPod secrets a session's GPU reads the Anthropic key and the Hugging Face token from, so no key
+    # travels in a rental request.
     anthropic_key_runpod_secret: str
+    huggingface_token_runpod_secret: str
 
 
 def front_desk(desk: "FrontDesk", phone_page_files: Path, code: bytes) -> Starlette:
@@ -127,7 +129,12 @@ def put_together(settings: FrontDeskSettings) -> "FrontDesk":
     assert domain is not None, "the Front desk's address names its domain"
     return assembled(
         runpod,
-        RunPodSessionGpus(runpod, settings.front_desk_address, settings.anthropic_key_runpod_secret),
+        RunPodSessionGpus(
+            runpod,
+            settings.front_desk_address,
+            settings.anthropic_key_runpod_secret,
+            settings.huggingface_token_runpod_secret,
+        ),
         CloudflareAdapter(settings.cloudflare_api_token, domain),
         clock,
         DATABASE,

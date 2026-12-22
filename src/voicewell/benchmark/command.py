@@ -187,9 +187,11 @@ class _Translating:
 
 @dataclass(frozen=True)
 class _Renting:
-    """Read only by the make-stored-model-outputs command: RunPod's key, which stays on the Mac."""
+    """Read only by the make-stored-model-outputs command: RunPod's key stays on the Mac, and the Hugging Face key goes only to the
+    GPU's model downloads."""
 
     runpod_api_key: str
+    huggingface_token: str
 
 
 def main() -> None:
@@ -208,8 +210,9 @@ def main() -> None:
                 _served(viewer_page(named, mac.runs))
             case MakeStoredModelOutputs(source):
                 renting = read_settings(os.environ, _Renting)
-                # Only the GPU sees these: the Home shelf's keys.
-                secrets = as_environment(home)
+                # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the
+                # models' downloads read it by.
+                secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
                 runpod = Renting(RunPodAdapter(renting.runpod_api_key), clock)
                 gpus = MakingStoredModelOutputs(material.test_set(source), builds, runpod, secrets, _THIS_CHECKOUT)
                 print(hear_on_gpus(mac, gpus))

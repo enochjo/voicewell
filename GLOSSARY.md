@@ -37,10 +37,6 @@ The web address where **Phones** reach one session.
 The files kept between sessions, on Tigris.
 _Avoid_: Bucket
 
-**Model mirror**:
-Every pinned model's files, kept where the project controls them and anyone may read them.
-_Avoid_: Model cache, Hugging Face
-
 **Recording**:
 Everything one **Phone** hears in a session.
 

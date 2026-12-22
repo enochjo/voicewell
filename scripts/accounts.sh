@@ -21,13 +21,14 @@ cloudflare_account() { cloudflare "zones?name=$DOMAIN" | jq -r '.result[0].accou
 # The one table of the settings handed over from the Mac's Keychain: each setting's name, then, after its colon, the
 # Keychain key it is saved as. scripts/bench hands over every one; scripts/set-up-accounts stages RunPod's on Fly.
 KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id
-  TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key
+  TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token
   ANTHROPIC_API_KEY:anthropic-api-key)
 
 # The RunPod secrets a session's GPU reads, so no key travels in a rental: each Front desk setting naming one, then the
 # secret's name, its Keychain key's with - as _, the only names RunPod fills in (docs.runpod.io/pods/templates/secrets).
 # shellcheck disable=SC2034 # read by the scripts that source this
-RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key)
+RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key
+  HUGGINGFACE_TOKEN_RUNPOD_SECRET:huggingface_token)
 # The RunPod secrets of the retired Session key, which a GPU no longer holds, and the Front desk settings naming them.
 # shellcheck disable=SC2034 # read by the scripts that source this
 RETIRED_RUNPOD_SECRETS=(SESSION_KEY_ID_RUNPOD_SECRET:tigris_session_key_id
