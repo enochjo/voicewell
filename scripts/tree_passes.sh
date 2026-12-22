@@ -1,6 +1,6 @@
 # once_per_tree <What> ends the command, saying "<What> already passed on this tree", when it passed on this clean tree
 # in any worktree; else the run's pass is kept if the tree stayed clean. A pass of the Tests or the Drawing keeps the
-# tree's Drawing, which a cached one puts back; drawing_stored_for <tree> names where. Sourced by an entry command.
+# tree's Drawing, which a cached one puts back. Sourced by an entry command.
 # shellcheck shell=bash
 # shellcheck source=scripts/entry.sh
 source scripts/entry.sh

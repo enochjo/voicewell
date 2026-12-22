@@ -1,7 +1,8 @@
-// The try page's front door: the Phone page in the Scripted World, playing the Scene its address names as `scene`; or,
-// naming none there is, the Scene picker, every Scene by name, each opening the page on it.
+// The try page's front door: the Phone page in the Scripted World, open on the Scene its address names as `scene`; or,
+// naming none there is, the picker, every Screen by its Scene's name, each opening the page on it without loading again.
 import { createRoot } from "react-dom/client";
 import { realClock } from "../../page/src/clock";
+import { openPage } from "../../page/src/page";
 import { PlaceTitle, Row, Rows } from "../../page/src/parts";
 import type { Showing } from "../../page/src/world";
 import { SCENES } from "./scenes";
@@ -11,11 +12,11 @@ import "../../page/src/page.css";
 
 export type { Eases, FOR_GOOD } from "../../page/src/motion";
 
-const named = new URLSearchParams(window.location.search).get("scene");
-const scene = SCENES.find((each) => each.name === named);
-const clock = steppedClock();
-// What the page last showed, as the pure piece says, for a check to tell one place, menu page or pop-up from another.
+// The clock the page now open moves by, and what that page last showed, as the pure piece says, for a check to tell one
+// place, menu page or pop-up from another; and what closes it, or the picker.
+let clock: SteppedClock = steppedClock();
 let showing: Showing | null = null;
+let close = () => {};
 // A check steps the page's time itself, having said so before the page loads; on a phone, time keeps up with the
 // phone's own, frame by frame, stepping motion on the page's thread, which may judder where the shipped page doesn't.
 if (!("timeStepped" in window)) {
@@ -26,42 +27,60 @@ if (!("timeStepped" in window)) {
   });
 }
 
-// Opens the picker or the page, and gives the clock the page's time moves by.
-async function pageOpened(): Promise<SteppedClock> {
+// Opens the page on the Scene `named`, or the picker if there is none, in place of whatever was open, as if loaded
+// afresh: at its top, its clock at 0.
+function sceneOpened(named: string | null): void {
+  close();
+  window.scrollTo(0, 0);
+  clock = steppedClock();
+  showing = null;
+  const scene = SCENES.find((each) => each.name === named);
   if (scene === undefined) {
-    createRoot(document.getElementById("page") as HTMLElement).render(
-      <main className="start">
-        <PlaceTitle line="Pick one to open the Phone page on it, then keep tapping.">Scenes</PlaceTitle>
-        <Rows>
-          {SCENES.map(({ name }) => (
-            <Row
-              key={name}
-              label={name}
-              end="opens"
-              onClick={() => {
-                window.location.search = `?${new URLSearchParams({ scene: name })}`;
-              }}
-            />
-          ))}
-        </Rows>
-      </main>,
-    );
+    const root = createRoot(document.getElementById("page") as HTMLElement);
+    root.render(<Picker />);
+    close = () => root.unmount();
   } else {
-    // The page draws itself into the picker's place as it loads, so it loads only once a Scene is picked.
-    const { openPage } = await import("../../page/src/page");
-    openPage(
+    close = openPage(
       scriptedWorld(scene, clock, (now) => {
         showing = now;
       }),
     );
   }
-  return clock;
 }
+
+function Picker() {
+  return (
+    <main className="start">
+      <PlaceTitle line="Pick one to open the Phone page on it, then keep tapping.">Screens</PlaceTitle>
+      <Rows>
+        {SCENES.map(({ name }) => (
+          <Row
+            key={name}
+            label={name}
+            end="opens"
+            onClick={() => {
+              window.history.pushState(null, "", `?${new URLSearchParams({ scene: name })}`);
+              sceneOpened(name);
+            }}
+          />
+        ))}
+      </Rows>
+    </main>
+  );
+}
+
+const sceneInAddress = () => new URLSearchParams(window.location.search).get("scene");
+const openedAsAddressed = () => sceneOpened(sceneInAddress());
+openedAsAddressed();
+// The browser's Back goes back to the picker.
+window.addEventListener("popstate", openedAsAddressed);
 
 /** @public What the try page offers a check, on its window: its time, stepped, and what it shows. */
 export interface TryPage {
-  /** The clock the page's time moves by, once the page has opened. */
-  readonly clock: Promise<SteppedClock>;
+  /** The clock the open page's time moves by. */
+  clock(): SteppedClock;
+  /** Opens the page on the Scene `named`, without loading again: nothing is left of what was open, its time included. */
+  sceneOpened(named: string): void;
   /**
    * Steps the page's time on by `seconds`; ends once the page has drawn it and answered what that drawing set off. If
    * `unseen`, a step that only moved animations of transform and opacity ends at once, its frame left to the next.
@@ -141,19 +160,22 @@ const drawn = () =>
     });
   });
 const offered: TryPage = {
-  clock: pageOpened(),
+  clock: () => clock,
+  sceneOpened,
   stepped: async (seconds, unseen = false) => {
-    const onlyMoved = seconds > 0 && (await offered.clock).step(seconds);
+    const onlyMoved = seconds > 0 && clock.step(seconds);
     if (unseen && onlyMoved) {
       return;
     }
-    if (unseen) {
-      await quiet();
-      if (!frameAnswers()) {
-        return;
-      }
+    await quiet();
+    if (unseen && !frameAnswers()) {
+      return;
     }
-    await drawn();
+    // React may answer a drawing after its frame, later on a busy Mac, and that answer needs drawing too.
+    do {
+      await drawn();
+      await quiet();
+    } while (frameAnswers());
   },
   showing: () => showing,
 };

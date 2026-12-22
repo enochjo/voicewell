@@ -1,5 +1,5 @@
 """TypeScript generated from a Python definition, marked as its program's interface: every export it declares is
-@public, so other programs and the tests beside it may import it (CODING_STANDARDS.md, Every program is a seam)."""
+@public, so other programs and the tests beside it may import it."""
 
 import re
 

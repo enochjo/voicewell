@@ -343,32 +343,45 @@ class Credits:
     async def refund(self, account: str) -> str:
         """Refunds all `account`'s unused bought Credits, never Gifts, to the cards they were paid with, each purchase,
         newest first, what is unspent of it; and answers what was refunded in words for the Account's Phone."""
-        # Bought Credits are spent oldest first, so the newest purchases hold what is unspent.
         async with self._refunding:
-            with self._database.changing() as tables:
-                (bought,) = tables.execute(
-                    "SELECT TOTAL(cents - gift_cents) FROM credit_lines WHERE account = ?", (account,)
-                ).fetchone()
-                purchases = tables.execute(
-                    "SELECT id, paid_cents - fee_cents - cut_cents, (SELECT -TOTAL(cents) FROM credit_lines "
-                    "WHERE kind = 'refunded' AND note = payments.id) FROM payments WHERE account = ? "
-                    "ORDER BY rowid DESC",
-                    (account,),
-                ).fetchall()
+            due = self._refunds_due(account)
             at = self._clock.now().isoformat()
-            left = max(0, int(bought))
-            for payment, credits, refunded in purchases:
-                cents = min(left, credits - int(refunded))
-                if cents > 0:
-                    # Keyed by what was refunded of it before, so asking again after a failure refunds it once.
-                    await self._stripe.refund(payment, cents, f"refund-{payment}-{int(refunded)}")
-                    with self._database.changing() as tables:
-                        self._line(tables, account, "refunded", -cents, 0, payment, at)
-                    left -= cents
-        refunded = max(0, int(bought)) - left
-        if refunded == 0:
+            for payment, cents, refunded in due:
+                # Keyed by what was refunded of it before, so asking again after a failure refunds it once.
+                await self._stripe.refund(payment, cents, f"refund-{payment}-{refunded}")
+                with self._database.changing() as tables:
+                    self._line(tables, account, "refunded", -cents, 0, payment, at)
+        if not due:
             return "You have no unused bought Credits to refund. Gifts are never refunded."
-        return f"{dollars(refunded)} is on its way back to the card you paid with. Gifts are never refunded."
+        paid_back = sum(cents for _, cents, _ in due)
+        return f"{dollars(paid_back)} is on its way back to the card you paid with. Gifts are never refunded."
+
+    def refundable(self, account: str) -> int:
+        """How much `refund` would pay `account` back now, in cents."""
+        return sum(cents for _, cents, _ in self._refunds_due(account))
+
+    def _refunds_due(self, account: str) -> list[tuple[str, int, int]]:
+        """Each payment of `account`'s with bought Credits unspent, newest first: its id, how many cents of it are
+        unspent, and how many were refunded before."""
+        with self._database.changing() as tables:
+            (bought,) = tables.execute(
+                "SELECT TOTAL(cents - gift_cents) FROM credit_lines WHERE account = ?", (account,)
+            ).fetchone()
+            purchases = tables.execute(
+                "SELECT id, paid_cents - fee_cents - cut_cents, (SELECT -TOTAL(cents) FROM credit_lines "
+                "WHERE kind = 'refunded' AND note = payments.id) FROM payments WHERE account = ? "
+                "ORDER BY rowid DESC",
+                (account,),
+            ).fetchall()
+        # Bought Credits are spent oldest first, so the newest purchases hold what is unspent.
+        due = []
+        left = max(0, int(bought))
+        for payment, credits, refunded in purchases:
+            cents = min(left, credits - int(refunded))
+            if cents > 0:
+                due.append((str(payment), cents, int(refunded)))
+                left -= cents
+        return due
 
     def keep_as_deleted(self, account: str) -> None:
         """Keeps `account`'s whole money record, its Receipts and payments as the DELETED record's, so nothing of it is

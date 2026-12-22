@@ -1,11 +1,10 @@
 /*
- * The Phone page's own page, which the Viewer, drawing only its feed, doesn't load: it follows the phone's light or
- * dark setting, and writes in the phone's own font at the size its text-size setting asks for.
+ * The Phone page's own page, which the Viewer, drawing only its feed, doesn't load: it writes in the phone's own font
+ * at the size its text-size setting asks for.
  */
 @import "./tokens.css";
 
 :root {
-  color-scheme: light dark;
   -webkit-text-size-adjust: 100%;
 }
 html {
@@ -32,12 +31,24 @@ html {
   background: var(--page);
   /* Pulled past its top or bottom, the page stays put rather than rubber-banding, which carries its fixed parts away. */
   overscroll-behavior: none;
+  /* What is scrolled into view, as by VoiceOver, stops clear of the strip below, not faded out under it. */
+  scroll-padding-bottom: var(--menu-strip);
 }
 #page > main {
   box-sizing: border-box;
   min-height: var(--visible-height);
-  padding: calc(var(--safe-top) + var(--margin)) calc(var(--safe-area-right) + var(--margin))
-    calc(var(--safe-area-bottom) + var(--button) + var(--space-xl)) calc(var(--safe-area-left) + var(--margin));
+  padding: calc(var(--safe-top) + var(--margin)) calc(var(--safe-area-right) + var(--margin)) var(--menu-strip)
+    calc(var(--safe-area-left) + var(--margin));
+}
+/* The strip the menu's button first sits in, in the page's own colour, so whatever scrolls down there fades out above
+   the button rather than showing under it. */
+#page::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--layer-above);
+  height: var(--menu-strip);
+  background: linear-gradient(transparent, var(--page) var(--menu-strip-fade));
 }
 button,
 input {

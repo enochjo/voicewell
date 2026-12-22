@@ -1,11 +1,11 @@
-// The Phone page's words, held by biome.jsonc: none is written with an ellipsis, which reads as words cut off
-// (DESIGN_STANDARDS.md, No words are ever cut off). Comments and the spread operator aren't words, so pass.
+// The Phone page's words, held by biome.jsonc: none is written with an ellipsis, which reads as words cut off.
+// Comments and the spread operator aren't words, so pass.
 language js
 
 or { JsStringLiteralExpression(), JsTemplateChunkElement(), JsxText(), JsxString() } as $words where {
   $words <: r"(?s).*(?:…|\.\.\.).*",
   register_diagnostic(
     span=$words,
-    message="Words written with an ellipsis read as cut off: write them whole (DESIGN_STANDARDS.md, No words are ever cut off)."
+    message="Words written with an ellipsis read as cut off: write them whole."
   )
 }

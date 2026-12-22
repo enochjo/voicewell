@@ -106,9 +106,9 @@ class Corrected:
 
 @dataclass(frozen=True)
 class Bubble:
-    """Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, unique in the session; its
-    voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, marked as still
-    changing, then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and
+    """Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, shared
+    only with the same speech in other languages; its voice, or 0 until its first Saved line; its `translated` words,
+    then its Partial words, `spoken`, marked as still changing, then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and
     beneath, the words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown."""
 
     id: int
@@ -138,7 +138,8 @@ type SessionChange = Literal["joined", "left", "changed"]
 class SessionLanguages:
     """Tells a Phone the session's Source languages, `spoken`, in TARGET_LANGUAGES' order, and how many Phones are
     `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
-    yet to choose; `yours`, whether it is this Phone."""
+    yet to choose; `yours`, whether it is this Phone, which has by then been sent every Bubble so far in the language it
+    first chose."""
 
     spoken: tuple[str, ...]
     here: int

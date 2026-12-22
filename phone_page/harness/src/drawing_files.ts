@@ -1,5 +1,5 @@
 // The Drawing's files: each picture and Motion report written under a name the shell needs no quotes for, and the
-// index, phone_page/shots/index.json, listing them with the tree drawn, the Scenes, and each phase's seconds.
+// index, phone_page/shots/index.json, listing them with the tree drawn, the Screens, and each phase's seconds.
 
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -9,13 +9,13 @@ import { env } from "node:process";
 export const SHOTS = "phone_page/shots";
 
 // One file of the Drawing, as its index lists it: its file name, from SHOTS, what it is, the name a person knows it by,
-// and the Scene and taps that led there, none for a contact sheet's page.
+// and the Screen it is of and the gesture made on it, if any; none for a contact sheet's page.
 export interface Pictured {
   readonly file: string;
   readonly kind: "Shot" | "Filmstrip" | "loop's Filmstrip" | "Motion report" | "contact sheet";
   readonly name: string;
-  readonly scene: string | null;
-  readonly taps: readonly string[];
+  readonly screen: string | null;
+  readonly gesture: string | null;
 }
 // Every file of the Drawing written so far, by its file name, with its contents' digest.
 const written = new Map<string, Pictured & { readonly digest: string }>();
@@ -28,20 +28,17 @@ const FILED: Readonly<Record<Pictured["kind"], { readonly folder: string; readon
   "contact sheet": { folder: "contact-sheets/", ending: ".png" },
 };
 
-/** A file of the Drawing written again, as an earlier exploration wrote it: its kind and name, and whether it came out
- * the same. */
+/** @public A file of a Screen drawn twice: its kind and name, and whether it came out the same both times. */
 export interface Redrawn {
   readonly kind: Pictured["kind"];
   readonly name: string;
   readonly same: boolean;
 }
-// Every file written again, in the order written.
-const redrawn: Redrawn[] = [];
-// Each file written again from now on, as it is.
-export const redrawnFromNow = (): (() => readonly Redrawn[]) => {
-  const from = redrawn.length;
-  return () => redrawn.slice(from);
-};
+// Every file written again, with the Screen it is of.
+const redrawn: (Redrawn & { readonly screen: string | null })[] = [];
+// Each file of `screen` written again so far.
+export const redrawnOf = (screen: string): readonly Redrawn[] =>
+  redrawn.filter((file) => file.screen === screen).map(({ kind, name, same }) => ({ kind, name, same }));
 
 // The Drawing, cleared once on first need, so a Drawing that failed early leaves no pictures of other code.
 let cleared: Promise<void> | undefined;
@@ -53,15 +50,19 @@ export const drawingCleared = () => {
   return cleared;
 };
 
+// `name` in ASCII lowercase, digits and hyphens.
+export const plainly = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
 // Writes `contents` as the file `about` is, giving its file name: its name in ASCII lowercase and hyphens, so the
 // shell needs no quotes, then some of its hash's digits if letters outside ASCII were dropped or another reads the same.
 export async function pictureWritten(about: Omit<Pictured, "file">, contents: Uint8Array | string): Promise<string> {
   const { folder, ending } = FILED[about.kind];
   const unmarked = about.name.normalize("NFKD").replace(/\p{M}/gu, "");
-  const plain = unmarked
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  const plain = plainly(unmarked);
   const hashed = `${plain}-${createHash("sha256").update(about.name).digest("hex").slice(0, 8)}`;
   // A name in another script would otherwise read the same as any other in it, whichever was written first.
   const file = [...(/\P{ASCII}/u.test(unmarked) ? [] : [plain]), hashed]
@@ -73,7 +74,7 @@ export async function pictureWritten(about: Omit<Pictured, "file">, contents: Ui
   const digest = createHash("sha256").update(contents).digest("hex");
   const was = written.get(file);
   if (was !== undefined) {
-    redrawn.push({ kind: about.kind, name: about.name, same: was.digest === digest });
+    redrawn.push({ kind: about.kind, name: about.name, screen: about.screen, same: was.digest === digest });
   }
   written.set(file, { file, ...about, digest });
   await writeFile(`${SHOTS}/${file}`, contents);
@@ -91,17 +92,21 @@ export function fileOf(kind: Pictured["kind"], name: string): string {
 
 // Each phase's seconds on the machine's clock, so far.
 const seconds: Record<string, number> = Object.fromEntries(
-  ["building the try page", "waiting for the memory budget", "exploring", "drawing", "writing the contact sheets"].map(
-    (phase) => [phase, 0],
-  ),
+  [
+    "building the try page",
+    "waiting for the memory budget",
+    "opening every Screen",
+    "testing the Screens",
+    "measuring their layout",
+    "writing the contact sheets",
+  ].map((phase) => [phase, 0]),
 );
-// Every Scene explored so far, in the order the try page offers them, and every Scene it offers.
-let scenesDrawn: readonly string[] = [];
-let scenesOffered: readonly string[] = [];
-// Adds `scenes` to those the Drawing draws, of all `offered`.
-export function scenesExplored(scenes: readonly string[], offered: readonly string[]): void {
-  scenesOffered = offered;
-  scenesDrawn = offered.filter((scene) => scenesDrawn.includes(scene) || scenes.includes(scene));
+// The Screens the Drawing draws, and whether that is only some of the list.
+let screensDrawn: readonly string[] = [];
+let partial = true;
+export function screensDrawing(screens: readonly string[], listed: readonly string[]): void {
+  screensDrawn = screens;
+  partial = screens.length < listed.length;
 }
 
 // Does `work`, adding how long it took to `phase`'s seconds, then writes the index, failed or not.
@@ -117,9 +122,13 @@ export async function timed<Gives>(phase: string, work: () => Promise<Gives>): P
 
 // The index being written, one write after another, as phases may end at once.
 let indexing = Promise.resolve();
-// Writes the Drawing's index as it stands: the tree drawn, as the entry command that drew it names it, the Scenes,
+// Writes the Drawing's index as it stands: the tree drawn, as the entry command that drew it names it, the Screens,
 // whether partial, each phase's seconds so far, and every file written, so a Drawing that failed is indexed too.
 async function indexWritten(): Promise<void> {
+  // With no Drawing being made, the one there, if any, keeps its index.
+  if (cleared === undefined) {
+    return;
+  }
   indexing = indexing.then(async () => {
     const files = [...written.values()]
       .map(({ digest, ...file }) => file)
@@ -131,8 +140,8 @@ async function indexWritten(): Promise<void> {
       `${JSON.stringify(
         {
           tree: env.VOICEWELL_TREE ?? null,
-          scenes: scenesDrawn,
-          partial: scenesDrawn.length < scenesOffered.length,
+          screens: screensDrawn,
+          partial,
           seconds: Object.fromEntries(
             Object.entries(seconds).map(([phase, took]) => [phase, Math.round(took * 10) / 10]),
           ),

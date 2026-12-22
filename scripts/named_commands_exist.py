@@ -1,6 +1,6 @@
 """The stale instructions' check: fails, naming the document and the command, when a document agents follow names a
 command in scripts/ that doesn't exist. Those documents are CLAUDE.md, the Markdown files it names and theirs in turn,
-and every kept file in scripts/ but the tooling's test, which makes the commands it names. Run by scripts/check."""
+and every kept file in scripts/ but its tests, which make commands of their own. Run by scripts/check."""
 
 import re
 import subprocess
@@ -50,8 +50,6 @@ def check_named_commands() -> int:
     ]
     for document, command in missing:
         print(f"{document.relative_to(ROOT).as_posix()} names {command}, which doesn't exist.")
-    if missing:
-        print("The documents agents follow name only commands that exist: name the command that does this job now.")
     return 1 if missing else 0
 
 

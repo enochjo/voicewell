@@ -5,6 +5,7 @@ import { useClock } from "./clock";
 import { PersonIcon } from "./icons";
 import { scripted, type Timed, useCameIn, useLooped } from "./motion";
 import { Calm } from "./parts";
+import { grownFrom } from "./pop_up";
 import {
   bubbleLook,
   circleLabel,
@@ -24,7 +25,7 @@ import "./places.css";
 
 /** @public
  * The feed of `place`: each Bubble and the notes, or the calm line while there are none; a Voice circle tapped goes to
- * `tapped` with its Bubble and its element. A page that `glides` follows new words unless held.
+ * `tapped` with its Bubble's number, which circleNamed names it by. A page that `glides` follows new words unless held.
  */
 export function SessionView({
   place,
@@ -32,7 +33,7 @@ export function SessionView({
   glides,
 }: {
   readonly place: PlaceOf<"in_session">;
-  readonly tapped: ((bubble: number, from: HTMLElement) => void) | null;
+  readonly tapped: ((bubble: number) => void) | null;
   readonly glides: boolean;
 }) {
   // Words already there when the feed is first drawn, on opening or rejoining, were said before: they show whole.
@@ -41,13 +42,12 @@ export function SessionView({
     firstDraw.current = false;
   }, []);
   const typesIn = !firstDraw.current;
-  const feed = useRef<HTMLOListElement>(null);
   const held = useRef(false);
   held.current = place.naming !== null;
-  useGliding(glides ? feed : null, held);
+  useGliding(glides, held);
   const listening = listeningLine(place);
   return (
-    <ol className="feed" ref={feed}>
+    <ol className="feed">
       {listening === null ? null : (
         <li className="listening">
           <Calm>{listening}</Calm>
@@ -90,7 +90,8 @@ export function SessionView({
                   key={key}
                   looks={looks}
                   label={circleLabel(place, bubble.voice)}
-                  tapped={(from) => tapped(bubble.id, from)}
+                  name={circleNamed(bubble.id)}
+                  tapped={() => tapped(bubble.id)}
                 >
                   {circle}
                 </TappedMark>
@@ -157,16 +158,24 @@ function ShownMark({ looks, children }: { readonly looks: string; readonly child
   );
 }
 
-// A Voice's round mark that names its Voice, `label`, tapped; a new letter fades in where it stands.
+/** The name a pop-up grows by from the Voice circle beside the Bubble numbered `bubble`. */
+export function circleNamed(bubble: number): string {
+  return `circle ${bubble}`;
+}
+
+// A Voice's round mark that names its Voice, `label`, tapped; a pop-up grows from it by `name`. A new letter fades in
+// where it stands.
 function TappedMark({
   looks,
   label,
+  name,
   tapped,
   children,
 }: {
   readonly looks: string;
   readonly label: string;
-  readonly tapped: (from: HTMLElement) => void;
+  readonly name: string;
+  readonly tapped: () => void;
   readonly children: ReactNode;
 }) {
   const mark = useRef<HTMLButtonElement>(null);
@@ -177,7 +186,8 @@ function TappedMark({
       className={`mark ${looks}`}
       aria-label={label}
       ref={mark}
-      onClick={(event) => tapped(event.currentTarget)}
+      {...grownFrom(name)}
+      onClick={tapped}
     >
       {children}
     </button>
@@ -252,12 +262,18 @@ const TOUCH_SCROLLS_FOR = 1.2;
 // The most one frame of the glide counts for, in seconds, so a page back from the background doesn't leap; guessed.
 const LONGEST_FRAME = 0.1;
 
-// The page glides down to follow new words as `feed` grows, unless its reader scrolled up to reread, or while it is
-// `held`, as by the naming card. Scrolling back to the end follows again. None for a null `feed`.
-function useGliding(feed: { readonly current: HTMLElement | null } | null, held: { readonly current: boolean }) {
+// A page that `glides` glides down to follow new words, or its foot, as it grows, unless its reader scrolled up to
+// reread, or while it is `held`, as by the naming card. Scrolling back to the end follows again.
+function useGliding(glides: boolean, held: { readonly current: boolean }) {
   const clock = useClock();
+  // First drawn held, as when the page opens on the naming card, it stands at its end, as its reader had followed it.
+  useLayoutEffect(() => {
+    if (glides && held.current) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    }
+  }, []);
   useEffect(() => {
-    if (feed === null || feed.current === null) {
+    if (!glides) {
       return;
     }
     let following = true;
@@ -287,7 +303,7 @@ function useGliding(feed: { readonly current: HTMLElement | null } | null, held:
         stopGliding = clock.frames(glide);
       }
     });
-    grew.observe(feed.current);
+    grew.observe(document.body);
     const touched = () => {
       touchedAt = clock.now();
       stop();
@@ -310,7 +326,7 @@ function useGliding(feed: { readonly current: HTMLElement | null } | null, held:
       window.removeEventListener("wheel", touched);
       window.removeEventListener("scroll", scrolled);
     };
-  }, [feed, held, clock]);
+  }, [glides, held, clock]);
 }
 
 // `words`, each followed by one space but the last.

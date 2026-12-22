@@ -1,7 +1,7 @@
 // The Phone page's thin runner: it hands what the pure piece decides to its World and draws the place it gives,
 // deciding nothing itself (CODING_STANDARDS.md, functional core, imperative shell).
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { ClockGiven } from "./clock";
 import {
   BecomeMemberIcon,
@@ -19,46 +19,40 @@ import {
 } from "./icons";
 import { InviteContent, WaitingCard } from "./inviting";
 import { Menu as MenuShown } from "./menu";
+import { type Timed, useCameIn } from "./motion";
 import { NamingForm, SpeaksRows } from "./panels";
-import {
-  Calm,
-  DangerButton,
-  MainButton,
-  overThePage,
-  PlaceTitle,
-  PopUp,
-  QuietButton,
-  Row,
-  Rows,
-  TextField,
-  useKept,
-} from "./parts";
+import { Calm, DangerButton, MainButton, PlaceTitle, QuietButton, Row, Rows, TextField } from "./parts";
+import { FirstDrawGiven, overThePage, PopUp, useKept } from "./pop_up";
 import {
   aboutSession,
   copyLinkLabel,
   endedShown,
   endSessionLine,
+  footShown,
   groupChoice,
   type Happening,
   invitedShown,
   inviteShown,
   lostShown,
   type Menu,
-  type MenuHappening,
   type MenuRow,
   membershipShown,
-  menuOpenAt,
   menuRows,
-  menuTitle,
   namingCard,
   next,
-  nextMenu,
+  nextPopUp,
   nextSignIn,
   opened,
   type Place,
   type PlaceOf,
+  type PlacePopUp,
+  type PopUpHappening,
+  type PopUpOpen,
+  popUpOpenAt,
+  popUpTitle,
   type ReceiptLine,
   receiptLines,
+  refundShown,
   type SignIn,
   type SignInHappening,
   type SignInStep,
@@ -68,26 +62,30 @@ import {
   signInShown,
   startShown,
   startTapped,
+  unansweredShown,
   WORDS,
   waitingShown,
 } from "./pure_piece";
-import { SessionView } from "./session_view";
+import { circleNamed, SessionView } from "./session_view";
 import { MS_PER_SECOND, tokenNumber } from "./token_values";
 import type { MakeWorld, World } from "./world";
 import "./page.css";
 
-const root = createRoot(document.getElementById("page") as HTMLElement);
+// The page as opened: where it is drawn, the World it is in, and all that decides what it shows, as last taken.
+let root: Root;
 let world: World;
 let place: Place;
 let signIn: SignIn;
-let menu: Menu = "closed";
+let popUp: PopUpOpen;
+// Whether it is drawn yet: only once its World has played what it opens on.
+let drawn: boolean;
 
 function happen(happening: Happening): void {
   take(next(place, happening));
 }
 
 function take(step: Step): void {
-  const ending = step.place.kind === "session_ended" && place?.kind !== "session_ended";
+  const ending = step.place.kind === "session_ended" && place.kind !== "session_ended";
   place = step.place;
   draw();
   if (ending) {
@@ -98,9 +96,9 @@ function take(step: Step): void {
   }
 }
 
-function happenToMenu(happening: MenuHappening): void {
-  const step = nextMenu(menu, happening);
-  menu = step.menu;
+function happenToPopUp(happening: PopUpHappening): void {
+  const step = nextPopUp(popUp, happening);
+  popUp = step.popUp;
   draw();
   if (step.happening !== null) {
     happen(step.happening);
@@ -115,24 +113,38 @@ function happenToSignIn(happening: SignInHappening): void {
 }
 
 function takeSignIn(step: SignInStep): void {
+  const signingOut = signIn.kind === "signed_in" && step.signIn.kind !== "signed_in";
   signIn = step.signIn;
   draw();
+  if (signingOut) {
+    happen({ kind: "signed_out" });
+  }
   for (const effect of step.effects) {
     world.carryOut(effect);
   }
 }
 
-// Draws the place, the sign-in and the menu, each as last taken; nothing is drawn before the place and sign-in are.
+// Draws the place, the sign-in and what is open, each as last taken.
 function draw(): void {
-  if (place !== undefined && signIn !== undefined) {
-    world.shows({ place: place.kind, signIn: signIn.kind, menu: menuOpenAt(place, signIn, menu) });
-    root.render(
-      <ClockGiven value={world.clock}>
-        <Page place={place} signIn={signIn} />
-        <PageMenu place={place} signIn={signIn} menu={menu} />
-      </ClockGiven>,
-    );
+  if (!drawn) {
+    return;
   }
+  const at = popUpOpenAt(place, signIn, popUp);
+  world.shows({ place: place.kind, signIn: signIn.kind, popUp: at });
+  root.render(
+    <ClockGiven value={world.clock}>
+      <FirstDrawGiven>
+        <Page place={place} signIn={signIn} />
+        <PopUpOfPlace place={place} signIn={signIn} at={at} />
+        <PageMenu place={place} signIn={signIn} at={at} />
+      </FirstDrawGiven>
+    </ClockGiven>,
+  );
+}
+
+// Whether `at` is a pop-up a place's own row opens, rather than the menu or nothing.
+function isOfPlace(at: PopUpOpen): at is PlacePopUp {
+  return at === "group" || at === "new_group" || at === "place_language";
 }
 
 function Page({ place, signIn }: { readonly place: Place; readonly signIn: SignIn }) {
@@ -140,59 +152,100 @@ function Page({ place, signIn }: { readonly place: Place; readonly signIn: SignI
   if (waitingShown(place, world.clock.now()) !== null) {
     return <Waiting place={place} />;
   }
+  // A page not yet told what to show shows its title alone, rather than a button or card that may vanish.
+  const unanswered = unansweredShown(place, signIn);
+  if (unanswered !== null) {
+    return (
+      <main className="start">
+        <PlaceTitle line={unanswered.line}>{unanswered.title}</PlaceTitle>
+      </main>
+    );
+  }
   switch (place.kind) {
     case "start":
       return <Start place={place} signIn={signIn} />;
-    // A page not yet told whether the session it waits on is ready shows nothing rather than a card that may vanish.
+    // Each shows the waiting card or the title alone, above.
     case "starting":
     case "starting_up":
     case "joining":
-      return <main className="session" />;
+      return null;
     case "session_ended":
       return <Ended place={place} signIn={signIn} />;
     case "session_lost":
       return <Lost place={place} />;
-    case "in_session":
+    case "in_session": {
       if (invitedShown(place) !== null) {
         return <Invited place={place} />;
       }
+      const foot = footShown(place);
       return (
         <main className="session">
-          <SessionView
-            place={place}
-            tapped={(bubble, from) => {
-              namingFrom = from;
-              happen({ kind: "circle_tapped", bubble });
-            }}
-            glides
+          <SessionView place={place} tapped={(bubble) => happen({ kind: "circle_tapped", bubble })} glides />
+          <SessionFoot
+            note={foot?.kind === "note" ? foot.text : null}
+            button={foot?.kind === "mic" ? foot.button : null}
+            tapped={() => happen({ kind: "record_tapped" })}
           />
           <NamingCard place={place} />
         </main>
       );
+    }
   }
 }
 
-// A session the page lost, on the session's place: its feed as it was, then why, and Try again, which gets back in.
+// The foot of the session, over its feed wherever that is scrolled: a note of how its connection stands, a button to
+// carry on with, both, or neither.
+function SessionFoot({
+  note,
+  button,
+  tapped,
+}: {
+  readonly note: string | null;
+  readonly button: string | null;
+  readonly tapped: () => void;
+}) {
+  return (
+    <div className="session-foot" role="status">
+      {note === null && button === null ? null : (
+        <FootItem key={note}>
+          {note === null ? null : <Calm>{note}</Calm>}
+          {button === null ? null : <MainButton onClick={tapped}>{button}</MainButton>}
+        </FootItem>
+      )}
+    </div>
+  );
+}
+
+// What the foot shows, fading in as it comes.
+function FootItem({ children }: { readonly children: ReactNode }) {
+  const item = useRef<HTMLDivElement>(null);
+  useCameIn(item, { opacity: 0 }, FOOT_COMES);
+  return (
+    <div className="session-foot-item" ref={item}>
+      {children}
+    </div>
+  );
+}
+const FOOT_COMES: Timed = { lasts: "--motion-fade-in", waits: [], eases: "slowing" };
+
+// A session the page lost, on the session's place: its feed as it was, then, wherever that is scrolled, why, and Try
+// again, which gets back in.
 function Lost({ place }: { readonly place: PlaceOf<"session_lost"> }) {
   const shown = lostShown(place);
   return (
     <main className="session">
       {shown.feed === null ? null : <SessionView place={shown.feed} tapped={null} glides={false} />}
-      <div className="lost" role="status">
-        <Calm>{shown.line}</Calm>
-        <MainButton onClick={() => happen({ kind: "back_in_tapped" })}>{shown.back}</MainButton>
-      </div>
+      <SessionFoot note={shown.line} button={shown.back} tapped={() => happen({ kind: "back_in_tapped" })} />
     </main>
   );
 }
 
 // Start. Signed out: what Voicewell does, and Continue with Google. Signed in: the Group and My language rows, each
-// growing its own pop-up, and Start session. Either way, any problem as a calm message above.
+// opening its own pop-up, and Start session. Either way, any problem as a calm message above.
 function Start({ place, signIn }: { readonly place: PlaceOf<"start">; readonly signIn: SignIn }) {
-  const popUp = usePoppedUp<"group" | "speaks">();
   const shown = startShown(place, signIn);
   if (shown === null) {
-    return <main className="start" />;
+    return null;
   }
   const problem = shown.problem === null ? null : <Calm>{shown.problem}</Calm>;
   if (shown.kind === "signed_out") {
@@ -213,137 +266,144 @@ function Start({ place, signIn }: { readonly place: PlaceOf<"start">; readonly s
           label={WORDS.group}
           {...(shown.group === null ? {} : { value: shown.group })}
           end="opens"
-          onClick={(from) => {
-            happenToSignIn({ kind: "group_row_tapped" });
-            popUp.show("group", from);
-          }}
+          name={ROW_OF.group}
+          onClick={() => happenToPopUp({ kind: "group_row_tapped" })}
         />
-        <Row
-          icon={<LanguageIcon />}
-          label={WORDS.myLanguage}
-          {...(shown.speaks === null ? {} : { value: shown.speaks })}
-          end="opens"
-          onClick={(from) => popUp.show("speaks", from)}
-        />
+        <LanguageRow speaks={shown.speaks} />
       </Rows>
       <MainButton onClick={() => happen(startTapped(signIn, world.clock.now()))}>{shown.start}</MainButton>
-      {popUp.shown === null ? null : popUp.shown.asks === "group" ? (
-        <GroupPopUp key={popUp.shown.times} signIn={signIn} row={popUp.shown} />
-      ) : (
-        <SpeaksPopUp key={popUp.shown.times} speaks={place.speaks} row={popUp.shown} />
-      )}
     </main>
   );
 }
 
-// A pop-up over the page as it is shown: the element it grows `from`, whether it is still `open`, how it is told to
-// `close`, and `closed`, told once it has shrunk away.
-interface OverThePageShown {
-  readonly from: HTMLElement;
-  readonly open: boolean;
-  readonly close: () => void;
-  readonly closed: () => void;
+// The My language row on Start and You're invited, showing the language chosen, by name, and opening its pop-up.
+function LanguageRow({ speaks }: { readonly speaks: string | null }) {
+  return (
+    <Row
+      icon={<LanguageIcon />}
+      label={WORDS.myLanguage}
+      {...(speaks === null ? {} : { value: speaks })}
+      end="opens"
+      name={ROW_OF.place_language}
+      onClick={() => happenToPopUp({ kind: "language_row_tapped" })}
+    />
+  );
 }
 
-/**
- * A pop-up a place grows from one of its rows, as it `asks`: `shown`, kept while it closes, with how many `times` it
- * has been shown afresh, so one shown again while closing grows anew; null once gone. `show` grows it from the row.
- */
-function usePoppedUp<Asks>(): {
-  readonly shown: (OverThePageShown & { readonly asks: Asks; readonly times: number }) | null;
-  readonly show: (asks: Asks, from: HTMLElement) => void;
-} {
-  const [asking, setAsking] = useState<{ readonly asks: Asks; readonly from: HTMLElement } | null>(null);
-  const [kept, gone, times] = useKept(asking);
-  return {
-    shown: kept === null ? null : { ...kept, times, open: asking !== null, close: () => setAsking(null), closed: gone },
-    show: (asks, from) => setAsking({ asks, from }),
-  };
+// The name of the row each pop-up of a place grows from.
+const ROW_OF: { readonly [Shown in PlacePopUp]: string } = {
+  group: "group",
+  new_group: "group",
+  place_language: "place_language",
+};
+
+const leftPopUp = () => happenToPopUp({ kind: "pop_up_left" });
+
+// The pop-up a place's own row opens, over the page, while it is open `at` and as it shrinks back into its row.
+function PopUpOfPlace({
+  place,
+  signIn,
+  at,
+}: {
+  readonly place: Place;
+  readonly signIn: SignIn;
+  readonly at: PopUpOpen;
+}) {
+  const own = isOfPlace(at) ? { at, title: popUpTitle(place, signIn, at) } : null;
+  const [shown, gone, times] = useKept(own);
+  if (shown === null) {
+    return null;
+  }
+  return (
+    <OverThePage
+      key={times}
+      from={ROW_OF[shown.at]}
+      open={own !== null}
+      title={shown.title}
+      left={leftPopUp}
+      closed={gone}
+    >
+      {shown.at === "group" ? (
+        <GroupRows signIn={signIn} />
+      ) : shown.at === "new_group" ? (
+        <NewGroupForm />
+      ) : place.kind === "start" || place.kind === "in_session" ? (
+        <SpeaksRows speaks={place.speaks} chose={(language) => happenToPopUp({ kind: "language_chosen", language })} />
+      ) : null}
+    </OverThePage>
+  );
 }
 
-// A pop-up over the page, as `shown`, titled `title`: a tap on the page around it closes it.
+// A pop-up titled `title` over the page, grown from what is named `from`: a tap on the page around it is `left`.
 function OverThePage({
-  shown,
+  from,
+  open,
   title,
+  left,
+  closed,
   children,
 }: {
-  readonly shown: OverThePageShown;
+  readonly from: string;
+  readonly open: boolean;
   readonly title: string;
+  readonly left: () => void;
+  readonly closed: () => void;
   readonly children: ReactNode;
 }) {
   return (
     <PopUp
-      from={shown.from}
-      open={shown.open}
-      placed={overThePage(shown.from)}
+      from={from}
+      open={open}
+      placed={overThePage}
       title={title}
       back={null}
       veiled
       alsoLive={null}
-      left={shown.close}
-      closed={shown.closed}
+      left={left}
+      closed={closed}
     >
       {children}
     </PopUp>
   );
 }
 
-// The My language pop-up grown from a My language row, on Start and You're invited, as the menu's is: choosing a
-// language makes it My language, and the pop-up closes.
-function SpeaksPopUp({ speaks, row }: { readonly speaks: string | null; readonly row: OverThePageShown }) {
+// Start's Groups: the Account's, the chosen one ticked, then New Group, a button that turns them into its form.
+function GroupRows({ signIn }: { readonly signIn: SignIn }) {
+  const groups = groupChoice(signIn);
+  if (groups === null) {
+    return <Calm>{WORDS.findingGroups}</Calm>;
+  }
   return (
-    <OverThePage shown={row} title={WORDS.myLanguage}>
-      <SpeaksRows
-        speaks={speaks}
-        chose={(language) => {
-          happen({ kind: "speaks_chosen", language });
-          row.close();
-        }}
-      />
-    </OverThePage>
+    <>
+      <Rows>
+        {groups.map(({ id, name, chosen }) => (
+          <Row
+            key={id}
+            label={name}
+            end={chosen ? "chosen" : undefined}
+            onClick={() => happenToPopUp({ kind: "group_chosen", group: { id, name } })}
+          />
+        ))}
+      </Rows>
+      <QuietButton onClick={() => happenToPopUp({ kind: "new_group_tapped" })}>{WORDS.newGroup}</QuietButton>
+    </>
   );
 }
 
-// Start's Group pop-up: the Account's Groups, the chosen one ticked, then New Group, a button that turns it into the
-// New Group form; an Account with none opens straight to the form.
-function GroupPopUp({ signIn, row }: { readonly signIn: SignIn; readonly row: OverThePageShown }) {
-  const choice = groupChoice(signIn);
-  const [making, setMaking] = useState(choice.making);
+// Start's New Group form: a name, and Make Group.
+function NewGroupForm() {
   return (
-    <OverThePage shown={row} title={making ? WORDS.newGroup : WORDS.group}>
-      {making ? (
-        <form
-          className="pop-up-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            happenToSignIn({ kind: "group_named", name: String(new FormData(event.currentTarget).get("name") ?? "") });
-            row.close();
-          }}
-        >
-          <TextField placeholder={WORDS.groupName} name="name" autoCapitalize="words" />
-          <MainButton>{WORDS.makeGroup}</MainButton>
-        </form>
-      ) : choice.groups === null ? (
-        <Calm>{WORDS.findingGroups}</Calm>
-      ) : (
-        <>
-          <Rows>
-            {choice.groups.map((group) => (
-              <Row
-                key={group.id}
-                label={group.name}
-                end={group.chosen ? "chosen" : undefined}
-                onClick={() => {
-                  happenToSignIn({ kind: "group_chosen", group: { id: group.id, name: group.name } });
-                  row.close();
-                }}
-              />
-            ))}
-          </Rows>
-          <QuietButton onClick={() => setMaking(true)}>{WORDS.newGroup}</QuietButton>
-        </>
-      )}
-    </OverThePage>
+    <form
+      className="pop-up-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const name = String(new FormData(event.currentTarget).get("name") ?? "");
+        happenToPopUp({ kind: "group_named", name });
+      }}
+    >
+      <TextField placeholder={WORDS.groupName} name="name" autoCapitalize="words" />
+      <MainButton>{WORDS.makeGroup}</MainButton>
+    </form>
   );
 }
 
@@ -392,10 +452,9 @@ function Waiting({ place }: { readonly place: Place }) {
   );
 }
 
-// You're invited: a Guest's way into a running session. Its title, a calm line, the My language row, growing its own
+// You're invited: a Guest's way into a running session. Its title, a calm line, the My language row, opening its own
 // pop-up, and Join, which joins and starts the mic.
 function Invited({ place }: { readonly place: PlaceOf<"in_session"> }) {
-  const popUp = usePoppedUp<"speaks">();
   const shown = invitedShown(place);
   if (shown === null) {
     return null;
@@ -404,16 +463,9 @@ function Invited({ place }: { readonly place: PlaceOf<"in_session"> }) {
     <main className="start">
       <PlaceTitle line={shown.line}>{shown.title}</PlaceTitle>
       <Rows>
-        <Row
-          icon={<LanguageIcon />}
-          label={WORDS.myLanguage}
-          {...(shown.speaks === null ? {} : { value: shown.speaks })}
-          end="opens"
-          onClick={(from) => popUp.show("speaks", from)}
-        />
+        <LanguageRow speaks={shown.speaks} />
       </Rows>
       <MainButton onClick={() => happen({ kind: "join_tapped" })}>{shown.join}</MainButton>
-      {popUp.shown === null ? null : <SpeaksPopUp key={popUp.shown.times} speaks={place.speaks} row={popUp.shown} />}
     </main>
   );
 }
@@ -441,7 +493,6 @@ function ReceiptLines({ receipt }: { readonly receipt: readonly ReceiptLine[] })
 // Ended. The Host's: what this session cost and the Credits left, then its whole Receipt, folded, then Start another
 // session. A Guest's: that it has ended, and Become a Member unless the Guest is a Member already.
 function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; readonly signIn: SignIn }) {
-  const [unfolded, setUnfolded] = useState(false);
   const shown = endedShown(place);
   if (shown.kind === "guest") {
     return (
@@ -461,8 +512,12 @@ function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; re
             <Row icon={<CreditsIcon />} label={WORDS.creditsLeft} value={shown.receipt.creditsLeft} />
           </Rows>
           <Rows>
-            <Row label={WORDS.receipt} end={unfolded ? "unfolded" : "folded"} onClick={() => setUnfolded(!unfolded)} />
-            {unfolded ? <ReceiptLines receipt={shown.receipt.lines} /> : null}
+            <Row
+              label={WORDS.receipt}
+              end={shown.receipt.unfolded ? "unfolded" : "folded"}
+              onClick={() => happen({ kind: "receipt_tapped" })}
+            />
+            {shown.receipt.unfolded ? <ReceiptLines receipt={shown.receipt.lines} /> : null}
           </Rows>
         </>
       )}
@@ -471,89 +526,60 @@ function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; re
   );
 }
 
-// The Voice circle last tapped, which the naming card grows from and snaps back onto.
-let namingFrom: HTMLElement | null = null;
-
-// The naming card, grown from the tapped Voice circle; the name saved, if any, is told once it has snapped back.
+// The naming card, grown from the tapped Voice circle, which it snaps back onto as it closes.
 function NamingCard({ place }: { readonly place: PlaceOf<"in_session"> }) {
   const card = namingCard(place);
-  if (card === null || namingFrom === null) {
+  if (card === null) {
     return null;
   }
-  return <NamingPopUp key={place.naming?.id} from={namingFrom} said={card.said.join(" ")} name={card.name} />;
-}
-
-function NamingPopUp({
-  from,
-  said,
-  name,
-}: {
-  readonly from: HTMLElement;
-  readonly said: string;
-  readonly name: string;
-}) {
-  // The pure piece keeps the card until it is told, once the card has shrunk away, so the card closes on its own.
-  const [open, setOpen] = useState(true);
-  const saved = useRef<string | null>(null);
-  const shown: OverThePageShown = {
-    from,
-    open,
-    close: () => setOpen(false),
-    closed: () =>
-      happen(saved.current === null ? { kind: "naming_closed" } : { kind: "name_saved", name: saved.current }),
-  };
   return (
-    <OverThePage shown={shown} title={WORDS.whoIsThis}>
-      <NamingForm
-        said={said}
-        name={name}
-        saved={(name) => {
-          saved.current = name;
-          shown.close();
-        }}
-      />
+    <OverThePage
+      key={card.bubble}
+      from={circleNamed(card.bubble)}
+      open={card.open}
+      title={WORDS.whoIsThis}
+      left={() => happen({ kind: "naming_closed" })}
+      closed={() => happen({ kind: "naming_gone" })}
+    >
+      <NamingForm said={card.said.join(" ")} name={card.name} saved={(name) => happen({ kind: "name_saved", name })} />
     </OverThePage>
   );
 }
 
-// The row of the open menu last tapped, which its own page grows from and shrinks back into.
-let menuPageFrom: HTMLElement | null = null;
-
 // The one menu, on every place: its button, ringed while the mic is on, grown into the rows the place offers, and one
-// row's own page grown over them from that row.
-function PageMenu({ place, signIn, menu }: { readonly place: Place; readonly signIn: SignIn; readonly menu: Menu }) {
-  const at = menuOpenAt(place, signIn, menu);
-  const page = at === "closed" || at === "rows" ? null : at;
+// row's own page grown over them from that row, as open `at`.
+function PageMenu({ place, signIn, at }: { readonly place: Place; readonly signIn: SignIn; readonly at: PopUpOpen }) {
+  const menu = isOfPlace(at) ? "closed" : at;
+  const page = menu === "closed" || menu === "rows" ? null : menu;
   return (
     <MenuShown
-      open={at !== "closed"}
+      open={menu !== "closed"}
       recording={place.kind === "in_session" && place.recorder.kind === "recording"}
       kept={world.opening.menuPlace}
       keep={world.keepMenuPlace}
       rows={{
-        title: menuTitle(place, signIn, "rows"),
+        title: popUpTitle(place, signIn, "rows"),
         children: <MenuOpen place={place} signIn={signIn} at="rows" />,
       }}
       page={
-        page === null || menuPageFrom === null
+        page === null
           ? null
           : {
               key: page,
-              from: menuPageFrom,
-              title: menuTitle(place, signIn, page),
+              from: page,
+              title: popUpTitle(place, signIn, page),
               children: <MenuOpen place={place} signIn={signIn} at={page} />,
             }
       }
       back={backInMenu}
       tapped={tappedMenu}
-      left={leftMenu}
+      left={leftPopUp}
     />
   );
 }
 
-const tappedMenu = () => happenToMenu({ kind: "menu_tapped" });
-const leftMenu = () => happenToMenu({ kind: "menu_left" });
-const backInMenu = () => happenToMenu({ kind: "menu_back_tapped" });
+const tappedMenu = () => happenToPopUp({ kind: "menu_tapped" });
+const backInMenu = () => happenToPopUp({ kind: "menu_back_tapped" });
 
 // Each row's icon: every row of the menu has one.
 const ROW_ICONS: { readonly [Shown in MenuRow]: () => ReactNode } = {
@@ -599,10 +625,8 @@ function MenuOpen({ place, signIn, at }: { readonly place: Place; readonly signI
                           {...(value === null ? {} : { value })}
                           end={end ?? undefined}
                           {...(danger ? { look: "danger" } : {})}
-                          onClick={(from) => {
-                            menuPageFrom = from;
-                            happenToMenu({ kind: "menu_row_tapped", row });
-                          }}
+                          name={row}
+                          onClick={() => happenToPopUp({ kind: "menu_row_tapped", row })}
                         />
                       );
                     })}
@@ -616,10 +640,7 @@ function MenuOpen({ place, signIn, at }: { readonly place: Place; readonly signI
     }
     case "my_language":
       return place.kind !== "in_session" ? null : (
-        <SpeaksRows
-          speaks={place.speaks}
-          chose={(language) => happenToMenu({ kind: "menu_language_chosen", language })}
-        />
+        <SpeaksRows speaks={place.speaks} chose={(language) => happenToPopUp({ kind: "language_chosen", language })} />
       );
     case "invite_people": {
       const link = inviteShown(place, world.opening.address);
@@ -639,7 +660,7 @@ function MenuOpen({ place, signIn, at }: { readonly place: Place; readonly signI
       return (
         <>
           <Calm>{endSessionLine(place)}</Calm>
-          <DangerButton onClick={() => happenToMenu({ kind: "menu_end_confirmed" })}>
+          <DangerButton onClick={() => happenToPopUp({ kind: "menu_end_confirmed" })}>
             {WORDS.endForEveryone}
           </DangerButton>
           <QuietButton onClick={backInMenu}>{WORDS.cancel}</QuietButton>
@@ -698,15 +719,21 @@ function MenuOpen({ place, signIn, at }: { readonly place: Place; readonly signI
           ))}
         </>
       );
-    case "refund":
-      return account === null ? null : (
+    case "refund": {
+      const refund = refundShown(place, signIn);
+      return refund === null ? null : (
         <>
-          <Calm>{WORDS.refundLine}</Calm>
-          <DangerButton onClick={() => happenToSignIn({ kind: "refund_tapped" })}>{WORDS.refund}</DangerButton>
-          <QuietButton onClick={backInMenu}>{WORDS.cancel}</QuietButton>
-          {account.refundNote === null ? null : <Calm>{account.refundNote}</Calm>}
+          <Calm>{refund.line}</Calm>
+          {refund.offered ? (
+            <>
+              <DangerButton onClick={() => happenToSignIn({ kind: "refund_tapped" })}>{WORDS.refund}</DangerButton>
+              <QuietButton onClick={backInMenu}>{WORDS.cancel}</QuietButton>
+            </>
+          ) : null}
+          {refund.note === null ? null : <Calm>{refund.note}</Calm>}
         </>
       );
+    }
     case "delete_account":
       return account === null ? null : (
         <>
@@ -750,13 +777,53 @@ function BecomeAMember({
   );
 }
 
-/** Opens the Phone page in `#page`, in the World `makeWorld` makes; a page opens once. */
-export function openPage(makeWorld: MakeWorld): void {
-  visibleHeightFollowed();
-  world = makeWorld({ happened: happen, signInHappened: happenToSignIn });
-  const { address, languages, keptMark, keptStart, keptSignIn } = world.opening;
-  takeSignIn(signInOpened(keptSignIn, keptStart));
-  take(opened(address, languages, keptMark, keptStart));
+visibleHeightFollowed();
+
+/** @public
+ * Opens the Phone page in `#page`, in the World `makeWorld` makes, first drawing it as that World has it open, once its
+ * styles have loaded. One page is open at a time: the function it gives closes it, leaving nothing of it.
+ */
+export function openPage(makeWorld: MakeWorld): () => void {
+  let closed = false;
+  // What a World still tells a page once closed is meant for no other.
+  const whileOpen =
+    <Told,>(happen: (happening: Told) => void) =>
+    (happening: Told) => {
+      if (!closed) {
+        happen(happening);
+      }
+    };
+  let close = () => {};
+  const open = whileOpen(() => {
+    drawn = false;
+    root = createRoot(document.getElementById("page") as HTMLElement);
+    world = makeWorld({ happened: whileOpen(happen), signInHappened: whileOpen(happenToSignIn) });
+    const { address, languages, keptMark, keptStart, keptSignIn, oldSignIns } = world.opening;
+    const signedIn = signInOpened(keptSignIn, keptStart, oldSignIns);
+    const placed = opened(address, languages, keptMark, keptStart);
+    ({ signIn } = signedIn);
+    ({ place } = placed);
+    ({ popUp } = world.opening);
+    for (const effect of [...signedIn.effects, ...placed.effects]) {
+      world.carryOut(effect);
+    }
+    world.opened(() => {
+      drawn = true;
+      draw();
+    });
+    close = () => root.unmount();
+  });
+  // Built, the page's script may run before its styles have loaded, with no sizes or timings to draw by.
+  const styles = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");
+  if (styles !== null && styles.sheet === null) {
+    styles.addEventListener("load", open, { once: true });
+  } else {
+    open(null);
+  }
+  return () => {
+    closed = true;
+    close();
+  };
 }
 
 // Keeps --visible-height to what Safari's visual viewport shows of the page, which the keyboard shrinks while the

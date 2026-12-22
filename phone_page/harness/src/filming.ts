@@ -4,73 +4,25 @@
 
 import type { Page } from "playwright";
 import type { Eases, FOR_GOOD, TryPage } from "../../scripted/src/try";
+import { type Closing, type ClosingReport, closingOn } from "./closing";
 import { darkroomOpened, FILMSTRIP_GAP, sideBySide } from "./darkroom";
 import { pictureWritten } from "./drawing_files";
-import { MOST_TIME, onLeaving, type Point, STEPS_A_SECOND } from "./phone";
+import { type Edges, MOST_TIME, type Picture, type Point, STEPS_A_SECOND } from "./phone";
 
 // How many moves a finger dragging makes between where it presses and where it lifts.
 const FINGER_MOVES = 10;
 
 export const finger = {
   // Taps the point `at` on the screen.
-  tap: (page: Page, at: Point) =>
-    gestured(
-      page,
-      at,
-      async () => `tap ${await page.evaluate(namedAt, at)}`,
-      () => page.touchscreen.tap(at.x, at.y),
-    ),
+  tap: (page: Page, at: Point) => page.touchscreen.tap(at.x, at.y),
   // Drags what is at `from` to `to`, on something that takes the drag itself, so nothing scrolls.
   drag: (page: Page, from: Point, to: Point) =>
-    gestured(
-      page,
-      from,
-      async () => `drag ${await page.evaluate(namedAt, from)}`,
-      () => page.evaluate(fingerMoved, { from, to, moves: FINGER_MOVES, scrolls: false }),
-    ),
+    page.evaluate(fingerMoved, { from, to, moves: FINGER_MOVES, scrolls: false }),
   // Swipes from `from` to `to`, the page scrolling with the finger as Safari scrolls it, done by script, leaving
   // Safari's own scrolling unchecked.
   swipe: (page: Page, from: Point, to: Point) =>
-    gestured(
-      page,
-      from,
-      async () => `swipe ${await page.evaluate(namedAt, from)}`,
-      () => page.evaluate(fingerMoved, { from, to, moves: FINGER_MOVES, scrolls: true }),
-    ),
+    page.evaluate(fingerMoved, { from, to, moves: FINGER_MOVES, scrolls: true }),
 };
-
-// Makes the gesture `gesturing` on `page`, filming what it sets moving as `gesture` names it if the page is filmed, from
-// where the finger first `touches`.
-async function gestured(
-  page: Page,
-  touches: Point,
-  gesture: () => Promise<string>,
-  gesturing: () => Promise<void>,
-): Promise<void> {
-  const filming = filmings.get(page);
-  if (filming === undefined) {
-    await gesturing();
-    return;
-  }
-  filming.gestures.push(await gesture());
-  await filmed(
-    page,
-    filming,
-    async () => {
-      await gesturing();
-      return true;
-    },
-    touches,
-  );
-}
-
-// Run in the page: what a person would call what is drawn at `at`.
-function namedAt(at: Point): string {
-  const element = document.elementFromPoint(at.x, at.y);
-  const control = element?.closest("button, a, input, [role]") ?? element;
-  const words = control?.getAttribute("aria-label") ?? (control as HTMLElement | null)?.innerText ?? "the page";
-  return words.replace(/\s+/g, " ").trim().slice(0, 40);
-}
 
 // Run in the page: a finger pressed at `from`, moved to `to` in `moves` even moves, scrolling the page with it when it
 // `scrolls`, and lifted. Its events all go to what it pressed, as a touch's do.
@@ -110,55 +62,91 @@ function fingerMoved({ from, to, moves, scrolls }: { from: Point; to: Point; mov
   sent("up", to);
 }
 
-// A page whose gestures are filmed: the Scene it was opened on, each gesture made on it so far, and every film made,
-// by name.
-export interface Filming {
-  readonly scene: string;
-  readonly gestures: string[];
-  readonly films: Map<string, MotionReport>;
-}
-const filmings = new WeakMap<Page, Filming>();
-onLeaving((page) => filmings.delete(page));
-// Films each gesture made on `page` from now on into `filming`, or none.
-export const filmedFromNow = (page: Page, filming: Filming | null) =>
-  filming === null ? filmings.delete(page) : filmings.set(page, filming);
-export const isFilmed = (page: Page) => filmings.has(page);
-
 // What a frame moves less than, in CSS pixels, is weighed as standing still when a jump is weighed against it.
 const STANDING_STILL = 1;
 // The only properties motion may animate, as the compositor moves them without laying the page out again.
 const LAYOUT_FREE = ["transform", "opacity"];
 // How many frames a Filmstrip shows, evenly spaced, the first and the last among them.
 const FILMSTRIP_FRAMES = 9;
-// A film's name: the Scene's and each of `gestures` made on it, or its opening if none.
-export const filmName = (scene: string, gestures: readonly string[]) =>
-  `${scene} -- ${gestures.length === 0 ? "opens" : gestures.join(", then ")}`;
 
-// Films `gesture`, from where it `touched`, or an opening or wait, into `filming`, with a Shot where it lands, unless
-// it set nothing off; fails if the same film was made before and moved otherwise.
+// What a film is of: a Screen, and the gesture made on it or the wait for the World, or its opening; and its name.
+export interface Filmed {
+  readonly screen: string;
+  readonly gesture: string | null;
+}
+export const filmName = ({ screen, gesture }: Filmed) => `${screen} -- ${gesture ?? "opens"}`;
+
+// Films what `gesture`, begun, from where it `touched`, or an opening or wait sets moving on `page`, with a Shot where it
+// lands and, of an opening, one loop of what moves for good; gives its Motion report, or null if nothing was set off.
 export async function filmed(
   page: Page,
-  filming: Filming,
+  of: Filmed,
   gesture: () => Promise<boolean>,
   touched: Point | null,
-): Promise<void> {
-  const name = filmName(filming.scene, filming.gestures);
-  let before: Frame | null = null;
-  if (filming.gestures.length > 0) {
-    await page.evaluate(gestureBegins);
-    before = await frameAfter(page, 0);
-  }
+): Promise<MotionReport | null> {
+  const name = filmName(of);
+  const before = of.gesture === null ? null : await frameAfter(page, 0);
   const target = touched === null ? null : await page.evaluate(touchedBox, touched);
   if (!(await gesture())) {
-    return;
+    return null;
   }
+  const { frames, pictures, after, closing } = await played(page, name, false, closingOn);
+  // One gone in the first frame had nothing left to close into; screens.ts finds one that should have shrunk.
+  const popUps = (frame: Frame | undefined) => frame?.shown.filter(({ what }) => what === POP_UP).length ?? 0;
+  if (closing === null && popUps(after) < popUps(frames[0])) {
+    throw new Error(`${name}: a pop-up goes with no closing to measure`);
+  }
+  // Each frame the Filmstrip shows, or the one pictured nearest it.
+  const pictured = [...pictures.keys()];
+  const nearest = (frame: number) =>
+    pictured.reduce((best, each) => (Math.abs(each - frame) < Math.abs(best - frame) ? each : best));
+  const shown = [...new Set(filmstripFrames(frames.length).map(nearest))].map((frame) => pictures.get(frame));
+  const way = { screen: of.screen, gesture: of.gesture };
+  await pictureWritten(
+    { kind: "Filmstrip", name, ...way },
+    await filmstripOf(shown.filter((picture) => picture !== undefined)),
+  );
+  // Where the gesture landed, standing still, is its Shot.
+  const landed = pictures.get(Math.max(...pictured));
+  if (of.gesture !== null && landed !== undefined) {
+    await pictureWritten({ kind: "Shot", name: `${name} -- landed`, ...way }, landed);
+  }
+  // Every tap lands on a Screen whose own opening films its loop.
+  const loop = of.gesture !== null || after.loop === 0 ? null : await loopFilmed(page, after);
+  if (loop !== null) {
+    await pictureWritten({ kind: "loop's Filmstrip", name, ...way }, loop.filmstrip);
+  }
+  const report = {
+    ...motionReported(before ?? frames[0] ?? after, frames, after, target),
+    loop: loop?.report ?? null,
+    closing: (await closing?.reported(shapeClosing(frames), pictures)) ?? null,
+  };
+  await pictureWritten({ kind: "Motion report", name, ...way }, `${JSON.stringify(report, null, 2)}\n`);
+  return report;
+}
+
+// What was set moving on `page` stepped until it stands still: each frame, those pictured, by number, all of them if
+// `every`, or else also those the pop-up `watched` closing, if any, goes between; and the page once settled.
+export async function played(
+  page: Page,
+  name: string,
+  every: boolean,
+  watched: (page: Page) => Promise<Closing | null>,
+): Promise<{
+  readonly frames: readonly Frame[];
+  readonly pictures: ReadonlyMap<number, Picture>;
+  readonly after: Frame;
+  readonly closing: Closing | null;
+}> {
   const frames = [await frameAfter(page, 0)];
+  const closing = await watched(page);
   // Pictured are the frames the Filmstrip will show, as long as what was set moving says it lasts, then every frame
   // past that, and the last.
   const lasts = Math.ceil((await page.evaluate(motionLeft)) * STEPS_A_SECOND) + 2;
   const foreseen = new Set(filmstripFrames(lasts));
-  const pictures = new Map([[0, await page.screenshot({ scale: "css" })]]);
-  const seen = (frame: number) => foreseen.has(frame) || frame >= lasts;
+  const pictures = new Map([[0, await page.screenshot()]]);
+  const seen = (frame: number) => every || foreseen.has(frame) || frame >= lasts || (closing?.needs(frame) ?? false);
+  await closing?.pictured(0);
   for (let last = frames[0]; last?.moving; last = frames.at(-1)) {
     if (frames.length > MOST_TIME * STEPS_A_SECOND) {
       throw new Error(`${name}: the motion ends within the most time a page is stepped for`);
@@ -171,91 +159,49 @@ export async function filmed(
     frames.push(...(await framesAfter(page, 1 / STEPS_A_SECOND, next - frames.length + 1, true)));
     const at = frames.length - 1;
     if (seen(at) || !frames[at]?.moving) {
-      pictures.set(at, await page.screenshot({ scale: "css" }));
+      pictures.set(at, await page.screenshot());
+      await closing?.pictured(at);
     }
   }
   // What finishing set off has been drawn too.
   await frameAfter(page, 0);
   const after = await frameAfter(page, 0);
-  // Each frame the Filmstrip shows, or the one pictured nearest it.
-  const pictured = [...pictures.keys()];
-  const nearest = (frame: number) =>
-    pictured.reduce((best, each) => (Math.abs(each - frame) < Math.abs(best - frame) ? each : best));
-  const shown = [...new Set(filmstripFrames(frames.length).map(nearest))].map((frame) => pictures.get(frame));
-  const way = { scene: filming.scene, taps: [...filming.gestures] };
-  await pictureWritten(
-    { kind: "Filmstrip", name, ...way },
-    await filmstripOf(shown.filter((picture) => picture !== undefined)),
-  );
-  // Where the gesture landed, standing still, is its Shot.
-  const landed = pictures.get(Math.max(...pictured));
-  if (filming.gestures.length > 0 && landed !== undefined) {
-    await pictureWritten({ kind: "Shot", name: `${name} -- landed`, ...way }, landed);
-  }
-  const loop = after.loop === 0 ? null : await loopFilmed(page, after);
-  if (loop !== null) {
-    await pictureWritten({ kind: "loop's Filmstrip", name, ...way }, loop.filmstrip);
-  }
-  const report = {
-    ...motionReported(before ?? frames[0] ?? after, frames, after, target),
-    loop: loop?.report ?? null,
-  };
-  const made = filming.films.get(name);
-  if (made !== undefined && JSON.stringify(made) !== JSON.stringify(report)) {
-    throw new Error(`${name}: filmed twice, it moved otherwise each time`);
-  }
-  filming.films.set(name, report);
-  await pictureWritten({ kind: "Motion report", name, ...way }, `${JSON.stringify(report, null, 2)}\n`);
+  return { frames, pictures, after, closing };
 }
 
-// The report and Filmstrip of one loop of what moves for good on `page`, from `after`; filmed once for the same loop
-// of the same animations on the same boxes, as its report, of those alone, is the same on whichever page films it.
+// The report and Filmstrip of one loop of what moves for good on `page`, from `after`.
 async function loopFilmed(
   page: Page,
   after: Frame,
 ): Promise<{ readonly report: LoopReport; readonly filmstrip: Uint8Array }> {
-  const looping = after.shown.filter((each) => each.forGood).map(({ what, box }) => [what, box]);
-  const looks = JSON.stringify([after.loop, after.animatedForGood, looping]);
-  const known = loopsFilmed.get(looks);
-  const steps = Math.round(after.loop * STEPS_A_SECOND);
-  if (known !== undefined) {
-    // Time still passes, as the page is let stand still, by the same steps, so what the page shows next is the same.
-    await page.evaluate(
-      async ({ steps, step }) => {
-        for (let at = 0; at < steps; at++) {
-          await (window as unknown as TryPage).stepped(step, at < steps - 1);
-        }
-      },
-      { steps, step: 1 / STEPS_A_SECOND },
-    );
-    return await known;
+  const { frames, pictures } = await loopPlayed(page, after, false);
+  const report = loopReported(frames);
+  if (report === null) {
+    throw new Error("A loop is filmed over at least its first frame");
   }
-  const filming = (async () => {
-    const loop = [after];
-    // The first and last steps are among those shown.
-    const shown = new Set(filmstripFrames(steps + 1));
-    const pictures = [await page.screenshot({ scale: "css" })];
-    while (loop.length <= steps) {
-      let next = loop.length;
-      while (!shown.has(next)) {
-        next++;
-      }
-      loop.push(...(await framesAfter(page, 1 / STEPS_A_SECOND, next - loop.length + 1, false)));
-      pictures.push(await page.screenshot({ scale: "css" }));
-    }
-    const report = loopReported(loop);
-    if (report === null) {
-      throw new Error("A loop is filmed over at least its first frame");
-    }
-    return { report, filmstrip: await filmstripOf(pictures) };
-  })();
-  loopsFilmed.set(looks, filming);
-  return await filming;
+  return { report, filmstrip: await filmstripOf([...pictures.values()]) };
 }
-// Each loop filmed, by its length and the animations moving in it.
-const loopsFilmed = new Map<string, Promise<{ readonly report: LoopReport; readonly filmstrip: Uint8Array }>>();
-// A picture of the screen, as a PNG.
-type Picture = Awaited<ReturnType<Page["screenshot"]>>;
+// One loop of what moves for good on `page`, stepped from `after`: each frame, and those pictured, all if `every`.
+export async function loopPlayed(
+  page: Page,
+  after: Frame,
+  every: boolean,
+): Promise<{ readonly frames: readonly Frame[]; readonly pictures: ReadonlyMap<number, Picture> }> {
+  const steps = Math.round(after.loop * STEPS_A_SECOND);
+  const loop = [after];
+  // The first and last steps are among those shown.
+  const shown = new Set(filmstripFrames(steps + 1));
+  const pictures = new Map([[0, await page.screenshot()]]);
+  while (loop.length <= steps) {
+    let next = loop.length;
+    while (!every && !shown.has(next)) {
+      next++;
+    }
+    loop.push(...(await framesAfter(page, 1 / STEPS_A_SECOND, next - loop.length + 1, false)));
+    pictures.set(next, await page.screenshot());
+  }
+  return { frames: loop, pictures };
+}
 
 // The frames of `frames` a Filmstrip shows, evenly spaced, the first and the last among them.
 function filmstripFrames(frames: number): number[] {
@@ -274,8 +220,8 @@ async function filmstripOf(pictures: readonly Picture[]): Promise<Uint8Array> {
   return picture;
 }
 
-/** @public One film's Motion report: its numbers and what each is of, and those of one loop of what it set moving for
- * good. */
+/** @public One film's Motion report: its numbers and what each is of, and those of one loop of what an opening
+ * leaves moving for good. */
 export interface MotionReport {
   // How many frames the motion lasted, from the first, drawn as the gesture ends, to the first standing still.
   readonly frames: number;
@@ -292,6 +238,8 @@ export interface MotionReport {
   readonly overshoot: Measured;
   readonly springyOvershoot: Measured;
   readonly loop: LoopReport | null;
+  // How the pop-up it closed did, null if it closed none.
+  readonly closing: ClosingReport | null;
 }
 /** @public One loop of what moves for good: how many frames it lasted, and what it animates, jumps and flashes, as
  * above. */
@@ -318,7 +266,7 @@ export interface Measured {
 // property animated since the gesture began, by what it animates on, by motion that ends and motion for good, and those
 // animated outside the motion module; whether anything that ends is still moving; and how long one loop of what was set
 // moving for good since lasts, in seconds, 0 if nothing was.
-interface Frame {
+export interface Frame {
   readonly shown: readonly {
     readonly id: number;
     readonly what: string;
@@ -332,11 +280,12 @@ interface Frame {
   readonly animated: readonly string[];
   readonly animatedForGood: readonly string[];
   readonly outside: readonly string[];
+  // Each animation set off since the gesture began: its timing, easing and keyframes, and apart, the numbers in their
+  // transforms, which say how far it moves.
+  readonly animations: readonly { readonly as: string; readonly far: readonly number[] }[];
   readonly moving: boolean;
   readonly loop: number;
 }
-// A box's left, top, right and bottom edges, in CSS pixels from the screen's top left.
-type Edges = readonly [number, number, number, number];
 
 // Run in the page: how long, in seconds, the longest motion that ends, set off since the gesture began, has left.
 function motionLeft(): number {
@@ -360,6 +309,7 @@ function touchedBox(at: Point): Edges {
   return box === undefined ? [at.x, at.y, at.x, at.y] : [box.left, box.top, box.right, box.bottom];
 }
 
+export const gestureBegun = (page: Page) => page.evaluate(gestureBegins);
 // Run in the page as a gesture begins: notes what is animated already, so each frame after gives only what the gesture
 // set off.
 function gestureBegins(): void {
@@ -474,6 +424,8 @@ async function framesDrawn({
       const drawn = element instanceof HTMLElement || element instanceof SVGSVGElement;
       if (
         !drawn ||
+        // The layers a closing pop-up is drawn with move with its shape, and are pictured (closing.ts).
+        element.closest(".pop-up-closing") !== null ||
         at.right <= at.left ||
         at.bottom <= at.top ||
         !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
@@ -526,13 +478,23 @@ async function framesDrawn({
       animated: animatedBy(started.filter((animation) => !forGood(animation))),
       animatedForGood: animatedBy(started.filter(forGood)),
       outside: animatedBy(started.filter((animation) => animation.id === "")),
+      animations: started.map((animation) => {
+        const { delay, duration, easing, iterations } = animation.effect?.getTiming() ?? {};
+        const through = (animation.effect as KeyframeEffect).getKeyframes();
+        const far = through.flatMap(({ transform }) => String(transform ?? "").match(/-?\d[\d.]*/g) ?? []);
+        const looks = through.map((keyframe) => ({ ...keyframe, transform: typeof keyframe.transform }));
+        return {
+          as: JSON.stringify([animation.id, delay, duration, easing, String(iterations), looks]),
+          far: far.map(Number),
+        };
+      }),
       moving: clock.moving(),
       loop: Math.max(0, ...loops),
     };
   }
 
   const tried = window as unknown as TryPage;
-  const clock = await tried.clock;
+  const clock = tried.clock();
   const frames = [];
   for (let at = 0; at < count; at++) {
     const last = at === count - 1;
@@ -555,7 +517,7 @@ function motionReported(
   frames: readonly Frame[],
   after: Frame,
   target: Edges | null,
-): Omit<MotionReport, "loop"> {
+): Omit<MotionReport, "loop" | "closing"> {
   const first = frames[0] ?? after;
   const last = frames.at(-1) ?? after;
   const everyId = idsIn(frames);
@@ -617,6 +579,14 @@ function motionReported(
     overshoot: most(overshoots.filter((each) => !each.springy).map(({ px, what }) => ({ px, what }))),
     springyOvershoot: most(overshoots.filter((each) => each.springy).map(({ px, what }) => ({ px, what }))),
   };
+}
+
+// What a pop-up's shape is called in a frame.
+const POP_UP = "div.pop-up";
+// Where the shape of the pop-up on top as `frames` began is in each, undefined once it has gone.
+function shapeClosing(frames: readonly Frame[]): (Edges | undefined)[] {
+  const shape = frames[0]?.shown.findLast(({ what }) => what === POP_UP)?.id ?? 0;
+  return frames.map((frame) => boxIn(frame, shape));
 }
 
 // The report of one loop of what moves for good, of `whole`, its frames, the first and last the page as it began and

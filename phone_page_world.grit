@@ -7,6 +7,6 @@ language js
   $name <: or { `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `requestAnimationFrame`, `cancelAnimationFrame`, `requestIdleCallback`, `cancelIdleCallback`, `queueMicrotask`, `performance`, `Date`, `navigator`, `location`, `history`, `localStorage`, `sessionStorage`, `indexedDB`, `caches`, `cookieStore`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `BroadcastChannel`, `AudioContext`, `AudioWorkletNode`, `MediaRecorder`, `Notification`, `open`, `alert`, `confirm`, `prompt` },
   register_diagnostic(
     span=$name,
-    message="The browser is reached only through the World, which the Real World holds (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+    message="The browser is reached only through the World, which the Real World holds."
   )
 }

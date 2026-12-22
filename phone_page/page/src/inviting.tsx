@@ -13,8 +13,8 @@ import { type WaitingShown, WORDS } from "./pure_piece";
 const QUIET_MODULES = 4;
 
 /**
- * `link` as a QR code a phone's camera scans, its squares in the ink colour on the surface behind, kept to the left of
- * its box; a blank square of the same size while there is no link yet.
+ * `link` as a QR code a phone's camera scans, its squares in the ink colour on the surface behind, in the middle of its
+ * box; a blank square of the same size while there is no link yet.
  */
 function QrCode({ link }: { readonly link: string | null }) {
   const { data, size: cells } = encode(link ?? "", { border: QUIET_MODULES });
@@ -27,7 +27,6 @@ function QrCode({ link }: { readonly link: string | null }) {
       aria-label="QR code of the Invite link"
       className="qr"
       viewBox={`0 0 ${cells} ${cells}`}
-      preserveAspectRatio="xMinYMid meet"
       shapeRendering="crispEdges"
     >
       <path d={dark} />

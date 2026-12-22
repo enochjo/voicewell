@@ -1,6 +1,6 @@
 /*
- * The shared parts (parts.tsx), drawn only with the tokens in tokens.css: every control one height with one
- * corner, and a surface holding controls rounder by the gap between, so corners nest.
+ * The shared parts (parts.tsx) and the pop-up (pop_up.tsx), drawn only with the tokens in tokens.css: every control
+ * one height with one corner, and a surface holding controls rounder by the gap between, so corners nest.
  */
 @import "./tokens.css";
 
@@ -46,6 +46,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-s);
+}
+/* Half as wide, so its words keep to one line on the smallest phone. */
+.button-pair > .quiet-button {
+  padding-inline: var(--space-xs);
 }
 
 /* 3. Danger button: red, for danger only. */
@@ -204,7 +208,6 @@ html.held {
   inset: 0;
   background: var(--surface);
 }
-/* What it grows from casts no shadow of its own, as it lies under the pop-up's own look while that shrinks back. */
 .pop-up-from {
   opacity: 0;
 }
@@ -212,6 +215,30 @@ html.held {
   overflow: hidden;
   border-radius: var(--container-r);
   box-shadow: var(--raised);
+}
+/* Closing, it is drawn under its words by layers of its own: its shadow, fading; its shape, solid, in parts that keep
+   its corners round; and what it shrinks into, where that stands. */
+.pop-up-closing > div {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-pop-up);
+}
+.pop-up-shadow > div,
+.pop-up-solid > div {
+  position: absolute;
+  background: var(--surface);
+  transform-origin: top left;
+}
+.pop-up-shadow > .disc,
+.pop-up-solid > .disc {
+  border-radius: var(--corner-round);
+}
+.pop-up-shadow {
+  filter: var(--raised-shape);
+}
+.pop-up[data-closing] .pop-up-surface {
+  background: none;
+  box-shadow: none;
 }
 .pop-up-inner {
   position: absolute;
@@ -221,6 +248,11 @@ html.held {
   box-sizing: border-box;
   width: var(--pop-up-width);
   overflow-y: auto;
+}
+/* With more to scroll to, its last row fades out toward its end, whole as it first opens. */
+.pop-up-inner[data-more="true"] {
+  -webkit-mask: var(--more-below);
+  mask: var(--more-below);
 }
 .pop-up-inner.hidden {
   opacity: 0;

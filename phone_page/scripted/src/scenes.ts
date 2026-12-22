@@ -1,6 +1,16 @@
-// Every Scene: the one list of starting points the checks open the Phone page on and the try page offers.
-import type { Bubble, ReceiptKept, SignedIn, SignedOut, StartProgress, ToPhone } from "../../page/src/phone_link";
-import type { Happening } from "../../page/src/pure_piece";
+// Every Screen, by its Scene: the one list of names and starting states the checks open the Phone page on and the try
+// page offers.
+import type {
+  Bubble,
+  ReceiptKept,
+  SessionLanguages,
+  SignedIn,
+  SignedOut,
+  StartProgress,
+  ToPhone,
+  targetLanguages,
+} from "../../page/src/phone_link";
+import type { Happening, PopUpOpen } from "../../page/src/pure_piece";
 import type { Answers, Scene } from "./scripted_world";
 
 // The figures a Scene shows: the ones a session usually has, or the longest a real one does, and what the names of
@@ -44,6 +54,7 @@ const INVITE_LINK = `/#${new URLSearchParams({ session_address: SESSION_ADDRESS,
 
 // Still getting a GPU, 40% of the way through the start-up recent ones took.
 const GETTING_A_GPU: StartProgress = { kind: "getting_a_gpu", expected_seconds: 120, elapsed_seconds: 48 };
+const SETTING_UP: StartProgress = { kind: "setting_up", expected_seconds: 120, elapsed_seconds: 120 };
 const HOSTS_WAY_IN: StartProgress = { kind: "way_in", session_address: SESSION_ADDRESS, host_pass: "the-host-pass" };
 const GUESTS_WAY_IN: StartProgress = { kind: "guest_way_in", session_address: SESSION_ADDRESS, invite: INVITE };
 
@@ -55,6 +66,7 @@ const startTapped = (figures: Figures): Happening => ({
   at: 0,
 });
 const RECORD_TAPPED: Happening = { kind: "record_tapped" };
+const DROPPED: Happening = { kind: "connection_closed", connection: "text", closed: "DROPPED" };
 
 // Each Scene showing `figures`.
 function scenesShowing(figures: Figures): readonly Scene[] {
@@ -80,6 +92,7 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     mark: "the-sign-in",
     name: "Alex",
     credits: "$9.93",
+    refundable: "$4.93",
     history: ["$5.00 gift to try Voicewell", "−$0.02 session on Sat 19 Dec"],
     receipts: [receipt.receipt],
     buy_offers: ["$5", "$10", "$20"],
@@ -96,6 +109,16 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     not_translated: false,
     ...more,
   });
+  // Someone joining who speaks `language`, on the Phone itself if `yours`, each here speaking one of `spoken`.
+  type Language = keyof typeof targetLanguages;
+  const joined = (spoken: readonly Language[], language: Language, yours: boolean): SessionLanguages => ({
+    kind: "session_languages",
+    spoken,
+    here: spoken.length,
+    change: "joined",
+    language,
+    yours,
+  });
   const [first, second] = figures.said;
   // Two named Voices, each saying a line in turn, then the second saying the first line again.
   const twoVoices: readonly ToPhone[] = [
@@ -110,19 +133,22 @@ function scenesShowing(figures: Figures): readonly Scene[] {
   const everyKind: readonly ToPhone[] = [
     { kind: "voice_named", voice: 1, name: figures.voice },
     { kind: "voice_named", voice: 2, name: "Sam" },
-    { kind: "session_languages", spoken: ["en"], here: 1, change: "joined", language: "en", yours: true },
+    joined(["eng_Latn"], "eng_Latn", true),
     bubble({ id: 1, voice: 1 }, first),
-    { kind: "session_languages", spoken: ["en", "ko"], here: 2, change: "joined", language: "ko", yours: false },
+    joined(["eng_Latn", "kor_Hang"], "kor_Hang", false),
     bubble({ id: 2, voice: 2 }, second, { heard: [], not_translated: true }),
     bubble({ id: 3, voice: 3 }, second, { translated: first.split(" "), spoken: second.split(" "), speaking: true }),
     { kind: "voice_changed", was: 1, voice: 1, lines: [] },
     bubble({ id: 1, voice: 1 }, `${first} ${second}`),
     { kind: "corrected", lines: [], bubbles: [1] },
   ];
+  // What the first Voice says next, once what was said before has long been typed in.
+  const later: readonly ToPhone[] = [bubble({ id: 4, voice: 1 }, `${second} ${first}`)];
   const ended: readonly ToPhone[] = [...twoVoices, { kind: "session_ended" }];
 
   const signedOut: SignedOut = { kind: "signed_out", google_client_id: "the-client" };
   const host: Answers = {
+    reached: true,
     account: signedIn,
     signedIn,
     signedOut,
@@ -140,7 +166,9 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     session: {
       joined: { kind: "hosts_phone", invite: INVITE, audio_path: "/audio", group_name: figures.group },
       said: twoVoices,
+      saidLater: later,
       lost: false,
+      refusesMicBack: false,
     },
   };
   const guest: Answers = {
@@ -151,28 +179,164 @@ function scenesShowing(figures: Figures): readonly Scene[] {
   };
   const start = startTapped(figures);
   const scene = (name: string, address: string, answers: Answers, happenings: readonly Happening[]): Scene => ({
-    name: `${name}${figures.sceneEnding}`,
+    name,
     address,
     menuPlace: null,
     answers,
     happenings,
+    popUp: "closed",
   });
-  return [
-    scene("Signed out at Start", AT_START, { ...host, account: guest.account }, []),
-    scene("Host at Start", AT_START, { ...host, progress: [GETTING_A_GPU] }, []),
+  // `from` with `popUp` open over it, named by what `opens`.
+  const over = (from: Scene, opens: string, popUp: PopUpOpen): Scene => ({
+    ...from,
+    name: `${from.name}, ${opens}`,
+    popUp,
+  });
+  // `from` with its Account signed out.
+  const signedOutOf = (from: Scene): Scene => ({
+    ...from,
+    name: `${from.name}, signed out`,
+    answers: { ...from.answers, account: signedOut },
+  });
+  // `from` with the name being given to the Voice of the first Bubble.
+  const naming = (from: Scene): Scene => ({
+    ...from,
+    name: `${from.name}, naming a Voice`,
+    happenings: [...from.happenings, { kind: "circle_tapped", bubble: 1 }],
+  });
+
+  const signedOutAtStart = scene("Signed out at Start", AT_START, { ...host, account: signedOut }, []);
+  // The Front desk silent as the page opens, on Start and from an Invite link: for a moment, then for long.
+  const silentAtStart = scene("Opening, Front desk yet to answer", AT_START, { ...host, account: null }, []);
+  const unreachedAtStart = scene("Opening, Front desk can't be reached", AT_START, { ...host, reached: false }, []);
+  const silentInvited = scene(
+    "Guest opening, Front desk yet to answer",
+    INVITE_LINK,
+    { ...guest, account: null, progress: null },
+    [],
+  );
+  const unreachedInvited = scene(
+    "Guest opening, Front desk can't be reached",
+    INVITE_LINK,
+    { ...guest, reached: false },
+    [],
+  );
+  const hostAtStart = scene("Host at Start", AT_START, { ...host, progress: [GETTING_A_GPU] }, []);
+  const gettingAGpu = scene("Host, getting a GPU", AT_START, hostAtStart.answers, [start]);
+  // The Front desk yet to answer the start, and the session yet to tell the Phone it is in, as when either is slow.
+  const yetToAnswer = scene("Host, Front desk yet to answer", AT_START, { ...host, sessionStart: null }, [start]);
+  const joining = scene(
+    "Host, joining the session",
+    AT_START,
+    { ...host, session: { ...host.session, joined: null } },
+    [start],
+  );
+  const ready = scene("Host, session ready", AT_START, host, [start]);
+  const inSession = scene("Host, in session", AT_START, host, [start, RECORD_TAPPED]);
+  // The menu's button kept at the top of the screen, so the menu grows down from it.
+  const menuAtTheTop: Scene = {
+    ...inSession,
+    name: "Host, in session, menu at the top",
+    menuPlace: { side: "left", y: 0 },
+  };
+  const lost = scene(
+    "Host, session lost",
+    AT_START,
+    { ...host, session: { ...host.session, saidLater: [], lost: true } },
+    [start, RECORD_TAPPED],
+  );
+  const hostsEnded = scene(
+    "Ended, with Receipt",
+    AT_START,
+    { ...host, session: { ...host.session, said: ended, saidLater: [] } },
+    [start, RECORD_TAPPED],
+  );
+  const unfolded: Scene = {
+    ...hostsEnded,
+    name: "Ended, with Receipt unfolded",
+    happenings: [...hostsEnded.happenings, { kind: "receipt_tapped" }],
+  };
+  // The connection dropped, and the Front desk yet to give the page its way back in.
+  const reconnecting = scene("Host, reconnecting", AT_START, { ...host, progress: [HOSTS_WAY_IN, SETTING_UP] }, [
+    start,
+    RECORD_TAPPED,
+    DROPPED,
+  ]);
+  const guestReconnecting = scene(
+    "Guest, reconnecting",
+    INVITE_LINK,
+    { ...guest, progress: [GUESTS_WAY_IN, SETTING_UP] },
+    [{ kind: "join_tapped" }, DROPPED],
+  );
+  // Back in, on a phone that won't open the mic again without a tap.
+  const micOffered = scene(
+    "Host, back in session, mic offered",
+    AT_START,
+    { ...host, session: { ...host.session, refusesMicBack: true } },
+    [start, RECORD_TAPPED, DROPPED, { kind: "progress_answered", text: JSON.stringify(HOSTS_WAY_IN), at: 0 }],
+  );
+  const invited = scene("Guest, invited", INVITE_LINK, guest, []);
+  const guestInSession = scene("Guest, in session", INVITE_LINK, guest, [{ kind: "join_tapped" }]);
+  const guestSignedIn = scene("Guest, in session, signed in", INVITE_LINK, { ...guest, account: signedIn }, [
+    { kind: "join_tapped" },
+  ]);
+  const guestGettingAGpu = scene("Guest, getting a GPU", INVITE_LINK, { ...guest, progress: [GETTING_A_GPU] }, []);
+  // The Front desk lets in a Guest who waited when the page asks again, once the session is ready.
+  const guestReady = scene("Guest, session ready after waiting", INVITE_LINK, guestGettingAGpu.answers, [
+    { kind: "progress_answered", text: JSON.stringify(GUESTS_WAY_IN), at: 0 },
+  ]);
+  const guestsEnded = scene(
+    "Ended, as a Guest",
+    INVITE_LINK,
+    { ...guest, session: { ...guest.session, said: ended, saidLater: [] } },
+    [{ kind: "join_tapped" }],
+  );
+  const scenes: readonly Scene[] = [
+    silentAtStart,
+    over(silentAtStart, "menu", "rows"),
+    unreachedAtStart,
+    over(unreachedAtStart, "menu", "rows"),
+    silentInvited,
+    over(silentInvited, "menu", "rows"),
+    over(silentInvited, "Invite people", "invite_people"),
+    unreachedInvited,
+    over(unreachedInvited, "menu", "rows"),
+    signedOutAtStart,
+    over(signedOutAtStart, "menu", "rows"),
+    hostAtStart,
+    over(hostAtStart, "Groups", "group"),
+    over(hostAtStart, "New Group", "new_group"),
+    over(hostAtStart, "My language", "place_language"),
+    over(hostAtStart, "menu", "rows"),
+    over(hostAtStart, "Credits", "credits"),
+    over(hostAtStart, "Buy Credits", "buy_credits"),
+    over(hostAtStart, "Receipts", "receipts"),
+    over(hostAtStart, "Refund", "refund"),
+    over(hostAtStart, "Delete Account", "delete_account"),
     scene("Host, all rooms busy", AT_START, { ...host, sessionStart: { kind: "all_rooms_busy" } }, [start]),
-    // The Front desk yet to answer the start, and the session yet to tell the Phone it is in, as when either is slow.
-    scene("Host, Front desk yet to answer", AT_START, { ...host, sessionStart: null }, [start]),
-    scene("Host, joining the session", AT_START, { ...host, session: { ...host.session, joined: null } }, [start]),
-    scene("Host, session ready", AT_START, host, [start]),
+    yetToAnswer,
+    over(yetToAnswer, "menu", "rows"),
+    signedOutOf(yetToAnswer),
+    over(signedOutOf(yetToAnswer), "menu", "rows"),
+    gettingAGpu,
+    over(gettingAGpu, "menu", "rows"),
+    joining,
+    over(joining, "menu", "rows"),
+    over(joining, "Invite people", "invite_people"),
+    over(joining, "End session", "end_session"),
+    signedOutOf(joining),
+    over(signedOutOf(joining), "menu", "rows"),
+    over(signedOutOf(joining), "End session", "end_session"),
+    ready,
+    over(ready, "menu", "rows"),
+    over(ready, "My language", "my_language"),
     // The card is drawn filling, then turns into the button as the Front desk, asked again, says the session is ready.
     scene("Host, session ready while waiting", AT_START, { ...host, progress: [GETTING_A_GPU, HOSTS_WAY_IN] }, [start]),
-    scene("Host, in session", AT_START, host, [start, RECORD_TAPPED]),
-    // The menu's button kept at the top of the screen, so the menu grows down from it.
-    {
-      ...scene("Host, in session, menu at the top", AT_START, host, [start, RECORD_TAPPED]),
-      menuPlace: { side: "left", y: 0 },
-    },
+    inSession,
+    over(inSession, "menu", "rows"),
+    naming(inSession),
+    menuAtTheTop,
+    over(menuAtTheTop, "open", "rows"),
     scene("Host, nothing said yet", AT_START, { ...host, session: { ...host.session, said: [] } }, [
       start,
       RECORD_TAPPED,
@@ -181,30 +345,41 @@ function scenesShowing(figures: Figures): readonly Scene[] {
       start,
       RECORD_TAPPED,
     ]),
-    scene("Host, session lost", AT_START, { ...host, session: { ...host.session, lost: true } }, [
-      start,
-      RECORD_TAPPED,
-    ]),
-    scene("Ended, with Receipt", AT_START, { ...host, session: { ...host.session, said: ended } }, [
-      start,
-      RECORD_TAPPED,
-    ]),
+    reconnecting,
+    guestReconnecting,
+    micOffered,
+    lost,
+    over(lost, "menu", "rows"),
+    signedOutOf(lost),
+    over(signedOutOf(lost), "menu", "rows"),
+    hostsEnded,
+    over(hostsEnded, "menu", "rows"),
+    unfolded,
+    signedOutOf(unfolded),
     scene(
       "Ended, Receipt not yet kept",
       AT_START,
-      { ...host, receipt: { kind: "receipt_not_yet" }, session: { ...host.session, said: ended } },
+      { ...host, receipt: { kind: "receipt_not_yet" }, session: { ...host.session, said: ended, saidLater: [] } },
       [start, RECORD_TAPPED],
     ),
-    scene("Guest, invited", INVITE_LINK, guest, []),
-    scene("Guest, getting a GPU", INVITE_LINK, { ...guest, progress: [GETTING_A_GPU] }, []),
-    // The Front desk lets in a Guest who waited when the page asks again, once the session is ready.
-    scene("Guest, session ready after waiting", INVITE_LINK, { ...guest, progress: [GETTING_A_GPU] }, [
-      { kind: "progress_answered", text: JSON.stringify(GUESTS_WAY_IN), at: 0 },
-    ]),
-    scene("Ended, as a Guest", INVITE_LINK, { ...guest, session: { ...guest.session, said: ended } }, [
-      { kind: "join_tapped" },
-    ]),
+    invited,
+    over(invited, "menu", "rows"),
+    over(invited, "My language", "place_language"),
+    guestGettingAGpu,
+    over(guestGettingAGpu, "menu", "rows"),
+    over(guestGettingAGpu, "Invite people", "invite_people"),
+    guestReady,
+    over(guestReady, "menu", "rows"),
+    guestInSession,
+    over(guestInSession, "menu", "rows"),
+    over(guestInSession, "My language", "my_language"),
+    over(guestInSession, "Become a Member", "become_member"),
+    over(guestSignedIn, "Become a Member", "become_member"),
+    naming(guestInSession),
+    guestsEnded,
+    over(guestsEnded, "menu", "rows"),
   ];
+  return scenes.map((each) => ({ ...each, name: `${each.name}${figures.sceneEnding}` }));
 }
 
 /** @public */

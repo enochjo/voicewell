@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=scripts/entry.sh
 source scripts/entry.sh
-# The Tests draw every Scene: a partial Drawing, which scripts/shoot makes, vouches for no tree.
-unset VOICEWELL_DRAWING_SCENES
+# The Tests draw every Screen: a partial Drawing, which scripts/shoot makes, vouches for no tree.
+unset VOICEWELL_DRAWING_SCREENS
 # shellcheck source=scripts/tree_passes.sh
 source scripts/tree_passes.sh
 # Some seams passing vouches for no tree.

@@ -2,7 +2,7 @@
 // iPhone in a Stress state shows them, a few at once, each page's time moved only by stepping it.
 
 import { env } from "node:process";
-import { type BrowserContext, devices, errors, type Page, webkit } from "playwright";
+import { type BrowserContext, devices, type Page, webkit } from "playwright";
 import { build } from "vite";
 import type { TryPage } from "../../scripted/src/try";
 import { timed } from "./drawing_files";
@@ -12,6 +12,10 @@ export interface Point {
   readonly x: number;
   readonly y: number;
 }
+// A box's left, top, right and bottom edges, in CSS pixels from the screen's top left.
+export type Edges = readonly [number, number, number, number];
+// A picture of the screen, as a PNG.
+export type Picture = Awaited<ReturnType<Page["screenshot"]>>;
 
 /** @public A box on the page, in CSS pixels from its top left. */
 export interface Box {
@@ -37,8 +41,8 @@ export interface StressState {
 }
 
 const PAGE = "https://voicewell.test";
-const TRY_FILES = "phone_page/try_dist";
-// The name of no Scene, which opens the try page on its Scene picker.
+export const TRY_FILES = "phone_page/try_dist";
+// The name of no Scene, which opens the try page on its picker.
 export const NO_SCENE = "";
 // The try page's address opened on the Scene `scene`.
 export const tryPage = (scene: string) => `${PAGE}/try.html?${new URLSearchParams({ scene })}`;
@@ -106,13 +110,14 @@ const PHONES: Readonly<Record<StressState["phone"], Handset>> = {
   },
 };
 
-// A Stress state as the Harness draws it, its phone and figures known, pictured in the phone's own pixels, or one to
-// a CSS pixel, as Filmstrips are, which draws faster.
+// A Stress state as the Harness draws it, its phone and figures known, on the try page built in the folder `site`, and
+// pictured in the phone's own pixels, or fewer to a CSS pixel, which draws faster: one, as Filmstrips are, or two.
 export interface State extends Omit<StressState, "phone" | "figures"> {
   readonly device: StressState["phone"];
   readonly phone: Handset;
   readonly figures: Figures;
-  readonly pixels: "phone" | "css";
+  readonly pixels: "phone" | 1 | 2;
+  readonly site: string;
 }
 export const stateOf = (state: StressState): State => ({
   ...state,
@@ -120,8 +125,9 @@ export const stateOf = (state: StressState): State => ({
   phone: PHONES[state.phone],
   figures: FIGURES[state.figures],
   pixels: "phone",
+  site: TRY_FILES,
 });
-// How exploring holds the phone, filming each tap: an iPhone 15 Pro, its toolbar shown, at the default text size,
+// How the phone is held as a Screen's opening and taps are filmed: an iPhone 15 Pro, its toolbar shown, at the default text size,
 // pictured a CSS pixel to a pixel.
 export const FILMED: State = {
   ...stateOf({
@@ -135,7 +141,7 @@ export const FILMED: State = {
     codeMeasured: false,
     glideCaught: false,
   }),
-  pixels: "css",
+  pixels: 1,
 };
 
 // Pages open at once at most, as many as the memory budget holds now: half as many again as the machine has cores, as
@@ -207,6 +213,26 @@ export async function eachAtOnce<Each, Gives, Kind>(
   return given;
 }
 
+// Does `work` on each of `all` as eachAtOnce does, a worker keeping to one state, whose pages are closed as it leaves it;
+// none is left open once done.
+export async function eachInItsState<Each extends { readonly state: State }, Gives>(
+  all: readonly Each[],
+  work: (each: Each) => Promise<Gives>,
+): Promise<Gives[]> {
+  const given = await eachAtOnce(
+    all,
+    async (each, leaving: State | undefined) => {
+      if (leaving !== undefined) {
+        await keptClosed((other) => other.name === leaving.name && other.site === leaving.site);
+      }
+      return await work(each);
+    },
+    ({ state }) => state,
+  );
+  await keptClosed();
+  return given;
+}
+
 // Does `work` on a page in `state` for the Scene `scene`, told each gesture made, then keeps the page; fails, naming
 // the Scene, gestures and state, if the page throws or an action outlasts the guard.
 export async function onPage<Gives>(
@@ -224,19 +250,17 @@ export async function onPage<Gives>(
   try {
     const given = await work(page, gestures);
     if (thrown.length > 0) {
-      throw new Error(`${scene}, then ${gestures.join(", then ")}: the page threw ${thrown.join("; ")}`);
+      throw new Error(`the page threw ${thrown.join("; ")}`);
     }
     page.off("pageerror", threw);
-    pageLeft(page);
     kept.set(key, [...(kept.get(key) ?? []), page]);
     return given;
   } catch (failed) {
     await page.context().close();
-    if (!(failed instanceof errors.TimeoutError)) {
-      throw failed;
-    }
-    const [done] = failed.message.split("\n");
-    throw new Error(`${[scene, ...gestures].join(", then ")}, ${state.name}: ${done}`, { cause: failed });
+    // An action that outlasted the guard says what it was on its first line, and a page that broke may say why too.
+    const [said] = String((failed as Error).message).split("\n");
+    const why = [...new Set([said, ...thrown.map((each) => `the page threw ${each}`)])].join("; ");
+    throw new Error(`${[scene, ...gestures].join(", then ")}, ${state.name}: ${why}`, { cause: failed });
   }
 }
 
@@ -244,17 +268,9 @@ export async function onPage<Gives>(
 // guessed, many times what one took in a full Drawing. Every wait for the page itself is counted in stepped time.
 const GUARD = 2_000;
 
-// Pages left open, by the state their browser is in, each opened afresh on the next Scene asked of that state, as a
-// new browser costs more than a page loaded again.
+// Pages left open, by the state their browser is in, for the next Screen asked of that state, as loading a page costs
+// far more than opening another Screen on one.
 const kept = new Map<string, Page[]>();
-// What else is told a page is being kept for another Scene, to forget what it knew of this one.
-const leavings: ((page: Page) => void)[] = [];
-export const onLeaving = (forget: (page: Page) => void) => leavings.push(forget);
-const pageLeft = (page: Page) => {
-  for (const forget of leavings) {
-    forget(page);
-  }
-};
 
 // Closes every page left open, or those in the states `done` picks.
 export async function keptClosed(done: (state: State) => boolean = () => true): Promise<void> {
@@ -272,14 +288,14 @@ async function browserIn(state: State): Promise<BrowserContext> {
   const context = await (await browserOpened()).newContext({
     ...devices[state.device],
     viewport: { width: shown.width, height: shown.height },
-    ...(state.pixels === "css" ? { deviceScaleFactor: 1 } : {}),
+    ...(state.pixels === "phone" ? {} : { deviceScaleFactor: state.pixels }),
   });
   context.setDefaultTimeout(GUARD);
   await context.addInitScript(surroundedBy, shown);
   await context.addInitScript(visualViewportShown);
   await context.addInitScript(textSized, state.textSize);
   await context.route(`${PAGE}/**`, (route) =>
-    route.fulfill({ path: `${TRY_FILES}${new URL(route.request().url()).pathname}` }),
+    route.fulfill({ path: `${state.site}${new URL(route.request().url()).pathname}` }),
   );
   // Time on the page moves only as the Harness steps it.
   await context.addInitScript(() => Object.assign(window, { timeStepped: true }));
@@ -324,6 +340,10 @@ export async function keyboardRaised(page: Page, state: State): Promise<void> {
   await page.getByRole("textbox").first().focus();
   await settled(page);
 }
+
+// Takes the keyboard `keyboardRaised` brought up on `page` away again.
+export const keyboardLowered = (page: Page) =>
+  page.evaluate(() => (window as unknown as KeyboardFaked).keyboardRaised(0));
 
 // Run in the page, before its own script: the safe areas Safari would report, as the page's layout values.
 function surroundedBy(surroundings: Surroundings): void {
@@ -401,7 +421,7 @@ export async function settled(page: Page): Promise<void> {
   await page.evaluate(
     async ({ step, most }) => {
       const tried = window as unknown as TryPage;
-      const clock = await tried.clock;
+      const clock = tried.clock();
       await tried.stepped(0);
       for (let steps = 0; clock.moving(); steps++) {
         if (steps >= most) {
@@ -420,7 +440,7 @@ export async function steppedUntil(page: Page, until: "gliding" | "moving", most
   return await page.evaluate(
     async ({ until, step, steps }) => {
       const tried = window as unknown as TryPage;
-      const clock = await tried.clock;
+      const clock = tried.clock();
       const holds = () => (until === "gliding" ? window.scrollY > 0 : clock.moving());
       await tried.stepped(0);
       for (let at = 0; !holds(); at++) {

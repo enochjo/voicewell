@@ -16,7 +16,11 @@ _Avoid_: App
 
 **Place**:
 One of the four things the **Phone page** shows: Start, the session, Ended, and You're invited.
-_Avoid_: Screen, view
+_Avoid_: View, or Screen, which also means a menu page or a pop-up
+
+**Screen**:
+Anything the **Phone page** can stand on: a **Place**, a page of the menu, or a pop-up. Each has a name on one list, and a **Scene** that opens the page on it directly, with no taps.
+_Avoid_: View, state
 
 **Front desk**:
 The website where people sign in and start sessions.
@@ -154,37 +158,41 @@ The **World** in checks and on the **try page**: it plays a **Scene**, then answ
 _Avoid_: Mock, fake server
 
 **Try page**:
-The **Phone page** opened in the **Scripted World** on a **Scene** picked by name, for a person to tap through on the Mac or their phone, and for the drawing test to check.
+The **Phone page** opened in the **Scripted World** on a **Screen** picked by name, for a person to tap through on the Mac or their phone, and for the drawing test to check.
 _Avoid_: Playground, storybook
 
 **Stress state**:
-One way the **Harness** draws a place: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
+One way the **Harness** draws a **Screen**: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
 _Avoid_: Variant
 
 **Scene**:
-A named starting point of the Phone page, reached by playing taps and the Front desk's and session's answers through its real state machine, which checks and the try page open it on.
+What the Phone page opens a named **Screen** on: its starting state, and the pop-up open over it if any, reached by playing taps and the Front desk's and session's answers through its real state machine, for checks and the try page.
 _Avoid_: Fixture, mock-up
 
 **Shot**:
-A picture of the Phone page where a tap landed, once it stands still, as a check draws it.
+A picture of a **Screen** in one **Stress state**, or of where a tap landed, once it stands still, as a check draws it.
 _Avoid_: Screenshot, golden
 
 **Filmstrip**:
-Nine evenly spaced frames of the motion a gesture sets off on the Phone page, or of one loop of what it sets moving for good, side by side, taken by stepping time exactly.
+Nine evenly spaced frames of the motion a gesture sets off on the Phone page, or of one loop of what a **Screen** keeps moving for good, side by side, taken by stepping time exactly.
 _Avoid_: Recording, video
 
 **Motion report**:
-The numbers a check measures for one **Filmstrip**'s motion: whether only transform and opacity animate, the largest jump against neighbouring frames, start snap, end snap, flashes and overshoot; quoted in place of judging motion by eye.
+The numbers a check measures for one **Filmstrip**'s motion: whether only transform and opacity animate, the largest jump against neighbouring frames, start snap, end snap, flashes and overshoot, and how solid a closing pop-up stays and whether what it shrinks into pops in; quoted in place of judging motion by eye.
 _Avoid_: Smoothness
 
+**Before-and-after clip**:
+A short video of one **Screen** a change altered, the page before it beside the page after: standing still, then each motion that changed, at normal speed then quarter speed; for the owner to judge where they read a pull request.
+_Avoid_: Clip alone, which is the Benchmark's; recording
+
 **Contact sheet**:
-The pictures, in pages of a few thousand pixels, for one kind of place the pure piece types (Start, starting, in session, Ended and the rest) gathering every **Shot** of it, in every **Stress state**, and the **Filmstrip** of every tap that landed on it, each under its name, for looking at a handful of pictures in place of hundreds.
+The pictures, in pages of a few thousand pixels, for one kind of place the pure piece types (Start, starting, in session, Ended and the rest) gathering the **Shots** of every **Screen** there, in every **Stress state**, and the **Filmstrip** of every tap that landed there, each under its name, for looking at a handful of pictures in place of hundreds.
 _Avoid_: Overview, gallery
 
 **Harness**:
-What drives the **Phone page** through its **Scenes** in each **Stress state**, as a finger and a stepped clock would, and gives back every place reached, as facts, with its **Shots**, **Filmstrips** and **Motion reports**; it states nothing about what must hold.
+What tests each **Screen** the same way, as a finger and a stepped clock would: opened directly, drawn in every **Stress state**, each control tapped once. It gives back facts, with the **Shots**, **Filmstrips** and **Motion reports**; it states nothing about what must hold.
 _Avoid_: Fixture, helpers, test utils
 
 **Drawing**:
-One run of the **Harness** over the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made, kept under the code it drew; a drawing of some **Scenes** only is partial. Its index lists each file by a name the shell needs no quotes for, with its readable name, its **Scene** and the taps that led there.
+One run of the **Harness** over the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made, kept under the code it drew; a drawing of some **Screens** only is partial. Its index lists each file by a name the shell needs no quotes for, with its readable name, its **Screen** and the tap made on it.
 _Avoid_: Run, shots folder

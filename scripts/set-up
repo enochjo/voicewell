@@ -38,5 +38,5 @@ settings.env = { ...settings.env, CHROME_PATH: require("playwright").chromium.ex
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");' "$main_checkout"
 
 echo "✅ Set up. Every push now runs the Static checks (no tests) and refuses a push to main."
-echo "   The Static checks and Tests run on GitHub for every pull request; run scripts/check and scripts/test to run them here too."
+echo "   GitHub runs only the Tests, for every pull request while they are switched on there; scripts/test runs them here."
 echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, with RunPod faked."

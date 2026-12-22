@@ -147,16 +147,9 @@ def check_shape() -> int:
     ]
     for breach in breaches:
         print(breach)
-    if breaches:
-        print("Every program is a seam, its tests in one file beside it (CODING_STANDARDS.md).")
     interface = interface_breaches(files)
     for breach in interface:
         print(breach)
-    if interface:
-        print(
-            "Modules are deep: an interface offers only what is used from outside its module; make the rest private, "
-            "and reach a folder only through what its interface offers (CODING_STANDARDS.md)."
-        )
     return 1 if breaches or interface else 0
 
 

@@ -14,22 +14,6 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-## Showing pictures in an issue or PR
-
-An issue, comment or PR that describes the Phone page's look or motion shows the pictures inline, never a local path (the owner can't open a worktree's files).
-
-1. Make the Drawing: `scripts/shoot [Scene…]`. Its index, `phone_page/shots/index.json`, names every picture.
-2. Publish the pictures you cite, each by the file name or readable name the index gives it: `scripts/shoot --publish host-at-start.png contact-sheets/start-page-1.png`. Each goes up once, through the `gh` first on `PATH` and its own sign-in, as a private attachment of the repository `gh` works on; a record in the git directory every worktree shares maps each picture's SHA-256 to its address, so publishing it again, from any worktree, uploads nothing.
-3. Paste the Markdown it prints, one `![readable name](https://github.com/user-attachments/assets/<id>)` a picture, into the body or comment, whether posted with `gh issue`, `gh pr` or `gh api`. GitHub shows it, on the web and in its apps, only to those who can read the repository; in notification emails it shows for a few minutes only.
-
-Or attach a picture as you post: `gh issue comment <number> --attach "phone_page/shots/host-at-start.png#Host at Start" --body "..."` (also on `gh issue create|edit` and `gh pr create|edit|comment`).
-
-Only pictures are published; for motion, quote the Motion report's numbers in the text.
-
-A PR that changes the Phone page's look shows what its change did: commit, then run `scripts/shoot --compare <ref>` (usually `main`) and paste what it prints into the PR body. It lists every Shot and Filmstrip that differs between the two trees' Drawings, each with its published picture before and after, and none that didn't change. It reads each Drawing from the passes every worktree shares and draws only a tree with none stored (the ref's in a worktree it makes and removes), then leaves this tree's Drawing in `phone_page/shots/`.
-
-A hook in `.claude/settings.json` (`scripts/pictures_shown.py`) refuses a `gh issue` or `gh pr` create, comment or edit, or a `gh api` call on issues, pull requests or GraphQL, whose text, or body file, cites a local picture path without showing that very picture, published or attached.
-
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

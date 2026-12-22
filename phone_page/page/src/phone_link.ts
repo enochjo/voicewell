@@ -157,9 +157,9 @@ export interface Corrected {
 }
 
 /** @public
- * Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, unique in the session; its
- * voice, or 0 until its first Saved line; its `translated` words, then its Partial words, `spoken`, marked as still
- * changing, then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and
+ * Sends a Phone one Bubble to show, in its Target language, as it is now: its `id`, shared
+ * only with the same speech in other languages; its voice, or 0 until its first Saved line; its `translated` words,
+ * then its Partial words, `spoken`, marked as still changing, then the Speaking cue while `speaking`, marked `not_translated` when no Phone speaks its language; and
  * beneath, the words `heard` its translation is of. A Bubble sent again with the same id replaces the one shown.
  */
 export interface Bubble {
@@ -182,7 +182,8 @@ export interface BubbleEnded {
 /** @public
  * Tells a Phone the session's Source languages, `spoken`, in TARGET_LANGUAGES' order, and how many Phones are
  * `here`, as a Phone made the `change`. `language` is the one that Phone speaks, or spoke if it left, None if it is
- * yet to choose; `yours`, whether it is this Phone.
+ * yet to choose; `yours`, whether it is this Phone, which has by then been sent every Bubble so far in the language it
+ * first chose.
  */
 export interface SessionLanguages {
   readonly kind: "session_languages";
@@ -535,14 +536,15 @@ export const notLetInStatus = 401;
 
 /** @public
  * That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
- * out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
- * session it hosted, figure by figure, newest first; and each offer Buy makes it, in words, by its place.
+ * out; with its Account's `credits`; the amount `refundable` now, or none; the `history` of its Credits, each line in
+ * words, newest first; the Receipt of every session it hosted, newest first; and each offer Buy makes, by its place.
  */
 export interface SignedIn {
   readonly kind: "signed_in";
   readonly mark: string;
   readonly name: string;
   readonly credits: string;
+  readonly refundable: string | null;
   readonly history: readonly string[];
   readonly receipts: readonly { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly tokens_in: string; readonly tokens_out: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean }[];
   readonly buy_offers: readonly string[];
@@ -559,7 +561,7 @@ export type SignInState = SignedIn | SignedOut;
 
 // The fields of each SignInState, by its kind.
 const signInStateFields = {
-  signed_in: { mark: "string", name: "string", credits: "string", history: "strings", receipts: "receipts", buy_offers: "strings" },
+  signed_in: { mark: "string", name: "string", credits: "string", refundable: "string or none", history: "strings", receipts: "receipts", buy_offers: "strings" },
   signed_out: { google_client_id: "string" },
 } as const;
 

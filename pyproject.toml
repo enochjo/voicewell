@@ -169,34 +169,34 @@ select = [
     "DTZ",    # dates and times without a time zone
     "LOG",    # logging misuse
     "T10",    # a debugger left in
-    "PGH004", # a lint silencer that names no rule (CODING_STANDARDS.md: the mark names the rule)
+    "PGH004", # a lint silencer that names no rule
     "RUF100", # a lint silencer that silences nothing
     "TID251", # banned imports, below
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"unittest.mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
-"mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
-"pytest_mock".msg = "Mocking libraries are not used: fake the port with its one fake (CODING_STANDARDS.md, Tests)."
+"unittest.mock".msg = "Mocking libraries are not used: fake the port with its one fake."
+"mock".msg = "Mocking libraries are not used: fake the port with its one fake."
+"pytest_mock".msg = "Mocking libraries are not used: fake the port with its one fake."
 # Reading the computer's clock, anywhere but the clock's adapter.
-"datetime.datetime.now".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"datetime.datetime.utcnow".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"datetime.datetime.today".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"datetime.date.today".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.time".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.time_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.monotonic".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.monotonic_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.perf_counter".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"datetime.datetime.now".msg = "Time is a port, read only through the one shared clock."
+"datetime.datetime.utcnow".msg = "Time is a port, read only through the one shared clock."
+"datetime.datetime.today".msg = "Time is a port, read only through the one shared clock."
+"datetime.date.today".msg = "Time is a port, read only through the one shared clock."
+"time.time".msg = "Time is a port, read only through the one shared clock."
+"time.time_ns".msg = "Time is a port, read only through the one shared clock."
+"time.monotonic".msg = "Time is a port, read only through the one shared clock."
+"time.monotonic_ns".msg = "Time is a port, read only through the one shared clock."
+"time.perf_counter".msg = "Time is a port, read only through the one shared clock."
+"time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock."
 # Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
-"urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
-"http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL (CODING_STANDARDS.md, Outside systems are ports, handed in)."
+"urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
+"http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
 # Reading a model from Hugging Face, anywhere but where a model is added to the Model mirror.
 "huggingface_hub".msg = "Every pinned model is read from the Model mirror, never from Hugging Face (ADR 191)."
 
 [tool.ruff.lint.flake8-bandit]
-# A named exception caught and then skipped is refused too (CODING_STANDARDS.md, Define errors out of existence).
+# A named exception caught and then skipped is refused too.
 check-typed-exception = true
 
 [tool.ruff.lint.per-file-ignores]
@@ -207,12 +207,12 @@ check-typed-exception = true
 # The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
 "scripts/memory_budget.py" = ["TID251"]
 "scripts/check_runs.py" = ["TID251"]
-"scripts/test_tooling.py" = ["TID251"]
+"scripts/test_shoot.py" = ["TID251"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-# A match over a fixed set of options must name every option (CODING_STANDARDS.md, Make illegal states unrepresentable).
+# A match over a fixed set of options must name every option.
 enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 warn_unreachable = true
 # The tests beside the programs too, so a fake scripted with the wrong answer to an ask fails here.
@@ -253,6 +253,9 @@ webkit-page-mb = 225
 pythonpath = ["scripts"]
 # Where the Python programs and the tooling are, so their tests beside them.
 testpaths = ["src", "scripts"]
+# Each passed test's folder goes as it ends, so no later run is left it to delete. "none" would lock no folder, and a
+# run that ends would delete those of the runs beside it.
+tmp_path_retention_policy = "failed"
 addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
 
 [tool.importlinter]
@@ -261,10 +264,10 @@ root_package = "voicewell"
 include_external_packages = true
 contract_types = ["tests_enter_at_interfaces: scripts.seam_contract.TestsEnterAtInterfaces"]
 
-# Every program is a seam (CODING_STANDARDS.md): a test, a module named test_*, imports a Voicewell module only where
+# Every program is a seam (ADR 193): a test, a module named test_*, imports a Voicewell module only where
 # one is an interface. Besides these, a port's own module is one, as its fake is beside it.
 [[tool.importlinter.contracts]]
-name = "A test enters each program only through its interface (CODING_STANDARDS.md, Every program is a seam)"
+name = "A test enters each program only through its interface"
 type = "tests_enter_at_interfaces"
 interfaces = [
     # Each program's interface, by its own name.
@@ -282,7 +285,7 @@ interfaces = [
 # scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
 # name urllib.request apart from urllib.parse.
 [[tool.importlinter.contracts]]
-name = "Only an adapter, a startup or a Benchmark command runs a command or opens a socket (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+name = "Only an adapter, a startup or a Benchmark command runs a command or opens a socket"
 type = "protected"
 protected_modules = ["subprocess", "socket"]
 allowed_importers = [
@@ -311,7 +314,7 @@ allowed_importers = [
 # beside its port, and import-linter refuses sources holding a forbidden module, so the first contract names every
 # Benchmark module but that fake, by depth (a deeper Benchmark module is added here), and the second holds that fake.
 [[tool.importlinter.contracts]]
-name = "No Benchmark module imports a fake (CODING_STANDARDS.md, Outside systems are ports, handed in)"
+name = "No Benchmark module imports a fake"
 type = "forbidden"
 source_modules = [
     "voicewell.benchmark",

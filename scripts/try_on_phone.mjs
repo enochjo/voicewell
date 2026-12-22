@@ -22,4 +22,4 @@ const tryPage = new URL("try.html", onWifi).href;
 // Light modules on dark, whatever the terminal's colours, so a phone's camera reads the code.
 const lightOnDark = (line) => `\x1b[97;40m${line}\x1b[0m`;
 console.log(renderUnicodeCompact(tryPage, { border: 2 }).split("\n").map(lightOnDark).join("\n"));
-console.log(`\nOn a phone on the same Wi-Fi, scan the code or open ${tryPage}, then pick a Scene. Ctrl-C stops it.`);
+console.log(`\nOn a phone on the same Wi-Fi, scan the code or open ${tryPage}, then pick a Screen. Ctrl-C stops it.`);

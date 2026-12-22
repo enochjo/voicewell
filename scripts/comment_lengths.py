@@ -1,5 +1,4 @@
-"""The comment-length check (CODING_STANDARDS.md, An interface comment states its promise, briefly; An inside comment
-says why, in a line), on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment over
+"""The comment-length check, on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment over
 its length and exits 1 if any is."""
 
 import ast
@@ -22,8 +21,6 @@ TOOL_MARK = re.compile(r"^#\s*(shellcheck|noqa|type:|pragma|fmt:)")
 TYPESCRIPT = (".ts", ".tsx")
 # Generated files are checked where they are generated from.
 GENERATED = "// Generated from "
-PROMISE = "(An interface comment states its promise, briefly)"
-WHY = "(An inside comment says why, in a line)"
 
 
 def kept_files() -> list[Path]:
@@ -53,7 +50,7 @@ def docstring_breaches(path: Path, source: str) -> list[str]:
         if lines > limit:
             name = getattr(node, "name", "the module")
             breaches.append(
-                f"{path.relative_to(ROOT)}:{first.lineno}: {name}'s docstring has {lines} lines, over {limit} {PROMISE}"
+                f"{path.relative_to(ROOT)}:{first.lineno}: {name}'s docstring has {lines} lines, over {limit}"
             )
     return breaches
 
@@ -68,7 +65,7 @@ def runs_over_limit(path: Path, comment_lines: list[int]) -> list[str]:
         if start is not None and previous is not None and previous - start + 1 > INSIDE_LINES_IN_A_ROW:
             count = previous - start + 1
             breaches.append(
-                f"{path.relative_to(ROOT)}:{start}: {count} comment lines in a row, over {INSIDE_LINES_IN_A_ROW} {WHY}"
+                f"{path.relative_to(ROOT)}:{start}: {count} comment lines in a row, over {INSIDE_LINES_IN_A_ROW}"
             )
         start = previous = line
     return breaches
@@ -109,12 +106,10 @@ def typescript_breaches(paths: list[Path]) -> list[str]:
             if run["lines"] <= limit:
                 continue
             if run["of"] in ("inside", "setting"):
-                breaches.append(f"{named}:{run['line']}: {run['lines']} comment lines in a row, over {limit} {WHY}")
+                breaches.append(f"{named}:{run['line']}: {run['lines']} comment lines in a row, over {limit}")
             else:
                 whose = f"{run['name']}'s" if run.get("name") else f"the {run['of']}'s"
-                breaches.append(
-                    f"{named}:{run['line']}: {whose} comment has {run['lines']} lines, over {limit} {PROMISE}"
-                )
+                breaches.append(f"{named}:{run['line']}: {whose} comment has {run['lines']} lines, over {limit}")
     return breaches
 
 
@@ -132,11 +127,6 @@ def check_comment_lengths() -> int:
             breaches += runs_over_limit(path, shell_comment_lines(path.read_text()))
     for breach in breaches:
         print(breach)
-    if breaches:
-        print(
-            "An interface comment states its promise, briefly, and an inside comment says why, in a line: cut each to "
-            "what callers may rely on, or to the reason (CODING_STANDARDS.md)."
-        )
     return 1 if breaches else 0
 
 

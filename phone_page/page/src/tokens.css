@@ -1,9 +1,6 @@
 /*
  * The Phone page's design tokens: every colour, text size, spacing step, corner, shadow and motion timing it draws
  * with, and the only place a raw value is written. Changing a value here changes every screen that uses it.
- *
- * Each colour has a light and a dark value; a page that follows the phone (page.css), or an element marked
- * data-scheme, shows the one its scheme asks for.
  */
 /* The safe area's top and bottom, and the visible height, as lengths, so the page's code reads them in pixels. */
 @property --safe-top {
@@ -22,47 +19,48 @@
   initial-value: 0px;
 }
 
-:root,
-[data-scheme] {
+:root {
+  /* The look is light only, whatever the phone's own setting. */
+  color-scheme: only light;
+
   /* Colours: neutrals */
-  --page: light-dark(#f3f1ec, #0d1214);
-  --surface: light-dark(#fff, #1c2428);
-  --ink: light-dark(#111, #eef1f2);
-  --secondary: light-dark(#86827b, #8b969c);
-  --faint: light-dark(#cfcac2, #3c474d);
-  --separator: light-dark(rgba(70, 60, 50, 0.14), rgba(140, 160, 170, 0.22));
-  --track: light-dark(#e6e2da, #2a3338);
-  --plain-fill: light-dark(rgba(70, 60, 50, 0.08), rgba(140, 160, 170, 0.16));
-  --frosted: light-dark(rgba(243, 241, 236, 0.5), rgba(13, 18, 20, 0.55));
-  --shadow: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.5));
-  --lift-shadow: light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.3));
+  --page: #f3f1ec;
+  --surface: #fff;
+  --ink: #111;
+  --secondary: #86827b;
+  --faint: #cfcac2;
+  --separator: rgba(70, 60, 50, 0.14);
+  --track: #e6e2da;
+  --plain-fill: rgba(70, 60, 50, 0.08);
+  --frosted: rgba(243, 241, 236, 0.5);
+  --shadow: rgba(0, 0, 0, 0.16);
+  --lift-shadow: rgba(0, 0, 0, 0.06);
 
   /* Colours: the Voicewell colour, only for what can be tapped, and the text on it */
-  --accent: light-dark(#0f8b8d, #3cc2c4);
-  --on-accent: light-dark(#fff, #0d1214);
-  --accent-wash: light-dark(#e3f2f2, #12302f);
+  --accent: #0f8b8d;
+  --on-accent: #fff;
+  --accent-wash: #e3f2f2;
 
   /* Colours: red only for danger; green only for the mic being on */
-  --danger: light-dark(#e5372c, #ff5a4f);
-  --on-danger: light-dark(#fff, #0d1214);
-  --recording: light-dark(#2fb15a, #3ed16b);
+  --danger: #e5372c;
+  --on-danger: #fff;
+  --recording: #2fb15a;
 
   /* Colours: what a Bubble says about itself; yellow means only "just corrected" */
-  --corrected: light-dark(#f5b800, #e0a92e);
+  --corrected: #f5b800;
   /* The correction glow, washed in at the strength the owner picked on a phone in the look's prototype; one colour
      for every voice */
   --glow-strength: 50%;
   --corrected-glow: color-mix(in srgb, var(--corrected) var(--glow-strength), transparent);
   --glow-spread: 0.15em;
 
-  /* Colours: a QR code's squares, black in the light and white in the dark, with nothing between them, so what is
-     behind shows through; cameras read a code drawn light on dark as well */
-  --qr-ink: light-dark(#000, #fff);
+  /* Colours: a QR code's squares, with nothing between them, so what is behind shows through */
+  --qr-ink: #000;
 
   /* Colours: the waiting card's stripes, soft and wide, drifting across its filled part in the track colour and one
      a shade apart */
   --stripe: var(--track);
-  --stripe-faint: light-dark(#ddd8cf, #313b40);
+  --stripe-faint: #ddd8cf;
   --stripe-tile: 56px;
   --stripes: linear-gradient(
     -45deg,
@@ -75,18 +73,18 @@
   /* Speaker colours: six pastels of one OKLCH family, only the hue changing, clear of teal, green, red and yellow,
      which mean tapping, the mic, danger and a correction; past six they repeat. A Voice's circle takes the -fill, and
      its name and letter the deeper shade, which reads at WCAG AA on a Bubble. From the palette prototype (#1110) */
-  --speaker-1: light-dark(#2065a3, #a4ccf5);
-  --speaker-1-fill: light-dark(#cae6ff, #2b445e);
-  --speaker-2: light-dark(#595bae, #bdc2fa);
-  --speaker-2-fill: light-dark(#dbe0ff, #3c3f61);
-  --speaker-3: light-dark(#7f4d9b, #d8b9ed);
-  --speaker-3-fill: light-dark(#efd9fe, #4d3959);
-  --speaker-4: light-dark(#9e3e71, #f2b1cf);
-  --speaker-4-fill: light-dark(#ffd4e8, #5b3447);
-  --speaker-5: light-dark(#8d5737, #e4beaa);
-  --speaker-5-fill: light-dark(#f8ddce, #533d30);
-  --speaker-6: light-dark(#4c6676, #b9cad5);
-  --speaker-6-fill: light-dark(#d9e5ed, #39444b);
+  --speaker-1: #2065a3;
+  --speaker-1-fill: #cae6ff;
+  --speaker-2: #595bae;
+  --speaker-2-fill: #dbe0ff;
+  --speaker-3: #7f4d9b;
+  --speaker-3-fill: #efd9fe;
+  --speaker-4: #9e3e71;
+  --speaker-4-fill: #ffd4e8;
+  --speaker-5: #8d5737;
+  --speaker-5-fill: #f8ddce;
+  --speaker-6: #4c6676;
+  --speaker-6-fill: #d9e5ed;
 
   /* Fading: only the Speaking cue pulses; every control held down shows it is pressed, dimmed alike */
   --cue-dim: 0.25;
@@ -174,8 +172,10 @@
   /* Until the page reads it from Safari's visual viewport, which the keyboard shrinks and the layout doesn't */
   --visible-height: 100dvh;
   --full-width: 100vw;
-  /* The strip at the screen's right edge the menu's button first sits in, with a step more for its shadow */
-  --menu-column: calc(var(--margin) + var(--button) + var(--space-s) + var(--safe-area-right));
+  /* The strip along the screen's bottom the menu's button first sits in, with a step more above it, over which what
+     scrolls under it fades out */
+  --menu-strip-fade: var(--space-m);
+  --menu-strip: calc(var(--safe-area-bottom) + var(--margin) + var(--button) + var(--menu-strip-fade));
   --pop-up-width: min(355px, calc(var(--full-width) - 2 * var(--margin)));
   /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
      clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
@@ -199,8 +199,16 @@
   --turned-over: 180deg;
   --switch-travel: calc(var(--switch-width) - var(--switch-height));
 
+  /* What scrolls in a pop-up, fading over its last row where there is more below: its words stay whole and readable,
+     and only the space under them goes. Guessed. */
+  --more-below:
+    linear-gradient(to top, transparent, rgba(0, 0, 0, 0.4) 25%, black) bottom / 100% var(--button) no-repeat,
+    linear-gradient(black, black) top / 100% calc(100% - var(--button)) no-repeat;
+
   /* Shadows and blurs */
   --raised: 0 6px 18px var(--shadow);
+  /* The same shadow cast by a shape drawn in parts */
+  --raised-shape: drop-shadow(0 6px 9px var(--shadow));
   --lifted: 0 1px 1px var(--lift-shadow);
   --mic-ring: 0 0 0 2px var(--recording);
   --dragged: 0 12px 28px var(--shadow);
@@ -269,19 +277,9 @@
   --motion-glide: 0.11s;
 }
 
-/*
- * Light wherever nothing asks otherwise, as in the Viewer, which draws the feed alone; page.css follows the phone.
- * Every light-dark() needs a scheme declared here or after: the build rewrites it, for iPhones older than iOS 17.5,
- * into values that only a declared color-scheme picks between.
- */
-:root {
-  color-scheme: light;
-}
-
 /* The phone's Reduce motion setting stills every motion: nothing slides, grows, fades, pulses or types. */
 @media (prefers-reduced-motion: reduce) {
-  :root,
-  [data-scheme] {
+  :root {
     --motion-grow: 0s;
     --motion-snap: 0s;
     --motion-words: 0s;

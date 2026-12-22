@@ -187,12 +187,13 @@ type StartProgress = GettingAGpu | SettingUp | WayIn | GuestWayIn | StartFailed 
 @dataclass(frozen=True)
 class SignedIn:
     """That the Phone is signed in, as `name`, with `mark`, which it sends to be known as signed in, until it signs
-    out; with its Account's `credits` and their `history`, each line in words, newest first; the Receipt of every
-    session it hosted, figure by figure, newest first; and each offer Buy makes it, in words, by its place."""
+    out; with its Account's `credits`; the amount `refundable` now, or none; the `history` of its Credits, each line in
+    words, newest first; the Receipt of every session it hosted, newest first; and each offer Buy makes, by its place."""
 
     mark: str
     name: str
     credits: str
+    refundable: str | None
     history: tuple[str, ...]
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[str, ...]

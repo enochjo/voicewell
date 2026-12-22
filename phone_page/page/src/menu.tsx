@@ -2,10 +2,10 @@
 // side edge; tapped, it grows toward the middle of the screen into its menu, a pop-up whose ✕ is the button, and a
 // row's own page grows from that row over it. It only draws and moves; what it shows and what a tap does come from the
 // place using it. Its look is menu.css.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CloseIcon, MenuIcon } from "./icons";
 import { type Timed, useChanged } from "./motion";
-import { type Placed, PopUp, useKept } from "./parts";
+import { grownFrom, type Placed, PopUp, useKept } from "./pop_up";
 import type { MenuPlace } from "./pure_piece";
 import { tokenNumber } from "./token_values";
 import "./menu.css";
@@ -50,13 +50,10 @@ export function docked(at: Point, room: Room): Point {
   return within({ x: onLeft(at, room) ? 0 : room.width, y: at.y }, room);
 }
 
-// How far down the screen the button starts: two-thirds, near where a thumb holding the phone rests, to the
-// thousandth, as a named number can't be a sum; guessed.
-const FIRST_PLACE_DOWN = 0.667;
-
-/** Where the button starts on a phone that kept none: on the right, two-thirds down. */
+// Where the button sits until the reader drags it: at the bottom right, near a thumb holding the phone, in the strip
+// page.css keeps clear for it.
 function firstPlace(room: Room): Point {
-  return docked({ x: room.width, y: room.height * FIRST_PLACE_DOWN - room.button / 2 }, room);
+  return within({ x: room.width, y: room.height }, room);
 }
 
 /**
@@ -82,11 +79,6 @@ function menuPlaced(at: Point, room: Room, wanted: { readonly height: number }):
     scrollsPast: up ? height - room.button : height,
     clear: `${up ? "bottom" : "top"}-${onRight ? "right" : "left"}`,
   };
-}
-
-// The button's `kept` place in `room`, or its first place if none was kept.
-function keptIn(room: Room, kept: MenuPlace | null): Point {
-  return kept === null ? firstPlace(room) : docked({ x: kept.side === "left" ? 0 : room.width, y: kept.y }, room);
 }
 
 // The room the screen gives the menu now: its safe area measured with a hidden probe that menu.css sizes from the
@@ -133,6 +125,9 @@ const DOCKS: Timed = { lasts: "--motion-grow", waits: [], eases: "springy" };
 // How far a press moves before it is a drag rather than a tap, in CSS pixels. Guessed.
 const DRAG_FROM = 6;
 
+// The name a pop-up grows from the menu's button by.
+const BUTTON = "menu";
+
 /** What the open menu shows on one pop-up: its title over its content. */
 export interface MenuPop {
   readonly title: string;
@@ -140,8 +135,8 @@ export interface MenuPop {
 }
 
 /**
- * The one menu, `open` or not, docked at `kept` and handing each new dock to `keep`, ringed while `recording`. Open, it
- * shows its `rows`, and over them a row's own `page` with Back, `back`; its button is `tapped`, a tap outside `left`.
+ * The one menu, docked at `kept`, clear of the page if null, each new dock handed to `keep`, ringed while `recording`.
+ * While `open` it shows `rows`, a `page` with `back` over them; its button is `tapped`, a tap outside `left`.
  */
 export function Menu({
   open,
@@ -159,20 +154,20 @@ export function Menu({
   readonly kept: MenuPlace | null;
   readonly keep: (place: MenuPlace) => void;
   readonly rows: MenuPop;
-  readonly page: (MenuPop & { readonly key: string; readonly from: HTMLElement }) | null;
+  readonly page: (MenuPop & { readonly key: string; readonly from: string }) | null;
   readonly back: () => void;
   readonly tapped: () => void;
   readonly left: () => void;
 }) {
   const [room, setRoom] = useState(screenRoom);
-  const [at, setAt] = useState(() => keptIn(screenRoom(), kept));
+  // Where the reader dragged the button to, and null until they do.
+  const [dragged, setDragged] = useState<Point | null>(() =>
+    kept === null ? null : { x: kept.side === "left" ? 0 : room.width, y: kept.y },
+  );
   const [dragging, setDragging] = useState(false);
-  const [button, setButton] = useState<HTMLButtonElement | null>(null);
-  const drawn = useRef<HTMLButtonElement | null>(null);
-  const drawnAs = useCallback((element: HTMLButtonElement | null) => {
-    drawn.current = element;
-    setButton(element);
-  }, []);
+  // Turned or resized, or under the keyboard, the screen gives new room, and the button docks again inside it.
+  const at = dragged === null ? firstPlace(room) : dragging ? dragged : docked(dragged, room);
+  const drawn = useRef<HTMLButtonElement>(null);
   // Dragged, it follows the finger at once; let go, it docks springily.
   useChanged(drawn, ["transform"], dragging ? null : DOCKS, [at.x, at.y, dragging]);
   const turns = [open, recording, dragging];
@@ -189,18 +184,13 @@ export function Menu({
     menuPlaced(at, room, { height: Math.max(wanted.height, rowsWanted.current) });
 
   useEffect(() => {
-    if (!dragging) {
-      keep({ side: onLeft(at, room) ? "left" : "right", y: at.y });
+    if (dragged !== null && !dragging) {
+      keep({ side: onLeft(dragged, room) ? "left" : "right", y: dragged.y });
     }
-  }, [at, dragging, room, keep]);
+  }, [dragged, dragging, room, keep]);
 
-  // Turned or resized, the screen gives new room, and the button docks again inside it.
   useEffect(() => {
-    const resized = () => {
-      const now = screenRoom();
-      setRoom(now);
-      setAt((was) => docked(was, now));
-    };
+    const resized = () => setRoom(screenRoom());
     window.addEventListener("resize", resized);
     window.visualViewport?.addEventListener("resize", resized);
     return () => {
@@ -214,7 +204,9 @@ export function Menu({
       <button
         type="button"
         className="menu-button"
-        ref={drawnAs}
+        ref={drawn}
+        {...grownFrom(BUTTON)}
+        data-over={rowsShown !== null}
         data-dragged={dragging}
         data-recording={recording}
         // biome-ignore lint/style/noInlineStyles: only where the reader put the button, known as the page runs.
@@ -240,7 +232,7 @@ export function Menu({
             pressed.moved = true;
             setDragging(true);
           }
-          setAt(within({ x: pressed.from.x + across, y: pressed.from.y + down }, room));
+          setDragged(within({ x: pressed.from.x + across, y: pressed.from.y + down }, room));
         }}
         onPointerUp={() => {
           const pressed = press.current;
@@ -250,7 +242,6 @@ export function Menu({
           }
           if (pressed.moved) {
             setDragging(false);
-            setAt((was) => docked(was, room));
           } else {
             tapped();
           }
@@ -258,7 +249,6 @@ export function Menu({
         onPointerCancel={() => {
           if (press.current?.moved) {
             setDragging(false);
-            setAt((was) => docked(was, room));
           }
           press.current = null;
         }}
@@ -275,33 +265,33 @@ export function Menu({
         <Layer className="menu-face" changes={turns} />
         {open ? <CloseIcon /> : <MenuIcon />}
       </button>
-      {button === null || rowsShown === null ? null : (
+      {rowsShown === null ? null : (
         <PopUp
           key={rowsTimes}
-          from={button}
+          from={BUTTON}
           open={open}
           placed={rowsPlaced}
           title={rowsShown.title}
           back={null}
           veiled
-          alsoLive={button}
+          alsoLive={BUTTON}
           left={left}
           closed={rowsGone}
         >
           {rowsShown.children}
         </PopUp>
       )}
-      {button === null || pageShown === null ? null : (
+      {pageShown === null ? null : (
         <PopUp
           key={`${pageShown.key} ${pageTimes}`}
           // Back shrinks it into its row; closing the menu, into the button, with the rows under it.
-          from={open ? pageShown.from : button}
+          from={open ? pageShown.from : BUTTON}
           open={page !== null && open}
           placed={pagePlaced}
           title={pageShown.title}
           back={back}
           veiled={false}
-          alsoLive={button}
+          alsoLive={BUTTON}
           left={left}
           closed={pageGone}
         >

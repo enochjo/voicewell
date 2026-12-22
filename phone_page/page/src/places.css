@@ -10,19 +10,43 @@
   gap: var(--space-xl);
 }
 /* What belongs together inside a place or pop-up, as a line and the button it offers: close, by the gap inside one. */
-.together,
-.lost {
+.together {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
 }
-/* A lost session's why and Try again, at the end of its feed, apart from the Bubbles above. */
-.lost {
-  margin-top: var(--space-l);
+
+/* The foot of a session: just above the strip the menu's button first sits in, over the feed wherever that is scrolled,
+   which fades out behind it into the strip's colour, and with room of its own at the feed's end, so it hides none of it
+   there; alone, where there is no feed, it is at the top. */
+.session {
+  display: flex;
+  flex-direction: column;
+}
+.session-foot {
+  pointer-events: none;
+  position: sticky;
+  bottom: var(--menu-strip);
+  z-index: var(--layer-above);
+  margin-top: auto;
+}
+.session-foot:only-child {
+  margin-top: 0;
+}
+.session-foot-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin: 0 calc(-1 * var(--margin)) calc(-1 * var(--menu-strip-fade));
+  padding: var(--space-l) var(--margin) var(--menu-strip-fade);
+  background: linear-gradient(transparent, var(--page) var(--space-l));
+}
+.session-foot .main-button {
+  pointer-events: auto;
 }
 
 /* Inviting, on the waiting card and in the menu: the QR code as large as fits, its squares on whatever is behind it,
-   drawn from the left edge it shares with the words above, then Share link and Copy link. The code shrinks to keep a
+   centred, then Share link and Copy link. The code shrinks to keep a
    waiting card on one screen, never below the least size, and keeps its quiet margin as its only inset. */
 .invite-content {
   display: flex;
@@ -33,6 +57,7 @@
 .qr {
   display: block;
   flex: 0 1 auto;
+  align-self: center;
   width: 100%;
   max-width: var(--qr-large);
   height: auto;
@@ -41,12 +66,6 @@
   fill: var(--qr-ink);
 }
 
-/* The menu's button first sits on the right edge beside the waiting card, so there the code leaves the button's column
-   clear: nothing covers the code or its quiet space as the card first shows. The card is centred, so its content's
-   right edge is half the screen and half the content's width from the left. */
-.waiting-card .qr {
-  max-width: min(var(--qr-large), (var(--full-width) + 100%) / 2 - var(--menu-column));
-}
 /* In the menu, Invite people is no taller than the pop-up's room, so Share link and Copy link show with no scrolling:
    the code shrinks to fit, as on the waiting card. Where the room can't hold the code at its least size above them,
    as on a small phone with Safari's toolbar shown, they scroll into view below it. The code sits a step below the
@@ -60,13 +79,13 @@
   padding-top: var(--space-xs);
 }
 
-/* The waiting place: the waiting card alone, centred across and down the screen inside its safe areas. */
+/* The waiting place: the waiting card alone, centred across the screen, and down it above the menu button's strip. */
 #page > .waiting-place {
   display: flex;
   align-items: center;
   justify-content: center;
   height: var(--visible-height);
-  padding-bottom: calc(var(--safe-area-bottom) + var(--margin));
+  padding-top: calc(var(--safe-top) + var(--space-s));
 }
 /* The waiting card: a surface that is its own progress bar, its filled part in the track colour with stripes drifting
    slowly across. Once ready, its words and fill fade, then it closes in place into the main button's shape and colour,
@@ -149,9 +168,9 @@
   flex-direction: column;
   min-height: 0;
 }
-/* The status reads with the title above it as one header, further from the code below. */
+/* The status reads with the title above it as one header, further from the code below, whose quiet space adds to this. */
 .waiting-card .place-head {
-  margin-bottom: var(--space-l);
+  margin-bottom: var(--space-s);
 }
 .waiting-status {
   margin: 0;
@@ -338,6 +357,8 @@ button.mark:focus-visible {
   text-align: center;
   font-size: var(--text-caption);
   color: var(--secondary);
+  /* A language's name stays whole, in scripts that would break anywhere. */
+  word-break: keep-all;
 }
 
 /* An icon, Phosphor's Light weight, at the size of the text around it; the menu's and a row's are a little larger. */

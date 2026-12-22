@@ -19,7 +19,7 @@ import {
   startProgress,
   startSession,
 } from "./phone_link";
-import { type Connection, type Effect, keptMenuPlace, readMenuPlace, type SignInEffect } from "./pure_piece";
+import { type Ask, type Connection, type Effect, keptMenuPlace, readMenuPlace, type SignInEffect } from "./pure_piece";
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
@@ -27,13 +27,16 @@ import type { MakeWorld, Told, World } from "./world";
 
 // Where in the browser's own storage the page keeps its sign-in mark, and the mark that gets it back into its session.
 const signInKey = "sign_in";
+// Where each sign-in signed out of here is kept until it has ended: under a key of its own, this then its mark, so tabs
+// signing out at once never lose one another's.
+const oldSignInKey = "old_sign_in:";
 const markKey = "mark";
 // Where it keeps the Group and My language of the last start, for Start to offer next time.
 const startKey = "start";
-// Where it keeps where the reader docked the menu button.
-const menuPlaceKey = "menu_button";
+// Where it keeps where the reader dragged the menu button; an older page kept its first place too, under menu_button.
+const menuPlaceKey = "menu_dragged";
 // Each Phone page ask of signing in, by the name the pure piece's effects give it.
-const signInAsks = { account, sign_in: signInAsk, sign_out: signOut } as const;
+const signInAsks = { account, sign_in: signInAsk } as const;
 
 // Each Phone connection the page holds open, by the name the pure piece's effects give it, with how to let go of it.
 interface Held {
@@ -45,6 +48,8 @@ interface Held {
 export const realWorld: MakeWorld = (told: Told): World => {
   const { happened, signInHappened } = told;
   const held = new Map<Connection, Held>();
+  // Each Phone connection whose recorder is on its way, until it is open, fails or is let go of.
+  const awaitedRecorders = new Map<Connection, Promise<OpenRecorder>>();
   // How to keep the recorder just started on each Phone connection, until the pure piece keeps it or lets it go.
   const justStarted = new Map<Connection, () => void>();
   // The tab opened for Stripe's Checkout page as Buy was last tapped, or null when the browser opened none.
@@ -52,32 +57,51 @@ export const realWorld: MakeWorld = (told: Told): World => {
 
   const { now, after } = realClock;
 
-  // Asks the Front desk `ask` with `headers`, telling its answer's text to `answered`, or `unreached` if none came.
+  // Makes an ask of the Front desk where `link` says, telling its answer to `answered`, or `unreached` if none
+  // came in the time it has, each with the headers it was made with.
   function ask(
-    { path, method }: { readonly path: string; readonly method: string },
-    headers: Readonly<Record<string, string>>,
-    answered: (text: string) => void,
-    unreached: () => void,
+    link: { readonly path: string; readonly method: string },
+    { after: wait, within, headers }: Ask,
+    answered: (answer: { readonly text: string; readonly headers: Ask["headers"] }) => void,
+    unreached: (unanswered: { readonly headers: Ask["headers"] }) => void,
   ): void {
-    void fetch(path, { method, headers })
-      .then((response) => response.text())
-      .then(answered, unreached);
+    after(wait, () => {
+      const givingUp = new AbortController();
+      const stopWaiting = after(within, () => givingUp.abort());
+      void fetch(link.path, { method: link.method, headers, signal: givingUp.signal })
+        .then((response) => response.text())
+        .finally(stopWaiting)
+        .then(
+          (text) => answered({ text, headers }),
+          () => unreached({ headers }),
+        );
+    });
   }
 
   function carryOut(effect: Effect | SignInEffect): void {
     switch (effect.kind) {
-      case "ask_front_desk": {
-        const asked = signInAsks[effect.ask];
-        after(effect.after, () => {
-          ask(
-            asked,
-            effect.headers,
-            (text) => signInHappened({ kind: "sign_in_answered", text }),
-            () => signInHappened({ kind: "sign_in_unreached" }),
-          );
-        });
+      case "ask_front_desk":
+        ask(
+          signInAsks[effect.ask],
+          effect,
+          (answer) => signInHappened({ kind: "sign_in_answered", ...answer }),
+          (unanswered) => signInHappened({ kind: "sign_in_unreached", ...unanswered }),
+        );
         return;
-      }
+      case "ask_sign_out":
+        ask(
+          signOut,
+          effect,
+          (answer) => signInHappened({ kind: "sign_out_answered", ...answer }),
+          (unanswered) => signInHappened({ kind: "sign_out_unreached", ...unanswered }),
+        );
+        return;
+      case "keep_old_sign_in":
+        localStorage.setItem(oldSignInKey + effect.mark, "");
+        return;
+      case "forget_old_sign_in":
+        localStorage.removeItem(oldSignInKey + effect.mark);
+        return;
       case "keep_sign_in":
         if (effect.mark === null) {
           localStorage.removeItem(signInKey);
@@ -90,25 +114,25 @@ export const realWorld: MakeWorld = (told: Told): World => {
         checkoutTab = window.open("", "_blank");
         ask(
           buy,
-          effect.headers,
-          (text) => signInHappened({ kind: "buy_answered", text }),
-          () => signInHappened({ kind: "buy_unreached" }),
+          effect,
+          (answer) => signInHappened({ kind: "buy_answered", ...answer }),
+          (unanswered) => signInHappened({ kind: "buy_unreached", ...unanswered }),
         );
         return;
       case "ask_refund":
         ask(
           refund,
-          effect.headers,
-          (text) => signInHappened({ kind: "refund_answered", text }),
-          () => signInHappened({ kind: "refund_unreached" }),
+          effect,
+          (answer) => signInHappened({ kind: "refund_answered", ...answer }),
+          (unanswered) => signInHappened({ kind: "refund_unreached", ...unanswered }),
         );
         return;
       case "ask_delete_account":
         ask(
           deleteAccount,
-          effect.headers,
-          (text) => signInHappened({ kind: "delete_account_answered", text }),
-          () => signInHappened({ kind: "delete_account_unreached" }),
+          effect,
+          (answer) => signInHappened({ kind: "delete_account_answered", ...answer }),
+          (unanswered) => signInHappened({ kind: "delete_account_unreached", ...unanswered }),
         );
         return;
       case "open_checkout":
@@ -123,15 +147,15 @@ export const realWorld: MakeWorld = (told: Told): World => {
         checkoutTab = null;
         return;
       case "ask_groups": {
-        const [asked, answered] =
+        const [asked, answered, unreached] =
           effect.ask === "groups"
-            ? ([groups, "groups_answered"] as const)
-            : ([makeGroup, "group_made_answered"] as const);
+            ? ([groups, "groups_answered", "groups_unreached"] as const)
+            : ([makeGroup, "group_made_answered", "group_made_unreached"] as const);
         ask(
           asked,
-          effect.headers,
-          (text) => signInHappened({ kind: answered, text }),
-          () => signInHappened({ kind: "groups_unreached" }),
+          effect,
+          (answer) => signInHappened({ kind: answered, ...answer }),
+          (unanswered) => signInHappened({ kind: unreached, ...unanswered }),
         );
         return;
       }
@@ -141,8 +165,8 @@ export const realWorld: MakeWorld = (told: Told): World => {
       case "start_session":
         ask(
           startSession,
-          effect.headers,
-          (text) => happened({ kind: "front_desk_answered", text }),
+          effect,
+          ({ text }) => happened({ kind: "front_desk_answered", text }),
           () => happened({ kind: "front_desk_unreached" }),
         );
         return;
@@ -150,29 +174,47 @@ export const realWorld: MakeWorld = (told: Told): World => {
         localStorage.setItem(markKey, effect.mark);
         return;
       case "ask_progress":
-        after(effect.after, () => {
-          ask(
-            startProgress,
-            effect.headers,
-            (text) => happened({ kind: "progress_answered", text, at: now() }),
-            () => happened({ kind: "progress_unreached" }),
-          );
-        });
+        ask(
+          startProgress,
+          effect,
+          ({ text }) => happened({ kind: "progress_answered", text, at: now() }),
+          () => happened({ kind: "progress_unreached" }),
+        );
+        return;
+      case "unanswered_in":
+        after(effect.seconds, () =>
+          (effect.asked === "start" ? happened : signInHappened)({ kind: "still_unanswered" }),
+        );
+        return;
+      case "ask_due_in":
+        after(effect.seconds, () => signInHappened({ kind: "ask_due", ask: effect.ask }));
         return;
       case "connect": {
         const socket = new WebSocket(effect.address);
-        hold(effect.connection, socket, () => socket.close());
+        // Closed while still opening, a connection comes back as dropped.
+        const stopWaiting = after(effect.within, () => socket.close());
+        socket.addEventListener("open", stopWaiting);
+        hold(effect.connection, socket, () => {
+          stopWaiting();
+          socket.close();
+        });
         whileHeld(effect.connection, socket, "message", (event: MessageEvent<string>) => {
           happened({ kind: "message_arrived", text: event.data });
         });
         return;
       }
-      case "record":
-        void openRecorder(effect.mic, effect.address).then(
-          (recorder) => record(effect.connection, recorder),
-          () => happened({ kind: "recorder_failed" }),
+      case "record": {
+        const recorder = openRecorder(effect.mic, effect.address);
+        awaitedRecorders.set(effect.connection, recorder);
+        // Whether the page still waits for this one, having neither let go of it nor asked for another since.
+        const awaited = () =>
+          awaitedRecorders.get(effect.connection) === recorder && awaitedRecorders.delete(effect.connection);
+        void recorder.then(
+          (open) => (awaited() ? record(effect.connection, open) : closed(open)),
+          () => (awaited() ? happened({ kind: "recorder_failed" }) : undefined),
         );
         return;
+      }
       case "tell_session":
         heldSocket(effect.connection).send(JSON.stringify(effect.message));
         return;
@@ -183,6 +225,7 @@ export const realWorld: MakeWorld = (told: Told): World => {
         keepRecording(effect.connection);
         return;
       case "let_go":
+        awaitedRecorders.delete(effect.connection);
         justStarted.delete(effect.connection);
         held.get(effect.connection)?.letGo();
         held.delete(effect.connection);
@@ -205,31 +248,27 @@ export const realWorld: MakeWorld = (told: Told): World => {
         after(effect.seconds, () => happened({ kind: "copied_over" }));
         return;
       case "end_start":
-        after(effect.after, () => {
-          ask(
-            endStart,
-            effect.headers,
-            (text) => happened({ kind: "start_end_answered", text, headers: effect.headers }),
-            () => happened({ kind: "start_end_unreached", headers: effect.headers }),
-          );
-        });
+        ask(
+          endStart,
+          effect,
+          (answer) => happened({ kind: "start_end_answered", ...answer }),
+          (unanswered) => happened({ kind: "start_end_unreached", ...unanswered }),
+        );
         return;
       case "ask_receipt":
-        after(effect.after, () => {
-          ask(
-            sessionReceipt,
-            effect.headers,
-            (text) => happened({ kind: "receipt_answered", text, headers: effect.headers }),
-            () => happened({ kind: "receipt_unreached", headers: effect.headers }),
-          );
-        });
+        ask(
+          sessionReceipt,
+          effect,
+          (answer) => happened({ kind: "receipt_answered", ...answer }),
+          (unanswered) => happened({ kind: "receipt_unreached", ...unanswered }),
+        );
         return;
       case "ask_membership":
         ask(
           becomeAMember,
-          effect.headers,
-          (text) => happened({ kind: "membership_answered", text }),
-          () => happened({ kind: "membership_unreached" }),
+          effect,
+          (answer) => happened({ kind: "membership_answered", ...answer }),
+          (unanswered) => happened({ kind: "membership_unreached", ...unanswered }),
         );
         return;
     }
@@ -286,15 +325,8 @@ export const realWorld: MakeWorld = (told: Told): World => {
 
   // Holds the just-started recorder as the Phone connection `connection`, hearing nothing until the pure piece keeps
   // it.
-  function record(connection: Connection, { mic, audio, recorder, socket }: OpenRecorder): void {
-    const letGo = () => {
-      recorder.port.close();
-      for (const track of mic.getTracks()) {
-        track.stop();
-      }
-      void audio.close();
-      socket.close();
-    };
+  function record(connection: Connection, open: OpenRecorder): void {
+    const { mic, audio, recorder, socket } = open;
     const keep = () => {
       whileHeld(connection, socket, "message", (event: MessageEvent<string>) => {
         happened({ kind: "recorder_message_arrived", text: event.data, at: now() });
@@ -308,9 +340,8 @@ export const realWorld: MakeWorld = (told: Told): World => {
       audio.createMediaStreamSource(mic).connect(recorder);
       // The recorder writes no sound, so joining it to the speaker plays nothing; it only keeps the browser running it.
       recorder.connect(audio.destination);
-      void audio.resume();
     };
-    hold(connection, socket, letGo);
+    hold(connection, socket, () => closed(open));
     justStarted.set(connection, keep);
     happened({ kind: "recorder_started", rate: audio.sampleRate, at: now() });
   }
@@ -322,42 +353,38 @@ export const realWorld: MakeWorld = (told: Told): World => {
       keptMark: localStorage.getItem(markKey),
       keptStart: localStorage.getItem(startKey),
       keptSignIn: localStorage.getItem(signInKey),
+      oldSignIns: Object.keys(localStorage)
+        .filter((key) => key.startsWith(oldSignInKey))
+        .map((key) => key.slice(oldSignInKey.length)),
       menuPlace: readMenuPlace(localStorage.getItem(menuPlaceKey)),
+      popUp: "closed",
     },
     carryOut,
+    // Every answer comes later, so the page is drawn at once.
+    opened: (draw) => draw(),
     keepMenuPlace: (place) => localStorage.setItem(menuPlaceKey, keptMenuPlace(place)),
     // Nothing outside the page looks at what it shows.
     shows: () => undefined,
     clock: realClock,
     showGoogleButton: (parent, clientId) => {
-      const dark = window.matchMedia("(prefers-color-scheme: dark)");
-      let draw: (() => void) | null = null;
       let shown = true;
       void loadGoogle().then((google) => {
         google.accounts.id.initialize({
           client_id: clientId,
           callback: (answer) => signInHappened({ kind: "google_signed_in", idToken: answer.credential }),
         });
-        draw = () => {
-          if (!shown) {
-            return;
-          }
-          parent.replaceChildren();
+        if (shown) {
           google.accounts.id.renderButton(parent, {
-            theme: dark.matches ? "filled_black" : "outline",
+            theme: "outline",
             size: "large",
             text: "continue_with",
             shape: "rectangular",
             width: Math.min(parent.clientWidth, GOOGLE_WIDEST),
           });
-        };
-        draw();
+        }
       });
-      const switched = () => draw?.();
-      dark.addEventListener("change", switched);
       return () => {
         shown = false;
-        dark.removeEventListener("change", switched);
       };
     },
   };
@@ -370,17 +397,41 @@ interface OpenRecorder {
   readonly socket: WebSocket;
 }
 
-// The mic, asked for as `micAsk` says, and the audio connection at `address`, both open; if either can't be, the mic
-// is let go and this fails.
+// Lets go of an open recorder: its mic, its audio and its connection.
+function closed({ mic, audio, recorder, socket }: OpenRecorder): void {
+  recorder.port.close();
+  stopped(mic);
+  void audio.close();
+  socket.close();
+}
+
+function stopped(mic: MediaStream): void {
+  for (const track of mic.getTracks()) {
+    track.stop();
+  }
+}
+
+// How long the page's audio may take to start running, in seconds, before the phone is taken to want a tap first, as
+// it never says so. Guessed.
+const AUDIO_STARTS_WITHIN = 2;
+
+// The mic, asked for as `micAsk` says, its audio running, and the audio connection at `address`, open; if any can't be,
+// as when the phone wants a tap first, the mic is let go and this fails.
 async function openRecorder(micAsk: MediaTrackConstraints, address: string): Promise<OpenRecorder> {
   const mic = await navigator.mediaDevices.getUserMedia({ audio: micAsk });
+  let audio: AudioContext | null = null;
   try {
     const micRate = mic.getAudioTracks()[0]?.getSettings().sampleRate;
     // Run the page's audio at the mic's own rate, so the browser converts nothing. Firefox doesn't say its
     // mic's rate, so it records at its audio's own.
-    const audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
+    audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
+    const running = audio.resume();
     await audio.audioWorklet.addModule(recorderWorkletAddress);
     const recorder = new AudioWorkletNode(audio, "phone-recorder");
+    await new Promise<void>((started, failed) => {
+      running.then(started, failed);
+      realClock.after(AUDIO_STARTS_WITHIN, () => failed(new Error("The phone didn't start the page's audio")));
+    });
     const socket = new WebSocket(address);
     await new Promise((opened, failed) => {
       socket.addEventListener("open", opened);
@@ -388,9 +439,8 @@ async function openRecorder(micAsk: MediaTrackConstraints, address: string): Pro
     });
     return { mic, audio, recorder, socket };
   } catch (failure) {
-    for (const track of mic.getTracks()) {
-      track.stop();
-    }
+    stopped(mic);
+    void audio?.close();
     throw failure;
   }
 }
@@ -403,7 +453,7 @@ interface GoogleIdentity {
       renderButton(
         parent: HTMLElement,
         options: {
-          theme: "outline" | "filled_black";
+          theme: "outline";
           size: "large";
           text: "continue_with";
           shape: "rectangular";

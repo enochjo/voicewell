@@ -929,7 +929,7 @@ class TestSigningIn:
             after_a_restart = whether_signed_in(restarted, mark)
 
         assert before == SignedOut(GOOGLE_CLIENT_ID)
-        assert after_a_reload == after_a_restart == SignedIn(mark, "Sam", "$0.00", (), (), ())
+        assert after_a_reload == after_a_restart == SignedIn(mark, "Sam", "$0.00", None, (), (), ())
 
     def test_the_same_google_account_signing_in_again_finds_its_account_and_its_credits_start_from_either_phone(
         self, tmp_path: Path
@@ -963,7 +963,7 @@ class TestSigningIn:
             refused = START_SESSION.read(start_a_session(desk, leaving).text)
 
         assert signed_out == SignedOut(GOOGLE_CLIENT_ID)
-        assert states == [SignedOut(GOOGLE_CLIENT_ID), SignedIn(staying, "Enoch", "$0.00", (), (), BREAKDOWNS)]
+        assert states == [SignedOut(GOOGLE_CLIENT_ID), SignedIn(staying, "Enoch", "$0.00", None, (), (), BREAKDOWNS)]
         assert refused == StartFailed("Sign in with Google to start a session.")
         assert runpod.running == {}
 
@@ -996,6 +996,7 @@ class TestGifts:
             mark,
             "Sam",
             "$5.25",
+            None,
             ("1 Jan 2026: a Gift of $0.25, a little more", "1 Jan 2026: a Gift of $5.00, for testing"),
             (),
             (),
@@ -1016,6 +1017,7 @@ class TestGifts:
             mark,
             "Sam",
             "$0.00",
+            None,
             (
                 "1 Jan 2026: $3.00 of Gifts taken back, by mistake",
                 "1 Jan 2026: $2.00 of Gifts taken back, too much",
@@ -1037,7 +1039,7 @@ class TestBuyingCredits:
             shown = whether_signed_in(desk, mark)
             opened = BUY.read(buy(desk, mark, 1000).text)
 
-        assert shown == SignedIn(mark, "Enoch", "$0.00", (), (), BREAKDOWNS)
+        assert shown == SignedIn(mark, "Enoch", "$0.00", None, (), (), BREAKDOWNS)
         assert opened == CheckoutOpened("https://checkout.stripe.test/1")
         assert stripe.checkouts == {"https://checkout.stripe.test/1": (OWNER.id, 1000)}
 
@@ -1055,10 +1057,10 @@ class TestBuyingCredits:
             once_live = whether_signed_in(desk, mark)
             opened = BUY.read(buy(desk, mark, 1000).text)
 
-        assert while_testing == SignedIn(mark, "Sam", "$0.00", (), (), ())
+        assert while_testing == SignedIn(mark, "Sam", "$0.00", None, (), (), ())
         assert refused.status_code == 401
         assert testing.checkouts == {}
-        assert once_live == SignedIn(mark, "Sam", "$0.00", (), (), BREAKDOWNS)
+        assert once_live == SignedIn(mark, "Sam", "$0.00", None, (), (), BREAKDOWNS)
         assert opened == CheckoutOpened("https://checkout.stripe.test/1")
 
     def test_credits_are_added_once_per_payment_stripe_confirms_from_its_real_fee_less_the_cut_even_if_told_twice(
@@ -1079,6 +1081,7 @@ class TestBuyingCredits:
         assert shown == SignedIn(
             mark,
             "Sam",
+            "$8.33",
             "$8.33",
             (
                 "1 Jan 2026: bought $8.33 of Credits, paying $10.00, less Stripe's fee of $0.74 and Voicewell's Cut of $0.93",
@@ -1118,7 +1121,7 @@ class TestBuyingCredits:
             delivered(desk, body, {"Stripe-Signature": "made-up"})
             shown = whether_signed_in(desk, mark)
 
-        assert shown == SignedIn(mark, "Sam", "$0.00", (), (), BREAKDOWNS)
+        assert shown == SignedIn(mark, "Sam", "$0.00", None, (), (), BREAKDOWNS)
 
     def test_buying_during_a_live_session_raises_the_hosts_credits_and_the_session_carries_on(
         self, tmp_path: Path
@@ -1207,6 +1210,7 @@ class TestChargingTheHost:
             owners,
             "Enoch",
             "$4.87",
+            None,
             (
                 "1 Jan 2026: $0.09 for a session's minutes",
                 "1 Jan 2026: $0.04 for a session's start-up",
@@ -1393,6 +1397,7 @@ class TestChargingTheHost:
             mark,
             "Enoch",
             "$4.36",
+            None,
             (
                 "1 Jan 2026: $0.60 for a session's translations by Haiku",
                 "1 Jan 2026: $0.03 for a session's minutes",
@@ -1474,14 +1479,19 @@ class TestRefunds:
             asyncio.run(runpod.end("gpu-1"))
             step(desk, clock, 60)
             run_credits(tmp_path, "gift", OWNER.email, "1", "a little more")
+            before = whether_signed_in(desk, mark)
             refunded = refund(desk, mark)
             shown = whether_signed_in(desk, mark)
             again = refund(desk, mark)
 
+        # The Refund page says the amount before it is asked for.
+        assert isinstance(before, SignedIn)
+        assert before.refundable == "$12.47"
         assert refunded == Refunded("$12.47 is on its way back to the card you paid with. Gifts are never refunded.")
         assert stripe.refunds == {"pi_2": [410], "pi_1": [837]}
         assert isinstance(shown, SignedIn)
         assert shown.credits == "$1.00"
+        assert shown.refundable is None
         assert shown.history[:2] == (
             "1 Jan 2026: $12.47 of bought Credits refunded to the card paid with",
             "1 Jan 2026: a Gift of $1.00, a little more",
@@ -1567,7 +1577,7 @@ class TestDeletingAnAccount:
             "sam@voicewell.test (Sam): $0.00 of Credits, $0.00 of them Gifts unspent.\n"
             "Deleted Accounts: $0.19 of Credits, $0.19 of them Gifts unspent.\n"
         )
-        assert shown_again == SignedIn(again, "Enoch", "$0.00", (), (), BREAKDOWNS)
+        assert shown_again == SignedIn(again, "Enoch", "$0.00", None, (), (), BREAKDOWNS)
         assert groups_again == Groups((), ())
 
     def test_the_last_member_deleting_their_account_deletes_the_group_with_its_enrolled_voices(

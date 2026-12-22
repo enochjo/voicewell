@@ -8,6 +8,7 @@ import {
   arrivalPath,
   audioFrame,
   type Bubble,
+  type BubbleEnded,
   bubblesShown,
   buyOfferHeader,
   type ClosedAs,
@@ -57,7 +58,7 @@ export type Connection = "text" | "audio";
  */
 export type Place =
   // Start: a way to start a session for the Group the sign-in holds, speaking the Target language `speaks`, or none
-  // yet. A session that couldn't start shows as its `problem`, else it is null.
+  // yet. Why the last tap on Start session started none is its `problem`, else it is null.
   | { readonly kind: "start"; readonly speaks: string | null; readonly problem: Problem | null }
   // A session is starting, the Host speaking `speaks`, and the page waits for the Front desk's answer, its waiting
   // card filling at `pace` from the tap.
@@ -76,6 +77,8 @@ export type Place =
       readonly hosting: boolean;
       // The session's Invite link, from the Front desk's first answer on.
       readonly inviting: Inviting | null;
+      // Whether the Front desk has been silent long enough to say it can't be reached.
+      readonly silent: boolean;
     }
   // The page has opened its Phone connection to the session at `sessionAddress` and waits to be told it is ready,
   // showing the same as starting; `inviting` as it was while starting up.
@@ -95,13 +98,13 @@ export type Place =
       readonly pace: StartUpPace | null;
     }
   // The session has ended for everyone, and shows nothing more of it. The Host's page, which `hosted` it, shows its
-  // Receipt once handed over and offers to start another, speaking `speaks`; a Guest's page, `hosted` null, still
+  // Receipt once handed over, folded until tapped, and offers to start another, speaking `speaks`; a Guest's page, `hosted` null, still
   // offers its Account's `membership` of the session's Group. An early Guest's page whose session never started says
   // why: `notStarted`, else null.
   | {
       readonly kind: "session_ended";
       readonly speaks: string | null;
-      readonly hosted: { readonly receipt: Receipt | null } | null;
+      readonly hosted: { readonly receipt: Receipt | null; readonly unfolded: boolean } | null;
       readonly membership: Membership | null;
       readonly notStarted: "ended" | "failed" | null;
     }
@@ -132,14 +135,16 @@ export type Place =
       readonly sourceLanguages: readonly string[];
       readonly here: number;
       readonly notes: readonly Note[];
-      // While someone names a voice, the Bubble whose circle they tapped, as it was when tapped; else null.
-      readonly naming: Bubble | null;
+      // While someone names a voice, and until the naming card has shrunk away; else null.
+      readonly naming: Naming | null;
       readonly mark: string | null;
       readonly inviting: Inviting | null;
       // A Guest's page's offer to make its Account a Member of the session's Group; the Host's offers nothing.
       readonly membership: Membership | null;
+      // Its way back in after its connection dropped, everything it shows staying meanwhile; null while it is connected.
+      readonly reconnecting: Reconnecting | null;
     }
-  // The page's Phone connection closed as `closed` and the page couldn't go on in its session: it stays on the session,
+  // The page's Phone connection closed as `closed` and the page can't go on in its session: it stays on the session,
   // showing the `feed` it had, or none if it was never let in, and says why at the feed's end with a way back in. It
   // keeps what it needs to ask the Front desk again: its `mark`, if any, whether it was `hosting`, and its `inviting`.
   | {
@@ -154,6 +159,21 @@ export type Place =
 
 /** @public The places of kind `Kind`, with what each of those keeps. */
 export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind: Kind }>;
+
+// A Voice name given at this Phone, as the session is told it.
+type NameVoice = Extract<FromPhoneOnText, { readonly kind: "name_voice" }>;
+
+/**
+ * How far a page whose connection dropped has got back into its session, by itself; the Voice names given while it has
+ * no connection are its `namesToTell` once let in.
+ */
+export type Reconnecting =
+  // It asks the Front desk, keeping `mark`, for its way back in.
+  | { readonly kind: "asking"; readonly mark: string; readonly namesToTell: readonly NameVoice[] }
+  // It has opened its text connection to the session at `sessionAddress` and waits to be let in.
+  | { readonly kind: "connecting"; readonly sessionAddress: string; readonly namesToTell: readonly NameVoice[] }
+  // Let in, it gathers the Bubbles the session sends again, `resent`, showing those it had until all have come.
+  | { readonly kind: "catching_up"; readonly resent: readonly (Bubble | BubbleEnded)[] };
 
 /**
  * The session's Invite link, as a page shows it: the Session address and the `invite` it carries, which lets any Phone
@@ -173,18 +193,26 @@ export interface GuestOf {
 
 /**
  * Becoming a Member of the session's Group, from a Guest's page in the session it is `of`: offered; asked of the Front
- * desk; refused, `why` in words, so it may be asked again; or done, a Member of the Group named `name`.
+ * desk, signed in with `signInMark`; refused, `why` in words, so it may be asked again; or done, a Member of the Group
+ * named `name`.
  */
 export type Membership =
   | { readonly kind: "offered"; readonly of: GuestOf }
-  | { readonly kind: "asking"; readonly of: GuestOf }
+  | { readonly kind: "asking"; readonly of: GuestOf; readonly signInMark: string }
   | { readonly kind: "refused"; readonly of: GuestOf; readonly why: string }
   | { readonly kind: "member"; readonly of: GuestOf; readonly name: string };
 
-/** Why a session couldn't start, in words for the person, shown on Start: `why`. */
-export interface Problem {
-  readonly why: string;
-}
+/**
+ * A Voice being named: the `bubble` whose circle was tapped, as it was when tapped; and, once the naming card is
+ * closing, the name it `saves`, null for none.
+ */
+export type Naming =
+  | { readonly kind: "open"; readonly bubble: Bubble }
+  | { readonly kind: "closing"; readonly bubble: Bubble; readonly saves: string | null };
+
+/** Why a tap on Start session started none: it couldn't start, `why` in words; or something was still missing, which
+ * Start says for as long as it is. */
+export type Problem = { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing" };
 
 /** One Group the Host may start a session for: its permanent `id` and its `name`. */
 export interface GroupShown {
@@ -223,6 +251,15 @@ export type MenuPage =
   | "refund"
   | "delete_account";
 
+/** @public
+ * What is open over the page, one thing at most: nothing, "closed"; the menu; or a pop-up a place's own row opens:
+ * Start's Groups or its New Group form, or the My language of Start and You're invited.
+ */
+export type PopUpOpen = Menu | PlacePopUp;
+
+/** A pop-up a place's own row opens. */
+export type PlacePopUp = "group" | "new_group" | "place_language";
+
 /** One row the menu offers: one that opens its own page, Mic, switched on and off in place, or Sign out. */
 export type MenuRow = MenuPage | "mic" | "sign_out";
 
@@ -256,8 +293,23 @@ export type RecorderPart =
   | { readonly kind: "ready" }
   // The person tapped to record, and the page waits for the mic and the audio connection to open.
   | { readonly kind: "record_starting" }
+  // The mic was on as the page's connection dropped, or was turned on since: it comes on by itself, with no tap, once
+  // the page is back in its session.
+  | { readonly kind: "resuming" }
+  // The phone wouldn't open the mic without a tap, so a button offers it.
+  | { readonly kind: "refused" }
   // The Phone records, its Phone recorder held to its duties as the Phone link states them.
   | { readonly kind: "recording"; readonly recorder: PhoneRecorder };
+
+/** An ask of the Front desk that got no answer: the `headers` it was made with. */
+interface Unanswered {
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+/** What the Front desk answered an ask made with `headers`: its `text`, as received. */
+interface Answer extends Unanswered {
+  readonly text: string;
+}
 
 /** @public Something that happened to the page. */
 export type Happening =
@@ -284,6 +336,8 @@ export type Happening =
   | { readonly kind: "progress_answered"; readonly text: string; readonly at: number }
   // The page's ask of how its start is going got no answer.
   | { readonly kind: "progress_unreached" }
+  // The time has come to say so if the Front desk has yet to answer how the start is going.
+  | StillUnanswered
   // `text` arrived on the page's text connection, as received.
   | { readonly kind: "message_arrived"; readonly text: string }
   // The person tapped the waiting card's Start session, or an early Guest its Join, to record.
@@ -307,23 +361,20 @@ export type Happening =
   | { readonly kind: "name_saved"; readonly name: string }
   // The person closed the naming card without saving, tapping beside it.
   | { readonly kind: "naming_closed" }
+  // The naming card, closing, has shrunk back into the circle it grew from.
+  | { readonly kind: "naming_gone" }
   // The person tapped Mic in the menu, to record, or to stop.
   | { readonly kind: "mic_tapped" }
   // The Host confirmed, on End session's own page, that the session ends for everyone.
   | { readonly kind: "end_confirmed" }
-  // The Front desk answered the Host's ask, with `headers`, to end the session while it starts, with `text`, as
-  // received.
-  | {
-      readonly kind: "start_end_answered";
-      readonly text: string;
-      readonly headers: Readonly<Record<string, string>>;
-    }
-  // The Host's ask, with `headers`, to end the session while it starts got no answer.
-  | { readonly kind: "start_end_unreached"; readonly headers: Readonly<Record<string, string>> }
-  // The Front desk answered the Host's ask, with `headers`, for its ended session's Receipt with `text`, as received.
-  | { readonly kind: "receipt_answered"; readonly text: string; readonly headers: Readonly<Record<string, string>> }
-  // The Host's ask, with `headers`, for its ended session's Receipt got no answer.
-  | { readonly kind: "receipt_unreached"; readonly headers: Readonly<Record<string, string>> }
+  // The Front desk answered the Host's ask to end the session while it starts, or didn't.
+  | ({ readonly kind: "start_end_answered" } & Answer)
+  | ({ readonly kind: "start_end_unreached" } & Unanswered)
+  // The Front desk answered the Host's ask for its ended session's Receipt, or didn't.
+  | ({ readonly kind: "receipt_answered" } & Answer)
+  | ({ readonly kind: "receipt_unreached" } & Unanswered)
+  // The person tapped the Receipt on the Host's Ended, which unfolds it, or folds it again.
+  | { readonly kind: "receipt_tapped" }
   // The person tapped Copy link, to copy the Invite link, `link`.
   | { readonly kind: "copy_link_tapped"; readonly link: string }
   // The person tapped Share link, to share the Invite link, `link`.
@@ -334,33 +385,55 @@ export type Happening =
   | { readonly kind: "copied_over" }
   // A Guest, signed in with `signInMark`, tapped to become a Member of the session's Group.
   | { readonly kind: "become_member_tapped"; readonly signInMark: string }
-  // The Front desk answered the page's ask to become a Member with `text`, as received.
-  | { readonly kind: "membership_answered"; readonly text: string }
-  // The page's ask to become a Member got no answer.
-  | { readonly kind: "membership_unreached" };
+  // The Front desk answered the page's ask to become a Member, or didn't.
+  | ({ readonly kind: "membership_answered" } & Answer)
+  | ({ readonly kind: "membership_unreached" } & Unanswered)
+  // The page's sign-in is over, as when the person signed out.
+  | { readonly kind: "signed_out" };
+
+/** @public
+ * One ask of the Front desk, however it is made: after `after` seconds, with `headers`. Unanswered `within` seconds of
+ * being made, it is given up and comes back as unreached.
+ */
+export interface Ask {
+  readonly after: number;
+  readonly within: number;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+/** Once its seconds are over, comes back as still_unanswered, to the start or the sign-in, whichever `asked`. */
+interface AwaitSilence {
+  readonly kind: "unanswered_in";
+  readonly asked: "start" | "sign_in";
+  readonly seconds: number;
+}
+interface StillUnanswered {
+  readonly kind: "still_unanswered";
+}
 
 /** @public Something the page does. */
 export type Effect =
   // Keep `kept`, the Group and My language of this start, in the browser's own storage, so Start offers them next time.
   | { readonly kind: "keep_start"; readonly kept: string }
-  // Ask the Front desk to start a session, where the Phone link's startSession says, with `headers`; its answer comes
-  // back as front_desk_answered, or front_desk_unreached.
-  | { readonly kind: "start_session"; readonly headers: Readonly<Record<string, string>> }
+  // Ask the Front desk to start a session, where the Phone link's startSession says; its answer comes back as
+  // front_desk_answered, or front_desk_unreached.
+  | ({ readonly kind: "start_session" } & Ask)
   // Keep `mark`, the mark that gets this Phone back into the session it started or joined, in the browser's own
   // storage, in place of any kept before.
   | { readonly kind: "keep_mark"; readonly mark: string }
-  // After `after` seconds, ask the Front desk how the start is going, where the Phone link's startProgress says, with
-  // `headers`; its answer comes back as progress_answered, or progress_unreached.
-  | { readonly kind: "ask_progress"; readonly after: number; readonly headers: Readonly<Record<string, string>> }
-  // After `after` seconds, ask the Front desk to end the session while it starts, where the Phone link's endStart says,
-  // with `headers`; its answer comes back as start_end_answered, or start_end_unreached.
-  | { readonly kind: "end_start"; readonly after: number; readonly headers: Readonly<Record<string, string>> }
-  // After `after` seconds, ask the Front desk for the ended session's Receipt, where the Phone link's sessionReceipt
-  // says, with `headers`; its answer comes back as receipt_answered, or receipt_unreached.
-  | { readonly kind: "ask_receipt"; readonly after: number; readonly headers: Readonly<Record<string, string>> }
+  // Ask the Front desk how the start is going, where the Phone link's startProgress says; its answer comes back as
+  // progress_answered, or progress_unreached.
+  | ({ readonly kind: "ask_progress" } & Ask)
+  | AwaitSilence
+  // Ask the Front desk to end the session while it starts, where the Phone link's endStart says; its answer comes back
+  // as start_end_answered, or start_end_unreached.
+  | ({ readonly kind: "end_start" } & Ask)
+  // Ask the Front desk for the ended session's Receipt, where the Phone link's sessionReceipt says; its answer comes
+  // back as receipt_answered, or receipt_unreached.
+  | ({ readonly kind: "ask_receipt" } & Ask)
   // Open the Phone connection `connection` at `address`; each message on it comes back as message_arrived, and its
-  // close as connection_closed.
-  | { readonly kind: "connect"; readonly connection: "text"; readonly address: string }
+  // close as connection_closed. Not open `within` seconds, it is closed as dropped.
+  | { readonly kind: "connect"; readonly connection: "text"; readonly within: number; readonly address: string }
   // Ask the browser for the mic as `mic` says, and open the Phone connection `connection` at `address`; once both are
   // open it comes back as recorder_started, or as recorder_failed, with the mic let go, if either can't be opened. From
   // then on the connection's close comes back as connection_closed, and the recorder is held, hearing nothing, until
@@ -380,7 +453,8 @@ export type Effect =
   // Send `frame`, one stretch of the Recording as the Phone link's audioFrame makes it, as one binary message on the
   // Phone connection `connection`.
   | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
-  // Let go of the Phone connection `connection` and, for the audio connection, the mic; nothing more comes back from it.
+  // Let go of the Phone connection `connection`, open or opening, and, for the audio connection, the mic; nothing more
+  // comes back from it.
   | { readonly kind: "let_go"; readonly connection: Connection }
   // After `seconds`, come back as just_corrected_over for the correction numbered `correction`.
   | { readonly kind: "just_corrected_for"; readonly seconds: number; readonly correction: number }
@@ -391,9 +465,9 @@ export type Effect =
   | { readonly kind: "share"; readonly link: string }
   // After `seconds`, come back as copied_over.
   | { readonly kind: "copied_for"; readonly seconds: number }
-  // Ask the Front desk to become a Member, where the Phone link's becomeAMember says, with `headers`; its answer comes
-  // back as membership_answered, or membership_unreached.
-  | { readonly kind: "ask_membership"; readonly headers: Readonly<Record<string, string>> };
+  // Ask the Front desk to become a Member, where the Phone link's becomeAMember says; its answer comes back as
+  // membership_answered, or membership_unreached.
+  | ({ readonly kind: "ask_membership" } & Ask);
 
 /** @public What the page shows next, and what it does, in this order. */
 export interface Step {
@@ -484,13 +558,13 @@ function startingUp(
   pace: StartUpPace | null = null,
 ): Step {
   return {
-    place: { kind: "starting_up", speaks, mark, stage: null, pace, hosting, inviting },
-    effects: [askingProgress(mark, after)],
+    place: { kind: "starting_up", speaks, mark, stage: null, pace, hosting, inviting, silent: false },
+    effects: [askingProgress(mark, after), awaitingSilence("start", after)],
   };
 }
 
 function askingProgress(mark: string, after: number): Effect {
-  return { kind: "ask_progress", after, headers: { [markHeader]: mark } };
+  return { kind: "ask_progress", ...asked({ [markHeader]: mark }, after) };
 }
 
 // The names an Invite link gives, in its hidden part, the Session address and the invite by.
@@ -542,14 +616,8 @@ export function next(place: Place, happening: Happening): Step {
         throw new Error(`The person tapped Start session while showing ${place.kind}`);
       }
       const { signInMark, group } = happening;
-      if (signInMark === null) {
-        return failed(signInFirst, place.speaks);
-      }
-      if (group === null) {
-        return failed(makeAGroupFirst, place.speaks);
-      }
-      if (place.speaks === null) {
-        return failed("Choose My language first.", place.speaks);
+      if (signInMark === null || group === null || place.speaks === null) {
+        return { place: { kind: "start", speaks: place.speaks, problem: { kind: "missing" } }, effects: [] };
       }
       const starting = startingFor(group.id, signInMark, place.speaks, happening.at);
       return {
@@ -583,6 +651,9 @@ export function next(place: Place, happening: Happening): Step {
       assertShowing(place, "starting");
       return failed(unreached, place.speaks);
     case "progress_answered": {
+      if (place.kind === "in_session" && place.reconnecting?.kind === "asking") {
+        return afterWayInAnswered(place, place.reconnecting, readStartProgress(happening.text));
+      }
       // The start may have been ended since.
       if (place.kind !== "starting_up") {
         return unchanged(place);
@@ -592,10 +663,15 @@ export function next(place: Place, happening: Happening): Step {
       return answer === undefined ? askedAgain(place) : afterProgress(place, answer, happening.at);
     }
     case "progress_unreached":
+      if (place.kind === "in_session" && place.reconnecting?.kind === "asking") {
+        return afterWayInAnswered(place, place.reconnecting, undefined);
+      }
       if (place.kind !== "starting_up") {
         return unchanged(place);
       }
       return askedAgain(place);
+    case "still_unanswered":
+      return place.kind === "starting_up" ? { place: { ...place, silent: true }, effects: [] } : unchanged(place);
     case "speaks_chosen":
       return afterChoosing(place, happening.language);
     case "back_in_tapped":
@@ -612,7 +688,7 @@ export function next(place: Place, happening: Happening): Step {
       if (place.hosting !== null) {
         return {
           place: { ...place, joined: true, recorder: { kind: "waiting" } },
-          effects: [speaking(place.speaks)],
+          effects: speakingOn(place, place.speaks),
         };
       }
       return joinedRecording(place, place.speaks);
@@ -622,7 +698,7 @@ export function next(place: Place, happening: Happening): Step {
     }
     case "record_tapped":
       assertShowing(place, "in_session");
-      if (place.recorder.kind !== "waiting" && place.recorder.kind !== "ready") {
+      if (place.recorder.kind !== "waiting" && place.recorder.kind !== "ready" && place.recorder.kind !== "refused") {
         throw new Error(`The person tapped to record while the recorder was ${place.recorder.kind}`);
       }
       // An early Guest's Join joins as it records.
@@ -631,10 +707,7 @@ export function next(place: Place, happening: Happening): Step {
       }
       return startRecording(place);
     case "recorder_started": {
-      if (movedOnSinceItsSessionWasLost(place)) {
-        return { place, effects: [{ kind: "let_go", connection: "audio" }] };
-      }
-      assertRecorder(place, "record_starting");
+      assertRecorder(place, "record_starting", "resuming");
       const { recorder, message } = tapToRecord(happening.rate, happening.at);
       return {
         place: { ...place, recorder: { kind: "recording", recorder } },
@@ -653,11 +726,11 @@ export function next(place: Place, happening: Happening): Step {
       return afterRecorderTold(place, message, happening.at);
     }
     case "recorder_failed":
-      if (movedOnSinceItsSessionWasLost(place)) {
-        return unchanged(place);
-      }
-      assertRecorder(place, "record_starting");
-      return { place: { ...place, recorder: { kind: "ready" } }, effects: [] };
+      assertRecorder(place, "record_starting", "resuming");
+      return {
+        place: { ...place, recorder: { kind: place.recorder.kind === "resuming" ? "refused" : "ready" } },
+        effects: [],
+      };
     case "mic_heard": {
       assertRecorder(place, "recording");
       const { recorder, firstSample } = heard(place.recorder.recorder, happening.samples.length);
@@ -681,59 +754,63 @@ export function next(place: Place, happening: Happening): Step {
     case "circle_tapped": {
       assertShowing(place, "in_session");
       // A Bubble with no voice yet has no one to name.
-      const naming = place.bubbles.find((bubble) => bubble.id === happening.bubble && bubble.voice !== 0);
-      return naming === undefined ? unchanged(place) : { place: { ...place, naming }, effects: [] };
+      const bubble = place.bubbles.find(({ id, voice }) => id === happening.bubble && voice !== 0);
+      return bubble === undefined
+        ? unchanged(place)
+        : { place: { ...place, naming: { kind: "open", bubble } }, effects: [] };
     }
     case "name_saved": {
-      assertShowing(place, "in_session");
-      if (place.naming === null) {
-        throw new Error("The page got a name saved while showing no naming card");
-      }
       const name = happening.name.trim();
-      if (name === "") {
-        return unchanged(place);
-      }
-      // The name shows once the session tells every Phone, this one too.
-      return {
-        place: { ...place, naming: null },
-        effects: [
-          {
-            kind: "tell_session",
-            connection: "text",
-            message: { kind: "name_voice", voice: place.naming.voice, name },
-          },
-        ],
-      };
+      return name === "" ? unchanged(place) : namingClosing(place, name);
     }
     case "naming_closed":
-      assertShowing(place, "in_session");
-      return { place: { ...place, naming: null }, effects: [] };
+      return namingClosing(place, null);
+    case "naming_gone": {
+      // The session may have ended, or been lost, as the card shrank.
+      if (place.kind !== "in_session" || place.naming?.kind !== "closing") {
+        return unchanged(place);
+      }
+      const { bubble, saves } = place.naming;
+      const closed = { ...place, naming: null };
+      if (saves === null) {
+        return { place: closed, effects: [] };
+      }
+      const name: NameVoice = { kind: "name_voice", voice: bubble.voice, name: saves };
+      const { reconnecting } = place;
+      // The name shows once the session tells every Phone, this one too.
+      return reconnecting === null || reconnecting.kind === "catching_up"
+        ? { place: closed, effects: [{ kind: "tell_session", connection: "text", message: name }] }
+        : {
+            place: { ...closed, reconnecting: { ...reconnecting, namesToTell: [...reconnecting.namesToTell, name] } },
+            effects: [],
+          };
+    }
     case "mic_tapped":
       assertShowing(place, "in_session");
       return afterMic(place);
-    // In a session, the page shows it has ended once the session tells every Phone, this one too. While it starts, the
-    // Front desk stops it, and its billing, and the page shows Ended at once.
+    // In a session, the page shows it has ended once the session tells every Phone, this one too. While it starts, or
+    // the page has no connection to it, the Front desk stops it, and its billing, and the page shows Ended at once.
     case "end_confirmed": {
-      if (place.kind === "in_session") {
+      if (place.kind === "in_session" && connected(place)) {
         return {
           place,
           effects: [{ kind: "tell_session", connection: "text", message: { kind: "end_session" } }],
         };
       }
-      const mark = startHostedBy(place);
+      const mark = place.kind === "in_session" && place.hosting !== null ? place.mark : startHostedBy(place);
       if (mark === null) {
-        throw new Error(`The page got End session while showing ${place.kind}, which isn't the Host's start`);
+        throw new Error(`The page got End session while showing ${place.kind}, which isn't the Host's`);
       }
       return {
         place: {
           kind: "session_ended",
           speaks: place.speaks,
-          hosted: { receipt: null },
+          hosted: { receipt: null, unfolded: false },
           membership: null,
           notStarted: null,
         },
         effects: [
-          ...(place.kind === "joining" ? [{ kind: "let_go", connection: "text" } as const] : []),
+          ...(place.kind === "starting_up" ? [] : [{ kind: "let_go", connection: "text" } as const]),
           endingStart({ [markHeader]: mark }, 0),
           askingReceipt({ [markHeader]: mark }, 0),
         ],
@@ -756,8 +833,15 @@ export function next(place: Place, happening: Happening): Step {
       }
       const answer = happening.kind === "receipt_answered" ? readReceiptAnswer(happening.text) : undefined;
       return answer?.kind === "receipt_kept"
-        ? { place: { ...place, hosted: { receipt: answer.receipt } }, effects: [] }
+        ? { place: { ...place, hosted: { ...place.hosted, receipt: answer.receipt } }, effects: [] }
         : { place, effects: [askingReceipt(happening.headers, ASKED_AGAIN_AFTER)] };
+    }
+    case "receipt_tapped": {
+      assertShowing(place, "session_ended");
+      const { hosted } = place;
+      return hosted === null
+        ? unchanged(place)
+        : { place: { ...place, hosted: { ...hosted, unfolded: !hosted.unfolded } }, effects: [] };
     }
     case "copy_link_tapped":
       if (invitingOf(place) === null) {
@@ -785,15 +869,15 @@ export function next(place: Place, happening: Happening): Step {
         return unchanged(place);
       }
       return {
-        place: { ...place, membership: { kind: "asking", of: membership.of } },
+        place: { ...place, membership: { kind: "asking", of: membership.of, signInMark: happening.signInMark } },
         effects: [
           {
             kind: "ask_membership",
-            headers: {
+            ...asked({
               [signInHeader]: happening.signInMark,
               [sessionAddressHeader]: membership.of.sessionAddress,
               [inviteHeader]: membership.of.invite,
-            },
+            }),
           },
         ],
       };
@@ -804,7 +888,10 @@ export function next(place: Place, happening: Happening): Step {
       if ((place.kind !== "in_session" && place.kind !== "session_ended") || place.membership?.kind !== "asking") {
         return unchanged(place);
       }
-      const of = place.membership.of;
+      const { of, signInMark } = place.membership;
+      if (happening.headers[signInHeader] !== signInMark) {
+        return unchanged(place);
+      }
       const answer = happening.kind === "membership_answered" ? readBecomeAMemberAnswer(happening.text) : undefined;
       const membership: Membership =
         answer === undefined
@@ -814,6 +901,14 @@ export function next(place: Place, happening: Happening): Step {
             : { kind: "refused", of, why: answer.why };
       return { place: { ...place, membership }, effects: [] };
     }
+    // Whoever signs in next is told nothing of the last one's start, nor of their Account's membership, offered anew.
+    case "signed_out":
+      if (place.kind === "start") {
+        return { place: { ...place, problem: null }, effects: [] };
+      }
+      return "membership" in place && place.membership !== null
+        ? { place: { ...place, membership: { kind: "offered", of: place.membership.of } }, effects: [] }
+        : unchanged(place);
   }
 }
 
@@ -863,15 +958,21 @@ function withCopied(place: Place, copied: boolean): Place | null {
 }
 
 /** @public
- * The menu's title, open at `menu` on `place` signed in as `signIn`: a row's own page's, else the place's: in a session
- * its Group's name, which a page still waiting to be let in doesn't know yet, else the Account's.
+ * The title of `popUp`, open on `place` signed in as `signIn`: a row's own page's or pop-up's, else the menu's: in a
+ * session its Group's name, which a page still waiting to be let in doesn't know yet, else the Account's.
  */
-export function menuTitle(place: Place, signIn: SignIn, menu: Menu): string {
-  const open = menuOpenAt(place, signIn, menu);
+export function popUpTitle(place: Place, signIn: SignIn, popUp: PopUpOpen): string {
+  const open = popUpOpenAt(place, signIn, popUp);
   switch (open) {
     case "closed":
     case "rows":
       return place.kind === "in_session" ? place.groupName : "Account";
+    case "group":
+      return WORDS.group;
+    case "new_group":
+      return WORDS.newGroup;
+    case "place_language":
+      return WORDS.myLanguage;
     case "end_session":
       return "End the session for everyone?";
     default:
@@ -889,6 +990,7 @@ export function endSessionLine(place: Place): string {
 
 /** @public The fixed words the page's places, pop-ups and menu show, each said once here. */
 export const WORDS = {
+  voicewell: "Voicewell",
   group: "Group",
   myLanguage: "My language",
   newGroup: "New Group",
@@ -903,7 +1005,6 @@ export const WORDS = {
   endForEveryone: "End for everyone",
   cancel: "Cancel",
   refund: "Refund",
-  refundLine: "All your unused bought Credits go back to the card you paid with. Gifts are never refunded.",
   deleteAccount: "Delete Account",
   deleteLine:
     "You leave your Groups, and your unused bought Credits go back to your card. A Group left with no Member is " +
@@ -918,6 +1019,8 @@ export const WORDS = {
   startSession: "Start session",
   join: "Join",
   tryAgain: "Try again",
+  reconnecting: "Connection lost. Reconnecting.",
+  turnOnMic: "Turn on mic",
 } as const;
 
 // What each menu row says, which is also the title of the page it opens, but for End session's.
@@ -974,7 +1077,7 @@ function row(row: MenuRow, more: Partial<MenuRowShown> = {}): MenuRowShown {
 function sessionRows(place: PlaceOf<"in_session">): readonly MenuRowShown[] {
   return [
     row("my_language", { value: place.speaks === null ? null : nameOf(place.speaks) }),
-    row("mic", { end: place.recorder.kind === "recording" ? "on" : "off" }),
+    row("mic", { end: ["recording", "resuming"].includes(place.recorder.kind) ? "on" : "off" }),
     ...(place.inviting === null ? [] : [invitePeopleRow]),
     ...(place.membership === null
       ? []
@@ -1001,65 +1104,104 @@ function accountRows(signIn: Extract<SignIn, { readonly kind: "signed_in" }>): r
 }
 
 /** @public
- * The menu as shown on `place`, signed in as `signIn`, while it is kept open at `menu`: a row's own page only while that
- * row is offered there, so a place left, or an Account signed out of, shows the menu's rows instead.
+ * What is open on `place`, signed in as `signIn`, while `popUp` is kept open: a menu page only while its row is offered,
+ * else the menu's rows; a place's own pop-up only while its row is, else nothing. With no Groups, they are the New Group form.
  */
-export function menuOpenAt(place: Place, signIn: SignIn, menu: Menu): Menu {
-  if (menu === "closed" || menu === "rows") {
-    return menu;
+export function popUpOpenAt(place: Place, signIn: SignIn, popUp: PopUpOpen): PopUpOpen {
+  const rowsOfStart = place.kind === "start" && signIn.kind === "signed_in";
+  switch (popUp) {
+    case "closed":
+    case "rows":
+      return popUp;
+    case "group":
+    case "new_group":
+      return !rowsOfStart ? "closed" : signIn.groups?.length === 0 ? "new_group" : popUp;
+    case "place_language":
+      return rowsOfStart || (place.kind === "in_session" && invitedShown(place) !== null) ? popUp : "closed";
+    case "my_language":
+    case "invite_people":
+    case "become_member":
+    case "end_session":
+    case "credits":
+    case "buy_credits":
+    case "receipts":
+    case "refund":
+    case "delete_account": {
+      const { session, account } = menuRows(place, signIn);
+      return [...session, ...account].some(({ row }) => row === popUp) ? popUp : "rows";
+    }
   }
-  const { session, account } = menuRows(place, signIn);
-  return [...session, ...account].some(({ row }) => row === menu) ? menu : "rows";
 }
 
-/** @public Something that happened to the menu. */
-export type MenuHappening =
+/** @public Something that happened to the menu or a pop-up. */
+export type PopUpHappening =
   // The person tapped the menu's button, which opens the menu while closed and closes it while open.
   | { readonly kind: "menu_tapped" }
-  // The person tapped outside the open menu, which closes it.
-  | { readonly kind: "menu_left" }
   // The person tapped `row`, one the menu offers.
   | { readonly kind: "menu_row_tapped"; readonly row: MenuRow }
   // The person tapped back, from a row's own page to the menu's rows.
   | { readonly kind: "menu_back_tapped" }
-  // The person chose `language`, by its code, on the menu's My language page.
-  | { readonly kind: "menu_language_chosen"; readonly language: string }
   // The Host confirmed, on End session's own page, that the session ends for everyone.
-  | { readonly kind: "menu_end_confirmed" };
+  | { readonly kind: "menu_end_confirmed" }
+  // The person tapped Start's Group row.
+  | { readonly kind: "group_row_tapped" }
+  // The person tapped New Group, under the Groups.
+  | { readonly kind: "new_group_tapped" }
+  // The person chose `group`, one of the Account's.
+  | { readonly kind: "group_chosen"; readonly group: GroupShown }
+  // The person typed `name`, as typed, on the New Group form, to make a Group of that name.
+  | { readonly kind: "group_named"; readonly name: string }
+  // The person tapped the My language row on Start or You're invited.
+  | { readonly kind: "language_row_tapped" }
+  // The person chose `language`, by its code, wherever the languages are open.
+  | { readonly kind: "language_chosen"; readonly language: string }
+  // The person tapped the page around what is open, which closes it.
+  | { readonly kind: "pop_up_left" };
 
-/** The menu next, and what then happens to the page or to its sign-in, if anything. */
-export interface MenuStep {
-  readonly menu: Menu;
+/** What is open next, and what then happens to the page or to its sign-in, if anything. */
+export interface PopUpStep {
+  readonly popUp: PopUpOpen;
   readonly happening: Happening | null;
   readonly signInHappening: SignInHappening | null;
 }
 
 /** @public
- * The menu after `happening`, while it is `menu`: a row that opens a page opens it; Mic records or stops; Sign out
- * signs out and closes the menu. A language chosen goes back to the rows, to show it, and End session closes the menu.
+ * What is open after `happening`, while `popUp` is: a row that opens something opens it; Mic records or stops. What is
+ * chosen, made, confirmed or signed out of closes it, but a language chosen in the menu goes back to its rows.
  */
-export function nextMenu(menu: Menu, happening: MenuHappening): MenuStep {
-  const step = (menu: Menu, then: Partial<MenuStep> = {}): MenuStep => ({
-    menu,
+export function nextPopUp(popUp: PopUpOpen, happening: PopUpHappening): PopUpStep {
+  const step = (popUp: PopUpOpen, then: Partial<PopUpStep> = {}): PopUpStep => ({
+    popUp,
     happening: null,
     signInHappening: null,
     ...then,
   });
   switch (happening.kind) {
     case "menu_tapped":
-      return step(menu === "closed" ? "rows" : "closed");
-    case "menu_left":
+      return step(popUp === "closed" ? "rows" : "closed");
+    case "pop_up_left":
       return step("closed");
     case "menu_back_tapped":
       return step("rows");
-    case "menu_language_chosen":
-      return step("rows", { happening: { kind: "speaks_chosen", language: happening.language } });
+    case "language_row_tapped":
+      return step("place_language");
+    case "language_chosen":
+      return step(popUp === "my_language" ? "rows" : "closed", {
+        happening: { kind: "speaks_chosen", language: happening.language },
+      });
+    case "group_row_tapped":
+      return step("group", { signInHappening: happening });
+    case "new_group_tapped":
+      return step("new_group");
+    case "group_chosen":
+    case "group_named":
+      return step("closed", { signInHappening: happening });
     case "menu_end_confirmed":
       return step("closed", { happening: { kind: "end_confirmed" } });
     case "menu_row_tapped":
       switch (happening.row) {
         case "mic":
-          return step(menu, { happening: { kind: "mic_tapped" } });
+          return step(popUp, { happening: { kind: "mic_tapped" } });
         case "sign_out":
           return step("closed", { signInHappening: { kind: "sign_out_tapped" } });
         case "my_language":
@@ -1069,22 +1211,33 @@ export function nextMenu(menu: Menu, happening: MenuHappening): MenuStep {
         case "credits":
         case "buy_credits":
         case "receipts":
-        case "refund":
         case "delete_account":
           return step(happening.row);
+        case "refund":
+          return step("refund", { signInHappening: { kind: "refund_opened" } });
       }
   }
 }
 
-// Mic was tapped on `place`: it records, or stops, letting go of the mic. A tap while the mic is still opening waits
-// for it.
+// The naming card on `place` closes, to save the name `saves`, or null for none; one closing already closes as it was.
+function namingClosing(place: Place, saves: string | null): Step {
+  assertShowing(place, "in_session");
+  return place.naming?.kind === "open"
+    ? { place: { ...place, naming: { kind: "closing", bubble: place.naming.bubble, saves } }, effects: [] }
+    : unchanged(place);
+}
+
+// Mic was tapped on `place`: it records, or stops, letting go of the mic, or of its coming back on by itself. A tap
+// while the mic is still opening for an earlier one waits for it.
 function afterMic(place: PlaceOf<"in_session">): Step {
   switch (place.recorder.kind) {
     case "waiting":
     case "ready":
+    case "refused":
       return startRecording(place);
     case "record_starting":
       return unchanged(place);
+    case "resuming":
     case "recording":
       return {
         place: { ...place, recorder: { kind: "ready" } },
@@ -1096,31 +1249,46 @@ function afterMic(place: PlaceOf<"in_session">): Step {
 // A Guest's page on `place` joins, telling the session it speaks `speaks`, and starts the mic: Join is the one tap.
 function joinedRecording(place: PlaceOf<"in_session">, speaks: string): Step {
   const recording = startRecording({ ...place, joined: true });
-  return { place: recording.place, effects: [speaking(speaks), ...recording.effects] };
+  return { place: recording.place, effects: [...speakingOn(place, speaks), ...recording.effects] };
 }
 
-// Asking for the mic and the audio connection, on `place`, ready to record.
+// Asking for the mic and the audio connection, on `place`, ready to record; with no connection, once it is back.
 function startRecording(place: PlaceOf<"in_session">): Step {
-  return {
-    place: { ...place, recorder: { kind: "record_starting" } },
-    effects: [{ kind: "record", connection: "audio", mic: rawMic, address: place.audioAddress }],
-  };
+  return connected(place)
+    ? { place: { ...place, recorder: { kind: "record_starting" } }, effects: [openingMic(place.audioAddress)] }
+    : { place: { ...place, recorder: { kind: "resuming" } }, effects: [] };
+}
+
+// Opening the mic, and the page's audio connection at `address`.
+function openingMic(address: string): Effect {
+  return { kind: "record", connection: "audio", mic: rawMic, address };
+}
+
+// Whether the page has a text connection to its session on `place`, to tell it anything.
+function connected(place: PlaceOf<"in_session">): boolean {
+  return place.reconnecting === null || place.reconnecting.kind === "catching_up";
 }
 
 /** @public
- * What the naming card on `place` shows: who said the tapped Bubble, its words in the Target language, and the Voice's
- * `name` its field starts on, or nothing while it has none; null while no one is naming a voice.
+ * What the naming card on `place` shows, `open` or closing: who said the tapped Bubble, numbered `bubble`, its words in
+ * the Target language, and the Voice's `name` its field starts on, if any; null while no one is naming a voice.
  */
-export function namingCard(
-  place: PlaceOf<"in_session">,
-): { readonly who: string; readonly said: readonly string[]; readonly name: string } | null {
+export function namingCard(place: PlaceOf<"in_session">): {
+  readonly open: boolean;
+  readonly bubble: number;
+  readonly who: string;
+  readonly said: readonly string[];
+  readonly name: string;
+} | null {
   if (place.naming === null) {
     return null;
   }
-  const voice = place.naming.voice;
+  const { id, voice, translated, spoken } = place.naming.bubble;
   return {
+    open: place.naming.kind === "open",
+    bubble: id,
     who: voiceShown(place, voice),
-    said: [...place.naming.translated, ...place.naming.spoken],
+    said: [...translated, ...spoken],
     name: place.names.get(voice) ?? "",
   };
 }
@@ -1287,17 +1455,49 @@ export function listeningLine(place: PlaceOf<"in_session">): string | null {
   return place.bubbles.length === 0 ? "Listening. Captions show here as people speak." : null;
 }
 
+/** @public
+ * What the foot of the session on `place` shows over its feed: a note that the page is reconnecting; or the button that
+ * turns the mic on, which the phone wouldn't do without a tap. Null for nothing.
+ */
+export function footShown(
+  place: PlaceOf<"in_session">,
+): { readonly kind: "note"; readonly text: string } | { readonly kind: "mic"; readonly button: string } | null {
+  if (place.reconnecting !== null) {
+    return { kind: "note", text: WORDS.reconnecting };
+  }
+  return place.recorder.kind === "refused" ? { kind: "mic", button: WORDS.turnOnMic } : null;
+}
+
 // Asking the Front desk, with `headers`, after `after` seconds, to end the session while it starts.
 function endingStart(headers: Readonly<Record<string, string>>, after: number): Effect {
-  return { kind: "end_start", after, headers };
+  return { kind: "end_start", ...asked(headers, after) };
 }
 
 function askingReceipt(headers: Readonly<Record<string, string>>, after: number): Effect {
-  return { kind: "ask_receipt", after, headers };
+  return { kind: "ask_receipt", ...asked(headers, after) };
 }
 
 // How long the page waits, in seconds, before asking the Front desk again what it is waiting on. Guessed.
 const ASKED_AGAIN_AFTER = 2;
+// How long after a session ends its last minute is sure to have been charged, in seconds. Guessed.
+const CHARGED_WITHIN = 75;
+// How long the Front desk has to answer, in seconds, before the page takes it as unreached; and to answer an ask it
+// finishes first, renting a GPU or paying back a card, whose person would tap again what is being done. Guessed.
+const ANSWERED_WITHIN = 15;
+const ANSWERED_SLOWLY_WITHIN = 120;
+
+// How long the Front desk is silent, in seconds, before the page says it can't be reached. Guessed.
+const SILENT_AFTER = 3;
+
+// Waiting out the Front desk's silence, on what was `asked` of it to be asked in `after` seconds.
+function awaitingSilence(asked: AwaitSilence["asked"], after = 0): AwaitSilence {
+  return { kind: "unanswered_in", asked, seconds: after + SILENT_AFTER };
+}
+
+// The one way the page asks the Front desk anything: with `headers`, in `after` seconds, given up `within` seconds on.
+function asked(headers: Readonly<Record<string, string>>, after = 0, within = ANSWERED_WITHIN): Ask {
+  return { after, within, headers };
+}
 
 // The Host mark of the start `place` waits on, when it is the Host's page's, so End session may stop it; else null.
 function startHostedBy(place: Place): string | null {
@@ -1320,27 +1520,11 @@ function hostsPage(place: PlaceOf<"joining" | "in_session">): boolean {
   return place.kind === "in_session" ? place.hosting !== null : place.mark !== null && place.invite === null;
 }
 
-// Whether `place` may show once a recorder's session is lost: a recorder of it that finishes starting only then is
-// let go, and one that fails only then changes nothing.
-function movedOnSinceItsSessionWasLost(place: Place): boolean {
-  switch (place.kind) {
-    case "session_ended":
-    case "session_lost":
-    case "starting":
-    case "starting_up":
-    case "joining":
-      return true;
-    case "in_session":
-      return place.recorder.kind === "waiting" || place.recorder.kind === "ready";
-    // Start shows a session that couldn't start, so a recorder finishing then is let go; before any session, none
-    // starts.
-    case "start":
-      return place.problem !== null;
-  }
-}
-
 // Why the page shows its ask to start a session failed, when it got no answer it could read.
 const unreached = "Voicewell couldn't be reached. Please try again.";
+
+// What the page says while it asks the Front desk again by itself, getting no answer.
+const stillUnreached = "Voicewell can't be reached. Trying again.";
 
 // Why, when another Group's session is starting or live, as only one may run at once.
 const allRoomsBusy = "Every computer is busy. Try again in a few minutes.";
@@ -1350,19 +1534,18 @@ const allRoomsBusy = "Every computer is busy. Try again in a few minutes.";
 function startingFor(group: string, signInMark: string, speaks: string, at: number): Step {
   return {
     place: { kind: "starting", speaks, pace: { since: at, expectedSeconds: EXPECTED_AT_FIRST_SECONDS } },
-    effects: [{ kind: "start_session", headers: { [signInHeader]: signInMark, [groupHeader]: group } }],
+    effects: [
+      {
+        kind: "start_session",
+        ...asked({ [signInHeader]: signInMark, [groupHeader]: group }, 0, ANSWERED_SLOWLY_WITHIN),
+      },
+    ],
   };
 }
 
-// What to do first, on Start with no Group: shown under its title, and again when Start session is tapped.
-const makeAGroupFirst = "Make a Group first, from the Group row.";
-
-// Why, when the person taps to start a session on a page not signed in.
-const signInFirst = "Sign in with Google to start a session.";
-
 // Start shows the session couldn't start, for `why`, still speaking `speaks`.
 function failed(why: string, speaks: string | null): Step {
-  return { place: { kind: "start", speaks, problem: { why } }, effects: [] };
+  return { place: { kind: "start", speaks, problem: { kind: "failed", why } }, effects: [] };
 }
 
 // The person chose `language` as My language while the page shows `place`. In a session it has joined, the session is
@@ -1372,10 +1555,10 @@ function afterChoosing(place: Place, language: string): Step {
     case "start":
       return { place: { ...place, speaks: language }, effects: [] };
     case "in_session":
-      if (!place.joined) {
-        return { place: { ...place, speaks: language }, effects: [] };
-      }
-      return { place: { ...place, speaks: language }, effects: [speaking(language)] };
+      return {
+        place: { ...place, speaks: language },
+        effects: place.joined ? speakingOn(place, language) : [],
+      };
     case "starting":
     case "starting_up":
     case "joining":
@@ -1383,6 +1566,11 @@ function afterChoosing(place: Place, language: string): Step {
     case "session_lost":
       throw new Error(`The page got a choice of language while showing ${place.kind}`);
   }
+}
+
+// Telling the session of `place` its reader speaks `language`; with no connection, it is told once the page is back.
+function speakingOn(place: PlaceOf<"in_session">, language: string): readonly Effect[] {
+  return connected(place) ? [speaking(language)] : [];
 }
 
 // Telling the session the page's reader speaks `language`.
@@ -1434,9 +1622,10 @@ export function notTranslatedMark(bubble: Bubble): string | null {
   return bubble.not_translated ? "Another language · not translated" : null;
 }
 
-/** The name a reader sees of the Target language `code`, in its own script. */
+/** The name a reader sees of the language `code`, in its own script; "another language" for one this page, older than
+ * the session, doesn't know. */
 export function nameOf(code: string): string {
-  return targetLanguages[code as keyof typeof targetLanguages] ?? code;
+  return targetLanguages[code as keyof typeof targetLanguages] ?? "another language";
 }
 
 // The session's languages, as `message` tells them, on `place`; a change of its Source languages, once it has joined,
@@ -1447,10 +1636,83 @@ function afterLanguagesTold(place: PlaceOf<"in_session">, message: SessionLangua
   const before = place.sourceLanguages;
   const changed =
     sourceLanguages.length !== before.length || sourceLanguages.some((language) => !before.includes(language));
-  const noted = place.joined && changed && before.length > 0;
+  // The page's own return changes nothing for its reader, so none of what it is told until it is back is noted.
+  const noted = place.joined && place.reconnecting === null && changed && before.length > 0;
   const after = Math.max(-1, ...place.bubbles.map((bubble) => bubble.id));
   const notes = noted ? [...place.notes, { after, text: noteOf(before, message) }] : place.notes;
-  return { place: { ...place, speaks, sourceLanguages, here: message.here, notes }, effects: [] };
+  const told = { ...place, speaks, sourceLanguages, here: message.here, notes };
+  // The session says this Phone joined, speaking its language, once it has sent all its Bubbles again.
+  const caughtUp = message.yours && message.change === "joined" && message.language !== null;
+  return {
+    place:
+      place.reconnecting?.kind === "catching_up" && caughtUp
+        ? { ...told, bubbles: withResent(place.bubbles, place.reconnecting.resent), reconnecting: null }
+        : told,
+    effects: [],
+  };
+}
+
+// The Bubbles a page that showed `before` shows once the session has sent `resent` again: those, which may have become
+// fewer meanwhile, after any from before the first of them, read in a language since changed, which aren't sent again.
+function withResent(before: readonly Bubble[], resent: readonly (Bubble | BubbleEnded)[]): readonly Bubble[] {
+  const now = bubblesShown(resent);
+  const first = Math.min(...now.map((bubble) => bubble.id));
+  return [...before.filter((bubble) => bubble.id < first), ...now];
+}
+
+type Asking = Extract<Reconnecting, { readonly kind: "asking" }>;
+
+// The Front desk told the page on `place`, `asking` for its way back in, `answer`, or nothing it could read.
+function afterWayInAnswered(place: PlaceOf<"in_session">, asking: Asking, answer: StartProgress | undefined): Step {
+  switch (answer?.kind) {
+    case "way_in":
+      return connectingAgain(place, asking, answer.session_address, { host_pass: answer.host_pass });
+    case "guest_way_in":
+      return connectingAgain(place, asking, answer.session_address, { invite: answer.invite });
+    case undefined:
+    case "getting_a_gpu":
+    case "setting_up":
+      return { place, effects: [askingProgress(asking.mark, ASKED_AGAIN_AFTER)] };
+    case "start_failed":
+    case "session_gone":
+      return sessionEnded(place, []);
+  }
+}
+
+function connectingAgain(
+  place: PlaceOf<"in_session">,
+  { namesToTell }: Asking,
+  sessionAddress: string,
+  arrival: Arrival,
+): Step {
+  return {
+    place: { ...place, reconnecting: { kind: "connecting", sessionAddress, namesToTell } },
+    effects: [connectingTo(sessionAddress, arrival)],
+  };
+}
+
+// The session let the page, `connecting`, back in on `place`, its audio connection now at `audioPath`: told the language
+// its reader speaks, it sends its Bubbles again, or none to a page that hadn't joined yet; a mic that was on comes on.
+function letBackIn(
+  place: PlaceOf<"in_session">,
+  { sessionAddress, namesToTell }: Extract<Reconnecting, { readonly kind: "connecting" }>,
+  audioPath: string,
+): Step {
+  const audioAddress = connectionAddress(sessionAddress, audioPath);
+  const speaks = place.joined ? place.speaks : null;
+  return {
+    place: {
+      ...place,
+      audioAddress,
+      correcting: null,
+      reconnecting: speaks === null ? null : { kind: "catching_up", resent: [] },
+    },
+    effects: [
+      ...(speaks === null ? [] : [speaking(speaks)]),
+      ...namesToTell.map((message) => ({ kind: "tell_session", connection: "text", message }) as const),
+      ...(place.recorder.kind === "resuming" ? [openingMic(audioAddress)] : []),
+    ],
+  };
 }
 
 // The note of the change `message` tells, the session's Source languages having been `before`: who changed, then what is translated now.
@@ -1482,12 +1744,18 @@ function noteOf(before: readonly string[], message: SessionLanguages): string {
 // The mic with the browser's own clean-up switched off, and no rate asked, so it records at the phone's own.
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
-// What the person is told when a Phone connection closes as `closed` and the page can't go on in the session. Every
-// close is named, so a new one fails the type check until it has its words.
-const lostBecause: { readonly [Closed in ClosedAs]: string } = {
-  NOT_LET_IN: "The session didn't let this phone in. Check you have the latest Invite link.",
-  DROPPED: "The connection to the session was lost.",
-};
+// What the person is told when a Phone connection closes as `closed` and the page can't go on in the session; the Host
+// came with no Invite link. Every close is named, so a new one fails the type check until it has its words.
+function lostBecause(closed: ClosedAs, hosting: boolean): string {
+  switch (closed) {
+    case "NOT_LET_IN":
+      return hosting
+        ? "The session didn't let this phone back in."
+        : "The session didn't let this phone in. Check you have the latest Invite link.";
+    case "DROPPED":
+      return "The connection to the session was lost.";
+  }
+}
 
 /** @public
  * What a page that lost its session shows, at the place it was on: the session's feed as it was, or none when it was
@@ -1500,7 +1768,7 @@ export function lostShown(place: PlaceOf<"session_lost">): {
 } {
   return {
     feed: place.feed !== null && place.feed.bubbles.length > 0 ? place.feed : null,
-    line: lostBecause[place.closed],
+    line: lostBecause(place.closed, place.hosting),
     back: WORDS.tryAgain,
   };
 }
@@ -1512,27 +1780,33 @@ function afterClosed(place: Place, connection: Connection, closed: ClosedAs): St
   switch (place.kind) {
     case "joining":
     case "in_session": {
-      const recording = place.kind === "in_session" && place.recorder.kind === "recording";
-      if (connection === "audio" && !recording) {
+      if (connection === "audio" && !(place.kind === "in_session" && place.recorder.kind === "recording")) {
         throw new Error(`The page's audio connection closed while showing ${place.kind} without recording`);
       }
-      const lettingGo: Effect[] = recording
-        ? [
-            { kind: "let_go", connection: "text" },
-            { kind: "let_go", connection: "audio" },
-          ]
-        : [{ kind: "let_go", connection: "text" }];
+      const lettingGo = lettingGoOf(place);
       // A dropped page keeping a mark gets back in through the Front desk, after a pause, so a session it can't reach
-      // isn't asked for without one.
+      // isn't asked for without one. In its session it stays there meanwhile, its mic to come back on if it was on.
       if (closed === "DROPPED" && place.mark !== null) {
-        const back = startingUp(speaks, place.mark, 2, hostsPage(place), place.inviting);
+        if (place.kind === "in_session") {
+          const { recorder, reconnecting, mark } = place;
+          const namesToTell = reconnecting?.kind === "connecting" ? reconnecting.namesToTell : [];
+          return {
+            place: {
+              ...place,
+              recorder: micWanted(recorder) ? { kind: "resuming" } : recorder,
+              reconnecting: { kind: "asking", mark, namesToTell },
+            },
+            effects: [...lettingGo, askingProgress(place.mark, ASKED_AGAIN_AFTER)],
+          };
+        }
+        const back = startingUp(speaks, place.mark, ASKED_AGAIN_AFTER, hostsPage(place), place.inviting);
         return { place: back.place, effects: [...lettingGo, ...back.effects] };
       }
       const lost: Place = {
         kind: "session_lost",
         speaks,
         closed,
-        feed: place.kind === "in_session" ? { ...place, naming: null } : null,
+        feed: place.kind === "in_session" ? { ...place, naming: null, reconnecting: null } : null,
         mark: place.mark,
         hosting: hostsPage(place),
         inviting: place.inviting,
@@ -1548,7 +1822,38 @@ function afterClosed(place: Place, connection: Connection, closed: ClosedAs): St
   }
 }
 
-// The page is told its state once, while joining, then each Saved and Live line, each change of their voice, each
+// Letting go of every connection the page has, or is opening, to its session on `place`, and of the mic.
+function lettingGoOf(place: PlaceOf<"joining" | "in_session">): readonly Effect[] {
+  const mic = place.kind === "in_session" && micWanted(place.recorder);
+  return [{ kind: "let_go", connection: "text" }, ...(mic ? [{ kind: "let_go", connection: "audio" } as const] : [])];
+}
+
+// Whether the person has the mic on, or coming on, though the phone may want a tap first.
+function micWanted({ kind }: RecorderPart): boolean {
+  return kind === "record_starting" || kind === "resuming" || kind === "refused" || kind === "recording";
+}
+
+// The session on `place` has ended, so the page does `lettingGo` and shows Ended; the Host's asks for its Receipt.
+function sessionEnded(place: PlaceOf<"in_session">, lettingGo: readonly Effect[]): Step {
+  if (place.hosting !== null && place.mark === null) {
+    throw new Error("The Host's page was in its session with no Host mark");
+  }
+  return {
+    place: {
+      kind: "session_ended",
+      speaks: place.speaks,
+      hosted: place.hosting === null ? null : { receipt: null, unfolded: false },
+      membership: place.membership,
+      notStarted: null,
+    },
+    effects:
+      place.hosting === null || place.mark === null
+        ? lettingGo
+        : [...lettingGo, askingReceipt({ [markHeader]: place.mark }, 0)],
+  };
+}
+
+// The page is told its state once, while joining or reconnecting, then each Saved and Live line, each change of their voice, each
 // correction, each Voice name, and each Bubble as it changes and ends.
 function afterTold(place: Place, message: ToPhone): Step {
   switch (message.kind) {
@@ -1556,6 +1861,9 @@ function afterTold(place: Place, message: ToPhone): Step {
     // the waiting card's Join. A reopened Host's page invites with the session's own invite, which works as well.
     case "hosts_phone":
     case "guests_phone": {
+      if (place.kind === "in_session" && place.reconnecting?.kind === "connecting") {
+        return letBackIn(place, place.reconnecting, message.audio_path);
+      }
       assertShowing(place, "joining");
       const joined = message.kind === "hosts_phone" && place.speaks !== null;
       const waitsToJoin = message.kind === "guests_phone" && place.waited && place.speaks !== null;
@@ -1588,6 +1896,7 @@ function afterTold(place: Place, message: ToPhone): Step {
             message.kind === "guests_phone" && place.invite !== null
               ? { kind: "offered", of: { sessionAddress: place.sessionAddress, invite: place.invite } }
               : null,
+          reconnecting: null,
         },
         effects: joined && place.speaks !== null ? [speaking(place.speaks)] : [],
       };
@@ -1627,9 +1936,12 @@ function afterTold(place: Place, message: ToPhone): Step {
     case "voice_named":
       assertShowing(place, "in_session");
       return { place: { ...place, names: new Map(place.names).set(message.voice, message.name) }, effects: [] };
-    // Told the Host's Phone alone, as it is let in.
+    // Told the Host's Phone alone, as it is let in, and again as it is let back in, when its feed says so already.
     case "voices_not_read": {
       assertShowing(place, "in_session");
+      if (place.reconnecting !== null) {
+        return unchanged(place);
+      }
       const after = Math.max(-1, ...place.bubbles.map((bubble) => bubble.id));
       const text =
         "Voices couldn't be loaded, so this session won't recognise or remember anyone. Captions carry on, and nothing " +
@@ -1648,34 +1960,15 @@ function afterTold(place: Place, message: ToPhone): Step {
     case "bubble":
     case "bubble_ended":
       assertShowing(place, "in_session");
-      return { place: { ...place, bubbles: bubblesShown([...place.bubbles, message]) }, effects: [] };
-    // Nothing more comes of the session, so the page lets go of it, and of the mic; the Host's asks for its Receipt.
-    case "session_ended": {
-      assertShowing(place, "in_session");
-      const lettingGo: Effect[] =
-        place.recorder.kind === "recording"
-          ? [
-              { kind: "let_go", connection: "text" },
-              { kind: "let_go", connection: "audio" },
-            ]
-          : [{ kind: "let_go", connection: "text" }];
-      if (place.hosting !== null && place.mark === null) {
-        throw new Error("The Host's page was in its session with no Host mark");
+      if (place.reconnecting?.kind === "catching_up") {
+        const resent = [...place.reconnecting.resent, message];
+        return { place: { ...place, reconnecting: { kind: "catching_up", resent } }, effects: [] };
       }
-      return {
-        place: {
-          kind: "session_ended",
-          speaks: place.speaks,
-          hosted: place.hosting === null ? null : { receipt: null },
-          membership: place.membership,
-          notStarted: null,
-        },
-        effects:
-          place.hosting === null || place.mark === null
-            ? lettingGo
-            : [...lettingGo, askingReceipt({ [markHeader]: place.mark }, 0)],
-      };
-    }
+      return { place: { ...place, bubbles: bubblesShown([...place.bubbles, message]) }, effects: [] };
+    // Nothing more comes of the session, so the page lets go of it, and of the mic.
+    case "session_ended":
+      assertShowing(place, "in_session");
+      return sessionEnded(place, lettingGoOf(place));
   }
 }
 
@@ -1835,10 +2128,14 @@ function join(sessionAddress: string, arrival: Arrival, from: PlaceOf<"starting_
       waited: from.stage !== null,
       pace: from.pace,
     },
-    effects: [
-      { kind: "connect", connection: "text", address: connectionAddress(sessionAddress, arrivalPath(arrival)) },
-    ],
+    effects: [connectingTo(sessionAddress, arrival)],
   };
+}
+
+// Opening the page's text connection to the session at `sessionAddress`, with `arrival`.
+function connectingTo(sessionAddress: string, arrival: Arrival): Effect {
+  const address = connectionAddress(sessionAddress, arrivalPath(arrival));
+  return { kind: "connect", connection: "text", within: ANSWERED_WITHIN, address };
 }
 
 // The page goes on showing `place` and does nothing, as for a message it can't read, so one bad message never breaks
@@ -1847,17 +2144,17 @@ function unchanged(place: Place): Step {
   return { place, effects: [] };
 }
 
-// What the page does on a happening holds only while its recorder's part is `kind`; on any other place the happening is
+// What the page does on a happening holds only while its recorder's part is one of `kinds`; on any other place the happening is
 // a bug.
 function assertRecorder<Kind extends RecorderPart["kind"]>(
   place: Place,
-  kind: Kind,
+  ...kinds: readonly Kind[]
 ): asserts place is PlaceOf<"in_session"> & {
   readonly recorder: Extract<RecorderPart, { readonly kind: Kind }>;
 } {
   assertShowing(place, "in_session");
-  if (place.recorder.kind !== kind) {
-    throw new Error(`The page got a happening for ${kind} while its recorder was ${place.recorder.kind}`);
+  if (!(kinds as readonly string[]).includes(place.recorder.kind)) {
+    throw new Error(`The page got a happening for ${kinds.join(" or ")} while its recorder was ${place.recorder.kind}`);
   }
 }
 
@@ -1937,13 +2234,19 @@ export function placesShown(
 /** @public
  * The page's sign-in, kept apart from what it shows of sessions: the page asks the Front desk whether it is signed in
  * with the sign-in mark it keeps, or null for none; it is signed out, offering Google's sign-in button for the client
- * `googleClientId`, and is signing in with Google's answer; or it is signed in as `name`, with `mark`.
+ * `googleClientId`, and is signing in with Google's answer, `idToken`; or it is signed in as `name`, with `mark`.
  */
 export type SignIn =
-  // While checking it holds the `group` the last start from this phone was for, or null.
-  | { readonly kind: "checking"; readonly mark: string | null; readonly group: GroupShown | null }
+  // While checking it holds the `group` the last start from this phone was for, or null. Checking or signing in, it is
+  // `silent` once the Front desk hasn't answered for long enough to say it can't be reached.
+  | {
+      readonly kind: "checking";
+      readonly mark: string | null;
+      readonly group: GroupShown | null;
+      readonly silent: boolean;
+    }
   | { readonly kind: "signed_out"; readonly googleClientId: string }
-  | { readonly kind: "signing_in"; readonly googleClientId: string }
+  | { readonly kind: "signing_in"; readonly idToken: string; readonly silent: boolean }
   | {
       readonly kind: "signed_in";
       readonly mark: string;
@@ -1951,6 +2254,8 @@ export type SignIn =
       // The Account's Credits, in words, with their `history`, each line in words, newest first.
       readonly credits: string;
       readonly history: readonly string[];
+      // What Refund would pay back, in words, or null for nothing.
+      readonly refundable: string | null;
       // The Receipts of the sessions it hosted, figure by figure, newest first.
       readonly receipts: readonly Receipt[];
       // The offers Buy makes, each in words.
@@ -1972,12 +2277,20 @@ export type SignIn =
 /** One session's Receipt, figure by figure, as the Front desk hands it over. */
 export type Receipt = SignedIn["receipts"][number];
 
-/** Something that happened to the page's sign-in. */
+/** Something that happened to the page's sign-in. An answer about one it no longer holds changes nothing, but that an
+ * old one has ended. */
 export type SignInHappening =
-  // The Front desk answered the page's ask of signing in, out, or whether it is signed in, with `text`, as received.
-  | { readonly kind: "sign_in_answered"; readonly text: string }
-  // The page's ask of signing in, out, or whether it is signed in got no answer.
-  | { readonly kind: "sign_in_unreached" }
+  // The Front desk answered the page's ask of signing in, or whether it is signed in, with `text`, as received.
+  | ({ readonly kind: "sign_in_answered" } & Answer)
+  // The page's ask of signing in, or whether it is signed in got no answer.
+  | ({ readonly kind: "sign_in_unreached" } & Unanswered)
+  // The Front desk answered the page's ask to end the old sign-in its headers carry, or didn't.
+  | ({ readonly kind: "sign_out_answered" } & Answer)
+  | ({ readonly kind: "sign_out_unreached" } & Unanswered)
+  // The time has come to say so if the Front desk has yet to answer whether the page is signed in, or to sign it in.
+  | StillUnanswered
+  // The time has come to ask `ask` again.
+  | { readonly kind: "ask_due"; readonly ask: AccountAsk }
   // Google's sign-in button signed the person in, giving `idToken` for the Front desk.
   | { readonly kind: "google_signed_in"; readonly idToken: string }
   // The person tapped Sign out.
@@ -1985,68 +2298,71 @@ export type SignInHappening =
   // The person tapped Buy on the offer at the place `offer` among those shown.
   | { readonly kind: "buy_tapped"; readonly offer: number }
   // The Front desk answered Buy with `text`, as received.
-  | { readonly kind: "buy_answered"; readonly text: string }
+  | ({ readonly kind: "buy_answered" } & Answer)
   // Buy got no answer.
-  | { readonly kind: "buy_unreached" }
+  | ({ readonly kind: "buy_unreached" } & Unanswered)
+  // The person opened Refund's page, which asks again what would be paid back.
+  | { readonly kind: "refund_opened" }
   // The person tapped Refund.
   | { readonly kind: "refund_tapped" }
   // The Front desk answered Refund with `text`, as received.
-  | { readonly kind: "refund_answered"; readonly text: string }
+  | ({ readonly kind: "refund_answered" } & Answer)
   // Refund got no answer.
-  | { readonly kind: "refund_unreached" }
+  | ({ readonly kind: "refund_unreached" } & Unanswered)
   // The person tapped Delete my Account, on the page saying what deleting does.
   | { readonly kind: "delete_account_tapped" }
   // The Front desk answered deleting the Account with `text`, as received.
-  | { readonly kind: "delete_account_answered"; readonly text: string }
+  | ({ readonly kind: "delete_account_answered" } & Answer)
   // Deleting the Account got no answer.
-  | { readonly kind: "delete_account_unreached" }
+  | ({ readonly kind: "delete_account_unreached" } & Unanswered)
   // The session the page was in ended.
   | { readonly kind: "session_ended" }
   // The person tapped Start's Group row, which asks again for the Account's Groups.
   | { readonly kind: "group_row_tapped" }
   // The Front desk answered the page's ask for its Account's Groups with `text`, as received.
-  | { readonly kind: "groups_answered"; readonly text: string }
+  | ({ readonly kind: "groups_answered" } & Answer)
   // The person chose `group`, one of the Account's, on Start's Group pop-up.
   | { readonly kind: "group_chosen"; readonly group: GroupShown }
   // The person typed `name`, as typed, on Start's New Group form, to make a Group of that name.
   | { readonly kind: "group_named"; readonly name: string }
   // The Front desk answered the page's ask to make a Group with `text`, as received.
-  | { readonly kind: "group_made_answered"; readonly text: string }
+  | ({ readonly kind: "group_made_answered" } & Answer)
   // The page's ask for its Groups, or to make one, got no answer.
-  | { readonly kind: "groups_unreached" };
+  | ({ readonly kind: "groups_unreached" | "group_made_unreached" } & Unanswered);
 
 /** @public Something the page does for its sign-in. */
 export type SignInEffect =
-  // After `after` seconds, make the Phone page ask `ask` of the Front desk, with `headers`; its answer comes back as
-  // sign_in_answered, or sign_in_unreached.
-  | {
-      readonly kind: "ask_front_desk";
-      readonly ask: "account" | "sign_in" | "sign_out";
-      readonly after: number;
-      readonly headers: Readonly<Record<string, string>>;
-    }
+  // Make the Phone page ask `ask` of the Front desk; its answer comes back as sign_in_answered, or sign_in_unreached.
+  | ({ readonly kind: "ask_front_desk"; readonly ask: "account" | "sign_in" } & Ask)
   // Keep `mark`, the sign-in mark, in the browser's own storage, in place of any kept before; null keeps none.
   | { readonly kind: "keep_sign_in"; readonly mark: string | null }
-  // Open a tab for Stripe's Checkout page, as the person taps, and make the Phone page ask buy of the Front desk, with
-  // `headers`; its answer comes back as buy_answered, or buy_unreached.
-  | { readonly kind: "ask_buy"; readonly headers: Readonly<Record<string, string>> }
+  // Ask the Front desk to end the sign-in its headers carry; its answer comes back as sign_out_answered, or
+  // sign_out_unreached.
+  | ({ readonly kind: "ask_sign_out" } & Ask)
+  // Keep `mark`, a sign-in the page signed out of, among those the Front desk is yet to end, until forgotten.
+  | { readonly kind: "keep_old_sign_in"; readonly mark: string }
+  | { readonly kind: "forget_old_sign_in"; readonly mark: string }
+  | AwaitSilence
+  // After `seconds`, come back as ask_due for `ask`.
+  | { readonly kind: "ask_due_in"; readonly seconds: number; readonly ask: AccountAsk }
+  // Open a tab for Stripe's Checkout page, as the person taps, and make the Phone page ask buy of the Front desk; its
+  // answer comes back as buy_answered, or buy_unreached.
+  | ({ readonly kind: "ask_buy" } & Ask)
   // Close the tab opened for Stripe's Checkout page, as no page came to show in it.
   | { readonly kind: "close_checkout" }
-  // Make the Phone page ask refund of the Front desk, with `headers`; its answer comes back as refund_answered, or
-  // refund_unreached.
-  | { readonly kind: "ask_refund"; readonly headers: Readonly<Record<string, string>> }
-  // Make the Phone page ask delete_account of the Front desk, with `headers`; its answer comes back as
-  // delete_account_answered, or delete_account_unreached.
-  | { readonly kind: "ask_delete_account"; readonly headers: Readonly<Record<string, string>> }
+  // Make the Phone page ask refund of the Front desk; its answer comes back as refund_answered, or refund_unreached.
+  | ({ readonly kind: "ask_refund" } & Ask)
+  // Make the Phone page ask delete_account of the Front desk; its answer comes back as delete_account_answered, or
+  // delete_account_unreached.
+  | ({ readonly kind: "ask_delete_account" } & Ask)
   // Show Stripe's Checkout page at `address` in the tab opened for it, so the page, and any session in it, stays.
   | { readonly kind: "open_checkout"; readonly address: string }
-  // Ask the Front desk `ask`, where the Phone link's groups or makeGroup says, with `headers`; its answer comes back as
-  // groups_answered or group_made_answered, or groups_unreached.
-  | {
-      readonly kind: "ask_groups";
-      readonly ask: "groups" | "make_group";
-      readonly headers: Readonly<Record<string, string>>;
-    };
+  // Ask the Front desk `ask`, where the Phone link's groups or makeGroup says; its answer comes back as
+  // groups_answered or group_made_answered, or as unreached.
+  | ({ readonly kind: "ask_groups"; readonly ask: "groups" | "make_group" } & Ask);
+
+/** What the page asks of its Account again a while later: the Account itself, or its Groups. */
+type AccountAsk = "account" | "groups";
 
 /** The page's sign-in next, and what it does for it, in this order. */
 export interface SignInStep {
@@ -2055,21 +2371,51 @@ export interface SignInStep {
 }
 
 /** @public
- * The page's sign-in when it opens keeping the sign-in mark `keptMark`, or null for none, and what the last start from
- * this phone kept, `keptStart`, as opened takes it.
+ * The page's sign-in when it opens keeping the sign-in mark `keptMark`, or null for none, and what the last start here
+ * kept, `keptStart`. It ends each of `oldMarks`, signed out of here but not known to have ended.
  */
-export function signInOpened(keptMark: string | null, keptStart: string | null = null): SignInStep {
-  return checking(keptMark, 0, readKept(keptStart).group);
+export function signInOpened(
+  keptMark: string | null,
+  keptStart: string | null = null,
+  oldMarks: readonly string[] = [],
+): SignInStep {
+  const { signIn, effects } = checking(keptMark, readKept(keptStart).group);
+  return { signIn, effects: [...effects, ...oldMarks.map((mark) => endingSignIn({ [signInHeader]: mark }, 0))] };
 }
 
-// The page asks in `after` seconds whether it is signed in with `mark`, holding the Group last started for, `group`.
-function checking(mark: string | null, after: number, group: GroupShown | null = null): SignInStep {
+// Asking the Front desk, with `headers`, after `after` seconds, to end the old sign-in they carry.
+function endingSignIn(headers: Readonly<Record<string, string>>, after: number): SignInEffect {
+  return { kind: "ask_sign_out", ...asked(headers, after) };
+}
+
+// The page asks whether it is signed in with `mark`, holding the Group last started for, `group`.
+function checking(mark: string | null, group: GroupShown | null): SignInStep {
   return {
-    signIn: { kind: "checking", mark, group },
-    effects: [
-      { kind: "ask_front_desk", ask: "account", after, headers: mark === null ? {} : { [signInHeader]: mark } },
-    ],
+    signIn: { kind: "checking", mark, group, silent: false },
+    effects: [askingAccount(mark), awaitingSilence("sign_in")],
   };
+}
+
+// Asking the Front desk in `after` seconds for the Account signed in to with `mark`, null for none.
+function askingAccount(mark: string | null, after = 0): SignInEffect {
+  const headers = mark === null ? {} : { [signInHeader]: mark };
+  return { kind: "ask_front_desk", ask: "account", ...asked(headers, after) };
+}
+
+// Asking the Front desk in `after` seconds to sign the page in with Google's `idToken`.
+function askingToSignIn(idToken: string, after = 0): SignInEffect {
+  return { kind: "ask_front_desk", ask: "sign_in", ...asked({ [googleIdTokenHeader]: idToken }, after) };
+}
+
+// The page gives up its sign-in, doing `giving` for it, and asks anew as one with none.
+function signedOutOf(giving: readonly SignInEffect[]): SignInStep {
+  const { signIn, effects } = checking(null, null);
+  return { signIn, effects: [{ kind: "keep_sign_in", mark: null }, ...giving, ...effects] };
+}
+
+// The sign-in mark the page holds as `signIn`, or null for none.
+function markHeld(signIn: SignIn): string | null {
+  return signIn.kind === "checking" || signIn.kind === "signed_in" ? signIn.mark : null;
 }
 
 /** @public
@@ -2077,12 +2423,29 @@ function checking(mark: string | null, after: number, group: GroupShown | null =
  * that can't come then, such as Google's answer while signed in, is a bug and throws.
  */
 export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInStep {
+  // Whoever is signed in since, the old sign-in is ended, asked again until the Front desk says it is.
+  if (happening.kind === "sign_out_answered" || happening.kind === "sign_out_unreached") {
+    const { headers } = happening;
+    const ended = happening.kind === "sign_out_answered" && readSignInState(happening.text)?.kind === "signed_out";
+    const mark = headers[signInHeader];
+    return {
+      signIn,
+      effects:
+        ended && mark !== undefined
+          ? [{ kind: "forget_old_sign_in", mark }]
+          : [endingSignIn(headers, ASKED_AGAIN_AFTER)],
+    };
+  }
+  // What the Front desk says of a sign-in the page no longer holds, having asked before it was signed out of.
+  if ("headers" in happening && (happening.headers[signInHeader] ?? null) !== markHeld(signIn)) {
+    return { signIn, effects: [] };
+  }
   switch (happening.kind) {
     case "sign_in_answered": {
       const answer = readSignInState(happening.text);
       if (answer === undefined) {
         // An answer the page can't read, such as an error page from on the way, is taken as no answer.
-        return nextSignIn(signIn, { kind: "sign_in_unreached" });
+        return nextSignIn(signIn, { kind: "sign_in_unreached", headers: happening.headers });
       }
       switch (answer.kind) {
         case "signed_in": {
@@ -2095,6 +2458,7 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
               name: answer.name,
               credits: answer.credits,
               history: answer.history,
+              refundable: answer.refundable,
               receipts: answer.receipts,
               buys: answer.buy_offers,
               buyNote: null,
@@ -2123,10 +2487,9 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
     case "sign_in_unreached":
       switch (signIn.kind) {
         case "checking":
-          return checking(signIn.mark, 2, signIn.group);
-        // Google's button is offered again, to sign in again.
+          return { signIn, effects: [askingAccount(signIn.mark, ASKED_AGAIN_AFTER)] };
         case "signing_in":
-          return { signIn: { kind: "signed_out", googleClientId: signIn.googleClientId }, effects: [] };
+          return { signIn, effects: [askingToSignIn(signIn.idToken, ASKED_AGAIN_AFTER)] };
         // Asked again after a session, its Credits and Receipts stay as last shown.
         case "signed_in":
           return { signIn, effects: [] };
@@ -2134,43 +2497,47 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
           throw new Error(`The page's sign-in got no answer while ${signIn.kind}`);
       }
       break;
+    case "still_unanswered":
+      return signIn.kind === "checking" || signIn.kind === "signing_in"
+        ? { signIn: { ...signIn, silent: true }, effects: [] }
+        : { signIn, effects: [] };
     case "google_signed_in":
       if (signIn.kind !== "signed_out") {
         throw new Error(`Google signed the page in while ${signIn.kind}`);
       }
       return {
-        signIn: { kind: "signing_in", googleClientId: signIn.googleClientId },
-        effects: [
-          { kind: "ask_front_desk", ask: "sign_in", after: 0, headers: { [googleIdTokenHeader]: happening.idToken } },
-        ],
+        signIn: { kind: "signing_in", idToken: happening.idToken, silent: false },
+        effects: [askingToSignIn(happening.idToken), awaitingSilence("sign_in")],
       };
     // The Account's Credits and Receipts change once the session's GPU is found gone, up to a minute after.
     case "session_ended": {
       if (signIn.kind !== "signed_in") {
         return { signIn, effects: [] };
       }
-      const headers = { [signInHeader]: signIn.mark };
       return {
         // A refund held until the session ended is made now.
         signIn: { ...signIn, refundNote: null },
-        effects: [
-          { kind: "ask_front_desk", ask: "account", after: 0, headers },
-          { kind: "ask_front_desk", ask: "account", after: 75, headers },
-        ],
+        effects: [askingAccount(signIn.mark), { kind: "ask_due_in", seconds: CHARGED_WITHIN, ask: "account" }],
       };
     }
+    // Made only once due, not sent to wait by its own `after`: that would use the old sign-in after signing out.
+    case "ask_due":
+      if (signIn.kind !== "signed_in") {
+        return { signIn, effects: [] };
+      }
+      return {
+        signIn,
+        effects: [happening.ask === "account" ? askingAccount(signIn.mark) : askingGroups(signIn.mark)],
+      };
     case "sign_out_tapped":
       if (signIn.kind !== "signed_in") {
         throw new Error(`The person signed out while ${signIn.kind}`);
       }
-      // Forgotten at once, so the page is signed out even if the Front desk can't be reached.
-      return {
-        signIn: { kind: "checking", mark: null, group: null },
-        effects: [
-          { kind: "keep_sign_in", mark: null },
-          { kind: "ask_front_desk", ask: "sign_out", after: 0, headers: { [signInHeader]: signIn.mark } },
-        ],
-      };
+      // Signed out at once, whether or not the Front desk can be reached: the old sign-in is kept only to be ended.
+      return signedOutOf([
+        { kind: "keep_old_sign_in", mark: signIn.mark },
+        endingSignIn({ [signInHeader]: signIn.mark }, 0),
+      ]);
     case "buy_tapped":
       if (signIn.kind !== "signed_in") {
         throw new Error(`The person tapped Buy while ${signIn.kind}`);
@@ -2178,14 +2545,14 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       return {
         signIn: { ...signIn, buyNote: null },
         effects: [
-          { kind: "ask_buy", headers: { [signInHeader]: signIn.mark, [buyOfferHeader]: String(happening.offer) } },
+          { kind: "ask_buy", ...asked({ [signInHeader]: signIn.mark, [buyOfferHeader]: String(happening.offer) }) },
         ],
       };
     case "buy_answered": {
       const answer = readBuyAnswer(happening.text);
       if (answer === undefined) {
         // An answer the page can't read, such as an error page from on the way, is taken as no answer.
-        return nextSignIn(signIn, { kind: "buy_unreached" });
+        return nextSignIn(signIn, { kind: "buy_unreached", headers: happening.headers });
       }
       return { signIn, effects: [{ kind: "open_checkout", address: answer.address }] };
     }
@@ -2197,19 +2564,21 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
         signIn: { ...signIn, buyNote: "Buying couldn't start. Try again." },
         effects: [{ kind: "close_checkout" }],
       };
+    case "refund_opened":
+      return signIn.kind !== "signed_in" ? { signIn, effects: [] } : { signIn, effects: [askingAccount(signIn.mark)] };
     case "refund_tapped":
       if (signIn.kind !== "signed_in") {
         throw new Error(`The person tapped Refund while ${signIn.kind}`);
       }
       return {
         signIn: { ...signIn, refundNote: null },
-        effects: [{ kind: "ask_refund", headers: { [signInHeader]: signIn.mark } }],
+        effects: [{ kind: "ask_refund", ...asked({ [signInHeader]: signIn.mark }, 0, ANSWERED_SLOWLY_WITHIN) }],
       };
     case "refund_answered": {
       const answer = readRefundAnswer(happening.text);
       if (answer === undefined) {
         // An answer the page can't read, such as an error page from on the way, is taken as no answer.
-        return nextSignIn(signIn, { kind: "refund_unreached" });
+        return nextSignIn(signIn, { kind: "refund_unreached", headers: happening.headers });
       }
       if (signIn.kind !== "signed_in") {
         throw new Error(`Refund was answered while ${signIn.kind}`);
@@ -2219,7 +2588,7 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       // Asked again, to show the Credits left and the refund in their history.
       return {
         signIn: { ...signIn, refundNote },
-        effects: [{ kind: "ask_front_desk", ask: "account", after: 0, headers: { [signInHeader]: signIn.mark } }],
+        effects: [askingAccount(signIn.mark)],
       };
     }
     case "refund_unreached":
@@ -2233,13 +2602,13 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       }
       return {
         signIn: { ...signIn, deleteNote: null },
-        effects: [{ kind: "ask_delete_account", headers: { [signInHeader]: signIn.mark } }],
+        effects: [{ kind: "ask_delete_account", ...asked({ [signInHeader]: signIn.mark }, 0, ANSWERED_SLOWLY_WITHIN) }],
       };
     case "delete_account_answered": {
       const answer = readDeleteAccountAnswer(happening.text);
       if (answer === undefined) {
         // An answer the page can't read, such as an error page from on the way, is taken as no answer.
-        return nextSignIn(signIn, { kind: "delete_account_unreached" });
+        return nextSignIn(signIn, { kind: "delete_account_unreached", headers: happening.headers });
       }
       if (signIn.kind !== "signed_in") {
         throw new Error(`Deleting the Account was answered while ${signIn.kind}`);
@@ -2247,10 +2616,7 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       switch (answer.kind) {
         // The page then finds itself signed out, its sign-in gone with the Account.
         case "account_deleted":
-          return {
-            signIn: { kind: "checking", mark: null, group: null },
-            effects: [{ kind: "keep_sign_in", mark: null }, ...checking(null, 0).effects],
-          };
+          return signedOutOf([]);
         // Signed out once the session ends, when the page asks again.
         case "deletion_held":
           return {
@@ -2260,17 +2626,22 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       }
       break;
     }
+    // Until the Groups are first known, the page is asking for them already.
     case "group_row_tapped":
-      return signIn.kind !== "signed_in" ? { signIn, effects: [] } : { signIn, effects: [askingGroups(signIn.mark)] };
+      return signIn.kind !== "signed_in" || signIn.groups === null
+        ? { signIn, effects: [] }
+        : { signIn, effects: [askingGroups(signIn.mark)] };
     case "groups_answered": {
       if (signIn.kind !== "signed_in") {
         return { signIn, effects: [] };
       }
       const answer = readGroupsAnswer(happening.text);
       if (answer === undefined || answer.ids.length !== answer.names.length) {
-        return nextSignIn(signIn, { kind: "groups_unreached" });
+        return nextSignIn(signIn, { kind: "groups_unreached", headers: happening.headers });
       }
-      const groups = answer.ids.map((id, at) => ({ id, name: answer.names[at] as string }));
+      const listed = answer.ids.map((id, at) => ({ id, name: answer.names[at] as string }));
+      // No Group ever goes, so one the page has that isn't listed was made since it asked.
+      const groups = [...listed, ...(signIn.groups ?? []).filter(({ id }) => !answer.ids.includes(id))];
       // The Group last started for, while the Account still has it, else its first, if any.
       const group = groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null;
       return { signIn: { ...signIn, groups, group, groupsNote: null }, effects: [] };
@@ -2294,7 +2665,7 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
           {
             kind: "ask_groups",
             ask: "make_group",
-            headers: { [signInHeader]: signIn.mark, [groupNameHeader]: encodeURIComponent(name) },
+            ...asked({ [signInHeader]: signIn.mark, [groupNameHeader]: encodeURIComponent(name) }),
           },
         ],
       };
@@ -2305,7 +2676,7 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
       }
       const answer = readMakeGroupAnswer(happening.text);
       if (answer === undefined) {
-        return nextSignIn(signIn, { kind: "groups_unreached" });
+        return nextSignIn(signIn, { kind: "group_made_unreached", headers: happening.headers });
       }
       const group = { id: answer.group, name: answer.name };
       return {
@@ -2313,10 +2684,18 @@ export function nextSignIn(signIn: SignIn, happening: SignInHappening): SignInSt
         effects: [],
       };
     }
-    case "groups_unreached":
+    case "group_made_unreached":
       return signIn.kind !== "signed_in"
         ? { signIn, effects: [] }
         : { signIn: { ...signIn, groupsNote: unreached }, effects: [] };
+    // Once known, the Groups stay as last listed.
+    case "groups_unreached":
+      return signIn.kind !== "signed_in" || signIn.groups !== null
+        ? { signIn, effects: [] }
+        : {
+            signIn: { ...signIn, groupsNote: stillUnreached },
+            effects: [{ kind: "ask_due_in", seconds: ASKED_AGAIN_AFTER, ask: "groups" }],
+          };
     case "delete_account_unreached":
       if (signIn.kind !== "signed_in") {
         throw new Error(`Deleting the Account got no answer while ${signIn.kind}`);
@@ -2342,7 +2721,6 @@ export function signInShown(signIn: SignIn):
       readonly receipts: readonly Receipt[];
       readonly buys: readonly string[];
       readonly buyNote: string | null;
-      readonly refundNote: string | null;
       readonly deleteNote: string | null;
     }
   | null {
@@ -2361,15 +2739,54 @@ export function signInShown(signIn: SignIn):
         receipts: signIn.receipts,
         buys: signIn.buys,
         buyNote: signIn.buyNote,
-        refundNote: signIn.refundNote,
         deleteNote: signIn.deleteNote,
       };
   }
 }
 
+/** @public
+ * What Refund's own page says on `place`, signed in as `signIn`: a `line` with the amount paid back, whether Refund is
+ * `offered` under it, and how the last one went, or null; null while signed out. While hosting, it waits for the end.
+ */
+export function refundShown(
+  place: Place,
+  signIn: SignIn,
+): { readonly line: string; readonly offered: boolean; readonly note: string | null } | null {
+  if (signIn.kind !== "signed_in") {
+    return null;
+  }
+  const { refundable, refundNote } = signIn;
+  if (refundable === null) {
+    const line = refundNote ?? `You have no unused bought Credits to refund. ${GIFTS_STAY}`;
+    return { line, offered: false, note: null };
+  }
+  const line = hostedHere(place)
+    ? `When your session ends, what is left of your bought Credits, ${refundable} now, goes back to the card you paid with. ${GIFTS_STAY}`
+    : `${refundable} goes back to the card you paid with. It is all your unused bought Credits. ${GIFTS_STAY}`;
+  return { line, offered: true, note: refundNote };
+}
+const GIFTS_STAY = "Gifts are never refunded.";
+
+// Whether the person hosts the session `place` shows, starting, running or lost.
+function hostedHere(place: Place): boolean {
+  switch (place.kind) {
+    case "starting":
+      return true;
+    case "starting_up":
+    case "session_lost":
+      return place.hosting;
+    case "joining":
+    case "in_session":
+      return hostsPage(place);
+    case "start":
+    case "session_ended":
+      return false;
+  }
+}
+
 // Asking the Front desk for the Account's Groups, signed in with `mark`.
 function askingGroups(mark: string): SignInEffect {
-  return { kind: "ask_groups", ask: "groups", headers: { [signInHeader]: mark } };
+  return { kind: "ask_groups", ask: "groups", ...asked({ [signInHeader]: mark }) };
 }
 
 /** @public Tapping Start session, or Start another session, on a page signed in as `signIn`, when the page's own clock
@@ -2378,6 +2795,30 @@ export function startTapped(signIn: SignIn, at: number): Happening {
   return signIn.kind === "signed_in"
     ? { kind: "start_tapped", signInMark: signIn.mark, group: signIn.group, at }
     : { kind: "start_tapped", signInMark: null, group: null, at };
+}
+
+/** @public
+ * What the page shows on `place`, signed in as `signIn`, while the Front desk or the session is yet to say what else
+ * to: its title, and that Voicewell can't be reached once the Front desk has been silent for long. Null once told.
+ */
+export function unansweredShown(
+  place: Place,
+  signIn: SignIn,
+): { readonly title: string; readonly line: string | null } | null {
+  const shown = (silent: boolean) => ({ title: WORDS.voicewell, line: silent ? stillUnreached : null });
+  switch (place.kind) {
+    case "start":
+      return signIn.kind === "checking" || signIn.kind === "signing_in" ? shown(signIn.silent) : null;
+    case "starting_up":
+      return waitingShown(place, 0) === null ? shown(place.silent) : null;
+    case "joining":
+      return waitingShown(place, 0) === null ? shown(false) : null;
+    case "starting":
+    case "in_session":
+    case "session_ended":
+    case "session_lost":
+      return null;
+  }
 }
 
 /** @public
@@ -2411,40 +2852,55 @@ export function startShown(
     case "signed_out":
       return {
         kind: "signed_out",
-        title: "Voicewell",
+        title: WORDS.voicewell,
         line: "Live captions for everyone in the room, each in their own language.",
         googleClientId: signIn.googleClientId,
-        problem: place.problem?.why ?? null,
+        problem: problemShown(place, signIn),
       };
-    case "signed_in": {
-      const hasNoGroup = signIn.group === null && signIn.groups?.length === 0;
+    case "signed_in":
       return {
         kind: "signed_in",
         title: "New session",
-        problem: place.problem?.why ?? signIn.groupsNote ?? (hasNoGroup ? makeAGroupFirst : null),
-        group: signIn.group?.name ?? (hasNoGroup ? "None" : null),
+        problem: problemShown(place, signIn),
+        group: signIn.group?.name ?? (hasNoGroup(signIn) ? "None" : null),
         speaks: place.speaks === null ? null : nameOf(place.speaks),
         start: WORDS.startSession,
       };
-    }
   }
 }
 
-/** @public
- * Start's Group pop-up, signed in as `signIn`: the Account's Groups, each marked if chosen, or null until known; and
- * whether it opens straight to the New Group form, as for an Account with none.
- */
-export function groupChoice(signIn: SignIn): {
-  readonly groups: readonly (GroupShown & { readonly chosen: boolean })[] | null;
-  readonly making: boolean;
-} {
-  if (signIn.kind !== "signed_in") {
-    return { groups: null, making: false };
+// Whether the Account signed in to is known to have no Group.
+function hasNoGroup(signIn: Extract<SignIn, { readonly kind: "signed_in" }>): boolean {
+  return signIn.group === null && signIn.groups?.length === 0;
+}
+
+// What Start says is in the way of a session, in words, or null for nothing: why the last couldn't start; else what is
+// missing now, a first Group at all times and the rest once Start session was tapped without it.
+function problemShown(place: PlaceOf<"start">, signIn: SignIn): string | null {
+  if (place.problem?.kind === "failed") {
+    return place.problem.why;
   }
-  return {
-    groups: signIn.groups?.map((group) => ({ ...group, chosen: group.id === signIn.group?.id })) ?? null,
-    making: signIn.groups?.length === 0,
-  };
+  const tapped = place.problem !== null;
+  if (signIn.kind !== "signed_in") {
+    return tapped ? "Sign in with Google to start a session." : null;
+  }
+  if (tapped && signIn.group !== null && place.speaks === null) {
+    return "Choose My language first.";
+  }
+  if (signIn.groupsNote !== null) {
+    return signIn.groupsNote;
+  }
+  if (hasNoGroup(signIn)) {
+    return "Make a Group first, from the Group row.";
+  }
+  return tapped && signIn.group === null ? WORDS.findingGroups : null;
+}
+
+/** @public The Groups Start offers, signed in as `signIn`, each marked if chosen; null until known. */
+export function groupChoice(signIn: SignIn): readonly (GroupShown & { readonly chosen: boolean })[] | null {
+  return signIn.kind !== "signed_in"
+    ? null
+    : (signIn.groups?.map((group) => ({ ...group, chosen: group.id === signIn.group?.id })) ?? null);
 }
 
 /** The sign-in mark a start of a session from the page carries, or null while it isn't signed in. */
@@ -2484,14 +2940,15 @@ const NOT_STARTED_LINES = {
 } as const;
 
 /** @public
- * What Ended shows on `place`: the Host's, this session's Receipt once handed over and Start another session; a
- * Guest's, why the session never started if so, and Become a Member unless a Member already.
+ * What Ended shows on `place`: the Host's, this session's Receipt once handed over, `unfolded` or not, and Start
+ * another session; a Guest's, why the session never started if so, and Become a Member unless a Member already.
  */
 export function endedShown(place: PlaceOf<"session_ended">):
   | {
       readonly kind: "host";
       readonly title: string;
       readonly receipt: {
+        readonly unfolded: boolean;
         readonly cost: string;
         readonly creditsLeft: string;
         readonly lines: readonly ReceiptLine[];
@@ -2515,7 +2972,12 @@ export function endedShown(place: PlaceOf<"session_ended">):
     receipt:
       receipt === null
         ? null
-        : { cost: receipt.total, creditsLeft: receipt.credits_after, lines: receiptLines(receipt) },
+        : {
+            unfolded: place.hosted.unfolded,
+            cost: receipt.total,
+            creditsLeft: receipt.credits_after,
+            lines: receiptLines(receipt),
+          },
     start: "Start another session",
   };
 }

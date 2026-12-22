@@ -60,8 +60,9 @@
 .menu-ring {
   box-shadow: var(--mic-ring);
 }
-/* Open, it is the menu's ✕, on the menu's own corner, over every pop-up the menu shows, with neither face nor lift. */
-.menu-button[aria-expanded="true"] {
+/* It stays over every pop-up the menu shows until they have shrunk back into it. Open, it is the menu's ✕, on the menu's
+   own corner, with neither face nor lift. */
+.menu-button[data-over="true"] {
   z-index: var(--layer-menu-open);
 }
 .menu-button[aria-expanded="true"] .menu-face,

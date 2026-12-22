@@ -69,6 +69,9 @@ _NO_VOICE = 0
 # 1 h 55 min from the rental, for RunPod's 2-hour stop. Guessed.
 ENDS_BEFORE_STOP = timedelta(minutes=5)
 
+# How long a language is still translated into once a Phone reading it leaves, as the Host pays for it: the owner's choice.
+READ_ON_FOR = timedelta(minutes=1)
+
 
 class SessionApp:
     """One session, until its GPU is ended, hearing every Phone as `who_spoke_when` says. Each Phone in it is sent every
@@ -97,6 +100,8 @@ class SessionApp:
         self._bubble_watched = bubble_watched
         # Set once the Host's Phone or the Front desk asks to end the session.
         self._end_asked = asyncio.Event()
+        # Whether every Phone in the session has been told it has ended, as each let in from then on is too.
+        self._told_ended = False
         # Set once the session has ended, then once the Front desk has asked for Haiku's tokens since.
         self._has_ended = False
         self._haiku_reported = asyncio.Event()
@@ -142,6 +147,10 @@ class SessionApp:
         # Every Phone let in that hasn't left, each reached through the Phone link, with the language it says it
         # speaks, which it reads in, or None until it chooses.
         self._phones: dict[Phone, str | None] = {}
+        # Each language a Phone that left was reading, whose Bubbles are kept, so one back after its connection dropped is
+        # sent them; and those still read on in, with when each stops, READ_ON_FOR after the last such Phone left.
+        self._read_by_those_gone: set[str] = set()
+        self._read_on_until: dict[str, datetime] = {}
         # By Phone, the Bubbles in the language it speaks that began before it changed to it, which it is never sent,
         # so the Bubbles it already shows stay as they were and only speech from its change on follows its language.
         self._passed_over: dict[Phone, frozenset[int]] = {}
@@ -182,7 +191,7 @@ class SessionApp:
 
     async def admit(self, arrival: Arrival, phone: Phone) -> Admission:
         """Keeps the PhoneJobs promise: an unused Host pass lets in the Host's Phone, the session's invite a Guest's,
-        and any other arrival is refused. A Phone let in is told all shown so far, its Bubbles once it chooses."""
+        and none else. One let in is told all shown so far, its Bubbles once it chooses, and any end of the session."""
         match arrival:
             case ArrivalWithHostPass(host_pass) if host_pass in self._unused_host_passes:
                 self._unused_host_passes.remove(host_pass)
@@ -199,7 +208,10 @@ class SessionApp:
         for message in told:
             phone.tell(message)
         self._phones[phone] = None
-        self._languages_changed(phone, "joined", None)
+        self._follow_languages()
+        self._tell_languages(phone, "joined", None)
+        if self._told_ended:
+            phone.tell(SessionEnded())
         return Admission.LET_IN
 
     def left(self, phone: Phone) -> None:
@@ -207,11 +219,15 @@ class SessionApp:
         spoke = self._phones.pop(phone)
         self._passed_over.pop(phone, None)
         self._hosts.discard(phone)
-        self._languages_changed(phone, "left", spoke)
+        if spoke is not None:
+            self._read_by_those_gone.add(spoke)
+            self._read_on_until[spoke] = self._clock.now() + READ_ON_FOR
+        self._follow_languages()
+        self._tell_languages(phone, "left", spoke)
 
     def heard_from(self, phone: Phone, message: FromPhoneOnText) -> None:
         """Keeps the PhoneJobs promise: a voice's naming goes to the Transcript; only the Host's Phone ends the session;
-        a Phone reads in the language it chose, sent all its Bubbles so far on a first choice, on a change new ones."""
+        a Phone reads in the language it chose, on a first choice sent all its Bubbles so far, then told it joined."""
         match message:
             case NameVoice(voice, name):
                 self._changed(self._transcript.name(voice, name))
@@ -222,12 +238,13 @@ class SessionApp:
             case TargetLanguageChosen(language):
                 spoke = self._phones[phone]
                 self._phones[phone] = language
-                self._languages_changed(phone, "joined" if spoke is None else "changed", language)
+                self._follow_languages()
                 if spoke is None:
                     for bubble in self._bubbles.shown_in(language):
                         phone.tell(bubble_sent(bubble))
                 elif spoke != language:
                     self._passed_over[phone] = frozenset(bubble.id for bubble in self._bubbles.shown_in(language))
+                self._tell_languages(phone, "joined" if spoke is None else "changed", language)
 
     def _changed_elsewhere(self, voice_id: str, voice: group_voices.EnrolledVoice | None) -> None:
         """Follows a Enrolled voice's change made elsewhere, found as this session saved it."""
@@ -274,6 +291,7 @@ class SessionApp:
             running_out = running.create_task(run_out())
             await self._end_asked.wait()
             running_out.cancel()
+        self._told_ended = True
         for phone in self._phones:
             phone.tell(SessionEnded())
         await self._voices.saved()
@@ -314,6 +332,9 @@ class SessionApp:
         self._changed(handed.change)
 
     def _changed(self, change: TranscriptChange) -> None:
+        # Speech alone is translated, so a language read on in need stop only before more speech.
+        if any(until <= self._clock.now() for until in self._read_on_until.values()):
+            self._follow_languages()
         told: list[LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed] = []
         renamed: list[int] = []
         # Lines saved before are changed before the lines saved now are added, which the Transcript gives in the
@@ -379,16 +400,21 @@ class SessionApp:
             min(self._heard_to.values(), default=math.inf),
         )
 
-    def _languages_changed(self, changed: Phone, change: SessionChange, language: str | None) -> None:
-        # The Source languages are worked out again, then each Phone is told them, the Phone `changed` that joined, left
-        # or chose `language` among them.
+    def _follow_languages(self) -> None:
+        # Hears and reads from now on in the languages of the Phones here, and reads in those of the Phones just gone.
         source = frozenset(speaks for speaks in self._phones.values() if speaks in self._speakable)
         if source != self._source_languages:
             self._source_languages = source
             self._transcript.hear_in(source)
             self._bubbles.speak(source)
-        self._bubbles.read_in(frozenset(reads for reads in self._phones.values() if reads is not None))
-        in_order = tuple(code for code in languages.readable() if code in source)
+        here = frozenset(reads for reads in self._phones.values() if reads is not None)
+        now = self._clock.now()
+        self._read_on_until = {reads: until for reads, until in self._read_on_until.items() if now < until}
+        self._bubbles.read_in(here | self._read_on_until.keys(), kept=frozenset(self._read_by_those_gone))
+
+    def _tell_languages(self, changed: Phone, change: SessionChange, language: str | None) -> None:
+        # Each Phone is told the Source languages, as the Phone `changed` joined, left or chose `language`.
+        in_order = tuple(code for code in languages.readable() if code in self._source_languages)
         for phone in self._phones:
             phone.tell(SessionLanguages(in_order, len(self._phones), change, language, phone is changed))
 

@@ -99,7 +99,7 @@ function darkroomBuilt(): Darkroom {
 export const shotServed = (file: string) => `/shots/${encodeURIComponent(file)}`;
 
 // What the QR code in the Shot `file` says, read from the part of it within `box`, in CSS pixels on a screen `width`
-// wide, as a phone's camera reads it, light on dark too; null if it can't be read.
+// wide, as a phone's camera reads it; null if it can't be read.
 export async function qrReadIn(file: string, box: Box, width: number): Promise<string | null> {
   return await darkroomOpened().looked(
     async ({ shot, box, width }) => {
@@ -119,7 +119,7 @@ export async function qrReadIn(file: string, box: Box, width: number): Promise<s
       look.drawImage(drawn, -left, -top);
       const { data } = look.getImageData(0, 0, across, down);
       const found = (window as unknown as { jsQR: typeof jsQR }).jsQR(data, across, down, {
-        inversionAttempts: "attemptBoth",
+        inversionAttempts: "dontInvert",
       });
       return found?.data ?? null;
     },

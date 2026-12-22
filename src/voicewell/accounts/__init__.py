@@ -164,10 +164,12 @@ class Accounts:
         return self._credits.buying_is_live or account.email == self._owner_email
 
     def _signed_in(self, mark: str, account: Account) -> SignedIn:
+        refundable = self._credits.refundable(account.id)
         return SignedIn(
             mark,
             account.name,
             dollars(self._credits.held(account.id)),
+            dollars(refundable) if refundable > 0 else None,
             self._credits.history(account.id),
             self._credits.receipts(account.id),
             self._credits.buy_offers() if self._offered_buy(account) else (),

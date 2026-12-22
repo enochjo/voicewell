@@ -834,6 +834,154 @@ class TestSourceLanguagesFollowEachPhone:
         }
 
 
+class TestRejoining:
+    def test_a_phone_let_in_again_is_sent_every_bubble_said_before_and_while_it_was_away_then_that_it_is_here(
+        self,
+    ) -> None:
+        # The Guest's Phone, the only one reading Korean, drops at 4 s and is back at 12 s.
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said("Ann", 5.0, "shall we begin.", heard_by={"host": 0.1}),
+        ]
+        guest = SimulatedPhone(sound_at([], "guest"), clock_offset=0.1, stamps_late_by=0.1, reads_in="kor_Hang")
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn"),
+            "guest": dataclasses.replace(guest, leaves_at=4.0),
+            "guest again": dataclasses.replace(guest, arrives_at=12.0, taps_at_own_clock=12.5),
+        }
+
+        played = play(script, phones, seconds=13, speakable=KOREAN_AND_ENGLISH)
+
+        again = [received.message for received in played.received["guest again"]]
+        here = SessionLanguages(("eng_Latn", "kor_Hang"), 2, "joined", "kor_Hang", True)
+        before_here = [message for message in again[: again.index(here)] if isinstance(message, Bubble)]
+        assert [text(bubble.translated) for bubble in before_here] == [
+            "[kor_Hang] GOOD MORNING EVERYONE.",
+            "[kor_Hang] SHALL WE BEGIN.",
+        ]
+
+    def test_speech_a_phone_showed_in_one_language_is_the_same_bubble_when_sent_in_another(self) -> None:
+        # The Guest's Phone reads English, changes to Korean at 7 s, which the Host's reads, then drops and is back.
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said("Ann", 5.0, "shall we begin.", heard_by={"host": 0.1}),
+        ]
+        guest = SimulatedPhone(sound_at([], "guest"), clock_offset=0.1, stamps_late_by=0.1)
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="kor_Hang"),
+            "guest": dataclasses.replace(guest, speaks_from=((7.5, "kor_Hang"),), leaves_at=9.0),
+            "guest again": dataclasses.replace(guest, reads_in="kor_Hang", arrives_at=12.0, taps_at_own_clock=12.5),
+        }
+
+        played = play(script, phones, seconds=13, speakable=KOREAN_AND_ENGLISH)
+
+        # So its page, showing each Bubble once by its id, shows neither twice.
+        sent = [*played.received["guest"], *played.received["guest again"]]
+        shown = {received.message.id: received.message for received in sent if isinstance(received.message, Bubble)}
+        assert [text(bubble.translated) for bubble in shown.values()] == [
+            "[kor_Hang] GOOD MORNING EVERYONE.",
+            "[kor_Hang] SHALL WE BEGIN.",
+        ]
+
+    def test_a_minute_after_the_last_phone_reading_a_language_leaves_nothing_more_is_translated_into_it(self) -> None:
+        # One Guest's Phone reading Korean leaves at 4 s; another reads it from 30 s to 40 s, so its minute runs to 100 s.
+        script = [
+            Said("Ann", at, words, heard_by={"host": 0.1})
+            for at, words in ((1.0, "one."), (50.0, "two."), (70.0, "three."), (94.0, "four."), (102.0, "five."))
+        ]
+        guest = SimulatedPhone(sound_at([], "guest"), clock_offset=0.1, stamps_late_by=0.1, reads_in="kor_Hang")
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn"),
+            "guest": dataclasses.replace(guest, leaves_at=4.0),
+            "guest again": dataclasses.replace(guest, arrives_at=30.0, taps_at_own_clock=30.5, leaves_at=40.0),
+        }
+
+        _, translator = play_translating(script, phones, seconds=106, speakable=KOREAN_AND_ENGLISH)
+
+        assert [text(request.speech) for request in translator.requests] == ["one.", "two.", "three.", "four."]
+
+    def test_a_phone_back_within_a_minute_misses_nothing_though_another_read_its_language_for_a_moment_meanwhile(
+        self,
+    ) -> None:
+        # The Guest's Phone, the only one reading Korean, leaves at 4 s and is back at 30 s. A new Phone chooses Korean
+        # at 8 s, then English at 11 s.
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said("Ann", 15.0, "shall we begin.", heard_by={"host": 0.1}),
+        ]
+        guest = SimulatedPhone(sound_at([], "guest"), clock_offset=0.1, stamps_late_by=0.1, reads_in="kor_Hang")
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn"),
+            "guest": dataclasses.replace(guest, leaves_at=4.0),
+            "newcomer": dataclasses.replace(
+                guest, arrives_at=8.0, taps_at_own_clock=8.5, speaks_from=((11.0, "eng_Latn"),)
+            ),
+            "guest again": dataclasses.replace(guest, arrives_at=30.0, taps_at_own_clock=30.5),
+        }
+
+        played = play(script, phones, seconds=32, speakable=KOREAN_AND_ENGLISH)
+
+        assert last_bubbles(played, "guest again") == [
+            "[kor_Hang] GOOD MORNING EVERYONE.",
+            "[kor_Hang] SHALL WE BEGIN.",
+        ]
+
+    def test_a_phone_back_after_more_than_a_minute_keeps_every_bubble_it_had_and_gets_what_is_said_from_then_on(
+        self,
+    ) -> None:
+        # The Guest's Phone, the only one reading Korean, leaves at 4 s and is back at 90 s. Ann is still talking as its
+        # minute ends, at 64 s.
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", heard_by={"host": 0.1}),
+            Said(
+                "Ann",
+                57.0,
+                "we begin. then we go on talking for a while with no pause for breath at all.",
+                heard_by={"host": 0.1},
+            ),
+            Said("Ann", 75.0, "nobody reads this.", heard_by={"host": 0.1}),
+            Said("Ann", 95.0, "welcome back.", heard_by={"host": 0.1}),
+        ]
+        guest = SimulatedPhone(sound_at([], "guest"), clock_offset=0.1, stamps_late_by=0.1, reads_in="kor_Hang")
+        phones = {
+            "host": SimulatedPhone(sound_at(script, "host"), reads_in="eng_Latn"),
+            "guest": dataclasses.replace(guest, leaves_at=4.0),
+            "guest again": dataclasses.replace(guest, arrives_at=90.0, taps_at_own_clock=90.5),
+        }
+
+        played, translator = play_translating(script, phones, seconds=100, speakable=KOREAN_AND_ENGLISH)
+
+        # None shows as still being translated.
+        assert last_bubbles(played, "guest again") == [
+            "[kor_Hang] GOOD MORNING EVERYONE.",
+            "[kor_Hang] WE BEGIN.",
+            "[kor_Hang] WELCOME BACK.",
+        ]
+        assert [text(request.speech) for request in translator.requests] == [
+            "good morning everyone.",
+            "we begin.",
+            "welcome back.",
+        ]
+
+    def test_a_phone_let_in_once_the_session_has_ended_is_told_so(self) -> None:
+        async def running() -> list[object]:
+            clock = SteppedClock.moved_only_by_steps()
+            session = a_session(clock)
+            ended = asyncio.ensure_future(session.ended())
+            async with StandInPhones(session.web_interface, clock, clock.now()) as phones:
+                host = await phones.arrive(ArrivalWithHostPass(await a_host_pass(session.web_interface)))
+                assert isinstance(host.told, HostsPhone)
+                await END_ASK.make(
+                    "https://session.voicewell.test", SHARED_SECRET, httpx2.ASGITransport(app=session.web_interface)
+                )
+                await ended
+                back = await phones.arrive(ArrivalWithInvite(host.told.invite))
+                await clock.step(0)
+                return told(back.received)
+
+        assert asyncio.run(running())[-1] == SessionEnded()
+
+
 def source_languages_told(played: PlayedTable, phone: str) -> list[tuple[tuple[str, ...], int]]:
     """Each time the Phone named `phone` was told the session's Source languages, in order: them, and how many Phones
     were here."""

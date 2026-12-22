@@ -51,10 +51,16 @@ async function codeShown(page: Page): Promise<CodeShown | null> {
     ) {
       return null;
     }
-    // The code is drawn square, at its box's left, in the middle down.
+    // The code is drawn square, in the middle of its box.
     const at = code.getBoundingClientRect();
     const side = Math.min(at.width, at.height);
-    return { x: at.x, y: at.y + (at.height - side) / 2, width: side, height: side, screenWidth: innerWidth };
+    return {
+      x: at.x + (at.width - side) / 2,
+      y: at.y + (at.height - side) / 2,
+      width: side,
+      height: side,
+      screenWidth: innerWidth,
+    };
   });
   if (box === null) {
     return null;
@@ -82,6 +88,9 @@ function coveringQuietZone(zone: Box): string[] {
       break;
     }
   }
+  // Its squares are one long path, a second's work to look through at every point: looked past to the code's own box.
+  const squares = code.querySelector("path");
+  squares?.setAttribute("pointer-events", "none");
   const found = new Set<string>();
   // Points two CSS pixels apart, closer than the smallest button or edge that could reach in.
   for (let y = zone.y; y <= zone.y + zone.height; y += 2) {
@@ -96,6 +105,7 @@ function coveringQuietZone(zone: Box): string[] {
       }
     }
   }
+  squares?.removeAttribute("pointer-events");
   return [...found];
 }
 
@@ -316,7 +326,7 @@ function reachableBehind(): string[] {
 }
 
 // Run in the page: each run of words cut off, by an ellipsis or an edge, with what cut it off; words the floating menu
-// button covers are judged by eye (DESIGN_STANDARDS.md, No words are ever cut off).
+// button covers are laid_out.ts's.
 function cutOff(): string[] {
   const cut = new Set<string>();
   // Whether `inside` scrolls up and down within `clipping`, so what lies past its top or bottom is scrolled to.
