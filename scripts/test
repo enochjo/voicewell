@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
-# Runs the Tests, unless this clean tree passed them, every seam even after one fails; says how long they took and,
-# last, whether each seam passed; exits 1 if a test failed or hung. Some seams only, always run: scripts/test <file>...
+# Runs the Tests named, each a test file, a Screen's whole name or part of a test's name; a name after a file is looked
+# for in that file alone. It says how each went as it finishes; exits 1 if a test failed or hung, 2 if a name is refused.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=scripts/entry.sh
 source scripts/entry.sh
-# The Tests draw every Screen: a partial Drawing, which scripts/shoot makes, vouches for no tree.
-unset VOICEWELL_DRAWING_SCREENS
-# shellcheck source=scripts/tree_passes.sh
-source scripts/tree_passes.sh
-# Some seams passing vouches for no tree.
-(($#)) || once_per_tree "The Tests"
 match_lock_files
 needs webkit
 uv run --locked python scripts/check_runs.py tests "$@"

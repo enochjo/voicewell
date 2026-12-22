@@ -144,6 +144,7 @@ function scenesShowing(figures: Figures): readonly Scene[] {
   ];
   // What the first Voice says next, once what was said before has long been typed in.
   const later: readonly ToPhone[] = [bubble({ id: 4, voice: 1 }, `${second} ${first}`)];
+  const creditsAre = (low: boolean): ToPhone => ({ kind: "hosts_credits", low });
   const ended: readonly ToPhone[] = [...twoVoices, { kind: "session_ended" }];
 
   const signedOut: SignedOut = { kind: "signed_out", google_client_id: "the-client" };
@@ -167,7 +168,7 @@ function scenesShowing(figures: Figures): readonly Scene[] {
       joined: { kind: "hosts_phone", invite: INVITE, audio_path: "/audio", group_name: figures.group },
       said: twoVoices,
       saidLater: later,
-      lost: false,
+      lost: null,
       refusesMicBack: false,
     },
   };
@@ -233,6 +234,16 @@ function scenesShowing(figures: Figures): readonly Scene[] {
   );
   const ready = scene("Host, session ready", AT_START, host, [start]);
   const inSession = scene("Host, in session", AT_START, host, [start, RECORD_TAPPED]);
+  // The Host's Credits low, then covered as more are bought.
+  const creditsLow = scene(
+    "Host, Credits low",
+    AT_START,
+    {
+      ...host,
+      session: { ...host.session, said: [...twoVoices, creditsAre(true)], saidLater: [creditsAre(false)] },
+    },
+    [start, RECORD_TAPPED],
+  );
   // The menu's button kept at the top of the screen, so the menu grows down from it.
   const menuAtTheTop: Scene = {
     ...inSession,
@@ -242,7 +253,30 @@ function scenesShowing(figures: Figures): readonly Scene[] {
   const lost = scene(
     "Host, session lost",
     AT_START,
-    { ...host, session: { ...host.session, saidLater: [], lost: true } },
+    { ...host, session: { ...host.session, saidLater: [], lost: "at_once" } },
+    [start, RECORD_TAPPED],
+  );
+  // The menu's button kept low on a page too short to scroll: over the foot's Try again, or on a taller phone a Bubble.
+  const menuByTheFoot: Scene = {
+    ...lost,
+    name: "Host, session lost, menu by the foot",
+    menuPlace: { side: "right", y: 560 },
+  };
+  // The most a session's foot ever holds.
+  const lostWithCreditsLow = scene(
+    "Host, session lost, Credits low",
+    AT_START,
+    {
+      ...host,
+      session: { ...host.session, said: [...twoVoices, creditsAre(true)], saidLater: [], lost: "at_once" },
+    },
+    [start, RECORD_TAPPED],
+  );
+  // Live, then reconnecting, then lost, as its page is waited on.
+  const losing = scene(
+    "Host, losing the session",
+    AT_START,
+    { ...host, session: { ...host.session, saidLater: [], lost: "later" } },
     [start, RECORD_TAPPED],
   );
   const hostsEnded = scene(
@@ -335,6 +369,7 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     inSession,
     over(inSession, "menu", "rows"),
     naming(inSession),
+    creditsLow,
     menuAtTheTop,
     over(menuAtTheTop, "open", "rows"),
     scene("Host, nothing said yet", AT_START, { ...host, session: { ...host.session, said: [] } }, [
@@ -348,7 +383,10 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     reconnecting,
     guestReconnecting,
     micOffered,
+    losing,
     lost,
+    menuByTheFoot,
+    lostWithCreditsLow,
     over(lost, "menu", "rows"),
     signedOutOf(lost),
     over(signedOutOf(lost), "menu", "rows"),

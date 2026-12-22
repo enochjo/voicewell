@@ -216,6 +216,10 @@ html.held {
   border-radius: var(--container-r);
   box-shadow: var(--raised);
 }
+/* Under a page of its own that covers it whole. */
+.pop-up-surface.covered {
+  opacity: 0;
+}
 /* Closing, it is drawn under its words by layers of its own: its shadow, fading; its shape, solid, in parts that keep
    its corners round; and what it shrinks into, where that stands. */
 .pop-up-closing > div {

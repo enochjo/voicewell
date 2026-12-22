@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from voicewell.renting.card import Card
 from voicewell.renting.cloudflare.fake import FakeCloudflare
-from voicewell.renting.front_desk_asks import CREDITS_LOW_ASK, END_ASK, FrontDeskAsk
+from voicewell.renting.front_desk_asks import CREDITS_ASK, END_ASK, FrontDeskAsk, credits_ask
 from voicewell.renting.runpod import SESSION, RunPod
 
 if TYPE_CHECKING:
@@ -27,20 +27,21 @@ class FakeSessionGpus:
         self.group_names: dict[str, str] = {}
         # The token of the tunnel each GPU started dials out through, by the GPU's name.
         self._tunnel_tokens: dict[str, str] = {}
-        self._script: dict[FrontDeskAsk[Any], Any] = {}
-        # How many times each session's Host's Phone was told its Credits run low, by its GPU's name.
-        self.warnings: dict[str, int] = {}
+        # What answers each ask scripted, by the ask's path, whatever it tells.
+        self._script: dict[str, Any] = {}
+        # Whether each session was last told its Host's Credits are low, by its GPU's name.
+        self.credits_low: dict[str, bool] = {}
         # The name of each GPU whose session was told to end.
         self.told_to_end: set[str] = set()
 
     def answer[Answer: DataclassInstance](self, front_desk_ask: FrontDeskAsk[Answer], answer: Answer) -> None:
         """From now on, every GPU started and still rented answers `front_desk_ask` with `answer`, which must be an
         answer to it."""
-        self._script[front_desk_ask] = answer
+        self._script[front_desk_ask.path] = answer
 
     def stops_answering(self, front_desk_ask: FrontDeskAsk[Any]) -> None:
         """From now on, no GPU answers `front_desk_ask`, as when a session can't be reached for a while."""
-        self._script.pop(front_desk_ask, None)
+        self._script.pop(front_desk_ask.path, None)
 
     async def start(
         self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
@@ -68,9 +69,9 @@ class FakeSessionGpus:
         if reached is None:
             return None
         # `answer` holds each scripted answer to the type of its own ask's answer.
-        answer: Answer | None = self._script.get(front_desk_ask)
-        if answer is not None and front_desk_ask == CREDITS_LOW_ASK:
-            self.warnings[reached] = self.warnings.get(reached, 0) + 1
+        answer: Answer | None = self._script.get(front_desk_ask.path)
+        if answer is not None and front_desk_ask.path == CREDITS_ASK.path:
+            self.credits_low[reached] = front_desk_ask == credits_ask(low=True)
         if answer is not None and front_desk_ask == END_ASK:
             self.told_to_end.add(reached)
         return answer

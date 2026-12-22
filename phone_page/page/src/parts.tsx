@@ -1,7 +1,7 @@
 // The shared parts every place of the Phone page is built from: the main, quiet and danger buttons, the row, the place
 // title and calm message, and the text field. They only draw; what they say and what a tap does come from the place using
 // them. Their look is parts.css.
-import { type InputHTMLAttributes, type ReactNode, useRef } from "react";
+import { type InputHTMLAttributes, type ReactNode, type RefObject, useRef } from "react";
 import { ChosenIcon, FoldIcon, OpensIcon } from "./icons";
 import { type Timed, useChanged } from "./motion";
 import { grownFrom } from "./pop_up";
@@ -152,6 +152,33 @@ export function PlaceTitle({ children, line }: { readonly children: ReactNode; r
       <h1 className="place-title">{children}</h1>
       {line === undefined || line === null ? null : <p className="calm">{line}</p>}
     </header>
+  );
+}
+
+/** @public
+ * 8. Place: what it shows, then its `foot`, always in view above the room the menu's button first sits in; `look` names
+ * it, and its `role` is a status where it says what happened.
+ */
+export function PlaceShown({
+  look,
+  role,
+  drawn,
+  foot,
+  children,
+}: {
+  readonly look: "start" | "waiting-place" | "session" | "ended";
+  readonly role?: "status";
+  readonly drawn?: RefObject<HTMLElement | null>;
+  readonly foot?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <main className={look} role={role} ref={drawn}>
+      <div className="place-content">{children}</div>
+      <div className="place-foot" role="status">
+        {foot}
+      </div>
+    </main>
   );
 }
 

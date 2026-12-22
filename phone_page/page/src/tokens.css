@@ -175,12 +175,19 @@
   /* The strip along the screen's bottom the menu's button first sits in, with a step more above it, over which what
      scrolls under it fades out */
   --menu-strip-fade: var(--space-m);
-  --menu-strip: calc(var(--safe-area-bottom) + var(--margin) + var(--button) + var(--menu-strip-fade));
+  --menu-room: calc(var(--safe-area-bottom) + var(--margin) + var(--button));
+  --menu-strip: calc(var(--menu-room) + var(--menu-strip-fade));
+  /* More room above a place and beyond its end, as menu.tsx measures it, while the reader keeps the menu's button
+     away from its first place */
+  --menu-room-above: 0px;
+  --menu-room-beyond: 0px;
   --pop-up-width: min(355px, calc(var(--full-width) - 2 * var(--margin)));
   /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
      clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
   --clock-room: 44px;
   --safe-top: max(var(--safe-area-top), var(--clock-room));
+  --page-right: calc(var(--safe-area-right) + var(--margin));
+  --page-left: calc(var(--safe-area-left) + var(--margin));
 
   /* Layers, bottom to top: something above its neighbours inside its surface, the menu's button, then a pop-up over
      the page frosted behind it, and the open menu's button, its ✕, over the menu's pop-ups */
@@ -248,8 +255,7 @@
   --ease-slowing: ease-out;
   --ease-steady: linear;
   --motion-grow: 0.45s;
-  /* How far through growing, of 1, a pop-up's words come in, and its own look is all in over what it grew from */
-  --motion-grow-words-in: 0.4;
+  /* How far through growing, of 1, a pop-up's own look is all in over what it grew from */
   --motion-grow-all-but: 0.9;
   --bar-step: 2s;
   --motion-bar: var(--bar-step);

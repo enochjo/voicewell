@@ -3,10 +3,10 @@
 // its pop-up closed; and where each tap or wait lands on the list of Screens.
 
 import type { Page } from "playwright";
-import type { Place, PopUpOpen } from "../../page/src/pure_piece";
+import type { Place } from "../../page/src/pure_piece";
 import type { TryPage } from "../../scripted/src/try";
 import { drawnIn, type Glide, glideCaught, type View } from "./drawing";
-import { type Redrawn, redrawnOf } from "./drawing_files";
+import { type Redrawn, redrawnOf, timed } from "./drawing_files";
 import { filmed, filmName, finger, gestureBegun, type MotionReport } from "./filming";
 import { controlAt, draggedBox, keyOf, type Look, looked, pointOn } from "./looking";
 import { afresh, directly, type Opens } from "./opening";
@@ -24,27 +24,14 @@ import {
 
 // The longest, in seconds of the page's time, a Screen's opening is waited on for the World to set something moving;
 // longer than any Scene's World takes to answer.
-const LONGEST_WAIT = 5;
+export const LONGEST_WAIT = 5;
 
-/** @public What the page shows standing somewhere: its place and what is open, as the pure piece says; and as drawn, each
- * pop-up by title, each field's words, each control a finger can tap, with its reach, the half-side of the largest square
- * centred on it a tap anywhere in reaches it, and each run of words, with the control a tap reaches. */
+/** @public What the page shows standing somewhere: its place, as the pure piece says, and each run of words drawn. */
 export interface Shown {
   readonly place: Place["kind"];
-  readonly popUp: PopUpOpen;
-  readonly popUps: readonly string[];
-  readonly fields: readonly string[];
-  readonly controls: readonly { readonly name: string; readonly reach: number }[];
-  readonly words: Look["words"];
+  readonly words: readonly string[];
 }
-export const shownBy = ({ showing, popUps, fields, controls, words }: Look): Shown => ({
-  place: showing.place,
-  popUp: showing.popUp,
-  popUps,
-  fields,
-  controls: controls.map(({ name, reach }) => ({ name, reach })),
-  words,
-});
+const shownBy = ({ showing, words }: Look): Shown => ({ place: showing.place, words });
 
 /** @public Where one tap, or waiting for the World, led from a Screen: its `gesture`, its film's name, every Screen on the
  * list it may have landed on, none where the list lacks it, what tells where it landed from every Screen, and what shows. */
@@ -58,7 +45,8 @@ export interface Landing {
 
 /** @public One Screen, tested: every way the page failed, naming the Screen and what was done; what it shows as opened;
  * where each tap and wait landed; each film's Motion report, by name; each view drawn; each glide caught; where its menu's
- * button docks, dragged to the top left; what its pop-up closed back into; and each file drawn twice. */
+ * button docks, dragged to the top left, and how far docking there or back moved the page, in CSS pixels; what
+ * its pop-up closed back into; and each file drawn twice. */
 export interface ScreenTested {
   readonly name: string;
   readonly broke: readonly string[];
@@ -68,18 +56,19 @@ export interface ScreenTested {
   readonly views: readonly View[];
   readonly glides: readonly Glide[];
   readonly docked: Box | null;
+  readonly movedByDocking: number;
   readonly closedInto: string | null;
   readonly redrawn: readonly Redrawn[];
 }
 
 // Tests each of `names`, of the Screens `listed`, drawing it in each of `states`, those `twice` over again on pages
-// loaded for them. One failing leaves the rest tested.
-export async function screensTested(
+// loaded for them, and gives each in turn once it is finished, the rest going on meanwhile. One failing leaves them tested.
+export async function* screensTested(
   names: readonly string[],
   states: readonly State[],
   twice: readonly string[],
   listed: ReadonlyMap<string, Look>,
-): Promise<ScreenTested[]> {
+): AsyncGenerator<ScreenTested> {
   const jobs = names.flatMap((name) => {
     const look = listed.get(name);
     if (look === undefined) {
@@ -90,14 +79,18 @@ export async function screensTested(
       ...jobsOf(testing, states, directly),
       ...(twice.includes(name) ? jobsOf(testing, states, afresh) : []),
       ...jobsOnce(testing, states),
-    ].map((job) => ({ ...job, name }));
+    ].map((job) => ({ ...job, name, found: Promise.withResolvers<Found>() }));
   });
-  const found = await eachInItsState(jobs, ({ work }) =>
-    work().catch((failed: Error): Found => ({ broke: failed.message })),
+  const working = timed("testing the Screens", () =>
+    eachInItsState(jobs, async ({ work, found }) =>
+      found.resolve(await work().catch((failed: Error): Found => ({ broke: failed.message }))),
+    ),
   );
-  return names.map((name) => {
-    const its = found.filter((_, at) => jobs[at]?.name === name);
-    return {
+  for (const name of names) {
+    const finding = Promise.all(jobs.filter((job) => job.name === name).map(({ found }) => found.promise));
+    // The work failing as a whole, as when the browser goes, fails whichever is waited for.
+    const its = await Promise.race([finding, working.then(() => finding)]);
+    yield {
       name,
       broke: [...new Set(its.flatMap(({ broke }) => broke ?? []))],
       shown: shownBy(listed.get(name) as Look),
@@ -106,10 +99,11 @@ export async function screensTested(
       views: [...new Map(its.flatMap(({ views }) => views ?? []).map((view) => [view.shot, view])).values()],
       glides: its.flatMap(({ glide }) => glide ?? []),
       docked: its.find(({ docked }) => docked !== undefined)?.docked ?? null,
+      movedByDocking: Math.max(0, ...its.map(({ movedByDocking }) => movedByDocking ?? 0)),
       closedInto: its.find(({ closedInto }) => closedInto !== undefined)?.closedInto ?? null,
       redrawn: redrawnOf(name),
     };
-  });
+  }
 }
 
 // A Screen being tested: its look once opened, and every Screen's on the list.
@@ -130,6 +124,7 @@ interface Found {
   readonly views?: readonly View[];
   readonly glide?: Glide;
   readonly docked?: Box;
+  readonly movedByDocking?: number;
   readonly closedInto?: string | null;
 }
 
@@ -187,7 +182,10 @@ export async function gestureReadied(
   await gestureBegun(page);
   return {
     touches,
-    make: () => (touches === null ? steppedUntil(page, "moving", LONGEST_WAIT) : done(finger.tap(page, touches))),
+    make: () =>
+      touches === null
+        ? steppedUntil(page, "moving", LONGEST_WAIT, 1 / STEPS_A_SECOND)
+        : done(finger.tap(page, touches)),
   };
 }
 
@@ -203,7 +201,9 @@ function jobsOnce({ name, look }: Testing, states: readonly State[]): Job[] {
         return glide === null ? {} : { glide };
       },
     })),
-    { state: FILMED, work: () => menuDragged(name) },
+    ...(look.controls.some((control) => control.name === MENU)
+      ? [{ state: FILMED, work: () => menuDragged(name) }]
+      : []),
     ...(look.popUps.length === 0 ? [] : [{ state: FILMED, work: () => popUpClosed(name) }]),
   ];
 }
@@ -230,20 +230,39 @@ async function landedAt(page: Page, { name, listed }: Testing, gesture: string):
   return { gesture, film: filmName({ screen: name, gesture }), on, told, shown: shownBy(look) };
 }
 
-// Drags the menu's button on `name`, where it can be dragged, to the screen's top left corner.
+// What the menu's button is named while the menu is closed.
+const MENU = "Menu";
+// Drags the menu's button on `name`, which it shows, to the screen's top left corner, then, with the page
+// swiped to its top, back down; and finds how far, in CSS pixels, either moved what the page shows.
 const menuDragged = (name: string) =>
   onPage(FILMED, name, async (page): Promise<Found> => {
     await directly(page, name);
     await settled(page);
-    const box = await draggedBox(page, "Menu");
-    if (box === null) {
-      return {};
-    }
-    await finger.drag(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, { x: 0, y: 0 });
+    const box = await menuBox(page);
+    const middle = ({ x, y, width, height }: Box) => ({ x: x + width / 2, y: y + height / 2 });
+    const placeTop = () => page.evaluate(() => document.querySelector("main")?.getBoundingClientRect().top ?? 0);
+    const movedAs = async (from: Box, to: Point) => {
+      const was = await placeTop();
+      await finger.drag(page, middle(from), to);
+      await settled(page);
+      return Math.abs((await placeTop()) - was);
+    };
+    const movedUp = await movedAs(box, { x: 0, y: 0 });
+    const docked = await menuBox(page);
+    const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await finger.swipe(page, { x: width / 2, y: height / 4 }, { x: width / 2, y: height });
     await settled(page);
-    const docked = await draggedBox(page, "Menu");
-    return docked === null ? {} : { docked };
+    return { docked, movedByDocking: Math.max(movedUp, await movedAs(docked, middle(box))) };
   });
+
+// Where the menu's button is on `page`; fails where a finger can't drag it.
+async function menuBox(page: Page): Promise<Box> {
+  const box = await draggedBox(page, MENU);
+  if (box === null) {
+    throw new Error("the menu's button can be dragged");
+  }
+  return box;
+}
 
 // Closes the pop-up on top of `name`, or goes back from it, and finds the name of what it had shrunk to stand over, null
 // if that is nothing a pop-up grows from.

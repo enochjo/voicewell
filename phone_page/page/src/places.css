@@ -1,10 +1,41 @@
 /* The Phone page's places, drawn only with the tokens in tokens.css. */
 @import "./tokens.css";
 
+/* 8. Place (parts.tsx): what it shows, down the page from below the clock and inside the margin, then its foot, which
+   comes after all of it and stays at the bottom of the screen however far the place is scrolled. The foot holds its
+   lines, its button and last the room the menu's button first sits in, on the page's own colour, which what scrolls
+   under it fades out into. */
+#page > main {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--visible-height);
+}
+.place-content {
+  padding: calc(var(--safe-top) + var(--margin)) var(--page-right) 0 var(--page-left);
+}
+.place-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--layer-above);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin-top: auto;
+  padding: var(--menu-strip-fade) var(--page-right) 0 var(--page-left);
+  background: linear-gradient(transparent, var(--page) var(--menu-strip-fade));
+}
+.place-foot::after {
+  content: "";
+  height: var(--menu-room);
+}
+.place-foot > :first-child {
+  margin-top: var(--space-s);
+}
+
 /* Start, You're invited and Ended: a column down the page, title first and one main button last, each group apart by
-   the largest step; the page's own padding keeps each below the clock and inside the margin. */
-.start,
-.ended {
+   the largest step. */
+.start > .place-content,
+.ended > .place-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-xl);
@@ -14,35 +45,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
-}
-
-/* The foot of a session: just above the strip the menu's button first sits in, over the feed wherever that is scrolled,
-   which fades out behind it into the strip's colour, and with room of its own at the feed's end, so it hides none of it
-   there; alone, where there is no feed, it is at the top. */
-.session {
-  display: flex;
-  flex-direction: column;
-}
-.session-foot {
-  pointer-events: none;
-  position: sticky;
-  bottom: var(--menu-strip);
-  z-index: var(--layer-above);
-  margin-top: auto;
-}
-.session-foot:only-child {
-  margin-top: 0;
-}
-.session-foot-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-m);
-  margin: 0 calc(-1 * var(--margin)) calc(-1 * var(--menu-strip-fade));
-  padding: var(--space-l) var(--margin) var(--menu-strip-fade);
-  background: linear-gradient(transparent, var(--page) var(--space-l));
-}
-.session-foot .main-button {
-  pointer-events: auto;
 }
 
 /* Inviting, on the waiting card and in the menu: the QR code as large as fits, its squares on whatever is behind it,
@@ -79,12 +81,16 @@
   padding-top: var(--space-xs);
 }
 
-/* The waiting place: the waiting card alone, centred across the screen, and down it above the menu button's strip. */
+/* The waiting place: the waiting card alone, centred across the screen, and down it above the foot. */
 #page > .waiting-place {
+  height: var(--visible-height);
+}
+.waiting-place > .place-content {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: var(--visible-height);
+  min-height: 0;
   padding-top: calc(var(--safe-top) + var(--space-s));
 }
 /* The waiting card: a surface that is its own progress bar, its filled part in the track colour with stripes drifting
@@ -257,8 +263,9 @@ button.mark:focus-visible {
   flex-shrink: 0;
   width: var(--mark-column);
 }
-/* A Bubble is a line of chat, not a container: its own corners, as narrow as its words. */
+/* A Bubble is a line of chat, not a container: its own corners, as narrow as its words, one too long for a line broken. */
 .bubble {
+  overflow-wrap: break-word;
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;

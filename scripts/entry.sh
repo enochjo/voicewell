@@ -7,7 +7,7 @@
 
 entry_now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 
-entry_started=$(entry_now) entry_started_at=$(date +%FT%T%z) entry_setup=0 entry_setup_since="" entry_outcome=""
+entry_started=$(entry_now) entry_started_at=$(date +%FT%T%z) entry_setup=0 entry_setup_since=""
 entry_command="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 entry_command="${entry_command#"$(pwd -P)/"}${*:+ $*}"
 # The git directory every worktree shares.
@@ -28,12 +28,6 @@ trap 'entry_ends $?' EXIT
 # Has the command, as it ends, run `finisher` with its exit status, before its record is written and its waits said.
 entry_finally() { entry_finishers+=("$1"); }
 
-# Ends the command at once, its record saying it ended so: as a pass already recorded for its tree.
-entry_succeeds_as() {
-  entry_outcome=$1
-  exit 0
-}
-
 entry_ends() {
   local status=$1 finisher waited outcome log
   for finisher in ${entry_finishers[@]+"${entry_finishers[@]}"}; do "$finisher" "$status"; done
@@ -42,7 +36,7 @@ entry_ends() {
   if [[ -n $entry_waits_above ]]; then cat "$VOICEWELL_WAITS" >>"$entry_waits_above"; else cut -f 2 "$VOICEWELL_WAITS"; fi
   rm -f "$VOICEWELL_WAITS"
   outcome="failed (exit $status)"
-  ((status != 0)) || outcome=${entry_outcome:-succeeded}
+  ((status != 0)) || outcome=succeeded
   log="$entry_shared/voicewell-entry-commands.tsv"
   # Only one of several commands ending at once creates the file and writes its header.
   (set -o noclobber && printf 'started\tcommand\tcheckout\ttree\tsetup s\twait s\trun s\toutcome\n' >"$log") 2>/dev/null || :

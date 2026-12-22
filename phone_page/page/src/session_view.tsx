@@ -1,15 +1,18 @@
-// What the Phone page shows of a session, its Bubbles and the notes among them, drawn from the place the pure piece gives. The Phone page draws
-// it below its recorder's part, and the Benchmark's Viewer draws it as the Phone page did.
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+// The session as the Phone page shows it, live, reconnecting or lost, and its feed alone, its Bubbles and the notes among
+// them, which the Benchmark's Viewer draws too.
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClock } from "./clock";
 import { PersonIcon } from "./icons";
 import { scripted, type Timed, useCameIn, useLooped } from "./motion";
-import { Calm } from "./parts";
+import { Calm, MainButton, PlaceShown } from "./parts";
 import { grownFrom } from "./pop_up";
 import {
   bubbleLook,
   circleLabel,
+  feedOn,
   feedShown,
+  footShown,
+  type Happening,
   listeningLine,
   notTranslatedMark,
   type PlaceOf,
@@ -23,18 +26,65 @@ import {
 import { MS_PER_SECOND, tokenNumber } from "./token_values";
 import "./places.css";
 
-/** @public
- * The feed of `place`: each Bubble and the notes, or the calm line while there are none; a Voice circle tapped goes to
- * `tapped` with its Bubble's number, which circleNamed names it by. A page that `glides` follows new words unless held.
+/**
+ * The session on `place`, its foot always in view: the page follows new words and its foot's growth, unless its reader
+ * scrolled up, who is never moved, or is naming a Voice. What the person does goes to `happened`.
  */
 export function SessionView({
   place,
+  happened,
+}: {
+  readonly place: PlaceOf<"in_session" | "session_lost">;
+  readonly happened: (happening: Happening) => void;
+}) {
+  const live = place.kind === "in_session";
+  const feed = feedOn(place);
+  const { lines, button } = footShown(place);
+  const session = useRef<HTMLElement>(null);
+  useFollowing(session, live && place.naming !== null);
+  return (
+    <PlaceShown
+      look="session"
+      drawn={session}
+      foot={
+        <>
+          {lines.map((line) => (
+            <FootItem key={line}>
+              <Calm>{line}</Calm>
+            </FootItem>
+          ))}
+          {button === null ? null : (
+            <FootItem key={button.label}>
+              <MainButton onClick={() => happened(button.tapped)}>{button.label}</MainButton>
+            </FootItem>
+          )}
+        </>
+      }
+    >
+      {feed === null ? null : (
+        <Feed place={feed} tapped={live ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null} />
+      )}
+    </PlaceShown>
+  );
+}
+
+// One line or button of the session's foot, fading in as it comes.
+function FootItem({ children }: { readonly children: ReactNode }) {
+  const item = useRef<HTMLDivElement>(null);
+  useCameIn(item, { opacity: 0 }, FADES_IN);
+  return <div ref={item}>{children}</div>;
+}
+
+/** @public
+ * The feed of `place`: each Bubble and the notes, or the calm line while there are none; a Voice circle tapped goes to
+ * `tapped` with its Bubble's number, which circleNamed names it by, or can't be tapped if that is null.
+ */
+export function Feed({
+  place,
   tapped,
-  glides,
 }: {
   readonly place: PlaceOf<"in_session">;
   readonly tapped: ((bubble: number) => void) | null;
-  readonly glides: boolean;
 }) {
   // Words already there when the feed is first drawn, on opening or rejoining, were said before: they show whole.
   const firstDraw = useRef(true);
@@ -42,9 +92,6 @@ export function SessionView({
     firstDraw.current = false;
   }, []);
   const typesIn = !firstDraw.current;
-  const held = useRef(false);
-  held.current = place.naming !== null;
-  useGliding(glides, held);
   const listening = listeningLine(place);
   return (
     <ol className="feed">
@@ -81,20 +128,16 @@ export function SessionView({
             rises={typesIn}
             continues={!opensRun}
             mark={
-              !opensRun ? null : tapped === null || bubble.voice === 0 ? (
-                <ShownMark key={key} looks={looks}>
-                  {circle}
-                </ShownMark>
-              ) : (
-                <TappedMark
+              !opensRun ? null : (
+                <Mark
                   key={key}
                   looks={looks}
                   label={circleLabel(place, bubble.voice)}
                   name={circleNamed(bubble.id)}
-                  tapped={() => tapped(bubble.id)}
+                  tapped={tapped === null || bubble.voice === 0 ? null : () => tapped(bubble.id)}
                 >
                   {circle}
-                </TappedMark>
+                </Mark>
               )
             }
           >
@@ -147,25 +190,14 @@ const RISES: Timed = { lasts: "--motion-rise", waits: [], eases: "snappy" };
 // What an item already there when the feed is first drawn has to rise in: nothing.
 const NOTHING = { current: null };
 
-// A Voice's round mark, only shown; a new letter fades in where it stands.
-function ShownMark({ looks, children }: { readonly looks: string; readonly children: ReactNode }) {
-  const mark = useRef<HTMLSpanElement>(null);
-  useCameIn(mark, FADES_FROM, FADES_IN);
-  return (
-    <span className={`mark ${looks}`} ref={mark}>
-      {children}
-    </span>
-  );
-}
-
 /** The name a pop-up grows by from the Voice circle beside the Bubble numbered `bubble`. */
 export function circleNamed(bubble: number): string {
   return `circle ${bubble}`;
 }
 
-// A Voice's round mark that names its Voice, `label`, tapped; a pop-up grows from it by `name`. A new letter fades in
-// where it stands.
-function TappedMark({
+// A Voice's round mark; unless `tapped` is null, tapped, it names its Voice, as `label` says, and a pop-up grows from it by
+// `name`. A new letter fades in where it stands.
+function Mark({
   looks,
   label,
   name,
@@ -175,17 +207,24 @@ function TappedMark({
   readonly looks: string;
   readonly label: string;
   readonly name: string;
-  readonly tapped: () => void;
+  readonly tapped: (() => void) | null;
   readonly children: ReactNode;
 }) {
-  const mark = useRef<HTMLButtonElement>(null);
+  const mark = useRef<HTMLElement>(null);
+  const drawn = (element: HTMLElement | null) => {
+    mark.current = element;
+  };
   useCameIn(mark, FADES_FROM, FADES_IN);
-  return (
+  return tapped === null ? (
+    <span className={`mark ${looks}`} ref={drawn}>
+      {children}
+    </span>
+  ) : (
     <button
       type="button"
       className={`mark ${looks}`}
       aria-label={label}
-      ref={mark}
+      ref={drawn}
       {...grownFrom(name)}
       onClick={tapped}
     >
@@ -262,18 +301,21 @@ const TOUCH_SCROLLS_FOR = 1.2;
 // The most one frame of the glide counts for, in seconds, so a page back from the background doesn't leap; guessed.
 const LONGEST_FRAME = 0.1;
 
-// A page that `glides` glides down to follow new words, or its foot, as it grows, unless its reader scrolled up to
-// reread, or while it is `held`, as by the naming card. Scrolling back to the end follows again.
-function useGliding(glides: boolean, held: { readonly current: boolean }) {
+// Keeps `session`'s newest words just above its foot, the page gliding to them as either grows or shrinks, unless `held`,
+// as by the naming card. A reader who scrolls up is left where they are until they scroll back to the newest words.
+function useFollowing(session: RefObject<HTMLElement | null>, held: boolean) {
   const clock = useClock();
+  const holding = useRef(held);
+  holding.current = held;
   // First drawn held, as when the page opens on the naming card, it stands at its end, as its reader had followed it.
   useLayoutEffect(() => {
-    if (glides && held.current) {
-      window.scrollTo(0, document.documentElement.scrollHeight);
+    if (holding.current && session.current !== null) {
+      window.scrollBy(0, toNewest(session.current));
     }
-  }, []);
+  }, [session]);
   useEffect(() => {
-    if (!glides) {
+    const drawn = session.current;
+    if (drawn === null) {
       return;
     }
     let following = true;
@@ -284,10 +326,9 @@ function useGliding(glides: boolean, held: { readonly current: boolean }) {
       stopGliding?.();
       stopGliding = null;
     };
-    const end = () => document.documentElement.scrollHeight - window.innerHeight;
     const glide = (now: number) => {
-      const gap = end() - window.scrollY;
-      if (gap < 1 || !following || held.current) {
+      const gap = toNewest(drawn);
+      if (Math.abs(gap) < 1 || !following || holding.current) {
         stop();
         return;
       }
@@ -295,7 +336,7 @@ function useGliding(glides: boolean, held: { readonly current: boolean }) {
       const settles = tokenNumber(document.documentElement, "--motion-glide") / MS_PER_SECOND;
       const share = settles === 0 ? 1 : 1 - Math.exp(-Math.min(now - last, LONGEST_FRAME) / settles);
       last = now;
-      window.scrollTo(0, window.scrollY + Math.max(1, gap * share));
+      window.scrollBy(0, Math.sign(gap) * Math.max(1, Math.abs(gap) * share));
     };
     const grew = new ResizeObserver(() => {
       if (stopGliding === null) {
@@ -303,15 +344,20 @@ function useGliding(glides: boolean, held: { readonly current: boolean }) {
         stopGliding = clock.frames(glide);
       }
     });
-    grew.observe(document.body);
+    for (const part of drawn.children) {
+      grew.observe(part);
+    }
     const touched = () => {
       touchedAt = clock.now();
       stop();
     };
     // A scroll soon after a touch is the reader's, unless the glide is moving the page itself.
     const scrolled = () => {
-      if (stopGliding === null && clock.now() - touchedAt < TOUCH_SCROLLS_FOR && !held.current) {
-        following = end() - window.scrollY < NEAR_THE_END;
+      // The session never ends above what is on the screen, so none of it moves as the foot loses a line.
+      const seen = window.innerHeight - drawn.getBoundingClientRect().top;
+      drawn.style.minHeight = `max(var(--visible-height), ${Math.min(seen, drawn.offsetHeight)}px)`;
+      if (stopGliding === null && clock.now() - touchedAt < TOUCH_SCROLLS_FOR && !holding.current) {
+        following = toNewest(drawn) < NEAR_THE_END;
       }
     };
     window.addEventListener("touchstart", touched, { passive: true });
@@ -326,7 +372,18 @@ function useGliding(glides: boolean, held: { readonly current: boolean }) {
       window.removeEventListener("wheel", touched);
       window.removeEventListener("scroll", scrolled);
     };
-  }, [glides, held, clock]);
+  }, [clock, session]);
+}
+
+// How far down, in CSS pixels, the page is to scroll for `session`'s newest words to stand just above its foot, none where
+// they already show; below 0 where it is scrolled past them, or past its start where they fit on one screen.
+function toNewest(session: HTMLElement): number {
+  const [content, foot] = session.children;
+  if (content === undefined || foot === undefined) {
+    throw new Error("A place is drawn as what it shows, then its foot");
+  }
+  const hidden = content.getBoundingClientRect().bottom + foot.getBoundingClientRect().height - window.innerHeight;
+  return hidden > 0 ? hidden : Math.min(0, Math.max(hidden, session.getBoundingClientRect().top));
 }
 
 // `words`, each followed by one space but the last.

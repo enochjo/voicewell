@@ -5,7 +5,16 @@ import type { Page } from "playwright";
 import { pictureWritten } from "./drawing_files";
 import { finger } from "./filming";
 import { directly, type Opens } from "./opening";
-import { coveringIn, keyboardRaised, MOST_TIME, onPage, type State, settled, steppedUntil } from "./phone";
+import {
+  coveringIn,
+  keyboardRaised,
+  MOST_TIME,
+  onPage,
+  STEPS_A_SECOND,
+  type State,
+  settled,
+  steppedUntil,
+} from "./phone";
 import { coveringDrawn, scrolledTo, type ViewShown, viewShown } from "./views";
 
 /** @public One Screen drawn in one Stress state, in one view: its Shot's file, and what it shows. */
@@ -15,14 +24,11 @@ export interface View extends ViewShown {
   readonly shot: string;
 }
 
-/** @public A glide to new words, caught as a Screen opens in a Stress state that catches one: how far the finger swiped
- * the page back, where the page stood as the finger lifted and how far it could scroll, and where it stood once still,
- * in CSS pixels. */
+/** @public A glide to new words, caught as a Screen opens in a Stress state that catches one: where the
+ * page stood as the finger lifted, and once still, in CSS pixels. */
 export interface Glide {
   readonly state: string;
-  readonly swiped: number;
   readonly lifted: number;
-  readonly end: number;
   readonly still: number;
 }
 
@@ -76,11 +82,10 @@ export async function glideCaught(screen: string, state: State): Promise<Glide |
   const opened = `${screen}${state.figures.sceneEnding}`;
   return await onPage(state, opened, async (page) => {
     await directly(page, opened);
-    if (!(await steppedUntil(page, "gliding", MOST_TIME))) {
+    if (!(await steppedUntil(page, "gliding", MOST_TIME, 1 / STEPS_A_SECOND))) {
       return null;
     }
-    const scrolled = () =>
-      page.evaluate(() => ({ at: window.scrollY, end: document.documentElement.scrollHeight - window.innerHeight }));
+    const scrolled = () => page.evaluate(() => window.scrollY);
     const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
     const [from, to] = [height / 3, height / 2];
     await finger.swipe(page, { x: width / 2, y: from }, { x: width / 2, y: to });
@@ -88,10 +93,8 @@ export async function glideCaught(screen: string, state: State): Promise<Glide |
     await settled(page);
     return {
       state: state.name,
-      swiped: to - from,
-      lifted: lifted.at,
-      end: lifted.end,
-      still: (await scrolled()).at,
+      lifted,
+      still: await scrolled(),
     };
   });
 }

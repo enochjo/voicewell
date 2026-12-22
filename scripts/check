@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Runs the Static checks, unless this clean tree passed them all, or only those whose ids are named or names hold a part
-# named: a line per check, ✅ or ❌ with what it said, its rule and the fix; exits 1 if any failed. It installs what the locks pin.
+# Runs the Static checks, or only those whose ids are named or names hold a part named: a line per check, ✅ or ❌ with what it said, its rule and the fix; exits 1 if any failed. It installs what the locks pin.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=scripts/entry.sh
 source scripts/entry.sh
-# shellcheck source=scripts/tree_passes.sh
-source scripts/tree_passes.sh
-# Some checks passing vouch for no tree.
-(($#)) || once_per_tree "The Static checks"
 
 # Checks that import Voicewell read this checkout's, even through a Python environment other checkouts share.
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"

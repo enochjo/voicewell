@@ -1,6 +1,6 @@
-// What a change did to each Screen, found by opening every Screen on two try pages, before it and after, the same way:
-// how it stands still in each Stress state, and what opening, each tap, waiting and each loop moves. Each changed
-// Screen gets its stills and one Before-and-after clip.
+// What a change did to a Screen, found by opening it on two try pages, before the change and after, the same way: how it
+// stands still in each Stress state, and what opening, each tap, waiting and each loop moves. Each changed Screen gets
+// its stills and one Before-and-after clip.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,9 +14,7 @@ import { type Frame, filmName, loopPlayed, played } from "./filming";
 import { type Look, looked } from "./looking";
 import { directly } from "./opening";
 import {
-  eachAtOnce,
   eachInItsState,
-  FIGURES,
   FILMED,
   NO_SCENE,
   onPage,
@@ -40,15 +38,21 @@ type BySide<Of> = Readonly<Partial<Record<Side, Of>>>;
 const bySide = <Of>(of: (side: Side) => Of | undefined): BySide<Of> =>
   Object.fromEntries(SIDES.map((side) => [side, of(side)]).filter(([, its]) => its !== undefined));
 
-/** @public One changed Screen: the side that lacks it, if one does; its Before-and-after clip, and its still in each view that changed,
- * or at rest where none did, by file name from phone_page/before-and-after; and each motion that changed. */
+/** @public One changed Screen, or one new since the page before; its Before-and-after clip, and its still in each view that
+ * changed, or at rest where none did, by file name from phone_page/before-and-after; and each motion that changed. */
 export interface Changed {
   readonly screen: string;
-  readonly missing: Side | null;
+  readonly isNew: boolean;
   readonly beforeAndAfterClip: string;
   readonly stills: readonly (BySide<string> & { readonly view: string })[];
   readonly motions: readonly string[];
 }
+
+/** @public One Screen compared: what changed, null if nothing did; or why it couldn't be compared. */
+export type Compared = { readonly screen: string } & (
+  | { readonly change: Changed | null }
+  | { readonly failure: unknown }
+);
 
 // A Screen's still in one view on one side: its file and that file's digest.
 interface Still {
@@ -69,38 +73,49 @@ interface Moves {
 // One part of a Before-and-after clip: what it is of, and its frames' files on each side, one where it stands still.
 type Part = BySide<readonly string[]> & { readonly says: string };
 
-/** @public Compares the try page built in the folder `site` with this tree's, making each changed Screen's Before-and-after clip with the
- * program `clipMaker`, and gives each, in the list's order, and how many Screens either side has. */
-export async function beforeAndAfter(
+/** @public Compares each of `screens`, Screens on this tree's list, on the try page built in the folder `site` with this tree's,
+ * making each changed one's Before-and-after clip with the program `clipMaker`, and gives each as it is compared. */
+export async function* screensCompared(
+  screens: readonly string[],
   site: string,
   clipMaker: string,
-): Promise<{ readonly changed: readonly Changed[]; readonly screens: number }> {
+): AsyncGenerator<Compared> {
   await rm(FOLDER, { recursive: true, force: true });
   await mkdir(FOLDER, { recursive: true });
+  const before = await screensBefore(site);
+  const changes: Changed[] = [];
+  for (const screen of screens) {
+    const sites = { ...(before.has(screen) ? { before: site } : {}), after: TRY_FILES };
+    const compared: Compared = await screenCompared(screen, sites, clipMaker).then(
+      (change) => ({ screen, change }),
+      (failure: unknown) => ({ screen, failure }),
+    );
+    if ("change" in compared && compared.change !== null) {
+      changes.push(compared.change);
+    }
+    yield compared;
+  }
+  await writeFile(`${FOLDER}/index.json`, `${JSON.stringify(changes, null, 2)}\n`);
+}
+
+// What changed on one Screen, on each side that has it; null if nothing did.
+async function screenCompared(screen: string, sites: Sites, clipMaker: string): Promise<Changed | null> {
   const work = await mkdtemp(`${tmpdir()}/voicewell-before-and-after-`);
   try {
-    const sites = { before: site, after: TRY_FILES };
-    const looks = await eachScreenLooked(sites);
-    const screens = [...new Set([...looks.after.keys(), ...looks.before.keys()])];
-    const stills = await stillsDrawn(sites, looks, work);
-    const motions = await motionsChanged(sites, looks, work);
-    const changed = screens.flatMap((screen) => {
-      const missing = SIDES.find((side) => !looks[side].has(screen)) ?? null;
-      const drawn = stills.get(screen);
-      // Where one side has nothing to scroll or type in, how it stands instead.
-      const views = [...(drawn ?? [])].map(([view, its]) => ({
-        view,
-        ...bySide((side) => its[side] ?? drawn?.get(standingIn(view))?.[side]),
-      }));
-      const differing = views.filter(({ before, after }) => before?.digest !== after?.digest);
-      const moved = motions.filter((motion) => motion.screen === screen);
-      return missing === null && differing.length === 0 && moved.length === 0
-        ? []
-        : [{ screen, missing, views: differing.length > 0 ? differing : views.slice(0, 1), moved }];
-    });
-    const clips = await clipsMade(changed, work, clipMaker);
-    await writeFile(`${FOLDER}/index.json`, `${JSON.stringify(clips, null, 2)}\n`);
-    return { changed: clips, screens: screens.length };
+    const looks = await looksOf(screen, sites);
+    const drawn = await stillsDrawn(screen, sites, looks, work);
+    // Where one side has nothing to scroll or type in, how it stands instead.
+    const views = [...drawn].map(([view, its]) => ({
+      view,
+      ...bySide((side) => its[side] ?? drawn.get(standingIn(view))?.[side]),
+    }));
+    const differing = views.filter(({ before, after }) => before?.digest !== after?.digest);
+    const moved = await motionsChanged(screen, sites, looks, work);
+    if (differing.length === 0 && moved.length === 0) {
+      return null;
+    }
+    const shown = differing.length > 0 ? differing : views.slice(0, 1);
+    return await clipMade({ screen, isNew: looks.before === undefined, views: shown, moved }, work, clipMaker);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -110,142 +125,144 @@ export async function beforeAndAfter(
 const standingIn = (view: string) =>
   (STATES.find(({ scrolled }) => scrolled.some(({ name }) => name === view)) ?? AT_REST).name;
 
-type Sites = Readonly<Record<Side, string>>;
-type Looks = Readonly<Record<Side, ReadonlyMap<string, Look>>>;
+// The try page each side is on, and how the Screen looks there once opened: none before, for a new Screen.
+type Sites = BySide<string>;
+type Looks = BySide<Look>;
 
 const digestOf = (contents: Uint8Array | string) => createHash("sha256").update(contents).digest("hex");
 
-// Does `work` on each of `all`, many at once, each on a page in its own state, told the gestures made on it.
-const eachOnItsPage = <Each extends { readonly state: State; readonly screen: string }, Gives>(
+// Does `work` on `screen` for each of `all`, many at once, each on a page in its own state, told the gestures made on it.
+const eachOnItsPage = <Each extends { readonly state: State }, Gives>(
+  screen: string,
   all: readonly Each[],
   work: (page: Page, each: Each, gestures: string[]) => Promise<Gives>,
-) => eachInItsState(all, (each) => onPage(each.state, each.screen, (page, gestures) => work(page, each, gestures)));
+) => eachInItsState(all, (each) => onPage(each.state, screen, (page, gestures) => work(page, each, gestures)));
 
-// How each Screen each side's picker offers looks once opened.
-async function eachScreenLooked(sites: Sites): Promise<Looks> {
-  const states = SIDES.map((side) => ({ side, state: { ...FILMED, site: sites[side] }, screen: "the picker" }));
-  const offered = await eachOnItsPage(states, async (page, { side, state }) => {
+// `state` on each side that has the Screen.
+const onEachSide = (sites: Sites, state: State) =>
+  SIDES.flatMap((side) => {
+    const site = sites[side];
+    return site === undefined ? [] : [{ side, state: { ...state, site } }];
+  });
+
+// The name of every Screen the page before offers.
+async function screensBefore(site: string): Promise<ReadonlySet<string>> {
+  const [names = []] = await eachOnItsPage("the picker", [{ state: { ...FILMED, site } }], async (page) => {
     await page.goto(tryPage(NO_SCENE));
     if (!(await page.evaluate(() => "sceneOpened" in window))) {
-      throw new Error(`the page ${side} can't be opened on a Screen directly: name a commit from 3c3b3583 (#1175) on`);
+      throw new Error("the page before can't be opened on a Screen directly: name a commit from 3c3b3583 (#1175) on");
     }
     await settled(page);
-    const names = await page.getByRole("button").allTextContents();
-    return names
-      .filter((name) => !name.endsWith(FIGURES.longest.sceneEnding))
-      .map((screen) => ({ side, state, screen }));
+    return await page.getByRole("button").allTextContents();
   });
-  const all = offered.flat();
-  const looks = await eachOnItsPage(all, async (page, { screen }) => {
+  return new Set(names);
+}
+
+// How the Screen looks once opened, on each side that has it.
+async function looksOf(screen: string, sites: Sites): Promise<Looks> {
+  const jobs = onEachSide(sites, FILMED);
+  const looks = await eachOnItsPage(screen, jobs, async (page) => {
     await directly(page, screen);
     await settled(page);
     return await looked(page);
   });
-  const lookedOn = (side: Side) =>
-    new Map(all.flatMap((each, at) => (each.side === side ? [[each.screen, looks[at] as Look] as const] : [])));
-  return { before: lookedOn("before"), after: lookedOn("after") };
+  return bySide((side) => looks[jobs.findIndex((job) => job.side === side)]);
 }
 
-// Every Screen's still on each side, by Screen and view, at rest first, the keyboard up only where there is a text field.
+// The Screen's still on each side, by view, at rest first, the keyboard up only where there is a text field.
 async function stillsDrawn(
+  screen: string,
   sites: Sites,
   looks: Looks,
   work: string,
-): Promise<ReadonlyMap<string, ReadonlyMap<string, BySide<Still>>>> {
+): Promise<ReadonlyMap<string, BySide<Still>>> {
   const jobs = STATES.flatMap((stress) =>
-    SIDES.flatMap((side) => {
-      const state: State = { ...stateOf(stress), pixels: 2, site: sites[side] };
-      return [...looks[side]].filter(([, look]) => isDrawnIn(state, look)).map(([screen]) => ({ side, state, screen }));
+    onEachSide(sites, { ...stateOf(stress), pixels: 2 }).filter(({ side, state }) => {
+      const look = looks[side];
+      return look !== undefined && isDrawnIn(state, look);
     }),
   );
-  const drawn = await eachOnItsPage(jobs, async (page, { side, state, screen }) => {
-    const opened = `${screen}${state.figures.sceneEnding}`;
-    await directly(page, opened);
+  const drawn = await eachOnItsPage(screen, jobs, async (page, { side, state }) => {
+    await directly(page, `${screen}${state.figures.sceneEnding}`);
     await settled(page);
     return await inEachView(page, state, async (view) => {
       const picture = await page.screenshot();
-      const file = `${work}/${plainly(`${screen} ${view} ${side}`)}.png`;
+      const file = `${work}/${plainly(`${view} ${side}`)}.png`;
       await writeFile(file, picture);
-      return { side, screen, view, still: { file, digest: digestOf(picture) } };
+      return { side, view, still: { file, digest: digestOf(picture) } };
     });
   });
-  const stills = new Map<string, Map<string, BySide<Still>>>();
-  for (const { side, screen, view, still } of drawn.flat()) {
-    const views = stills.get(screen) ?? new Map<string, BySide<Still>>();
-    stills.set(screen, views.set(view, { ...views.get(view), [side]: still }));
+  const views = new Map<string, BySide<Still>>();
+  for (const { side, view, still } of drawn.flat()) {
+    views.set(view, { ...views.get(view), [side]: still });
   }
-  return stills;
+  return views;
 }
 
-// One motion of a Screen, and what makes it on each side that has it.
+// One motion, and what makes it on each side that has it.
 interface Named {
-  readonly screen: string;
   readonly name: string;
   readonly makes: BySide<Moves>;
 }
 
-// Each motion that changed on a Screen both sides have, every frame of it pictured, by file, on each side that makes it.
-// Each is made picturing a few frames, and those that seem changed again, so only a few are filmed whole.
+// Each motion that changed, if both sides have the Screen, every frame of it pictured, by file, on each side that makes
+// it. Each is made picturing a few frames, and those that seem changed again, so only a few are filmed whole.
 async function motionsChanged(
+  screen: string,
   sites: Sites,
-  looks: Looks,
+  { before, after }: Looks,
   work: string,
-): Promise<{ readonly screen: string; readonly name: string; readonly files: BySide<readonly string[]> }[]> {
-  const all = [...looks.after].flatMap(([screen, after]) => {
-    const before = looks.before.get(screen);
-    if (before === undefined) {
-      return [];
-    }
-    const makes = { before: motionsOf(before), after: motionsOf(after) };
-    const names = new Set([...makes.after.keys(), ...makes.before.keys()]);
-    return [...names].map((name) => ({ screen, name, makes: bySide((side) => makes[side].get(name)) }));
-  });
-  const made = await madeOnEachSide(all, sites, null);
+): Promise<{ readonly name: string; readonly files: BySide<readonly string[]> }[]> {
+  if (before === undefined || after === undefined) {
+    return [];
+  }
+  const makes = { before: motionsOf(before), after: motionsOf(after) };
+  const all = [...new Set([...makes.after.keys(), ...makes.before.keys()])].map((name) => ({
+    name,
+    makes: bySide((side) => makes[side].get(name)),
+  }));
+  const made = await madeOnEachSide(screen, all, sites, null);
   const seeming = all.flatMap((named, at) => {
-    const [motion, screen] = [made[at] ?? {}, named.screen];
-    return motionDiffers(motion.before, motion.after) ? [{ named, motion, screen }] : [];
+    const motion = made[at] ?? {};
+    return motionDiffers(motion.before, motion.after) ? [{ named, motion }] : [];
   });
   // One gesture often makes a motion another has on the same Screen, such as each language closing the list: animated
   // otherwise than before in the same way, only the first is shown.
   const shown = seeming.filter(
-    ({ motion, screen }, at) =>
+    ({ motion }, at) =>
       animatedAlike(motion.before, motion.after) ||
-      !seeming
-        .slice(0, at)
-        .some(
-          (each) => each.screen === screen && SIDES.every((side) => animatedAlike(each.motion[side], motion[side])),
-        ),
+      !seeming.slice(0, at).some((each) => SIDES.every((side) => animatedAlike(each.motion[side], motion[side]))),
   );
   const filmed = await madeOnEachSide(
+    screen,
     shown.map(({ named }) => named),
     sites,
     work,
   );
-  return shown.flatMap(({ named: { screen, name } }, at) => {
+  return shown.flatMap(({ named: { name } }, at) => {
     const { before, after } = filmed[at] ?? {};
     // What is animated otherwise but looks the same in every frame didn't change.
     return before?.pictures.join() === after?.pictures.join() || !motionDiffers(before, after)
       ? []
-      : [{ screen, name, files: bySide((side) => filmed[at]?.[side]?.files) }];
+      : [{ name, files: bySide((side) => filmed[at]?.[side]?.files) }];
   });
 }
 
 // Makes each of `all` on each side that has it: picturing a few frames or, given a folder `work`, every frame, kept
 // there; a side where nothing moves is left out.
 async function madeOnEachSide(
+  screen: string,
   all: readonly Named[],
   sites: Sites,
   work: string | null,
 ): Promise<BySide<Motion & { readonly files: readonly string[] }>[]> {
-  const jobs = all.flatMap(({ screen, makes }, motion) =>
-    SIDES.flatMap((side) => {
-      const [make, pixels] = [makes[side], work === null ? (1 as const) : (2 as const)];
-      return make === undefined
-        ? []
-        : [{ motion, screen, side, make, state: { ...FILMED, pixels, site: sites[side] } }];
+  const jobs = all.flatMap(({ makes }, motion) =>
+    onEachSide(sites, { ...FILMED, pixels: work === null ? 1 : 2 }).flatMap(({ side, state }) => {
+      const make = makes[side];
+      return make === undefined ? [] : [{ motion, side, make, state }];
     }),
   );
-  const made = await eachOnItsPage(jobs, async (page, { motion, screen, side, make }, gestures) => {
+  const made = await eachOnItsPage(screen, jobs, async (page, { motion, side, make }, gestures) => {
     const its = await moved(page, screen, make, work !== null, gestures);
     if (its === null) {
       return undefined;
@@ -326,51 +343,52 @@ async function moved(
   return whole.after.loop === 0 ? null : await loopPlayed(page, whole.after, every);
 }
 
-// Makes each changed Screen's Before-and-after clip and puts its stills beside it: how it stands still, as the phone usually is if that
-// changed, then each motion.
-async function clipsMade(
-  changed: readonly {
+// Makes a changed Screen's Before-and-after clip and puts its stills beside it: how it stands still, as the phone usually is if
+// that changed, then each motion.
+async function clipMade(
+  {
+    screen,
+    isNew,
+    views,
+    moved,
+  }: {
     readonly screen: string;
-    readonly missing: Side | null;
+    readonly isNew: boolean;
     readonly views: readonly (BySide<Still> & { readonly view: string })[];
     readonly moved: readonly { readonly name: string; readonly files: BySide<readonly string[]> }[];
-  }[],
+  },
   work: string,
   clipMaker: string,
-): Promise<Changed[]> {
+): Promise<Changed> {
+  const named = plainly(screen);
+  const stills = await Promise.all(
+    views.map(async ({ view, ...its }) => {
+      const files = bySide((side) => its[side] && `${named}.${plainly(view)}.${side}.png`);
+      await Promise.all(
+        SIDES.map(async (side) => {
+          const [still, file] = [its[side], files[side]];
+          return still && file && (await copyFile(still.file, `${FOLDER}/${file}`));
+        }),
+      );
+      return { view, ...files };
+    }),
+  );
   const usual = STATES.filter(({ name }) => name === AT_REST.name).flatMap((state) => [
     state.name,
     ...state.scrolled.map(({ name }) => name),
   ]);
-  const numbered = changed.map((each, at) => ({
-    ...each,
-    file: `${String(at + 1).padStart(2, "0")}-${plainly(each.screen)}`,
-  }));
-  return await eachAtOnce(numbered, async ({ screen, missing, views, moved, file }) => {
-    const stills = views.map(({ view, ...its }) => ({
-      view,
-      ...bySide((side) => its[side] && `${file}.${plainly(view)}.${side}.png`),
-    }));
-    await Promise.all(
-      views.flatMap((its, at) =>
-        SIDES.map(async (side) => {
-          const [still, name] = [its[side], stills[at]?.[side]];
-          return still && name && (await copyFile(still.file, `${FOLDER}/${name}`));
-        }),
-      ),
-    );
-    const usually = views.filter(({ view }) => usual.includes(view));
-    const parts: Part[] = [
-      ...(usually.length > 0 ? usually : views).map((its) => ({
-        says: its.view === AT_REST.name ? "Standing still" : `Standing still, ${its.view}`,
-        ...bySide((side) => its[side] && [its[side].file]),
-      })),
-      ...moved.map(({ name, files }) => ({ says: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, ...files })),
-    ];
-    // Made apart, as macOS leaves its own working files beside a Before-and-after clip.
-    await writeFile(`${work}/${file}.json`, JSON.stringify(parts));
-    await promisify(execFile)(clipMaker, [`${work}/${file}.json`, `${work}/${file}.mp4`]);
-    await copyFile(`${work}/${file}.mp4`, `${FOLDER}/${file}.mp4`);
-    return { screen, missing, beforeAndAfterClip: `${file}.mp4`, stills, motions: moved.map(({ name }) => name) };
-  });
+  const usually = views.filter(({ view }) => usual.includes(view));
+  const parts: Part[] = [
+    ...(usually.length > 0 ? usually : views).map((its) => ({
+      says: its.view === AT_REST.name ? "Standing still" : `Standing still, ${its.view}`,
+      ...bySide((side) => its[side] && [its[side].file]),
+    })),
+    ...moved.map(({ name, files }) => ({ says: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, ...files })),
+  ];
+  const clip = `${named}.mp4`;
+  await writeFile(`${work}/parts.json`, JSON.stringify(parts));
+  // Made apart, as macOS leaves its own working files beside a Before-and-after clip.
+  await promisify(execFile)(clipMaker, [`${work}/parts.json`, `${work}/${clip}`]);
+  await copyFile(`${work}/${clip}`, `${FOLDER}/${clip}`);
+  return { screen, isNew, beforeAndAfterClip: clip, stills, motions: moved.map(({ name }) => name) };
 }

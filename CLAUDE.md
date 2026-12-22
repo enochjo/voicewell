@@ -1,9 +1,9 @@
 ## Testing
 
-- `scripts/test <file>` runs one program's Tests, in the file beside it; `scripts/test` runs them all.
-- `scripts/check` runs the Static checks; `scripts/check "<part of a name>"` runs some.
-- After changing the Phone page's look or motion, run `scripts/shoot "<Screen>"…`, or `scripts/shoot` for every Screen, then look at `phone_page/shots/contact-sheets/`. In its pull request, show the Before-and-after clips `scripts/before-and-after <ref>` makes.
+- `scripts/test <name>…` is the one way to run a test. Name what you changed: a test file, a Screen's whole name, part of a test's name, or a file then part of a name to look for in it alone. All the Tests run only on GitHub.
+- After changing the Phone page's look or motion, run `scripts/test "<Screen>"…` on the Screens you changed, then look at `phone_page/shots/contact-sheets/`. In its pull request, show the Before-and-after clips `scripts/before-and-after <ref> "<Screen>"…` makes of those Screens.
 - Describe motion only by its Motion report's numbers, `phone_page/shots/<film>.motion.json`, never by eye.
+- The shell is zsh: quote every pattern holding `*`, as in `--include='*.py'`, or the command doesn't run.
 
 ## Agent skills
 

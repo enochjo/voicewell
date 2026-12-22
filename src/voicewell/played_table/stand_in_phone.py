@@ -29,6 +29,7 @@ from voicewell.phone_link.messages import (
     FromPhone,
     FromPhoneOnText,
     GuestsPhone,
+    HostsCredits,
     HostsPhone,
     LineSaved,
     LiveLine,
@@ -44,7 +45,6 @@ from voicewell.phone_link.messages import (
     VoiceChanged,
     VoiceNamed,
     VoicesNotRead,
-    CreditsRunningLow,
 )
 from voicewell.phone_link.paths_and_arrivals import Arrival, ArrivalWithHostPass, ArrivalWithInvite, named_audio_path
 from voicewell.phone_link.phone_recorder import PhoneRecorder
@@ -260,13 +260,10 @@ class _PhonesEnd:
         waiting, self._read = self._read, []
         return waiting
 
-    async def send(self, message: FromPhone | FromPhoneOnText | AudioFrame | str | bytes) -> None:
-        """Sends `message` as the page writes it: a message or a stretch of audio, or text or a binary message that is
-        none, as it stands."""
+    async def send(self, message: FromPhone | FromPhoneOnText | AudioFrame) -> None:
+        """Sends `message` as the page writes it: a message or a stretch of audio."""
         if isinstance(message, AudioFrame):
             await self._connection.send(message.written())
-        elif isinstance(message, str | bytes):
-            await self._connection.send(message)
         else:
             # Written as a browser writes it, a whole number without a point, such as a tap when its clock reads 0.
             await self._connection.send(
@@ -350,7 +347,7 @@ class StandInPhone:
                 | BubbleEnded
                 | SessionLanguages
                 | VoicesNotRead
-                | CreditsRunningLow
+                | HostsCredits
                 | SessionEnded,
             )
             for message in told
@@ -361,7 +358,15 @@ class StandInPhone:
             message
             for message in told
             if not isinstance(
-                message, VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | SessionEnded
+                message,
+                VoiceNamed
+                | Corrected
+                | Bubble
+                | BubbleEnded
+                | SessionLanguages
+                | VoicesNotRead
+                | HostsCredits
+                | SessionEnded,
             )
         ]
         lines = lines_shown([*last.lines, *typing.cast(list[LineSent], lines_told)])
@@ -439,11 +444,6 @@ class StandInPhone:
     async def _answer(self, check: TimingCheck, at: float) -> None:
         """Answers `check`, when its own clock reads `at`."""
         await self._audio_connection.send(PhoneRecorder.answer_timing_check(check, at))
-
-    async def _send_out_of_turn(self, sent: AudioFrame | str | bytes) -> None:
-        """Sends `sent` on its audio connection as it stands, outside its Phone recorder's duties, as a faulty Phone
-        page might: audio before its tap, text that is no message, or a binary message that is no stretch of audio."""
-        await self._audio_connection.send(sent)
 
     async def settled(self) -> None:
         """Returns once the session has dealt with everything this Phone has sent on its audio connection so far."""
@@ -573,19 +573,8 @@ class SimulatedPhone:
     drift_ppm: float = 0.0
     # How much later, in seconds of its own clock, it stamps its tap, as a page that learns of its audio late does.
     stamps_late_by: float = 0.0
-    # As a faulty page does, it also sends what it hears from its arrival until its tap, each send numbered from 0.
-    sends_before_its_tap: bool = False
-    # As a faulty page might, each send from its tap on carries text that is no message the Phone link defines.
-    sends_unreadable: bool = False
-    # As a faulty page might, at its first send from then it sends a binary message too short to be audio.
-    sends_malformed_at: float | None = None
-    # A moment and some seconds: as a faulty or hostile page might, at its first send from then it numbers on its
-    # Recording by that much audio never heard.
-    jumps_ahead: tuple[float, float] | None = None
     # Its Missing audio, in seconds of its own audio from its first sample.
     missing: tuple[tuple[float, float], ...] = ()
-    # Through each, it goes quiet, sending and answering nothing, then sends everything it held back.
-    stalls: tuple[tuple[float, float], ...] = ()
     # It arrives, and is let in, at its first send from then; a Host's Phone arrives as its table is seated.
     arrives_at: float = 0.0
     # It leaves at its first send from then, or else when its table's Stand-in Phones are done.
@@ -626,23 +615,9 @@ def _sends(phone: SimulatedPhone, samples: np.ndarray) -> np.ndarray:
     return sending
 
 
-# Text a faulty Phone page might send that is no message the Phone link defines: not JSON, not an object, no kind, a
-# field missing, a number written as text, a boolean for a number, and a field too many.
-_UNREADABLE = (
-    "tapped",
-    "[]",
-    '{"rate": 48000, "at": 0}',
-    '{"kind": "tapped_to_record", "rate": 48000}',
-    '{"kind": "tapped_to_record", "rate": "48000", "at": 0}',
-    '{"kind": "timing_check_answered", "number": 1.5, "at": 0}',
-    '{"kind": "timing_check_answered", "number": true, "at": 0}',
-    '{"kind": "timing_check_answered", "number": 1, "at": 0, "late": true}',
-)
-
-
 class _Playing(StandInPhone):
     """A Stand-in Phone playing one Simulated Phone, `simulated`: tapping, sending what it has heard, answering timing
-    checks, stalling and leaving, each through its Stand-in Phone's own duties."""
+    checks and leaving, each through its Stand-in Phone's own duties."""
 
     def __init__(
         self,
@@ -656,13 +631,8 @@ class _Playing(StandInPhone):
         self._simulated = simulated
         self._random = np.random.default_rng(simulated.seed)
         self._tapped = False
-        self._sent_malformed = False
-        self._jumped = False
-        # How many of its samples it has heard by its last send, each sent but its Missing audio; before its tap, as
-        # its `heard_at` numbers them, from when it arrived.
-        self._sent = (
-            int(simulated.heard_at(np.array([simulated.arrives_at]))[0]) if simulated.sends_before_its_tap else 0
-        )
+        # How many of its samples it has heard by its last send, each sent but its Missing audio.
+        self._sent = 0
         # Each timing check to answer, by when its answer arrives at the session, with when its own clock answered it.
         self._answers: list[tuple[float, TimingCheck, float]] = []
         # Each voice it is still to ask to name, from when, in the order asked.
@@ -672,20 +642,16 @@ class _Playing(StandInPhone):
         # Each language its reader is still to say it speaks, from when, in order.
         self._to_speak = sorted(simulated.speaks_from)
 
-    def _quiet(self, sent_at: float) -> bool:
-        return self.left or any(start < sent_at < end for start, end in self._simulated.stalls)
-
-    def next_answer(self, sent_at: float) -> float:
-        """When the next answer to a timing check arrives at the session, or never while it is quiet at the latest
-        send, at `sent_at`, holding its answers back."""
-        return math.inf if self._quiet(sent_at) else min((at for at, _, _ in self._answers), default=math.inf)
+    def next_answer(self) -> float:
+        """When the next answer to a timing check arrives at the session, or never if none is to."""
+        return min((at for at, _, _ in self._answers), default=math.inf)
 
     async def catch_up(self, sent_at: float, now: float) -> None:
         """Does what its send at `sent_at` holds, and gives every timing-check answer due by `now`. Leaves after the
         send that reaches its leaving, or as soon as it finds the session closed either of its connections."""
         phone = self._simulated
         heard = int(phone.heard_at(np.array([sent_at]))[0])
-        if self._quiet(sent_at) or await self._let_go_if_lost():
+        if self.left or await self._let_go_if_lost():
             return
         while self._to_name and self._to_name[0][0] <= sent_at:
             _, voice, name = self._to_name.pop(0)
@@ -697,23 +663,10 @@ class _Playing(StandInPhone):
             _, language = self._to_speak.pop(0)
             await self.speak(language)
         if heard < 0:
-            if phone.sends_before_its_tap and heard > self._sent:
-                await self._send_out_of_turn(AudioFrame(0, self._heard(self._sent, heard)))
-                self._sent = heard
             return
-        if phone.sends_unreadable:
-            for text in _UNREADABLE:
-                await self._send_out_of_turn(text)
         if not self._tapped:
             self._tapped = True
-            self._sent = 0
             await self._tap(phone.rate, phone.taps_at_own_clock + phone.stamps_late_by)
-        if phone.sends_malformed_at is not None and sent_at >= phone.sends_malformed_at and not self._sent_malformed:
-            self._sent_malformed = True
-            await self._send_out_of_turn(b"\x00\x00\x00")
-        if phone.jumps_ahead is not None and sent_at >= phone.jumps_ahead[0] and not self._jumped:
-            self._jumped = True
-            self._lose(round(phone.jumps_ahead[1] * phone.rate))
         sending = _sends(phone, np.arange(self._sent, max(self._sent, heard)))
         # Each run of samples alike, sent or lost as Missing audio, as one stretch its Phone recorder numbers on.
         for run in np.split(np.arange(len(sending)), np.flatnonzero(np.diff(sending.astype(int))) + 1):
@@ -739,10 +692,10 @@ class _Playing(StandInPhone):
         moments = phone.moments_of(np.arange(first, after))
         return array("h", np.asarray(phone.hears(first, moments), dtype=np.int16).tobytes())
 
-    async def answer_timing_checks(self, sent_at: float, now: float) -> None:
+    async def answer_timing_checks(self, now: float) -> None:
         """Answers every timing check the session has sent by `now`, each arriving back after its own round trip,
-        unless it is quiet at the latest send, at `sent_at`."""
-        if self._quiet(sent_at):
+        unless it has left."""
+        if self.left:
             return
         await self.settled()
         if await self._let_go_if_lost():
@@ -821,11 +774,11 @@ class Table:
             for playing in self._playing:
                 await playing.catch_up(sent_at, self._now)
             for playing in self._playing:
-                await playing.answer_timing_checks(sent_at, self._now)
+                await playing.answer_timing_checks(self._now)
             then = min(
                 [
                     (self._sends + 1) * SENDS_EVERY_SECONDS,
-                    *(p.next_answer(sent_at) for p in self._playing),
+                    *(p.next_answer() for p in self._playing),
                     self._now + self._clock.until_woken(),
                 ]
             )

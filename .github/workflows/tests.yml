@@ -1,4 +1,4 @@
-# Every pull request, drafts included, runs the Tests (scripts/test) on GitHub's standard Linux machine, and shows a
+# Every pull request, drafts included, runs all the Tests on GitHub's standard Linux machine, and shows a
 # green or red result on the pull request. They can be switched off and on (gh workflow disable / enable). The Static
 # checks (scripts/check) run only on the Mac.
 name: Tests
@@ -43,4 +43,4 @@ jobs:
 
       - name: Run the Tests
         if: *checking
-        run: time scripts/test
+        run: time uv run --locked python scripts/check_runs.py all

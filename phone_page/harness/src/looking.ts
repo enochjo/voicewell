@@ -5,9 +5,6 @@ import type { Page } from "playwright";
 import type { TryPage } from "../../scripted/src/try";
 import { type Box, givenEveryPage, type Point } from "./phone";
 
-// The most a control's reach is measured to, in CSS pixels from its middle: past the most any test asks of it.
-const MOST_REACH = 40;
-
 // What a page shows: as the pure piece says, the place kind, the sign-in's and what is open; and as drawn, the
 // place's own look, whether the menu's button sits high, so the menu grows down, each pop-up open by its title, each
 // control unfolded, what each text field holds, each control a finger can tap, by its place among those shown, and
@@ -19,8 +16,8 @@ export interface Look {
   readonly popUps: readonly string[];
   readonly unfolded: readonly string[];
   readonly fields: readonly string[];
-  readonly controls: readonly { readonly at: number; readonly name: string; readonly reach: number }[];
-  readonly words: readonly { readonly words: string; readonly control: string | null }[];
+  readonly controls: readonly { readonly at: number; readonly name: string }[];
+  readonly words: readonly string[];
 }
 // What tells one place, menu page or pop-up from another, all `look` shows but its controls, fields and words: a menu
 // page by itself, as it covers the place; the menu's rows by the place, grown up or down.
@@ -39,7 +36,7 @@ export const keyOf = ({ showing, main, menuHigh, popUps, unfolded }: Look) =>
 export async function controlAt(page: Page, name: string): Promise<Point | null> {
   return await page.evaluate((name) => {
     const tapping = window as unknown as Tapping;
-    const control = tapping.controlsShown(0).find((each) => each.name === name);
+    const control = tapping.controlsShown().find((each) => each.name === name);
     return control === undefined ? null : tapping.pointOn(control.at);
   }, name);
 }
@@ -58,49 +55,46 @@ export const draggedBox = async (page: Page, name: string): Promise<Box | null> 
 
 // What `page` shows, as the pure piece says and as drawn.
 export async function looked(page: Page): Promise<Look> {
-  return await page.evaluate(
-    ({ most }) => {
-      const titleOf = (dialog: Element) =>
-        document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? "";
-      const live = (element: Element) =>
-        element.closest("[inert]") === null && element.checkVisibility({ opacityProperty: true });
-      const showing = (window as unknown as TryPage).showing();
-      if (showing === null) {
-        throw new Error("The page is drawn before it is looked at");
-      }
-      const tapping = window as unknown as Tapping;
-      return {
-        showing,
-        main: document.querySelector("#page > main")?.className ?? "",
-        menuHigh: (document.querySelector(".menu-button")?.getBoundingClientRect().top ?? 0) < innerHeight / 2,
-        popUps: [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter(live).map(titleOf),
-        unfolded: [...document.querySelectorAll('[aria-expanded="true"]')]
-          .filter(live)
-          .map((control) => control.getAttribute("aria-label") ?? control.textContent?.trim() ?? ""),
-        fields: [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")]
-          .filter(live)
-          .map((field) => field.value),
-        controls: tapping.controlsShown(most),
-        words: tapping.wordsShown(),
-      };
-    },
-    { most: MOST_REACH },
-  );
+  return await page.evaluate(() => {
+    const titleOf = (dialog: Element) =>
+      document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? "";
+    const live = (element: Element) =>
+      element.closest("[inert]") === null && element.checkVisibility({ opacityProperty: true });
+    const showing = (window as unknown as TryPage).showing();
+    if (showing === null) {
+      throw new Error("The page is drawn before it is looked at");
+    }
+    const tapping = window as unknown as Tapping;
+    return {
+      showing,
+      main: document.querySelector("#page > main")?.className ?? "",
+      menuHigh: (document.querySelector(".menu-button")?.getBoundingClientRect().top ?? 0) < innerHeight / 2,
+      popUps: [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter(live).map(titleOf),
+      unfolded: [...document.querySelectorAll('[aria-expanded="true"]')]
+        .filter(live)
+        .map((control) => control.getAttribute("aria-label") ?? control.textContent?.trim() ?? ""),
+      fields: [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")]
+        .filter(live)
+        .map((field) => field.value),
+      controls: tapping.controlsShown(),
+      words: tapping.wordsShown(),
+    };
+  });
 }
 
 // What a check is given on the page's window to find the controls a finger can tap.
 interface Tapping {
-  // Each control a finger can tap, by its place among the controls shown, by name, and its reach up to `most`: those
-  // shown and not put away, in the page's order, that a finger reaches uncovered once scrolled to.
-  controlsShown(most: number): { readonly at: number; readonly name: string; readonly reach: number }[];
+  // Each control a finger can tap, by its place among the controls shown, by name: those shown and not put
+  // away, in the page's order, that a finger reaches uncovered once scrolled to.
+  controlsShown(): { readonly at: number; readonly name: string }[];
   // Scrolls the control in place `at` among those shown into view, and gives the point on it to tap; null if none is.
   pointOn(at: number): Point | null;
   // Each control shown that takes a drag itself, so nothing scrolls, by its place among those shown and name.
   dragged(): { readonly at: number; readonly name: string }[];
   // The box of the control in place `at` among those shown; null if none is.
   boxOf(at: number): Box | null;
-  // Each run of words shown, with the control a tap on its middle reaches, by name, if any.
-  wordsShown(): Look["words"];
+  // Each run of words shown.
+  wordsShown(): string[];
 }
 
 // Run in the page before its own script: what a check finds the controls a finger can tap with.
@@ -126,22 +120,6 @@ function tappingGiven(): void {
     control.scrollIntoView({ block: "nearest" });
     return pointsOn(control.getBoundingClientRect()).find((point) => reaches(point, control)) ?? null;
   };
-  // The half-side of the largest square centred on `control` a tap anywhere in reaches it, by its corners and the
-  // middles of its sides, up to `most`.
-  const reachOf = (control: Element, most: number) => {
-    const box = control.getBoundingClientRect();
-    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-    let reach = 0;
-    while (
-      reach < most &&
-      [-1, 0, 1].every((across) =>
-        [-1, 0, 1].every((down) => reaches({ x: x + across * (reach + 1), y: y + down * (reach + 1) }, control)),
-      )
-    ) {
-      reach++;
-    }
-    return reach;
-  };
   const shown = () =>
     [...document.querySelectorAll(CONTROLS)].filter((control) => {
       const box = control.getBoundingClientRect();
@@ -154,10 +132,8 @@ function tappingGiven(): void {
       );
     });
   const tapping: Tapping = {
-    controlsShown: (most) =>
-      shown().flatMap((control, place) =>
-        tappedAt(control) === null ? [] : [{ at: place, name: nameOf(control), reach: reachOf(control, most) }],
-      ),
+    controlsShown: () =>
+      shown().flatMap((control, place) => (tappedAt(control) === null ? [] : [{ at: place, name: nameOf(control) }])),
     pointOn: (at) => {
       const control = shown()[at];
       return control === undefined ? null : tappedAt(control);
@@ -175,7 +151,7 @@ function tappingGiven(): void {
       return box === undefined ? null : { x: box.x, y: box.y, width: box.width, height: box.height };
     },
     wordsShown: () => {
-      const runs: { words: string; control: string | null }[] = [];
+      const runs: string[] = [];
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
         const words = text.textContent?.replace(/\s+/g, " ").trim() ?? "";
@@ -183,12 +159,7 @@ function tappingGiven(): void {
         if (words === "" || holder === null || holder.closest("[inert]") !== null || !holder.checkVisibility()) {
           continue;
         }
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        const box = range.getBoundingClientRect();
-        const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-        const control = onScreen(middle) ? document.elementFromPoint(middle.x, middle.y)?.closest(CONTROLS) : null;
-        runs.push({ words: words.slice(0, 60), control: control == null ? null : nameOf(control) });
+        runs.push(words.slice(0, 60));
       }
       return runs;
     },

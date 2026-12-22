@@ -202,9 +202,13 @@ export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
 
-/** @public Tells the Host's Phone that its Credits cover only 5 minutes more of the session, which then ends. */
-export interface CreditsRunningLow {
-  readonly kind: "credits_running_low";
+/** @public
+ * Tells the Host's Phone, as it is let in and at each change, whether its Credits are `low`, so the session soon
+ * ends unless more are bought.
+ */
+export interface HostsCredits {
+  readonly kind: "hosts_credits";
+  readonly low: boolean;
 }
 
 /** @public Tells a Phone that its session has ended, for everyone: nothing more is shown of it. */
@@ -213,7 +217,7 @@ export interface SessionEnded {
 }
 
 /** @public Every message a Phone is sent on its text connection. */
-export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | CreditsRunningLow | SessionEnded;
+export type ToPhone = HostsPhone | GuestsPhone | LineSaved | LiveLine | LiveLineEnded | VoiceChanged | VoiceNamed | Corrected | Bubble | BubbleEnded | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
 /**
  * Each message the Session app sends a Phone on its text connection, by its kind: the JSON type of each of its
@@ -232,7 +236,7 @@ const toPhoneFields = {
   bubble_ended: { id: "whole number" },
   session_languages: { spoken: "strings", here: "whole number", change: "session change", language: "string or none", yours: "yes or no" },
   voices_not_read: {},
-  credits_running_low: {},
+  hosts_credits: { low: "yes or no" },
   session_ended: {},
 } as const satisfies {
   readonly [Kind in ToPhone["kind"]]: Readonly<Record<string, FieldType>>;

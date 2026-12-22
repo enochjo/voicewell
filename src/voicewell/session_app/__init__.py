@@ -27,10 +27,10 @@ from voicewell.phone_link import (
     Bubble,
     BubbleEnded,
     Corrected,
-    CreditsRunningLow,
     EndSession,
     FromPhoneOnText,
     GuestsPhone,
+    HostsCredits,
     HostsPhone,
     LineSaved,
     LiveLine,
@@ -108,6 +108,8 @@ class SessionApp:
         self._unused_host_passes: set[str] = set()
         # Every Phone let in as the Host's that hasn't left, the only ones that may end the session.
         self._hosts: set[Phone] = set()
+        # Whether the Host's Credits are low, as the Front desk last said.
+        self._credits_low = False
         # One invite for the whole session, so every Phone the Host shares it with gets in.
         self._invite = secrets.token_urlsafe(16)
         self._voices = voices
@@ -173,11 +175,15 @@ class SessionApp:
         """Ends the session as it ends ENDS_BEFORE_STOP before its GPU's stop, as when its Host's Credits run out."""
         self._end_asked.set()
 
-    async def warn_credits_low(self) -> None:
-        """Tells every Host's Phone in the session that its Credits cover only a few minutes more, returning once sent."""
+    async def credits_are(self, *, low: bool) -> None:
+        """Holds whether the Host's Credits are `low` from now on, telling every Host's Phone in the session when that
+        changes and each as it is let in."""
+        if low == self._credits_low:
+            return
+        self._credits_low = low
         for phone in self._hosts:
-            phone.tell(CreditsRunningLow())
-            await phone.told_all()
+            phone.tell(HostsCredits(low))
+        await self._told_all()
 
     def haiku_used(self) -> TokensUsed:
         """Every token Anthropic has charged the session for so far, of Haiku's answers."""
@@ -197,6 +203,7 @@ class SessionApp:
                 self._unused_host_passes.remove(host_pass)
                 self._hosts.add(phone)
                 phone.tell(HostsPhone(self._invite, phone.audio_path, self._group_name))
+                phone.tell(HostsCredits(self._credits_low))
                 if self._voices_not_read:
                     phone.tell(VoicesNotRead())
             case ArrivalWithInvite(invite) if invite == self._invite:

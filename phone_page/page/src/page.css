@@ -31,24 +31,12 @@ html {
   background: var(--page);
   /* Pulled past its top or bottom, the page stays put rather than rubber-banding, which carries its fixed parts away. */
   overscroll-behavior: none;
-  /* What is scrolled into view, as by VoiceOver, stops clear of the strip below, not faded out under it. */
+  /* What is scrolled into view, as by VoiceOver, stops clear of a place's foot, not faded out under it. */
   scroll-padding-bottom: var(--menu-strip);
 }
-#page > main {
-  box-sizing: border-box;
-  min-height: var(--visible-height);
-  padding: calc(var(--safe-top) + var(--margin)) calc(var(--safe-area-right) + var(--margin)) var(--menu-strip)
-    calc(var(--safe-area-left) + var(--margin));
-}
-/* The strip the menu's button first sits in, in the page's own colour, so whatever scrolls down there fades out above
-   the button rather than showing under it. */
-#page::after {
-  content: "";
-  position: fixed;
-  inset: auto 0 0;
-  z-index: var(--layer-above);
-  height: var(--menu-strip);
-  background: linear-gradient(transparent, var(--page) var(--menu-strip-fade));
+/* The room a menu's button moved from its first place needs, for whatever is under it to be scrolled clear. */
+#page {
+  padding-block: var(--menu-room-above) var(--menu-room-beyond);
 }
 button,
 input {

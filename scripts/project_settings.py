@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # for pytest, or <program>.test.ts for Vitest, whose vitest.config.ts includes the same.
 SEAM_TEST = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*\.test\.ts)$")
 
+# Where the Harness leaves the Drawing, from the root.
+SHOTS = Path("phone_page/shots")
+
 with (ROOT / "pyproject.toml").open("rb") as _file:
     _SETTINGS = tomllib.load(_file)["tool"]
 

@@ -1,12 +1,22 @@
 // The pop-up: the one modal surface, growing out of what was tapped, keeping to what the screen shows as its content or
 // the keyboard changes, and closing back, solid, into what it grew from. What it holds comes from the place using it. Its
 // look is parts.css.
-import { createContext, type ReactNode, useContext, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { type Clock, useClock } from "./clock";
 import { BackIcon } from "./icons";
-import { moved, type Timed, useChanged } from "./motion";
-import { MS_PER_SECOND, tokenNumber } from "./token_values";
+import { firstArrives, moved, movedAlong, type Timed, useChanged } from "./motion";
+import { tokenNumber } from "./token_values";
 import "./parts.css";
 
 /** What an element is given so that a pop-up grows from it by `name`; no two elements shown at once share a name. */
@@ -59,56 +69,164 @@ const WORDS_SHOW: Timed = { lasts: "--motion-words", waits: [], eases: "gently" 
 const SHRINKS: Timed = { lasts: "--motion-snap", waits: ["--motion-words"], eases: "snappy" };
 const SHADOW_GOES: Timed = { ...SHRINKS, eases: "gently" };
 
+/** What one layer of a pop-up shows: its title over its content. */
+export interface Shown {
+  readonly title: string;
+  readonly children: ReactNode;
+}
+
+/** A page of a pop-up, named by its `key`, which grows from its row, named `from`, over the pop-up, and goes `back`. */
+export interface PopUpPage extends Shown {
+  readonly key: string;
+  readonly from: string;
+  readonly back: () => void;
+}
+
 /**
- * 5. Pop-up: the one modal surface, grown out of what is named `from` over a frosted page and shrunk back once not
- * `open`, then `closed` is told; only it and what is named `alsoLive` can be reached, and a tap around it is `left`.
+ * 5. Pop-up: the one modal surface, grown from `from` on the frosted page, and shrunk back once not `open`, then `closed`;
+ * a tap around all but `alsoLive` is `left`. Its `page`, if any, lies over it, covering it whole wherever it is `placed`.
  */
 export function PopUp({
   from,
   open,
   placed,
   title,
-  back,
-  veiled,
+  page,
   alsoLive,
   left,
   closed,
   children,
-}: {
+}: Shown & {
   readonly from: string;
   readonly open: boolean;
-  readonly placed: (wanted: { readonly width: number; readonly height: number }, from: Box) => Placed;
-  readonly title: string;
-  readonly back: (() => void) | null;
-  readonly veiled: boolean;
+  readonly placed: Placing;
+  readonly page: PopUpPage | null;
   readonly alsoLive: string | null;
   readonly left: () => void;
   readonly closed: () => void;
-  readonly children: ReactNode;
+}) {
+  const veil = useRef<HTMLButtonElement>(null);
+  const first = useRef<LayerDrawn>(null);
+  const firstDraw = useContext(FirstDraw);
+  const [frosted, setFrosted] = useState(() => firstDraw.current);
+  useLayoutEffect(() => setFrosted(true), []);
+  useChanged(veil, ["opacity"], FROSTS, [frosted && open]);
+  const [pageShown, pageGone, times] = useKept(open ? page : null);
+  const pageDrawn = pageShown === null ? null : `${pageShown.key} ${times}`;
+  // The page last fully grown, which covers what is under it until it goes back into it.
+  const [grown, setGrown] = useState(() => (firstDraw.current ? pageDrawn : null));
+  const covered = pageDrawn !== null && grown === pageDrawn && (page !== null || !open);
+  const both = { placed, alsoLive };
+  return createPortal(
+    <>
+      <button
+        type="button"
+        aria-label="Close"
+        className={frosted && open ? "pop-up-veil open" : "pop-up-veil"}
+        ref={veil}
+        onClick={left}
+      />
+      <Layer
+        {...both}
+        from={from}
+        open={open}
+        title={title}
+        back={null}
+        around={veil}
+        drawn={first}
+        under={null}
+        covered={covered}
+        grown={null}
+        closed={closed}
+      >
+        {children}
+      </Layer>
+      {pageShown === null ? null : (
+        <Layer
+          key={pageDrawn}
+          {...both}
+          // Back shrinks it into its row; closing the whole pop-up, into what that grew from.
+          from={open ? pageShown.from : from}
+          open={open && page !== null}
+          title={pageShown.title}
+          back={pageShown.back}
+          around={null}
+          drawn={null}
+          under={first}
+          covered={false}
+          grown={() => setGrown(pageDrawn)}
+          closed={pageGone}
+        >
+          {pageShown.children}
+        </Layer>
+      )}
+    </>,
+    document.body,
+  );
+}
+
+// Where a pop-up whose content is as big as `wanted` sits, grown from what is at `from`.
+type Placing = (wanted: { readonly width: number; readonly height: number }, from: Box) => Placed;
+
+// A layer of a pop-up as drawn: its surface and content; how tall it was last laid out for; and `refit`, which puts it
+// at once where it now sits.
+interface LayerDrawn {
+  readonly surface: HTMLElement;
+  readonly content: HTMLElement;
+  readonly tall: () => number;
+  readonly refit: () => void;
+}
+
+// One layer of a pop-up, grown from `from`, or over the layer `under`, at least as tall, and back into it if `from` has
+// gone. `covered`, it is hidden and moves at once, unseen; `grown` is told once it is full size.
+function Layer({
+  from,
+  open,
+  placed,
+  title,
+  back,
+  around,
+  alsoLive,
+  drawn,
+  under,
+  covered,
+  grown,
+  closed,
+  children,
+}: Shown & {
+  readonly from: string;
+  readonly open: boolean;
+  readonly placed: Placing;
+  readonly back: (() => void) | null;
+  readonly around: RefObject<HTMLElement | null> | null;
+  readonly alsoLive: string | null;
+  readonly drawn: RefObject<LayerDrawn | null> | null;
+  readonly under: RefObject<LayerDrawn | null> | null;
+  readonly covered: boolean;
+  readonly grown: (() => void) | null;
+  readonly closed: () => void;
 }) {
   const shape = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const fromLook = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const veil = useRef<HTMLButtonElement>(null);
   const shadow = useRef<HTMLDivElement>(null);
   const solid = useRef<HTMLDivElement>(null);
   const arriving = useRef<HTMLDivElement>(null);
   // The latest of what may change while it is open, read as it grows, refits and closes.
-  const latest = useRef({ from, placed, closed });
-  latest.current = { from, placed, closed };
+  const latest = useRef({ from, placed, covered, grown, closed });
+  latest.current = { from, placed, covered, grown, closed };
   const way = useRef<Box | null>(null);
   const firstDraw = useContext(FirstDraw);
-  const [shown, setShown] = useState(() => firstDraw.current);
   const [words, setWords] = useState(() => firstDraw.current);
   const titled = useId();
   const clock = useClock();
-  useChanged(veil, ["opacity"], FROSTS, [shown]);
   useChanged(inner, ["opacity"], WORDS_SHOW, [words]);
+  useChanged(surface, ["opacity"], WORDS_SHOW, [covered]);
 
   // Opening: drawn exactly over what was tapped, with its corners, it grows out of it, and what was tapped is hidden,
-  // unless it is the menu's button, which stays over it as its ✕. The words come in once it has mostly grown.
+  // unless it is the menu's button, its ✕. Its words come in once it is full size, so its edge cuts none off.
   useLayoutEffect(() => {
     const element = shape.current;
     const box = inner.current;
@@ -127,10 +245,14 @@ export function PopUp({
     }
     // Where what it grows from was last seen, for one gone since.
     let start = boxOf(tapped);
+    let tall = 0;
     const placedNow = (): Box => {
       const home = named(latest.current.from);
       start = home === null ? start : boxOf(home);
-      const placedFor = (height: number) => latest.current.placed({ width: wants.offsetWidth, height }, start);
+      const placedFor = (height: number) => {
+        tall = Math.max(height, under?.current?.tall() ?? 0);
+        return latest.current.placed({ width: wants.offsetWidth, height: tall }, start);
+      };
       let at = placedFor(wants.offsetHeight);
       // Too tall to show whole, it ends after a whole row or button.
       const ends = wants.offsetHeight > at.scrollsPast ? lastWholeWithin(wants, at.scrollsPast) : null;
@@ -146,40 +268,37 @@ export function PopUp({
     let end = placedNow();
     if (!grows) {
       // Its title may have wrapped to leave the menu's button its room, which one that grows refits to on the way.
-      const refitted = placedNow();
-      end = moves(end, refitted) ? refitted : end;
+      const again = placedNow();
+      end = moves(end, again) ? again : end;
     }
     way.current = end;
     if (tapped !== null && from !== alsoLive) {
       tapped.style.visibility = "hidden";
     }
-    const released = modal([
-      element,
-      ...(veil.current === null ? [] : [veil.current]),
-      ...(live === null ? [] : [live]),
-    ]);
+    const released = modal([element, ...(around?.current ? [around.current] : []), ...(live === null ? [] : [live])]);
     if (!element.contains(document.activeElement)) {
       element.focus({ preventScroll: true });
     }
     let stopWaiting: (() => void) | null = null;
     if (grows) {
-      setShown(true);
-      void scaledBetween(clock, element, box, end, start, end, GROWS);
+      void scaledBetween(clock, element, box, end, start, end, GROWS).then(() => {
+        if (way.current !== null) {
+          latest.current.grown?.();
+        }
+      });
       // It first looks like what it grows from, its own look coming in over that as it grows, what it grew from staying
       // under it, so nothing shows through, until it has all but grown.
       cornersAs(first, start, end);
       const allBut = tokenNumber(element, "--motion-grow-all-but");
       void moved(clock, own, [{ opacity: 0 }, { opacity: 1, offset: allBut }, { opacity: 1 }], GROWS);
       void moved(clock, first, [{ opacity: 1 }, { opacity: 1, offset: allBut }, { opacity: 0 }], GROWS);
-      const grow = tokenNumber(element, GROWS.lasts);
-      stopWaiting = clock.after((grow / MS_PER_SECOND) * tokenNumber(element, "--motion-grow-words-in"), () =>
-        setWords(true),
-      );
+      stopWaiting = clock.after(firstArrives(element, GROWS), () => setWords(true));
     } else {
       void scaledBetween(clock, element, box, end, end, end, null);
     }
-    // As its content changes, or the keyboard comes or goes, it moves to where it now sits.
-    const refit = () => {
+    // As its content changes, or what it must cover, or the keyboard comes or goes, it moves to where it now sits, at
+    // once while covered.
+    const refit = (atOnce: boolean) => {
       const was = way.current;
       if (was === null) {
         return;
@@ -188,16 +307,23 @@ export function PopUp({
       if (!moves(was, now)) {
         return;
       }
-      void scaledBetween(clock, element, box, now, was, now, GROWS);
+      void scaledBetween(clock, element, box, now, was, now, atOnce || latest.current.covered ? null : GROWS);
       way.current = now;
     };
-    const resized = new ResizeObserver(refit);
+    if (drawn !== null) {
+      drawn.current = { surface: own, content: wants, tall: () => tall, refit: () => refit(true) };
+    }
+    const resized = new ResizeObserver(() => refit(false));
     resized.observe(wants);
-    window.visualViewport?.addEventListener("resize", refit);
+    if (under?.current) {
+      resized.observe(under.current.content);
+    }
+    const shownAnew = () => refit(false);
+    window.visualViewport?.addEventListener("resize", shownAnew);
     return () => {
       stopWaiting?.();
       resized.disconnect();
-      window.visualViewport?.removeEventListener("resize", refit);
+      window.visualViewport?.removeEventListener("resize", shownAnew);
       released();
       if (tapped !== null) {
         tapped.style.visibility = "";
@@ -231,8 +357,9 @@ export function PopUp({
     }
     way.current = null;
     setWords(false);
-    setShown(false);
-    const closesInto = named(latest.current.from);
+    // What is under it may have changed as it closed, and is where it now sits before being closed into.
+    under?.current?.refit();
+    const closesInto = named(latest.current.from) ?? under?.current?.surface ?? null;
     if (closesInto === null) {
       latest.current.closed();
       return;
@@ -251,23 +378,14 @@ export function PopUp({
   // What it shrinks into is drawn over it as it is now, as its words may change on the way; the menu's button, kept over
   // every pop-up, shows itself.
   useLayoutEffect(() => {
-    const home = named(from);
+    const home = named(from) ?? under?.current?.surface ?? null;
     if (into.current !== null && home !== null && from !== alsoLive) {
       arriving.current?.replaceChildren(pictureOf(home, into.current));
     }
   });
 
-  return createPortal(
+  return (
     <>
-      {veiled ? (
-        <button
-          type="button"
-          aria-label="Close"
-          className={shown ? "pop-up-veil open" : "pop-up-veil"}
-          ref={veil}
-          onClick={left}
-        />
-      ) : null}
       {open ? null : (
         <div className="pop-up-closing" inert>
           <div className="pop-up-shadow" ref={shadow} />
@@ -285,7 +403,7 @@ export function PopUp({
         data-closing={open ? undefined : ""}
       >
         <div className="pop-up-from" ref={fromLook} />
-        <div className="pop-up-surface" ref={surface}>
+        <div className={covered ? "pop-up-surface covered" : "pop-up-surface"} ref={surface}>
           <div
             className={words ? "pop-up-inner" : "pop-up-inner hidden"}
             ref={inner}
@@ -307,21 +425,29 @@ export function PopUp({
           </div>
         </div>
       </div>
-    </>,
-    document.body,
+    </>
   );
 }
 
-// How far down `content`, a pop-up's, its last row or button to end within `most` CSS pixels ends, a pixel short, so none
-// of the next shows as the pop-up scales; null where none does.
+// How far down `content`, a pop-up's, to end it within `most` CSS pixels: after its last row or button whole there, a
+// pixel short, so none of the next shows as the pop-up scales; else above a line of words cut there; null for neither.
 function lastWholeWithin(content: HTMLElement, most: number): number | null {
-  const scale = content.getBoundingClientRect().height / content.offsetHeight || 1;
-  const top = content.getBoundingClientRect().top;
-  const ends = [...content.querySelectorAll(".list-row, .pop-up-body button")].map(
-    (row) => (row.getBoundingClientRect().bottom - top) / scale,
+  const { top, height } = content.getBoundingClientRect();
+  const scale = height / content.offsetHeight || 1;
+  const down = (at: number) => (at - top) / scale;
+  const ends = [...content.querySelectorAll(".list-row, .pop-up-body button")].map((row) =>
+    down(row.getBoundingClientRect().bottom),
   );
   const last = ends.filter((end) => end <= most).at(-1);
-  return last === undefined ? null : last - 1;
+  if (last !== undefined) {
+    return last - 1;
+  }
+  const words = document.createRange();
+  const lines = [...content.querySelectorAll(".pop-up-body .calm")].flatMap((said) => {
+    words.selectNodeContents(said);
+    return [...words.getClientRects()].map((line) => ({ top: down(line.top), bottom: down(line.bottom) }));
+  });
+  return lines.find((line) => line.top < most && line.bottom > most)?.top ?? null;
 }
 
 // Marks whether `scrolls`, what scrolls in a pop-up, has more below, which its look fades into.
@@ -466,9 +592,6 @@ function cornersAs(look: HTMLElement, shape: Cornered, at: Box): void {
   });
 }
 
-// How many steps the inside of a pop-up is scaled back in as its shape scales, so its words keep their size; guessed.
-const COUNTER_STEPS = 12;
-
 /**
  * Moves `shape`, laid out at `at`, from showing over `from` to showing over `to`, as `timed` says, or at once if null, by
  * scaling it, its `inside` scaled back as far so what it holds keeps its size; each is drawn as it ends once it has moved.
@@ -483,20 +606,22 @@ function scaledBetween(
   timed: Timed | null,
 ): Promise<void> {
   laidOutAt(shape, at);
-  const across = (box: Box) => box.width / at.width;
-  const down = (box: Box) => box.height / at.height;
-  const counter = Array.from({ length: COUNTER_STEPS + 1 }, (_, step) => {
-    const through = step / COUNTER_STEPS;
-    const x = across(from) + (across(to) - across(from)) * through;
-    const y = down(from) + (down(to) - down(from)) * through;
-    return { transform: `scale(${1 / x}, ${1 / y})`, offset: through };
-  });
-  const drawnTo = (element: HTMLElement, keyframes: Keyframe[]) => {
-    const drawn = drawnAsLast(element, keyframes);
-    return timed === null ? Promise.resolve() : moved(clock, element, drawn, timed);
+  const boxAt = (through: number): Box => {
+    const between = (side: keyof Box) => from[side] + (to[side] - from[side]) * through;
+    return { left: between("left"), top: between("top"), width: between("width"), height: between("height") };
   };
-  void drawnTo(inside, counter);
-  return drawnTo(shape, [{ transform: over(from, at) }, { transform: over(to, at) }]);
+  const shapeAt = (through: number) => ({ transform: over(boxAt(through), at) });
+  const insideAt = (through: number) => {
+    const { width, height } = boxAt(through);
+    return { transform: `scale(${at.width / width}, ${at.height / height})` };
+  };
+  Object.assign(shape.style, shapeAt(1));
+  Object.assign(inside.style, insideAt(1));
+  if (timed === null) {
+    return Promise.resolve();
+  }
+  void movedAlong(clock, inside, insideAt, timed);
+  return movedAlong(clock, shape, shapeAt, timed);
 }
 
 // Lays `element` out at `at`, measured from its layer's or the screen's top left.
@@ -570,6 +695,8 @@ function pictureOf(element: HTMLElement, at: Cornered): HTMLElement {
     position: "absolute",
     margin: "0",
     opacity: "1",
+    // It casts its own shadow where it stands.
+    boxShadow: "none",
     overflow: "hidden",
     borderRadius: at.corners.map((corner) => `${corner}px`).join(" "),
     background: `linear-gradient(${own}, ${own}) ${getComputedStyle(behind).backgroundColor}`,

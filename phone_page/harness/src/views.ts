@@ -1,26 +1,22 @@
-// What one view of a place shows, read in the page as drawn: words cut off, words and controls under what covers the
-// screen, controls reachable behind a pop-up, a Bubble's divider, how the page overscrolls, and the QR code's room.
+// What one view of a place shows, read in the page as drawn: words cut off, controls reachable behind a pop-up, a Bubble's divider, how the page overscrolls, and the QR code's room.
 
 import type { Page } from "playwright";
-import { type Box, type Covering, coveringIn, type Figures, type State } from "./phone";
+import { type Box, type Covering, type Figures, type State } from "./phone";
 
-/** What one view shows: words cut off, and by what; words or controls on the notch, home bar or under the keyboard;
- * controls reachable behind the top pop-up; the page's overscroll-behavior-y; the QR code, where measured; and the
+/** What one view shows: words cut off, and by what; controls reachable behind the top pop-up; the page's overscroll-behavior-y; the QR code, where measured; and the
  * `divider`, how far the first Bubble's most different row between words and words heard, across over half its width,
  * differs from its surface in a colour channel out of 255, null where no such Bubble shows uncovered. */
 export interface ViewShown {
   readonly cut: readonly string[];
-  readonly covered: readonly string[];
   readonly reachable: readonly string[];
   readonly divider: number | null;
   readonly overscroll: string;
   readonly code: CodeShown | null;
 }
 
-// What the view drawn on `page` in `state` shows, the QR code measured only as the place `opens`, unscrolled.
+// What the view drawn on `page` in `state` shows, the QR code read only as the place `opens`, unscrolled.
 export async function viewShown(page: Page, state: State, opens: boolean): Promise<ViewShown> {
   return {
-    covered: await page.evaluate(covered, coveringIn(state)),
     cut: await page.evaluate(cutOff),
     reachable: await page.evaluate(reachableBehind),
     divider: await dividerFound(page, state.figures),
@@ -159,87 +155,6 @@ export function coveringDrawn(covering: Covering | null): void {
   document.body.append(drawn);
 }
 
-// Run in the page: each run of words or control `covering` covers: on the notch or the home bar, but what scrolls
-// with the page while it can still scroll it out from under them, as on the phone; or kept under the keyboard.
-function covered(covering: Covering): string[] {
-  const found = new Set<string>();
-  // Whether the page can scroll what moves with it out from under `part`: down from under the notch, up from the home bar.
-  const scrollsClear = (part: Box) =>
-    part.y < innerHeight / 2
-      ? window.scrollY > 0
-      : window.scrollY < document.documentElement.scrollHeight - innerHeight - 1;
-  // The part of `box` left once `from` and each box around it that clips it cut it, or null where none is.
-  const shownOf = (from: Element | null, box: DOMRect) => {
-    let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
-    for (let at = from; at !== null; at = at.parentElement) {
-      if (getComputedStyle(at).overflow !== "visible") {
-        const edge = at.getBoundingClientRect();
-        [left, top, right, bottom] = [
-          Math.max(left, edge.left),
-          Math.max(top, edge.top),
-          Math.min(right, edge.right),
-          Math.min(bottom, edge.bottom),
-        ];
-      }
-    }
-    return right > left && bottom > top ? { left, top, right, bottom } : null;
-  };
-  const on = (shown: { left: number; top: number; right: number; bottom: number }, part: Box) =>
-    shown.left < part.x + part.width &&
-    shown.right > part.x &&
-    shown.top < part.y + part.height &&
-    shown.bottom > part.y;
-  const fixed = (element: Element) => {
-    for (let at: Element | null = element; at !== null; at = at.parentElement) {
-      if (getComputedStyle(at).position === "fixed") {
-        return true;
-      }
-    }
-    return false;
-  };
-  const live = (element: Element) =>
-    element.closest("[inert]") === null && element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  // What covers the part of `element` shown, `shown`, as named.
-  const coveredBy = (element: Element, shown: { left: number; top: number; right: number; bottom: number }) => {
-    const kept = fixed(element);
-    if (covering.hardware.some((part) => on(shown, part) && (kept || !scrollsClear(part)))) {
-      return "on the notch or the home bar";
-    }
-    return covering.keyboard !== null && kept && on(shown, covering.keyboard) ? "hidden by the keyboard" : null;
-  };
-  // The frosted page around a pop-up, which closes it, covers the whole screen and draws nothing on the hardware.
-  const coversTheScreen = (box: DOMRect) =>
-    box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight;
-  for (const control of document.querySelectorAll("button, input, a[href], [role=button]")) {
-    const box = control.getBoundingClientRect();
-    const shown = live(control) && !coversTheScreen(box) ? shownOf(control.parentElement, box) : null;
-    const by = shown === null ? null : coveredBy(control, shown);
-    if (by !== null) {
-      found.add(
-        `${control.getAttribute("aria-label") ?? control.textContent?.trim() ?? control.tagName}", a control, ${by}`,
-      );
-    }
-  }
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
-    const words = text.textContent?.trim() ?? "";
-    const holder = text.parentElement;
-    if (words === "" || holder === null || !live(holder)) {
-      continue;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    for (const line of range.getClientRects()) {
-      const shown = shownOf(holder, line);
-      const by = shown === null ? null : coveredBy(holder, shown);
-      if (by !== null) {
-        found.add(`${words.slice(0, 60)}", words, ${by}`);
-      }
-    }
-  }
-  return [...found];
-}
-
 // How far the first Bubble's line between its words and the same words heard beneath differs from the Bubble's own
 // surface, as View has it; null where no such Bubble is shown on screen uncovered.
 async function dividerFound(page: Page, figures: Figures): Promise<number | null> {
@@ -325,8 +240,7 @@ function reachableBehind(): string[] {
   ];
 }
 
-// Run in the page: each run of words cut off, by an ellipsis or an edge, with what cut it off; words the floating menu
-// button covers are laid_out.ts's.
+// Run in the page: each run of words cut off, by an ellipsis or an edge, with what cut it off.
 function cutOff(): string[] {
   const cut = new Set<string>();
   // Whether `inside` scrolls up and down within `clipping`, so what lies past its top or bottom is scrolled to.

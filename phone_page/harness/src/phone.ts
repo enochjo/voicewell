@@ -413,7 +413,7 @@ export const STEPS_A_SECOND = 120;
 export const MOST_TIME = 3;
 // How far, in seconds, each step goes as the page is let stand still unfilmed: as far as the feed's glide counts one
 // frame for, so it glides as it would.
-const SETTLING_STEP = 0.1;
+export const SETTLING_STEP = 0.1;
 
 // Steps the page's time on until nothing that ends, such as a menu growing, is still moving; what moves for good, such
 // as the waiting card's stripes, is left moving. Fails if the page never stands still.
@@ -434,9 +434,14 @@ export async function settled(page: Page): Promise<void> {
   );
 }
 
-// Steps the page's time on, a frame at a time and unseen, until `until` holds in the page or `most` seconds have
+// Steps the page's time on, `step` seconds at a time and unseen, until `until` holds in the page or `most` seconds have
 // passed; gives whether it held.
-export async function steppedUntil(page: Page, until: "gliding" | "moving", most: number): Promise<boolean> {
+export async function steppedUntil(
+  page: Page,
+  until: "gliding" | "moving",
+  most: number,
+  step: number,
+): Promise<boolean> {
   return await page.evaluate(
     async ({ until, step, steps }) => {
       const tried = window as unknown as TryPage;
@@ -451,6 +456,6 @@ export async function steppedUntil(page: Page, until: "gliding" | "moving", most
       }
       return true;
     },
-    { until, step: 1 / STEPS_A_SECOND, steps: Math.round(most * STEPS_A_SECOND) },
+    { until, step, steps: Math.round(most / step) },
   );
 }

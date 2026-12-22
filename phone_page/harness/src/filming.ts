@@ -8,6 +8,7 @@ import { type Closing, type ClosingReport, closingOn } from "./closing";
 import { darkroomOpened, FILMSTRIP_GAP, sideBySide } from "./darkroom";
 import { pictureWritten } from "./drawing_files";
 import { type Edges, MOST_TIME, type Picture, type Point, STEPS_A_SECOND } from "./phone";
+import { typingUndone } from "./typing";
 
 // How many moves a finger dragging makes between where it presses and where it lifts.
 const FINGER_MOVES = 10;
@@ -221,7 +222,8 @@ async function filmstripOf(pictures: readonly Picture[]): Promise<Uint8Array> {
 }
 
 /** @public One film's Motion report: its numbers and what each is of, and those of one loop of what an opening
- * leaves moving for good. */
+ * leaves moving for good. Left out are what words typing into a Bubble move, and the waiting card's coming and going
+ * when the session is ready at once. */
 export interface MotionReport {
   // How many frames the motion lasted, from the first, drawn as the gesture ends, to the first standing still.
   readonly frames: number;
@@ -285,6 +287,29 @@ export interface Frame {
   readonly animations: readonly { readonly as: string; readonly far: readonly number[] }[];
   readonly moving: boolean;
   readonly loop: number;
+  // The feed, and each item in it, in order: how tall it is, the space above it, and whether it is the calm line shown
+  // until anyone speaks.
+  readonly feed: {
+    readonly id: number;
+    readonly items: readonly {
+      readonly id: number;
+      readonly high: number;
+      readonly above: number;
+      readonly calm: boolean;
+      readonly bubble: {
+        readonly id: number;
+        readonly box: Edges;
+        // The words typed into it so far.
+        readonly words: string;
+        // Its words and what stands in line with them, and how tall one line of them is and all they take are.
+        readonly inLine: readonly number[];
+        readonly line: number;
+        readonly lines: number;
+      } | null;
+    }[];
+  } | null;
+  // The waiting card, whether the session is ready, so it turns into the button, and its words and fill, which fade then.
+  readonly waiting: { readonly id: number; readonly ready: boolean; readonly fades: readonly number[] } | null;
 }
 
 // Run in the page: how long, in seconds, the longest motion that ends, set off since the gesture began, has left.
@@ -414,6 +439,69 @@ async function framesDrawn({
       holds.set(holder, cut);
       return cut;
     };
+    const numberOf = (element: Element) => {
+      const known = numbers.get(element);
+      if (known !== undefined) {
+        return known;
+      }
+      numbered.counted = (numbered.counted ?? 0) + 1;
+      numbers.set(element, numbered.counted);
+      return numbered.counted;
+    };
+    // How tall one line of `runs` is, and all they take, each at most a pixel over, as lines are laid out in 64ths of one.
+    const linesOf = (runs: readonly Element[]) => {
+      const [run] = runs;
+      const line = run === undefined ? 0 : Math.ceil(Number.parseFloat(getComputedStyle(run).lineHeight));
+      const tops = runs
+        .flatMap((each) => [...each.getClientRects()])
+        .filter(({ width }) => width > 0)
+        .map(({ top }) => top)
+        .sort((one, other) => one - other);
+      const lines = line * tops.filter((top, at) => at === 0 || top - (tops[at - 1] ?? 0) > line / 2).length;
+      return { line, lines };
+    };
+    const feedNow = (): Frame["feed"] => {
+      const feed = document.querySelector(".feed");
+      if (feed === null) {
+        return null;
+      }
+      const items = [...feed.children].map((item) => {
+        const bubble = item.querySelector(".bubble");
+        const at = bubble?.getBoundingClientRect();
+        const runs = [...(bubble?.querySelectorAll(":scope > span") ?? [])];
+        return {
+          id: numberOf(item),
+          // To the 64th of a pixel the page is laid out in, as an item rising in measures a hair off.
+          high: Math.round(item.getBoundingClientRect().height * 64) / 64,
+          above: Number.parseFloat(getComputedStyle(item).marginTop),
+          calm: item.matches(".listening"),
+          bubble:
+            bubble === null || at === undefined
+              ? null
+              : {
+                  id: numberOf(bubble),
+                  box: [at.left, at.top, at.right, at.bottom] as const,
+                  words: runs
+                    .filter((run) => run.matches(".final, .partial"))
+                    .map((run) => run.textContent)
+                    .join(" "),
+                  inLine: runs.map(numberOf),
+                  ...linesOf(runs),
+                },
+        };
+      });
+      return { id: numberOf(feed), items };
+    };
+    const card = document.querySelector<HTMLElement>(".waiting-card");
+    const feed = feedNow();
+    const waiting =
+      card === null
+        ? null
+        : {
+            id: numberOf(card),
+            ready: card.dataset.ready === "true",
+            fades: [...card.querySelectorAll(":scope > :is(.waiting-fill, .waiting-content)")].map(numberOf),
+          };
     const shown = [];
     for (const element of document.body.querySelectorAll("*")) {
       const whole = element.getBoundingClientRect();
@@ -432,10 +520,7 @@ async function framesDrawn({
       ) {
         continue;
       }
-      if (!numbers.has(element)) {
-        numbered.counted = (numbered.counted ?? 0) + 1;
-        numbers.set(element, numbered.counted);
-      }
+      const id = numberOf(element);
       const within: number[] = [];
       for (let holder = element.parentElement; holder !== null; holder = holder.parentElement) {
         const number = numbers.get(holder);
@@ -444,7 +529,7 @@ async function framesDrawn({
         }
       }
       shown.push({
-        id: numbers.get(element) ?? 0,
+        id,
         what: named(element),
         within,
         box: [at.left, at.top, at.right, at.bottom] as const,
@@ -490,6 +575,8 @@ async function framesDrawn({
       }),
       moving: clock.moving(),
       loop: Math.max(0, ...loops),
+      feed,
+      waiting,
     };
   }
 
@@ -510,18 +597,33 @@ async function framesDrawn({
   return frames;
 }
 
-// The Motion report of `frames`, the motion a gesture set off, from the page `before` it to the page `after` it
-// settled, and of `loop`, one loop of what it set moving for good after; null if it set nothing so.
+// The Motion report of `drawn`, the motion a gesture set off, from the page `before` it to the page `settled` after it,
+// leaving out what MotionReport says it does.
 function motionReported(
   before: Frame,
-  frames: readonly Frame[],
-  after: Frame,
+  drawn: readonly Frame[],
+  settled: Frame,
   target: Edges | null,
 ): Omit<MotionReport, "loop" | "closing"> {
+  const undone = typingUndone([before, ...drawn, settled]).slice(1);
+  const frames = undone.slice(0, -1);
+  const after = undone.at(-1) ?? settled;
+  const passing = passingCard(before, drawn);
+  const fadesInPassing = (id: number) =>
+    frames.some((frame) =>
+      shownIn(frame)
+        .get(id)
+        ?.within.some((holder) => passing?.fades.includes(holder)),
+    );
   const first = frames[0] ?? after;
   const last = frames.at(-1) ?? after;
   const everyId = idsIn(frames);
-  const moving = movingIn(frames);
+  // What was there before and only typing moves may still have been put off by something else as the gesture began, as is
+  // the feed by a new Bubble that comes whole, and then stands still.
+  const typed = [...movingIn(drawn), ...feedGivenABubble(before, drawn[0])].filter(
+    (id) => boxIn(before, id) !== undefined,
+  );
+  const moving = [...new Set([...movingIn(frames), ...typed])];
   // Off from what was there before: itself; or, new, whichever is nearest of the same kind of thing drawn there, what
   // holds it drawn there, filled, and what was touched, grown out of from within; nothing if it isn't shown yet.
   const startSnaps = moving.map((id) => {
@@ -538,6 +640,10 @@ function motionReported(
                 .filter((each) => each.what === what || holders.includes(each.id))
                 .map((each) => apart(start, each.box)),
               target === null ? Number.POSITIVE_INFINITY : outside(start, target),
+              // A card passing by starts whole.
+              passing?.box !== undefined && holders.includes(passing.id)
+                ? outside(start, passing.box)
+                : Number.POSITIVE_INFINITY,
             )
           : apart(start, was);
     return { px: round(px), what };
@@ -545,8 +651,10 @@ function motionReported(
   // Off from what is there after: itself, or, gone, whatever it shrinks into; nothing if it no longer shows.
   const endSnaps = moving.map((id) => {
     const end = boxIn(last, id);
-    const settled = boxIn(after, id);
-    const px = end === undefined ? 0 : settled === undefined ? nearest(end, after) : apart(end, settled);
+    const rests = boxIn(after, id);
+    const gone = boxIn(drawn.at(-1), id) ?? end;
+    const px =
+      end === undefined || gone === undefined ? 0 : rests === undefined ? nearest(gone, settled) : apart(end, rests);
     return { px: round(px), what: whatIs(frames, id) };
   });
   // Past its end, edge by edge, in the way that edge travels.
@@ -573,6 +681,7 @@ function motionReported(
       ...new Set(
         everyId
           .filter((id) => boxIn(first, id) === undefined && boxIn(after, id) === undefined)
+          .filter((id) => !fadesInPassing(id))
           .map((id) => whatIs(frames, id)),
       ),
     ].sort(),
@@ -580,6 +689,25 @@ function motionReported(
     springyOvershoot: most(overshoots.filter((each) => each.springy).map(({ px, what }) => ({ px, what }))),
   };
 }
+
+// The waiting card that came with the first of `frames` and turned into the button within them, the session being ready
+// at once: its number, its box as it came, and what of it fades; null for none, as for one already there `before`.
+function passingCard(
+  before: Frame,
+  frames: readonly Frame[],
+): { readonly id: number; readonly box: Edges | undefined; readonly fades: readonly number[] } | null {
+  const card = frames[0]?.waiting ?? null;
+  const turned = frames.some(({ waiting }) => waiting?.id === card?.id && waiting?.ready);
+  return card === null || before.waiting?.id === card.id || !turned
+    ? null
+    : { id: card.id, box: boxIn(frames[0], card.id), fades: card.fades };
+}
+
+// The feed's number, where `now` shows a Bubble in it that `before` didn't.
+const feedGivenABubble = (before: Frame, now: Frame | undefined) =>
+  now?.feed?.items.some(({ id, bubble }) => bubble !== null && !before.feed?.items.some((item) => item.id === id))
+    ? [now.feed.id]
+    : [];
 
 // What a pop-up's shape is called in a frame.
 const POP_UP = "div.pop-up";

@@ -174,7 +174,7 @@ Nine evenly spaced frames of the motion a gesture sets off on the Phone page, or
 _Avoid_: Recording, video
 
 **Motion report**:
-The numbers a check measures for one **Filmstrip**'s motion: whether only transform and opacity animate, the largest jump against neighbouring frames, start snap, end snap, flashes and overshoot, and how solid a closing pop-up stays and whether what it shrinks into pops in; quoted in place of judging motion by eye.
+The numbers a check measures for one **Filmstrip**'s motion: whether only transform and opacity animate, the largest jump against neighbouring frames, start snap, end snap, flashes and overshoot, and how solid a closing pop-up stays and whether what it shrinks into pops in. It leaves out what words typing into a **Bubble** move, and a waiting card coming and going at once when the session is ready at once; quoted in place of judging motion by eye.
 _Avoid_: Smoothness
 
 **Before-and-after clip**:
@@ -190,5 +190,5 @@ What tests each **Screen** the same way, as a finger and a stepped clock would: 
 _Avoid_: Fixture, helpers, test utils
 
 **Drawing**:
-One run of the **Harness** over the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made, kept under the code it drew; a drawing of some **Screens** only is partial. Its index lists each file by a name the shell needs no quotes for, with its readable name, its **Screen** and the tap made on it.
+One run of the **Harness** over the **Screens** named, on the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made; the next replaces it. Its index names the code drawn and lists each file by a name the shell needs no quotes for, with its readable name, its **Screen** and the tap made on it.
 _Avoid_: Run, shots folder

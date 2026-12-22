@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Compares a ref's Phone page with this tree's, as it stands: makes one Before-and-after clip of each changed Screen, with its stills and
-# an index, in phone_page/before-and-after/, and prints the command that posts them. Only a Mac makes them.
+# Compares the Screens named on a ref's Phone page and this tree's, making a Before-and-after clip of each changed or new one, and
+# prints the command that posts them. Only on a Mac; exits 1 if a Screen can't be compared, 2 if a name isn't a Screen's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/entry.sh
 source scripts/entry.sh
-(($# == 1)) || entry_refuses "Name one ref to compare this tree with: scripts/before-and-after <ref>."
+(($# > 0)) || entry_refuses "Name a ref to compare this tree with, then Screens: scripts/before-and-after <ref> \"<Screen>\"…"
 [[ $(uname) == Darwin ]] || entry_refuses "Only a Mac makes Before-and-after clips."
-commit=$(git rev-parse --verify "$1^{commit}")
+ref=$1
+shift
+commit=$(git rev-parse --verify --quiet "$ref^{commit}") \
+  || entry_refuses "\"$ref\" is no commit. Name the ref to compare with first: scripts/before-and-after <ref> \"<Screen>\"…"
 match_lock_files
+uv run --locked python scripts/check_runs.py screens "$@"
 needs webkit
 
 work=$(mktemp -d)
 work_removed() { rm -rf "$work"; }
 entry_finally work_removed
+echo "Building the Phone page at $ref."
 # Both take a few seconds, side by side.
 swiftc -suppress-warnings scripts/before_and_after_clip.swift -o "$work/clip" &
 clip_maker=$!
@@ -24,5 +29,5 @@ git archive "$commit" | tar -x -C "$work/before"
 uv run --locked bash -c 'cd "$1" && npm ci --prefer-offline --no-audit --no-fund --loglevel=error >&2 &&
   node_modules/.bin/vite build --config vite.try.config.ts --logLevel error' _ "$work/before"
 wait "$clip_maker"
-uv run --locked node scripts/before_and_after.mjs "$1" "$work/before/phone_page/try_dist" "$work/clip"
+uv run --locked node scripts/before_and_after.mjs "$ref" "$work/before/phone_page/try_dist" "$work/clip" "$@"
 echo "Done in $(awk -v s="$entry_started" -v e="$(entry_now)" 'BEGIN { printf "%.0f", e - s }') s."

@@ -5,7 +5,7 @@ A new ask is its definition, its place in FRONT_DESK_ASKS and the Session app's 
 import hmac
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from voicewell.anthropic import TokensUsed
@@ -16,12 +16,12 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
 __all__ = [
-    "CREDITS_LOW_ASK",
+    "CREDITS_ASK",
     "END_ASK",
     "HAIKU_USED_ASK",
     "HOST_PASS_ASK",
     "INVITE_ASK",
-    "CreditsLowAnswer",
+    "CreditsToldAnswer",
     "EndingAnswer",
     "FrontDeskAsk",
     "HaikuUsedAnswer",
@@ -29,6 +29,7 @@ __all__ = [
     "InviteAnswer",
     "carries",
     "carrying",
+    "credits_ask",
 ]
 
 log = logging.getLogger(__name__)
@@ -56,8 +57,8 @@ class SessionJobs(Protocol):
         """Ends the session the way it ends shortly before RunPod stops its GPU."""
         ...
 
-    async def warn_credits_low(self) -> None:
-        """Tells the Host's Phone that its Credits cover only a few minutes more."""
+    async def credits_are(self, *, low: bool) -> None:
+        """Holds whether the Host's Credits are `low` from now on, telling each Host's Phone when that changes."""
         ...
 
     def haiku_used(self) -> TokensUsed:
@@ -68,7 +69,11 @@ class SessionJobs(Protocol):
 @dataclass(frozen=True)
 class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
     """One Front desk ask: where on a session's GPU it is asked, and the answer it gets, made carrying the Shared secret
-    of the GPU asked. Building one registers it nowhere; FRONT_DESK_ASKS lists every ask the GPU end answers."""
+    of the GPU asked, and what it `tells` the session, if anything. Building one registers it nowhere; FRONT_DESK_ASKS
+    lists every ask the GPU end answers."""
+
+    # Each thing it tells the session, by the header that carries it.
+    tells: tuple[tuple[str, str], ...] = ()
 
     async def make(
         self, session_address: str, shared_secret: str, transport: "httpx2.AsyncBaseTransport"
@@ -82,7 +87,9 @@ class FrontDeskAsk[Answer: DataclassInstance](Ask[SessionJobs, Answer]):
             async with httpx2.AsyncClient(
                 base_url=session_address, transport=transport, timeout=ANSWER_SECONDS
             ) as client:
-                response = await client.request(self.method, self.path, headers=carrying(shared_secret))
+                response = await client.request(
+                    self.method, self.path, headers=carrying(shared_secret) | dict(self.tells)
+                )
         except httpx2.TransportError:
             # A GPU that is still starting can't be reached yet.
             return None
@@ -142,15 +149,20 @@ async def _end(jobs: SessionJobs, headers: Mapping[str, str]) -> EndingAnswer:
 
 
 @dataclass(frozen=True)
-class CreditsLowAnswer:
-    """The answer to the Credits-low ask: that the Host's Phone is told."""
+class CreditsToldAnswer:
+    """The answer to the Credits ask: that the session holds what it was told."""
 
-    kind: Literal["credits_low"] = "credits_low"
+    kind: Literal["credits_told"] = "credits_told"
 
 
-async def _warn_credits_low(jobs: SessionJobs, headers: Mapping[str, str]) -> CreditsLowAnswer:
-    await jobs.warn_credits_low()
-    return CreditsLowAnswer()
+# The header the Credits ask carries whether they are low in, and what it says when they are.
+CREDITS_LOW_HEADER = "Credits-Low"
+LOW = "yes"
+
+
+async def _credits_are(jobs: SessionJobs, headers: Mapping[str, str]) -> CreditsToldAnswer:
+    await jobs.credits_are(low=headers[CREDITS_LOW_HEADER] == LOW)
+    return CreditsToldAnswer()
 
 
 @dataclass(frozen=True)
@@ -176,11 +188,22 @@ INVITE_ASK = FrontDeskAsk("/front-desk/invite", _give_invite)
 # The ask to end the session, made when its Host's Credits can't cover its next minute.
 END_ASK = FrontDeskAsk("/front-desk/end", _end)
 
-# The ask to warn the Host's Phone, made when its Credits cover 5 minutes or fewer.
-CREDITS_LOW_ASK = FrontDeskAsk("/front-desk/credits-low", _warn_credits_low)
+# The ask that tells the session whether its Host's Credits are low, made each minute as credits_ask gives it.
+CREDITS_ASK = FrontDeskAsk("/front-desk/credits", _credits_are)
 
 # The ask for the tokens Haiku was charged for so far, made each minute to charge the Host for them.
 HAIKU_USED_ASK = FrontDeskAsk("/front-desk/haiku-used", _report_haiku_used)
 
 # Every Front desk ask, in the order defined, each answered by the GPU end.
-FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (HOST_PASS_ASK, INVITE_ASK, END_ASK, CREDITS_LOW_ASK, HAIKU_USED_ASK)
+FRONT_DESK_ASKS: tuple[FrontDeskAsk[Any], ...] = (
+    HOST_PASS_ASK,
+    INVITE_ASK,
+    END_ASK,
+    CREDITS_ASK,
+    HAIKU_USED_ASK,
+)
+
+
+def credits_ask(*, low: bool) -> FrontDeskAsk[CreditsToldAnswer]:
+    """The Credits ask, telling the session whether its Host's Credits are `low`."""
+    return replace(CREDITS_ASK, tells=((CREDITS_LOW_HEADER, LOW if low else "no"),))

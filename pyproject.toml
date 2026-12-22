@@ -203,7 +203,6 @@ check-typed-exception = true
 # The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
 "scripts/memory_budget.py" = ["TID251"]
 "scripts/check_runs.py" = ["TID251"]
-"scripts/test_shoot.py" = ["TID251"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -243,12 +242,12 @@ webkit-browser-mb = 660
 # every 2 s, 2463 MB more than with one open, over 11 pages.
 webkit-page-mb = 225
 
-# Run one seam's tests by hand as `uv run pytest <its test file>`.
+# scripts/test runs pytest; on the Mac, one started any other way is refused (scripts/memory_budget.py).
 [tool.pytest.ini_options]
-# Every run reserves from the Mac's memory budget, however it was started (scripts/memory_budget.py).
+# Every run reserves from the Mac's memory budget (scripts/memory_budget.py).
 pythonpath = ["scripts"]
-# Where the Python programs and the tooling are, so their tests beside them.
-testpaths = ["src", "scripts"]
+# Where the Python programs are, so their tests beside them.
+testpaths = ["src"]
 # Each passed test's folder goes as it ends, so no later run is left it to delete. "none" would lock no folder, and a
 # run that ends would delete those of the runs beside it.
 tmp_path_retention_policy = "failed"

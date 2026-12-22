@@ -135,6 +135,8 @@ export type Place =
       readonly sourceLanguages: readonly string[];
       readonly here: number;
       readonly notes: readonly Note[];
+      // Whether the Host's Credits are low, as the session last told the Host's page; a Guest's is never told.
+      readonly creditsLow: boolean;
       // While someone names a voice, and until the naming card has shrunk away; else null.
       readonly naming: Naming | null;
       readonly mark: string | null;
@@ -144,17 +146,12 @@ export type Place =
       // Its way back in after its connection dropped, everything it shows staying meanwhile; null while it is connected.
       readonly reconnecting: Reconnecting | null;
     }
-  // The page's Phone connection closed as `closed` and the page can't go on in its session: it stays on the session,
-  // showing the `feed` it had, or none if it was never let in, and says why at the feed's end with a way back in. It
-  // keeps what it needs to ask the Front desk again: its `mark`, if any, whether it was `hosting`, and its `inviting`.
+  // The page's Phone connection closed as `closed` and the page can't go on in its session, or was never let in: it stays
+  // on the session as it `was`, saying at its foot why, with a way back in.
   | {
       readonly kind: "session_lost";
-      readonly speaks: string | null;
       readonly closed: ClosedAs;
-      readonly feed: PlaceOf<"in_session"> | null;
-      readonly mark: string | null;
-      readonly hosting: boolean;
-      readonly inviting: Inviting | null;
+      readonly was: PlaceOf<"joining" | "in_session">;
     };
 
 /** @public The places of kind `Kind`, with what each of those keeps. */
@@ -674,11 +671,13 @@ export function next(place: Place, happening: Happening): Step {
       return place.kind === "starting_up" ? { place: { ...place, silent: true }, effects: [] } : unchanged(place);
     case "speaks_chosen":
       return afterChoosing(place, happening.language);
-    case "back_in_tapped":
+    case "back_in_tapped": {
       assertShowing(place, "session_lost");
-      return place.mark === null
-        ? { place: { kind: "start", speaks: place.speaks, problem: null }, effects: [] }
-        : startingUp(place.speaks, place.mark, 0, place.hosting, place.inviting);
+      const { was } = place;
+      return was.mark === null
+        ? { place: { kind: "start", speaks: was.speaks, problem: null }, effects: [] }
+        : startingUp(was.speaks, was.mark, 0, hostsPage(was), was.inviting);
+    }
     case "join_tapped":
       assertShowing(place, "in_session");
       if (place.speaks === null) {
@@ -798,7 +797,7 @@ export function next(place: Place, happening: Happening): Step {
         };
       }
       const mark = place.kind === "in_session" && place.hosting !== null ? place.mark : startHostedBy(place);
-      if (mark === null) {
+      if (mark === null || place.kind === "session_lost") {
         throw new Error(`The page got End session while showing ${place.kind}, which isn't the Host's`);
       }
       return {
@@ -1020,6 +1019,7 @@ export const WORDS = {
   join: "Join",
   tryAgain: "Try again",
   reconnecting: "Connection lost. Reconnecting.",
+  creditsLow: "Credits are running low. Buy Credits in the menu to carry on, or the session ends when they run out.",
   turnOnMic: "Turn on mic",
 } as const;
 
@@ -1449,6 +1449,16 @@ export function invitedShown(place: PlaceOf<"in_session">): {
   };
 }
 
+/** @public
+ * The session whose feed the page shows on `place`: a live one's, and a lost one's once someone had spoken; else null.
+ */
+export function feedOn(place: PlaceOf<"in_session" | "session_lost">): PlaceOf<"in_session"> | null {
+  if (place.kind === "in_session") {
+    return place;
+  }
+  return place.was.kind === "in_session" && place.was.bubbles.length > 0 ? place.was : null;
+}
+
 /** @public The calm line the Host's page and a Guest's show in a session no one has spoken in yet; null once there are
  * Bubbles. */
 export function listeningLine(place: PlaceOf<"in_session">): string | null {
@@ -1456,16 +1466,25 @@ export function listeningLine(place: PlaceOf<"in_session">): string | null {
 }
 
 /** @public
- * What the foot of the session on `place` shows over its feed: a note that the page is reconnecting; or the button that
- * turns the mic on, which the phone wouldn't do without a tap. Null for nothing.
+ * What the foot of the session on `place` says, a line each: how its connection stands, unless well, then that the
+ * Host's Credits are low; and the button to carry on with, if any, by what tapping it is: the way back in, or the mic.
  */
-export function footShown(
-  place: PlaceOf<"in_session">,
-): { readonly kind: "note"; readonly text: string } | { readonly kind: "mic"; readonly button: string } | null {
-  if (place.reconnecting !== null) {
-    return { kind: "note", text: WORDS.reconnecting };
+export function footShown(place: PlaceOf<"in_session" | "session_lost">): {
+  readonly lines: readonly string[];
+  readonly button: { readonly label: string; readonly tapped: Happening } | null;
+} {
+  const session = place.kind === "session_lost" ? place.was : place;
+  const credits = session.kind === "in_session" && session.creditsLow ? [WORDS.creditsLow] : [];
+  if (place.kind === "session_lost") {
+    return {
+      lines: [lostBecause(place.closed, hostsPage(place.was)), ...credits],
+      button: { label: WORDS.tryAgain, tapped: { kind: "back_in_tapped" } },
+    };
   }
-  return place.recorder.kind === "refused" ? { kind: "mic", button: WORDS.turnOnMic } : null;
+  return {
+    lines: [...(place.reconnecting === null ? [] : [WORDS.reconnecting]), ...credits],
+    button: place.recorder.kind === "refused" ? { label: WORDS.turnOnMic, tapped: { kind: "record_tapped" } } : null,
+  };
 }
 
 // Asking the Front desk, with `headers`, after `after` seconds, to end the session while it starts.
@@ -1757,26 +1776,9 @@ function lostBecause(closed: ClosedAs, hosting: boolean): string {
   }
 }
 
-/** @public
- * What a page that lost its session shows, at the place it was on: the session's feed as it was, or none when it was
- * never let in or no one had spoken yet; then why, and Try again.
- */
-export function lostShown(place: PlaceOf<"session_lost">): {
-  readonly feed: PlaceOf<"in_session"> | null;
-  readonly line: string;
-  readonly back: string;
-} {
-  return {
-    feed: place.feed !== null && place.feed.bubbles.length > 0 ? place.feed : null,
-    line: lostBecause(place.closed, place.hosting),
-    back: WORDS.tryAgain,
-  };
-}
-
 // A Phone connection closed as `closed`: either one ends the session for the page, which says why and lets go of every
 // connection and the mic; a Recording started meanwhile is let go of as it starts.
 function afterClosed(place: Place, connection: Connection, closed: ClosedAs): Step {
-  const speaks = "speaks" in place ? place.speaks : null;
   switch (place.kind) {
     case "joining":
     case "in_session": {
@@ -1799,19 +1801,10 @@ function afterClosed(place: Place, connection: Connection, closed: ClosedAs): St
             effects: [...lettingGo, askingProgress(place.mark, ASKED_AGAIN_AFTER)],
           };
         }
-        const back = startingUp(speaks, place.mark, ASKED_AGAIN_AFTER, hostsPage(place), place.inviting);
+        const back = startingUp(place.speaks, place.mark, ASKED_AGAIN_AFTER, hostsPage(place), place.inviting);
         return { place: back.place, effects: [...lettingGo, ...back.effects] };
       }
-      const lost: Place = {
-        kind: "session_lost",
-        speaks,
-        closed,
-        feed: place.kind === "in_session" ? { ...place, naming: null, reconnecting: null } : null,
-        mark: place.mark,
-        hosting: hostsPage(place),
-        inviting: place.inviting,
-      };
-      return { place: lost, effects: lettingGo };
+      return { place: { kind: "session_lost", closed, was: place }, effects: lettingGo };
     }
     case "start":
     case "starting":
@@ -1885,6 +1878,7 @@ function afterTold(place: Place, message: ToPhone): Step {
           sourceLanguages: [],
           here: 0,
           notes: [],
+          creditsLow: false,
           naming: null,
           mark: place.mark,
           inviting:
@@ -1948,14 +1942,9 @@ function afterTold(place: Place, message: ToPhone): Step {
         "needs doing.";
       return { place: { ...place, notes: [...place.notes, { after, text }] }, effects: [] };
     }
-    // Told the Host's Phone alone, by the Front desk through the session.
-    case "credits_running_low": {
+    case "hosts_credits":
       assertShowing(place, "in_session");
-      const after = Math.max(-1, ...place.bubbles.map((bubble) => bubble.id));
-      const text =
-        "5 minutes of Credits left. Buy Credits in the menu to carry on, or the session ends when they run out.";
-      return { place: { ...place, notes: [...place.notes, { after, text }] }, effects: [] };
-    }
+      return { place: { ...place, creditsLow: message.low }, effects: [] };
     // In the Phone's Target language, as heard or translated.
     case "bubble":
     case "bubble_ended":
@@ -2773,11 +2762,12 @@ function hostedHere(place: Place): boolean {
     case "starting":
       return true;
     case "starting_up":
-    case "session_lost":
       return place.hosting;
     case "joining":
     case "in_session":
       return hostsPage(place);
+    case "session_lost":
+      return hostsPage(place.was);
     case "start":
     case "session_ended":
       return false;

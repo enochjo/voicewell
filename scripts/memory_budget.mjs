@@ -31,9 +31,14 @@ async function held(args) {
   return { first, answer, givenBack };
 }
 
-// Vitest's global setup: the run, refused when another from this checkout runs or waits, saying any wait last.
-export default async function aRun() {
-  const { first, givenBack } = await held(["run", String(process.pid), "vitest", ...process.argv.slice(2)]);
+// Vitest's global setup: its part of the run scripts/test started. Started any other way on the Mac, it is refused.
+export default () => runHeld("tests");
+
+// A run, refused when another from this checkout runs or waits, saying any wait last.
+export const aRun = () => runHeld("run");
+
+async function runHeld(kind) {
+  const { first, givenBack } = await held([kind, String(process.pid), "vitest", ...process.argv.slice(2)]);
   const [, run] = first.split(" ");
   if (run) {
     process.env.VOICEWELL_RUN = run;

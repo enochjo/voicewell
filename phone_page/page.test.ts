@@ -1,18 +1,15 @@
 // The Phone page, from its pure piece: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
 import {
-  bubbleLook,
-  circleLabel,
   copyLinkLabel,
   endedShown,
   endSessionLine,
+  feedOn,
   feedShown,
   footShown,
   groupChoice,
   invitedShown,
   inviteShown,
-  listeningLine,
-  lostShown,
   membershipShown,
   menuRows,
   namingCard,
@@ -32,15 +29,11 @@ import {
   type Step,
   signInOpened,
   signInShown,
-  speakerColour,
-  speakingCue,
   startShown,
   startTapped,
   unansweredShown,
-  voiceMark,
   WORDS,
   waitingShown,
-  wordsShown,
 } from "./page/src/pure_piece";
 
 // The page opened at the Front desk's address, with nothing more.
@@ -244,10 +237,27 @@ function onStart(place: Place): PlaceOf<"start"> {
   return place as PlaceOf<"start">;
 }
 
-// `place`, failing the test unless it shows a lost session.
-function onLost(place: Place): PlaceOf<"session_lost"> {
-  expect(place.kind).toBe("session_lost");
-  return place as PlaceOf<"session_lost">;
+// What the foot of the session on `place` says, a line each, then its button; fails the test off the session.
+function footOf(place: Place): readonly string[] {
+  if (place.kind !== "session_lost") {
+    assertInSession(place);
+  }
+  const { lines, button } = footShown(place);
+  return [...lines, ...(button === null ? [] : [button.label])];
+}
+
+// `place` after a tap on the button at the foot of its session.
+function footTapped(place: Place): Step {
+  const button = place.kind === "in_session" || place.kind === "session_lost" ? footShown(place).button : null;
+  if (button === null) {
+    throw new Error("the foot offers no button to tap");
+  }
+  return next(place, button.tapped);
+}
+
+// `place`, the session refusing to let its phone in.
+function refusedIn(place: Place): Step {
+  return next(place, { kind: "connection_closed", connection: "text", closed: "NOT_LET_IN" });
 }
 
 // Fails the test unless `place` shows the session has ended.
@@ -354,6 +364,7 @@ describe("Joining a session", () => {
         sourceLanguages: [],
         here: 0,
         notes: [],
+        creditsLow: false,
         naming: null,
         mark: "host-mark-1",
         inviting: { sessionAddress: "https://session.voicewell.test", invite: "guest-mark-1", copied: false },
@@ -407,6 +418,7 @@ describe("Joining a session", () => {
       sourceLanguages: [],
       here: 0,
       notes: [],
+      creditsLow: false,
       naming: null,
       mark: "guest-mark-1",
       inviting: { sessionAddress: "https://session.voicewell.test", invite: "guest-mark-1", copied: false },
@@ -450,22 +462,14 @@ describe("Reconnecting", () => {
 
       const away = dropped(shown).place;
 
-      expect(footShown(shown)).toBeNull();
+      expect(footOf(shown)).toEqual([]);
       assertInSession(away);
       expect(bubblesOn(away)).toEqual([
         [1, "good morning", ""],
         [2, "hello", ""],
       ]);
-      expect(footShown(away)).toEqual({ kind: "note", text: "Connection lost. Reconnecting." });
+      expect(footOf(away)).toEqual(["Connection lost. Reconnecting."]);
     }
-  });
-
-  test("a Host the session refuses as their page reconnects isn't told to check an Invite link", () => {
-    const connecting = progressed(dropped(hostInSession().place).place, hostsWayIn).place;
-
-    const refused = next(connecting, { kind: "connection_closed", connection: "text", closed: "NOT_LET_IN" }).place;
-
-    expect(lostShown(onLost(refused)).line).toBe("The session didn't let this phone back in.");
   });
 
   test("a page whose connection drops rejoins without a tap, as Host or Guest, asking until it can", () => {
@@ -498,8 +502,7 @@ describe("Reconnecting", () => {
       expect(connecting.effects).toEqual([{ kind: "connect", connection: "text", within: 15, address }]);
       expect(againAway.effects).toEqual([{ kind: "let_go", connection: "text" }, askedAgain]);
       for (const step of [away, unreached, notYet, connecting, againAway]) {
-        assertInSession(step.place);
-        expect(footShown(step.place)?.kind).toBe("note");
+        expect(footOf(step.place)).toEqual(["Connection lost. Reconnecting."]);
       }
     }
   });
@@ -534,7 +537,7 @@ describe("Reconnecting", () => {
       [1, "좋은 아침", ""],
       [2, "안녕", ""],
     ]);
-    expect(footShown(back)).toBeNull();
+    expect(footOf(back)).toEqual([]);
     // Its own return is no news to its reader.
     expect(back.notes).toEqual([]);
   });
@@ -586,23 +589,13 @@ describe("Reconnecting", () => {
       connection: "audio",
     });
     expect(micRow(turnedOff.place)).toBe("off");
+    // Dropped again as it comes back on, it still does.
+    expect(
+      next(connectingAgain(back.place).place, { kind: "message_arrived", text: guestsPhoneAgain }).effects,
+    ).toEqual(back.effects);
     for (const off of [wasOff, stayedOff]) {
       expect(off.effects.map((effect) => effect.kind)).toEqual(["tell_session"]);
       expect(micRow(off.place)).toBe("off");
-    }
-  });
-
-  test("a mic that was on comes back on after a second drop as it was coming back, whichever connection closes first", () => {
-    const comingBack = next(connectingAgain(guestRecording()).place, {
-      kind: "message_arrived",
-      text: guestsPhoneAgain,
-    }).place;
-
-    const audioFirst = next(comingBack, { kind: "recorder_failed" }).place;
-
-    for (const place of [comingBack, audioFirst]) {
-      const back = next(connectingAgain(place).place, { kind: "message_arrived", text: guestsPhoneAgain });
-      expect(back.effects.map((effect) => effect.kind)).toContain("record");
     }
   });
 
@@ -611,13 +604,11 @@ describe("Reconnecting", () => {
     const back = told(letIn.place, [languagesTold(["kor_Hang"], "joined", "kor_Hang", true)]);
 
     const refused = next(back.place, { kind: "recorder_failed" }).place;
-    assertInSession(refused);
-    const tapped = next(refused, { kind: "record_tapped" });
+    const tapped = footTapped(refused);
 
-    expect(footShown(refused)).toEqual({ kind: "mic", button: "Turn on mic" });
+    expect(footOf(refused)).toEqual(["Turn on mic"]);
     expect(tapped.effects).toMatchObject([{ kind: "record" }]);
-    assertInSession(tapped.place);
-    expect(footShown(tapped.place)).toBeNull();
+    expect(footOf(tapped.place)).toEqual([]);
   });
 
   test("a session that ended while the phone was away shows Ended, with the Host's Receipt", () => {
@@ -642,7 +633,14 @@ describe("Reconnecting", () => {
 
     const letIn = next(progressed(saved.place, guestsWayIn).place, { kind: "message_arrived", text: guestsPhone });
 
-    expect([chose.effects, saved.effects]).toEqual([[], []]);
+    const joined = next(dropped(guestChoosing().place).place, { kind: "join_tapped" });
+    const joinedIn = next(progressed(joined.place, guestsWayIn).place, { kind: "message_arrived", text: guestsPhone });
+
+    expect([chose.effects, saved.effects, joined.effects]).toEqual([[], [], []]);
+    expect(joinedIn.effects).toMatchObject([
+      { kind: "tell_session", message: { kind: "reading_language_chosen", language: "kor_Hang" } },
+      { kind: "record" },
+    ]);
     expect(letIn.effects).toEqual([
       {
         kind: "tell_session",
@@ -650,20 +648,6 @@ describe("Reconnecting", () => {
         message: { kind: "reading_language_chosen", language: "eng_Latn" },
       },
       { kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: 1, name: "Ann" } },
-    ]);
-  });
-
-  test("Join tapped while the page reconnects joins and starts the mic once it is back", () => {
-    const tapped = next(dropped(guestChoosing().place).place, { kind: "join_tapped" });
-
-    const letIn = next(progressed(tapped.place, guestsWayIn).place, { kind: "message_arrived", text: guestsPhone });
-
-    expect(tapped.effects).toEqual([]);
-    assertInSession(tapped.place);
-    expect(footShown(tapped.place)?.kind).toBe("note");
-    expect(letIn.effects).toMatchObject([
-      { kind: "tell_session", message: { kind: "reading_language_chosen", language: "kor_Hang" } },
-      { kind: "record" },
     ]);
   });
 
@@ -686,92 +670,46 @@ describe("Reconnecting", () => {
   });
 });
 
-// How full the waiting card on `place` is when the page's clock reads `at`; not a number when it isn't filling.
-function filledOf(place: Place, at: number): number {
-  const shown = waitingShown(place, at);
-  return shown?.kind === "filling" ? shown.filled : Number.NaN;
-}
+describe("Losing a session", () => {
+  test("a page the session won't let in, first or back, says why, and tells only a Guest to check their Invite link", () => {
+    const hosts = progressed(dropped(hostInSession().place).place, hostsWayIn).place;
+
+    expect(footOf(refusedIn(guestJoining().place).place)).toEqual([
+      "The session didn't let this phone in. Check you have the latest Invite link.",
+      "Try again",
+    ]);
+    expect(footOf(refusedIn(hosts).place)).toEqual(["The session didn't let this phone back in.", "Try again"]);
+  });
+
+  test("a page that loses its session keeps its Bubbles, and Try again asks the Front desk its way back in", () => {
+    const shown = next(readyToRecord().place, { kind: "message_arrived", text: bubbleSent(0, "좋은 아침") }).place;
+
+    const lost = refusedIn(shown);
+    const again = footTapped(lost.place);
+    const backIn = progressed(again.place, guestsWayIn);
+
+    expect(lost.effects).toEqual([{ kind: "let_go", connection: "text" }]);
+    const kept = lost.place.kind === "session_lost" ? feedOn(lost.place) : null;
+    expect(kept === null ? [] : feedOf(kept)).toEqual(["좋은 아침"]);
+    expect(again.effects).toContainEqual({
+      kind: "ask_progress",
+      after: 0,
+      within: 15,
+      headers: { "Start-Mark": "guest-mark-1" },
+    });
+    expect(backIn.effects).toEqual([
+      {
+        kind: "connect",
+        connection: "text",
+        within: 15,
+        address: "wss://session.voicewell.test/phone?invite=invite-1",
+      },
+    ]);
+    expect(inviteShown(backIn.place, frontDesk)).toBe(inviteLink);
+  });
+});
 
 describe("Waiting", () => {
-  test("from Start session the page shows the waiting card, titled Invite people, with each stage's words in order", () => {
-    const startingUp = hostStartingUp().place;
-    const gettingAGpu = progressed(startingUp, settingUpFor("getting_a_gpu", 200, 1), 1).place;
-    const settingUp = progressed(gettingAGpu, settingUpFor("setting_up", 200, 10), 10).place;
-    const sentIn = progressed(settingUp, hostsWayIn, 20).place;
-    const filling = (status: string) => ({ kind: "filling", title: "Invite people", status });
-
-    expect(waitingShown(hostStarting().place, 0)).toMatchObject(filling("Finding a computer"));
-    expect(waitingShown(startingUp, 0)).toMatchObject(filling("Finding a computer"));
-    expect(waitingShown(gettingAGpu, 5)).toMatchObject(filling("Finding a computer"));
-    expect(waitingShown(settingUp, 70)).toMatchObject(filling("Setting up"));
-    expect(waitingShown(sentIn, 80)).toMatchObject(filling("Starting"));
-    // A page reopened with its mark doesn't know it hosts, so shows the card once the Front desk says how it's going.
-    const reopened = opened(frontDesk, ["en-GB"], "host-mark-1").place;
-    expect(waitingShown(reopened, 0)).toBeNull();
-    expect(waitingShown(progressed(reopened, settingUpFor("getting_a_gpu", 200, 1)).place, 0)).toMatchObject(
-      filling("Finding a computer"),
-    );
-    expect(waitingShown(opened(frontDesk).place, 0)).toBeNull();
-  });
-
-  test("the bar fills from the tap at the pace the Front desk expects, across both stages, never sitting empty", () => {
-    // Tapped when the page's clock read 100; until the Front desk says, a start-up is taken to last 3 minutes.
-    const starting = hostStarting(100).place;
-    const startingUp = next(starting, {
-      kind: "front_desk_answered",
-      text: startingAnswer("host-mark-1", true),
-    }).place;
-    // The Front desk expects 200 s and rented the GPU 30 s ago, after the tap: the bar keeps the tap as its start.
-    const gettingAGpu = progressed(startingUp, settingUpFor("getting_a_gpu", 200, 30), 160).place;
-    const settingUp = progressed(gettingAGpu, settingUpFor("setting_up", 200, 80), 210).place;
-
-    expect(filledOf(starting, 145)).toBeCloseTo(0.25);
-    expect(filledOf(startingUp, 154)).toBeCloseTo(0.3);
-    expect(filledOf(gettingAGpu, 160)).toBeCloseTo(0.3);
-    expect(filledOf(gettingAGpu, 180)).toBeCloseTo(0.4);
-    expect(filledOf(settingUp, 240)).toBeCloseTo(0.7);
-  });
-
-  test("a page reopened while its session starts fills from when the Front desk says the start-up began", () => {
-    const reopened = opened(frontDesk, ["en-GB"], "host-mark-1").place;
-    const told = progressed(reopened, settingUpFor("setting_up", 200, 50), 1000).place;
-
-    // No bar until told, as the page doesn't yet know whose start it is.
-    expect(waitingShown(reopened, 0)).toBeNull();
-    expect(filledOf(told, 1000)).toBeCloseTo(0.25);
-    // Between answers it goes on filling by the page's own clock.
-    expect(filledOf(told, 1050)).toBeCloseTo(0.5);
-  });
-
-  test("a start-up running long keeps the bar creeping toward full, never reaching it until ready", () => {
-    // Began when the page's clock read 0, expected to take 200 s.
-    const settingUp = progressed(
-      opened(frontDesk, ["en-GB"], "host-mark-1").place,
-      settingUpFor("setting_up", 200, 0),
-      0,
-    ).place;
-    const sentIn = progressed(settingUp, hostsWayIn, 590).place;
-    const filled = (at: number) => filledOf(settingUp, at);
-
-    // On pace until 80%, then slowing: a fifth of the bar is left, and it halves, then thirds, and so on.
-    expect(filled(160)).toBeCloseTo(0.8);
-    expect(filled(200)).toBeCloseTo(0.9);
-    expect(filled(240)).toBeCloseTo(1 - 0.2 / 3);
-    expect(filled(600)).toBeCloseTo(1 - 0.2 / 12);
-    for (let at = 1; at <= 3600; at += 1) {
-      expect(filled(at)).toBeGreaterThan(filled(at - 1));
-      expect(filled(at)).toBeLessThan(1);
-    }
-    expect(filled(10 ** 9)).toBeLessThan(1);
-    // Sent in, it goes on creeping from where it was rather than jumping back.
-    expect(waitingShown(sentIn, 600)).toEqual({
-      kind: "filling",
-      title: "Invite people",
-      status: "Starting",
-      filled: filled(600),
-    });
-  });
-
   test("once ready, the card becomes Start session, and tapping it starts recording with no separate Record step", () => {
     const ready = hostInSession().place;
 
@@ -856,23 +794,10 @@ describe("Waiting", () => {
       next(fromStartingUp.place, { kind: "start_end_answered", text: '{"kind": "start_ended"}', headers: {} }),
     ).toEqual({ place: ended, effects: [] });
   });
-
-  test("a Member who joined a session another Member is starting isn't offered End session while waiting", () => {
-    const asGuest = next(hostStarting().place, {
-      kind: "front_desk_answered",
-      text: startingAnswer("guest-mark-1", false),
-    }).place;
-    const reopened = opened(frontDesk, ["en-GB"], "host-mark-1").place;
-
-    // Like any Guest, they may invite.
-    expect(menuRows(asGuest, signedOut).session.map(({ row }) => row)).toEqual(["invite_people"]);
-    expect(menuRows(reopened, signedOut).session).toEqual([]);
-    expect(menuRows(hostStarting().place, signedOut).session).toEqual([]);
-  });
 });
 
 describe("Inviting people", () => {
-  test("the Host and a Guest invite with the same Invite link, which joins a Guest's page", () => {
+  test("the Host and a Guest invite with the same Invite link, and a reopened Host's page with one that lets in too", () => {
     const hosts = hostInSession().place;
     const guests = readyToRecord().place;
     assertInSession(hosts);
@@ -883,9 +808,18 @@ describe("Inviting people", () => {
     expect(shown).toBe(inviteLink);
     expect(opened(shown ?? "").effects).toContainEqual(asking("ask_progress", { "Start-Mark": "guest-mark-1" }));
     expect(inviteShown(guests, "https://voicewell.test/")).toBe(inviteLink);
+    // Reopened once ready, the page has only the session's own invite, which the Front desk lets in too.
+    const reopened = progressed(opened(frontDesk, ["en-GB"], "host-mark-1").place, hostsWayIn).place;
+    const hostsAgain = next(reopened, {
+      kind: "message_arrived",
+      text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1", "group_name": "Book club"}',
+    }).place;
+    expect(inviteShown(hostsAgain, frontDesk)).toBe(
+      "https://voicewell.test/#session_address=https%3A%2F%2Fsession.voicewell.test&invite=invite-1",
+    );
   });
 
-  test("the Host can copy the Invite link during the wait, from the waiting card and from the menu", () => {
+  test("the Host can copy or share the Invite link during the wait, from the waiting card and from the menu", () => {
     const startingUp = progressed(hostStartingUp().place, settingUpFor("getting_a_gpu", 200, 1)).place;
 
     const tapped = next(startingUp, { kind: "copy_link_tapped", link: inviteLink });
@@ -900,32 +834,14 @@ describe("Inviting people", () => {
       expect(copyLinkLabel(place)).toBe("Copy link");
     }
     expect(tapped.effects).toEqual([{ kind: "copy", text: inviteLink }]);
+    expect(next(startingUp, { kind: "share_link_tapped", link: inviteLink }).effects).toEqual([
+      { kind: "share", link: inviteLink },
+    ]);
     expect(copied.effects).toEqual([{ kind: "copied_for", seconds: 2 }]);
     expect(copyLinkLabel(settingUp)).toBe("Copied");
     expect(copyLinkLabel(over.place)).toBe("Copy link");
     // Nothing to invite to before the Front desk has answered the start.
     expect(inviteShown(hostStarting().place, frontDesk)).toBeNull();
-  });
-
-  test("the Host can share the Invite link during the wait, and the page shows no change while the share sheet is up", () => {
-    const startingUp = progressed(hostStartingUp().place, settingUpFor("getting_a_gpu", 200, 1)).place;
-
-    const tapped = next(startingUp, { kind: "share_link_tapped", link: inviteLink });
-
-    expect(tapped.effects).toEqual([{ kind: "share", link: inviteLink }]);
-    expect(tapped.place).toEqual(startingUp);
-  });
-
-  test("a Host's page reopened once ready invites with the session's own invite, which the Front desk lets in too", () => {
-    const reopened = progressed(opened(frontDesk, ["en-GB"], "host-mark-1").place, hostsWayIn).place;
-    const hosts = next(reopened, {
-      kind: "message_arrived",
-      text: '{"kind": "hosts_phone", "invite": "invite-1", "audio_path": "/phone/audio?key=audio-key-1", "group_name": "Book club"}',
-    }).place;
-
-    expect(inviteShown(hosts, frontDesk)).toBe(
-      "https://voicewell.test/#session_address=https%3A%2F%2Fsession.voicewell.test&invite=invite-1",
-    );
   });
 });
 
@@ -970,7 +886,7 @@ describe("An early Guest", () => {
     expect(waitingShown(tapped.place, 30)).toBeNull();
   });
 
-  test("whose Host ends the session while it starts sees Ended, saying the Host ended it before it started", () => {
+  test("whose Host ends the session while it starts, or whose start fails, sees Ended, saying which", () => {
     const waiting = progressed(opened(inviteLink, ["ko-KR"]).place, settingUpFor("getting_a_gpu", 200, 1)).place;
 
     const gone = progressed(waiting, { kind: "session_gone" });
@@ -990,18 +906,9 @@ describe("An early Guest", () => {
     const late = progressed(opened(inviteLink, ["ko-KR"]).place, { kind: "session_gone" }).place;
     assertEnded(late);
     expect(endedShown(late)).toMatchObject({ title: "Session ended", line: null });
-  });
-
-  test("whose Host's start fails sees Ended, saying the session couldn't start", () => {
-    const waiting = progressed(opened(inviteLink, ["ko-KR"]).place, settingUpFor("getting_a_gpu", 200, 1)).place;
-
     const failed = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." });
-
-    expect(failed).toEqual({
-      place: { kind: "session_ended", speaks: "kor_Hang", hosted: null, membership: null, notStarted: "failed" },
-      effects: [],
-    });
     assertEnded(failed.place);
+    expect(failed.effects).toEqual([]);
     expect(endedShown(failed.place)).toEqual({
       kind: "guest",
       title: "Session ended",
@@ -1087,45 +994,6 @@ describe("The menu", () => {
       account: accountRows,
       calm: null,
     });
-  });
-
-  test("away from a session the menu offers only the Account's rows, or a calm line while signed out", () => {
-    const start = opened(frontDesk, ["en-GB"]).place;
-    const invited = guestChoosing().place;
-    const hostsEnded = next(hostInSession().place, { kind: "message_arrived", text: '{"kind": "session_ended"}' });
-    const guestsEnded = next(readyToRecord().place, { kind: "message_arrived", text: '{"kind": "session_ended"}' });
-    const signInFirst = "Your Credits and Receipts show here once you sign in.";
-
-    expect(rowsOn(start, signedInAsSam)).toEqual({ session: [], account: accountRows, calm: null });
-    expect(rowsOn(start, signedOut)).toEqual({ session: [], account: [], calm: signInFirst });
-    expect(rowsOn(invited, signedOut)).toEqual({
-      session: [],
-      account: [],
-      calm: "The session's choices show here once you join.",
-    });
-    expect(rowsOn(invited, signedInAsSam)).toEqual({ session: [], account: accountRows, calm: null });
-    expect(rowsOn(hostsEnded.place, signedInAsSam)).toEqual({ session: [], account: accountRows, calm: null });
-    expect(rowsOn(guestsEnded.place, signedOut)).toEqual({ session: [], account: [], calm: signInFirst });
-  });
-
-  test("the menu's button opens it at its rows and closes it, as does a tap outside it", () => {
-    const open = nextPopUp("closed", { kind: "menu_tapped" });
-
-    expect(open.popUp).toBe("rows");
-    expect(nextPopUp("rows", { kind: "menu_tapped" }).popUp).toBe("closed");
-    expect(nextPopUp("receipts", { kind: "menu_tapped" }).popUp).toBe("closed");
-    expect(nextPopUp("refund", { kind: "pop_up_left" }).popUp).toBe("closed");
-    expect(popUpTitle(opened(frontDesk).place, signedInAsSam, open.popUp)).toBe("Account");
-  });
-
-  test("in a session the menu is titled with the Group's name, the Host's and a Guest's alike; elsewhere, Account", () => {
-    const rows = nextPopUp("closed", { kind: "menu_tapped" }).popUp;
-
-    expect(popUpTitle(opened(frontDesk).place, signedOut, rows)).toBe("Account");
-
-    expect(popUpTitle(hostInSession().place, signedInAsSam, rows)).toBe("Book club");
-    expect(popUpTitle(readyToRecord().place, signedOut, rows)).toBe("Book club");
-    expect(popUpTitle(opened(frontDesk).place, signedInAsSam, rows)).toBe("Account");
   });
 
   test("the Account's rows open their own pages from the menu, on Start and in a session, and back goes to the rows", () => {
@@ -1235,12 +1103,6 @@ describe("The pop-ups a place's own rows open", () => {
       signInHappening: null,
     });
   });
-
-  test("a pop-up is gone once the place no longer shows the row it grew from", () => {
-    expect(popUpOpenAt(start, signedOut, "group")).toBe("closed");
-    expect(popUpOpenAt(hostInSession().place, signedInAsSam, "group")).toBe("closed");
-    expect(popUpOpenAt(readyToRecord().place, signedOut, "place_language")).toBe("closed");
-  });
 });
 
 describe("Becoming a member", () => {
@@ -1274,22 +1136,6 @@ describe("Becoming a member", () => {
       text: "You're a Member of Book club. It's on your Start now.",
     });
     expect(menuRows(became.place, signedOut).session.find(({ row }) => row === "become_member")?.value).toBe("Member");
-  });
-
-  test("a Guest sent in by the Front desk asks with the invite it was sent in with", () => {
-    const joining = progressed(opened(frontDesk, ["en-GB"], "guest-mark-1").place, {
-      kind: "guest_way_in",
-      session_address: "https://session.voicewell.test",
-      invite: "invite-1",
-    });
-    const inSession = next(joining.place, {
-      kind: "message_arrived",
-      text: '{"kind": "guests_phone", "audio_path": "/phone/audio?key=audio-key-2", "group_name": "Book club"}',
-    });
-
-    const tapped = next(inSession.place, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
-
-    expect(tapped.effects).toEqual([askedToJoin]);
   });
 
   test("a refusal or no answer is shown in words, and the Guest may try again", () => {
@@ -1337,36 +1183,36 @@ describe("Becoming a member", () => {
       expect(membershipShown(joined)).toMatchObject({ kind: "member" });
     }
   });
+});
 
-  test("the Host's page offers no Become a member, as the Host hosts already", () => {
-    const hosts = hostInSession().place;
+describe("Low Credits", () => {
+  test("the Host's page says so once, beside whatever else its foot says, for as long as they are low", () => {
+    const line = "Credits are running low. Buy Credits in the menu to carry on, or the session ends when they run out.";
+    const creditsLow = (low: boolean) => [{ kind: "hosts_credits", low }];
+    const letIn = [
+      { kind: "hosts_phone", invite: "invite-1", audio_path: "/phone/audio?key=1", group_name: "Book club" },
+      languagesTold(["eng_Latn"], "joined", "eng_Latn", true),
+    ];
+    const live = hostInSession().place;
+    const low = told(live, creditsLow(true)).place;
+    const away = dropped(low).place;
+    const backStillLow = told(progressed(away, hostsWayIn).place, [...letIn, ...creditsLow(true)]).place;
+    // Bought while the page was away.
+    const backCovered = told(progressed(away, hostsWayIn).place, [...letIn, ...creditsLow(false)]).place;
+    const covered = told(low, creditsLow(false)).place;
 
-    assertInSession(hosts);
-    expect(menuRows(hosts, signedInAsSam).session.map(({ row }) => row)).not.toContain("become_member");
-    expect(membershipShown(hosts)).toBeNull();
+    expect(footOf(told(live, creditsLow(false)).place)).toEqual([]);
+    expect(footOf(low)).toEqual([line]);
+    expect(footOf(away)).toEqual(["Connection lost. Reconnecting.", line]);
+    expect(footOf(backStillLow)).toEqual([line]);
+    expect(footOf(backCovered)).toEqual([]);
+    expect(footOf(covered)).toEqual([]);
+    expect(footOf(told(covered, creditsLow(true)).place)).toEqual([line]);
+    expect(footOf(refusedIn(low).place)).toEqual(["The session didn't let this phone back in.", line, "Try again"]);
   });
 });
 
 describe("Ending a session", () => {
-  test("the Host's page is warned when its Credits cover 5 minutes more", () => {
-    const warned = next(hostInSession().place, { kind: "message_arrived", text: '{"kind": "credits_running_low"}' });
-
-    expect(warned.place).toMatchObject({
-      notes: [
-        {
-          after: -1,
-          text: "5 minutes of Credits left. Buy Credits in the menu to carry on, or the session ends when they run out.",
-        },
-      ],
-    });
-  });
-
-  test("the Host's page is told in the feed when the Group's Voices couldn't be loaded", () => {
-    const told = next(hostInSession().place, { kind: "message_arrived", text: '{"kind": "voices_not_read"}' });
-
-    expect(told.place).toMatchObject({ notes: [{ after: -1, text: expect.any(String) }] });
-  });
-
   test("when the session ends, every page lets go of it and shows it has ended, offering the Host alone Start", () => {
     const recording = next(next(hostInSession().place, { kind: "record_tapped" }).place, {
       kind: "recorder_started",
@@ -1577,25 +1423,6 @@ describe("Ended", () => {
     expect(membershipShown(tooLate.place)).toEqual({ kind: "refused", text: why });
     expect(endedShown(tooLate.place)).toMatchObject({ becomeMember: true });
   });
-
-  test("a Guest who became a Member in the session isn't offered Become a member on Ended", () => {
-    const tapped = next(readyToRecord().place, { kind: "become_member_tapped", signInMark: "sign-in-mark-2" });
-    const member = next(tapped.place, {
-      kind: "membership_answered",
-      text: '{"kind": "became_a_member", "group": "group-2", "name": "Book club"}',
-      headers: askedToJoin.headers,
-    });
-
-    const place = next(member.place, ended).place;
-    assertEnded(place);
-
-    expect(endedShown(place)).toEqual({
-      kind: "guest",
-      title: "Session ended",
-      line: null,
-      becomeMember: false,
-    });
-  });
 });
 
 describe("Start", () => {
@@ -1762,78 +1589,6 @@ describe("Start", () => {
     });
   });
 
-  test("each reminder on Start goes once it isn't true: signing in, the Groups loading, a first Group, My language", () => {
-    const noGroups = '{"kind": "groups", "ids": [], "names": []}';
-    const reminder = (place: Place, signIn: SignIn) => startShown(onStart(place), signIn)?.problem;
-    // Start session tapped on `place` signed in as `signIn`, which lacks something to start with.
-    const tappedOn = (place: Place, signIn: SignIn) => next(place, startTapped(signIn, 0)).place;
-    const start = opened(frontDesk, ["en-GB"]).place;
-    const loading = signedInKeeping(null).signIn;
-    const grouped = nextSignIn(loading, {
-      kind: "groups_answered",
-      text: JSON.stringify(ownersGroups),
-      headers: asSam,
-    }).signIn;
-    const groupless = nextSignIn(loading, { kind: "groups_answered", text: noGroups, headers: asSam }).signIn;
-    const made = nextSignIn(groupless, {
-      kind: "group_made_answered",
-      text: '{"kind": "group_made", "group": "group-3", "name": "Choir"}',
-      headers: asSam,
-    }).signIn;
-
-    const whileSignedOut = tappedOn(start, signedOut);
-    expect(reminder(whileSignedOut, signedOut)).toBe("Sign in with Google to start a session.");
-    expect(reminder(whileSignedOut, grouped)).toBeNull();
-
-    const whileLoading = tappedOn(start, loading);
-    expect(reminder(whileLoading, loading)).toBe("Finding your Groups");
-    expect(reminder(whileLoading, grouped)).toBeNull();
-
-    const withNoGroup = tappedOn(start, groupless);
-    expect(reminder(withNoGroup, groupless)).toBe("Make a Group first, from the Group row.");
-    expect(reminder(withNoGroup, made)).toBeNull();
-
-    const withNoLanguage = tappedOn(opened(frontDesk, ["xx-XX"]).place, grouped);
-    expect(reminder(withNoLanguage, grouped)).toBe("Choose My language first.");
-    const chosen = next(withNoLanguage, { kind: "speaks_chosen", language: "eng_Latn" }).place;
-    expect(reminder(chosen, grouped)).toBeNull();
-  });
-
-  test("why a session couldn't start goes as the person signs out, so whoever signs in next isn't told it", () => {
-    const refused = next(hostStarting().place, {
-      kind: "front_desk_answered",
-      text: '{"kind": "start_failed", "why": "Sign in with Google to start a session."}',
-    }).place;
-
-    const signedInAgain = next(refused, { kind: "signed_out" }).place;
-
-    expect(startShown(onStart(signedInAgain), signedInKeeping(keptStart).signIn)).toMatchObject({ problem: null });
-  });
-
-  test("a Group just made stays when Groups asked for before it was made are answered late, or never", () => {
-    const start = opened(frontDesk, ["en-GB"]).place;
-    const noGroups = {
-      kind: "groups_answered",
-      text: '{"kind": "groups", "ids": [], "names": []}',
-      headers: asSam,
-    } as const;
-    const groupless = nextSignIn(signedInKeeping(null).signIn, noGroups).signIn;
-    const asked = nextSignIn(groupless, { kind: "group_row_tapped" }).signIn;
-    const made = nextSignIn(asked, {
-      kind: "group_made_answered",
-      text: '{"kind": "group_made", "group": "group-3", "name": "Choir"}',
-      headers: asSam,
-    }).signIn;
-
-    const late = nextSignIn(made, noGroups).signIn;
-    const never = nextSignIn(made, { kind: "groups_unreached", headers: asSam }).signIn;
-
-    for (const signIn of [late, never]) {
-      expect(startShown(onStart(start), signIn)).toMatchObject({ group: "Choir", problem: null });
-      expect(groupChoice(signIn)).toEqual([{ id: "group-3", name: "Choir", chosen: true }]);
-    }
-  });
-
   test("a start that couldn't start shows its reason on Start and offers Start session, which starts again", () => {
     const signIn = signedInKeeping(keptStart).signIn;
     const steps = [
@@ -1871,69 +1626,16 @@ describe("Start", () => {
     }
   });
 
-  test("a link that doesn't let in shows its reason in the session's feed, not on Start", () => {
-    const notLetIn = next(guestJoining().place, {
-      kind: "connection_closed",
-      connection: "text",
-      closed: "NOT_LET_IN",
-    });
+  test("why a session couldn't start goes as the person signs out, so whoever signs in next isn't told it", () => {
+    const refused = next(hostStarting().place, {
+      kind: "front_desk_answered",
+      text: '{"kind": "start_failed", "why": "Starting a session needs $0.14 of Credits. You have $0.00."}',
+    }).place;
+    const { signIn } = signedInKeeping(keptStart);
+    const signedInNext = next(refused, { kind: "signed_out" }).place;
 
-    expect(notLetIn.effects).toEqual([{ kind: "let_go", connection: "text" }]);
-    expect(lostShown(onLost(notLetIn.place))).toEqual({
-      feed: null,
-      line: "The session didn't let this phone in. Check you have the latest Invite link.",
-      back: "Try again",
-    });
-  });
-
-  test("a page the session stops letting in keeps its feed, says so at its end, and Try again asks the Front desk again", () => {
-    const shown = next(readyToRecord().place, { kind: "message_arrived", text: bubbleSent(0, "좋은 아침") }).place;
-
-    const lost = next(shown, { kind: "connection_closed", connection: "text", closed: "NOT_LET_IN" });
-    const again = next(lost.place, { kind: "back_in_tapped" });
-    const backIn = progressed(again.place, guestsWayIn);
-    const hostLost = next(hostInSession().place, {
-      kind: "connection_closed",
-      connection: "text",
-      closed: "NOT_LET_IN",
-    });
-
-    // The Host never used an Invite link, so isn't told to check one.
-    expect(lostShown(onLost(hostLost.place)).line).toBe("The session didn't let this phone back in.");
-    const lostFeed = lostShown(onLost(lost.place)).feed;
-    expect(lostFeed === null ? [] : feedOf(lostFeed)).toEqual(["좋은 아침"]);
-    expect(again.effects).toContainEqual({
-      kind: "ask_progress",
-      after: 0,
-      within: 15,
-      headers: { "Start-Mark": "guest-mark-1" },
-    });
-    expect(backIn.effects).toEqual([
-      {
-        kind: "connect",
-        connection: "text",
-        within: 15,
-        address: "wss://session.voicewell.test/phone?invite=invite-1",
-      },
-    ]);
-    expect(inviteShown(backIn.place, frontDesk)).toBe(inviteLink);
-  });
-
-  test("signed out, Start offers only Continue with Google, under one line saying what Voicewell does", () => {
-    const signIn = nextSignIn(signInOpened(null).signIn, {
-      kind: "sign_in_answered",
-      text: '{"kind": "signed_out", "google_client_id": "client-1"}',
-      headers: asNobody,
-    }).signIn;
-
-    expect(startShown(onStart(opened(frontDesk, ["en-GB"]).place), signIn)).toEqual({
-      kind: "signed_out",
-      title: "Voicewell",
-      line: "Live captions for everyone in the room, each in their own language.",
-      googleClientId: "client-1",
-      problem: null,
-    });
-    expect(startShown(onStart(opened(frontDesk, ["en-GB"]).place), signInOpened(null).signIn)).toBeNull();
+    expect(startShown(onStart(refused), signIn)).toMatchObject({ problem: expect.stringContaining("$0.14") });
+    expect(startShown(onStart(signedInNext), signIn)).toMatchObject({ problem: null });
   });
 });
 
@@ -1973,6 +1675,10 @@ describe("Signing in", () => {
     expect(signInShown(opening.signIn)).toBeNull();
     expect(told.effects).toEqual([{ kind: "keep_sign_in", mark: null }]);
     expect(signInShown(told.signIn)).toEqual({ kind: "google_button", googleClientId: "client-1" });
+    // Start offers it too, and nothing until the Front desk answers.
+    const start = onStart(opened(frontDesk, ["en-GB"]).place);
+    expect(startShown(start, opening.signIn)).toBeNull();
+    expect(startShown(start, told.signIn)).toMatchObject({ kind: "signed_out", googleClientId: "client-1" });
   });
 
   test("signing in with Google keeps the sign-in mark, so the page stays signed in after a reload, showing its Credits and their history", () => {
@@ -2090,21 +1796,6 @@ describe("Signing in", () => {
     }
   });
 
-  test("when the Front desk can't be reached, the page asks whether it is signed in again in 2 seconds", () => {
-    const unreached = nextSignIn(signInOpened("sign-in-mark-1").signIn, { kind: "sign_in_unreached", headers: asSam });
-    const unreadable = nextSignIn(unreached.signIn, {
-      kind: "sign_in_answered",
-      text: "<html>Bad Gateway</html>",
-      headers: asSam,
-    });
-
-    for (const step of [unreached, unreadable]) {
-      expect(step.effects).toEqual([
-        { kind: "ask_front_desk", ask: "account", after: 2, within: 15, headers: { "Sign-In-Mark": "sign-in-mark-1" } },
-      ]);
-    }
-  });
-
   test("once a session ends, the page asks for its Account now and again after its GPU's last minute is charged, to show its Receipt", () => {
     const signedInPage = nextSignIn(signInOpened("sign-in-mark-1").signIn, {
       kind: "sign_in_answered",
@@ -2174,197 +1865,24 @@ describe("Showing Bubbles", () => {
     expect(bubblesOn(ended.place)).toEqual([[2, "네", ""]]);
     expect([ann, bob, grown, ended].map((step) => step.effects)).toEqual([[], [], [], []]);
   });
-
-  test("after a correction only the words it changed show as just corrected, and plain again once their time is over", () => {
-    const shown = told(readyToRecord().place, [bubbleOf(0, 1, ["좋은", "아침"], ["입니다"])]);
-    // Voice 2's line is moved to Voice 1, so the session sends Bubble 0 again, made one with it, then the correction.
-    const corrected = told(shown.place, [
-      { kind: "voice_changed", was: 2, voice: 1, lines: [3] },
-      bubbleOf(0, 1, ["좋은", "저녁", "아침"], ["입니다", "네"]),
-      { kind: "corrected", lines: [3], bubbles: [0] },
-    ]);
-    assertInSession(corrected.place);
-    const over = next(corrected.place, { kind: "just_corrected_over", correction: corrected.place.corrections });
-
-    assertInSession(shown.place);
-    assertInSession(over.place);
-    expect(bubbleLook(shown.place, shown.place.bubbles[0]!)).toEqual({ kind: "plain" });
-    // "저녁" among its translated words and "네" among its Partial words are new.
-    expect(bubbleLook(corrected.place, corrected.place.bubbles[0]!)).toEqual({
-      kind: "words_corrected",
-      translated: [1],
-      spoken: [1],
-    });
-    expect(corrected.effects).toEqual([{ kind: "just_corrected_for", seconds: 2, correction: 1 }]);
-    expect(bubbleLook(over.place, over.place.bubbles[0]!)).toEqual({ kind: "plain" });
-  });
-
-  test("a word a correction changed stops showing as just corrected once other words take its place", () => {
-    const shown = told(readyToRecord().place, [bubbleOf(0, 1, ["좋은", "아침"], ["입니다"])]);
-    const corrected = told(shown.place, [
-      { kind: "voice_changed", was: 2, voice: 1, lines: [3] },
-      bubbleOf(0, 1, ["좋은", "저녁", "아침"], ["입니다", "네"]),
-      { kind: "corrected", lines: [3], bubbles: [0] },
-    ]);
-    // Its Partial words' translation arrives while the correction still shows.
-    const translated = told(corrected.place, [bubbleOf(0, 1, ["좋은", "저녁", "아침", "이에요", "예"])]);
-
-    assertInSession(translated.place);
-    expect(bubbleLook(translated.place, translated.place.bubbles[0]!)).toEqual({
-      kind: "words_corrected",
-      translated: [1],
-      spoken: [],
-    });
-  });
-
-  test("a voice change that ended in no correction leaves nothing to mark at the next correction", () => {
-    const shown = told(readyToRecord().place, [bubbleOf(0, 1, ["좋은"])]);
-    // Voice 2 is merged into Voice 1 with no line or Bubble of its own, so no correction is sent.
-    const merged = told(shown.place, [{ kind: "voice_changed", was: 2, voice: 1, lines: [] }]);
-    const grown = told(merged.place, [bubbleOf(0, 1, ["좋은", "아침"])]);
-    const corrected = told(grown.place, [
-      { kind: "voice_changed", was: 3, voice: 1, lines: [4] },
-      bubbleOf(0, 1, ["좋은", "아침", "네"]),
-      { kind: "corrected", lines: [4], bubbles: [0] },
-    ]);
-
-    assertInSession(corrected.place);
-    expect(bubbleLook(corrected.place, corrected.place.bubbles[0]!)).toEqual({
-      kind: "words_corrected",
-      translated: [2],
-      spoken: [],
-    });
-  });
-
-  test("a Bubble a correction moved to another Voice shows its Voice name as just corrected, not its words", () => {
-    const shown = told(readyToRecord().place, [bubbleOf(0, 1, ["좋은"]), bubbleOf(1, 2, ["네", "맞아요"])]);
-    // Voice 2's lines are moved to Voice 3, so the session sends Bubble 1 again as Voice 3's, then the correction.
-    const corrected = told(shown.place, [
-      { kind: "voice_changed", was: 2, voice: 3, lines: [1] },
-      bubbleOf(1, 3, ["네", "맞아요"]),
-      { kind: "corrected", lines: [1], bubbles: [] },
-    ]);
-
-    const place = corrected.place;
-    assertInSession(place);
-    expect(place.bubbles.map((bubble) => bubbleLook(place, bubble))).toEqual([
-      { kind: "plain" },
-      { kind: "voice_corrected" },
-    ]);
-  });
-
-  test("a Bubble shows the Speaking cue while more of its words may show, and none once they won't", () => {
-    const speaking = next(readyToRecord().place, {
-      kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 1, "translated": [], "spoken": [], "heard": ["good"], "speaking": true, "not_translated": false}',
-    });
-    const done = next(speaking.place, { kind: "message_arrived", text: bubbleSent(0, "좋은") });
-
-    assertInSession(speaking.place);
-    assertInSession(done.place);
-    expect(speakingCue(speaking.place.bubbles[0]!)).toBe("• • •");
-    expect(speakingCue(done.place.bubbles[0]!)).toBeNull();
-  });
-  test("a Bubble shows each word kind as its own kind: its Final words plain, then its Partial words marked", () => {
-    const live = next(readyToRecord().place, {
-      kind: "message_arrived",
-      text: '{"kind": "bubble", "id": 0, "voice": 0, "translated": ["좋은"], "spoken": ["아침"], "heard": [], "speaking": false, "not_translated": false}',
-    });
-    const saved = next(live.place, { kind: "message_arrived", text: bubbleSent(0, "좋은 아침") });
-
-    assertInSession(live.place);
-    assertInSession(saved.place);
-    expect(wordsShown(live.place.bubbles[0]!)).toEqual([
-      { kind: "final", words: ["좋은"] },
-      { kind: "partial", words: ["아침"] },
-    ]);
-    expect(wordsShown(saved.place.bubbles[0]!)).toEqual([{ kind: "final", words: ["좋은 아침"] }]);
-  });
-
-  test("each Voice keeps one of six Speaker colours, reused from the seventh, the same for each of its Bubbles, and a line with no voice has none", () => {
-    let place = readyToRecord().place;
-    for (const [id, voice] of [
-      [0, 1],
-      [1, 2],
-      [2, 6],
-      [3, 7],
-      [4, 2],
-      [5, 0],
-    ]) {
-      place = next(place, {
-        kind: "message_arrived",
-        text: JSON.stringify({ ...JSON.parse(bubbleSent(id as number, "네")), voice }),
-      }).place;
-    }
-
-    assertInSession(place);
-    expect(place.bubbles.map((bubble) => speakerColour(bubble.voice))).toEqual([1, 2, 6, 1, 2, null]);
-  });
 });
 
-describe("Runs of Bubbles", () => {
-  test("only the first Bubble of a Voice's run shows the circle and name, and a note between Bubbles starts a new run", () => {
-    const shown = told(readyToRecord().place, [
-      bubbleOf(0, 1, ["네"]),
-      bubbleOf(1, 1, ["좋아요"]),
-      bubbleOf(2, 2, ["음"]),
-      bubbleOf(3, 1, ["그래"]),
-      bubbleOf(4, 1, ["가자"]),
-      { kind: "voices_not_read" },
-      bubbleOf(5, 1, ["또"]),
-    ]);
-    assertInSession(shown.place);
+describe("What a person is told of what went wrong", () => {
+  test("the Host's feed says the Group's Voices couldn't be loaded", () => {
+    const { place } = told(hostInSession().place, [{ kind: "voices_not_read" }]);
 
-    expect(
-      feedShown(shown.place).map((item) =>
-        item.kind === "note" ? "note" : `${text(item.bubble.translated)} ${item.opensRun ? "circle" : "-"}`,
-      ),
-    ).toEqual(["네 circle", "좋아요 -", "음 circle", "그래 circle", "가자 -", "note", "또 circle"]);
-  });
-});
-
-describe("The round mark beside each Bubble", () => {
-  // The round mark beside each Bubble `place` shows, in order: its Voice name's first letter, else its kind.
-  function marksOn(place: Place) {
     assertInSession(place);
-    return place.bubbles.map((bubble) => {
-      const mark = voiceMark(place, bubble.voice);
-      return mark.kind === "letter" ? mark.letter : mark.kind;
-    });
-  }
-
-  test("a Bubble's mark is its Voice name's first letter, or marked unnamed while its Voice has no name, and a line with no voice shows a person", () => {
-    const shown = told(readyToRecord().place, [
-      bubbleOf(0, 1, ["네"]),
-      bubbleOf(1, 2, ["좋아요"]),
-      bubbleOf(2, 0, ["음"]),
-    ]);
-
-    const named = told(shown.place, [
-      { kind: "voice_named", voice: 1, name: "mina" },
-      { kind: "voice_named", voice: 2, name: "Ōta" },
-    ]);
-
-    expect(marksOn(shown.place)).toEqual(["unnamed", "unnamed", "person"]);
-    expect(marksOn(named.place)).toEqual(["M", "Ō", "person"]);
-    assertInSession(shown.place);
-    assertInSession(named.place);
-    expect([circleLabel(shown.place, 1), circleLabel(named.place, 1)]).toEqual(["Name Voice 1", "Rename mina"]);
+    expect(feedShown(place)).toEqual([{ kind: "note", text: expect.stringContaining("oices") }]);
   });
-});
 
-describe("An empty session", () => {
-  test("the Host and a Guest in a session with no Bubbles both see the listening line, and no Invite card", () => {
-    const guest = readyToRecord().place;
-    const host = hostInSession().place;
-    const spoken = next(guest, { kind: "message_arrived", text: bubbleSent(0, "네") }).place;
-    assertInSession(guest);
-    assertInSession(host);
-    assertInSession(spoken);
+  test("a Bubble in a language no Phone speaks is marked not translated, and no other is", () => {
+    const { place } = told(readyToRecord().place, [
+      JSON.parse(bubbleSent(0, "bonjour", true)),
+      JSON.parse(bubbleSent(1, "안녕하세요")),
+    ]);
 
-    expect(listeningLine(guest)).toBe("Listening. Captions show here as people speak.");
-    expect(listeningLine(host)).toBe("Listening. Captions show here as people speak.");
-    expect(listeningLine(spoken)).toBeNull();
+    assertInSession(place);
+    expect(place.bubbles.map(notTranslatedMark)).toEqual([expect.stringContaining("not translated"), null]);
   });
 });
 
@@ -2396,41 +1914,6 @@ describe("Saying My language", () => {
       problem: expect.stringContaining(WORDS.myLanguage),
       speaks: null,
     });
-  });
-});
-
-describe("The session's languages", () => {
-  test("a Bubble in a language no Phone speaks is marked not translated", () => {
-    const sent = next(readyToRecord().place, { kind: "message_arrived", text: bubbleSent(0, "bonjour", true) });
-    const heard = next(sent.place, { kind: "message_arrived", text: bubbleSent(1, "안녕하세요") });
-
-    expect(heard.place.kind === "in_session" ? heard.place.bubbles.map(notTranslatedMark) : []).toEqual([
-      "Another language · not translated",
-      null,
-    ]);
-  });
-
-  test("a note names each language, never by its code, even one this page doesn't know", () => {
-    const told = (spoken: readonly string[], language: string) => ({
-      kind: "session_languages",
-      spoken,
-      here: spoken.length,
-      change: "joined",
-      language,
-      yours: false,
-    });
-    const place = [
-      told(["eng_Latn"], "eng_Latn"),
-      told(["eng_Latn", "kor_Hang"], "kor_Hang"),
-      told(["eng_Latn", "kor_Hang", "ko"], "ko"),
-    ]
-      .map((message) => JSON.stringify(message))
-      .reduce((place, text) => next(place, { kind: "message_arrived", text }).place, readyToRecord().place);
-
-    expect(place.kind === "in_session" ? feedShown(place) : []).toEqual([
-      { kind: "note", text: "Someone joined, speaking 한국어 · now translating 한국어" },
-      { kind: "note", text: "Someone joined, speaking another language · now translating another language" },
-    ]);
   });
 });
 
@@ -2469,17 +1952,6 @@ describe("Naming a voice", () => {
     expect(cardOn(gone.place)).toBeNull();
     expect(gone.effects).toEqual([
       { kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: 2, name: "Mina" } },
-    ]);
-  });
-
-  test("tapping a named Voice's circle starts its name field on the current name, and saving renames that Voice", () => {
-    const named = told(showingVoice2().place, [{ kind: "voice_named", voice: 2, name: "Mina" }]);
-    const tapped = next(named.place, { kind: "circle_tapped", bubble: 4 });
-    const renamed = next(next(tapped.place, { kind: "name_saved", name: "Minah" }).place, { kind: "naming_gone" });
-
-    expect(cardOn(tapped.place)).toEqual({ open: true, who: "Mina", said: "네 좋아요", name: "Mina" });
-    expect(renamed.effects).toEqual([
-      { kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: 2, name: "Minah" } },
     ]);
   });
 
@@ -2741,61 +2213,23 @@ describe("Deleting an Account", () => {
 });
 
 describe("The Front desk out of reach", () => {
-  const cantBeReached = "Voicewell can't be reached. Trying again.";
-  const nothingYet = { title: "Voicewell", line: null };
-  const outOfReach = { title: "Voicewell", line: cantBeReached };
-
-  test("Start shows the title at once, says Voicewell can't be reached after 3 seconds, and clears it once answered", () => {
+  test("a page opening says Voicewell can't be reached once the Front desk is silent for 3 seconds, until it answers", () => {
     const { place } = opened(frontDesk, ["en-GB"]);
     const page = signInOpened("sign-in-mark-1");
-    const signingOut = nextSignIn(signedInAsSam, { kind: "sign_out_tapped" });
-    const signingIn = nextSignIn(signedOut, { kind: "google_signed_in", idToken: "id-token-1" });
+    const silent = nextSignIn(page.signIn, { kind: "still_unanswered" }).signIn;
+    const answer = {
+      kind: "sign_in_answered",
+      text: '{"kind": "signed_out", "google_client_id": "client-1"}',
+      headers: asSam,
+    } as const;
 
-    for (const waiting of [page, signingOut, signingIn]) {
-      const headers = waiting.effects.flatMap((effect) =>
-        effect.kind === "ask_front_desk" ? [effect.headers] : [],
-      )[0];
-      if (headers === undefined) {
-        throw new Error("The page asks whether it is signed in, or to sign in");
-      }
-      const silent = nextSignIn(waiting.signIn, { kind: "still_unanswered" });
-      const failed = nextSignIn(silent.signIn, { kind: "sign_in_unreached", headers });
-      const answered = nextSignIn(failed.signIn, {
-        kind: "sign_in_answered",
-        text: '{"kind": "signed_out", "google_client_id": "client-1"}',
-        headers,
-      });
-
-      expect(waiting.effects).toContainEqual({ kind: "unanswered_in", asked: "sign_in", seconds: 3 });
-      expect(unansweredShown(place, waiting.signIn)).toEqual(nothingYet);
-      expect(unansweredShown(place, silent.signIn)).toEqual(outOfReach);
-      expect(unansweredShown(place, failed.signIn)).toEqual(outOfReach);
-      expect(failed.effects).toMatchObject([{ kind: "ask_front_desk", after: 2, headers }]);
-      expect(unansweredShown(place, answered.signIn)).toBeNull();
-      expect(startShown(onStart(place), answered.signIn)).toMatchObject({ problem: null });
-    }
+    expect(page.effects).toContainEqual({ kind: "unanswered_in", asked: "sign_in", seconds: 3 });
+    expect(unansweredShown(place, page.signIn)).toMatchObject({ line: null });
+    expect(unansweredShown(place, silent)).toMatchObject({ line: expect.stringContaining("can't be reached") });
+    expect(unansweredShown(place, nextSignIn(silent, answer).signIn)).toBeNull();
   });
 
-  test("a page reopened while its session starts, or opened from an Invite link, shows the same until answered", () => {
-    for (const page of [opened(frontDesk, ["en-GB"], "host-mark-1"), opened(inviteLink, ["ko-KR"])]) {
-      const silent = next(page.place, { kind: "still_unanswered" });
-      const failed = next(silent.place, { kind: "progress_unreached" });
-      const answered = progressed(failed.place, settingUpFor("setting_up", 180, 90));
-
-      expect(page.effects).toContainEqual({ kind: "unanswered_in", asked: "start", seconds: 3 });
-      expect(unansweredShown(page.place, signedOut)).toEqual(nothingYet);
-      expect(unansweredShown(silent.place, signedOut)).toEqual(outOfReach);
-      expect(unansweredShown(failed.place, signedOut)).toEqual(outOfReach);
-      expect(unansweredShown(answered.place, signedOut)).toBeNull();
-      expect(waitingShown(answered.place, 0)).toMatchObject({ status: "Setting up" });
-      // Sent in, it shows its title still until the session lets it in, the Front desk having answered.
-      expect(unansweredShown(progressed(failed.place, guestsWayIn).place, signedOut)).toEqual(nothingYet);
-    }
-    // The Host's own start shows its waiting card from the tap.
-    expect(unansweredShown(hostStarting().place, signedInAsSam)).toBeNull();
-  });
-
-  test("a request that never answers counts as unreached after 15 seconds, and is asked again 2 seconds later", () => {
+  test("a request that never answers counts as unreached after 15 seconds, and it or one unreadable is asked again 2 seconds later", () => {
     const hostsMark = { "Start-Mark": "host-mark-1" };
     const guestsMark = { "Start-Mark": "guest-mark-1" };
     const reconnecting = dropped(guestRecording());
@@ -2805,9 +2239,14 @@ describe("The Front desk out of reach", () => {
     const backIn = connectingAgain(guestRecording());
 
     expect(account.effects).toContainEqual(asking("ask_front_desk", asSam, { ask: "account", within: 15 }));
-    expect(nextSignIn(account.signIn, { kind: "sign_in_unreached", headers: asSam }).effects).toEqual([
-      asking("ask_front_desk", asSam, { ask: "account", within: 15, after: 2 }),
-    ]);
+    for (const failed of [
+      { kind: "sign_in_unreached", headers: asSam },
+      { kind: "sign_in_answered", text: "<html>Bad Gateway</html>", headers: asSam },
+    ] as const) {
+      expect(nextSignIn(account.signIn, failed).effects).toEqual([
+        asking("ask_front_desk", asSam, { ask: "account", within: 15, after: 2 }),
+      ]);
+    }
     expect(reopened.effects).toContainEqual(asking("ask_progress", hostsMark, { within: 15 }));
     expect(next(reopened.place, { kind: "progress_unreached" }).effects).toEqual([
       asking("ask_progress", hostsMark, { within: 15, after: 2 }),

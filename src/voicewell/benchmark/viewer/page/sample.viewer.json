@@ -698,7 +698,8 @@
           {
             "at": 0.1,
             "message": {
-              "kind": "credits_running_low"
+              "kind": "hosts_credits",
+              "low": true
             }
           },
           {
@@ -817,7 +818,8 @@
               {
                 "at": 0.1,
                 "message": {
-                  "kind": "credits_running_low"
+                  "kind": "hosts_credits",
+                  "low": true
                 }
               },
               {
@@ -1437,7 +1439,8 @@
           {
             "at": 0.1,
             "message": {
-              "kind": "credits_running_low"
+              "kind": "hosts_credits",
+              "low": true
             }
           },
           {

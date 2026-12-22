@@ -1,22 +1,22 @@
-"""`tests [seam file...]` runs the Tests, or only the named seams', on the clock, every seam even after one fails: it
-fails when a test fails, a seam holds no tests, or the run hits its Hang stop, and says how long they took and whether
-each seam passed, then any wait for the Mac's memory budget. `limits`, one of the Static checks, fails when GitHub's
-guard or scripts/merge's wait could end before the Hang stop."""
+"""`tests <name>...` runs the Tests named; `all`, which only GitHub's workflow asks for, runs them all and refuses on the
+Mac. `screens <name>...` fails unless each name is a Screen's, saying what can be named. The first two say as each test file, Screen and failure comes how it went, and fail when a test fails or the run hits its
+Hang stop. `limits`, one of the Static checks, fails when GitHub's guard or scripts/merge's wait could end before the
+Hang stop."""
 
+import ast
 import json
 import os
+import platform
 import re
 import signal
 import subprocess
 import sys
-import tempfile
 import time
-import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 
-from project_settings import ROOT, SEAM_TEST
 from memory_budget import a_run, started_as
+from project_settings import ROOT, SEAM_TEST, SHOTS
 
 # A run still going this long is stuck, not slow. Guessed, well above any run seen so far.
 HANG_STOP_SECONDS = 10 * 60
@@ -24,22 +24,54 @@ HANG_STOP_SECONDS = 10 * 60
 STOP_GRACE_SECONDS = 30
 # What the Tests spend on GitHub besides running the tests: installing (PR #163).
 SETUP_SECONDS_ON_GITHUB = 3 * 60
-SLOWEST_SHOWN = 5
+
+VITEST = str(ROOT / "node_modules/.bin/vitest")
+# The one test file that tests Screens, each by its name.
+SCREENS_FILE = "phone_page/page.drawn.test.ts"
+# Names for it the Screens to test, one a line; it tests every one when unset.
+SCREENS_SETTING = "VOICEWELL_DRAWING_SCREENS"
+# Has scripts/vitest_progress.mjs say each test as it passes, for the file whose tests each take a while.
+EACH_PASS_SETTING = "VOICEWELL_SAYS_EACH_PASS"
 
 
 @dataclass(frozen=True)
-class Seam:
-    """One program's seam, by its one test file from the repository's root."""
+class Test:
+    """One test: its file, what its test runner picks it by, and its name, as a sentence."""
 
-    path: str
-
-    @property
-    def is_python(self) -> bool:
-        return self.path.endswith(".py")
+    file: str
+    picked_by: str
+    name: str
 
 
-def seams() -> list[Seam]:
-    """Every seam, by the test files git would keep, the Python ones first."""
+@dataclass(frozen=True)
+class WholeFile:
+    """Every test in one file."""
+
+
+@dataclass(frozen=True)
+class SomeTests:
+    """The tests picked of one file, one at least."""
+
+    tests: tuple[Test, ...]
+
+
+@dataclass(frozen=True)
+class SomeScreens:
+    """The Screens picked, one at least, by name."""
+
+    names: tuple[str, ...]
+
+
+# What to run of one test file.
+type Picked = WholeFile | SomeTests | SomeScreens
+
+
+class Refused(Exception):
+    """The names given can't be run; the message says why, and what can be named."""
+
+
+def test_files() -> list[str]:
+    """Every test file git would keep, the Python ones first."""
     listed = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT,
@@ -48,173 +80,213 @@ def seams() -> list[Seam]:
         check=True,
     ).stdout.splitlines()
     tests = [path for path in listed if SEAM_TEST.search(path) and (ROOT / path).is_file()]
-    return [Seam(path) for path in sorted(tests, key=lambda path: (not path.endswith(".py"), path))]
+    return sorted(tests, key=lambda path: (not path.endswith(".py"), path))
 
 
-@dataclass(frozen=True)
-class Test:
-    """One test, as its name is printed: under the program it enters, and its feature; and how long it took."""
-
-    program: str
-    # The feature the test sits under, its class or describe block; empty when it sits under none.
-    feature: str
-    name: str
-    seconds: float
-
-
-@dataclass(frozen=True)
-class SeamRun:
-    """One seam's run: its tests, each with its time in seconds, or, when they failed, what its test runner said."""
-
-    seam: Seam
-    tests: list[Test]
-    failure: str | None
+def every_screen() -> list[str]:
+    """Every Screen's name, as the Harness lists them."""
+    asked = """
+const { runnerImport } = await import("vite");
+const { module } = await runnerImport("./phone_page/harness/src/harness.ts");
+console.log(JSON.stringify(module.SCREENS));
+process.exit();"""
+    listed = subprocess.run(["node", "-e", asked], cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
+    return [str(name) for name in json.loads(listed)]
 
 
-class Stuck(Exception):
-    """A test runner was still going at the Hang stop and was stopped; the message is what it had said."""
+def tests_in(files: list[str]) -> list[Test]:
+    """Every test in these files, in Python and TypeScript alike."""
+    found = [test for file in files if file.endswith(".py") for test in python_tests(file)]
+    typescript = [file for file in files if not file.endswith(".py")]
+    if typescript:
+        # Read by running each file's own code, as a test's name may be made by it.
+        command = [VITEST, "list", "--json", "--no-static-parse", *typescript]
+        listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
+        for test in json.loads(listed):
+            file = Path(test["file"]).relative_to(ROOT).as_posix()
+            found.append(Test(file, test["name"], test["name"].rsplit(" > ", 1)[-1]))
+    return found
 
 
-def run_and_time(seams: list[Seam]) -> int:
-    """Runs these seams' tests, each even after one fails, and prints how long they took and, last, whether each seam
-    passed, then any wait for the memory budget: 0 when every seam passes, 1 when one fails or the run is stuck."""
-    with a_run(started_as(), print):
-        started = time.monotonic()
-        try:
-            with tempfile.TemporaryDirectory() as scratch:
-                runs = [run_seam(seam, Path(scratch), started + HANG_STOP_SECONDS) for seam in seams]
-        except Stuck as stuck:
-            print(stuck)
-            print(
-                f"The Tests: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped. It looks "
-                "stuck, not slow. What it said up to then is above."
+def python_tests(file: str) -> list[Test]:
+    """A Python file's tests, by the names pytest finds tests by."""
+    found = []
+    body = ast.parse((ROOT / file).read_text(), filename=file).body
+    classes = [node for node in body if isinstance(node, ast.ClassDef) and node.name.startswith("Test")]
+    for inside, within in [(f"{file}::", body), *((f"{file}::{one.name}::", one.body) for one in classes)]:
+        for node in within:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_"):
+                found.append(Test(file, inside + node.name, node.name.removeprefix("test_").replace("_", " ")))
+    return found
+
+
+def picked(names: list[str]) -> dict[str, Picked]:
+    """What the names pick, by test file. A name after a file is looked for in that file alone. Raises Refused."""
+    files = test_files()
+    picks: dict[str, Picked] = {}
+    screens: list[str] = []
+    within: str | None = None
+    if not names:
+        raise Refused(f"Name what to test.\n{what_can_be_named(files)}")
+    for name in names:
+        if not name.strip() or "*" in name:
+            raise Refused(f'"{name}" names no one thing to test; no * is taken.\n{what_can_be_named(files)}')
+        path = Path(os.path.relpath(ROOT / name, ROOT)).as_posix()
+        if path in files:
+            if path == SCREENS_FILE:
+                raise Refused(f"{path} tests every Screen: name a Screen instead.\n{screens_named(every_screen())}")
+            if path in picks:
+                raise Refused(f"{path} is named already: name it once, then each part of a name to look for in it.")
+            within = path
+            picks[path] = WholeFile()
+            continue
+        if within is None:
+            screens = screens or every_screen()
+            if name in screens:
+                picks[SCREENS_FILE] = with_screen(picks.get(SCREENS_FILE), name)
+                continue
+        tests = one_files_tests(name, tests_in([within] if within else files), within, files, screens)
+        picks[tests[0].file] = with_tests(picks.get(tests[0].file), tests)
+    return picks
+
+
+def with_screen(before: Picked | None, name: str) -> SomeScreens:
+    """The Screen `name` beside those picked `before`."""
+    return SomeScreens((*(before.names if isinstance(before, SomeScreens) else ()), name))
+
+
+def with_tests(before: Picked | None, tests: list[Test]) -> SomeTests:
+    """`tests` beside those picked `before` of their file, in place of all of it."""
+    return SomeTests((*(before.tests if isinstance(before, SomeTests) else ()), *tests))
+
+
+def only_screens(names: list[str]) -> None:
+    """Raises Refused unless the names are Screens' whole names, one at least."""
+    screens = every_screen()
+    if not names:
+        raise Refused(f"Name one or more Screens, each by its whole name.\n{screens_named(screens)}")
+    for name in names:
+        if name not in screens:
+            raise no_such_screen(name, screens)
+
+
+def no_such_screen(name: str, screens: list[str]) -> Refused:
+    return Refused(f'No Screen is named "{name}".\n{screens_named(screens)}')
+
+
+def one_files_tests(
+    part: str, tests: list[Test], within: str | None, files: list[str], screens: list[str]
+) -> list[Test]:
+    """The tests whose names hold `part`, in upper or lower case, all in one file. Raises Refused."""
+    sought = part.removeprefix("test_").replace("_", " ").lower()
+    matching = [test for test in tests if sought in test.name.replace("_", " ").lower()]
+    holding = list(dict.fromkeys(test.file for test in matching))
+    if not matching and within:
+        its = "\n".join(f"  {test.name}" for test in tests)
+        raise Refused(f'No test in {within} has "{part}" in its name. Its tests are:\n{its}')
+    if not matching:
+        raise Refused(f'Nothing is named "{part}".\n{what_can_be_named(files)}\n{screens_named(screens)}')
+    if len(holding) > 1:
+        counted = "\n".join(f"  {file}: {sum(test.file == file for test in matching)}" for file in holding)
+        raise Refused(
+            f'"{part}" is in the names of tests in {len(holding)} files:\n{counted}\n'
+            f'Give more of the name, or the file before it: scripts/test {holding[0]} "{part}"'
+        )
+    if holding == [SCREENS_FILE]:
+        raise Refused(
+            f'"{part}" is only in what is tested with a Screen: name a whole Screen.\n{screens_named(screens)}'
+        )
+    return matching
+
+
+def what_can_be_named(files: list[str]) -> str:
+    return "\n".join(
+        [
+            "Name one or more of:",
+            '  a Screen, by its whole name: scripts/test "Host at Start"',
+            f"    (every Screen's name is listed by scripts/test {SCREENS_FILE})",
+            '  part of a test\'s name: scripts/test "<part>"',
+            f'  part of a test\'s name in one file: scripts/test {files[0]} "<part>"',
+            "  a test file:",
+            *(f"    {file}" for file in files if file != SCREENS_FILE),
+        ]
+    )
+
+
+def screens_named(screens: list[str]) -> str:
+    return "\n".join(["The Screens are:", *(f"  {screen}" for screen in screens)])
+
+
+def run(picks: dict[str, Picked]) -> int:
+    """Runs what was picked, each file even after one fails, saying how each went: 0 when all pass, else 1."""
+    started = time.monotonic()
+    outcomes = {}
+    for file, its in picks.items():
+        from_here = time.monotonic()
+        passed = run_until_hang_stop(file, its, started + HANG_STOP_SECONDS)
+        if passed is None:
+            say(
+                f"The Tests: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
+                "It looks stuck, not slow. What it said up to then is above."
             )
             return 1
-        failed = [run for run in runs if run.failure is not None]
-        for run in failed:
-            print(run.failure)
-        took = time.monotonic() - started
-        print(f"The Tests took {as_duration(took)}.")
-        if not failed:
-            tests = [test for run in runs for test in run.tests]
-            slowest = sorted(tests, key=lambda test: test.seconds, reverse=True)[:SLOWEST_SHOWN]
-            print(f"The {len(slowest)} slowest tests:")
-            for test in slowest:
-                print(f"  {as_duration(test.seconds)}  {full_name(test)}")
-            print(f"\nWhat the product promises: {len(tests)} tests")
-            print_test_names(tests)
-        print("\nEach seam:")
-        for run in runs:
-            print(f"  {'failed' if run.failure is not None else 'passed'}  {run.seam.path}")
-        return 1 if failed else 0
-
-
-def run_until_hang_stop(command: list[str], hang_stop_at: float) -> subprocess.CompletedProcess[str]:
-    """Runs one test runner until it ends or the Hang stop. Stopped there as by Ctrl-C, it says which tests were
-    still running; Stuck carries what it said."""
-    with subprocess.Popen(
-        command,
-        cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    ) as process:
-        try:
-            stdout, stderr = process.communicate(timeout=max(hang_stop_at - time.monotonic(), 0))
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGINT)
-            try:
-                stdout, stderr = process.communicate(timeout=STOP_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                stdout, stderr = process.communicate()
-            raise Stuck(stdout + stderr) from None
-    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
-
-
-def run_seam(seam: Seam, scratch: Path, hang_stop_at: float) -> SeamRun:
-    """One seam's tests, run by its own test runner until the Tests' Hang stop; Stuck at the Hang stop. A seam file
-    missing, or holding no tests, fails the seam."""
-    report = scratch / f"{Path(seam.path).name}.report"
-    if seam.is_python:
-        command = [sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", seam.path]
-    else:
-        # The default reporter says what failed; the JSON one gives the names.
-        command = [
-            str(ROOT / "node_modules/.bin/vitest"),
-            "run",
-            "--reporter=default",
-            "--reporter=json",
-            f"--outputFile.json={report}",
-            seam.path,
-        ]
-    ran = run_until_hang_stop(command, hang_stop_at)
-    if ran.returncode != 0:
-        return SeamRun(seam, [], ran.stdout + ran.stderr)
-    return SeamRun(seam, python_tests(seam, report) if seam.is_python else page_tests(seam, report), None)
-
-
-def python_tests(seam: Seam, report: Path) -> list[Test]:
-    """A Python seam's tests and each one's time, from pytest's report."""
-    tests = []
-    for case in ElementTree.parse(report).getroot().iter("testcase"):
-        # The class name pytest reports is the test file's dotted path, then its class, if any.
-        test_class = case.attrib["classname"].split(".")[len(Path(seam.path).with_suffix("").parts) :]
-        tests.append(
-            Test(
-                seam.path,
-                readable_feature("".join(test_class)),
-                case.attrib["name"].removeprefix("test_").replace("_", " "),
-                float(case.attrib["time"]),
+        outcomes[file] = passed
+        say(f"{'passed' if passed else 'FAILED'}  {file} in {as_duration(time.monotonic() - from_here)}")
+        if file == SCREENS_FILE:
+            say(
+                f"Look at each Screen your change touches: its contact sheets are in {SHOTS}/contact-sheets/, and its "
+                f"Shots and Filmstrips in {SHOTS}/, each found by its name in {SHOTS}/index.json."
             )
-        )
-    return tests
+    failed = [file for file, passed in outcomes.items() if not passed]
+    took = as_duration(time.monotonic() - started)
+    say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
+    return 1 if failed else 0
 
 
-def full_name(test: Test) -> str:
-    """A test's program, feature and name, as the slowest tests are listed."""
-    return " › ".join(part for part in (test.program, test.feature, test.name) if part)
+def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
+    """Whether what was picked of one test file passes, its test runner saying each failure as it comes; None if it
+    was still running at the Hang stop, and so was stopped, as by Ctrl-C."""
+    ours = {SCREENS_SETTING, EACH_PASS_SETTING}
+    surroundings = {name: value for name, value in os.environ.items() if name not in ours}
+    if file == SCREENS_FILE:
+        surroundings[EACH_PASS_SETTING] = "1"
+    if isinstance(its, SomeScreens):
+        surroundings[SCREENS_SETTING] = "\n".join(its.names)
+    command = command_of(file, its)
+    with subprocess.Popen(command, cwd=ROOT, env=surroundings) as process:
+        try:
+            return process.wait(timeout=max(hang_stop_at - time.monotonic(), 0)) == 0
+        except subprocess.TimeoutExpired:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait(timeout=STOP_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            return None
 
 
-def page_tests(seam: Seam, report: Path) -> list[Test]:
-    """A page seam's tests and each one's time, from Vitest's report."""
-    tests = []
-    for file in json.loads(report.read_text())["testResults"]:
-        for result in file["assertionResults"]:
-            # A describe block is the feature, as a test class is in Python.
-            feature = " › ".join(result["ancestorTitles"])
-            tests.append(Test(seam.path, feature, result["title"], (result.get("duration") or 0) / 1000))
-    return tests
+def command_of(file: str, its: Picked) -> list[str]:
+    """What runs what was picked of one test file."""
+    pytest = [sys.executable, "-u", "-m", "pytest", "-q", "--no-summary", "-p", "pytest_progress"]
+    vitest = [VITEST, "run", "--reporter=./scripts/vitest_progress.mjs", file]
+    match its:
+        case WholeFile():
+            return [*pytest, file] if file.endswith(".py") else vitest
+        case SomeTests(tests) if file.endswith(".py"):
+            return [*pytest, *(test.picked_by for test in tests)]
+        case SomeTests(tests):
+            return [*vitest, f"--testNamePattern=^(?:{'|'.join(re.escape(test.picked_by) for test in tests)})$"]
+        case SomeScreens():
+            return vitest
 
 
-def readable_feature(test_class: str) -> str:
-    """`TestStartingASession` reads as "Starting a session", and `TestGPURental` as "GPU rental"."""
-    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*", test_class.removeprefix("Test"))
-    later = [word if word.isupper() and len(word) > 1 else word.lower() for word in words[1:]]
-    return " ".join(words[:1] + later) if words else test_class
-
-
-def print_test_names(tests: list[Test]) -> None:
-    """One line per test, its name read as a sentence, under its program and its feature."""
-    by_program: dict[str, dict[str, list[str]]] = {}
-    for test in tests:
-        by_program.setdefault(test.program, {}).setdefault(test.feature, []).append(test.name)
-    for program, features in by_program.items():
-        print(f"\n{program}")
-        for feature, names in features.items():
-            indent = "  "
-            if feature:
-                print(f"  {feature}")
-                indent = "    "
-            for name in names:
-                print(f"{indent}- {name}")
+def say(said: str) -> None:
+    """Prints at once, also to a file."""
+    print(said, flush=True)
 
 
 def as_duration(seconds: float) -> str:
-    """95.2 reads as "1 min 35 s", 7.04 as "7.0 s", and 0.042 as "0.04 s"."""
-    if seconds < 1:
-        return f"{seconds:.2f} s"
+    """95.2 reads as "1 min 35 s", and 7.04 as "7.0 s"."""
     if seconds < 60:
         return f"{seconds:.1f} s"
     minutes, rest = divmod(round(seconds), 60)
@@ -258,14 +330,24 @@ if __name__ == "__main__":
             for breach in breaches:
                 print(breach)
             sys.exit(1 if breaches else 0)
-        case ["tests"]:
-            sys.exit(run_and_time(seams()))
-        case ["tests", *paths]:
-            by_path = {seam.path: seam for seam in seams()}
-            for path in paths:
-                if path not in by_path:
-                    print(f"{path} is no test seam. The seams are:", *by_path, sep="\n  ", file=sys.stderr)
+        case ["all"]:
+            if platform.system() == "Darwin":
+                sys.exit("All the Tests run only on GitHub. Name what to test: scripts/test says what can be named.")
+            with a_run(started_as(), say):
+                sys.exit(run({file: WholeFile() for file in test_files()}))
+        case ["tests", *names]:
+            with a_run(started_as(), say):
+                try:
+                    picks = picked(names)
+                except Refused as refused:
+                    print(refused, file=sys.stderr)
                     sys.exit(2)
-            sys.exit(run_and_time([by_path[path] for path in paths]))
+                sys.exit(run(picks))
+        case ["screens", *names]:
+            try:
+                only_screens(names)
+            except Refused as refused:
+                print(refused, file=sys.stderr)
+                sys.exit(2)
         case _:
-            sys.exit("Usage: check_runs.py tests [seam file...] | limits")
+            sys.exit("Usage: check_runs.py tests <name>... | screens <name>... | all | limits")

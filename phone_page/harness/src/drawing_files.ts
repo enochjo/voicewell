@@ -101,12 +101,10 @@ const seconds: Record<string, number> = Object.fromEntries(
     "writing the contact sheets",
   ].map((phase) => [phase, 0]),
 );
-// The Screens the Drawing draws, and whether that is only some of the list.
+// The Screens the Drawing draws.
 let screensDrawn: readonly string[] = [];
-let partial = true;
-export function screensDrawing(screens: readonly string[], listed: readonly string[]): void {
+export function screensDrawing(screens: readonly string[]): void {
   screensDrawn = screens;
-  partial = screens.length < listed.length;
 }
 
 // Does `work`, adding how long it took to `phase`'s seconds, then writes the index, failed or not.
@@ -123,7 +121,7 @@ export async function timed<Gives>(phase: string, work: () => Promise<Gives>): P
 // The index being written, one write after another, as phases may end at once.
 let indexing = Promise.resolve();
 // Writes the Drawing's index as it stands: the tree drawn, as the entry command that drew it names it, the Screens,
-// whether partial, each phase's seconds so far, and every file written, so a Drawing that failed is indexed too.
+// each phase's seconds so far, and every file written, so a Drawing that failed is indexed too.
 async function indexWritten(): Promise<void> {
   // With no Drawing being made, the one there, if any, keeps its index.
   if (cleared === undefined) {
@@ -141,7 +139,6 @@ async function indexWritten(): Promise<void> {
         {
           tree: env.VOICEWELL_TREE ?? null,
           screens: screensDrawn,
-          partial,
           seconds: Object.fromEntries(
             Object.entries(seconds).map(([phase, took]) => [phase, Math.round(took * 10) / 10]),
           ),

@@ -2,10 +2,10 @@
 // side edge; tapped, it grows toward the middle of the screen into its menu, a pop-up whose ✕ is the button, and a
 // row's own page grows from that row over it. It only draws and moves; what it shows and what a tap does come from the
 // place using it. Its look is menu.css.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon, MenuIcon } from "./icons";
 import { type Timed, useChanged } from "./motion";
-import { grownFrom, type Placed, PopUp, useKept } from "./pop_up";
+import { grownFrom, type Placed, PopUp, type PopUpPage, type Shown, useKept } from "./pop_up";
 import type { MenuPlace } from "./pure_piece";
 import { tokenNumber } from "./token_values";
 import "./menu.css";
@@ -54,6 +54,16 @@ export function docked(at: Point, room: Room): Point {
 // page.css keeps clear for it.
 function firstPlace(room: Room): Point {
   return within({ x: room.width, y: room.height }, room);
+}
+
+// How much more room, in CSS pixels, a place needs `beyond` its end and `above` its start for whatever a button at `at`
+// lies over, a control as tall as itself at most, to be scrolled clear: up past it, or, where no line shows above it, down.
+function roomFor(at: Point, room: Room): { readonly above: number; readonly beyond: number } {
+  const down = at.y - room.safe.top - room.margin;
+  return {
+    above: down < room.button ? down + room.button + room.margin : 0,
+    beyond: Math.min(2 * room.button, firstPlace(room).y - at.y),
+  };
 }
 
 /**
@@ -128,15 +138,9 @@ const DRAG_FROM = 6;
 // The name a pop-up grows from the menu's button by.
 const BUTTON = "menu";
 
-/** What the open menu shows on one pop-up: its title over its content. */
-export interface MenuPop {
-  readonly title: string;
-  readonly children: ReactNode;
-}
-
 /**
  * The one menu, docked at `kept`, clear of the page if null, each new dock handed to `keep`, ringed while `recording`.
- * While `open` it shows `rows`, a `page` with `back` over them; its button is `tapped`, a tap outside `left`.
+ * While `open` it shows `rows`, a `page` over them; its button is `tapped`, a tap outside `left`.
  */
 export function Menu({
   open,
@@ -145,7 +149,6 @@ export function Menu({
   keep,
   rows,
   page,
-  back,
   tapped,
   left,
 }: {
@@ -153,9 +156,8 @@ export function Menu({
   readonly recording: boolean;
   readonly kept: MenuPlace | null;
   readonly keep: (place: MenuPlace) => void;
-  readonly rows: MenuPop;
-  readonly page: (MenuPop & { readonly key: string; readonly from: string }) | null;
-  readonly back: () => void;
+  readonly rows: Shown;
+  readonly page: PopUpPage | null;
   readonly tapped: () => void;
   readonly left: () => void;
 }) {
@@ -173,21 +175,35 @@ export function Menu({
   const turns = [open, recording, dragging];
   const press = useRef<{ readonly start: Point; readonly from: Point; moved: boolean } | null>(null);
   const [rowsShown, rowsGone, rowsTimes] = useKept(open ? rows : null);
-  const [pageShown, pageGone, pageTimes] = useKept(open ? page : null);
-  // How tall the rows want to be: a row's own page is at least as tall, so it covers them.
-  const rowsWanted = useRef(0);
-  const rowsPlaced = (wanted: { readonly height: number }) => {
-    rowsWanted.current = wanted.height;
-    return menuPlaced(at, room, wanted);
-  };
-  const pagePlaced = (wanted: { readonly height: number }) =>
-    menuPlaced(at, room, { height: Math.max(wanted.height, rowsWanted.current) });
 
   useEffect(() => {
     if (dragged !== null && !dragging) {
       keep({ side: onLeft(dragged, room) ? "left" : "right", y: dragged.y });
     }
   }, [dragged, dragging, room, keep]);
+
+  // Docked, the button takes its room at the page's ends, what shows staying where its reader had it, or starting below
+  // the room as the page opens. Room it no longer needs goes only as far as it is scrolled out of sight, the rest at a later dock.
+  const { above, beyond } = roomFor(at, room);
+  const made = useRef<{ readonly above: number; readonly beyond: number } | null>(null);
+  useLayoutEffect(() => {
+    if (dragging) {
+      return;
+    }
+    const had = made.current ?? { above: 0, beyond: 0 };
+    const page = document.documentElement;
+    const unseen = page.scrollHeight - window.innerHeight - window.scrollY;
+    const makes = {
+      above: Math.max(above, had.above - window.scrollY),
+      beyond: Math.max(beyond, had.beyond - unseen),
+    };
+    page.style.setProperty("--menu-room-above", `${makes.above}px`);
+    page.style.setProperty("--menu-room-beyond", `${makes.beyond}px`);
+    if (made.current !== null || window.scrollY > 0) {
+      window.scrollBy(0, makes.above - had.above);
+    }
+    made.current = makes;
+  }, [dragging, above, beyond]);
 
   useEffect(() => {
     const resized = () => setRoom(screenRoom());
@@ -270,32 +286,14 @@ export function Menu({
           key={rowsTimes}
           from={BUTTON}
           open={open}
-          placed={rowsPlaced}
+          placed={(wanted) => menuPlaced(at, room, wanted)}
           title={rowsShown.title}
-          back={null}
-          veiled
+          page={page}
           alsoLive={BUTTON}
           left={left}
           closed={rowsGone}
         >
           {rowsShown.children}
-        </PopUp>
-      )}
-      {pageShown === null ? null : (
-        <PopUp
-          key={`${pageShown.key} ${pageTimes}`}
-          // Back shrinks it into its row; closing the menu, into the button, with the rows under it.
-          from={open ? pageShown.from : BUTTON}
-          open={page !== null && open}
-          placed={pagePlaced}
-          title={pageShown.title}
-          back={back}
-          veiled={false}
-          alsoLive={BUTTON}
-          left={left}
-          closed={pageGone}
-        >
-          {pageShown.children}
         </PopUp>
       )}
     </>

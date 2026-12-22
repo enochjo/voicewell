@@ -44,16 +44,16 @@ export interface Answers {
 }
 
 /**
- * What the session tells a Phone: `joined` as its text connection opens, or nothing, yet, then each of `said` once its
- * mic is on, and each of `saidLater` a few seconds after. A session that is `lost` then stops letting the Phone in. A
- * Phone let back in is told each Bubble again once it says its language; if it `refusesMicBack`, its mic then opens
- * only once the page has asked twice.
+ * What the session tells a Phone: `joined` as its text connection opens, or nothing, yet; each of `said` once its mic is
+ * on, and again once let back in; and each of `saidLater` a few seconds after. A session `lost` at once then stops
+ * letting the Phone in; lost later, it drops the Phone, then won't let it back in. If it `refusesMicBack`, the mic of a
+ * Phone let back in opens only once the page has asked twice.
  */
 export interface Session {
   readonly joined: HostsPhone | GuestsPhone | null;
   readonly said: readonly ToPhone[];
   readonly saidLater: readonly ToPhone[];
-  readonly lost: boolean;
+  readonly lost: "at_once" | "later" | null;
   readonly refusesMicBack: boolean;
 }
 
@@ -100,7 +100,6 @@ export function scriptedWorld(
     const unplayed = [...happenings];
     // What the session has yet to tell, told once, as the mic first comes on.
     let unsaid = answers.session.said;
-    let unsaidLater = answers.session.saidLater;
     let nothingLater = () => {};
     // Whether the session has told what was said; and whether the Phone has said its language since it was let in.
     let hasSaid = false;
@@ -236,9 +235,11 @@ export function scriptedWorld(
           );
           return;
         case "connect": {
-          const { joined } = answers.session;
+          const { joined, lost } = answers.session;
           spoken = false;
-          if (joined !== null) {
+          if (hasSaid && lost === "later") {
+            answer(() => happened({ kind: "connection_closed", connection: "text", closed: "NOT_LET_IN" }));
+          } else if (joined !== null) {
             answer(() => happened({ kind: "message_arrived", text: JSON.stringify(joined) }));
           }
           return;
@@ -255,13 +256,16 @@ export function scriptedWorld(
             told(message);
           }
           unsaid = [];
-          if (unsaidLater.length > 0) {
-            const saying = unsaidLater;
-            nothingLater = clock.after(LATER, () => saying.forEach(told));
-            unsaidLater = [];
+          if (!hasSaid) {
+            nothingLater = clock.after(LATER, () => {
+              answers.session.saidLater.forEach(told);
+              if (answers.session.lost === "later") {
+                answer(() => happened({ kind: "connection_closed", connection: "text", closed: "DROPPED" }));
+              }
+            });
           }
           hasSaid = true;
-          if (answers.session.lost) {
+          if (answers.session.lost === "at_once") {
             answer(() => happened({ kind: "connection_closed", connection: "text", closed: "NOT_LET_IN" }));
           }
           return;

@@ -41,17 +41,18 @@ from voicewell.phone_link import (
     WayIn,
 )
 from voicewell.renting.front_desk_asks import (
-    CREDITS_LOW_ASK,
+    CREDITS_ASK,
     END_ASK,
     HAIKU_USED_ASK,
     HOST_PASS_ASK,
     INVITE_ASK,
-    CreditsLowAnswer,
+    CreditsToldAnswer,
     EndingAnswer,
     HaikuUsedAnswer,
     HostPassAnswer,
     InviteAnswer,
     carries,
+    credits_ask,
 )
 from voicewell.renting.card import Card
 from voicewell.renting.cloudflare import Cloudflare
@@ -61,14 +62,14 @@ from voicewell.renting.session_gpus import CODE_PATH, SessionGpus
 
 __all__ = [
     "CODE_PATH",
-    "CREDITS_LOW_ASK",
+    "CREDITS_ASK",
     "END_ASK",
     "HAIKU_USED_ASK",
     "HOST_PASS_ASK",
     "SESSION",
     "BenchmarkJob",
     "Card",
-    "CreditsLowAnswer",
+    "CreditsToldAnswer",
     "EndingAnswer",
     "GpuState",
     "HaikuUsedAnswer",
@@ -80,6 +81,7 @@ __all__ = [
     "RentedFor",
     "Renting",
     "Sessions",
+    "credits_ask",
     "gpus_command",
 ]
 
@@ -102,8 +104,8 @@ WATCH_EVERY = timedelta(minutes=1)
 SWEEP_EVERY = timedelta(hours=1)
 # How long after a session ends its Guests may still become Members of its Group, from Ended.
 JOINABLE_AFTER_THE_END = timedelta(minutes=30)
-# The Host's Phone is warned once its Credits cover this many minutes or fewer.
-WARN_AT_MINUTES_LEFT = 5
+# A Host's Credits are low while they cover this many minutes or fewer.
+LOW_AT_MINUTES_LEFT = 5
 # The most sessions starting or live at once until the owner sets another, so a bug can't run up many GPUs on the
 # owner's RunPod bill before anyone notices. An unmeasured starting value.
 SESSION_CAP = 5
@@ -503,14 +505,13 @@ class Renting:
         unless ready by the start limit; then removes its tunnel, notes it ended and keeps a copy of the database."""
         assert isinstance(note.start, _OnItsGpu), "only a session started on a GPU is watched"
         started = note.start
-        warned = False
         while await self._live_or_starting(note) is not None:
             assert isinstance(note.start, _OnItsGpu), "a failed start has no GPU live or starting"
             started = note.start
             until_given_up = started.rented_at + START_LIMIT - self._clock.now()
             if started.invite is not None or until_given_up > timedelta(0):
                 await self._charged(note, started)
-                warned = await self._covered(note, started, warned)
+                await self._covered(note, started)
                 # Woken exactly at the start limit, however the minutes before it fell.
                 await self._clock.sleep(
                     min(WATCH_EVERY, WATCH_EVERY if started.invite is not None else until_given_up).total_seconds()
@@ -615,20 +616,21 @@ class Renting:
         if reported is not None:
             credits.charge_haiku(note.host, note.id, TokensUsed(reported.input_tokens, reported.output_tokens))
 
-    async def _covered(self, note: _Note, started: _OnItsGpu, warned: bool) -> bool:
-        """Asks the session `note` is of to end once its Host's Credits can't cover its next minute, or else to warn
-        their Phone, unless `warned`, at 5 or fewer; answers whether warned. An unanswered ask is made next minute."""
+    async def _covered(self, note: _Note, started: _OnItsGpu) -> None:
+        """Tells the session `note` is of, once ready, whether its Host's Credits are low, and asks it to end once they
+        can't cover its next minute. An unanswered ask is made next minute."""
         left = self._credits().minutes_left(note.host, started.dollars_per_hour)
         gpus = self._sessions_gpus()
-        if left < 1:
-            if not note.out_of_credits and await gpus.ask(END_ASK, started.session_address, started.shared_secret):
-                with self._database().changing() as database:
-                    database.execute("UPDATE sessions SET out_of_credits = 1 WHERE id = ?", (note.id,))
-                self._credits().charge_gpu(note.host, note.id, _held(self._noted(note.id), started))
-            return warned
-        if left <= WARN_AT_MINUTES_LEFT and not warned:
-            return await gpus.ask(CREDITS_LOW_ASK, started.session_address, started.shared_secret) is not None
-        return warned
+        if started.invite is not None:
+            await gpus.ask(credits_ask(low=left <= LOW_AT_MINUTES_LEFT), started.session_address, started.shared_secret)
+        if (
+            left < 1
+            and not note.out_of_credits
+            and await gpus.ask(END_ASK, started.session_address, started.shared_secret)
+        ):
+            with self._database().changing() as database:
+                database.execute("UPDATE sessions SET out_of_credits = 1 WHERE id = ?", (note.id,))
+            self._credits().charge_gpu(note.host, note.id, _held(self._noted(note.id), started))
 
     async def _ready(self, note_id: int, started: _OnItsGpu) -> str | None:
         """The invite of the session `started`, noted as `note_id`, once it is ready, asking its GPU until it first

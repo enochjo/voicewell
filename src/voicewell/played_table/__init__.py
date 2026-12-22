@@ -26,7 +26,7 @@ from voicewell.played_table.stand_in_phone import (
     StandInPhones,
 )
 from voicewell.session_app import HandOff, KeepingHandOff, SessionApp, WhoSpokeWhen, bubble_sent
-from voicewell.settings import Config, shipped_config
+from voicewell.settings import shipped_config
 from voicewell.settings import TranslationSection
 from voicewell.transcript import Dials, SavedLine
 
@@ -38,7 +38,6 @@ __all__ = [
     "BubbleGone",
     "BubbleNow",
     "bubble_sent",
-    "Config",
     "Dials",
     "ClosedAs",
     "HandOff",

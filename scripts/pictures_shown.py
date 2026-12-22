@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from drawing import SHOTS
+from project_settings import SHOTS
 
 _WRITES = re.compile(r"\bgh\s+(?:(?:issue|pr)\s+(?:create|comment|edit)\b|api\b.*?\b(?:issues|pulls|graphql)\b)", re.S)
 _BODY_FILES = re.compile(r"""(?:--body-file|-F|--field|--input)(?:\s+|=)(?:\w+=@)?(?:"([^"]+)"|'([^']+)'|(\S+))""")

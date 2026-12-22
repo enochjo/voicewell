@@ -11,18 +11,6 @@ export const SCREENS: readonly string[] = SCENES.map(({ name }) => name).filter(
   (name) => !name.endsWith(FIGURES.longest.sceneEnding),
 );
 
-/** @public Each Screen `named` picks, whole or by a start followed by "*"; every Screen if none is named. Fails,
- * listing the Screens, if a name picks none. */
-export function screensNamed(named: readonly string[]): readonly string[] {
-  const picks = (name: string, screen: string) =>
-    name.endsWith("*") ? screen.startsWith(name.slice(0, -1)) : screen === name;
-  const unknown = named.filter((name) => !SCREENS.some((screen) => picks(name, screen)));
-  if (unknown.length > 0) {
-    throw new Error(`No Screen is named ${unknown.join(" or ")}; the Screens are:\n${SCREENS.join("\n")}`);
-  }
-  return SCREENS.filter((screen) => named.length === 0 || named.some((name) => picks(name, screen)));
-}
-
 // How a Screen is opened on a page, in place of whatever was open: directly, on a page loaded once, whatever it showed
 // before; or on a page loaded for it.
 export type Opens = (page: Page, screen: string) => Promise<void>;

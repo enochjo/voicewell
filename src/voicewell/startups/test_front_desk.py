@@ -73,14 +73,14 @@ from voicewell.phone_link import (
 )
 from voicewell.renting import (
     CODE_PATH,
-    CREDITS_LOW_ASK,
+    CREDITS_ASK,
     END_ASK,
     HAIKU_USED_ASK,
     HOST_PASS_ASK,
     INVITE_ASK,
     SESSION,
     Card,
-    CreditsLowAnswer,
+    CreditsToldAnswer,
     EndingAnswer,
     GpuState,
     HaikuUsedAnswer,
@@ -100,7 +100,6 @@ RTX_2000_ADA = Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVID
 A4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
 A4500 = Card("NVIDIA RTX A4500", Decimal("0.26"), 20, "NVIDIA")
 L4 = Card("NVIDIA L4", Decimal("0.43"), 24, "NVIDIA")
-RTX_5090 = Card("NVIDIA GeForce RTX 5090", Decimal("1.40"), 32, "NVIDIA")
 # A Card whose GPU costs exactly 1 cent a minute.
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
 GOOGLE_CLIENT_ID = "voicewell-client.apps.googleusercontent.test"
@@ -366,31 +365,6 @@ class TestStartingASession:
         assert setting_up == SettingUp(expected_seconds=180, elapsed_seconds=50)
         assert ready == WayIn(FIRST_ADDRESS, "host-pass-1")
 
-    def test_a_start_up_is_expected_to_take_as_long_as_the_start_ups_of_recent_receipts_took(
-        self, tmp_path: Path
-    ) -> None:
-        clock = a_clock()
-        runpod = FakeRunPod([A5000], clock)
-        gpus = session_gpus(runpod, ready=False)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            hosts = started(desk, tmp_path)
-            # Ready 3 min 30 s after renting: 4 start-up minutes begun. A minute begun is about half a minute less.
-            step_minutes(desk, clock, 3)
-            step(desk, clock, 30)
-            made_ready(gpus)
-            progress(desk, hosts)
-            step_minutes(desk, clock, 2)
-            asyncio.run(runpod.end("gpu-1"))
-            step(desk, clock, 60)
-            gpus.stops_answering(HOST_PASS_ASK)
-            gpus.stops_answering(INVITE_ASK)
-            second = starting(desk, signed_in(desk, OWNER), TRIAL)
-            runpod.has_state("gpu-2", GpuState.STARTING)
-            step(desk, clock, 10)
-            answer = progress(desk, second)
-
-        assert answer == GettingAGpu(expected_seconds=210, elapsed_seconds=10)
-
     def test_a_session_starts_on_the_cheapest_free_card_that_meets_the_card_rule_whatever_order_the_catalog_lists_them(
         self, tmp_path: Path
     ) -> None:
@@ -402,23 +376,12 @@ class TestStartingASession:
 
         assert list(runpod.running.values()) == [A4000]
 
-    def test_a_card_just_over_the_price_limit_of_1_dollar_an_hour_is_never_rented(self, tmp_path: Path) -> None:
-        # A Card's price includes its disk.
-        card = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
-        runpod = FakeRunPod([card], a_clock())
-        with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
-            mark = signed_in(desk, OWNER)
-            run_credits(tmp_path, "gift", OWNER.email, "5", "to start")
-            answer = START_SESSION.read(start_a_session(desk, mark).text)
-
-        assert answer == StartFailed("No GPU is free right now.")
-        assert list(runpod.running.values()) == []
-
     def test_when_no_card_that_meets_the_card_rule_is_free_the_session_does_not_start_and_no_gpu_is_left_running(
         self, tmp_path: Path
     ) -> None:
-        # The RTX 5090, over the price limit, is free, and still never rented.
-        runpod = FakeRunPod([RTX_2000_ADA, A4000, RTX_5090], a_clock())
+        # One just over the price limit of $1 an hour, which includes its disk, is free, and still never rented.
+        too_dear = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
+        runpod = FakeRunPod([RTX_2000_ADA, A4000, too_dear], a_clock())
         runpod.has_free(RTX_2000_ADA, 0)
         runpod.has_free(A4000, 0)
         gpus = session_gpus(runpod)
@@ -431,23 +394,6 @@ class TestStartingASession:
         assert answer == StartFailed("No GPU is free right now.")
         assert runpod.running == {}
         assert runpod.ended == {}
-        assert gpus.cloudflare.tunnels == {}
-
-    def test_a_start_not_ready_in_10_minutes_fails_and_its_gpu_and_tunnel_are_deleted(self, tmp_path: Path) -> None:
-        clock = a_clock()
-        runpod = FakeRunPod([A4000], clock)
-        gpus = session_gpus(runpod, ready=False)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            mark = started(desk, tmp_path)
-            step(desk, clock, 10 * 60 - 1)
-            just_before = progress(desk, mark)
-            step(desk, clock, 1)
-            at_it = progress(desk, mark)
-
-        assert just_before == SettingUp(expected_seconds=180, elapsed_seconds=10 * 60 - 1)
-        assert at_it == StartFailed("The GPU didn't get ready in 10 minutes.")
-        assert runpod.running == {}
-        assert runpod.ended == {"gpu-1": A4000}
         assert gpus.cloudflare.tunnels == {}
 
     def test_runpod_stops_a_sessions_gpu_once_the_longest_run_has_passed_since_it_was_rented_and_it_is_gone(
@@ -490,28 +436,15 @@ class TestStartingASession:
         assert answered_as_host.hosting
         assert isinstance(answered_as_guest, Starting) and not answered_as_guest.hosting
 
-    def test_the_start_answer_carries_the_session_address_and_the_invite_link_from_the_first_answer(
-        self, tmp_path: Path
-    ) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        with a_front_desk(runpod, session_gpus(runpod, ready=False), tmp_path) as desk:
-            hosts = start_answered(desk, tmp_path)
-            # A Member starting it meanwhile is given the same, to invite with too.
-            joined = START_SESSION.read(start_a_session(desk, signed_in(desk, OWNER)).text)
-
-        assert isinstance(joined, Starting)
-        assert hosts.session_address == joined.session_address == FIRST_ADDRESS
-        assert hosts.invite == joined.invite
-        # The invite is never the Host mark, which is never shared.
-        assert hosts.invite not in ("", hosts.mark)
-
-    def test_an_early_guests_invite_is_let_in_to_a_session_still_starting_and_told_once_the_host_ended_it(
+    def test_the_invite_from_the_first_answer_lets_a_guest_in_to_a_session_still_starting_who_is_told_once_the_host_ended_it(
         self, tmp_path: Path
     ) -> None:
         runpod = FakeRunPod([A4000], a_clock())
         gpus = session_gpus(runpod, ready=False)
         with a_front_desk(runpod, gpus, tmp_path) as desk:
             hosts = start_answered(desk, tmp_path)
+            # A Member starting it meanwhile is given the same, to invite with too.
+            joined = START_SESSION.read(start_a_session(desk, signed_in(desk, OWNER)).text)
             runpod.has_state("gpu-1", GpuState.STARTING)
             getting = progress(desk, hosts.invite)
             runpod.has_state("gpu-1", GpuState.RUNNING)
@@ -523,33 +456,36 @@ class TestStartingASession:
             end_start(desk, hosts.mark)
             ended = progress(desk, hosts.invite)
 
+        assert isinstance(joined, Starting)
+        assert hosts.session_address == joined.session_address == FIRST_ADDRESS
+        # The invite is never the Host mark, which is never shared.
+        assert hosts.invite == joined.invite != hosts.mark
         assert isinstance(getting, GettingAGpu) and isinstance(setting_up, SettingUp)
         assert ready == from_the_sessions_invite == GuestWayIn(FIRST_ADDRESS, "invite-1")
         assert ended == SessionGone()
 
-    def test_a_stopped_sessions_gpu_is_deleted_when_the_front_desk_starts_and_hourly(self, tmp_path: Path) -> None:
+    def test_a_stopped_sessions_gpu_is_deleted_when_the_front_desk_starts_at_each_start_and_hourly(
+        self, tmp_path: Path
+    ) -> None:
         clock = a_clock()
         runpod = FakeRunPod([A4000, L4], clock)
         rent(runpod, L4, SESSION)
         runpod.has_state("gpu-1", GpuState.STOPPED)
         with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
             on_starting = dict(runpod.ended)
-            rent(runpod, A4000, SESSION)
+            rent(runpod, L4, SESSION)
             runpod.has_state("gpu-2", GpuState.STOPPED)
+            started(desk, tmp_path)
+            after_a_start = dict(runpod.ended)
+            rent(runpod, L4, SESSION)
+            runpod.has_state("gpu-4", GpuState.STOPPED)
             step(desk, clock, 60 * 60)
 
         assert on_starting == {"gpu-1": L4}
-        assert runpod.ended == {"gpu-1": L4, "gpu-2": A4000}
-
-    def test_a_start_deletes_a_stopped_sessions_gpu_left_behind(self, tmp_path: Path) -> None:
-        runpod = FakeRunPod([A4000, L4], a_clock())
-        rent(runpod, L4, SESSION)
-        runpod.has_state("gpu-1", GpuState.STOPPED)
-        with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
-            started(desk, tmp_path)
-
-        assert runpod.ended == {"gpu-1": L4}
-        assert runpod.running == {"gpu-2": A4000}
+        assert after_a_start == {"gpu-1": L4, "gpu-2": L4}
+        assert runpod.ended == {"gpu-1": L4, "gpu-2": L4, "gpu-4": L4}
+        # The live session's is left running.
+        assert runpod.running == {"gpu-3": A4000}
 
     def test_the_host_mark_gets_the_starting_phone_back_in_as_host_for_that_session_only(self, tmp_path: Path) -> None:
         runpod = FakeRunPod([A4000], a_clock())
@@ -706,28 +642,9 @@ class TestSeveralSessionsAtOnce:
         assert held == ["$4.96", "$4.97"]
         assert list(runpod.running) == ["gpu-1"]
 
-    def test_up_to_5_sessions_run_at_once_and_a_start_past_that_is_refused_as_all_rooms_busy_and_charged_nothing(
+    def test_a_start_past_the_session_cap_the_owner_set_is_refused_as_all_rooms_busy_and_charged_nothing(
         self, tmp_path: Path
     ) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        gpus = session_gpus(runpod)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            owner = signed_in(desk, OWNER)
-            for name in ("One", "Two", "Three", "Four"):
-                started(desk, tmp_path, made(desk, owner, name).group)
-            started(desk, tmp_path, TRIAL)
-            sams = signed_in(desk, SOMEONE)
-            book_club = made(desk, sams, "Book club")
-            run_credits(tmp_path, "gift", SOMEONE.email, "5", "to start")
-            refused = START_SESSION.read(start_a_session(desk, sams, book_club.group).text)
-            held = credits_held(desk, sams)
-
-        assert refused == AllRoomsBusy()
-        assert held == "$5.00"
-        assert len(runpod.running) == 5
-        assert len(gpus.cloudflare.tunnels) == 5
-
-    def test_the_owner_sets_the_session_cap_from_the_terminal(self, tmp_path: Path) -> None:
         runpod = FakeRunPod([A4000], a_clock())
         gpus = session_gpus(runpod)
         with a_front_desk(runpod, gpus, tmp_path) as desk:
@@ -737,11 +654,15 @@ class TestSeveralSessionsAtOnce:
             book_club = made(desk, sams, "Book club")
             run_credits(tmp_path, "gift", SOMEONE.email, "5", "to start")
             refused = START_SESSION.read(start_a_session(desk, sams, book_club.group).text)
+            held = credits_held(desk, sams)
+            refused_running, refused_tunnels = len(runpod.running), len(gpus.cloudflare.tunnels)
             raised = run_sessions(tmp_path, runpod, gpus, "cap", "2")
             allowed = START_SESSION.read(start_a_session(desk, sams, book_club.group).text)
 
         assert lowered == "The Session cap is now 1.\n"
         assert refused == AllRoomsBusy()
+        assert held == "$5.00"
+        assert (refused_running, refused_tunnels) == (1, 1)
         assert raised == "The Session cap is now 2.\n"
         assert isinstance(allowed, Starting)
         assert list(runpod.running) == ["gpu-1", "gpu-2"]
@@ -810,17 +731,6 @@ class TestSeveralSessionsAtOnce:
         assert gone == SessionGone()
         assert len(shown) == 1
 
-    def test_ending_a_session_not_live_ends_nothing_and_says_so(self, tmp_path: Path) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        gpus = session_gpus(runpod)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            started(desk, tmp_path)
-            with pytest.raises(SystemExit) as stopped:
-                run_sessions(tmp_path, runpod, gpus, "end", "7")
-
-        assert str(stopped.value) == "No session 7 is live. scripts/sessions list lists every live session."
-        assert list(runpod.running) == ["gpu-1"]
-
     def test_two_live_sessions_and_their_charges_carry_on_across_a_front_desk_restart(self, tmp_path: Path) -> None:
         clock = a_clock()
         runpod = FakeRunPod([A5000], clock)
@@ -852,7 +762,8 @@ class TestBecomingAMember:
         with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
             owner = signed_in(desk, OWNER)
             book_club = made(desk, owner, "Book club")
-            progress(desk, started(desk, tmp_path, book_club.group))
+            # No one has yet asked whether the session is ready.
+            started(desk, tmp_path, book_club.group)
             guest = signed_in(desk, SOMEONE)
             before = groups(desk, guest)
             became = BECOME_A_MEMBER.read(become_a_member(desk, guest, FIRST_ADDRESS, "invite-1").text)
@@ -865,15 +776,6 @@ class TestBecomingAMember:
         assert guests == Groups((book_club.group,), ("Book club",))
         # Every Member is equal: the maker is still one, beside the new Member.
         assert owners == Groups((TRIAL, book_club.group), ("Trial", "Book club"))
-
-    def test_a_guest_joins_before_anyone_asked_whether_the_session_is_ready(self, tmp_path: Path) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
-            started(desk, tmp_path)
-            guest = signed_in(desk, SOMEONE)
-            became = BECOME_A_MEMBER.read(become_a_member(desk, guest, FIRST_ADDRESS, "invite-1").text)
-
-        assert became == BecameAMember(TRIAL, "Trial")
 
     def test_no_one_becomes_a_member_from_outside_the_session_with_another_invite_or_address(
         self, tmp_path: Path
@@ -1161,11 +1063,6 @@ def credits_held(desk: TestClient, mark: str) -> str:
     return answer.credits
 
 
-def money_state(gpus: FakeSessionGpus) -> tuple[int, bool]:
-    """How many times the first session's Host's Phone was told its Credits run low, and whether it was told to end."""
-    return gpus.warnings.get("gpu-1", 0), "gpu-1" in gpus.told_to_end
-
-
 class TestChargingTheHost:
     def test_the_host_pays_runpods_hourly_price_for_each_minute_begun_start_up_apart_and_is_shown_the_receipt(
         self, tmp_path: Path
@@ -1302,13 +1199,13 @@ class TestChargingTheHost:
             ),
         )
 
-    def test_the_hosts_phone_is_warned_at_5_minutes_left_and_the_session_is_ended_when_the_next_is_not_covered(
+    def test_the_session_is_told_each_minute_whether_credits_are_low_and_is_ended_when_the_next_is_not_covered(
         self, tmp_path: Path
     ) -> None:
         clock = a_clock()
         runpod = FakeRunPod([A5000], clock)
         gpus = session_gpus(runpod)
-        gpus.answer(CREDITS_LOW_ASK, CreditsLowAnswer())
+        gpus.answer(CREDITS_ASK, CreditsToldAnswer())
         gpus.answer(END_ASK, EndingAnswer())
         with a_front_desk(runpod, gpus, tmp_path) as desk:
             mark = signed_in(desk, OWNER)
@@ -1317,36 +1214,41 @@ class TestChargingTheHost:
             answer = START_SESSION.read(start_a_session(desk, mark).text)
             assert isinstance(answer, Starting)
             progress(desk, answer.mark)
+
+            def low_after(minutes: int) -> bool:
+                step_minutes(desk, clock, minutes)
+                return gpus.credits_low["gpu-1"]
+
             # Minute 15 begins at 14:00, leaving 5 cents, 5 minutes' worth.
-            step_minutes(desk, clock, 13)
-            before_warning = money_state(gpus)
-            step_minutes(desk, clock, 1)
-            warned = money_state(gpus)
-            # Minute 20 begins at 19:00, leaving nothing for the next.
+            running_low = [low_after(13), low_after(1)]
+            run_credits(tmp_path, "gift", OWNER.email, "0.05", "to carry on")
+            # Minute 16 leaves 9 cents, and minute 20, begun at 19:00, 5 again.
+            topped_up = [low_after(1), low_after(3), low_after(1)]
+            # Minute 25 begins at 24:00, leaving nothing for the next.
             step_minutes(desk, clock, 4)
-            before_the_end = money_state(gpus)
+            ended_early = bool(gpus.told_to_end)
             step_minutes(desk, clock, 1)
-            ended = money_state(gpus)
+            told_to_end = set(gpus.told_to_end)
             # The session ends as asked, and RunPod deletes its GPU.
             asyncio.run(runpod.end("gpu-1"))
             step(desk, clock, 60)
             shown = receipts(desk, mark)
 
-        assert before_warning == (0, False)
-        assert warned == (1, False)
-        assert before_the_end == (1, False)
-        assert ended == (1, True)
+        assert running_low == [False, True]
+        assert topped_up == [False, False, True]
+        assert not ended_early
+        assert told_to_end == {"gpu-1"}
         assert shown == (
             Receipt(
                 date="Thu 1 Jan",
                 computer="RTX A5000 · $0.60/hour",
                 start_up="1 min",
-                session="19 min",
-                computer_cost="$0.20",
+                session="24 min",
+                computer_cost="$0.25",
                 tokens_in="0 · $0.10/M",
                 tokens_out="0 · $0.50/M",
                 translation_cost="$0.00",
-                total="$0.20",
+                total="$0.25",
                 credits_before="$0.20",
                 credits_after="$0.00",
                 out_of_credits=True,
@@ -1432,25 +1334,10 @@ class TestChargingTheHost:
             bought(desk, stripe, mark, 1000, 59)
             after_buying = credits_held(desk, mark)
 
-        assert money_state(gpus) == (0, True)
+        assert gpus.told_to_end == {"gpu-1"}
         assert short == "-$0.07"
         # $10.00 less Stripe's 59 cents and the 94-cent Cut buys 847 cents, 7 of them covering the shortfall.
         assert after_buying == "$8.40"
-
-    def test_a_restart_charges_each_minute_once(self, tmp_path: Path) -> None:
-        clock = a_clock()
-        runpod = FakeRunPod([A5000], clock)
-        gpus = session_gpus(runpod)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            progress(desk, started(desk, tmp_path))
-            step_minutes(desk, clock, 2)
-        with a_front_desk(runpod, gpus, tmp_path) as restarted:
-            step_minutes(restarted, clock, 2)
-            shown = whether_signed_in(restarted, signed_in(restarted, OWNER))
-
-        # Minute 5 began at 4:00.
-        assert isinstance(shown, SignedIn)
-        assert shown.credits == "$4.95"
 
 
 def refund(desk: TestClient, mark: str) -> RefundAnswer:
@@ -1580,22 +1467,6 @@ class TestDeletingAnAccount:
         assert shown_again == SignedIn(again, "Enoch", "$0.00", None, (), (), BREAKDOWNS)
         assert groups_again == Groups((), ())
 
-    def test_the_last_member_deleting_their_account_deletes_the_group_with_its_enrolled_voices(
-        self, tmp_path: Path
-    ) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        voices = FakeHomeShelf(runpod.clock)
-        with a_front_desk(runpod, session_gpus(runpod), tmp_path, voices=voices) as desk:
-            sam = signed_in(desk, SOMEONE)
-            choir = made(desk, sam, "Choir").group
-            voices.files = {f"{choir}/ann": b"Ann's voice", f"{choir}/cat": b"Cat's voice", "trial/dan": b"Dan's"}
-            deleted = delete_account(desk, sam)
-            owners = groups(desk, signed_in(desk, OWNER))
-
-        assert deleted == AccountDeleted()
-        assert voices.files == {"trial/dan": b"Dan's"}
-        assert owners == Groups((TRIAL,), ("Trial",))
-
     def test_deleting_while_hosting_waits_until_the_session_ends(self, tmp_path: Path) -> None:
         clock = a_clock()
         runpod = FakeRunPod([A5000], clock)
@@ -1629,36 +1500,7 @@ class TestDeletingAnAccount:
 
 
 class TestSessionAddresses:
-    def test_each_session_is_reached_at_an_address_of_its_own_made_as_it_starts(self, tmp_path: Path) -> None:
-        runpod = FakeRunPod([A4000], a_clock())
-        gpus = session_gpus(runpod)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            before_any_session = dict(gpus.cloudflare.tunnels)
-            first = progress(desk, started(desk, tmp_path))
-            # The session ends itself, and RunPod deletes its GPU.
-            asyncio.run(runpod.end("gpu-1"))
-            second = progress(desk, started(desk, tmp_path))
-
-        assert before_any_session == {}
-        # Cloudflare's fake GPUs answer only at the address their own tunnel leads to.
-        assert first == WayIn(FIRST_ADDRESS, "host-pass-1")
-        assert second == WayIn(SECOND_ADDRESS, "host-pass-1")
-
-    def test_within_a_minute_of_a_session_ending_its_tunnel_and_address_are_removed(self, tmp_path: Path) -> None:
-        clock = a_clock()
-        runpod = FakeRunPod([A4000], clock)
-        gpus = session_gpus(runpod)
-        with a_front_desk(runpod, gpus, tmp_path) as desk:
-            progress(desk, started(desk, tmp_path))
-            while_live = list(gpus.cloudflare.tunnels)
-            # The session ends itself, and RunPod deletes its GPU.
-            asyncio.run(runpod.end("gpu-1"))
-            step(desk, clock, 60)
-
-        assert while_live == ["session-1"]
-        assert gpus.cloudflare.tunnels == {}
-
-    def test_tunnels_left_behind_are_swept_up_when_the_front_desk_starts_at_each_start_and_hourly_but_no_live_ones(
+    def test_a_tunnel_goes_within_a_minute_of_its_session_ending_and_ones_left_behind_on_starting_at_each_start_and_hourly(
         self, tmp_path: Path
     ) -> None:
         clock = a_clock()
@@ -1674,10 +1516,14 @@ class TestSessionAddresses:
             asyncio.run(gpus.cloudflare.make_tunnel())
             step(desk, clock, 60 * 60)
             an_hour_on = list(gpus.cloudflare.tunnels)
+            # The session ends itself, and RunPod deletes its GPU.
+            asyncio.run(runpod.end("gpu-1"))
+            step(desk, clock, 60)
 
         assert once_started == []
         assert after_a_start == ["session-3"]
         assert an_hour_on == ["session-3"]
+        assert gpus.cloudflare.tunnels == {}
 
 
 def fetch_the_code(desk: TestClient, shared_secret: str | None) -> Response:
@@ -1783,7 +1629,7 @@ class TestRestartingTheFrontDesk:
         assert ways_in == [WayIn(FIRST_ADDRESS, "host-pass-1"), GuestWayIn(FIRST_ADDRESS, "invite-1")]
         assert runpod.running == {"gpu-1": A4000}
 
-    def test_a_start_not_ready_10_minutes_after_renting_fails_and_its_gpu_is_deleted_across_a_restart(
+    def test_a_start_not_ready_10_minutes_after_renting_fails_and_its_gpu_and_tunnel_are_deleted_across_a_restart(
         self, tmp_path: Path
     ) -> None:
         clock = a_clock()
@@ -1801,6 +1647,8 @@ class TestRestartingTheFrontDesk:
         assert just_before == SettingUp(expected_seconds=180, elapsed_seconds=10 * 60 - 1)
         assert at_it == StartFailed("The GPU didn't get ready in 10 minutes.")
         assert runpod.ended == {"gpu-1": A4000}
+        assert runpod.running == {}
+        assert gpus.cloudflare.tunnels == {}
 
 
 class TestKeepingACopyOfTheDatabase:

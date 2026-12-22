@@ -2,7 +2,7 @@
 // accordion, the phone, the player bar and the handles between columns; and the pieces both benchmarks' panels move time
 // with. Each benchmark's view fills the frame with its own panel.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Place, SessionView } from "../../../../../phone_page/page/src/shown_elsewhere";
+import { Feed, type Place } from "../../../../../phone_page/page/src/shown_elsewhere";
 import {
   benchmarkTitle,
   type ColumnWidths,
@@ -1321,7 +1321,7 @@ export function Phone({ width, place }: { readonly width: number; readonly place
           }}
         />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "15cqw 4cqw 6cqw", fontSize: "4.3cqw" }}>
-          {place.kind === "in_session" ? <SessionView place={place} tapped={null} glides={false} /> : null}
+          {place.kind === "in_session" ? <Feed place={place} tapped={null} /> : null}
         </div>
       </div>
     </div>

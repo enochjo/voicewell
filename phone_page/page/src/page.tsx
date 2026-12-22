@@ -19,21 +19,18 @@ import {
 } from "./icons";
 import { InviteContent, WaitingCard } from "./inviting";
 import { Menu as MenuShown } from "./menu";
-import { type Timed, useCameIn } from "./motion";
 import { NamingForm, SpeaksRows } from "./panels";
-import { Calm, DangerButton, MainButton, PlaceTitle, QuietButton, Row, Rows, TextField } from "./parts";
+import { Calm, DangerButton, MainButton, PlaceShown, PlaceTitle, QuietButton, Row, Rows, TextField } from "./parts";
 import { FirstDrawGiven, overThePage, PopUp, useKept } from "./pop_up";
 import {
   aboutSession,
   copyLinkLabel,
   endedShown,
   endSessionLine,
-  footShown,
   groupChoice,
   type Happening,
   invitedShown,
   inviteShown,
-  lostShown,
   type Menu,
   type MenuRow,
   membershipShown,
@@ -135,6 +132,7 @@ function draw(): void {
     <ClockGiven value={world.clock}>
       <FirstDrawGiven>
         <Page place={place} signIn={signIn} />
+        {place.kind === "in_session" ? <NamingCard place={place} /> : null}
         <PopUpOfPlace place={place} signIn={signIn} at={at} />
         <PageMenu place={place} signIn={signIn} at={at} />
       </FirstDrawGiven>
@@ -156,9 +154,9 @@ function Page({ place, signIn }: { readonly place: Place; readonly signIn: SignI
   const unanswered = unansweredShown(place, signIn);
   if (unanswered !== null) {
     return (
-      <main className="start">
+      <PlaceShown look="start">
         <PlaceTitle line={unanswered.line}>{unanswered.title}</PlaceTitle>
-      </main>
+      </PlaceShown>
     );
   }
   switch (place.kind) {
@@ -172,72 +170,10 @@ function Page({ place, signIn }: { readonly place: Place; readonly signIn: SignI
     case "session_ended":
       return <Ended place={place} signIn={signIn} />;
     case "session_lost":
-      return <Lost place={place} />;
-    case "in_session": {
-      if (invitedShown(place) !== null) {
-        return <Invited place={place} />;
-      }
-      const foot = footShown(place);
-      return (
-        <main className="session">
-          <SessionView place={place} tapped={(bubble) => happen({ kind: "circle_tapped", bubble })} glides />
-          <SessionFoot
-            note={foot?.kind === "note" ? foot.text : null}
-            button={foot?.kind === "mic" ? foot.button : null}
-            tapped={() => happen({ kind: "record_tapped" })}
-          />
-          <NamingCard place={place} />
-        </main>
-      );
-    }
+      return <SessionView place={place} happened={happen} />;
+    case "in_session":
+      return invitedShown(place) !== null ? <Invited place={place} /> : <SessionView place={place} happened={happen} />;
   }
-}
-
-// The foot of the session, over its feed wherever that is scrolled: a note of how its connection stands, a button to
-// carry on with, both, or neither.
-function SessionFoot({
-  note,
-  button,
-  tapped,
-}: {
-  readonly note: string | null;
-  readonly button: string | null;
-  readonly tapped: () => void;
-}) {
-  return (
-    <div className="session-foot" role="status">
-      {note === null && button === null ? null : (
-        <FootItem key={note}>
-          {note === null ? null : <Calm>{note}</Calm>}
-          {button === null ? null : <MainButton onClick={tapped}>{button}</MainButton>}
-        </FootItem>
-      )}
-    </div>
-  );
-}
-
-// What the foot shows, fading in as it comes.
-function FootItem({ children }: { readonly children: ReactNode }) {
-  const item = useRef<HTMLDivElement>(null);
-  useCameIn(item, { opacity: 0 }, FOOT_COMES);
-  return (
-    <div className="session-foot-item" ref={item}>
-      {children}
-    </div>
-  );
-}
-const FOOT_COMES: Timed = { lasts: "--motion-fade-in", waits: [], eases: "slowing" };
-
-// A session the page lost, on the session's place: its feed as it was, then, wherever that is scrolled, why, and Try
-// again, which gets back in.
-function Lost({ place }: { readonly place: PlaceOf<"session_lost"> }) {
-  const shown = lostShown(place);
-  return (
-    <main className="session">
-      {shown.feed === null ? null : <SessionView place={shown.feed} tapped={null} glides={false} />}
-      <SessionFoot note={shown.line} button={shown.back} tapped={() => happen({ kind: "back_in_tapped" })} />
-    </main>
-  );
 }
 
 // Start. Signed out: what Voicewell does, and Continue with Google. Signed in: the Group and My language rows, each
@@ -250,15 +186,15 @@ function Start({ place, signIn }: { readonly place: PlaceOf<"start">; readonly s
   const problem = shown.problem === null ? null : <Calm>{shown.problem}</Calm>;
   if (shown.kind === "signed_out") {
     return (
-      <main className="start">
+      <PlaceShown look="start">
         <PlaceTitle line={shown.line}>{shown.title}</PlaceTitle>
         {problem}
         <GoogleButton clientId={shown.googleClientId} />
-      </main>
+      </PlaceShown>
     );
   }
   return (
-    <main className="start">
+    <PlaceShown look="start">
       <PlaceTitle line={shown.problem}>{shown.title}</PlaceTitle>
       <Rows>
         <Row
@@ -272,7 +208,7 @@ function Start({ place, signIn }: { readonly place: PlaceOf<"start">; readonly s
         <LanguageRow speaks={shown.speaks} />
       </Rows>
       <MainButton onClick={() => happen(startTapped(signIn, world.clock.now()))}>{shown.start}</MainButton>
-    </main>
+    </PlaceShown>
   );
 }
 
@@ -356,8 +292,7 @@ function OverThePage({
       open={open}
       placed={overThePage}
       title={title}
-      back={null}
-      veiled
+      page={null}
       alsoLive={null}
       left={left}
       closed={closed}
@@ -439,7 +374,7 @@ function Waiting({ place }: { readonly place: Place }) {
   }
   const link = inviteShown(place, world.opening.address);
   return (
-    <main className="waiting-place">
+    <PlaceShown look="waiting-place">
       <WaitingCard
         waiting={waiting}
         link={link}
@@ -448,7 +383,7 @@ function Waiting({ place }: { readonly place: Place }) {
         copy={() => (link === null ? undefined : happen({ kind: "copy_link_tapped", link }))}
         tapped={() => happen({ kind: "record_tapped" })}
       />
-    </main>
+    </PlaceShown>
   );
 }
 
@@ -460,13 +395,13 @@ function Invited({ place }: { readonly place: PlaceOf<"in_session"> }) {
     return null;
   }
   return (
-    <main className="start">
+    <PlaceShown look="start">
       <PlaceTitle line={shown.line}>{shown.title}</PlaceTitle>
       <Rows>
         <LanguageRow speaks={shown.speaks} />
       </Rows>
       <MainButton onClick={() => happen({ kind: "join_tapped" })}>{shown.join}</MainButton>
-    </main>
+    </PlaceShown>
   );
 }
 
@@ -496,14 +431,14 @@ function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; re
   const shown = endedShown(place);
   if (shown.kind === "guest") {
     return (
-      <main className="ended" role="status">
+      <PlaceShown look="ended" role="status">
         <PlaceTitle line={shown.line}>{shown.title}</PlaceTitle>
         {shown.becomeMember ? <BecomeAMember place={place} signIn={signIn} /> : null}
-      </main>
+      </PlaceShown>
     );
   }
   return (
-    <main className="ended" role="status">
+    <PlaceShown look="ended" role="status">
       <PlaceTitle>{shown.title}</PlaceTitle>
       {shown.receipt === null ? null : (
         <>
@@ -522,7 +457,7 @@ function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; re
         </>
       )}
       <MainButton onClick={() => happen(startTapped(signIn, world.clock.now()))}>{shown.start}</MainButton>
-    </main>
+    </PlaceShown>
   );
 }
 
@@ -568,10 +503,10 @@ function PageMenu({ place, signIn, at }: { readonly place: Place; readonly signI
               key: page,
               from: page,
               title: popUpTitle(place, signIn, page),
+              back: backInMenu,
               children: <MenuOpen place={place} signIn={signIn} at={page} />,
             }
       }
-      back={backInMenu}
       tapped={tappedMenu}
       left={leftPopUp}
     />

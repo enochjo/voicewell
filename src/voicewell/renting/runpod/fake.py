@@ -11,7 +11,6 @@ from voicewell.clock import Clock
 from voicewell.renting.card import Card
 from voicewell.renting.runpod import (
     GpuState,
-    Refused,
     RentedFor,
     RentedGpu,
     rental_name,
@@ -57,8 +56,6 @@ class FakeRunPod:
         self.started_with: dict[str, StartUp] = {}
         self._start_up: Callable[[Mapping[str, str]], None] = lambda _environment: None
         self._booted: set[str] = set()
-        self._refuses: str | None = None
-        self._runpod_logs: dict[str, str] = {}
 
     @property
     def running(self) -> dict[str, Card]:
@@ -102,18 +99,9 @@ class FakeRunPod:
     async def cards(self) -> list[Card]:
         return list(self._cards)
 
-    @property
-    def stops_at(self) -> dict[str, datetime]:
-        return {name: stop_at for name, gpu in self._gpus.items() if (stop_at := gpu.stop_at) is not None}
-
     def has_state(self, gpu: str, state: GpuState) -> None:
         """From now on, the GPU named `gpu` is listed in `state`."""
         self._gpus[gpu].state = state
-
-    def refuses(self, reason: str) -> None:
-        """From now on, refuses every request to rent a GPU to run a start-up command, to list what is rented or to
-        read a Runpod log, for `reason`, as RunPod refuses a wrong key."""
-        self._refuses = reason
 
     async def rent_to_run(
         self,
@@ -127,8 +115,6 @@ class FakeRunPod:
         start_up = StartUp(command, dict(environment))
         name = rental_name(rented_for)
         show({"name": name, "gpu": {"id": card.name}, "cmd": [command], "env": dict(start_up.environment)})
-        if self._refuses is not None:
-            raise Refused(self._refuses)
         if card.name in self._free and list(self.running.values()).count(card) >= self._free[card.name]:
             return None
         gpu = next(self._names)
@@ -137,8 +123,6 @@ class FakeRunPod:
         return gpu
 
     async def rented(self) -> list[RentedGpu]:
-        if self._refuses is not None:
-            raise Refused(self._refuses)
         # Whom each is for is read from its name on RunPod, by the one rule the adapter reads it by.
         return [
             RentedGpu(name, rented_for(gpu.runpod_name), self._state(gpu), gpu.card, gpu.rented_at)
@@ -152,18 +136,10 @@ class FakeRunPod:
             return GpuState.STOPPED
         return gpu.state
 
-    def has_runpod_log(self, gpu: str, log: str) -> None:
-        """From now on, the Runpod log of the GPU named `gpu` reads `log` while it runs."""
-        self._runpod_logs[gpu] = log
-
     async def log(self, gpu: str) -> str | None:
-        if self._refuses is not None:
-            raise Refused(self._refuses)
         if gpu not in self.running:
             return None
-        return self._runpod_logs.get(
-            gpu, f"System: {gpu} pulled RunPod's template and started its container\nContainer: {gpu} is up\n"
-        )
+        return f"System: {gpu} pulled RunPod's template and started its container\nContainer: {gpu} is up\n"
 
     async def end(self, gpu: str) -> None:
         self._ended(gpu)

@@ -3,4 +3,4 @@
 
 export type { ToPhone } from "./phone_link";
 export { type Place, placesShown } from "./pure_piece";
-export { SessionView } from "./session_view";
+export { Feed } from "./session_view";
