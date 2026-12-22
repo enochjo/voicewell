@@ -11,16 +11,20 @@ A device in a session that records what it hears and shows the session.
 _Avoid_: App
 
 **Phone page**:
-The page a person sees on their **Phone**, made of four **Places**.
+The page a person sees on their **Phone**, made of three **Places**.
 _Avoid_: App
 
 **Place**:
-One of the four things the **Phone page** shows: Start, the session, Ended, and You're invited.
+One of the three things the **Phone page** shows: Start, You're invited, and the session, which stays up to be read once it has ended.
 _Avoid_: View, or Screen, which also means a menu page or a pop-up
 
 **Screen**:
-Anything the **Phone page** can stand on: a **Place**, a page of the menu, or a pop-up. Each has a name on one list, and a **Scene** that opens the page on it directly, with no taps.
+Anything the **Phone page** can stand on: a **Place**, the **Menu** or a row open in it, or a pop-up. Each has a name on one list, and a **Scene** that opens the page on it directly, with no taps.
 _Avoid_: View, state
+
+**Menu**:
+A session's choices, on a card pulled out by its tab at the screen's right edge. Only a session has one; what belongs to the Account is on Start.
+_Avoid_: Settings, drawer
 
 **Keyline**:
 One of the few lines that everything on a **Screen** lines up on.
@@ -77,6 +81,10 @@ _Avoid_: Markup
 **Gift**:
 Credits the owner gives someone.
 
+**Receipt**:
+What one session cost its **Host**, with every figure needed to check it.
+_Avoid_: Bill, invoice
+
 ### Who said it
 
 **Speaker**:
@@ -115,6 +123,10 @@ _Avoid_: Segment
 **Bubble**:
 What a reader sees of one **Voice**'s speech until it pauses.
 _Avoid_: Message
+
+**Voicewell's Bubble**:
+What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt**.
+_Avoid_: Notice, card, banner
 
 **Clause**:
 A short stretch of a **Bubble**'s **Final words**, translated as one piece.
@@ -162,7 +174,7 @@ The **Phone page** opened in the **Scripted World** on a **Screen** picked by na
 _Avoid_: Playground, storybook
 
 **Stress state**:
-One way the **Harness** draws a **Screen**: on the smallest, standard or largest iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
+One way the **Harness** draws a **Screen**: on the smaller or the standard iPhone, at the largest text, with the longest figures, the keyboard up, or Safari's toolbar shown or collapsed.
 _Avoid_: Variant
 
 **Scene**:
@@ -194,5 +206,5 @@ What tests each **Screen** the same way, as a finger and a stepped clock would: 
 _Avoid_: Fixture, helpers, test utils
 
 **Drawing**:
-One run of the **Harness** over the **Screens** named, on the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made; the next replaces it. Its index names the code drawn and lists each file by a name the shell needs no quotes for, with its readable name, its **Screen** and the tap made on it.
+One run of the **Harness** over the **Screens** named, on the **Phone page** as it stands, with every **Shot**, **Filmstrip** and **Motion report** it made, kept for that version of the page, so a later one never replaces it. Its index names the code drawn and lists each file by a name the shell needs no quotes for, with its readable name, its **Screen** and the tap made on it.
 _Avoid_: Run, shots folder
