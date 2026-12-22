@@ -21,6 +21,10 @@ export interface ClosingReport {
 
 // How far around a closing pop-up's shape it is looked at, in CSS pixels; guessed.
 const AROUND = 24;
+// No corner of a pop-up, or of what it shrinks into, is rounder, in CSS pixels.
+const ROUNDEST = 24;
+// How far in from a rounded corner's edge, in CSS pixels, smoothing still mixes in what is behind; guessed.
+const SMOOTHED = 1.5;
 
 // A pop-up closing as a film of it goes on.
 export interface Closing {
@@ -78,11 +82,13 @@ export async function closingOn(page: Page): Promise<Closing | null> {
       if (going === undefined || settled === undefined) {
         throw new Error("a closing pop-up is pictured as it goes and once gone");
       }
-      const looks = await looked(looksOf, seen);
+      const looks = await looked(looksOf, { seen, roundest: ROUNDEST, smoothed: SMOOTHED });
       const poppedIn = await looked(changedWithin, {
         going: held(going),
         settled: held(settled),
         box: end as unknown as Edges,
+        roundest: ROUNDEST,
+        smoothed: SMOOTHED,
       });
       const most = looks.reduce((top, each) => (each.through > top.through ? each : top));
       const widest = looks.reduce((top, each) => (each.spilled > top.spilled ? each : top));
@@ -119,11 +125,15 @@ function laidOver(colour: string | null): Edges | null {
 
 // Run in the darkroom: of a pop-up pictured at `box` over black and over white, how much shows through it where most does
 // and how much around it it covers, of 1, and how far its strongest mark is from its commonest colour.
-async function looksOf(
-  seen: readonly { frame: number; box: Edges; onBlack: string; onWhite: string }[],
-): Promise<{ frame: number; through: number; spilled: number; contrast: number }[]> {
-  // No corner of a pop-up, or of what it shrinks into, is rounder, in CSS pixels.
-  const ROUNDEST = 24;
+async function looksOf({
+  seen,
+  roundest,
+  smoothed,
+}: {
+  seen: readonly { frame: number; box: Edges; onBlack: string; onWhite: string }[];
+  roundest: number;
+  smoothed: number;
+}): Promise<{ frame: number; through: number; spilled: number; contrast: number }[]> {
   const pixelsOf = async (picture: string) => {
     const drawn = await createImageBitmap(await (await fetch(picture)).blob());
     const look = new OffscreenCanvas(drawn.width, drawn.height).getContext("2d");
@@ -136,7 +146,7 @@ async function looksOf(
   return await Promise.all(
     seen.map(async ({ frame, box: [left, top, right, bottom], onBlack, onWhite }) => {
       const [black, white] = await Promise.all([pixelsOf(onBlack), pixelsOf(onWhite)]);
-      const round = Math.min(ROUNDEST, (right - left) / 2, (bottom - top) / 2);
+      const round = Math.min(roundest, (right - left) / 2, (bottom - top) / 2);
       const inside: number[] = [];
       const through = (at: number) =>
         Math.max(...[0, 1, 2].map((channel) => (white.data[at + channel] ?? 0) - (black.data[at + channel] ?? 0))) /
@@ -146,7 +156,7 @@ async function looksOf(
         for (let x = 0; x < white.width; x++) {
           const across = Math.max(left + round - x - 0.5, x + 0.5 - right + round, 0);
           const down = Math.max(top + round - y - 0.5, y + 0.5 - bottom + round, 0);
-          if (Math.hypot(across, down) <= round - 1.5) {
+          if (Math.hypot(across, down) <= round - smoothed) {
             inside.push((y * white.width + x) * 4);
           } else if (x + 0.5 < left - 1 || x + 0.5 > right + 1 || y + 0.5 < top - 1 || y + 0.5 > bottom + 1) {
             around++;
@@ -174,15 +184,20 @@ async function looksOf(
   );
 }
 
-// Run in the darkroom: how much of `box` differs between two pictures of the screen, of 1, by more than smoothing does.
+// Run in the darkroom: how much of `box`, within its rounded corners, past which the page under it shows, differs between
+// two pictures of the screen, of 1, by more than smoothing does.
 async function changedWithin({
   going,
   settled,
   box: [left, top, right, bottom],
+  roundest,
+  smoothed,
 }: {
   going: string;
   settled: string;
   box: Edges;
+  roundest: number;
+  smoothed: number;
 }): Promise<number> {
   const DIFFERS = 24;
   const [x, y] = [Math.round(left), Math.round(top)];
@@ -197,8 +212,15 @@ async function changedWithin({
       return look.getImageData(0, 0, width, height).data;
     }),
   );
+  const round = Math.min(roundest, width / 2, height / 2);
   let changed = 0;
   for (let at = 0; at < width * height * 4; at += 4) {
+    const [column, row] = [(at / 4) % width, Math.floor(at / 4 / width)];
+    const across = Math.max(round - column - 0.5, column + 0.5 - width + round, 0);
+    const down = Math.max(round - row - 0.5, row + 0.5 - height + round, 0);
+    if (Math.hypot(across, down) > round - smoothed) {
+      continue;
+    }
     const by = [0, 1, 2].map((channel) => Math.abs((one?.[at + channel] ?? 0) - (other?.[at + channel] ?? 0)));
     changed += Math.max(...by) > DIFFERS ? 1 : 0;
   }

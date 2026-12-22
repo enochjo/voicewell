@@ -1,5 +1,5 @@
-// The rule that nothing is hidden, read in the page as it stands: no words and no control lie under another part of it,
-// or where no scrolling brings them on screen.
+// The rule that nothing is hidden, read in the page as it stands: no words and no control lie under another part of it but
+// the menu's button, or where no scrolling brings them on screen.
 
 import type { Covering } from "./phone";
 
@@ -120,7 +120,10 @@ export function hidden(covering: Covering): string[] {
       if (at < 0) {
         return undefined;
       }
-      const over = stack.slice(0, at).find((element) => drawsAt(element, x, y));
+      // The menu's button, closed, may lie over anything, as whoever uses the page moves it where they like.
+      const over = stack
+        .slice(0, at)
+        .find((element) => element.closest('.menu-button[aria-expanded="false"]') === null && drawsAt(element, x, y));
       if (over !== undefined) {
         const by = over.closest("button, a[href]") ?? over.closest("[class], [id]") ?? over;
         const label = by.getAttribute("aria-label");

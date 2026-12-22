@@ -172,21 +172,13 @@
   /* Until the page reads it from Safari's visual viewport, which the keyboard shrinks and the layout doesn't */
   --visible-height: 100dvh;
   --full-width: 100vw;
-  /* The strip along the screen's bottom the menu's button first sits in, with a step more above it, over which what
-     scrolls under it fades out */
-  --menu-strip-fade: var(--space-m);
-  --menu-room: calc(var(--safe-area-bottom) + var(--margin) + var(--button));
-  --menu-strip: calc(var(--menu-room) + var(--menu-strip-fade));
-  /* More room above a place and beyond its end, as menu.tsx measures it, while the reader keeps the menu's button
-     away from its first place */
-  --menu-room-above: 0px;
-  --menu-room-beyond: 0px;
   --pop-up-width: min(355px, calc(var(--full-width) - 2 * var(--margin)));
   /* Sizes at the screen's edges. The page runs under the clock and Safari's bar; a place's content starts below the
      clock's safe area, or below room for the clock where Safari reports none, and the menu button never docks there */
   --clock-room: 44px;
   --safe-top: max(var(--safe-area-top), var(--clock-room));
   --page-right: calc(var(--safe-area-right) + var(--margin));
+  --page-bottom: calc(var(--safe-area-bottom) + var(--margin));
   --page-left: calc(var(--safe-area-left) + var(--margin));
 
   /* Layers, bottom to top: something above its neighbours inside its surface, the menu's button, then a pop-up over
@@ -202,6 +194,12 @@
   --switch-height: 32px;
   --switch-inset: var(--space-xs);
 
+  /* The menu's button while the mic is on: its ring, and the mic mark on it, a disc inside a
+     ring of its own, holding a small mic */
+  --mic-ring-width: 2px;
+  --mic-mark: 16px;
+  --mic-mark-icon: 14px;
+
   /* Turns and moves: a fold mark turned to point the other way, and how far the switch's knob slides across */
   --turned-over: 180deg;
   --switch-travel: calc(var(--switch-width) - var(--switch-height));
@@ -212,12 +210,13 @@
     linear-gradient(to top, transparent, rgba(0, 0, 0, 0.4) 25%, black) bottom / 100% var(--button) no-repeat,
     linear-gradient(black, black) top / 100% calc(100% - var(--button)) no-repeat;
 
-  /* Shadows and blurs */
-  --raised: 0 6px 18px var(--shadow);
+  /* Shadows and blurs. A raised thing's shadow has faded out within the margin: Safari cuts off what is pinned where its
+     controls start, so its step down and a blur and a quarter come to less than --margin. */
+  --raised: 0 4px 12px var(--shadow);
   /* The same shadow cast by a shape drawn in parts */
-  --raised-shape: drop-shadow(0 6px 9px var(--shadow));
+  --raised-shape: drop-shadow(0 4px 6px var(--shadow));
   --lifted: 0 1px 1px var(--lift-shadow);
-  --mic-ring: 0 0 0 2px var(--recording);
+  --mic-ring: 0 0 0 var(--mic-ring-width) var(--recording);
   --dragged: 0 12px 28px var(--shadow);
   --mic-ring-raised: var(--mic-ring), var(--raised);
   --focus-ring: 0 0 0 var(--selected-width) var(--accent);

@@ -60,6 +60,22 @@
 .menu-ring {
   box-shadow: var(--mic-ring);
 }
+/* The mic mark says so without colour: a small disc ringed as the button is, its middle on the button's ring, up and to
+   the right, clear of the menu's lines at every text size. */
+.menu-mic {
+  inset: calc(-1 * var(--mic-ring-width)) calc(-1 * var(--mic-ring-width)) auto auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mic-mark);
+  height: var(--mic-mark);
+  background: var(--surface);
+  box-shadow: var(--mic-ring);
+}
+.menu-button .menu-mic .icon {
+  width: var(--mic-mark-icon);
+  height: var(--mic-mark-icon);
+}
 /* It stays over every pop-up the menu shows until they have shrunk back into it. Open, it is the menu's ✕, on the menu's
    own corner, with neither face nor lift. */
 .menu-button[data-over="true"] {
@@ -69,6 +85,7 @@
 .menu-button[aria-expanded="true"] .menu-raised,
 .menu-button[data-dragged="true"][data-recording="false"] .menu-raised,
 .menu-button:not([data-dragged="true"][data-recording="false"]) .menu-dragged,
-.menu-button[data-recording="false"] .menu-ring {
+.menu-button[data-recording="false"] .menu-ring,
+.menu-button[data-recording="false"] .menu-mic {
   opacity: 0;
 }

@@ -6,6 +6,7 @@ import { ClockGiven } from "./clock";
 import {
   BecomeMemberIcon,
   BuyIcon,
+  CostIcon,
   CreditsIcon,
   EndSessionIcon,
   GroupIcon,
@@ -142,7 +143,7 @@ function draw(): void {
 
 // Whether `at` is a pop-up a place's own row opens, rather than the menu or nothing.
 function isOfPlace(at: PopUpOpen): at is PlacePopUp {
-  return at === "group" || at === "new_group" || at === "place_language";
+  return at === "group" || at === "create_group" || at === "place_language";
 }
 
 function Page({ place, signIn }: { readonly place: Place; readonly signIn: SignIn }) {
@@ -229,7 +230,7 @@ function LanguageRow({ speaks }: { readonly speaks: string | null }) {
 // The name of the row each pop-up of a place grows from.
 const ROW_OF: { readonly [Shown in PlacePopUp]: string } = {
   group: "group",
-  new_group: "group",
+  create_group: "group",
   place_language: "place_language",
 };
 
@@ -261,8 +262,8 @@ function PopUpOfPlace({
     >
       {shown.at === "group" ? (
         <GroupRows signIn={signIn} />
-      ) : shown.at === "new_group" ? (
-        <NewGroupForm />
+      ) : shown.at === "create_group" ? (
+        <CreateGroupForm />
       ) : place.kind === "start" || place.kind === "in_session" ? (
         <SpeaksRows speaks={place.speaks} chose={(language) => happenToPopUp({ kind: "language_chosen", language })} />
       ) : null}
@@ -302,7 +303,7 @@ function OverThePage({
   );
 }
 
-// Start's Groups: the Account's, the chosen one ticked, then New Group, a button that turns them into its form.
+// Start's Groups: the Account's, the chosen one ticked, then Create Group, a button that turns them into its form.
 function GroupRows({ signIn }: { readonly signIn: SignIn }) {
   const groups = groupChoice(signIn);
   if (groups === null) {
@@ -320,13 +321,13 @@ function GroupRows({ signIn }: { readonly signIn: SignIn }) {
           />
         ))}
       </Rows>
-      <QuietButton onClick={() => happenToPopUp({ kind: "new_group_tapped" })}>{WORDS.newGroup}</QuietButton>
+      <QuietButton onClick={() => happenToPopUp({ kind: "create_group_tapped" })}>{WORDS.createGroup}</QuietButton>
     </>
   );
 }
 
-// Start's New Group form: a name, and Make Group.
-function NewGroupForm() {
+// Start's Create Group form: a name, and Create Group.
+function CreateGroupForm() {
   return (
     <form
       className="pop-up-form"
@@ -337,7 +338,7 @@ function NewGroupForm() {
       }}
     >
       <TextField placeholder={WORDS.groupName} name="name" autoCapitalize="words" />
-      <MainButton>{WORDS.makeGroup}</MainButton>
+      <MainButton>{WORDS.createGroup}</MainButton>
     </form>
   );
 }
@@ -443,11 +444,12 @@ function Ended({ place, signIn }: { readonly place: PlaceOf<"session_ended">; re
       {shown.receipt === null ? null : (
         <>
           <Rows>
-            <Row icon={<ReceiptIcon />} label={WORDS.sessionCost} value={shown.receipt.cost} />
+            <Row icon={<CostIcon />} label={WORDS.sessionCost} value={shown.receipt.cost} />
             <Row icon={<CreditsIcon />} label={WORDS.creditsLeft} value={shown.receipt.creditsLeft} />
           </Rows>
           <Rows>
             <Row
+              icon={<ReceiptIcon />}
               label={WORDS.receipt}
               end={shown.receipt.unfolded ? "unfolded" : "folded"}
               onClick={() => happen({ kind: "receipt_tapped" })}

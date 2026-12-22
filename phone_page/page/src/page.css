@@ -31,12 +31,6 @@ html {
   background: var(--page);
   /* Pulled past its top or bottom, the page stays put rather than rubber-banding, which carries its fixed parts away. */
   overscroll-behavior: none;
-  /* What is scrolled into view, as by VoiceOver, stops clear of a place's foot, not faded out under it. */
-  scroll-padding-bottom: var(--menu-strip);
-}
-/* The room a menu's button moved from its first place needs, for whatever is under it to be scrolled clear. */
-#page {
-  padding-block: var(--menu-room-above) var(--menu-room-beyond);
 }
 button,
 input {

@@ -14,8 +14,8 @@ const holds: { readonly [Type in FieldType]: (field: unknown) => boolean } = {
   "yes or no": (field) => typeof field === "boolean",
   "strings": (field) => Array.isArray(field) && field.every((one) => typeof one === "string"),
   "whole numbers": (field) => Array.isArray(field) && field.every(Number.isInteger),
-  "receipt": (field) => holdsRecord(field, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", tokens_in: "string", tokens_out: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" }),
-  "receipts": (field) => Array.isArray(field) && field.every((one) => holdsRecord(one, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", tokens_in: "string", tokens_out: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" })),
+  "receipt": (field) => holdsRecord(field, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" }),
+  "receipts": (field) => Array.isArray(field) && field.every((one) => holdsRecord(one, { date: "string", computer: "string", start_up: "string", session: "string", computer_cost: "string", translation_cost: "string", total: "string", credits_before: "string", credits_after: "string", out_of_credits: "yes or no" })),
 };
 
 // `text`, as received, as the named shape its kind gives, when it is JSON of an object with exactly that kind's
@@ -550,7 +550,7 @@ export interface SignedIn {
   readonly credits: string;
   readonly refundable: string | null;
   readonly history: readonly string[];
-  readonly receipts: readonly { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly tokens_in: string; readonly tokens_out: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean }[];
+  readonly receipts: readonly { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean }[];
   readonly buy_offers: readonly string[];
 }
 
@@ -968,7 +968,7 @@ export const endStart = {
 /** @public The Receipt of the ended session whose Host mark was asked with. */
 export interface ReceiptKept {
   readonly kind: "receipt_kept";
-  readonly receipt: { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly tokens_in: string; readonly tokens_out: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean };
+  readonly receipt: { readonly date: string; readonly computer: string; readonly start_up: string; readonly session: string; readonly computer_cost: string; readonly translation_cost: string; readonly total: string; readonly credits_before: string; readonly credits_after: string; readonly out_of_credits: boolean };
 }
 
 /** @public

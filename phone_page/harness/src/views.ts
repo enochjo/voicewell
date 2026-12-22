@@ -1,16 +1,23 @@
-// What one view of a place shows, read in the page as drawn: words cut off, controls reachable behind a pop-up, a Bubble's divider, how the page overscrolls, and the QR code's room.
+// What one view of a place shows, read in the page as drawn: words cut off, controls reachable behind a pop-up, a
+// Bubble's divider, how the page overscrolls, what the menu's button says of the mic, and the QR code's room.
 
 import type { Page } from "playwright";
 import { type Box, type Covering, type Figures, type State } from "./phone";
 
-/** What one view shows: words cut off, and by what; controls reachable behind the top pop-up; the page's overscroll-behavior-y; the QR code, where measured; and the
- * `divider`, how far the first Bubble's most different row between words and words heard, across over half its width,
- * differs from its surface in a colour channel out of 255, null where no such Bubble shows uncovered. */
+/** What one view shows. */
 export interface ViewShown {
+  // The words cut off, and by what.
   readonly cut: readonly string[];
+  // The controls reachable behind the pop-up on top.
   readonly reachable: readonly string[];
+  // How far the first Bubble's most different row between words and words heard, across over half its width, differs
+  // from its surface in a colour channel, of 255; null where no such Bubble shows uncovered.
   readonly divider: number | null;
+  // The page's overscroll-behavior-y.
   readonly overscroll: string;
+  // Whether the menu's button shows the mic's green ring, and its mic mark.
+  readonly mic: { readonly ringed: boolean; readonly marked: boolean };
+  // The QR code, where it is measured and shows.
   readonly code: CodeShown | null;
 }
 
@@ -21,7 +28,17 @@ export async function viewShown(page: Page, state: State, opens: boolean): Promi
     reachable: await page.evaluate(reachableBehind),
     divider: await dividerFound(page, state.figures),
     overscroll: await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY),
+    mic: await page.evaluate(micSaid),
     code: state.codeMeasured && opens ? await codeShown(page) : null,
+  };
+}
+
+// Run in the page: whether the menu's button is ringed in green, and holds a mic mark, both drawn.
+function micSaid(): ViewShown["mic"] {
+  const drawn = (part: Element | null) => part?.checkVisibility({ opacityProperty: true }) ?? false;
+  return {
+    ringed: drawn(document.querySelector(".menu-button .menu-ring")),
+    marked: drawn(document.querySelector(".menu-button .menu-mic svg")),
   };
 }
 

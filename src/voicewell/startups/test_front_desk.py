@@ -704,8 +704,6 @@ class TestSeveralSessionsAtOnce:
                 start_up="1 min",
                 session="2 min",
                 computer_cost="$0.03",
-                tokens_in="0 · $0.10/M",
-                tokens_out="0 · $0.50/M",
                 translation_cost="$0.00",
                 total="$0.03",
                 credits_before="$5.00",
@@ -1095,8 +1093,6 @@ class TestChargingTheHost:
             start_up="4 min",
             session="9 min",
             computer_cost="$0.13",
-            tokens_in="0 · $0.10/M",
-            tokens_out="0 · $0.50/M",
             translation_cost="$0.00",
             total="$0.13",
             credits_before="$5.00",
@@ -1129,6 +1125,28 @@ class TestChargingTheHost:
             "Credits before: $5.00\n"
             "Credits after: $4.87\n\n"
         )
+
+    def test_a_price_with_a_long_fraction_is_worded_to_the_cent_and_charged_exactly(self, tmp_path: Path) -> None:
+        clock = a_clock()
+        # RunPod's $0.57 an hour for the GPU, and its disk's month spread over its hours.
+        long_priced = Card("NVIDIA RTX A5000", Decimal("0.5774404761904761904761904762"), 24, "NVIDIA")
+        runpod = FakeRunPod([long_priced], clock)
+        with a_front_desk(runpod, session_gpus(runpod), tmp_path) as desk:
+            hosts = started(desk, tmp_path)
+            progress(desk, hosts)
+            step_minutes(desk, clock, 13)
+            asyncio.run(runpod.end("gpu-1"))
+            step(desk, clock, 60)
+            hosts_receipt = session_receipt(desk, hosts)
+            owners_view = run_credits(tmp_path, "receipts", OWNER.email)
+
+        assert isinstance(hosts_receipt, ReceiptKept)
+        receipt = hosts_receipt.receipt
+        assert receipt.computer == "RTX A5000 · $0.58/hour"
+        assert owners_view.startswith("1 Jan 2026, NVIDIA RTX A5000 at $0.58 an hour\n")
+        # 14 minutes at the exact price is 13.47 cents; at $0.58 an hour it would be 13.53, charged as 14.
+        assert (receipt.start_up, receipt.session) == ("1 min", "13 min")
+        assert (receipt.computer_cost, receipt.credits_after) == ("$0.13", "$4.87")
 
     def test_ending_a_session_during_start_up_stops_its_rental_and_its_receipt_charges_only_the_minutes_begun(
         self, tmp_path: Path
@@ -1164,8 +1182,6 @@ class TestChargingTheHost:
                 start_up="3 min",
                 session="0 min",
                 computer_cost="$0.03",
-                tokens_in="0 · $0.10/M",
-                tokens_out="0 · $0.50/M",
                 translation_cost="$0.00",
                 total="$0.03",
                 credits_before="$5.00",
@@ -1189,8 +1205,6 @@ class TestChargingTheHost:
                 start_up="10 min",
                 session="0 min",
                 computer_cost="$0.10",
-                tokens_in="0 · $0.10/M",
-                tokens_out="0 · $0.50/M",
                 translation_cost="$0.00",
                 total="$0.10",
                 credits_before="$5.00",
@@ -1245,8 +1259,6 @@ class TestChargingTheHost:
                 start_up="1 min",
                 session="24 min",
                 computer_cost="$0.25",
-                tokens_in="0 · $0.10/M",
-                tokens_out="0 · $0.50/M",
                 translation_cost="$0.00",
                 total="$0.25",
                 credits_before="$0.20",
@@ -1279,6 +1291,7 @@ class TestChargingTheHost:
             asyncio.run(runpod.end("gpu-1"))
             step(desk, clock, 60)
             shown = whether_signed_in(desk, mark)
+            owners_view = run_credits(tmp_path, "receipts", OWNER.email)
 
         assert [first, missed, caught_up] == ["$4.78", "$4.77", "$4.36"]
         receipt = Receipt(
@@ -1287,8 +1300,6 @@ class TestChargingTheHost:
             start_up="1 min",
             session="3 min",
             computer_cost="$0.04",
-            tokens_in="3,000,000 · $0.10/M",
-            tokens_out="600,000 · $0.50/M",
             translation_cost="$0.60",
             total="$0.64",
             credits_before="$5.00",
@@ -1308,6 +1319,10 @@ class TestChargingTheHost:
             ),
             (receipt,),
             BREAKDOWNS,
+        )
+        # The tokens charged for are in the owner's list alone.
+        assert (
+            "Haiku input: 3,000,000 tokens at $0.10 per million\nHaiku output: 600,000 tokens at $0.50" in owners_view
         )
 
     def test_haikus_last_minute_may_take_credits_below_nothing_and_the_next_purchase_covers_that_first(

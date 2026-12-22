@@ -23,7 +23,7 @@ export interface Look {
 // page by itself, as it covers the place; the menu's rows by the place, grown up or down.
 export const keyOf = ({ showing, main, menuHigh, popUps, unfolded }: Look) =>
   [
-    ...(["closed", "rows", "group", "new_group", "place_language"].includes(showing.popUp)
+    ...(["closed", "rows", "group", "create_group", "place_language"].includes(showing.popUp)
       ? [showing.place, main]
       : []),
     showing.signIn,

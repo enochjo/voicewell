@@ -56,8 +56,8 @@
     {
       "includes": ["phone_page/page/src/**", "phone_page/scripted/src/**"],
       "linter": { "rules": { "style": { "noInlineStyles": "error", "noMagicNumbers": "error" } } },
-      // No word the page shows is written with an ellipsis.
-      "plugins": ["./phone_page_words.grit"]
+      // No word the page shows is written with an ellipsis, and its code pins nothing and makes nothing scroll in a box.
+      "plugins": ["./phone_page_words.grit", "./phone_page_edge_to_edge.grit"]
     },
     // The Page meets the browser's storage, network, devices and timers only through the World, so the Scripted World
     // can stand in for all of them: only the Real World and the clock name them.

@@ -45,8 +45,7 @@ export interface Landing {
 
 /** @public One Screen, tested: every way the page failed, naming the Screen and what was done; what it shows as opened;
  * where each tap and wait landed; each film's Motion report, by name; each view drawn; each glide caught; where its menu's
- * button docks, dragged to the top left, and how far docking there or back moved the page, in CSS pixels; what
- * its pop-up closed back into; and each file drawn twice. */
+ * button docks, dragged to the top left; what its pop-up closed back into; and each file drawn twice. */
 export interface ScreenTested {
   readonly name: string;
   readonly broke: readonly string[];
@@ -56,7 +55,6 @@ export interface ScreenTested {
   readonly views: readonly View[];
   readonly glides: readonly Glide[];
   readonly docked: Box | null;
-  readonly movedByDocking: number;
   readonly closedInto: string | null;
   readonly redrawn: readonly Redrawn[];
 }
@@ -99,7 +97,6 @@ export async function* screensTested(
       views: [...new Map(its.flatMap(({ views }) => views ?? []).map((view) => [view.shot, view])).values()],
       glides: its.flatMap(({ glide }) => glide ?? []),
       docked: its.find(({ docked }) => docked !== undefined)?.docked ?? null,
-      movedByDocking: Math.max(0, ...its.map(({ movedByDocking }) => movedByDocking ?? 0)),
       closedInto: its.find(({ closedInto }) => closedInto !== undefined)?.closedInto ?? null,
       redrawn: redrawnOf(name),
     };
@@ -124,7 +121,6 @@ interface Found {
   readonly views?: readonly View[];
   readonly glide?: Glide;
   readonly docked?: Box;
-  readonly movedByDocking?: number;
   readonly closedInto?: string | null;
 }
 
@@ -232,27 +228,15 @@ async function landedAt(page: Page, { name, listed }: Testing, gesture: string):
 
 // What the menu's button is named while the menu is closed.
 const MENU = "Menu";
-// Drags the menu's button on `name`, which it shows, to the screen's top left corner, then, with the page
-// swiped to its top, back down; and finds how far, in CSS pixels, either moved what the page shows.
+// Drags the menu's button on `name`, which it shows, to the screen's top left corner, and finds where it docks.
 const menuDragged = (name: string) =>
   onPage(FILMED, name, async (page): Promise<Found> => {
     await directly(page, name);
     await settled(page);
-    const box = await menuBox(page);
-    const middle = ({ x, y, width, height }: Box) => ({ x: x + width / 2, y: y + height / 2 });
-    const placeTop = () => page.evaluate(() => document.querySelector("main")?.getBoundingClientRect().top ?? 0);
-    const movedAs = async (from: Box, to: Point) => {
-      const was = await placeTop();
-      await finger.drag(page, middle(from), to);
-      await settled(page);
-      return Math.abs((await placeTop()) - was);
-    };
-    const movedUp = await movedAs(box, { x: 0, y: 0 });
-    const docked = await menuBox(page);
-    const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-    await finger.swipe(page, { x: width / 2, y: height / 4 }, { x: width / 2, y: height });
+    const { x, y, width, height } = await menuBox(page);
+    await finger.drag(page, { x: x + width / 2, y: y + height / 2 }, { x: 0, y: 0 });
     await settled(page);
-    return { docked, movedByDocking: Math.max(movedUp, await movedAs(docked, middle(box))) };
+    return { docked: await menuBox(page) };
   });
 
 // Where the menu's button is on `page`; fails where a finger can't drag it.

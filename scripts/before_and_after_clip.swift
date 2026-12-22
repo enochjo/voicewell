@@ -14,7 +14,7 @@ let out = URL(fileURLWithPath: CommandLine.arguments[2])
 let framesASecond = 120.0, rate = 60.0
 
 // Each side is 540 wide and as tall as an iPhone 15 Pro's page with the toolbar shown, under a heading and over a caption.
-let pane = CGSize(width: 540, height: 986)
+let pane = CGSize(width: 540, height: 955)
 let gap = 24.0, heading = 96.0, footer = 72.0
 let width = Int(pane.width * 2 + gap * 3), height = Int(heading + pane.height + footer) / 2 * 2
 

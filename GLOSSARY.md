@@ -22,6 +22,10 @@ _Avoid_: View, or Screen, which also means a menu page or a pop-up
 Anything the **Phone page** can stand on: a **Place**, a page of the menu, or a pop-up. Each has a name on one list, and a **Scene** that opens the page on it directly, with no taps.
 _Avoid_: View, state
 
+**Keyline**:
+One of the few lines that everything on a **Screen** lines up on.
+_Avoid_: Guide, grid line
+
 **Front desk**:
 The website where people sign in and start sessions.
 _Avoid_: Server
@@ -186,7 +190,7 @@ The pictures, in pages of a few thousand pixels, for one kind of place the pure 
 _Avoid_: Overview, gallery
 
 **Harness**:
-What tests each **Screen** the same way, as a finger and a stepped clock would: opened directly, drawn in every **Stress state**, each control tapped once. It gives back facts, with the **Shots**, **Filmstrips** and **Motion reports**; it states nothing about what must hold.
+What tests each **Screen** the same way, as a finger and a stepped clock would: opened directly, drawn in every **Stress state**, each control tapped once. For a design review it pictures and measures a **Screen**, and draws a reviewer's marks on the picture. It gives back facts, with the **Shots**, **Filmstrips** and **Motion reports**; it states nothing about what must hold.
 _Avoid_: Fixture, helpers, test utils
 
 **Drawing**:

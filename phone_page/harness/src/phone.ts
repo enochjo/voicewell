@@ -7,12 +7,12 @@ import { build } from "vite";
 import type { TryPage } from "../../scripted/src/try";
 import { timed } from "./drawing_files";
 
-/** @public A point on the screen, in CSS pixels from its top left. */
+/** @public A point on the page as it shows, in CSS pixels from its top left. */
 export interface Point {
   readonly x: number;
   readonly y: number;
 }
-// A box's left, top, right and bottom edges, in CSS pixels from the screen's top left.
+// A box's left, top, right and bottom edges, in CSS pixels from the page's top left.
 export type Edges = readonly [number, number, number, number];
 // A picture of the screen, as a PNG.
 export type Picture = Awaited<ReturnType<Page["screenshot"]>>;
@@ -62,28 +62,29 @@ export const FIGURES: Readonly<Record<StressState["figures"], Figures>> = {
   },
 };
 
-// An iPhone as the page meets it, upright in Safari with the page running under the clock (viewport-fit=cover), in
-// CSS pixels from the screen's top left: its screen, safe areas, the page's height with Safari's toolbar shown
-// (collapsed, it has all of it), the keyboard's height, and its notch and home bar.
+// An iPhone as the page meets it, upright in Safari, in CSS pixels from the screen's top left: its screen; where the page
+// starts, below the status bar, so Safari reports no safe area at the top; where it ends with Safari's toolbar shown
+// (collapsed, it ends with the screen); the safe area at the bottom then; the keyboard's height; its notch and home bar.
 interface Handset {
   readonly width: number;
   readonly height: number;
-  readonly safeTop: number;
+  readonly pageTop: number;
+  readonly pageBottom: number;
   readonly safeBottom: number;
-  readonly toolbarShown: number;
   readonly keyboard: number;
   readonly notch: Box | null;
   readonly homeBar: Box | null;
 }
-// Measured: UIKit's safe areas, Safari's viewport plus status bar, and the owner's iPhone 15 Pro's keyboard with its
-// AutoFill bar; Apple's island and home bar. The SE's toolbar, two 44-pixel bars, is an estimate (ADR 0190).
+// Measured, but where marked guessed: UIKit's safe area at the bottom, the owner's iPhone 15 Pro's keyboard with its
+// AutoFill bar, and Apple's island and home bar.
 const PHONES: Readonly<Record<StressState["phone"], Handset>> = {
   "iPhone 15 Pro": {
     width: 393,
     height: 852,
-    safeTop: 59,
+    // Measured on the owner's iPhone 14 Pro, whose screen is the same size (ADR 0190).
+    pageTop: 59,
+    pageBottom: 754,
     safeBottom: 34,
-    toolbarShown: 659 + 59,
     keyboard: 386,
     notch: { x: (393 - 126) / 2, y: 11, width: 126, height: 37 },
     homeBar: { x: (393 - 134) / 2, y: 852 - 13, width: 134, height: 5 },
@@ -91,9 +92,10 @@ const PHONES: Readonly<Record<StressState["phone"], Handset>> = {
   "iPhone 15 Pro Max": {
     width: 430,
     height: 932,
-    safeTop: 59,
+    // Guessed: as far from the screen's top and bottom as the iPhone 15 Pro's.
+    pageTop: 59,
+    pageBottom: 932 - (852 - 754),
     safeBottom: 34,
-    toolbarShown: 739 + 59,
     keyboard: 346 + 50,
     notch: { x: (430 - 126) / 2, y: 11, width: 126, height: 37 },
     homeBar: { x: (430 - 134) / 2, y: 932 - 13, width: 134, height: 5 },
@@ -101,9 +103,10 @@ const PHONES: Readonly<Record<StressState["phone"], Handset>> = {
   "iPhone SE": {
     width: 320,
     height: 568,
-    safeTop: 20,
+    // Guessed: between its status bar and two 44-pixel bars.
+    pageTop: 20,
+    pageBottom: 568 - 2 * 44,
     safeBottom: 0,
-    toolbarShown: 568 - 2 * 44,
     keyboard: 253 + 50,
     notch: null,
     homeBar: null,
@@ -308,26 +311,35 @@ async function browserIn(state: State): Promise<BrowserContext> {
 const pageScripts: (() => void)[] = [];
 export const givenEveryPage = (script: () => void) => pageScripts.push(script);
 
-// What of its screen the page has in `state`, and the safe areas Safari reports there: the toolbar, shown, covers the
-// home bar. The keyboard covers the screen's bottom from `shown` down, leaving the page laid out as it was.
+// The page's size in `state`, how much of it shows above the keyboard, which leaves it laid out as it was, the safe area at
+// its bottom, and the phone's own parts, from the page's top left: the toolbar, shown, covers the home bar.
 function surroundingsIn(state: State): Surroundings {
   const { phone } = state;
   const collapsed = state.toolbar === "collapsed";
-  const height = collapsed ? phone.height : phone.toolbarShown;
+  const { top, bottom } = pageOnScreen(state);
+  const height = bottom - top;
   return {
     width: phone.width,
     height,
-    shown: state.keyboard ? phone.height - phone.keyboard : height,
-    safeTop: phone.safeTop,
-    safeBottom: collapsed ? phone.safeBottom : 0,
-    hardware: [phone.notch, collapsed ? phone.homeBar : null].filter((part) => part !== null),
+    shown: state.keyboard ? phone.height - phone.keyboard - top : height,
+    safeBottom: safeBottomIn(state),
+    hardware: [phone.notch, collapsed ? phone.homeBar : null]
+      .filter((part) => part !== null)
+      .map((part) => ({ ...part, y: part.y - top })),
   };
 }
+// Where on the phone's screen the page starts and ends in `state`, the keyboard aside. That it ends with the screen once
+// the toolbar collapses is guessed.
+export function pageOnScreen(state: State): { top: number; bottom: number } {
+  const { phone, toolbar } = state;
+  return { top: phone.pageTop, bottom: toolbar === "collapsed" ? phone.height : phone.pageBottom };
+}
+// How far above the page's bottom Safari reports the home bar's safe area starts in `state`; the toolbar, shown, covers it.
+export const safeBottomIn = ({ phone, toolbar }: State): number => (toolbar === "collapsed" ? phone.safeBottom : 0);
 interface Surroundings {
   readonly width: number;
   readonly height: number;
   readonly shown: number;
-  readonly safeTop: number;
   readonly safeBottom: number;
   readonly hardware: readonly Box[];
 }
@@ -345,11 +357,19 @@ export async function keyboardRaised(page: Page, state: State): Promise<void> {
 export const keyboardLowered = (page: Page) =>
   page.evaluate(() => (window as unknown as KeyboardFaked).keyboardRaised(0));
 
-// Run in the page, before its own script: the safe areas Safari would report, as the page's layout values.
+// Has Safari show or shrink its controls on `page` while it is open, as `state` has them, and lets it stand still.
+export async function controlsChanged(page: Page, state: State): Promise<void> {
+  const shown = surroundingsIn(state);
+  await page.evaluate(surroundedBy, shown);
+  await page.setViewportSize({ width: shown.width, height: shown.height });
+  await settled(page);
+}
+
+// Run in the page, before its own script or as they change: the safe areas Safari would report, as its layout values.
 function surroundedBy(surroundings: Surroundings): void {
   const values = new CSSStyleSheet();
   values.replaceSync(
-    `:root { --safe-area-top: ${surroundings.safeTop}px; --safe-area-bottom: ${surroundings.safeBottom}px; ` +
+    `:root { --safe-area-top: 0px; --safe-area-bottom: ${surroundings.safeBottom}px; ` +
       "--safe-area-left: 0px; --safe-area-right: 0px; }",
   );
   document.adoptedStyleSheets = [values];
@@ -393,8 +413,8 @@ function textSized(textSize: number): void {
   });
 }
 
-/** What covers the page in `state`: the phone's notch and home bar, each where it sits, the home bar only where the
- * page reaches it; and the keyboard, if up. */
+/** What covers the page in `state`, from the page's top left: the phone's notch and home bar, each where it sits, the
+ * notch above the page, the home bar only where the page reaches it; and the keyboard, if up. */
 export interface Covering {
   readonly hardware: readonly Box[];
   readonly keyboard: Box | null;

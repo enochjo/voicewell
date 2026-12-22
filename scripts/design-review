@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# For the design-review skill (docs/agents/design-review.md): `draw` pictures the Screens named, each on the whole phone, and
+# measures what they show; `mark` draws the marks written for them. Exits 2 at a name that is no Screen's, 1 at a refused mark.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/entry.sh
+source scripts/entry.sh
+[[ ${1:-} == draw || ${1:-} == mark ]] || entry_refuses "Say draw or mark, then Screens: scripts/design-review draw \"<Screen>\"…"
+match_lock_files
+uv run --locked python scripts/check_runs.py screens "${@:2}"
+needs webkit
+uv run --locked node scripts/design_review.mjs "$@"

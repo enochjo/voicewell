@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
-from typing import Any, Literal
+from typing import Literal
 
 from voicewell.anthropic import DOLLARS_PER_MILLION_INPUT, DOLLARS_PER_MILLION_OUTPUT, TokensUsed, cents
 from voicewell.clock import Clock
@@ -53,6 +53,26 @@ class GpuHeld:
     rented_at: datetime
     ready_at: datetime | None
     out_of_credits: bool
+
+
+@dataclass(frozen=True)
+class _ReceiptRow:
+    """One Receipt as its table keeps it, a field to a column: money in cents, but the exact prices, in dollars."""
+
+    at: str
+    gpu: str
+    dollars_per_hour: str
+    start_up_minutes: int
+    session_minutes: int
+    gpu_cents: int
+    haiku_input_tokens: int
+    haiku_output_tokens: int
+    dollars_per_million_input: str
+    dollars_per_million_output: str
+    haiku_cents: int
+    credits_before: int
+    credits_after: int
+    out_of_credits: int
 
 
 def worded_day(moment: datetime) -> str:
@@ -230,24 +250,25 @@ class Credits:
 
     def receipts(self, account: str) -> tuple[Receipt, ...]:
         """Every Receipt of the sessions `account` hosted, newest first, figure by figure."""
-        return tuple(_receipt(*row) for row in self._receipt_rows("account = ?", account))
+        return tuple(_receipt(row) for row in self._receipt_rows("account = ?", account))
 
     def receipt(self, session: int) -> Receipt | None:
         """The Receipt of session number `session` so far, figure by figure, or None until it is first charged."""
-        return next((_receipt(*row) for row in self._receipt_rows("session = ?", session)), None)
+        return next((_receipt(row) for row in self._receipt_rows("session = ?", session)), None)
 
     def worded_receipts(self, account: str) -> tuple[str, ...]:
         """Every Receipt of the sessions `account` hosted, newest first, each in lines of words for the owner."""
-        return tuple(_worded_receipt(*row) for row in self._receipt_rows("account = ?", account))
+        return tuple(_worded_receipt(row) for row in self._receipt_rows("account = ?", account))
 
-    def _receipt_rows(self, where: Literal["account = ?", "session = ?"], value: str | int) -> list[tuple[Any, ...]]:
+    def _receipt_rows(self, where: Literal["account = ?", "session = ?"], value: str | int) -> list[_ReceiptRow]:
         with self._database.changing() as tables:
-            return tables.execute(
+            rows = tables.execute(
                 "SELECT at, gpu, dollars_per_hour, start_up_minutes, session_minutes, gpu_cents, haiku_input_tokens, "
                 "haiku_output_tokens, dollars_per_million_input, dollars_per_million_output, haiku_cents, "
                 f"credits_before, credits_after, out_of_credits FROM receipts WHERE {where} ORDER BY session DESC",
                 (value,),
             ).fetchall()
+        return [_ReceiptRow(*row) for row in rows]
 
     def expected_start_up_seconds(self) -> int:
         """How long a session's start-up is expected to take, in seconds: the average of the last RECENT_START_UPS
@@ -447,73 +468,47 @@ def _worded(at: str, kind: LineKind, cents: int, note: str) -> str:
             return f"{day}: {dollars(-cents)} of bought Credits refunded to the card paid with"
 
 
-def _receipt(
-    at: str,
-    gpu: str,
-    dollars_per_hour: str,
-    start_up_minutes: int,
-    session_minutes: int,
-    gpu_cents: int,
-    haiku_input_tokens: int,
-    haiku_output_tokens: int,
-    dollars_per_million_input: str,
-    dollars_per_million_output: str,
-    haiku_cents: int,
-    credits_before: int,
-    credits_after: int,
-    out_of_credits: int,
-) -> Receipt:
-    """One Receipt, kept as its columns, figure by figure, each short enough for one line on a phone."""
-    day = datetime.fromisoformat(at)
+def _receipt(row: _ReceiptRow) -> Receipt:
+    """`row` figure by figure, each short enough for one line on a phone; the tokens Haiku was charged for are only in
+    the owner's list."""
+    day = datetime.fromisoformat(row.at)
     return Receipt(
         date=f"{day:%a} {day.day} {day:%b}",
         # Every GPU RunPod rents is NVIDIA's, so its maker's name says nothing.
-        computer=f"{gpu.removeprefix('NVIDIA ')} · ${dollars_per_hour}/hour",
-        start_up=f"{start_up_minutes} min",
-        session=f"{session_minutes} min",
-        computer_cost=dollars(gpu_cents),
-        tokens_in=f"{haiku_input_tokens:,} · ${dollars_per_million_input}/M",
-        tokens_out=f"{haiku_output_tokens:,} · ${dollars_per_million_output}/M",
-        translation_cost=dollars(haiku_cents),
-        total=dollars(gpu_cents + haiku_cents),
-        credits_before=dollars(credits_before),
-        credits_after=dollars(credits_after),
-        out_of_credits=bool(out_of_credits),
+        computer=f"{row.gpu.removeprefix('NVIDIA ')} · {_hourly(row.dollars_per_hour)}/hour",
+        start_up=f"{row.start_up_minutes} min",
+        session=f"{row.session_minutes} min",
+        computer_cost=dollars(row.gpu_cents),
+        translation_cost=dollars(row.haiku_cents),
+        total=dollars(row.gpu_cents + row.haiku_cents),
+        credits_before=dollars(row.credits_before),
+        credits_after=dollars(row.credits_after),
+        out_of_credits=bool(row.out_of_credits),
     )
 
 
-def _worded_receipt(
-    at: str,
-    gpu: str,
-    dollars_per_hour: str,
-    start_up_minutes: int,
-    session_minutes: int,
-    gpu_cents: int,
-    haiku_input_tokens: int,
-    haiku_output_tokens: int,
-    dollars_per_million_input: str,
-    dollars_per_million_output: str,
-    haiku_cents: int,
-    credits_before: int,
-    credits_after: int,
-    out_of_credits: int,
-) -> str:
-    """One Receipt, kept as its columns, in lines of words for the owner."""
+def _worded_receipt(row: _ReceiptRow) -> str:
+    """`row` in lines of words for the owner."""
     lines = [
-        f"{worded_day(datetime.fromisoformat(at))}, {gpu} at ${dollars_per_hour} an hour",
-        f"Start-up: {_minutes(start_up_minutes)}",
-        f"Session: {_minutes(session_minutes)}",
-        f"GPU cost: {dollars(gpu_cents)}",
-        f"Haiku input: {haiku_input_tokens:,} tokens at ${dollars_per_million_input} per million",
-        f"Haiku output: {haiku_output_tokens:,} tokens at ${dollars_per_million_output} per million",
-        f"Haiku cost: {dollars(haiku_cents)}",
-        f"Total: {dollars(gpu_cents + haiku_cents)}",
-        f"Credits before: {dollars(credits_before)}",
-        f"Credits after: {dollars(credits_after)}",
+        f"{worded_day(datetime.fromisoformat(row.at))}, {row.gpu} at {_hourly(row.dollars_per_hour)} an hour",
+        f"Start-up: {_minutes(row.start_up_minutes)}",
+        f"Session: {_minutes(row.session_minutes)}",
+        f"GPU cost: {dollars(row.gpu_cents)}",
+        f"Haiku input: {row.haiku_input_tokens:,} tokens at ${row.dollars_per_million_input} per million",
+        f"Haiku output: {row.haiku_output_tokens:,} tokens at ${row.dollars_per_million_output} per million",
+        f"Haiku cost: {dollars(row.haiku_cents)}",
+        f"Total: {dollars(row.gpu_cents + row.haiku_cents)}",
+        f"Credits before: {dollars(row.credits_before)}",
+        f"Credits after: {dollars(row.credits_after)}",
     ]
-    if out_of_credits:
+    if row.out_of_credits:
         lines.append("Ended because the Host's Credits ran out.")
     return "\n".join(lines)
+
+
+def _hourly(dollars_per_hour: str) -> str:
+    """The exact price a Receipt keeps, as a person reads it: to the cent."""
+    return dollars(_whole_cents(Decimal(dollars_per_hour) * 100))
 
 
 def _minutes(minutes: int) -> str:

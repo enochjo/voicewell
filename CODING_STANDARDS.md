@@ -32,6 +32,8 @@ The rules below fight complexity: change amplification, cognitive load and unkno
 
 **An inside comment says why, in a line**, in the glossary's terms, and never what the code does. A tuned number names its measurement, or says it was guessed (Ousterhout ch. 12); a file whose tuned numbers are all unmeasured may say so once at its top. Nothing else is explained inside the code: a deliberate departure from Ousterhout, and a reviewer doesn't ask for more.
 
+★ **A token is used for the job it names.** Each value in the look comes from the token in `phone_page/page/src/tokens.css` named for that job, never from another whose value happens to match; a job no token has gets a new one. Google's sign-in button alone keeps Google's own look, as Google's rules ask and people recognise it.
+
 **Names say precisely what a thing holds or does**; the wider a name reaches, the more it must say (Ousterhout ch. 14).
 
 **Do the same thing the same way** (Ousterhout ch. 17). Where the code already has a way of naming, handling a failure, receiving an outside system or laying out a module, new code uses it. A better way replaces the old one everywhere, or isn't brought in.

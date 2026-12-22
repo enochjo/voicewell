@@ -15,6 +15,7 @@ import {
   Receipt,
   SignOut,
   StopCircle,
+  Tag,
   Translate,
   Trash,
   User,
@@ -56,8 +57,10 @@ export const SignOutIcon = () => <SignOut {...light} />;
 /** Someone whose Voice has no Voice name yet, in the round mark beside their Bubble. */
 export const PersonIcon = () => <User {...light} />;
 
-/** A Receipt, the Account's Receipts, or what a session cost. */
+/** A Receipt, or the Account's Receipts. */
 export const ReceiptIcon = () => <Receipt {...light} />;
+/** What a session cost: a price tag. */
+export const CostIcon = () => <Tag {...light} />;
 /** Credits, the Account's or a session's. */
 export const CreditsIcon = () => <Coins {...light} />;
 /** Becoming a Member of the session's Group: a badge, apart from the Group's own icon and from inviting people. */

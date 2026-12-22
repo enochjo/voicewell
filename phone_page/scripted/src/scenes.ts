@@ -13,31 +13,26 @@ import type {
 import type { Happening, PopUpOpen } from "../../page/src/pure_piece";
 import type { Answers, Scene } from "./scripted_world";
 
-// The figures a Scene shows: the ones a session usually has, or the longest a real one does, and what the names of
-// Scenes showing them end in.
+// The figures a Scene shows: the ones a session usually has, or ones as long as any a real one does, or longer, and what
+// the names of Scenes showing them end in.
 interface Figures {
   readonly sceneEnding: string;
   readonly computer: string;
-  readonly tokensIn: string;
-  readonly tokensOut: string;
   readonly group: string;
   readonly voice: string;
   readonly said: readonly [string, string];
 }
 const USUAL: Figures = {
   sceneEnding: "",
-  computer: "RTX A4000 · $0.25/h",
-  tokensIn: "3,627 · $0.10/M",
-  tokensOut: "244 · $0.50/M",
+  computer: "RTX A4000 · $0.25/hour",
   group: "Family",
   voice: "Mum",
   said: ["Did you remember to bring the charger?", "Yes, it's in the blue bag by the door."],
 };
 const LONGEST: Figures = {
   sceneEnding: ", longest figures",
-  computer: "NVIDIA RTX 2000 Ada Generation · $0.24/h",
-  tokensIn: "36,273 · $0.10/M",
-  tokensOut: "24,440 · $0.50/M",
+  // The price as long as RunPod gives it, which the Front desk words to the cent: a figure this long still fits.
+  computer: "NVIDIA RTX 2000 Ada Generation · $0.2474404761904761904761904762/hour",
   group: "Thursday evening Korean conversation club",
   voice: "Maximilian Alexander-Featherstonehaugh",
   said: [
@@ -78,8 +73,6 @@ function scenesShowing(figures: Figures): readonly Scene[] {
       start_up: "2 min",
       session: "3 min",
       computer_cost: "$0.02",
-      tokens_in: figures.tokensIn,
-      tokens_out: figures.tokensOut,
       translation_cost: "$0.00",
       total: "$0.02",
       credits_before: "$9.95",
@@ -256,12 +249,6 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     { ...host, session: { ...host.session, saidLater: [], lost: "at_once" } },
     [start, RECORD_TAPPED],
   );
-  // The menu's button kept low on a page too short to scroll: over the foot's Try again, or on a taller phone a Bubble.
-  const menuByTheFoot: Scene = {
-    ...lost,
-    name: "Host, session lost, menu by the foot",
-    menuPlace: { side: "right", y: 560 },
-  };
   // The most a session's foot ever holds.
   const lostWithCreditsLow = scene(
     "Host, session lost, Credits low",
@@ -339,7 +326,7 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     over(signedOutAtStart, "menu", "rows"),
     hostAtStart,
     over(hostAtStart, "Groups", "group"),
-    over(hostAtStart, "New Group", "new_group"),
+    over(hostAtStart, "Create Group", "create_group"),
     over(hostAtStart, "My language", "place_language"),
     over(hostAtStart, "menu", "rows"),
     over(hostAtStart, "Credits", "credits"),
@@ -385,7 +372,6 @@ function scenesShowing(figures: Figures): readonly Scene[] {
     micOffered,
     losing,
     lost,
-    menuByTheFoot,
     lostWithCreditsLow,
     over(lost, "menu", "rows"),
     signedOutOf(lost),

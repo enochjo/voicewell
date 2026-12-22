@@ -1,7 +1,7 @@
 /**
  * The Harness: tests each Screen the same way, draws it in each Stress state it is given, films each tap, writes the
- * Drawing, and reads a QR code drawn. It holds the finger, the clock, the surroundings and the browser itself, and gives
- * back facts; it judges none of them.
+ * Drawing, reads a QR code drawn, and pictures, measures and marks a Screen for its design review. It holds the finger,
+ * the clock, the surroundings and the browser itself, and gives back facts; it judges none of them.
  */
 
 import {
@@ -23,10 +23,12 @@ import { type ScreenTested, screensTested } from "./screens";
 
 export { type Changed, type Compared, screensCompared } from "./before_and_after";
 export type { ClosingReport } from "./closing";
+export type { Named, Pinned, UpAndDown } from "./cut_off";
+export { type ReviewFiles, screenMarked, screensForReview } from "./design_review";
 export type { Glide, View } from "./drawing";
 export type { Redrawn } from "./drawing_files";
 export type { Jump, LoopReport, Measured, MotionReport } from "./filming";
-export type { LaidOut, SessionMoment } from "./laid_out";
+export type { LaidOut, SessionMoment, Sits } from "./laid_out";
 export { SCREENS } from "./opening";
 export type { Box, Point, StressState } from "./phone";
 export type { Landing, ScreenTested, Shown } from "./screens";

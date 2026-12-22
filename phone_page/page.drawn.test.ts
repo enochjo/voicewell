@@ -13,10 +13,12 @@ import {
   type LaidOut,
   type MotionReport,
   SCREENS,
+  type Sits,
   SMALLEST_PHONE,
   STATES,
   type StressState,
   screensDrawn,
+  type UpAndDown,
 } from "./harness/src/harness";
 
 // The Screens scripts/test names, one a line, or every Screen when it names none, as on GitHub.
@@ -39,6 +41,10 @@ const PHONES = (["iPhone SE", "iPhone 15 Pro", "iPhone 15 Pro Max"] as const).fl
     ),
   ),
 );
+// The one of them the owner's own phone was measured in.
+const OWNERS_PHONE = `iPhone 15 Pro, toolbar shown, text ${AT_REST.textSize}`;
+// How far in from the edges of the page what is at rest on it stands, in CSS pixels, as tokens.css has it.
+const MARGIN = 20;
 // The Screens drawn twice, to prove a Drawing is repeatable: where the waiting card's stripes and fill move, Bubbles type
 // in under the Speaking cue, a pop-up grows, and the menu closes.
 const DRAWN_TWICE = ["Host, getting a GPU", "Host, every kind of feed item", "Host at Start", "Host at Start, menu"];
@@ -81,7 +87,7 @@ const BELONGS_TO: Readonly<Record<string, string>> = {
   "Guest opening, Front desk can't be reached, menu": "menu",
   "Signed out at Start, menu": "menu",
   "Host at Start, Groups": "group",
-  "Host at Start, New Group": "group",
+  "Host at Start, Create Group": "group",
   "Host at Start, My language": "place_language",
   "Host at Start, menu": "menu",
   "Host at Start, Credits": "credits",
@@ -120,7 +126,7 @@ const BELONGS_TO: Readonly<Record<string, string>> = {
 
 // What `screen` breaks of all that must hold of every Screen but its motion, each naming where.
 async function breaches(screen: Drawn): Promise<string[]> {
-  const { name, broke, landings, views, glides, docked, movedByDocking, closedInto, redrawn } = screen;
+  const { name, broke, landings, views, glides, docked, closedInto, redrawn } = screen;
   const lost = landings
     .filter(({ on }) => on.length === 0)
     .map(
@@ -132,6 +138,8 @@ async function breaches(screen: Drawn): Promise<string[]> {
       ...view.cut.map((words) => `"${words}`),
       ...view.reachable.map((control) => `${control} can be reached behind the pop-up on top`),
       ...(view.divider !== null && view.divider <= DIVIDER_SHOWS ? ["a Bubble's divider isn't drawn"] : []),
+      ...(view.mic.ringed && !view.mic.marked ? ["the green ring says the mic is on by its colour alone"] : []),
+      ...(view.mic.marked && !view.mic.ringed ? ["the mic mark shows without its green ring"] : []),
       // Headless WebKit draws no rubber band, so this reads what Safari decides it from: the page's own scroller refusing
       // to be pulled past its ends, which moves everything fixed on it with the page.
       ...(view.overscroll === "none" ? [] : [`is pulled past its top or bottom: ${view.overscroll}`]),
@@ -149,13 +157,13 @@ async function breaches(screen: Drawn): Promise<string[]> {
     ...seen,
     ...codes.flat(),
     ...(closedInto === into ? [] : [`${name}: its pop-up closes into ${closedInto}, not ${into}`]),
-    // The margin is 20, as tokens.css has it, and the iPhone 15 Pro's safe area at the top 59.
-    ...(docked === null || (docked.x === 20 && docked.y === 79)
+    // On the owner's iPhone the page starts 59 down the screen and a pop-up 123: below the page's own room for the clock,
+    // 44, and the margin, 20, as tokens.css has them.
+    ...(docked === null || (docked.x === MARGIN && docked.y === 64)
       ? []
-      : [`${name}: its menu's button, dragged to the top left corner, docks at ${docked.x}, ${docked.y}, not 20, 79`]),
-    ...(movedByDocking > 1
-      ? [`${name}: its menu's button, docking, moves the page ${movedByDocking.toFixed(1)} px`]
-      : []),
+      : [
+          `${name}: its menu's button, dragged to the top left corner, docks at ${docked.x}, ${docked.y}, not ${MARGIN}, 64`,
+        ]),
     ...glides
       .filter(({ still, lifted }) => still !== lifted)
       .map(({ still, lifted }) => `${name}: caught gliding at ${lifted}, the feed stops at ${still}`),
@@ -168,25 +176,76 @@ async function breaches(screen: Drawn): Promise<string[]> {
 
 // What a Screen's layout breaks, as `laid` measures it on one phone.
 function layoutBreaches(laid: LaidOut): string[] {
-  const { name, state, hidden, cutAtTheEnd, moreShown, outOfTheCard } = laid;
-  const { session, codeOffCentre, colourScheme } = laid;
+  const { session, codeOffCentre, noteOffCentre, colourScheme, sits } = laid;
+  const { name, state, hidden, rows, cutAtTheEnd, moreShown, outOfTheCard } = laid;
   return [
     ...hidden,
-    ...session.flatMap(({ times, read, newestUnder, outOfView, moved }) => [
-      ...outOfView.map((words) => `the foot's "${words}" isn't wholly in view, moved ${times} times`),
-      ...(read === "at its end" && newestUnder > 1
-        ? [`the foot covers ${newestUnder.toFixed(1)} px of the newest Bubble, moved ${times} times`]
-        : []),
-      ...(read === "scrolled up" && moved > 1
-        ? [`a reader scrolled up is moved ${moved.toFixed(1)} px, moved ${times} times`]
-        : []),
-    ]),
+    ...rowBreaches(rows),
+    ...session.flatMap(({ times, read, controls, long, newestAbove, foot, outOfView, moved }) => {
+      const when = `moved ${times} times, Safari's controls ${controls}`;
+      return [
+        ...outOfView.map((words) => `the foot's "${words}" isn't wholly in view, ${when}`),
+        ...(read === "at its end" && foot.length > 0 && newestAbove < 0
+          ? [`the foot covers ${(-newestAbove).toFixed(1)} px of the newest words, ${when}`]
+          : []),
+        // A short session ends higher.
+        ...(read === "at its end" &&
+        foot.length === 0 &&
+        (long ? Math.abs(newestAbove - MARGIN) : MARGIN - newestAbove) > 1
+          ? [`the newest words rest ${newestAbove.toFixed(1)} px up, not ${MARGIN}, ${when}`]
+          : []),
+        ...(read === "scrolled up" && moved > 1
+          ? [`a reader scrolled up is moved ${moved.toFixed(1)} px, ${when}`]
+          : []),
+      ];
+    }),
     ...cutAtTheEnd.map((words) => `the pop-up's end cuts ${words}`),
     ...(moreShown === false ? ["nothing shows that the pop-up scrolls"] : []),
     ...outOfTheCard.map((what) => `${what} runs out of the waiting card`),
     ...((codeOffCentre ?? 0) > 1 ? [`the QR code is ${codeOffCentre?.toFixed(1)} px off its card's middle`] : []),
+    ...((noteOffCentre ?? 0) > 1
+      ? [`a note is ${noteOffCentre?.toFixed(1)} px off the middle of the Bubbles' column`]
+      : []),
+    ...cutBreaches(sits),
     ...(/dark/.test(colourScheme) || !/light/.test(colourScheme) ? [`its colours are ${colourScheme}`] : []),
   ].map((fault) => `${name} -- ${state}: ${fault}`);
+}
+
+// Whether words in rows line up, whichever card their row is in (DESIGN_STANDARDS.md, "One grid per screen").
+function rowBreaches([first, ...others]: LaidOut["rows"]): string[] {
+  const off = first === undefined ? [] : others.filter(({ left }) => Math.abs(left - first.left) > ROUNDING);
+  return off.length === 0
+    ? []
+    : [`rows start off the line of "${first?.words}": ${off.map(({ words }) => `"${words}"`).join(", ")}`];
+}
+
+// How far, in CSS pixels, something may seem to cross a line only because the page's sizes are fractions.
+const ROUNDING = 0.1;
+
+// What ends in a visible cut on the phone. Safari lets what scrolls with the page show on under its controls, but cuts off
+// whatever is pinned to the screen, its shadow too, where they start, which is where the page starts and ends (ADR 0190).
+function cutBreaches({ page, pinned, boxes, stopsShort }: Sits): string[] {
+  const crossed = (what: string, { top, bottom }: UpAndDown) => [
+    ...(bottom > page.bottom + ROUNDING
+      ? [`${what} is cut off, reaching ${(bottom - page.bottom).toFixed(1)} px under Safari's controls`]
+      : []),
+    ...(top < page.top - ROUNDING
+      ? [`${what} is cut off, reaching ${(page.top - top).toFixed(1)} px above the page`]
+      : []),
+  ];
+  return [
+    ...pinned.flatMap(({ what, shadow, ...itself }) => [
+      ...crossed(what, itself),
+      ...(shadow === null ? [] : crossed(`the shadow of ${what}`, shadow)),
+    ]),
+    ...boxes.map(
+      ({ what, top, bottom }) =>
+        `the place scrolls inside ${what}, so it stops at ${top.toFixed(1)} and ${bottom.toFixed(1)} on the screen; scrolling with the page, it would show from edge to edge`,
+    ),
+    ...(["top", "bottom"] as const)
+      .filter((end) => (stopsShort[end] ?? 0) > 0)
+      .map((end) => `the place, scrolled partway, stops ${stopsShort[end]} px short of the page's ${end}`),
+  ];
 }
 
 // What the Invite link's QR code breaks as a Screen opens in the Stress state of `view`, where it is measured.
@@ -292,6 +351,34 @@ const testOf = (screen: string, name: string, holds: (drawn: Drawn) => void) =>
     holds(await drawn(screen, skip)),
   );
 
+describe("The simulated iPhone", () => {
+  // Measured on the owner's iPhone 14 Pro, the same screen size (ADR 0190). Where the pop-up starts depends on its words.
+  testOf(
+    "Host at Start, Receipts",
+    "has the page, and its pop-up's end, where the owner's iPhone does",
+    ({ laidOut }) => {
+      const sits = laidOut.find(
+        ({ name, state }) => name === "Host at Start, Receipts" && state === OWNERS_PHONE,
+      )?.sits;
+
+      expect(sits?.page).toEqual({ top: 59, bottom: 754 });
+      expect(sits?.popUp?.bottom).toBeCloseTo(734, 0);
+    },
+  );
+});
+
+describe("The menu's button", () => {
+  const said = ({ views }: Drawn) => new Set(views.map(({ mic: { ringed, marked } }) => `${ringed}, ${marked}`));
+  for (const screen of ["Host, in session", "Host, in session, menu", "Guest, in session"]) {
+    testOf(screen, `shows its green ring and its mic mark while the mic is on, ${screen}`, (drawn) => {
+      expect(said(drawn)).toEqual(new Set(["true, true"]));
+    });
+  }
+  testOf("Host at Start", "shows neither its green ring nor its mic mark while the mic is off", (drawn) => {
+    expect(said(drawn)).toEqual(new Set(["false, false"]));
+  });
+});
+
 describe("The Invite link's QR code", () => {
   testOf("Host, getting a GPU", "shows on the waiting card", ({ views }) => {
     expect(views.find(({ view }) => view === AT_REST.name)?.code).not.toBeNull();
@@ -311,7 +398,10 @@ describe("The session's foot", () => {
     "Host, losing the session",
     "says the connection was lost, then why the session was and offers Try again, wherever the feed is scrolled",
     ({ laidOut }) => {
-      const said = laidOut.flatMap(({ session }) => session.map(({ times, read, foot }) => ({ times, read, foot })));
+      const said = laidOut
+        .flatMap(({ session }) => session)
+        .filter(({ controls }) => controls === "as opened")
+        .map(({ times, read, foot }) => ({ times, read, foot }));
 
       expect(new Set(said.map(({ read }) => read))).toEqual(new Set(["at its end", "scrolled up"]));
       for (const { times, foot } of said) {

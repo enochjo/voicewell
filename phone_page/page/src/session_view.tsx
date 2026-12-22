@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, u
 import { useClock } from "./clock";
 import { PersonIcon } from "./icons";
 import { scripted, type Timed, useCameIn, useLooped } from "./motion";
-import { Calm, MainButton, PlaceShown } from "./parts";
+import { Calm, MainButton } from "./parts";
 import { grownFrom } from "./pop_up";
 import {
   bubbleLook,
@@ -43,36 +43,42 @@ export function SessionView({
   const session = useRef<HTMLElement>(null);
   useFollowing(session, live && place.naming !== null);
   return (
-    <PlaceShown
-      look="session"
-      drawn={session}
-      foot={
-        <>
-          {lines.map((line) => (
-            <FootItem key={line}>
-              <Calm>{line}</Calm>
-            </FootItem>
-          ))}
-          {button === null ? null : (
-            <FootItem key={button.label}>
-              <MainButton onClick={() => happened(button.tapped)}>{button.label}</MainButton>
-            </FootItem>
-          )}
-        </>
-      }
-    >
-      {feed === null ? null : (
-        <Feed place={feed} tapped={live ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null} />
-      )}
-    </PlaceShown>
+    <main className="session" ref={session}>
+      <div className="place-content">
+        {feed === null ? null : (
+          <Feed place={feed} tapped={live ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null} />
+        )}
+      </div>
+      <div className="place-foot" role="status">
+        {lines.length === 0 && button === null ? null : (
+          <FadedIn className="said">
+            {lines.map((line) => (
+              <FadedIn key={line}>
+                <Calm>{line}</Calm>
+              </FadedIn>
+            ))}
+            {button === null ? null : (
+              <FadedIn key={button.label} className="together">
+                {button.answers === null ? null : <Calm>{button.answers}</Calm>}
+                <MainButton onClick={() => happened(button.tapped)}>{button.label}</MainButton>
+              </FadedIn>
+            )}
+          </FadedIn>
+        )}
+      </div>
+    </main>
   );
 }
 
-// One line or button of the session's foot, fading in as it comes.
-function FootItem({ children }: { readonly children: ReactNode }) {
+// What the session says at its foot, or one line or button of it, fading in as it comes.
+function FadedIn({ className, children }: { readonly className?: string; readonly children: ReactNode }) {
   const item = useRef<HTMLDivElement>(null);
   useCameIn(item, { opacity: 0 }, FADES_IN);
-  return <div ref={item}>{children}</div>;
+  return (
+    <div className={className} ref={item}>
+      {children}
+    </div>
+  );
 }
 
 /** @public
@@ -105,7 +111,7 @@ export function Feed({
           // A change of the session's languages, small, in the Bubble column between the Bubbles.
           return (
             <li key={`note-${index}`} className="note">
-              {item.text}
+              <div className="note-words">{item.text}</div>
             </li>
           );
         }
@@ -301,8 +307,8 @@ const TOUCH_SCROLLS_FOR = 1.2;
 // The most one frame of the glide counts for, in seconds, so a page back from the background doesn't leap; guessed.
 const LONGEST_FRAME = 0.1;
 
-// Keeps `session`'s newest words just above its foot, the page gliding to them as either grows or shrinks, unless `held`,
-// as by the naming card. A reader who scrolls up is left where they are until they scroll back to the newest words.
+// Keeps `session`'s newest words at rest above the page's bottom and its foot, gliding there as any of them changes, unless
+// `held`, as by the naming card. A reader who scrolls up is left where they are until they scroll back to those words.
 function useFollowing(session: RefObject<HTMLElement | null>, held: boolean) {
   const clock = useClock();
   const holding = useRef(held);
@@ -338,15 +344,18 @@ function useFollowing(session: RefObject<HTMLElement | null>, held: boolean) {
       last = now;
       window.scrollBy(0, Math.sign(gap) * Math.max(1, Math.abs(gap) * share));
     };
-    const grew = new ResizeObserver(() => {
+    const follow = () => {
       if (stopGliding === null) {
         last = clock.now();
         stopGliding = clock.frames(glide);
       }
-    });
+    };
+    const grew = new ResizeObserver(follow);
     for (const part of drawn.children) {
       grew.observe(part);
     }
+    // Safari's controls, shown or shrunk, move the page's bottom, whatever the session's own size does.
+    window.addEventListener("resize", follow);
     const touched = () => {
       touchedAt = clock.now();
       stop();
@@ -367,6 +376,7 @@ function useFollowing(session: RefObject<HTMLElement | null>, held: boolean) {
     return () => {
       stop();
       grew.disconnect();
+      window.removeEventListener("resize", follow);
       window.removeEventListener("touchstart", touched);
       window.removeEventListener("touchmove", touched);
       window.removeEventListener("wheel", touched);
@@ -375,14 +385,15 @@ function useFollowing(session: RefObject<HTMLElement | null>, held: boolean) {
   }, [clock, session]);
 }
 
-// How far down, in CSS pixels, the page is to scroll for `session`'s newest words to stand just above its foot, none where
-// they already show; below 0 where it is scrolled past them, or past its start where they fit on one screen.
+// How far down, in CSS pixels, the page is to scroll for `session`'s newest words to rest above the page's bottom and what
+// its foot says, none where they already show; below 0 where it is scrolled past them, or past its start where they fit on one screen.
 function toNewest(session: HTMLElement): number {
   const [content, foot] = session.children;
   if (content === undefined || foot === undefined) {
-    throw new Error("A place is drawn as what it shows, then its foot");
+    throw new Error("A session is drawn as what it shows, then its foot");
   }
-  const hidden = content.getBoundingClientRect().bottom + foot.getBoundingClientRect().height - window.innerHeight;
+  const ends = content.getBoundingClientRect().bottom + foot.getBoundingClientRect().height;
+  const hidden = ends + Number.parseFloat(getComputedStyle(session).paddingBottom) - window.innerHeight;
   return hidden > 0 ? hidden : Math.min(0, Math.max(hidden, session.getBoundingClientRect().top));
 }
 

@@ -250,12 +250,12 @@ export type MenuPage =
 
 /** @public
  * What is open over the page, one thing at most: nothing, "closed"; the menu; or a pop-up a place's own row opens:
- * Start's Groups or its New Group form, or the My language of Start and You're invited.
+ * Start's Groups or its Create Group form, or the My language of Start and You're invited.
  */
 export type PopUpOpen = Menu | PlacePopUp;
 
 /** A pop-up a place's own row opens. */
-export type PlacePopUp = "group" | "new_group" | "place_language";
+export type PlacePopUp = "group" | "create_group" | "place_language";
 
 /** One row the menu offers: one that opens its own page, Mic, switched on and off in place, or Sign out. */
 export type MenuRow = MenuPage | "mic" | "sign_out";
@@ -968,8 +968,8 @@ export function popUpTitle(place: Place, signIn: SignIn, popUp: PopUpOpen): stri
       return place.kind === "in_session" ? place.groupName : "Account";
     case "group":
       return WORDS.group;
-    case "new_group":
-      return WORDS.newGroup;
+    case "create_group":
+      return WORDS.createGroup;
     case "place_language":
       return WORDS.myLanguage;
     case "end_session":
@@ -992,9 +992,8 @@ export const WORDS = {
   voicewell: "Voicewell",
   group: "Group",
   myLanguage: "My language",
-  newGroup: "New Group",
+  createGroup: "Create Group",
   groupName: "Group name",
-  makeGroup: "Make Group",
   findingGroups: "Finding your Groups",
   sessionCost: "This session cost",
   creditsLeft: "Credits left",
@@ -1105,7 +1104,7 @@ function accountRows(signIn: Extract<SignIn, { readonly kind: "signed_in" }>): r
 
 /** @public
  * What is open on `place`, signed in as `signIn`, while `popUp` is kept open: a menu page only while its row is offered,
- * else the menu's rows; a place's own pop-up only while its row is, else nothing. With no Groups, they are the New Group form.
+ * else the menu's rows; a place's own pop-up only while its row is, else nothing. With no Groups, they are the Create Group form.
  */
 export function popUpOpenAt(place: Place, signIn: SignIn, popUp: PopUpOpen): PopUpOpen {
   const rowsOfStart = place.kind === "start" && signIn.kind === "signed_in";
@@ -1114,8 +1113,8 @@ export function popUpOpenAt(place: Place, signIn: SignIn, popUp: PopUpOpen): Pop
     case "rows":
       return popUp;
     case "group":
-    case "new_group":
-      return !rowsOfStart ? "closed" : signIn.groups?.length === 0 ? "new_group" : popUp;
+    case "create_group":
+      return !rowsOfStart ? "closed" : signIn.groups?.length === 0 ? "create_group" : popUp;
     case "place_language":
       return rowsOfStart || (place.kind === "in_session" && invitedShown(place) !== null) ? popUp : "closed";
     case "my_language":
@@ -1145,11 +1144,11 @@ export type PopUpHappening =
   | { readonly kind: "menu_end_confirmed" }
   // The person tapped Start's Group row.
   | { readonly kind: "group_row_tapped" }
-  // The person tapped New Group, under the Groups.
-  | { readonly kind: "new_group_tapped" }
+  // The person tapped Create Group, under the Groups.
+  | { readonly kind: "create_group_tapped" }
   // The person chose `group`, one of the Account's.
   | { readonly kind: "group_chosen"; readonly group: GroupShown }
-  // The person typed `name`, as typed, on the New Group form, to make a Group of that name.
+  // The person typed `name`, as typed, on the Create Group form, to make a Group of that name.
   | { readonly kind: "group_named"; readonly name: string }
   // The person tapped the My language row on Start or You're invited.
   | { readonly kind: "language_row_tapped" }
@@ -1191,8 +1190,8 @@ export function nextPopUp(popUp: PopUpOpen, happening: PopUpHappening): PopUpSte
       });
     case "group_row_tapped":
       return step("group", { signInHappening: happening });
-    case "new_group_tapped":
-      return step("new_group");
+    case "create_group_tapped":
+      return step("create_group");
     case "group_chosen":
     case "group_named":
       return step("closed", { signInHappening: happening });
@@ -1466,24 +1465,31 @@ export function listeningLine(place: PlaceOf<"in_session">): string | null {
 }
 
 /** @public
- * What the foot of the session on `place` says, a line each: how its connection stands, unless well, then that the
- * Host's Credits are low; and the button to carry on with, if any, by what tapping it is: the way back in, or the mic.
+ * What the foot of the session on `place` says, a line each: how its connection stands, unless well, and that the Host's
+ * Credits are low; and the button to carry on with, if any, with the line it answers: the way back in, or the mic.
  */
 export function footShown(place: PlaceOf<"in_session" | "session_lost">): {
   readonly lines: readonly string[];
-  readonly button: { readonly label: string; readonly tapped: Happening } | null;
+  readonly button: { readonly answers: string | null; readonly label: string; readonly tapped: Happening } | null;
 } {
   const session = place.kind === "session_lost" ? place.was : place;
   const credits = session.kind === "in_session" && session.creditsLow ? [WORDS.creditsLow] : [];
   if (place.kind === "session_lost") {
     return {
-      lines: [lostBecause(place.closed, hostsPage(place.was)), ...credits],
-      button: { label: WORDS.tryAgain, tapped: { kind: "back_in_tapped" } },
+      lines: credits,
+      button: {
+        answers: lostBecause(place.closed, hostsPage(place.was)),
+        label: WORDS.tryAgain,
+        tapped: { kind: "back_in_tapped" },
+      },
     };
   }
   return {
     lines: [...(place.reconnecting === null ? [] : [WORDS.reconnecting]), ...credits],
-    button: place.recorder.kind === "refused" ? { label: WORDS.turnOnMic, tapped: { kind: "record_tapped" } } : null,
+    button:
+      place.recorder.kind === "refused"
+        ? { answers: null, label: WORDS.turnOnMic, tapped: { kind: "record_tapped" } }
+        : null,
   };
 }
 
@@ -2056,8 +2062,8 @@ function filledAt(pace: StartUpPace | null, at: number): number {
 // The words under the waiting card's title, in order: while the session's GPU is found, while it is set up, and
 // once the page connects to the session.
 const FINDING = "Finding a computer";
-const SETTING_UP = "Setting up";
-const STARTING = "Starting";
+const SETTING_UP = "Setting up the computer";
+const STARTING = "Starting the session";
 
 /**
  * The waiting card: while the session starts, `filling` from 0 to 1, titled Invite people with its `status` beneath;
@@ -2312,7 +2318,7 @@ export type SignInHappening =
   | ({ readonly kind: "groups_answered" } & Answer)
   // The person chose `group`, one of the Account's, on Start's Group pop-up.
   | { readonly kind: "group_chosen"; readonly group: GroupShown }
-  // The person typed `name`, as typed, on Start's New Group form, to make a Group of that name.
+  // The person typed `name`, as typed, on Start's Create Group form, to make a Group of that name.
   | { readonly kind: "group_named"; readonly name: string }
   // The Front desk answered the page's ask to make a Group with `text`, as received.
   | ({ readonly kind: "group_made_answered" } & Answer)
@@ -2881,7 +2887,7 @@ function problemShown(place: PlaceOf<"start">, signIn: SignIn): string | null {
     return signIn.groupsNote;
   }
   if (hasNoGroup(signIn)) {
-    return "Make a Group first, from the Group row.";
+    return "Create a Group first, from the Group row.";
   }
   return tapped && signIn.group === null ? WORDS.findingGroups : null;
 }
@@ -2912,8 +2918,6 @@ export function receiptLines(receipt: Receipt): readonly ReceiptLine[] {
     figure("Start-up", receipt.start_up),
     figure("Session", receipt.session),
     figure("Computer cost", receipt.computer_cost),
-    figure("Tokens in", receipt.tokens_in),
-    figure("Tokens out", receipt.tokens_out),
     figure("Translation cost", receipt.translation_cost),
     { kind: "total", label: "Total", value: receipt.total },
     figure("Credits before", receipt.credits_before),

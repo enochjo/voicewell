@@ -1,35 +1,39 @@
 /* The Phone page's places, drawn only with the tokens in tokens.css. */
 @import "./tokens.css";
 
-/* 8. Place (parts.tsx): what it shows, down the page from below the clock and inside the margin, then its foot, which
-   comes after all of it and stays at the bottom of the screen however far the place is scrolled. The foot holds its
-   lines, its button and last the room the menu's button first sits in, on the page's own colour, which what scrolls
-   under it fades out into. */
+/* 8. Place (parts.tsx, and session_view.tsx for the session, which alone has a foot): what it shows, down the page from below the clock and inside the margin, its end at rest the
+   margin above Safari's controls. The page scrolls on under both. */
 #page > main {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   min-height: var(--visible-height);
+  padding-bottom: var(--page-bottom);
 }
 .place-content {
   padding: calc(var(--safe-top) + var(--margin)) var(--page-right) 0 var(--page-left);
 }
+/* A session's foot: what it sometimes says, always in view on a raised surface of its own, which what scrolls shows on
+   around. Saying nothing, it takes no room. What it says of different things stands as far apart as other groups. */
 .place-foot {
   position: sticky;
-  bottom: 0;
+  bottom: var(--page-bottom);
   z-index: var(--layer-above);
+  margin-top: auto;
+  padding-inline: var(--page-left) var(--page-right);
+}
+.said {
   display: flex;
   flex-direction: column;
-  gap: var(--space-m);
-  margin-top: auto;
-  padding: var(--menu-strip-fade) var(--page-right) 0 var(--page-left);
-  background: linear-gradient(transparent, var(--page) var(--menu-strip-fade));
+  gap: var(--space-xl);
+  margin-top: var(--space-m);
+  padding: var(--gap-in);
+  border-radius: var(--container-r);
+  background: var(--surface);
+  box-shadow: var(--raised);
 }
-.place-foot::after {
-  content: "";
-  height: var(--menu-room);
-}
-.place-foot > :first-child {
-  margin-top: var(--space-s);
+.said .calm {
+  padding-inline: calc(var(--text-in) - var(--gap-in));
 }
 
 /* Start, You're invited and Ended: a column down the page, title first and one main button last, each group apart by
@@ -81,7 +85,7 @@
   padding-top: var(--space-xs);
 }
 
-/* The waiting place: the waiting card alone, centred across the screen, and down it above the foot. */
+/* The waiting place: the waiting card alone, centred across the screen, and down it. */
 #page > .waiting-place {
   height: var(--visible-height);
 }
@@ -274,8 +278,8 @@ button.mark:focus-visible {
   padding: var(--space-s) var(--space-m);
   box-shadow: var(--lifted);
 }
-/* A Guest's calm line while no one has spoken yet, and the notes among the Bubbles, sit in the Bubble column. */
-.listening,
+/* The calm line while no one has spoken yet, no Bubble being there, is across the whole feed; a note among the Bubbles
+   sits in their column. */
 .note {
   margin-left: calc(var(--mark-column) + var(--space-s));
 }
@@ -353,8 +357,10 @@ button.mark:focus-visible {
   font-size: var(--text-footnote);
   color: var(--secondary);
 }
-/* "Not translated" and a note among the Bubbles are plain small grey words, a note centred in the Bubble column. */
-.not-translated {
+/* "Not translated" and a note among the Bubbles are plain small grey words, a note centred in the Bubble column, which is
+   as wide as the text around it makes it, so only the words inside a note are small. */
+.not-translated,
+.note-words {
   font-size: var(--text-caption);
   color: var(--secondary);
 }
@@ -362,8 +368,8 @@ button.mark:focus-visible {
   margin-top: var(--space-l);
   margin-bottom: var(--space-l);
   text-align: center;
-  font-size: var(--text-caption);
-  color: var(--secondary);
+  /* Its lines are about as long as each other, so a wrapped note reads as centred, not as words a little off the line. */
+  text-wrap: balance;
   /* A language's name stays whole, in scripts that would break anywhere. */
   word-break: keep-all;
 }

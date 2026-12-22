@@ -2,8 +2,8 @@
 // side edge; tapped, it grows toward the middle of the screen into its menu, a pop-up whose ✕ is the button, and a
 // row's own page grows from that row over it. It only draws and moves; what it shows and what a tap does come from the
 // place using it. Its look is menu.css.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CloseIcon, MenuIcon } from "./icons";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { CloseIcon, MenuIcon, MicIcon } from "./icons";
 import { type Timed, useChanged } from "./motion";
 import { grownFrom, type Placed, PopUp, type PopUpPage, type Shown, useKept } from "./pop_up";
 import type { MenuPlace } from "./pure_piece";
@@ -50,20 +50,10 @@ export function docked(at: Point, room: Room): Point {
   return within({ x: onLeft(at, room) ? 0 : room.width, y: at.y }, room);
 }
 
-// Where the button sits until the reader drags it: at the bottom right, near a thumb holding the phone, in the strip
-// page.css keeps clear for it.
+// Where the button sits until the reader drags it: at the bottom right, near a thumb holding the phone. No place keeps
+// room for it, there or where it is dragged: it may lie over what a place shows.
 function firstPlace(room: Room): Point {
   return within({ x: room.width, y: room.height }, room);
-}
-
-// How much more room, in CSS pixels, a place needs `beyond` its end and `above` its start for whatever a button at `at`
-// lies over, a control as tall as itself at most, to be scrolled clear: up past it, or, where no line shows above it, down.
-function roomFor(at: Point, room: Room): { readonly above: number; readonly beyond: number } {
-  const down = at.y - room.safe.top - room.margin;
-  return {
-    above: down < room.button ? down + room.button + room.margin : 0,
-    beyond: Math.min(2 * room.button, firstPlace(room).y - at.y),
-  };
 }
 
 /**
@@ -122,11 +112,23 @@ function px(value: string): number {
 // How a layer of the button's look fades in or out as it turns into the ✕, lifts or rings.
 const LAYER_FADES: Timed = { lasts: "--motion-fade-in", waits: [], eases: "gently" };
 
-// One layer of the button's look, its face or one of its shadows, fading in or out as `changes` change.
-function Layer({ className, changes }: { readonly className: string; readonly changes: readonly unknown[] }) {
+// One layer of the button's look, its face, one of its shadows or its mic mark, fading in or out as `changes` change.
+function Layer({
+  className,
+  changes,
+  children,
+}: {
+  readonly className: string;
+  readonly changes: readonly unknown[];
+  readonly children?: ReactNode;
+}) {
   const layer = useRef<HTMLSpanElement>(null);
   useChanged(layer, ["opacity"], LAYER_FADES, changes);
-  return <span className={`menu-layer ${className}`} ref={layer} aria-hidden="true" />;
+  return (
+    <span className={`menu-layer ${className}`} ref={layer} aria-hidden="true">
+      {children}
+    </span>
+  );
 }
 
 // How the button docks once let go: springily.
@@ -139,8 +141,8 @@ const DRAG_FROM = 6;
 const BUTTON = "menu";
 
 /**
- * The one menu, docked at `kept`, clear of the page if null, each new dock handed to `keep`, ringed while `recording`.
- * While `open` it shows `rows`, a `page` over them; its button is `tapped`, a tap outside `left`.
+ * The one menu, docked at `kept`, clear of the page if null, each new dock handed to `keep`, showing the mic is on while
+ * `recording`. While `open` it shows `rows`, a `page` over them; its button is `tapped`, a tap outside `left`.
  */
 export function Menu({
   open,
@@ -181,29 +183,6 @@ export function Menu({
       keep({ side: onLeft(dragged, room) ? "left" : "right", y: dragged.y });
     }
   }, [dragged, dragging, room, keep]);
-
-  // Docked, the button takes its room at the page's ends, what shows staying where its reader had it, or starting below
-  // the room as the page opens. Room it no longer needs goes only as far as it is scrolled out of sight, the rest at a later dock.
-  const { above, beyond } = roomFor(at, room);
-  const made = useRef<{ readonly above: number; readonly beyond: number } | null>(null);
-  useLayoutEffect(() => {
-    if (dragging) {
-      return;
-    }
-    const had = made.current ?? { above: 0, beyond: 0 };
-    const page = document.documentElement;
-    const unseen = page.scrollHeight - window.innerHeight - window.scrollY;
-    const makes = {
-      above: Math.max(above, had.above - window.scrollY),
-      beyond: Math.max(beyond, had.beyond - unseen),
-    };
-    page.style.setProperty("--menu-room-above", `${makes.above}px`);
-    page.style.setProperty("--menu-room-beyond", `${makes.beyond}px`);
-    if (made.current !== null || window.scrollY > 0) {
-      window.scrollBy(0, makes.above - had.above);
-    }
-    made.current = makes;
-  }, [dragging, above, beyond]);
 
   useEffect(() => {
     const resized = () => setRoom(screenRoom());
@@ -280,6 +259,9 @@ export function Menu({
         <Layer className="menu-ring" changes={turns} />
         <Layer className="menu-face" changes={turns} />
         {open ? <CloseIcon /> : <MenuIcon />}
+        <Layer className="menu-mic" changes={turns}>
+          <MicIcon />
+        </Layer>
       </button>
       {rowsShown === null ? null : (
         <PopUp

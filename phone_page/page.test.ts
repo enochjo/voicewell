@@ -243,7 +243,7 @@ function footOf(place: Place): readonly string[] {
     assertInSession(place);
   }
   const { lines, button } = footShown(place);
-  return [...lines, ...(button === null ? [] : [button.label])];
+  return [...lines, ...(button === null ? [] : [button.answers ?? [], button.label].flat())];
 }
 
 // `place` after a tap on the button at the foot of its session.
@@ -279,8 +279,6 @@ const aReceipt = {
   start_up: "1 min",
   session: "9 min",
   computer_cost: "$0.04",
-  tokens_in: "0 · $0.10/M",
-  tokens_out: "0 · $0.50/M",
   translation_cost: "$0.00",
   total: "$0.04",
   credits_before: "$5.29",
@@ -859,8 +857,8 @@ describe("An early Guest", () => {
     expect(waitingShown(invited.place, 0)).toBeNull();
     expect([gettingAGpu.place, settingUp.place, sentIn.place].map((place) => waitingShown(place, 20))).toMatchObject([
       { kind: "filling", title: "Invite people", status: "Finding a computer" },
-      { kind: "filling", title: "Invite people", status: "Setting up" },
-      { kind: "filling", title: "Invite people", status: "Starting" },
+      { kind: "filling", title: "Invite people", status: "Setting up the computer" },
+      { kind: "filling", title: "Invite people", status: "Starting the session" },
     ]);
     for (const place of [gettingAGpu.place, settingUp.place, sentIn.place]) {
       expect(menuRows(place, signedOut).session.map(({ row }) => row)).toEqual(["invite_people"]);
@@ -1071,24 +1069,24 @@ describe("The menu", () => {
 describe("The pop-ups a place's own rows open", () => {
   const start = opened(frontDesk, ["en-GB"]).place;
 
-  test("Start's Group row asks for the Groups and opens them, New Group turns them into its form, and choosing or making one closes it", () => {
+  test("Start's Group row asks for the Groups and opens them, Create Group turns them into its form, and choosing or making one closes it", () => {
     const tapped = nextPopUp("closed", { kind: "group_row_tapped" });
-    const making = nextPopUp(tapped.popUp, { kind: "new_group_tapped" });
+    const making = nextPopUp(tapped.popUp, { kind: "create_group_tapped" });
 
     expect(tapped).toEqual({ popUp: "group", happening: null, signInHappening: { kind: "group_row_tapped" } });
     expect(popUpTitle(start, signedInAsSam, tapped.popUp)).toBe("Group");
-    expect(popUpTitle(start, signedInAsSam, making.popUp)).toBe("New Group");
+    expect(popUpTitle(start, signedInAsSam, making.popUp)).toBe("Create Group");
     expect(nextPopUp("group", { kind: "group_chosen", group: trial })).toEqual({
       popUp: "closed",
       happening: null,
       signInHappening: { kind: "group_chosen", group: trial },
     });
-    expect(nextPopUp("new_group", { kind: "group_named", name: "Choir" })).toEqual({
+    expect(nextPopUp("create_group", { kind: "group_named", name: "Choir" })).toEqual({
       popUp: "closed",
       happening: null,
       signInHappening: { kind: "group_named", name: "Choir" },
     });
-    expect(nextPopUp("new_group", { kind: "pop_up_left" }).popUp).toBe("closed");
+    expect(nextPopUp("create_group", { kind: "pop_up_left" }).popUp).toBe("closed");
   });
 
   test("the My language row opens the languages on Start and You're invited, and choosing one there closes them", () => {
@@ -1208,7 +1206,7 @@ describe("Low Credits", () => {
     expect(footOf(backCovered)).toEqual([]);
     expect(footOf(covered)).toEqual([]);
     expect(footOf(told(covered, creditsLow(true)).place)).toEqual([line]);
-    expect(footOf(refusedIn(low).place)).toEqual(["The session didn't let this phone back in.", line, "Try again"]);
+    expect(footOf(refusedIn(low).place)).toEqual([line, "The session didn't let this phone back in.", "Try again"]);
   });
 });
 
@@ -1261,8 +1259,6 @@ describe("Ended", () => {
       start_up: "2 min",
       session: "74 min",
       computer_cost: "$1.01",
-      tokens_in: "412,300 · $0.10/M",
-      tokens_out: "82,900 · $0.50/M",
       translation_cost: "$0.83",
       total,
       credits_before: "$14.24",
@@ -1335,8 +1331,6 @@ describe("Ended", () => {
           { kind: "figure", label: "Start-up", value: "2 min" },
           { kind: "figure", label: "Session", value: "74 min" },
           { kind: "figure", label: "Computer cost", value: "$1.01" },
-          { kind: "figure", label: "Tokens in", value: "412,300 · $0.10/M" },
-          { kind: "figure", label: "Tokens out", value: "82,900 · $0.50/M" },
           { kind: "figure", label: "Translation cost", value: "$0.83" },
           { kind: "total", label: "Total", value: "$1.84" },
           { kind: "figure", label: "Credits before", value: "$14.24" },
@@ -1523,10 +1517,10 @@ describe("Start", () => {
 
     expect(startShown(onStart(page.place), none.signIn)).toMatchObject({
       group: "None",
-      problem: "Make a Group first, from the Group row.",
+      problem: "Create a Group first, from the Group row.",
     });
-    // With no Group to choose, the Group row's pop-up is the New Group form from the start.
-    expect(popUpOpenAt(page.place, none.signIn, "group")).toBe("new_group");
+    // With no Group to choose, the Group row's pop-up is the Create Group form from the start.
+    expect(popUpOpenAt(page.place, none.signIn, "group")).toBe("create_group");
     expect(next(page.place, startTapped(none.signIn, 0))).toEqual({
       place: {
         kind: "start",

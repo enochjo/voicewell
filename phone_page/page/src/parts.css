@@ -104,6 +104,10 @@ button.mark:active,
 .rows:has(.list-row-icon) .list-row + .list-row::before {
   left: calc(var(--text-in) + var(--icon) + var(--space-m));
 }
+/* A row without an icon, in a list with icons, starts its words where theirs start. */
+.rows:has(.list-row-icon) .list-row:not(:has(.list-row-icon)) {
+  padding-left: calc(var(--text-in) + var(--icon) + var(--space-m));
+}
 .list-row-icon,
 .list-row-end,
 .list-row-chosen {
@@ -124,8 +128,10 @@ button.mark:active,
 .list-row-label {
   flex: 1;
 }
-/* A value too long for its line wraps under itself, kept to the right edge, so no word is ever cut off. */
+/* A value too long for its line wraps under itself, kept to the right edge, even inside a long number, so none is ever
+   cut off. */
 .list-row-value {
+  overflow-wrap: anywhere;
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -284,8 +290,10 @@ html.held {
 .pop-up[data-clear="top-right"] .pop-up-title-row {
   padding-right: calc(var(--button) + var(--space-xs));
 }
+/* At its left, it starts where the words of the menu's rows do, past their icons, which clears the ✕ too; and so does
+   the line under it. */
 .pop-up[data-clear="top-left"] .pop-up-title-row {
-  padding-left: calc(var(--button) + var(--space-xs));
+  padding-left: calc(var(--text-in) + var(--icon) + var(--space-m));
 }
 .pop-up-title {
   margin: 0;
@@ -303,6 +311,11 @@ html.held {
 .pop-up-back .icon {
   width: var(--icon);
   height: var(--icon);
+}
+/* What a Voice said, over the naming card's field, is a little smaller, so Save shows whole under a long one on the
+   smallest phone at the largest text. */
+.pop-up-form > .calm {
+  font-size: var(--text-subheadline);
 }
 /* A form in a pop-up stacks as its body does. */
 .pop-up-body,
@@ -337,14 +350,20 @@ html.held {
 .pop-up .text-field {
   padding-inline: var(--space-s);
 }
+.pop-up[data-clear="top-left"] .calm:has(+ .row-groups) {
+  padding-left: calc(var(--space-s) + var(--icon) + var(--space-m));
+}
 /* A list that is a card of its own in a pop-up, as each Receipt: outlined, its corners nested in the pop-up's, its
-   words a step in from either side. */
+   words, its outline counted, a step in from either side, so they start where the title's row does. */
 .pop-up .rows.card {
   border: var(--hairline) solid var(--separator);
   border-radius: var(--control-r);
 }
 .pop-up .rows.card .list-row {
-  padding-inline: var(--space-s);
+  padding-inline: calc(var(--space-s) - var(--hairline));
+}
+.pop-up .rows.card .list-row + .list-row::before {
+  left: calc(var(--space-s) - var(--hairline));
 }
 
 /* 6. Place title, and the calm message: one title size, and one look for what happened and what to do. A title and its

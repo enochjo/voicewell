@@ -254,7 +254,7 @@ function Layer({
         return latest.current.placed({ width: wants.offsetWidth, height: tall }, start);
       };
       let at = placedFor(wants.offsetHeight);
-      // Too tall to show whole, it ends after a whole row or button.
+      // Too tall to show whole, it ends after a whole row, field or button.
       const ends = wants.offsetHeight > at.scrollsPast ? lastWholeWithin(wants, at.scrollsPast) : null;
       at = ends === null ? at : placedFor(ends);
       box.style.width = `${at.width}px`;
@@ -429,13 +429,13 @@ function Layer({
   );
 }
 
-// How far down `content`, a pop-up's, to end it within `most` CSS pixels: after its last row or button whole there, a
+// How far down `content`, a pop-up's, to end it within `most` CSS pixels: after its last row, field or button whole there, a
 // pixel short, so none of the next shows as the pop-up scales; else above a line of words cut there; null for neither.
 function lastWholeWithin(content: HTMLElement, most: number): number | null {
   const { top, height } = content.getBoundingClientRect();
   const scale = height / content.offsetHeight || 1;
   const down = (at: number) => (at - top) / scale;
-  const ends = [...content.querySelectorAll(".list-row, .pop-up-body button")].map((row) =>
+  const ends = [...content.querySelectorAll(".list-row, .text-field, .pop-up-body button")].map((row) =>
     down(row.getBoundingClientRect().bottom),
   );
   const last = ends.filter((end) => end <= most).at(-1);

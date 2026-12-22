@@ -1,10 +1,76 @@
+import stylelint from "stylelint";
+
 // The Phone page's look check, run by scripts/check: every colour, size, spacing step, corner and timing in its style
-// sheets is a token from phone_page/page/src/tokens.css, the one sheet that may write a raw value.
+// sheets is a token from phone_page/page/src/tokens.css, the one sheet that may write a raw value; and the page stays
+// edge to edge, which phone_page_edge_to_edge.grit holds its code to.
 const useAToken = "use a token from phone_page/page/src/tokens.css";
 
+// All that may scroll in a box or be pinned to the screen. A new line here needs its reason, and a pinned thing must
+// end, shadow and all, above Safari's controls.
+const APPROVED = {
+  scrolls: [
+    // A pop-up scrolls its own content, the one thing that may.
+    ".pop-up-inner",
+  ],
+  pinned: [
+    // Never seen: menu.tsx measures the screen's edges by it.
+    ".menu-probe",
+    // These stay in reach, or cover the page, however far it is scrolled.
+    ".menu-button",
+    ".place-foot",
+    ".pop-up-veil",
+    ".pop-up",
+    ".pop-up-closing > div",
+    // Stays at the top of its pop-up's own scrolling, not the screen's.
+    ".pop-up-title-row",
+  ],
+};
+const addToTheList = "add it to APPROVED in stylelint.config.mjs, with the reason";
+
+// Each says what may be written, as anything else, such as a value worked out elsewhere, could hide a breach. One
+// direction alone can't be hidden: the browser then makes the other one scroll.
+const EDGE_TO_EDGE = [
+  {
+    property: /^overflow(-(x|y|block|inline))?$/i,
+    allowed: (property) => (property.toLowerCase() === "overflow" ? /^(visible|hidden|clip)$/i : /^(visible|clip)$/i),
+    approved: APPROVED.scrolls,
+    message: (written, selector) =>
+      `"${written}" can make "${selector}" scroll inside a box. A place scrolls as the whole page, so that what scrolls passes under the clock and Safari's controls; in a box it stops short of them. Take this out and let the page scroll; to cut off what sticks out, write "overflow: hidden" or "clip". Only a pop-up scrolls its own content: if this is one, ${addToTheList}`,
+  },
+  {
+    property: /^position$/i,
+    allowed: () => /^(static|relative|absolute)$/i,
+    approved: APPROVED.pinned,
+    message: (written, selector) =>
+      `"${written}" can pin "${selector}" to the screen. Safari cuts off whatever is pinned, its shadow too, in a hard line where its controls start. Let it scroll with the page, or place it with "position: absolute" inside something that does. If it must stay put, end it and its shadow above Safari's controls, then ${addToTheList}`,
+  },
+];
+
+const edgeToEdge = stylelint.createPlugin("voicewell/edge-to-edge", () => (root, result) => {
+  root.walkDecls((declaration) => {
+    const rule = EDGE_TO_EDGE.find(({ property }) => property.test(declaration.prop));
+    if (rule === undefined || rule.allowed(declaration.prop).test(declaration.value)) {
+      return;
+    }
+    // Every selector it is written under, outermost first, so one approved is approved only where it stands alone.
+    const selectors = [];
+    for (let at = declaration.parent; at !== undefined; at = at.parent) {
+      if (at.type === "rule") {
+        selectors.unshift(at.selector);
+      }
+    }
+    const selector = selectors.join(" ");
+    if (!rule.approved.includes(selector)) {
+      const message = rule.message(`${declaration.prop}: ${declaration.value}`, selector);
+      stylelint.utils.report({ ruleName: "voicewell/edge-to-edge", result, node: declaration, message });
+    }
+  });
+});
+
 export default {
-  plugins: ["stylelint-declaration-strict-value"],
+  plugins: ["stylelint-declaration-strict-value", edgeToEdge],
   rules: {
+    "voicewell/edge-to-edge": true,
     // Each part of these properties' values is a token or a keyword.
     "scale-unlimited/declaration-strict-value": [
       [
