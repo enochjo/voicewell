@@ -64,6 +64,18 @@ class LiveSession:
     started_at: datetime
 
 
+@dataclass(frozen=True)
+class FailedStart:
+    """A session not ready when last looked at, as the owner is shown it: its number, its Group's name, its Card's name,
+    and what its GPU `logged`."""
+
+    number: int
+    group: str
+    card: str
+    started_at: datetime
+    logged: str
+
+
 class Renting:
     """Rents a GPU for each session, one per Group and up to the Session cap at once, and forgets none in a restart. A
     session is charged until it reports it ended or, failing that, was asked to end or was last seen running. Its GPU is
@@ -146,6 +158,7 @@ class Renting:
                 host_mark=mark,
                 guest_mark=secrets.token_urlsafe(32),
             )
+            log.info("Session %s is starting on the GPU %s, an %s", started.id, rental.gpu, rental.card)
             self._watch.begin(started)
             return _starting(started, mark)
 
@@ -242,6 +255,16 @@ class Renting:
         self._notes.asked_to_end(note.id, self._clock.now())
         await self._rentals.ask(note, END_ASK)
         return True
+
+    def failed_start(self, session: int | None) -> FailedStart | None:
+        """Session number `session`, or the newest when None, if it never got ready and its GPU's log was kept. One still
+        starting counts."""
+        number = self._notes.newest_start_log() if session is None else session
+        logged = None if number is None else self._notes.start_log(number)
+        if number is None or logged is None:
+            return None
+        note = self._notes.noted(number)
+        return FailedStart(number, note.group_name, note.card, note.rented_at, logged)
 
     def session_cap(self) -> int:
         """The most sessions that may be starting or live at once."""

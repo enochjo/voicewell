@@ -37,7 +37,8 @@ LOW_AT_MINUTES_LEFT = 5
 
 class SessionWatch:
     """Charges a session's Host each minute until it reports it ended or, failing that, was asked to end or was last seen
-    running. Its GPU is then ended, tried until RunPod does. One whose Host's Credits run out is asked to end."""
+    running. Its GPU is then ended, tried until RunPod does. One whose Host's Credits run out is asked to end. What the
+    GPU of one never ready logged is kept."""
 
     def __init__(
         self, rentals: Rentals, notes: SessionNotes, credits: Credits, database: FrontDeskDatabase, clock: Clock
@@ -86,7 +87,11 @@ class SessionWatch:
         answer = await self._rentals.ask(note, INVITE_ASK)
         if answer is None:
             return None
-        self._notes.ready(note.id, answer.invite, self._clock.now())
+        now = self._clock.now()
+        self._notes.ready(note.id, answer.invite, now)
+        log.info(
+            "Session %s is ready, %.0f s after its GPU was rented", note.id, (now - note.rented_at).total_seconds()
+        )
         return answer.invite
 
     async def _watched(self, session: int) -> None:
@@ -118,22 +123,34 @@ class SessionWatch:
             self._close_the_bill(note, note.over_at)
         if left > timedelta(0):
             return left
+        # Read last here, as RunPod forgets a GPU's log once the GPU is ended.
+        await self._keep_start_log(note)
         await self._rentals.end(note)
         self._notes.gone(session, self._clock.now())
         await self._database.keep_a_copy()
         return None
+
+    async def _keep_start_log(self, note: Note) -> None:
+        """Keeps what the GPU of the session `note` is of has logged, while the session isn't ready."""
+        if note.invite is None and (logged := await self._rentals.log(note)) is not None:
+            self._notes.keep_start_log(note.id, logged)
 
     async def _charged_while_live(self, note: Note) -> None:
         """Charges the Host of the session `note` is of for it so far, and has it end once their Credits can't cover its
         next minute. Closes its bill instead if it wasn't ready in time or is gone."""
         now = self._clock.now()
         invite = await self.invite(note)
+        if invite is None:
+            # At each look, as RunPod deletes a GPU, and its log, soon after its start-up fails.
+            await self._keep_start_log(note)
         if invite is None and now >= note.rented_at + START_LIMIT:
             minutes = START_LIMIT // timedelta(minutes=1)
             self._close_the_bill(note, now, failed=f"The GPU didn't get ready in {minutes} minutes.")
             return
         told = None if invite is None else await self._rentals.ask(note, HAIKU_USED_ASK)
         if told is None:
+            if invite is not None:
+                log.warning("Session %s was ready but isn't answering", note.id)
             # A session that answers runs, whatever RunPod says of its GPU.
             match await self._rentals.state(note):
                 case "gone" | GpuState.STOPPED:

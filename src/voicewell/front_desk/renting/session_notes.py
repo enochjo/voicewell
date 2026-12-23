@@ -12,6 +12,9 @@ __all__ = ["Note", "SessionNotes"]
 
 # How long after a session ends its Guests may still become Members of its Group, from Ended.
 JOINABLE_AFTER_THE_END = timedelta(minutes=30)
+# The most of a start's log that is kept, its end, in characters, as the whole database is copied after each session.
+# Guessed.
+LOG_KEPT = 100_000
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,8 @@ class SessionNotes:
                 "tunnel TEXT NOT NULL, session_address TEXT NOT NULL, shared_secret TEXT NOT NULL, invite TEXT, "
                 "ready_at TEXT, failed TEXT, seen_at TEXT NOT NULL, asked_at TEXT, ended_at TEXT, gone_at TEXT)"
             )
+            # What the GPU of each session not ready, or never ready, had logged when last read.
+            tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
     def add(
         self, rental: Rental, *, group_id: str, group_name: str, host: str, host_mark: str, guest_mark: str
@@ -86,8 +91,27 @@ class SessionNotes:
         return self.noted(added.lastrowid)
 
     def ready(self, session: int, invite: str, at: datetime) -> None:
-        """Notes that session number `session` was first found ready `at`, with its own `invite`."""
-        self._change(session, invite=invite, ready_at=at)
+        """Notes that session number `session` was first found ready `at`, with its own `invite`, and drops its start's
+        log."""
+        with self._database.changing() as tables:
+            self._change(session, invite=invite, ready_at=at)
+            tables.execute("DELETE FROM start_logs WHERE session = ?", (session,))
+
+    def keep_start_log(self, session: int, log: str) -> None:
+        """Keeps the end of `log`, what session number `session`'s GPU has logged, unless the session got ready."""
+        if self.noted(session).invite is None:
+            with self._database.changing() as tables:
+                tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (session, log[-LOG_KEPT:]))
+
+    def start_log(self, session: int) -> str | None:
+        """What the GPU of session number `session` had logged when last read, if the session never got ready."""
+        kept = self._database.read("SELECT log FROM start_logs WHERE session = ?", session)
+        return kept[0]["log"] if kept else None
+
+    def newest_start_log(self) -> int | None:
+        """The number of the newest session whose start's log is kept."""
+        newest: int | None = self._database.read("SELECT MAX(session) AS session FROM start_logs")[0]["session"]
+        return newest
 
     def seen(self, session: int, at: datetime) -> None:
         """Notes that session number `session` was seen running `at`."""

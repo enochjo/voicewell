@@ -81,6 +81,14 @@ class Rentals:
             return "unknown"
         return next((gpu.state for gpu in rented if gpu.gpu == rental.gpu), "gone")
 
+    async def log(self, rental: Rental) -> str | None:
+        """What `rental`'s GPU has logged so far, or None when RunPod doesn't give it, as once the GPU is gone."""
+        try:
+            return await self._runpod.log(rental.gpu)
+        except Exception:
+            log.exception("RunPod didn't give the log of the GPU %s", rental.gpu)
+            return None
+
     async def end(self, rental: Rental) -> None:
         """Ends `rental`'s GPU and removes its tunnel. Fails unless the GPU ended; ended again, it succeeds."""
         await self._runpod.end(rental.gpu)

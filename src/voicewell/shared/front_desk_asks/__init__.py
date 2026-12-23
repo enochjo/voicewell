@@ -47,6 +47,9 @@ SHARED_SECRET_HEADER = "Authorization"
 # How long either end is given to answer one ask, in seconds, before it counts as no answer. An unmeasured starting
 # value.
 ANSWER_SECONDS = 10
+# What Cloudflare answers for a session whose GPU hasn't opened its tunnel, or whose program isn't up behind it yet
+# (developers.cloudflare.com/support/troubleshooting/http-status-codes).
+NOT_UP = {530, 502}
 
 
 class SessionJobs(Protocol):
@@ -95,6 +98,8 @@ class _SecretAsk[Jobs, Answer: DataclassInstance](Ask[Jobs, Answer]):
                 )
         except httpx2.TransportError:
             # A GPU that is still starting can't be reached yet, nor a Front desk restarting.
+            return None
+        if response.status_code in NOT_UP:
             return None
         try:
             return self.read(response.raise_for_status().text)

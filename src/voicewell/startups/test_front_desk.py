@@ -1930,6 +1930,33 @@ class TestRestartingTheFrontDesk:
         assert runpod.running == {}
         assert gpus.cloudflare.tunnels == {}
 
+    def test_the_log_of_a_gpu_whose_start_crashed_is_kept_for_the_owner_and_a_ready_sessions_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        clock = a_clock()
+        runpod = FakeRunPod([A5000], clock)
+        gpus = session_gpus(runpod, ready=False)
+        with a_front_desk(runpod, gpus, tmp_path) as desk:
+            started(desk, tmp_path)
+            step(desk, clock, 60)
+            # RunPod deletes the GPU, and its log with it.
+            runpod.exits("gpu-1")
+            step_minutes(desk, clock, 4)
+            book_club = made(desk, signed_in(desk, SOMEONE), "Book club")
+            second = started(desk, tmp_path, book_club.group, SOMEONE)
+            step(desk, clock, 60)
+            while_starting = run_sessions(tmp_path, runpod, gpus, "log")
+            made_ready(gpus)
+            progress(desk, second)
+            newest = run_sessions(tmp_path, runpod, gpus, "log")
+            with pytest.raises(SystemExit):
+                run_sessions(tmp_path, runpod, gpus, "log", "2")
+
+        assert "Session 2: Book club" in while_starting
+        assert "Container: gpu-2 is up" in while_starting
+        assert "Session 1: Trial, on an NVIDIA RTX A5000" in newest
+        assert "Container: gpu-1 is up" in newest
+
 
 class TestKeepingACopyOfTheDatabase:
     def test_within_a_minute_of_a_session_ending_a_copy_of_the_front_desks_database_is_on_the_home_shelf(
