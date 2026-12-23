@@ -8,12 +8,12 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from voicewell.clock.adapter import SystemClock
-from voicewell.group_voices import GroupVoices, EnrolledVoice
-from voicewell.voice_files import groups, on_the_home_shelf
-from voicewell.home_shelf import HomeShelf
-from voicewell.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
-from voicewell.settings import read_settings
+from voicewell.session.group_voices import EnrolledVoice, GroupVoices
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
+from voicewell.shared.settings import read_settings
+from voicewell.shared.voice_files import groups, on_the_home_shelf
 from voicewell.startups import log_to_output
 
 

@@ -1,0 +1,181 @@
+// The Phone's connections to its session: the text one, and the audio one, which has the mic that is heard on it.
+/// <reference types="vite/client" />
+
+import type { Connection } from "../pure_piece/place";
+import type { Effect } from "../pure_piece/step";
+import { realClock } from "./clock";
+// Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
+// would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
+import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
+import type { Happened } from "./world";
+
+type EffectOf<Kind extends Effect["kind"]> = Extract<Effect, { readonly kind: Kind }>;
+
+/** The connections a page has open or opening, one by each name. What comes on one is told as the effect that opened it
+ * says, and nothing more comes from one let go of. */
+export interface PhoneConnections {
+  connect(effect: EffectOf<"connect">): void;
+  record(effect: EffectOf<"record">): void;
+  /** Sends `data` on `connection`, which must be open. */
+  send(connection: Connection, data: string | ArrayBuffer): void;
+  letGo(connection: Connection): void;
+}
+
+// A connection the page holds.
+interface Held {
+  // Null while its mic is still opening.
+  readonly socket: WebSocket | null;
+  readonly close: () => void;
+}
+
+/** The connections of a page told what comes by `happened`, none open yet. */
+export function phoneConnections(happened: Happened): PhoneConnections {
+  const held = new Map<Connection, Held>();
+  const { now, after } = realClock;
+
+  function hold(connection: Connection, its: Held): void {
+    held.set(connection, its);
+    // A close always follows an error too.
+    its.socket?.addEventListener(
+      "close",
+      whileHeld(connection, its, () => happened({ kind: "connection_closed", connection })),
+    );
+  }
+
+  // `then`, doing nothing once the page no longer holds `its` as `connection`.
+  function whileHeld<Given>(connection: Connection, its: Held, then: (given: Given) => void): (given: Given) => void {
+    return (given) => {
+      if (held.get(connection) === its) {
+        then(given);
+      }
+    };
+  }
+
+  return {
+    connect: ({ connection, address, within }) => {
+      const socket = new WebSocket(address);
+      // Closed while still opening, a connection comes back as closed.
+      const stopWaiting = after(within, () => socket.close());
+      socket.addEventListener("open", stopWaiting);
+      const its = {
+        socket,
+        close: () => {
+          stopWaiting();
+          socket.close();
+        },
+      };
+      hold(connection, its);
+      socket.addEventListener(
+        "message",
+        whileHeld(connection, its, ({ data }: MessageEvent<string>) =>
+          happened({ kind: "message_arrived", text: data }),
+        ),
+      );
+    },
+    record: ({ connection, mic, address }) => {
+      const opening: Held = { socket: null, close: () => undefined };
+      hold(connection, opening);
+      void openRecorder(mic, address).then(
+        (open) => {
+          // Let go of while it opened.
+          if (held.get(connection) !== opening) {
+            closed(open);
+            return;
+          }
+          const its = { socket: open.socket, close: () => closed(open) };
+          hold(connection, its);
+          happened({ kind: "recorder_started", rate: open.audio.sampleRate, at: now() });
+          open.socket.addEventListener(
+            "message",
+            whileHeld(connection, its, ({ data }: MessageEvent<string>) =>
+              happened({ kind: "recorder_message_arrived", text: data, at: now() }),
+            ),
+          );
+          heardWith(
+            open,
+            whileHeld(connection, its, (samples) => happened({ kind: "mic_heard", samples })),
+          );
+        },
+        whileHeld(connection, opening, () => {
+          held.delete(connection);
+          happened({ kind: "recorder_failed" });
+        }),
+      );
+    },
+    send: (connection, data) => {
+      const socket = held.get(connection)?.socket;
+      if (!socket) {
+        throw new Error(`The page sent on its ${connection} connection, which it doesn't hold open`);
+      }
+      socket.send(data);
+    },
+    letGo: (connection) => {
+      held.get(connection)?.close();
+      held.delete(connection);
+    },
+  };
+}
+
+interface OpenRecorder {
+  readonly mic: MediaStream;
+  readonly audio: AudioContext;
+  readonly recorder: AudioWorkletNode;
+  readonly socket: WebSocket;
+}
+
+// Calls `then` with each stretch the mic of an open recorder hears from now on.
+function heardWith({ mic, audio, recorder }: OpenRecorder, then: (samples: Float32Array) => void): void {
+  recorder.port.addEventListener("message", ({ data }: MessageEvent<Float32Array>) => then(data));
+  recorder.port.start();
+  audio.createMediaStreamSource(mic).connect(recorder);
+  // The recorder writes no sound, so joining it to the speaker plays nothing; it only keeps the browser running it.
+  recorder.connect(audio.destination);
+}
+
+// Lets go of an open recorder: its mic, its audio and its connection.
+function closed({ mic, audio, recorder, socket }: OpenRecorder): void {
+  recorder.port.close();
+  stopped(mic);
+  void audio.close();
+  socket.close();
+}
+
+function stopped(mic: MediaStream): void {
+  for (const track of mic.getTracks()) {
+    track.stop();
+  }
+}
+
+// How long the page's audio may take to start running, in seconds, before the phone is taken to want a tap first, as
+// it never says so. Guessed.
+const AUDIO_STARTS_WITHIN = 2;
+
+// The mic, asked for as `micAsk` says, its audio running, and the audio connection at `address`, open; if any can't be,
+// as when the phone wants a tap first, the mic is let go and this fails.
+async function openRecorder(micAsk: MediaTrackConstraints, address: string): Promise<OpenRecorder> {
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: micAsk });
+  let audio: AudioContext | null = null;
+  try {
+    const micRate = mic.getAudioTracks()[0]?.getSettings().sampleRate;
+    // Run the page's audio at the mic's own rate, so the browser converts nothing. Firefox doesn't say its
+    // mic's rate, so it records at its audio's own.
+    audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
+    const running = audio.resume();
+    await audio.audioWorklet.addModule(recorderWorkletAddress);
+    const recorder = new AudioWorkletNode(audio, "phone-recorder");
+    await new Promise<void>((started, failed) => {
+      running.then(started, failed);
+      realClock.after(AUDIO_STARTS_WITHIN, () => failed(new Error("The phone didn't start the page's audio")));
+    });
+    const socket = new WebSocket(address);
+    await new Promise((opened, failed) => {
+      socket.addEventListener("open", opened);
+      socket.addEventListener("error", failed);
+    });
+    return { mic, audio, recorder, socket };
+  } catch (failure) {
+    stopped(mic);
+    void audio?.close();
+    throw failure;
+  }
+}

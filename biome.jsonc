@@ -8,7 +8,7 @@
     "includes": [
       "phone_page/**",
       "src/voicewell/benchmark/viewer/page/**",
-      "!phone_page/page/src/phone_link.ts",
+      "!phone_page/page/src/world/phone_link.ts",
       "!src/voicewell/benchmark/viewer/page/viewer_file.ts",
       "src/**/*.test.ts",
       "*.ts",
@@ -42,7 +42,7 @@
                 "importNames": ["vi"],
                 "message": "Mocking is not used: fake the port with its one fake."
               },
-              "@phosphor-icons/react": "Take icons from phone_page/page/src/icons.tsx, which keeps the one set in its Light weight."
+              "@phosphor-icons/react": "Take icons from phone_page/page/src/parts/icons.tsx, which keeps the one set in its Light weight."
             }
           }
         }
@@ -57,12 +57,23 @@
       "includes": ["phone_page/page/src/**", "phone_page/scripted/src/**"],
       "linter": { "rules": { "style": { "noInlineStyles": "error", "noMagicNumbers": "error" } } },
       // No word the page shows is written with an ellipsis, and its code pins nothing and makes nothing scroll in a box.
-      "plugins": ["./phone_page_words.grit", "./phone_page_edge_to_edge.grit"]
+      "plugins": ["./scripts/checks/phone_page_words.grit", "./scripts/checks/phone_page_edge_to_edge.grit"]
+    },
+    // Inside the Page, its folders say who may use what; @public still marks what tests and other programs may use.
+    {
+      "includes": ["phone_page/page/src/**"],
+      "linter": { "rules": { "correctness": { "noPrivateImports": "off" } } },
+      "plugins": ["./scripts/checks/phone_page_folders.grit"]
     },
     // The Page meets the browser's storage, network, devices and timers only through the World, so the Scripted World
-    // can stand in for all of them: only the Real World and the clock name them.
+    // can stand in for all of them: only the Real World, its Phone connections and the clock name them.
     {
-      "includes": ["phone_page/page/src/**", "!phone_page/page/src/real_world.ts", "!phone_page/page/src/clock.ts"],
+      "includes": [
+        "phone_page/page/src/**",
+        "!phone_page/page/src/world/real_world.ts",
+        "!phone_page/page/src/world/phone_connections.ts",
+        "!phone_page/page/src/world/clock.ts"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -108,7 +119,13 @@
           }
         }
       },
-      "plugins": ["./phone_page_world.grit"]
+      "plugins": ["./scripts/checks/phone_page_world.grit"]
+    },
+    // One place hears Safari's controls, the keyboard and the page's own growth, and gives the style sheets the visible
+    // height; a second listener would place things by a size of its own.
+    {
+      "includes": ["phone_page/page/src/**", "!phone_page/page/src/world/visible_height.ts"],
+      "plugins": ["./scripts/checks/phone_page_sizes.grit"]
     }
   ]
 }

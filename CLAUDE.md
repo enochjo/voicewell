@@ -1,9 +1,9 @@
 ## Testing
 
-- `scripts/test <name>…` is the one way to run a test. Name what you changed: a test file, a Screen's whole name, part of a test's name, or a file then part of a name to look for in it alone. All the Tests run only on GitHub.
-- After changing the Phone page's look or motion, run `scripts/test "<Screen>"…` on the Screens you changed, then look at `phone_page/shots/contact-sheets/`. Once they look right, and before opening the pull request, call the `design-review` skill on them. In the pull request, show the Before-and-after clips `scripts/before-and-after <ref> "<Screen>"…` makes of those Screens.
-- Describe motion only by its Motion report's numbers, `phone_page/shots/<film>.motion.json`, never by eye.
-- The shell is zsh: quote every pattern holding `*`, as in `--include='*.py'`, or the command doesn't run.
+- Run tests only with `scripts/test <name>…`: a file, a Screen, or part of a test's name.
+- Before a pull request, test every Screen you touched.
+- Look changed? Check the contact sheets, run `design-review`, attach the sheets to the pull request.
+- zsh: quote patterns holding `*`.
 
 ## Agent skills
 

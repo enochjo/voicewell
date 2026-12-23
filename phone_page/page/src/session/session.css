@@ -1,0 +1,34 @@
+/* The session (session.tsx), down the page, which scrolls as a whole. */
+@import "../look/tokens.css";
+
+.session,
+.below-invitation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--message-gap);
+}
+.below-invitation {
+  flex: 1;
+  padding-bottom: var(--page-bottom);
+}
+.below-invitation.waits:empty {
+  opacity: 0;
+}
+.session {
+  box-sizing: border-box;
+  min-height: var(--visible-height);
+  padding: var(--page-top) var(--page-right) 0 var(--page-left);
+  /* The keyboard covers the page without making it shorter, so this lets its end be scrolled clear of it. */
+  margin-bottom: var(--keyboard-room);
+  /* The page's colour dims past its ends (veil.tsx), so this needs its own. */
+  background: var(--page);
+}
+/* What Voicewell says is wrong (problems.tsx). */
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--message-gap);
+}
+.problem.going {
+  opacity: 0;
+}

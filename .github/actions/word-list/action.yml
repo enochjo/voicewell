@@ -1,0 +1,23 @@
+# Puts English's word list where word_list.py keeps it, from GitHub's cache, so the Tests (tests.yml) don't need
+# openslr.org to be up.
+name: Word list
+description: The pinned word list decoding leans on, from GitHub's cache, or from openslr.org when it isn't there.
+
+runs:
+  using: composite
+  steps:
+    # -P keeps the modules beside it from standing in for libraries of the same name.
+    - name: Ask how the cache finds the word list
+      id: pinned
+      shell: bash
+      run: python3 -P src/voicewell/session/transcript/word_list.py >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6.1.0
+      id: kept
+      with:
+        path: ${{ steps.pinned.outputs.path }}
+        # Named by the pinned file's own checksum, so a new pin never finds the old list.
+        key: ${{ steps.pinned.outputs.key }}
+    - name: Fetch the word list, as GitHub's cache has none
+      if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: python3 -P src/voicewell/session/transcript/word_list.py fetch

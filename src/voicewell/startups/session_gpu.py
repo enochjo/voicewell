@@ -1,42 +1,47 @@
 """A session's GPU's startup: puts the session's program together and serves it. Run it as `uv run session-gpu`."""
 
 import asyncio
-import functools
+import logging
 import os
 import sys
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx2
 import uvicorn
 from starlette.applications import Starlette
 
-from voicewell.bubbles.translator import MeteredTranslator
-from voicewell.bubbles.translator.adapter import HaikuTranslator
-from voicewell import languages
-from voicewell.clock import Clock
-from voicewell.clock.adapter import SystemClock
-from voicewell.group_voices import GroupVoices
-from voicewell.hearing import Listener
-from voicewell.hearing.listener.adapter import GpuListener, GpuModels
-from voicewell.trace import KEEPS_NOTHING
-from voicewell.phone_link import phone_connections
-from voicewell.renting.front_desk_asks import carrying
-from voicewell.renting.front_desk_asks.gpu_end import gpu_end
-from voicewell.renting.session_gpus import SessionGpuSettings
-from voicewell.session_app import SessionApp
-from voicewell.settings import read_settings
+from voicewell.front_desk.renting.session_gpus import SessionGpuSettings
+from voicewell.session.app import HeardThrough, SessionApp
+from voicewell.session.bubbles.translator import MeteredTranslator
+from voicewell.session.bubbles.translator.adapter import HaikuTranslator
+from voicewell.session.config import Config, ConfigProblems, shipped_config
+from voicewell.session.group_voices import GroupVoices
+from voicewell.session.hearing import Listener
+from voicewell.session.hearing.listener.adapter import GpuListener, GpuModels
+from voicewell.session.trace import KEEPS_NOTHING
+from voicewell.session.transcript import Dials
+from voicewell.shared import languages
+from voicewell.shared.clock import Clock
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.front_desk_asks import SessionReport, SessionReports, carrying, gpu_end
+from voicewell.shared.front_desk_asks.adapter import FrontDeskSessionReports
+from voicewell.shared.phone_link import phone_connections
+from voicewell.shared.settings import read_settings
+from voicewell.shared.voice_files import through_the_front_desk
 from voicewell.startups import log_to_output
-from voicewell.settings import Config, ConfigProblems, shipped_config
-from voicewell.transcript import Dials
-from voicewell.voice_files import through_the_front_desk
 
 # How long the session gives the Front desk to answer one ask for its Group's voices, in seconds, before it counts as
 # unreachable. An unmeasured starting value.
 FRONT_DESK_SECONDS = 30
-# How long an ended session waits for the Front desk to ask for Haiku's tokens, in seconds: twice how often it asks.
-HAIKU_REPORT_SECONDS = 120
+# How long an ended session tries to report its end and save its last Enrolled voices before it exits regardless. Long
+# enough for the Front desk to restart, and within the 5 minutes left before RunPod's stop. Guessed.
+GIVES_UP_AFTER = timedelta(minutes=4)
+# How long after a report that got no answer it is made again, in seconds. Guessed.
+REPORT_AGAIN_SECONDS = 2
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -45,11 +50,9 @@ class SessionGpu:
 
     # Its web interface, at its Session address.
     web_interface: Starlette
-    # Returns once the session has ended, by the Host or shortly before its GPU's stop, each Phone told so and its last
-    # Enrolled voice saved; call it once.
+    # Returns once the session has ended and may exit: the Front desk has its report, each Phone was told and its last
+    # Enrolled voice is saved, or it gave up trying. Fails if any of that failed, the rest tried first. Call it once.
     ended: Callable[[], Awaitable[None]]
-    # Returns once, the session ended, the Front desk has been told every token Haiku used, so it charges them all.
-    haiku_reported: Callable[[], Coroutine[object, object, None]]
 
 
 def session_gpu(
@@ -61,12 +64,13 @@ def session_gpu(
     translator: MeteredTranslator,
     stop_at: datetime,
     config: Config,
+    front_desk: SessionReports,
 ) -> SessionGpu:
     """A new session of the Group named `group_name`, playing `config` from `clock`'s now on a GPU RunPod stops at
-    `stop_at`, answering Phones and Front desk asks, Haiku's among them, with `shared_secret`. Raises as Dials.of does."""
+    `stop_at`, and told to `front_desk` once it ended. Raises as Dials.of does."""
     speakable = frozenset(languages.speakable())
     session = SessionApp(
-        listener,
+        HeardThrough(listener),
         clock,
         voices,
         group_name,
@@ -75,13 +79,30 @@ def session_gpu(
         config.translation,
         translator,
         KEEPS_NOTHING,
-        haiku_used=lambda: translator.used,
     )
-    return SessionGpu(
-        Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)]),
-        functools.partial(session.ended, stop_at),
-        session.haiku_reported,
-    )
+
+    async def reported(ended_at: datetime) -> None:
+        while not await front_desk.report(SessionReport(translator.used, clock.now() - ended_at)):
+            await clock.sleep(REPORT_AGAIN_SECONDS)
+
+    async def ended() -> None:
+        ended_at = await session.ended(stop_at)
+        # Side by side, so voices that can't be saved never hold up the Receipt, nor lose it by failing.
+        leaving = [asyncio.ensure_future(reported(ended_at)), asyncio.ensure_future(session.finished())]
+        giving_up = asyncio.ensure_future(clock.sleep(GIVES_UP_AFTER.total_seconds()))
+        both = asyncio.gather(*leaving, return_exceptions=True)
+        await asyncio.wait((both, giving_up), return_when=asyncio.FIRST_COMPLETED)
+        giving_up.cancel()
+        if not both.done():
+            log.error("The session exits with its end unreported or a voice unsaved, after trying for a while")
+        for each in leaving:
+            each.cancel()
+        # What it gave up on has no failure to raise.
+        for each in leaving:
+            if each.done():
+                each.result()
+
+    return SessionGpu(Starlette(routes=[*gpu_end(shared_secret, session), *phone_connections(session)]), ended)
 
 
 def main() -> None:
@@ -103,6 +124,7 @@ def main() -> None:
             HaikuTranslator(settings.anthropic_api_key, clock, config.translation),
             settings.stop_at,
             config,
+            FrontDeskSessionReports(settings.front_desk_address, settings.shared_secret),
         )
     except ConfigProblems as problems:
         # scripts/check stops a shipped Config that can't be played before it is pushed, so this is never reached.
@@ -119,8 +141,4 @@ async def _serve_until_ended(session: SessionGpu) -> None:
     async with asyncio.TaskGroup() as running:
         running.create_task(server.serve())
         await session.ended()
-        # Kept reachable until the Front desk's next ask, so the Host is charged for Haiku's last minute too.
-        reported = running.create_task(session.haiku_reported())
-        await asyncio.wait([reported], timeout=HAIKU_REPORT_SECONDS)
-        reported.cancel()
         server.should_exit = True

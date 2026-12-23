@@ -73,14 +73,6 @@ pause() {
   read -r _ || true
 }
 
-# confirm "question" is a y/N gate; returns success on yes.
-confirm() {
-  local reply=""
-  printf '  %s? %s [y/N] ' "$YELLOW" "$1"
-  read -r reply || true
-  [[ "$reply" =~ ^[Yy] ]]
-}
-
 # ask KEY "Prompt" reads a value into $KEY. Visible input (non-secret), edited
 # with Readline. Fails at EOF with no input.
 ask() {
@@ -135,9 +127,9 @@ to_keychain() {
   security add-generic-password -U -s "$1" -a "$USER" -w "$2"
   printf '  %s✓ saved%s %s in the Mac Keychain\n' "$GREEN" "$RESET" "$1"
 }
-# The domain, the Keychain, the Front desk's app and what it holds are known to scripts/accounts.sh alone.
-# shellcheck source=scripts/accounts.sh
-source "$(dirname "$0")/accounts.sh"
+# The domain, the Keychain, the Front desk's app and what it holds are known to scripts/shared_shell/accounts.sh alone.
+# shellcheck source=scripts/shared_shell/accounts.sh
+source "$(dirname "$0")/shared_shell/accounts.sh"
 # paste_key NAME "Prompt" asks, hidden, until something is pasted, and saves it in the Keychain as NAME.
 paste_key() {
   local pasted=""
@@ -154,6 +146,7 @@ paste_google_client() {
 }
 # paste_tigris_key asks for the name of the Home shelf's Tigris bucket, shown, and a key to it, hidden, until each is
 # given, and saves them in the Keychain as tigris-home-bucket, tigris-home-key-id and tigris-home-secret.
+# shellcheck disable=SC2329 # run by its name, through paste_until_works
 paste_tigris_key() {
   local bucket=""
   until ask bucket "The bucket's name:" && [[ -n "$bucket" ]]; do :; done
@@ -163,16 +156,16 @@ paste_tigris_key() {
 }
 # works ACCOUNT asks scripts/check-accounts, the one probe of each account, whether ACCOUNT is ready.
 works() { "$(dirname "$0")/check-accounts" "$1" >/dev/null; }
-# stripe_key_works says whether Stripe accepts the saved test key, before its webhook is registered at the Fly stage.
-stripe_key_works() { stripe balance | jq -e '.object == "balance"' >/dev/null 2>&1; }
-# google_client_works says whether Google accepts the saved client ID and secret together, before the owner's email
-# and the Fly stage: Google refuses a made-up code from a real client as a bad grant.
-google_client_works() {
-  key voicewell-google-client-id >/dev/null && key voicewell-google-client-secret >/dev/null || return 1
-  key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
-    --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
-    --data-urlencode "code=set-up-accounts" --data-urlencode "redirect_uri=https://$DOMAIN/signed-in" \
-    --data-urlencode "grant_type=authorization_code" | grep -qE 'invalid_grant|redirect_uri_mismatch'
+# paste_until_works ACCOUNT REFUSED ACCEPTED PASTE... runs PASTE, which saves ACCOUNT's keys, until ACCOUNT works, warning
+# REFUSED, each line of it, before each new try, then says ACCEPTED.
+paste_until_works() {
+  local account=$1 refused=$2 accepted=$3 line; shift 3
+  "$@"
+  until works "$account"; do
+    while IFS= read -r line; do warn "$line"; done <<< "$refused"
+    "$@"
+  done
+  printf '  %s✓ %s%s\n' "$GREEN" "$accepted" "$RESET"
 }
 
 # Stages one Front desk setting on Fly, read from stdin so no value reaches the process list. Staged settings go
@@ -199,41 +192,6 @@ put_dns_record() {
 point_domain() {
   put_dns_record "$1" "$DOMAIN" "$2" false
   printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
-}
-
-# tigris_iam CURL ARGS... asks Tigris's IAM API with the Benchmark's whole-bucket key, which made the retired Session key
-# and so may delete it, and prints the answer.
-tigris_iam() {
-  curl -s --max-time 20 --aws-sigv4 'aws:amz:auto:iam' -K - -X POST https://iam.storage.dev/ \
-    --data-urlencode Version=2010-05-08 "$@" <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\""
-}
-
-# retire_the_session_key removes the retired Session key, which a session's GPU no longer holds as its Group's voices go
-# through the Front desk: its key on Tigris, its RunPod secrets and its Keychain copies. The Fly stage unsets its settings.
-retire_the_session_key() {
-  local id held pair name secret
-  id=$(key tigris-session-key-id || true)
-  held=$(runpod_secrets_held)
-  secret=""
-  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
-    name=${pair#*:}
-    secret+=$(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
-  done
-  if [[ -z "$id$secret" ]]; then return 0; fi
-  say "The Session key is retired: a session's GPU now reaches its Group's voices through the Front desk."
-  confirm "Remove it now? A session still running on a Front desk not yet redeployed could no longer save its voices." \
-    || { note "Left in place. Run scripts/set-up-accounts again to remove it."; return 0; }
-  [[ -z "$id" ]] || tigris_iam --data-urlencode Action=DeleteAccessKey --data-urlencode "AccessKeyId=$id" >/dev/null
-  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
-    name=${pair#*:}
-    while read -r secret; do
-      [[ -z "$secret" ]] || runpod_graphql "$(jq -nc --arg id "$secret" \
-        '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
-    done < <(awk -F'\t' -v n="$name" '$2 == n {print $1}' <<< "$held")
-  done
-  security delete-generic-password -s tigris-session-key-id >/dev/null 2>&1 || true
-  security delete-generic-password -s tigris-session-secret >/dev/null 2>&1 || true
-  printf '  %s✓ removed%s the retired Session key from Tigris, RunPod and the Keychain\n' "$GREEN" "$RESET"
 }
 
 # put_runpod_secrets gives RunPod each session secret the Keychain holds and RunPod lacks or holds stale, replacing a
@@ -271,36 +229,9 @@ register_stripe_webhook() {
   printf '  %s✓ registered%s the Stripe webhook to %s\n' "$GREEN" "$RESET" "$STRIPE_WEBHOOK_URL"
 }
 
-# retire_the_fixed_session_address removes the old fixed address's tunnel, DNS record, token (RunPod secret and
-# Keychain key) and the Front desk's settings naming them, now that each session makes its own address.
-retire_the_fixed_session_address() {
-  local zone account record tunnel secret held
-  zone=$(cloudflare_zone)
-  account=$(cloudflare_account)
-  record=$(cloudflare "zones/$zone/dns_records?type=CNAME&name=session.$DOMAIN" | jq -r '.result[0].id // empty')
-  tunnel=$(cloudflare "accounts/$account/cfd_tunnel?name=voicewell-session&is_deleted=false" | jq -r '.result[0].id // empty')
-  secret=$(runpod_secrets_held | awk -F'\t' '$2 == "voicewell_tunnel_token" {print $1}')
-  held=$(front_desk_settings_held | grep -xE 'SESSION_ADDRESS|TUNNEL_TOKEN_RUNPOD_SECRET' || true)
-  if [[ -z "$record$tunnel$secret$held" ]] && ! key voicewell-tunnel-token >/dev/null; then return 0; fi
-  say "The old fixed address, session.$DOMAIN, and its tunnel are no longer used: each session now makes its own."
-  confirm "Remove them now? A session still running on a Front desk not yet redeployed would lose its Phones." \
-    || { note "Left in place. Run scripts/set-up-accounts again to remove them."; return 0; }
-  [[ -z "$record" ]] || cloudflare "zones/$zone/dns_records/$record" -X DELETE >/dev/null
-  if [[ -n "$tunnel" ]]; then
-    cloudflare "accounts/$account/cfd_tunnel/$tunnel/connections" -X DELETE >/dev/null
-    cloudflare "accounts/$account/cfd_tunnel/$tunnel" -X DELETE >/dev/null
-  fi
-  [[ -z "$secret" ]] || runpod_graphql "$(jq -nc --arg id "$secret" \
-    '{query: "mutation($id: ID!) { secretDelete(id: $id) }", variables: {id: $id}}')" >/dev/null
-  security delete-generic-password -s voicewell-tunnel-token >/dev/null 2>&1 || true
-  # shellcheck disable=SC2086 # one setting's name per word
-  [[ -z "$held" ]] || fly secrets unset --stage -a "$(front_desk_app)" $held >/dev/null
-  printf '  %s✓ removed%s the fixed Session address, its tunnel and its token\n' "$GREEN" "$RESET"
-}
-
 run_wizard() {
 
-TOTAL_STAGES=12
+TOTAL_STAGES=11
 
 banner "Voicewell: the accounts set up by hand"
 
@@ -313,13 +244,8 @@ else
   open_url "https://console.runpod.io/user/settings"
   step "Under API Keys, click Create API Key. Name: voicewell"
   step "Permissions: All. Then Create, and copy the key."
-  paste_key runpod-api-key "Paste the key (hidden):"
-  until works runpod; do
-    warn "RunPod refuses that key, or it isn't an All-access key. Make one with All, then paste it again."
-    paste_key runpod-api-key "Paste the key (hidden):"
-  done
-  printf '  %s✓ RunPod accepts the key, with All access%s\n' "$GREEN" "$RESET"
-  note "An older restricted key, if you have one, is no longer used; you can delete it on the same page."
+  paste_until_works runpod "RunPod refuses that key, or it isn't an All-access key. Make one with All, then paste it again." \
+    "RunPod accepts the key, with All access" paste_key runpod-api-key "Paste the key (hidden):"
 fi
 pause
 
@@ -370,13 +296,9 @@ else
   note "Edit may be called Write. The review page should list just these three permissions."
   step "Token expiration: No expiration. Client IP address filtering: leave empty."
   step "Review token > Create, then Copy."
-  paste_key cloudflare-api-token "Paste the token (hidden):"
-  until works cloudflare; do
-    warn "That token can't reach voicewell.stream's DNS or the account's tunnels. Check its Zone Read, DNS Edit and"
-    warn "Cloudflare Tunnel Edit rows, then paste it again."
-    paste_key cloudflare-api-token "Paste the token (hidden):"
-  done
-  printf '  %s✓ Cloudflare accepts the token%s\n' "$GREEN" "$RESET"
+  paste_until_works cloudflare "That token can't reach voicewell.stream's DNS or the account's tunnels. Check its Zone Read, DNS Edit and
+Cloudflare Tunnel Edit rows, then paste it again." \
+    "Cloudflare accepts the token" paste_key cloudflare-api-token "Paste the token (hidden):"
 fi
 pause
 
@@ -388,34 +310,8 @@ else
   say "It only reads: it can't change anything on your Hugging Face account."
   open_url "https://huggingface.co/settings/tokens"
   step "Create new token. Token type: Read. Name: voicewell. Create token, then copy it."
-  paste_key huggingface-token "Paste the token (hidden):"
-  until works hugging-face; do
-    warn "Hugging Face refuses that token. Copy it again."
-    paste_key huggingface-token "Paste the token (hidden):"
-  done
-  printf '  %s✓ Hugging Face accepts the token%s\n' "$GREEN" "$RESET"
-fi
-pause
-
-stage "AI Hub: a key to Korea's free speech data"
-if works aihub; then
-  say "AI Hub's key is already saved and works. Nothing to do here."
-else
-  say "AI Hub, run by Korea's NIA, gives out the Korean Source meetings the Benchmark tests Korean with. It's free."
-  say "Its key lets the Benchmark fetch more of them; it can't change or pay for anything."
-fi
-# Only the Benchmark's Korean Source meetings need AI Hub, so a session can be set up without it.
-if ! works aihub && ! confirm "Set up AI Hub now? Only the Benchmark's Korean Source meetings need it."; then
-  note "Skipped AI Hub. Run scripts/set-up-accounts again to add it; check-accounts reports it missing until then."
-elif ! works aihub; then
-  open_url "https://www.aihub.or.kr"
-  step "Sign up or log in. Then AI 데이터 찾기 (Find AI data), AI 허브 오픈 API (Open API): issue a key and copy it."
-  paste_key aihub-api-key "Paste the key (hidden):"
-  until works aihub; do
-    warn "AI Hub refuses that key. Copy it again."
-    paste_key aihub-api-key "Paste the key (hidden):"
-  done
-  printf '  %s✓ AI Hub accepts the key%s\n' "$GREEN" "$RESET"
+  paste_until_works hugging-face "Hugging Face refuses that token. Copy it again." \
+    "Hugging Face accepts the token" paste_key huggingface-token "Paste the token (hidden):"
 fi
 pause
 
@@ -426,12 +322,8 @@ else
   say "This key lets Voicewell call Claude, Anthropic's AI."
   open_url "https://console.anthropic.com/settings/keys"
   step "Create Key. Name: voicewell. Add, then copy the key (starts sk-ant-)."
-  paste_key anthropic-api-key "Paste the key (hidden):"
-  until works anthropic; do
-    warn "Anthropic refuses that key, or it can't reach Claude Haiku. Copy it again, or make one that can."
-    paste_key anthropic-api-key "Paste the key (hidden):"
-  done
-  printf '  %s✓ Anthropic accepts the key%s\n' "$GREEN" "$RESET"
+  paste_until_works anthropic "Anthropic refuses that key, or it can't reach Claude Haiku. Copy it again, or make one that can." \
+    "Anthropic accepts the key" paste_key anthropic-api-key "Paste the key (hidden):"
 fi
 pause
 
@@ -444,7 +336,7 @@ else
   step "Pick or create a project named Voicewell. If Google asks you to get started: app name Voicewell, your email."
   step "Audience: External."
   step "Clients > Create client. Application type: Web application. Name: Voicewell."
-  step "Authorized redirect URIs > Add URI: https://$DOMAIN/signed-in. Create."
+  step "Authorized redirect URIs > Add URI: $SIGNED_IN_URL. Create."
   paste_google_client
   until google_client_works; do
     warn "Google refuses that client ID and secret together. Copy both from the client again."
@@ -481,17 +373,12 @@ else
   step "Under Buckets, find the Home shelf's bucket. If there is none yet, create one and keep it private."
   step "Under Access Keys, create one named voicewell with Editor access to that bucket only."
   step "Copy its Access Key ID and Secret Access Key. Tigris shows the secret only once."
-  paste_tigris_key
-  until works tigris; do
-    warn "Tigris refuses that key for that bucket. Check the bucket's name and the key's Editor access, then try again."
-    paste_tigris_key
-  done
-  printf '  %s✓ Tigris accepts the key for the Home shelf%s\n' "$GREEN" "$RESET"
+  paste_until_works tigris "Tigris refuses that key for that bucket. Check the bucket's name and the key's Editor access, then try again." \
+    "Tigris accepts the key for the Home shelf" paste_tigris_key
 fi
 pause
 
 stage "RunPod: the keys each session's GPU reads, as RunPod secrets"
-retire_the_session_key
 if works runpod-secrets; then
   say "RunPod already holds every session key, each matching the Keychain. Nothing to do here."
 else
@@ -508,7 +395,6 @@ say "The Front desk's settings and secrets live on Fly; GitHub holds only a key 
 say "Run this stage again whenever a setting or the RunPod key changes."
 app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
-held=$(front_desk_settings_held)
 # The Keychain holds the owner's copy of the RunPod key, the Cloudflare token, Stripe's keys and the Home shelf's key,
 # so they are staged every time.
 printf 'RUNPOD_API_KEY=%s\n' "$(setting RUNPOD_API_KEY)" | stage_setting RUNPOD_API_KEY
@@ -532,28 +418,13 @@ fi
   printf 'TIGRIS_HOME_BUCKET=%s\n' "$(setting TIGRIS_HOME_BUCKET)"
   printf '%s\n' "${RUNPOD_SECRETS[@]/:/=}"
 } | stage_setting "FRONT_DESK_ADDRESS, TIGRIS_HOME_BUCKET and the RunPod secrets' names"
-retire_the_fixed_session_address
 # Not secret either: the sign-in client Phones sign in with, and the owner's Google email, whose Account alone is
 # offered Buy while Stripe's keys are test keys.
 printf 'GOOGLE_CLIENT_ID=%s\nOWNER_EMAIL=%s\n' "$(key voicewell-google-client-id)" "$(key voicewell-owner-email)" \
   | stage_setting "GOOGLE_CLIENT_ID and OWNER_EMAIL"
-# The Owner pass, which let the owner's phone start sessions before sign-in, is retired.
-if grep -qx OWNER_PASS <<< "$held"; then
-  fly secrets unset --stage -a "$app" OWNER_PASS >/dev/null
-  printf '  %s✓ removed%s the retired Owner pass from the Front desk\n' "$GREEN" "$RESET"
-fi
-security delete-generic-password -s voicewell-owner-pass >/dev/null 2>&1 || true
-# The retired Session key's settings, which named its RunPod secrets.
-for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
-  name=${pair%%:*}
-  if grep -qx "$name" <<< "$held"; then
-    fly secrets unset --stage -a "$app" "$name" >/dev/null
-    printf '  %s✓ removed%s the retired %s from the Front desk\n' "$GREEN" "$RESET" "$name"
-  fi
-done
 note "Staged settings go live with the next deploy."
 note "To make them live now, whatever is running: fly secrets deploy -a $app"
-if gh secret list | grep -q '^FLY_API_TOKEN\b'; then
+if github_holds_deploy_key; then
   say "GitHub already holds the Front desk's deploy key."
 else
   set_secret FLY_API_TOKEN "$(fly tokens create deploy -a "$app" -n github-deploy)"

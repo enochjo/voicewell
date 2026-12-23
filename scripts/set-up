@@ -3,8 +3,8 @@
 # the git hooks: a commit is tidied, and a push to main or one failing the Static checks is refused. Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/entry.sh
-source scripts/entry.sh
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
 
 if ! command -v uv >/dev/null 2>&1; then
   echo "Installing uv, which installs Python and every library..."
@@ -38,5 +38,5 @@ settings.env = { ...settings.env, CHROME_PATH: require("playwright").chromium.ex
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");' "$main_checkout"
 
 echo "✅ Set up. Every commit is now tidied. Every push runs the Static checks (no tests) and refuses a push to main."
-echo "   GitHub runs only the Tests, for every pull request while they are switched on there; scripts/test runs those you name here."
+echo "   GitHub runs every Test but the Screens', for every pull request while they are switched on there; scripts/test runs those you name here."
 echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, with RunPod faked."

@@ -4,17 +4,17 @@ model outputs. Every outside system is handed in rather than built, so a test en
 
 from voicewell.benchmark.clips import BenchmarkMaterial, kept_clips
 from voicewell.benchmark.command import Command, Play, command_asked
-from voicewell.benchmark.conditions import Conditions
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.run import PlayedOn, play
-from voicewell.settings import SHIPPED_CONFIG, Config
+from voicewell.benchmark.parts import TranslationBenchmark, TranslationDirection
+from voicewell.benchmark.run import Conditions, PlayedOn, play
 from voicewell.benchmark.stored_outputs import (
     MakingStoredModelOutputs,
     StoredModelOutputsOnShelf,
+    hear,
     hear_on_gpus,
     heard_on_the_gpu,
 )
-from voicewell.benchmark.translation import TranslationBenchmark, TranslationDirection
+from voicewell.session.config import SHIPPED_CONFIG, Config
 
 __all__ = [
     "BenchmarkMaterial",
@@ -30,6 +30,7 @@ __all__ = [
     "TranslationBenchmark",
     "TranslationDirection",
     "command_asked",
+    "hear",
     "hear_on_gpus",
     "heard_on_the_gpu",
     "kept_clips",

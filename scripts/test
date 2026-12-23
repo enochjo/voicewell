@@ -3,8 +3,8 @@
 # for in that file alone. It says how each went as it finishes; exits 1 if a test failed or hung, 2 if a name is refused.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
-# shellcheck source=scripts/entry.sh
-source scripts/entry.sh
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
 match_lock_files
 needs webkit
-uv run --locked python scripts/check_runs.py tests "$@"
+uv run --locked python scripts/running_tests/check_runs.py tests "$@"

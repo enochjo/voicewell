@@ -8,7 +8,7 @@ import logging
 import os
 import socket
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -20,27 +20,27 @@ import uvicorn
 from starlette.applications import Starlette
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from voicewell.accounts import Accounts
-from voicewell.accounts.google_sign_in import GoogleAccount, GoogleSignIn
-from voicewell.accounts.google_sign_in.adapter import GoogleTokenInfo
-from voicewell.bubbles.translator.fake import FakeTranslator
-from voicewell.clock.adapter import SystemClock
-from voicewell.credits import Credits
-from voicewell.credits.stripe.fake import FakeStripe
-from voicewell.front_desk_database import FrontDeskDatabase
-from voicewell.group_voices import GroupVoices
-from voicewell.candidates import TODAY
-from voicewell.hearing.listener.fake import FakeListener
-from voicewell.home_shelf.fake import FakeHomeShelf
-from voicewell.renting import SESSION, Card, Renting, Sessions
-from voicewell.renting.cloudflare import Tunnel
-from voicewell.renting.code import packed_code
-from voicewell.renting.runpod import RunPod
-from voicewell.renting.runpod.fake import FakeRunPod
-from voicewell.renting.front_desk_asks import FrontDeskAsk
-from voicewell.settings import read_settings, shipped_config
+from voicewell.front_desk.accounts.google_sign_in import GoogleAccount, GoogleSignIn
+from voicewell.front_desk.accounts.google_sign_in.adapter import GoogleTokenInfo
+from voicewell.front_desk.credits import Credits
+from voicewell.front_desk.credits.stripe.fake import FakeStripe
+from voicewell.front_desk.renting import Card
+from voicewell.front_desk.renting.cloudflare import Tunnel
+from voicewell.front_desk.renting.code import packed_code
+from voicewell.front_desk.renting.runpod import SESSION, RunPod
+from voicewell.front_desk.renting.runpod.fake import FakeRunPod
+from voicewell.session.bubbles.translator.fake import FakeTranslator
+from voicewell.session.config import shipped_config
+from voicewell.session.group_voices import GroupVoices
+from voicewell.session.hearing.listener.fake import FakeListener
+from voicewell.shared.candidates import TODAY
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.front_desk_asks import FrontDeskAsk
+from voicewell.shared.front_desk_asks.adapter import FrontDeskSessionReports
+from voicewell.shared.home_shelf.fake import FakeHomeShelf
+from voicewell.shared.settings import read_settings
 from voicewell.startups import log_to_output
-from voicewell.startups.front_desk import CHECKOUT, PHONE_PAGE_FILES, FrontDesk, front_desk
+from voicewell.startups.front_desk import CHECKOUT, PHONE_PAGE_FILES, assembled, front_desk
 from voicewell.startups.session_gpu import session_gpu
 
 if TYPE_CHECKING:
@@ -82,22 +82,28 @@ async def _serve(listening: list[socket.socket], settings: OnTheMacSettings) -> 
     clock = SystemClock()
     runpod = FakeRunPod([Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")], clock)
     async with SessionsOnTheMac.running(runpod) as sessions:
-        # The Front desk's database lasts only while the Mac runs it, its copies kept in memory.
-        database = FrontDeskDatabase(Path(tempfile.mkdtemp()) / "front-desk.sqlite3", FakeHomeShelf(clock))
-        tunnels = OneAddressOnTheMac(f"http://localhost:{SESSION_PORT}")
-        # Stripe faked with test keys: Buy shows only to the owner, and its Checkout page leads nowhere.
-        credits = Credits(database, clock, FakeStripe(test_mode=True))
-        google = GiftedOnTheMac(GoogleTokenInfo(settings.google_client_id), credits)
-        # A session on the Mac keeps its Group's voices in memory, so reaches none at the Front desk.
-        voices = FakeHomeShelf(clock)
-        accounts = Accounts(database, google, settings.owner_email, credits, voices)
-        renting = Renting(runpod, clock, Sessions(sessions, tunnels, TODAY.memory_gb, database, accounts, credits))
+        desk = assembled(
+            runpod,
+            sessions,
+            OneAddressOnTheMac(f"http://localhost:{SESSION_PORT}"),
+            clock,
+            # The Front desk's database lasts only while the Mac runs it, its copies kept in memory.
+            Path(tempfile.mkdtemp()) / "front-desk.sqlite3",
+            FakeHomeShelf(clock),
+            # A session on the Mac keeps its Group's voices in memory, so reaches none at the Front desk.
+            FakeHomeShelf(clock),
+            # Stripe faked with test keys: Buy shows only to the owner, and its Checkout page leads nowhere.
+            FakeStripe(test_mode=True),
+            GiftedOnTheMac(GoogleTokenInfo(settings.google_client_id), lambda: desk.credits),
+            settings.owner_email,
+            TODAY.memory_gb,
+        )
         # Every session on the Mac answers at the one Session address, so only one runs at once.
-        renting.set_session_cap(1)
-        desk = front_desk(FrontDesk(renting, accounts, credits, voices), PHONE_PAGE_FILES, packed_code(CHECKOUT))
+        desk.renting.set_session_cap(1)
+        website = front_desk(desk, PHONE_PAGE_FILES, packed_code(CHECKOUT))
 
         async def by_port(scope: Scope, receive: Receive, send: Send) -> None:
-            app = desk if scope["server"][1] == FRONT_DESK_PORT else sessions
+            app = website if scope["server"][1] == FRONT_DESK_PORT else sessions
             await app(scope, receive, send)
 
         await uvicorn.Server(uvicorn.Config(by_port, lifespan="off")).serve(sockets=listening)
@@ -105,11 +111,11 @@ async def _serve(listening: list[socket.socket], settings: OnTheMacSettings) -> 
 
 @dataclass(frozen=True)
 class GiftedOnTheMac:
-    """Google sign-in through `google`, giving each Account $5.00 of Gifts in `credits` the first time it signs in, so
-    it can start a session on the Mac, where no Gift can be given by hand."""
+    """Google sign-in through `google`, giving each Account $5.00 of Gifts in `credits`, asked for once someone signs in,
+    the first time it does, so it can start a session on the Mac, where no Gift can be given by hand."""
 
     google: GoogleSignIn
-    credits: Credits
+    credits: Callable[[], Credits]
 
     @property
     def client_id(self) -> str:
@@ -117,8 +123,8 @@ class GiftedOnTheMac:
 
     async def account(self, id_token: str) -> GoogleAccount | None:
         account = await self.google.account(id_token)
-        if account is not None and not self.credits.history(account.id):
-            self.credits.give_gift(account.id, 500, "to try Voicewell on the Mac")
+        if account is not None and not self.credits().has_a_record(account.id):
+            self.credits().give_gift(account.id, 500, "to try Voicewell on the Mac")
         return account
 
 
@@ -155,7 +161,7 @@ class SessionsOnTheMac:
     async def start(
         self, card: Card, shared_secret: str, tunnel_token: str, stop_at: datetime, group_name: str
     ) -> str | None:
-        gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at, lambda _request: None)
+        gpu = await self._runpod.rent_to_run(card, SESSION, "session-gpu", {}, stop_at)
         if gpu is None:
             return None
         # A session on the Mac never listens, so never translates.
@@ -169,6 +175,7 @@ class SessionsOnTheMac:
             FakeTranslator(clock, delay=0),
             stop_at,
             shipped_config(),
+            FrontDeskSessionReports(f"http://localhost:{FRONT_DESK_PORT}", shared_secret),
         )
         self._newest = session.web_interface
 

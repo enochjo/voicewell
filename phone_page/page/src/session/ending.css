@@ -1,0 +1,47 @@
+/* Voicewell's last Bubble (ending.tsx). To a Host, a sheet with the Receipt comes out of a slot over the Bubble's foot,
+   where the button stands. The sheet and the foot draw the Bubble between them. */
+@import "../look/tokens.css";
+
+.bubble:has(> .ended-slot) {
+  padding: 0;
+  background: none;
+}
+.ended-slot {
+  overflow: hidden;
+}
+.ended-sheet,
+.ended-foot {
+  background: var(--bubble);
+}
+.ended-sheet {
+  border-radius: var(--bubble-r) var(--bubble-r-sharp) 0 0;
+  padding: var(--bubble-in);
+  padding-bottom: var(--seam);
+}
+/* It laps over the slot, so no gap shows between them. */
+.ended-foot {
+  position: relative;
+  margin-top: calc(-1 * var(--seam));
+  border-radius: 0 0 var(--bubble-r) var(--bubble-r);
+  padding: var(--space-m) var(--bubble-in-side) var(--bubble-in-bottom);
+}
+/* To a Guest: the offer stands with its button, apart from the line over it. */
+.voicewell-says.ended-guest {
+  gap: var(--space-m);
+}
+.ended-told {
+  display: grid;
+  margin-top: var(--told-gap);
+  color: var(--dim);
+  font-size: var(--text-small);
+}
+.ended-told > p {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: baseline;
+  gap: var(--space-s);
+  margin: 0;
+}
+.ended-told > .over {
+  opacity: 0;
+}

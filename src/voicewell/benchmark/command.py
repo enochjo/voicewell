@@ -18,29 +18,32 @@ from typing import Any
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell import languages
 from voicewell.benchmark.clips import MATERIAL, BenchmarkMaterial
-from voicewell.benchmark.comparison import comparison_said
-from voicewell.benchmark.conditions import Conditions
-from voicewell.benchmark.diarization import DIARIZATION, DiarizationBenchmark
 from voicewell.benchmark.fitting import fit_scorers
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.part import Benchmark
-from voicewell.benchmark.run import PlayedConfig, PlayedOn, play
+from voicewell.benchmark.parts import (
+    DIARIZATION,
+    TRANSLATION,
+    Benchmark,
+    DiarizationBenchmark,
+    TranslationBenchmark,
+    TranslationDirection,
+)
+from voicewell.benchmark.parts.translation.quality_estimator.adapter import MetricX
+from voicewell.benchmark.run import Conditions, PlayedConfig, PlayedOn, RunFolder, play
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.stored_outputs import HomeShelfSettings, MakingStoredModelOutputs, hear_on_gpus
-from voicewell.benchmark.translation import TranslationBenchmark, TranslationDirection
-from voicewell.benchmark.translation.benchmark import TRANSLATION
-from voicewell.benchmark.translation.quality_estimator.adapter import MetricX
 from voicewell.benchmark.viewer.served import viewer_page
-from voicewell.bubbles.translator.adapter import HaikuTranslator
-from voicewell.candidates import TODAY
-from voicewell.clock.adapter import SystemClock
-from voicewell.hearing.listener.adapter import GpuModels
-from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
-from voicewell.renting import Renting
-from voicewell.renting.runpod.adapter import RunPodAdapter
-from voicewell.settings import Config, as_environment, read_settings
+from voicewell.front_desk.renting import CardPicker
+from voicewell.front_desk.renting.runpod.adapter import RunPodAdapter
+from voicewell.session.bubbles.translator.adapter import HaikuTranslator
+from voicewell.session.config import Config
+from voicewell.session.hearing.listener.adapter import GpuModels
+from voicewell.shared import languages
+from voicewell.shared.candidates import TODAY
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
+from voicewell.shared.settings import as_environment, read_settings
 from voicewell.startups import log_to_output
 
 _VIEW = "view"
@@ -166,9 +169,6 @@ def _direction(asked: Sequence[str], material: BenchmarkMaterial) -> Translation
 
 # The checkout this code runs from, whose code a run plays and a rented GPU runs.
 _THIS_CHECKOUT = Path(__file__).parents[3]
-# Runs playing at once on the Mac, the fastest of nine Diarization runs that doesn't swap (2026-12-17): 1 at a time ~380 s
-# dry; 2 at once 266 s, 3 at once 202-226 s and 8 at once 355 s all swapped 0.5-4 GB (#1001).
-_RUNS_AT_ONCE = 1
 
 
 @dataclass(frozen=True)
@@ -201,7 +201,7 @@ def main() -> None:
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     clock = SystemClock()
-    mac = Mac(shelf, Path(folder.mac_benchmark_folder), clock, _RUNS_AT_ONCE)
+    mac = Mac(shelf, Path(folder.mac_benchmark_folder), clock)
     builds = GpuModels.builds_of(TODAY.speech_model)
     material = BenchmarkMaterial(MATERIAL)
     try:
@@ -213,14 +213,14 @@ def main() -> None:
                 # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the
                 # models' downloads read it by.
                 secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-                runpod = Renting(RunPodAdapter(renting.runpod_api_key), clock)
+                runpod = CardPicker(RunPodAdapter(renting.runpod_api_key), clock)
                 gpus = MakingStoredModelOutputs(material.test_set(source), builds, runpod, secrets, _THIS_CHECKOUT)
                 print(hear_on_gpus(mac, gpus))
             case FitScorers(written_to, config):
                 print(fit_scorers(mac, material, builds, _THIS_CHECKOUT, written_to, config))
             case Play(part, config):
                 folder_kept = play(mac, Conditions(material, builds, _THIS_CHECKOUT), part, _played_on(), config)
-                print(comparison_said(folder_kept))
+                print(RunFolder(folder_kept).comparison_said)
                 print(f"View it: scripts/bench view {folder_kept.name}")
                 print(f"The run is kept in {folder_kept}.")
     except Stopped as stopped:

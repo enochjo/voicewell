@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# For the design-review skill (docs/agents/design-review.md): `draw` pictures the Screens named, each on the whole phone, and
-# measures what they show; `mark` draws the marks written for them. Exits 2 at a name that is no Screen's, 1 at a refused mark.
+# For the design-review skill (docs/agents/design-review.md): `draw` begins a review of each Screen named, pictured on the
+# whole phone and measured; `mark` draws the marks files written. Exits 2 at a name that is no Screen's, 1 at a refused mark.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/entry.sh
-source scripts/entry.sh
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
 [[ ${1:-} == draw || ${1:-} == mark ]] || entry_refuses "Say draw or mark, then Screens: scripts/design-review draw \"<Screen>\"…"
+[[ $1 == draw ]] || (($# > 1)) \
+  || entry_refuses "Name each marks file, where draw said its marks go: scripts/design-review mark <marks file>…"
 match_lock_files
-uv run --locked python scripts/check_runs.py screens "${@:2}"
 needs webkit
-uv run --locked node scripts/design_review.mjs "$@"
+uv run --locked node scripts/behind_commands/design_review.mjs "$@"

@@ -3,11 +3,11 @@
 # spends nothing, never prints a key and changes nothing. `scripts/check-accounts runpod` checks only that one.
 # shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
-# shellcheck source=scripts/accounts.sh
-source "$(dirname "$0")/accounts.sh"
+# shellcheck source=scripts/shared_shell/accounts.sh
+source "$(dirname "$0")/shared_shell/accounts.sh"
 
 ACCOUNTS=(github fly front-desk domain cloudflare runpod runpod-secrets anthropic
-  hugging-face google tigris shelf stripe aihub)
+  hugging-face google tigris shelf stripe)
 TIGRIS=https://fly.storage.tigris.dev
 
 failed=0
@@ -44,7 +44,7 @@ print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n"
   elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/set-up-accounts"
   elif [[ -n "$missing" ]]; then bad "Front desk" "$app lacks $missing: run scripts/set-up-accounts"
   elif ! front_desk_disk_made; then bad "Front desk" "$app has no disk for its database: run scripts/set-up-accounts"
-  elif ! gh secret list 2>/dev/null | grep -q '^FLY_API_TOKEN\b'; then
+  elif ! github_holds_deploy_key; then
     bad "Front desk" "GitHub doesn't hold FLY_API_TOKEN: run scripts/set-up-accounts"
   elif ! domain_reaches_front_desk; then
     bad "Front desk" "$DOMAIN doesn't reach $app yet: merge its deploy, then run scripts/set-up-accounts"
@@ -81,7 +81,7 @@ check_runpod() {
 
 # A RunPod secret's value can't be read back, which is expected; checks each holds the Keychain's key all the same.
 check_runpod_secrets() {
-  local held pair name stale=() missing=() retired=()
+  local held pair name stale=() missing=()
   need "Runpod secrets" runpod-api-key || return 0
   held=$(runpod_secrets_held)
   for pair in "${RUNPOD_SECRETS[@]}"; do
@@ -91,13 +91,7 @@ check_runpod_secrets() {
       stale+=("$name")
     fi
   done
-  for pair in "${RETIRED_RUNPOD_SECRETS[@]}"; do
-    name=${pair#*:}
-    if cut -f2 <<< "$held" | grep -qx "$name"; then retired+=("$name"); fi
-  done
   if (( ${#missing[@]} )); then bad "Runpod secrets" "RunPod lacks ${missing[*]}: run scripts/set-up-accounts"
-  elif (( ${#retired[@]} )); then
-    bad "Runpod secrets" "RunPod still holds the retired Session key as ${retired[*]}: run scripts/set-up-accounts"
   elif (( ${#stale[@]} )); then bad "Runpod secrets" "${stale[*]} no longer match the Keychain: run scripts/set-up-accounts"
   else ok "Runpod secrets" "RunPod holds each key a session's GPU reads, by name, each the Keychain's own"; fi
 }
@@ -107,7 +101,7 @@ check_anthropic() {
   # The model the shipped Config asks Haiku as.
   local haiku
   haiku=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c \
-    'from voicewell.settings import shipped_config; print(shipped_config().translation.model)')
+    'from voicewell.session.config import shipped_config; print(shipped_config().translation.model)')
   if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$haiku" \
       <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
     bad Anthropic "Anthropic refuses the key, or it can't reach $haiku: make one with scripts/set-up-accounts"
@@ -123,29 +117,13 @@ check_hugging_face() {
   else bad "Hugging Face" "Hugging Face refuses the token: make one with scripts/set-up-accounts"; fi
 }
 
-# AI Hub's key-check address, which aihubshell names: it answers {"msg":"login fail","code":401} to a wrong key.
-check_aihub() {
-  local said
-  need "AI Hub" aihub-api-key || return 0
-  said=$(curl -s --max-time 15 -X POST -H @- https://api.aihub.or.kr/api/keyValidate.do \
-    <<< "apikey: $(key aihub-api-key)")
-  if [[ -z "$said" ]]; then bad "AI Hub" "AI Hub didn't answer"
-  elif grep -q 'login fail' <<< "$said"; then bad "AI Hub" "AI Hub refuses the key: save one with scripts/set-up-accounts"
-  else ok "AI Hub" "the key is accepted"; fi
-}
-
 # The Front desk's own copy of the client ID, and the owner's email, are checked on Fly with its other settings.
 check_google() {
-  local said held
+  local held
   need Google voicewell-google-client-id && need Google voicewell-google-client-secret \
     && need Google voicewell-owner-email || return 0
-  # A made-up code with a real client is refused as a bad grant; a wrong client is refused as a bad client.
-  said=$(key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
-    --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
-    --data-urlencode "code=check-accounts" --data-urlencode "redirect_uri=https://$DOMAIN/signed-in" \
-    --data-urlencode "grant_type=authorization_code")
   held=$(front_desk_settings_held)
-  if ! grep -qE 'invalid_grant|redirect_uri_mismatch' <<< "$said"; then
+  if ! google_client_works; then
     bad Google "Google refuses the client ID and secret together: make a client with scripts/set-up-accounts"
   elif ! grep -qx GOOGLE_CLIENT_ID <<< "$held" || ! grep -qx OWNER_EMAIL <<< "$held"; then
     bad Google "the Front desk on Fly lacks GOOGLE_CLIENT_ID or OWNER_EMAIL: run scripts/set-up-accounts"
@@ -168,12 +146,10 @@ check_shelf() {
 }
 
 check_stripe() {
-  local stripe
   need Stripe stripe-test-secret-key || return 0
-  stripe=$(key stripe-test-secret-key)
-  if [[ "$stripe" != [sr]k_test_* ]]; then
+  if [[ "$(key stripe-test-secret-key)" != [sr]k_test_* ]]; then
     bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch"
-  elif [[ "$(status https://api.stripe.com/v1/balance <<< "authorization: Bearer $stripe")" != 200 ]]; then
+  elif ! stripe_key_works; then
     bad Stripe "Stripe refuses the key: make one with scripts/set-up-accounts"
   elif [[ -z "$(stripe_webhook)" ]]; then
     bad Stripe "no webhook tells $STRIPE_WEBHOOK_URL of payments: run scripts/set-up-accounts"

@@ -1,0 +1,48 @@
+/* The one panel under a place's sentence (panel.tsx). Open or shut, it takes all the room down to the button, so nothing
+   around it moves. Its surface hangs from the top of that room, as tall as what it holds. */
+@import "../look/tokens.css";
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-top-left-radius: var(--panel-r);
+  border-top-right-radius: var(--panel-r);
+}
+.panel-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: var(--panel-r);
+  background: var(--bubble);
+}
+/* This and the open leaf stretch while the folding surface is taller than they need, so what is leaving isn't cut off. */
+.panel-held {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 0;
+}
+/* All it may hold lie on each other. Only the open one shows, and gives the surface its height. */
+.panel-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: var(--panel-in);
+  opacity: 0;
+}
+.panel-leaf.open {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  position: relative;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  opacity: var(--shown);
+}
+.panel-leaf::-webkit-scrollbar {
+  display: none;
+}

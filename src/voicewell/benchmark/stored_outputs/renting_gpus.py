@@ -9,14 +9,15 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.benchmark.stored_outputs.on_the_gpu import StoredModelOutputsOrder
 from voicewell.benchmark.clips import kept_clips
-from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.stopped import Stopped
-from voicewell.candidates import TODAY
-from voicewell.renting import LONGEST_RUN, BenchmarkJob, Card, Refused, Renting
-from voicewell.renting.code import packed_code
+from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
+from voicewell.benchmark.stored_outputs.on_the_gpu import StoredModelOutputsOrder
+from voicewell.front_desk.renting import LONGEST_RUN, Card, CardPicker
+from voicewell.front_desk.renting.code import packed_code
+from voicewell.front_desk.renting.runpod import BenchmarkJob, Refused
+from voicewell.shared.candidates import TODAY
 
 START_UP = (Path(__file__).parent / "job.sh").read_text()
 # The GPU's name on RunPod, after Voicewell's mark for a Benchmark job: a label, not a setting.
@@ -44,12 +45,12 @@ _ENDING = timedelta(minutes=5)
 @dataclass(frozen=True)
 class MakingStoredModelOutputs:
     """What the make-stored-model-outputs command hears and how: a Source language's Test set, the builds of today's
-    models Stored model outputs must have been heard with to count, Renting, the secrets only the GPU sees, and the
+    models Stored model outputs must have been heard with to count, the Card picker, the secrets only the GPU sees, and the
     checkout whose code the GPU runs."""
 
     test_set: str
     builds: tuple[str, ...]
-    renting: Renting
+    picker: CardPicker
     gpu_secrets: Mapping[str, str]
     checkout: Path
 
@@ -57,9 +58,9 @@ class MakingStoredModelOutputs:
 def hear_on_gpus(mac: Mac, gpus: MakingStoredModelOutputs) -> str:
     """Rents GPUs to hear every Clip of the Test set not yet replaying; says what was rented."""
     clips = kept_clips(gpus.test_set, mac.shelf, mac.local_copies)
-    stored_outputs = StoredModelOutputsOnShelf(mac.shelf, gpus.builds)
+    stored_outputs = StoredModelOutputsOnShelf(mac, gpus.builds)
     with mac.turn("the make-stored-model-outputs command"):
-        usable = stored_outputs.usable_of(clips, mac.stored_outputs)
+        usable = stored_outputs.usable_of(clips)
         to_hear = [(gpus.test_set, clip.name) for clip in clips if clip.name not in usable]
     if not to_hear:
         return "Every clip asked for already has Stored model outputs that replay, so no GPU was rented."
@@ -101,7 +102,7 @@ async def _rent(
         return {**gpus.gpu_secrets, _FOLDER: folder, _LOG: log, _ENDS_BY: str(int(ends_by.timestamp())), **order}
 
     try:
-        card = await gpus.renting.rent_benchmark_job(_JOB, TODAY.memory_gb, START_UP, settings, lambda _request: None)
+        card = await gpus.picker.rent_benchmark_job(_JOB, TODAY.memory_gb, START_UP, settings)
     except Refused as refused:
         raise Stopped(f"RunPod refused to rent a GPU: {refused}.") from None
     if card is None:

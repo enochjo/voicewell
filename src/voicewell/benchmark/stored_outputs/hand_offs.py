@@ -11,13 +11,13 @@ from collections.abc import Callable, Iterable
 from pathlib import Path, PurePath
 
 from voicewell.played_table import HandOff
-from voicewell.settings import SHIPPED_CONFIG, Config
+from voicewell.session.config import SHIPPED_CONFIG, Config
 
 # Voicewell's code in a checkout, and the one part of it a hand-off can't depend on: translation.
 _CODE = Path("src", "voicewell")
-_TRANSLATION = "bubbles"
+_TRANSLATION = PurePath("session", "bubbles")
 # The shipped Config, kept among the code, which labels nothing by its text: the entries played label what they change.
-_SHIPPED_CONFIG = PurePath(SHIPPED_CONFIG.name)
+_SHIPPED_CONFIG = PurePath("session", SHIPPED_CONFIG.name)
 # The libraries the code runs on, as locked.
 _LOCKED = "uv.lock"
 _KEPT = ".pickle"
@@ -27,13 +27,13 @@ HAND_OFFS = "Who-spoke-when's hand-offs"
 
 
 class HandOffs:
-    """The hand-offs cached in `folder`, as the code in the checkout `code` plays them playing `config`: reused, and
-    kept, only if `reuses`, as a part that never reuses plays by numbers of its own (ADR 181)."""
+    """The hand-offs cached in `folder`, as the code in the checkout `code` plays them playing `config`."""
 
-    def __init__(self, folder: Path, code: Path, config: Config, reuses: bool) -> None:
+    def __init__(self, folder: Path, code: Path, config: Config) -> None:
         self._folder = folder
-        self.reuses = reuses
-        self._code = code_fingerprint(code, lambda file: file.parts[0] != _TRANSLATION) + config.transcript_fingerprint
+        self._code = (
+            code_fingerprint(code, lambda file: _TRANSLATION not in file.parents) + config.transcript_fingerprint
+        )
 
     def label(self, played_as: Iterable[str], stored_outputs: Iterable[Path]) -> str:
         """The label of the hand-off of a Clip in a Condition, `played_as` saying which and how, from the Stored model
@@ -46,18 +46,16 @@ class HandOffs:
         return hashed.hexdigest()
 
     def reused(self, label: str) -> HandOff | None:
-        """The hand-off labelled `label` to replay, if one is cached and may be reused; else None."""
+        """The hand-off labelled `label` to replay, if one is cached; else None."""
         kept = self._folder / f"{label}{_KEPT}"
-        if not self.reuses or not kept.exists():
+        if not kept.exists():
             return None
         # Pickled, as it reads back only what this Mac's Benchmark wrote, labelled by the very code reading it.
         cached: HandOff = pickle.loads(kept.read_bytes())
         return cached
 
     def keep(self, label: str, hand_off: HandOff) -> None:
-        """Caches `hand_off` by `label`, if hand-offs are reused."""
-        if not self.reuses:
-            return
+        """Caches `hand_off` by `label`."""
         self._folder.mkdir(parents=True, exist_ok=True)
         written_whole(self._folder / f"{label}{_KEPT}", pickle.dumps(hand_off))
 

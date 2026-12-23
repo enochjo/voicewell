@@ -1,0 +1,32 @@
+/* The Invite link (invitation.tsx). */
+@import "../look/tokens.css";
+
+.invite-link {
+  display: grid;
+  grid-template-columns: var(--qr) 1fr;
+  gap: var(--space-m);
+  margin-top: var(--space-s);
+}
+.invite-link.over {
+  opacity: var(--over-dim);
+}
+.invite-link-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  min-width: 0;
+}
+.invite-link-buttons > .quiet-button {
+  flex: 1;
+}
+/* A camera needs white around its squares. */
+.qr {
+  display: block;
+  align-self: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--qr-r);
+  background: var(--surface);
+  fill: var(--qr-ink);
+}

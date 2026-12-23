@@ -2,83 +2,55 @@
 for each that moved, and one line for those that held steady, each judged by its part's headline Metrics, moved as its
 Whole run marks say; and beside it each Condition's worst-estimated Clauses, where a diagnosis of translation starts."""
 
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Sequence
 
-from voicewell import languages
-from voicewell.benchmark.viewer.file import (
+from voicewell.benchmark.parts import Metrics
+from voicewell.benchmark.parts.metric import Moved, WholeRunMark
+from voicewell.benchmark.viewer.sent import (
     ErrorFound,
     EstimatedClause,
     FirstCard,
     FirstSquare,
     FirstView,
-    SquareMoved,
-    ViewerFile,
-    WholeRunMark,
     WorstEstimated,
 )
+from voicewell.benchmark.viewer_file import ViewerFile
 
 # How many of a Condition's worst-estimated Clauses are listed. Guessed, as a screenful.
 _WORST_LISTED = 10
 
 
-@dataclass(frozen=True)
-class Played:
-    """A run as played: the language said, by its code; how each of its figures moved, and the names of those its part
-    judges it by; its Errors; the first Clip it played, by its picker value; the Condition each Clip played in, by its
-    picker value, so each Condition is a square of its own; and whether it is compared with the last run."""
-
-    source: str
-    marks: tuple[WholeRunMark, ...]
-    headline: frozenset[str]
-    errors: tuple[ErrorFound, ...]
-    place: str
-    conditions: Mapping[str, str]
-    compared: bool
-
-
-def first_view(played: Played) -> FirstView:
-    """What the run `played` shows first."""
+def first_view(
+    run: ViewerFile, metrics: Metrics, marks: Sequence[WholeRunMark], errors: Sequence[ErrorFound], compared: bool
+) -> FirstView:
+    """What `run`, read by `metrics`, shows first, each of its figures moved as `marks` say, with its `errors`; `compared`
+    says whether it is with a last run."""
+    headline = {metric.headline for metric in metrics.every}
     squares: list[FirstSquare] = []
     cards: list[FirstCard] = []
-    for name, marks, errors, place in _squared(played):
-        new = sum(error.status == "new" for error in errors)
-        moved = [mark for mark in marks if mark.name in played.headline and mark.moved != "about the same"]
-        # Each figure is judged by the way its Metric points.
-        said: SquareMoved = "about the same"
-        if any(mark.moved == "worse" for mark in moved):
-            said = "worse"
-        elif moved:
-            said = "better"
-        squares.append(FirstSquare(name, said, new, place))
-        if said in ("worse", "better"):
-            cards.append(FirstCard(name, "worse" if said == "worse" else "better", new, tuple(moved)))
+    for name in dict.fromkeys(clip.condition for clip in run.clips):
+        places = [clip.name for clip in run.clips if clip.condition == name]
+        new = sum(error.status == "new" for error in errors if error.place in places)
+        differing = tuple(
+            mark
+            for mark in marks
+            if mark.condition == name and mark.name in headline and mark.moved != "about the same"
+        )
+        moved: Moved = "about the same"
+        if differing:
+            moved = "worse" if any(mark.moved == "worse" for mark in differing) else "better"
+        squares.append(FirstSquare(name, moved, new, places[0]))
+        if moved != "about the same":
+            cards.append(FirstCard(name, moved, new, differing))
     worse = sum(square.moved == "worse" for square in squares)
     total = len(squares)
     verdict = f"Worse in {worse} of {total} Condition{'s' * (total != 1)}" if worse else "Nothing got worse"
     return FirstView(
-        verdict if played.compared else "No last run to compare with",
+        verdict if compared else "No last run to compare with",
         tuple(squares),
         tuple(sorted(cards, key=lambda card: card.moved != "worse")),
         tuple(square.name for square in squares if square.moved == "about the same"),
     )
-
-
-def _squared(played: Played) -> Iterator[tuple[str, tuple[WholeRunMark, ...], tuple[ErrorFound, ...], str]]:
-    """Each square of `played`, with its name, marks, Errors and first Clip: one for each Condition, or one for the run,
-    named by its language, when it kept none."""
-    rows = dict.fromkeys(mark.row for mark in played.marks if mark.row is not None)
-    if not rows:
-        yield languages.english_name(played.source), played.marks, played.errors, played.place
-        return
-    for row in rows:
-        places = [place for place, condition in played.conditions.items() if condition == row]
-        yield (
-            row,
-            tuple(mark for mark in played.marks if mark.row == row),
-            tuple(error for error in played.errors if error.place in places),
-            places[0],
-        )
 
 
 def worst_estimated(run: ViewerFile) -> tuple[WorstEstimated, ...]:

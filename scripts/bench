@@ -3,8 +3,8 @@
 # view <run>; alone, or given anything else, it lists these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/accounts.sh
-source scripts/accounts.sh
+# shellcheck source=scripts/shared_shell/accounts.sh
+source scripts/shared_shell/accounts.sh
 
 if [[ ${1:-} == view ]]; then
   # The Viewer is built apart from the Phone page, so it never ships with the Front desk.
@@ -13,5 +13,5 @@ fi
 
 settings=()
 for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done
-MAC_BENCHMARK_FOLDER="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/benchmark-data" \
+MAC_BENCHMARK_FOLDER="$(benchmark_folder)" \
   exec env "${settings[@]}" uv run --locked bench "$@"

@@ -1,0 +1,158 @@
+/* A session's Menu (menu.tsx). Its tab stands halfway up the page between Safari's controls. The card is centred on the
+   tab and grows both ways as a row opens, so the tab stays put. Card and shadow always end clear of those controls. */
+@import "../look/tokens.css";
+
+.menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: var(--layer-over);
+  /* Its card, shut, waits past the screen's edge, where it must widen nothing. */
+  overflow: hidden;
+  height: var(--page-height);
+  width: calc(var(--menu-shadow-room) + var(--menu-tab-wide) + var(--menu-card));
+  max-width: 100%;
+  container-type: size;
+  pointer-events: none;
+}
+/* Under the naming card, it dims with the page. */
+.menu.under {
+  z-index: auto;
+}
+.menu-whole {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--menu-card);
+  padding: var(--menu-shadow-room) 0;
+  box-sizing: border-box;
+  transform: translateX(var(--own-size));
+}
+.menu-whole.out {
+  transform: none;
+}
+/* Its session over, it goes, tab and all. */
+.menu-whole.leaves {
+  transform: translateX(calc(var(--own-size) + var(--menu-tab-wide)));
+}
+/* A finger may tap or pull it from a little round it; only its shape shows. */
+.menu-tab {
+  position: absolute;
+  top: calc(50% - var(--menu-tab-high) / 2);
+  right: 100%;
+  width: var(--menu-tab-wide);
+  height: var(--menu-tab-high);
+  pointer-events: auto;
+  touch-action: none;
+}
+.menu-tab::before {
+  content: "";
+  position: absolute;
+  inset: var(--menu-tab-room);
+}
+.menu-tab-shape {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--menu-tab-r);
+  background: var(--tab);
+}
+.menu-tab-shape > .icon,
+.menu-arrow {
+  position: absolute;
+  left: calc(50% - var(--menu-tab-icon) / 2);
+  width: var(--menu-tab-icon);
+  height: var(--menu-tab-icon);
+}
+.menu-tab-shape > .icon {
+  top: var(--menu-mic-top);
+  color: var(--dim);
+}
+.menu-tab-shape.mic-on > .icon {
+  color: var(--mic-on);
+}
+.menu-arrow {
+  top: calc(50% - var(--menu-tab-icon) / 2);
+}
+.menu-arrow.back {
+  transform: rotate(var(--turned-over));
+}
+/* The arrow is drawn off the middle of its icon. */
+.menu-arrow > .icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: translateX(var(--arrow-to-middle));
+}
+.menu-card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  max-height: 100%;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+/* Its surface, in two ends that move apart as it grows and a stretch over the middle (menu.tsx). None changes size, and
+   the ends always lap over the middle. */
+.menu-surface {
+  position: absolute;
+  inset: 0;
+}
+.menu-whole.lifted .menu-surface {
+  filter: var(--menu-shadow);
+}
+.menu-upper,
+.menu-lower,
+.menu-between {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--surface);
+}
+.menu-upper,
+.menu-lower {
+  height: calc(var(--menu-least) - var(--over-r));
+}
+.menu-upper {
+  top: 0;
+  border-top-left-radius: var(--over-r);
+}
+.menu-lower {
+  bottom: 0;
+  border-bottom-left-radius: var(--over-r);
+}
+.menu-between {
+  top: calc(50% - var(--menu-least) / 2 + var(--over-r));
+  height: calc(var(--menu-least) - 2 * var(--over-r));
+}
+.menu-list {
+  position: relative;
+}
+/* Only on a page this short for its text, as at larger text sizes or on its side, may the list be too tall. Measured: it
+   is this tall at most on a tight page, for a Host with every language open. A query here can't read a token. */
+@container (max-height: 31em) {
+  .menu-list {
+    min-height: 0;
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+}
+.menu-list::-webkit-scrollbar {
+  display: none;
+}
+.menu-held {
+  padding: var(--menu-in);
+}
+.menu-held > h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+.menu-status {
+  margin: 0 0 var(--space-s);
+  color: var(--dim);
+  font-size: var(--text-small);
+}

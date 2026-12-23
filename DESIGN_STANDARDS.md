@@ -10,7 +10,7 @@ The rules a change to the Phone page's look is held to at review. As in `CODING_
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them, so their edges run parallel.
 
-★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a pop-up scrolls what it holds inside itself. What is pinned over it, such as the menu's button, may lie on it anywhere, and ends clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 190 for where Safari cuts).
+★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a list too long for its room scrolls inside itself. Only the Menu and the naming card are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
 
 **Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's.
 
@@ -22,7 +22,7 @@ The rules a change to the Phone page's look is held to at review. As in `CODING_
 
 ## Motion
 
-★ **What opens grows from what was tapped, and closes back into it**, so a person sees where it came from and where it went (Norman, *The Design of Everyday Things*, feedback and mapping). On its way back it turns into what was tapped, which shows on it as its own words go.
+★ **What opens comes from what was tapped, and closes back into it**, so a person sees where it came from and where it went (Norman, *The Design of Everyday Things*, feedback and mapping). What wasn't tapped keeps its place and size, but for what must make room.
 
 ## Words
 
@@ -32,4 +32,4 @@ The rules a change to the Phone page's look is held to at review. As in `CODING_
 
 ## Icons
 
-**An icon has the colour of its words.** It is drawn in the colour of the words it belongs to, those of its own row or button. One that is a button by itself belongs to no words, and the mark that ends a row is as quiet as the value beside it.
+**An icon has the colour of its words.** It is drawn in the colour of the words it belongs to, those of its own row or button. The mark that ends a row is as quiet as the value beside it.

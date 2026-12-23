@@ -8,18 +8,11 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import soundfile
 
-from voicewell import languages
 from voicewell.benchmark.stopped import Stopped
-from voicewell.bubbles.translator import Translator
-from voicewell.clock.stepped import SteppedClock
-from voicewell.group_voices import GroupVoices
-from voicewell.home_shelf import HomeShelf
-from voicewell.settings import TranslationSection
 from voicewell.played_table import (
     Dials,
     PlayedTable,
@@ -28,14 +21,17 @@ from voicewell.played_table import (
     WhoSpokeWhen,
     play_table,
 )
-
+from voicewell.session.bubbles.translator import Translator
+from voicewell.session.config import TranslationSection
+from voicewell.session.group_voices import GroupVoices
+from voicewell.shared import languages
+from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.home_shelf import HomeShelf
 
 # The Benchmark's material the code beside it reads.
 MATERIAL = Path(__file__).parent / "material"
 # Its Test set, by fingerprint.
 _CLIPS = "clips.json"
-# What a Source language lacks to be played, as refusals say it.
-_NO_TEST_SET = "no Test set yet"
 
 
 @dataclass(frozen=True)
@@ -47,22 +43,19 @@ class BenchmarkMaterial:
     def test_set(self, language: str) -> str:
         """The fingerprint of the Test set of `language`, a Source language. Raises Stopped, in one sentence, when it
         has none."""
-        fingerprint = self._read(language, _CLIPS).get("test")
+        fingerprint = self._fingerprint(language)
         if not fingerprint:
-            raise Stopped(f"{languages.english_name(language)} has {_NO_TEST_SET}.")
-        return str(fingerprint)
+            raise Stopped(f"{languages.english_name(language)} has no Test set yet.")
+        return fingerprint
 
     def has_clips(self, language: str) -> bool:
         """Whether `language` has a Test set of Clips, so it can be played and translated from."""
-        return bool(self._read(language, _CLIPS).get("test"))
+        return bool(self._fingerprint(language))
 
-    def _read(self, folder: str, file: str) -> dict[str, Any]:
-        """What `file` in `folder` keeps; nothing when it isn't there."""
-        kept_in = self.folder / folder / file
-        if not kept_in.exists():
-            return {}
-        kept: dict[str, Any] = json.loads(kept_in.read_text())
-        return kept
+    def _fingerprint(self, language: str) -> str:
+        """That of the Test set of `language`; empty for none."""
+        kept_in = self.folder / language / _CLIPS
+        return str(json.loads(kept_in.read_text()).get("test") or "") if kept_in.exists() else ""
 
 
 @dataclass(frozen=True)
@@ -85,19 +78,12 @@ class Turn:
     words: tuple[Word, ...]
     language: str
 
-    @property
-    def said(self) -> str:
-        """Its words, as one line."""
-        return " ".join(word.text for word in self.words)
-
 
 _SETS = "test-sets/"
 _DESCRIPTION = "set.json"
 # How many samples a second each Phone's audio in a set holds.
 PHONE_RATE = 48_000
-# The name of each silent reader a table plays beside its Phones, before the language they speak; and how long after
-# the table's end it would tap in.
-_READER = "reader-"
+# How long after the table's end a silent reader would tap in.
 _NEVER_TAPS_SECONDS = 3600.0
 # The speech model's word timing is a little off the Reference's; guessed, not measured.
 _NEAR_SECONDS = 0.5
@@ -152,40 +138,33 @@ class Clip:
     async def play(
         self,
         who_spoke_when: WhoSpokeWhen,
-        voices: GroupVoices,
         translator: Callable[[SteppedClock], Translator],
-        source: tuple[str, ...],
         dials: Dials,
         translation: TranslationSection,
         reader: tuple[str, str] | None = None,
     ) -> PlayedTable:
-        """The table its Phones make by `dials` and `translation`, with the Group's `voices`, Source languages `source`
-        and a silent `reader` Phone, a name and a Target language never a Source one; voices named by who said most."""
-        # Its Phones' readers speak its own language; a silent reader joins for each other Source language, as the
-        # Source languages are those the table's readers speak. Left out of what it played, as no Phone of the clip.
+        """The table its Phones make by `dials` and `translation`, for a Group remembering nobody, beside a silent
+        `reader` Phone, a name and a Target language never a Source one; voices named by who said most."""
+        # Its Phones' readers speak its own language.
         own = self.source_languages[0]
         phones = {kept.name: _plays_as(kept, _Recording(self.recording_of(kept)), own) for kept in self.phones}
         seconds = self.seconds()
-        readers = {f"{_READER}{code}": _silent_reader(code, seconds) for code in source if code != own}
-        if reader is not None:
-            readers[reader[0]] = _silent_reader(reader[1], seconds)
         played = await play_table(
             who_spoke_when,
-            phones | readers,
+            phones if reader is None else {**phones, reader[0]: _silent_reader(reader[1], seconds)},
             seconds,
-            voices,
+            GroupVoices.kept_in_memory(),
             translator,
             self._names_at_the_end,
-            frozenset(source),
+            frozenset(self.source_languages),
             dials,
             translation=translation,
         )
-        kept = {*phones, *([reader[0]] if reader is not None else [])}
+        # The reader is no Phone of the Clip, so only what it received is kept of it.
         return replace(
             played,
             closed={name: closed for name, closed in played.closed.items() if name in phones},
             shown={name: shown for name, shown in played.shown.items() if name in phones},
-            received={name: received for name, received in played.received.items() if name in kept},
             as_heard=played.as_heard & frozenset(phones),
         )
 

@@ -1,0 +1,83 @@
+/* One Bubble with its circle (message.tsx), the circles all down the right edge. */
+@import "../look/tokens.css";
+
+.message {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--space-s);
+}
+.bubble {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: break-word;
+  border-radius: var(--bubble-r);
+  padding: var(--bubble-in);
+  background: var(--bubble);
+}
+.message:not(.continues) > .bubble {
+  border-top-right-radius: var(--bubble-r-sharp);
+}
+.message.wide > .bubble {
+  flex: 1;
+}
+/* Who said it. */
+.speaker {
+  font-size: var(--text-name);
+  font-weight: var(--weight-strong);
+}
+.circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--circle);
+  height: var(--circle);
+  border-radius: var(--round);
+  background: var(--speaker-fill, var(--bubble));
+  font-size: var(--text-name);
+  font-weight: var(--weight-strong);
+}
+/* Room around one to tap, for a finger. */
+button.circle {
+  position: relative;
+}
+button.circle::after {
+  content: "";
+  position: absolute;
+  inset: var(--circle-tap-room);
+}
+.circle .icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+/* The circles' column, there beside a Bubble that has none too. */
+.circle-place {
+  flex-shrink: 0;
+  width: var(--circle-column);
+}
+.speaker.voicewell {
+  color: var(--accent);
+}
+.circle.voicewell {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* A line Voicewell says and the button that goes with it, one under the other. */
+.voicewell-says {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+.voicewell-says > p {
+  margin: 0;
+}
+.waiting-dot {
+  flex-shrink: 0;
+  width: var(--waiting-dot);
+  height: var(--waiting-dot);
+  border-radius: var(--round);
+  background: var(--accent);
+}

@@ -1,6 +1,6 @@
-# Every pull request, drafts included, runs all the Tests on GitHub's standard Linux machine, and shows a
-# green or red result on the pull request. They can be switched off and on (gh workflow disable / enable). The Static
-# checks (scripts/check) run only on the Mac.
+# Every pull request, drafts included, runs every Test but the Screens' on GitHub's standard Linux machine, and shows a
+# green or red result on the pull request. This machine's two cores are too slow for the Screens' (#1227): those run only on
+# the Mac, as do the Static checks (scripts/check). The Tests can be switched off and on (gh workflow disable / enable).
 name: Tests
 
 on:
@@ -18,7 +18,7 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     # A last guard against a run that hangs, a little above the Tests' Hang stop plus the installing;
-    # scripts/check_runs.py limits, one of the Static checks, fails if it is ever written below that.
+    # scripts/checks/hang_stop.py, one of the Static checks, fails if it is ever written below that.
     timeout-minutes: 15
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
@@ -41,6 +41,9 @@ jobs:
       - uses: ./.github/actions/install
         if: &checking steps.changed.outputs.what != 'documents'
 
-      - name: Run the Tests
+      - uses: ./.github/actions/word-list
         if: *checking
-        run: time uv run --locked python scripts/check_runs.py all
+
+      - name: Run every Test but the Screens'
+        if: *checking
+        run: time uv run --locked python scripts/running_tests/check_runs.py all-but-screens

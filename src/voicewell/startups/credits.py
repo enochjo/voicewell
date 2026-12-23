@@ -4,8 +4,8 @@ on its database, and runs Credits' command through its Accounts and their Credit
 import os
 import sys
 
-from voicewell.credits.command import credits_command
-from voicewell.settings import read_settings
+from voicewell.front_desk.credits.command import credits_command
+from voicewell.shared.settings import read_settings
 from voicewell.startups.front_desk import FrontDeskSettings, put_together
 
 

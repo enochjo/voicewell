@@ -1,28 +1,24 @@
 import stylelint from "stylelint";
 
 // The Phone page's look check, run by scripts/check: every colour, size, spacing step, corner and timing in its style
-// sheets is a token from phone_page/page/src/tokens.css, the one sheet that may write a raw value; and the page stays
+// sheets is a token from phone_page/page/src/look/tokens.css, the one sheet that may write a raw value; and the page stays
 // edge to edge, which phone_page_edge_to_edge.grit holds its code to.
-const useAToken = "use a token from phone_page/page/src/tokens.css";
+const useAToken = "use a token from phone_page/page/src/look/tokens.css";
 
-// All that may scroll in a box or be pinned to the screen. A new line here needs its reason, and a pinned thing must
-// end, shadow and all, above Safari's controls.
+// All that may scroll in a box or be pinned to the screen, by its selector. A new one needs its reason, and a pinned thing
+// must end, shadow and all, above Safari's controls.
 const APPROVED = {
   scrolls: [
-    // A pop-up scrolls its own content, the one thing that may.
-    ".pop-up-inner",
+    // What is open in Start's panel: at larger text, or with more Groups than fit.
+    ".panel-leaf.open",
+    // The Menu's rows, at larger text.
+    ".menu-list",
   ],
   pinned: [
-    // Never seen: menu.tsx measures the screen's edges by it.
-    ".menu-probe",
-    // These stay in reach, or cover the page, however far it is scrolled.
-    ".menu-button",
-    ".place-foot",
-    ".pop-up-veil",
-    ".pop-up",
-    ".pop-up-closing > div",
-    // Stays at the top of its pop-up's own scrolling, not the screen's.
-    ".pop-up-title-row",
+    // The naming card.
+    ".naming",
+    // The Menu, with its tab.
+    ".menu",
   ],
 };
 const addToTheList = "add it to APPROVED in stylelint.config.mjs, with the reason";
@@ -35,7 +31,7 @@ const EDGE_TO_EDGE = [
     allowed: (property) => (property.toLowerCase() === "overflow" ? /^(visible|hidden|clip)$/i : /^(visible|clip)$/i),
     approved: APPROVED.scrolls,
     message: (written, selector) =>
-      `"${written}" can make "${selector}" scroll inside a box. A place scrolls as the whole page, so that what scrolls passes under the clock and Safari's controls; in a box it stops short of them. Take this out and let the page scroll; to cut off what sticks out, write "overflow: hidden" or "clip". Only a pop-up scrolls its own content: if this is one, ${addToTheList}`,
+      `"${written}" can make "${selector}" scroll inside a box. A place scrolls as the whole page, so that what scrolls passes under the clock and Safari's controls; in a box it stops short of them. Take this out and let the page scroll; to cut off what sticks out, write "overflow: hidden" or "clip". Only a list too long for its room may scroll itself: if this is one, ${addToTheList}`,
   },
   {
     property: /^position$/i,
@@ -119,11 +115,16 @@ export default {
     // Motion runs only through the motion module, which steps it on the page's clock.
     "property-disallowed-list": [
       ["/^transition/", "/^animation/"],
-      { message: "Motion runs through phone_page/page/src/motion.ts, on the page's clock" },
+      { message: "Motion runs through phone_page/page/src/look/motion.ts, on the page's clock" },
     ],
     "at-rule-disallowed-list": [
       ["keyframes"],
-      { message: "Motion runs through phone_page/page/src/motion.ts, on the page's clock" },
+      { message: "Motion runs through phone_page/page/src/look/motion.ts, on the page's clock" },
+    ],
+    // Sizes that go by the page's height change in use, as Safari's controls show and shrink; `tight` doesn't.
+    "media-feature-name-disallowed-list": [
+      ["/height$/", "/aspect-ratio$/"],
+      { message: "A page's height changes in use, as Safari's controls do: write it under :root.tight in tokens.css" },
     ],
     "unit-disallowed-list": [
       ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
@@ -132,7 +133,7 @@ export default {
   },
   overrides: [
     {
-      files: ["phone_page/page/src/tokens.css"],
+      files: ["phone_page/page/src/look/tokens.css"],
       rules: {
         "scale-unlimited/declaration-strict-value": null,
         "color-no-hex": null,

@@ -1,4 +1,4 @@
-// Generated from voicewell.benchmark.viewer.file by `uv run python scripts/viewer_file_types.py write`.
+// Generated from voicewell.benchmark.viewer.sent by `uv run python scripts/checks/viewer_file_types.py write`.
 // Not edited by hand: scripts/check fails when this differs from the Viewer file's definition.
 
 import type { ToPhone } from "../../../../../phone_page/page/src/shown_elsewhere";
@@ -18,15 +18,12 @@ export interface ViewerLanguage {
 export type Moved = "better" | "worse" | "about the same";
 
 /** @public
- * How one figure of a whole run moved since the last run, as their comparison judges it: the Source language's
- * code, and the Target language's for a figure of translation, else None; its row, None for none; its name, such as
- * "Latency, median"; its value in the last run, None with no last run, and in this one, with its unit, or none;
+ * How one figure of a Condition moved since the last run, as their comparison judges it: the Condition; its name, such
+ * as "Latency, median"; its value in the last run, None with no last run, and in this one, with its unit, or none;
  * and better, worse or about the same.
  */
 export interface WholeRunMark {
-  readonly source: string;
-  readonly target: string | null;
-  readonly row: string | null;
+  readonly condition: string;
   readonly name: string;
   readonly last_run: string | null;
   readonly this_run: string;
@@ -34,21 +31,23 @@ export interface WholeRunMark {
 }
 
 /** @public */
-export type ErrorKind = "Deletions" | "Substitutions" | "Speaker confusion" | "Voice split" | "Haiku explained instead of translating" | "Left untranslated" | "Slow to appear";
+export type DiarizationErrorKind = "Deletions" | "Substitutions" | "Speaker confusion" | "Voice split";
+
+/** @public */
+export type ClauseErrorKind = "Haiku explained instead of translating" | "Left untranslated" | "Slow to appear";
 
 /** @public */
 export type ErrorStatus = "new" | "still there" | "fixed" | "found";
 
 /** @public
- * One thing a run got wrong that a reader would notice: its kind; its status; the Source language, and the Target
- * language for an Error of translation, else None; its Clip and when, on its first Phone's clock, one of translation
+ * One thing a run got wrong that a reader would notice: its kind; its status; the Target language for an Error of
+ * translation, else None; its Clip and when, on its first Phone's clock, one of translation
  * until its translation reached the reader; what was said, by whom; and what the last run and this one showed
  * there, None for a run that played no such turn or Clause, or no last run.
  */
 export interface ErrorFound {
-  readonly kind: ErrorKind;
+  readonly kind: DiarizationErrorKind | ClauseErrorKind;
   readonly status: ErrorStatus;
-  readonly source: string;
   readonly target: string | null;
   readonly place: string;
   readonly from_s: number;
@@ -58,17 +57,14 @@ export interface ErrorFound {
   readonly this_run: string | null;
 }
 
-/** @public */
-export type SquareMoved = "worse" | "better" | "about the same";
-
 /** @public
- * One Condition's square in the first view's grid, or the run's when it kept no Condition: its name, such as "2
- * speakers heard by 2 phones"; how it moved; how many of its Errors are new; and the first Clip it played, by its
- * picker value.
+ * One Condition's square in the first view's grid: its name, such as "2 speakers heard by 2 phones"; how it moved, worse
+ * if any of its headline Metrics got worse, else better if any got better; how many of its Errors are new; and the first
+ * Clip it played, by its picker value.
  */
 export interface FirstSquare {
   readonly name: string;
-  readonly moved: SquareMoved;
+  readonly moved: Moved;
   readonly new_errors: number;
   readonly place: string;
 }
@@ -117,16 +113,6 @@ export interface WorstEstimated {
 }
 
 /** @public
- * Where the session's moments fall in a Phone's Recording, which starts at its tap, on its own clock: the
- * session's moment `t`, in seconds, is its Recording's second
- * `recording_at_session_start + recording_seconds_per_session_second * t`, negative before its tap.
- */
-export interface RecordingClock {
-  readonly recording_at_session_start: number;
-  readonly recording_seconds_per_session_second: number;
-}
-
-/** @public
  * A message a Phone was sent on its text connection, `message`, and `at`, in seconds on the session's clock from
  * the session's start, the moment it arrived, as the Phone looked.
  */
@@ -136,11 +122,13 @@ export interface Received {
 }
 
 /** @public
- * A Phone of a Clip: where the session's moments fall in its Recording, as its Recording clock says; its
- * name; its Recording's file on the Mac; and every message it received, as sent, with when it arrived, in seconds on
- * the session's clock.
+ * A Phone of a Clip: where the session's moments fall in its Recording, which starts at its tap, on its own clock;
+ * its name; its Recording's file on the Mac; and every message it received, as sent, with when it arrived, in seconds
+ * on the session's clock.
  */
-export interface ViewerPhone extends RecordingClock {
+export interface ViewerPhone {
+  readonly recording_at_session_start: number;
+  readonly recording_seconds_per_session_second: number;
   readonly name: string;
   readonly recording_file: string;
   readonly received: readonly Received[];
@@ -362,19 +350,16 @@ export interface ViewerFile {
 }
 
 /** @public
- * What the Viewer shows of a run: its folder's name, part and Translation direction, None for none; the line naming
- * the last run, or saying there is none; the line naming the Config it played; its languages, the Source language first, and those said; how each figure
- * moved; its Errors, in order; what it shows first; each Condition's worst-estimated Clauses; and the Viewer file of
- * the last run, None for none, and its own.
+ * What the Viewer shows of a run: its folder's name and its part; the lines naming the last run, or saying there is
+ * none, and its Config; its Source language, then any Target language; how each figure moved; its Errors, in order; what
+ * it shows first; its worst-estimated Clauses; and the last run's Viewer file, None for none, and its own.
  */
 export interface ViewerRun {
   readonly run: string;
   readonly benchmark: BenchmarkPart;
-  readonly direction: string | null;
   readonly compared_with: string;
   readonly config: string;
   readonly languages: readonly ViewerLanguage[];
-  readonly source_languages: readonly string[];
   readonly whole_run: readonly WholeRunMark[];
   readonly errors: readonly ErrorFound[];
   readonly first_view: FirstView;
@@ -382,6 +367,3 @@ export interface ViewerRun {
   readonly last_run: ViewerFile | null;
   readonly this_run: ViewerFile;
 }
-
-/** @public */
-export type SentToViewer = ViewerRun;

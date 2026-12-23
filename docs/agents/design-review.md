@@ -4,7 +4,7 @@ What the `design-review` skill needs to know of this repository. The rules are i
 
 ## Picturing and measuring
 
-`scripts/design-review draw "<Screen>"…` pictures each Screen as it opens and measures what it shows, and says where each file is. It replaces every file of those Screens' last review, and leaves other Screens' alone. It refuses a name that isn't a Screen's and lists the ones that are.
+`scripts/design-review draw "<Screen>"…` begins a review of each Screen as it opens. It pictures the Screen, measures what it shows, and says where each file is. Every review has a folder of its own, so none is lost. It refuses a name that isn't a Screen's and lists the ones that are.
 
 **The picture** is the whole phone, the owner's iPhone screen at the default text size. The page starts under the clock and ends where Safari's controls begin; around it is only the page's own colour, with the phone's black island over it at the top. The controls themselves aren't drawn.
 
@@ -17,15 +17,15 @@ The names, figures and what people say are made up: judge the page's own words, 
 - `words`: a run of words, however many lines it takes. Lines that wrap or are centred start and end where the longest does.
 - `icon`: the square an icon is drawn in. Icons of one size share an edge though their drawings fill the square differently.
 - `control`: all that can be tapped as one, which may reach past what shows.
-- `surface`: a card, pop-up or Bubble, or another shape with a look of its own.
+- `surface`: a card, panel or Bubble, or another shape with a look of its own.
 
-`left`, `right`, `top` and `bottom` are places on the phone, for comparing one thing with another. Under a pop-up the page is frosted and out of reach, so only the pop-up is measured. Hairlines and shadows aren't measured.
+`left`, `right`, `top` and `bottom` are places on the phone, for comparing one thing with another. With something open over the page, only that is measured, as the page behind is dimmed and out of reach. Hairlines and shadows aren't measured.
 
 `colour` is what words and icons are drawn in. `fill` is a control's or surface's own colour; a control without one shows no shape of its own. `corners` is how round it is: one number, or four, clockwise from the top left. `tappable: false` is on a control that can't be tapped now.
 
 ## Marking
 
-Write each Screen's marks to the file `draw` named for them, then run `scripts/design-review mark "<Screen>"…`. It gives the marked picture and what was found, each under its rule, or refuses, saying what to change.
+Write each Screen's marks to the file `draw` named for them, then run `scripts/design-review mark <marks file>…`. They are drawn on that review's own picture, even if the page has changed since. It gives the marked picture and each finding under its rule, or refuses, saying what to change.
 
 ```json
 {

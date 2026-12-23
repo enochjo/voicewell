@@ -1,8 +1,6 @@
-/*
- * The Phone page's own page, which the Viewer, drawing only its feed, doesn't load: it writes in the phone's own font
- * at the size its text-size setting asks for.
- */
-@import "./tokens.css";
+/* The Phone page as a whole, in the phone's own font at the size its text-size setting asks for. The Viewer, which draws
+   only the feed, doesn't load this. */
+@import "./look/tokens.css";
 
 :root {
   -webkit-text-size-adjust: 100%;
@@ -20,19 +18,27 @@ html {
 }
 body {
   margin: 0;
-  background: var(--page);
   color: var(--ink);
   line-height: var(--line);
   -webkit-tap-highlight-color: transparent;
 }
-/* Edge to edge: the page runs under the clock and Safari's bar, which take its tint; content at rest sits between
-   them, the margin in from the visible area's edge. */
+/* The veil covers this, so it is as long as the page. */
+#page {
+  position: relative;
+}
+/* The page runs under the clock and Safari's controls, which take its colour. */
 html {
   background: var(--page);
-  /* Pulled past its top or bottom, the page stays put rather than rubber-banding, which carries its fixed parts away. */
+  /* Rubber-banding past its top or bottom would carry the pinned parts away. */
   overscroll-behavior: none;
 }
 button,
 input {
   font: inherit;
+}
+/* A button is bare until its own part gives it a shape. */
+button {
+  border: none;
+  padding: 0;
+  background: none;
 }

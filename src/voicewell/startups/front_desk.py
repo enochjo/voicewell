@@ -14,36 +14,37 @@ from starlette.responses import Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from voicewell.accounts import Accounts
-from voicewell.accounts.google_sign_in import GoogleSignIn
-from voicewell.accounts.google_sign_in.adapter import GoogleTokenInfo
-from voicewell.clock import Clock
-from voicewell.clock.adapter import SystemClock
-from voicewell.credits import Credits
-from voicewell.credits.stripe import Stripe
-from voicewell.credits.stripe.adapter import StripeAdapter
-from voicewell.front_desk_database import FrontDeskDatabase
-from voicewell.home_shelf import HomeShelf
-from voicewell.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
-from voicewell.phone_link import NOT_LET_IN_STATUS, answering_at_the_front_desk
-from voicewell.candidates import TODAY
-from voicewell.renting import CODE_PATH, Renting, Sessions
-from voicewell.renting.cloudflare import Cloudflare
-from voicewell.renting.cloudflare.adapter import CloudflareAdapter
-from voicewell.renting.code import packed_code
-from voicewell.renting.runpod import RunPod
-from voicewell.renting.runpod.adapter import RunPodAdapter
-from voicewell.renting.session_gpus import SessionGpus
-from voicewell.renting.session_gpus.adapter import RunPodSessionGpus
-from voicewell.settings import read_settings
+from voicewell.front_desk.accounts import Accounts
+from voicewell.front_desk.accounts.google_sign_in import GoogleSignIn
+from voicewell.front_desk.accounts.google_sign_in.adapter import GoogleTokenInfo
+from voicewell.front_desk.credits import Credits
+from voicewell.front_desk.credits.stripe import Stripe
+from voicewell.front_desk.credits.stripe.adapter import StripeAdapter
+from voicewell.front_desk.database import FrontDeskDatabase
+from voicewell.front_desk.renting import Renting
+from voicewell.front_desk.renting.cloudflare import Cloudflare
+from voicewell.front_desk.renting.cloudflare.adapter import CloudflareAdapter
+from voicewell.front_desk.renting.code import packed_code
+from voicewell.front_desk.renting.runpod import RunPod
+from voicewell.front_desk.renting.runpod.adapter import RunPodAdapter
+from voicewell.front_desk.renting.session_gpus import CODE_PATH, SessionGpus
+from voicewell.front_desk.renting.session_gpus.adapter import RunPodSessionGpus
+from voicewell.shared.candidates import TODAY
+from voicewell.shared.clock import Clock
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.front_desk_asks import SESSION_ENDED
+from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.home_shelf.adapter import VOICES_FOLDER, TigrisHomeShelf
+from voicewell.shared.phone_link import NOT_LET_IN_STATUS, answering, answering_at_the_front_desk
+from voicewell.shared.settings import read_settings
+from voicewell.shared.voice_files import voices_relay
 from voicewell.startups import log_to_output
-from voicewell.voice_files import voices_relay
 
 # The checkout the Front desk runs from, and where its Phone page's built files are, as vite.config.ts builds them.
 CHECKOUT = Path(__file__).resolve().parents[3]
 PHONE_PAGE_FILES = CHECKOUT / "phone_page/dist"
 # The Front desk's database, on the disk fly.toml mounts at /data, which outlives deploys and restarts.
-DATABASE = Path("/data/front-desk.sqlite3")
+DATABASE = Path("/data/voicewell.sqlite3")
 # Where Stripe tells the Front desk of each payment, as scripts/set-up-accounts registers it with Stripe.
 STRIPE_PATH = "/stripe"
 
@@ -80,22 +81,21 @@ class FrontDeskSettings:
 
 def front_desk(desk: "FrontDesk", phone_page_files: Path, code: bytes) -> Starlette:
     """The Phone page and its asks, through `desk`'s Renting and Accounts; Stripe's word of payments, for its Credits;
-    and only with a live or starting session's Shared secret, `code` and its Group's voice files."""
+    and only with a session's Shared secret, `code`, its Group's voice files and the report that it has ended."""
     renting, accounts, credits, voices = desk.renting, desk.accounts, desk.credits, desk.voices
 
     async def told_by_stripe(request: Request) -> Response:
         await credits.delivered_by_stripe(await request.body(), request.headers)
-        await renting.keep_a_copy()
         return Response()
 
     async def hand_out_the_code(request: Request) -> Response:
-        if await renting.group_carrying(request.headers) is None:
+        if renting.group_carrying(request.headers) is None:
             return Response(status_code=NOT_LET_IN_STATUS)
         return Response(code, media_type="application/gzip")
 
     @asynccontextmanager
     async def watching_sessions(_app: Starlette) -> AsyncIterator[None]:
-        async with renting.watching():
+        async with renting.watching(), credits.refunding():
             yield
 
     return Starlette(
@@ -103,6 +103,7 @@ def front_desk(desk: "FrontDesk", phone_page_files: Path, code: bytes) -> Starle
         routes=[
             *answering_at_the_front_desk(renting, accounts),
             Route(CODE_PATH, hand_out_the_code),
+            *answering((SESSION_ENDED,), renting, lambda request: renting.group_carrying(request.headers) is not None),
             Route(STRIPE_PATH, told_by_stripe, methods=["POST"]),
             *voices_relay(voices, renting.group_carrying),
             Mount("/", StaticFiles(directory=phone_page_files, html=True)),
@@ -179,5 +180,5 @@ def assembled(
     kept = FrontDeskDatabase(database, shelf)
     credits = Credits(kept, clock, stripe)
     accounts = Accounts(kept, google, owner_email, credits, voices)
-    renting = Renting(runpod, clock, Sessions(gpus, cloudflare, memory_gb, kept, accounts, credits))
+    renting = Renting(runpod, clock, gpus, cloudflare, memory_gb, kept, accounts, credits)
     return FrontDesk(renting, accounts, credits, voices)

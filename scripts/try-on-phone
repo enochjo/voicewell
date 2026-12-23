@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-uv run --locked node scripts/try_on_phone.mjs
+uv run --locked node scripts/behind_commands/try_on_phone.mjs

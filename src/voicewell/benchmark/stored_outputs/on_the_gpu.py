@@ -11,13 +11,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from voicewell.benchmark.clips import Clip, kept_clips
-from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
-from voicewell.candidates import TODAY
-from voicewell.clock import Clock
-from voicewell.hearing import Listener
-from voicewell.home_shelf import HomeShelf
-from voicewell.renting import Card
-from voicewell.settings import read_settings
+from voicewell.benchmark.stored_outputs.on_shelf import hear
+from voicewell.front_desk.renting import Card
+from voicewell.session.hearing import Listener
+from voicewell.shared.candidates import TODAY
+from voicewell.shared.clock import Clock
+from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.settings import read_settings
 from voicewell.startups import log_to_output
 
 log = logging.getLogger(__name__)
@@ -65,9 +65,9 @@ class HomeShelfSettings:
 def main() -> None:
     """Hears the Clips the order in this GPU's environment names, with today's models, loaded once."""
     # The adapters are loaded only here, on the GPU, so the Mac never loads the models' libraries.
-    from voicewell.clock.adapter import SystemClock
-    from voicewell.hearing.listener.adapter import GpuListener, GpuModels
-    from voicewell.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
+    from voicewell.session.hearing.listener.adapter import GpuListener, GpuModels
+    from voicewell.shared.clock.adapter import SystemClock
+    from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 
     log_to_output(logging.INFO)
     shelf = read_settings(os.environ, HomeShelfSettings)
@@ -93,8 +93,6 @@ def heard_on_the_gpu(
     `shelf` at once, and starts no clip that might, by `clock`, outlast the order's end, leaving it for the next run."""
     order = StoredModelOutputsOrder.read(environment)
     longest = timedelta(0)
-    # Each Clip's Stored model outputs are kept under the builds its Listener says it heard with, so none are given here.
-    stored_outputs = StoredModelOutputsOnShelf(shelf, ())
     sets: dict[str, dict[str, Clip]] = {}
     for done, (test_set, name) in enumerate(order.clips):
         # The longest clip heard so far is how long the next may take.
@@ -107,5 +105,5 @@ def heard_on_the_gpu(
         if test_set not in sets:
             sets[test_set] = {clip.name: clip for clip in kept_clips(test_set, shelf, local_copies)}
         clip = sets[test_set][name]
-        stored_outputs.hear(clip, listener_for(clip), order.card)
+        hear(shelf, clip, listener_for(clip), order.card)
         longest = max(longest, clock.now() - started)

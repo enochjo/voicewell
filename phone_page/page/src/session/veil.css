@@ -1,0 +1,23 @@
+/* What dims the page under what is open over it (veil.tsx). It lies on the page and scrolls with it, pinned nowhere. */
+@import "../look/tokens.css";
+
+html.dimmed {
+  background: var(--page-dimmed);
+}
+.veil {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-veil);
+  width: 100%;
+  border-radius: 0;
+  background: var(--veil);
+  opacity: 0;
+  pointer-events: none;
+  /* So a finger can't scroll the page under it. */
+  touch-action: none;
+}
+.veil.shows,
+.veil.shows:active {
+  opacity: var(--shown);
+  pointer-events: auto;
+}

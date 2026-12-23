@@ -21,7 +21,7 @@ A picture stands still, so of what moves you judge only how the Screen stands be
    - on colour: each thing that isn't neutral, for what its colour says there
    - on shapes: each shape inside another, by their corners and the gap between them
    - on words: each run, read as someone who has never seen the page
-6. **Doubt each finding.** Read its rule again, and look at the place again. Keep it if the words are broken there; drop it if the rule allows it, or if only the picture makes it look so.
+6. **Doubt each finding.** Read its rule and look at the place again. Where the picture leaves you unsure, go by the measurements. Keep it if the words are broken there; drop it if the rule allows it, or if only the picture makes it look so.
 7. **Write the marks and draw them.** When a mark is refused, the measurements disagree with you: look again at that thing, and change what you judged, not just the mark.
 8. **Look at the marked picture.** Every line runs along the things its caption names, every shade covers one group, every caption can be read by someone who knows no design words, and orange is round exactly what you found.
 

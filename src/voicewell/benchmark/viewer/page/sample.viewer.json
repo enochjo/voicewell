@@ -2,7 +2,6 @@
   "layout": 19,
   "run": "2026-12-08-0930-sample",
   "benchmark": "translation",
-  "direction": "eng_Latn→kor_Hang",
   "compared_with": "Compared with run 2026-12-07-1800-sample, the last kept of this part, played 2026-12-07 18:00 on commit 1a2b3c4.",
   "config": "Played the shipped Config.",
   "languages": [
@@ -15,50 +14,26 @@
       "name": "Korean"
     }
   ],
-  "source_languages": ["eng_Latn"],
   "whole_run": [
     {
-      "source": "eng_Latn",
-      "target": null,
-      "row": "short reply",
+      "condition": "two-people",
       "name": "Word error rate, share",
       "last_run": "0.2",
       "this_run": "0.1",
       "moved": "about the same"
     },
     {
-      "source": "eng_Latn",
-      "target": null,
-      "row": "short reply",
+      "condition": "two-people",
       "name": "Latency, median",
       "last_run": "0.8 s",
       "this_run": "1.2 s",
       "moved": "worse"
-    },
-    {
-      "source": "eng_Latn",
-      "target": null,
-      "row": "plain turns",
-      "name": "Word error rate, share",
-      "last_run": "0.3",
-      "this_run": "0.3",
-      "moved": "about the same"
-    },
-    {
-      "source": "eng_Latn",
-      "target": null,
-      "row": "plain turns",
-      "name": "Latency, median",
-      "last_run": "0.7 s",
-      "this_run": "0.75 s",
-      "moved": "about the same"
     }
   ],
   "errors": [
     {
       "kind": "Speaker confusion",
       "status": "new",
-      "source": "eng_Latn",
       "target": null,
       "place": "two-people-1",
       "from_s": 3.0,
@@ -70,7 +45,6 @@
     {
       "kind": "Deletions",
       "status": "still there",
-      "source": "eng_Latn",
       "target": null,
       "place": "two-people-1",
       "from_s": 3.5,
@@ -82,7 +56,6 @@
     {
       "kind": "Deletions",
       "status": "new",
-      "source": "eng_Latn",
       "target": null,
       "place": "two-people-1",
       "from_s": 7.0,
@@ -94,7 +67,6 @@
     {
       "kind": "Substitutions",
       "status": "fixed",
-      "source": "eng_Latn",
       "target": null,
       "place": "two-people-1",
       "from_s": 7.0,
@@ -106,7 +78,6 @@
     {
       "kind": "Slow to appear",
       "status": "new",
-      "source": "eng_Latn",
       "target": "kor_Hang",
       "place": "two-people-1",
       "from_s": 7.0,
@@ -120,7 +91,7 @@
     "verdict": "Worse in 1 of 1 Condition",
     "squares": [
       {
-        "name": "English",
+        "name": "two-people",
         "moved": "worse",
         "new_errors": 2,
         "place": "two-people-1"
@@ -128,14 +99,12 @@
     ],
     "cards": [
       {
-        "name": "English",
+        "name": "two-people",
         "moved": "worse",
         "new_errors": 2,
         "marks": [
           {
-            "source": "eng_Latn",
-            "target": null,
-            "row": "short reply",
+            "condition": "two-people",
             "name": "Latency, median",
             "last_run": "0.8 s",
             "this_run": "1.2 s",

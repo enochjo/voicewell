@@ -1,15 +1,19 @@
 """Leave-one-Clip-out Cross-validation of the Voice decision and the word scorer (ADR 181): each Held-out Clip gets a
 fit learned from its Training set, every other Clip of the Test set, and a run's results keep each fit and how its
-training examples were had. Like the fit itself, it knows nothing of files, the Mac or the Home shelf."""
+training examples were had."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
-from voicewell.benchmark.fitting.fit import TrainingExamples, fitted, fitted_word_scorer, word_choices_of
+from voicewell.benchmark.clips import Clip
+from voicewell.benchmark.fitting.examples import TrainingSet, training_set
+from voicewell.benchmark.fitting.fit import Scorers, choices_of, fitted
 from voicewell.benchmark.stopped import Stopped
-from voicewell.transcript import VoiceDecisionNumbers
-from voicewell.transcript.word_scorer import WordScorerNumbers
+from voicewell.benchmark.stored_outputs import StoredModelOutputsOnShelf
+from voicewell.played_table import Dials
+from voicewell.session.config import Config
 
 # The one Source language the scorers are fitted on and judged by Cross-validation in, the one the Diarization
 # benchmark plays: English alone for now (ADR 180).
@@ -22,57 +26,62 @@ _TRAINING_EXAMPLES = "Training examples"
 
 
 @dataclass(frozen=True)
-class HeldOutFit:
-    """The Voice decision's and the word scorer's Coefficients one Held-out Clip is played with, and the Clips of its
-    Training set, by name, they were learned from."""
+class CrossValidation:
+    """Both scorers fitted for each Held-out Clip, by its name, on every other of the Clips of `learned_from`."""
 
-    learned_from: tuple[str, ...]
-    decision: VoiceDecisionNumbers
-    word_scorer: WordScorerNumbers
+    fits: Mapping[str, Scorers]
+    learned_from: TrainingSet
+
+    def dials(self, held_out: str, config: Config) -> Dials:
+        """What the Clip named `held_out` is played by, playing `config`."""
+        fit = self.fits[held_out]
+        return Dials(fit.decision, config.words_and_lines, fit.word_scorer)
+
+    def kept(self, plays: Mapping[str, str]) -> dict[str, Any]:
+        """As a run's results keep it: the fit each Clip play was played with, `plays` giving each one's Clip by name."""
+        return {
+            _CROSS_VALIDATION: {
+                play: {
+                    "learned from": [clip for clip in self.fits if clip != held_out],
+                    "voice decision": asdict(self.fits[held_out].decision),
+                    "word scorer": asdict(self.fits[held_out].word_scorer),
+                }
+                for play, held_out in plays.items()
+            },
+            _TRAINING_EXAMPLES: {"made": self.learned_from.made, "reused": self.learned_from.reused},
+        }
 
 
-def cross_validated(examples: Sequence[TrainingExamples]) -> dict[str, HeldOutFit]:
-    """Each Clip's fit, by name, learned from the training examples `examples` of every other Clip, never its
-    own. Raises Stopped for fewer than 2 Clips, or for a Training set that can't be fitted, naming its Held-out Clip."""
-    by_name = {each.clip: each for each in examples}
-    if len(by_name) < 2:
+def cross_validated(
+    stored_outputs: StoredModelOutputsOnShelf, code: Path, config: Config, clips: Sequence[Clip]
+) -> CrossValidation:
+    """Each of `clips`' fit, learned from `training_set`'s examples of every other, never its own. Raises Stopped for fewer
+    than 2 Clips, or for a Training set that can't be fitted, naming its Held-out Clip."""
+    if len(clips) < 2:
         raise Stopped(
-            f"The Test set holds {len(by_name)} Clip, and judging the Voice decision by Cross-validation needs at least "
+            f"The Test set holds {len(clips)} Clip, and judging the Voice decision by Cross-validation needs at least "
             "2, each played with a fit learned from the others, so nothing played."
         )
-    word_choices = {clip: word_choices_of(each, SOURCE_LANGUAGE) for clip, each in by_name.items()}
+    learned_from = training_set(clips, stored_outputs, code, config)
+    choices = {each.clip: choices_of(each) for each in learned_from.examples}
     fits = {}
-    for held_out in by_name:
-        learned_from = tuple(clip for clip in by_name if clip != held_out)
+    for held_out in choices:
         try:
-            decision = fitted(by_name[clip] for clip in learned_from)
-            word_scorer = fitted_word_scorer([choice for clip in learned_from for choice in word_choices[clip]])
+            fits[held_out] = fitted([theirs for clip, theirs in choices.items() if clip != held_out])
         except Stopped as unfitted:
             raise Stopped(f"Holding out {held_out}: {unfitted}") from unfitted
-        fits[held_out] = HeldOutFit(learned_from, decision, word_scorer)
-    return fits
+    return CrossValidation(fits, learned_from)
 
 
-def kept_in_results(fits: Mapping[str, HeldOutFit], made: int, reused: int) -> dict[str, Any]:
-    """The fit each Clip play was played with, `fits` by its name, and how many Clips' training examples were `made`
-    now and `reused`, as a run's results keep them."""
-    return {
-        _CROSS_VALIDATION: {
-            play: {
-                "learned from": list(fit.learned_from),
-                "voice decision": asdict(fit.decision),
-                "word scorer": asdict(fit.word_scorer),
-            }
-            for play, fit in fits.items()
-        },
-        _TRAINING_EXAMPLES: {"made": made, "reused": reused},
-    }
-
-
-def training_examples_in(results: Mapping[str, Any]) -> tuple[int, int]:
-    """How many Clips' training examples the run whose results are `results` made, and reused."""
+def cross_validation_said(results: Mapping[str, Any]) -> str:
+    """How the figures of the run that kept `results` were had, for the owner."""
     kept = results[_TRAINING_EXAMPLES]
-    return kept["made"], kept["reused"]
+    # Each Clip's Training set is every Clip but itself.
+    others = kept["made"] + kept["reused"] - 1
+    return (
+        "Every figure is by Cross-validation: each Clip played with the Voice decision and word scorer fitted on "
+        f"the other {others} Clip{'s' * (others != 1)}. {training_examples_said(kept['made'], kept['reused'])}"
+    )
 
 
 def training_examples_said(made: int, reused: int) -> str:

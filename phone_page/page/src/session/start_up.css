@@ -1,0 +1,154 @@
+/* How the start is going, then Join session (start_up.tsx), --start-up tall whichever shows. */
+@import "../look/tokens.css";
+
+/* The Bubble's whole foot, from where its bottom corners begin. It lies under the invitation, and only its buttons can be
+   touched. */
+.start-up {
+  position: relative;
+  z-index: var(--layer-under);
+  height: var(--start-up-foot);
+  margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--bubble-in-bottom));
+  pointer-events: none;
+}
+.start-up-surface {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  padding: calc(var(--start-up-lap) + var(--space-m)) var(--bubble-in-side) 0;
+  border-bottom-left-radius: var(--bubble-r);
+  border-bottom-right-radius: var(--bubble-r);
+  background: var(--bubble);
+}
+.start-up-held {
+  position: relative;
+  height: var(--button);
+}
+/* Joined, the Bubble is short at once. Its old foot goes up over its new one, cut off where that begins. */
+.start-up.folding {
+  position: absolute;
+  top: calc(100% - var(--bubble-r));
+  left: 0;
+  right: 0;
+  margin: 0;
+  overflow: hidden;
+}
+/* What is after it comes up as it folds. The browser would undo that by scrolling, to hold what is read still. */
+.session:has(.start-up.folding) {
+  overflow-anchor: none;
+}
+.start-up.folding > .start-up-surface {
+  transform: translateY(calc(-1 * var(--start-up)));
+}
+.start-up.folding .start-up-held {
+  transform: translateY(var(--start-up));
+}
+.start-up-words {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  height: var(--start-up-words);
+  color: var(--dim);
+}
+.start-up-words > [role="status"] {
+  font-size: var(--text-small);
+}
+.start-up-words.over {
+  opacity: 0;
+}
+.start-up-cancel,
+.join-button {
+  pointer-events: auto;
+}
+.start-up-cancel {
+  position: relative;
+  align-self: stretch;
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
+}
+/* Room for a finger around it. */
+.start-up-cancel::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-m)) calc(-1 * var(--space-m)) 0;
+}
+.join-button {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--button);
+  font-weight: var(--weight-strong);
+  color: var(--on-accent);
+}
+/* The whole button, cut off above its lowest edge until it is ready. */
+.bar-cut,
+.bar-top,
+.loading-bar {
+  position: absolute;
+  inset: 0;
+}
+.bar-cut {
+  overflow: hidden;
+}
+.bar-cut,
+.bar-top {
+  transform: translateY(var(--bar-hidden));
+}
+.loading-bar {
+  background: var(--bar-rest);
+  transform: translateY(calc(-1 * var(--bar-hidden)));
+}
+.bar-cut.ready,
+.loading-bar.ready,
+.bar-top.ready,
+.bar-corner.ready {
+  transform: none;
+}
+/* What rounds a corner: the Bubble's colour over all outside its curve. It reaches a little past the button's edges, so
+   none of the button's colour shows there. */
+.bar-corner {
+  position: absolute;
+  width: calc(var(--button-r) + var(--corner-past));
+  height: calc(var(--button-r) + var(--corner-past));
+  transform: scale(var(--bar-corner));
+}
+.top-left {
+  top: calc(-1 * var(--corner-past));
+  left: calc(-1 * var(--corner-past));
+  transform-origin: var(--corner-past) var(--corner-past);
+  background: radial-gradient(circle at bottom right, var(--corner-cut));
+}
+.top-right {
+  top: calc(-1 * var(--corner-past));
+  right: calc(-1 * var(--corner-past));
+  transform-origin: var(--button-r) var(--corner-past);
+  background: radial-gradient(circle at bottom left, var(--corner-cut));
+}
+.bottom-left {
+  bottom: calc(-1 * var(--corner-past));
+  left: calc(-1 * var(--corner-past));
+  transform-origin: var(--corner-past) var(--button-r);
+  background: radial-gradient(circle at top right, var(--corner-cut));
+}
+.bottom-right {
+  bottom: calc(-1 * var(--corner-past));
+  right: calc(-1 * var(--corner-past));
+  transform-origin: var(--button-r) var(--button-r);
+  background: radial-gradient(circle at top left, var(--corner-cut));
+}
+.bar-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+}
+.join-label {
+  position: relative;
+  opacity: 0;
+}
+.join-button.ready > .join-label {
+  opacity: var(--shown);
+}

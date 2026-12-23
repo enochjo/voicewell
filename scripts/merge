@@ -15,6 +15,7 @@ with the branch it merges into (main, in real use). It runs nothing on this Mac.
      on GitHub (a merge commit, never a rewrite of history). That push starts a fresh run.
   2. It waits for GitHub's checks on the branch's latest commit: about 5 minutes when a
      run is needed (PR #163's first run), a few seconds for a documents-only pull request.
+     They leave out the Screens, which the change's author tests on the Mac.
   3. If a check is red, it refuses, saying which check failed and where to read it.
   4. If every check is green, it merges in the repo's usual way (squash).
 
@@ -34,8 +35,8 @@ case "${1:-}" in
   ''|*[!0-9]*) usage >&2; exit 2 ;;
 esac
 pr=$1
-# shellcheck source=scripts/entry.sh
-source scripts/entry.sh
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
 needs gh
 match_lock_files
 

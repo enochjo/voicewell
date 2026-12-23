@@ -5,12 +5,12 @@ import asyncio
 import os
 import sys
 
-from voicewell.renting.command import sessions_command
-from voicewell.settings import read_settings
+from voicewell.front_desk.renting.command import sessions_command
+from voicewell.shared.settings import read_settings
 from voicewell.startups.front_desk import FrontDeskSettings, put_together
 
 
 def main() -> None:
     """Prints what scripts/sessions' subcommand, in the command's words, prints, with the Front desk's settings."""
     desk = put_together(read_settings(os.environ, FrontDeskSettings))
-    print(asyncio.run(sessions_command(sys.argv[1:], desk.renting, desk.accounts)), end="")
+    print(asyncio.run(sessions_command(sys.argv[1:], desk.renting)), end="")

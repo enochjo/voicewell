@@ -1,6 +1,6 @@
-"""Run by Claude Code before an agent's shell command: refuses a `gh` write to an issue, pull request or comment, its text
-and any body file it names, citing a local picture, one in this checkout or its Drawing or by an absolute path, without
-showing it, as the owner can't open a path on another checkout. A picture is shown attached with `--attach`."""
+"""Run by Claude Code before an agent's shell command: refuses a `gh` write to an issue, pull request or comment that
+cites a local picture, in its text or a body file, without showing it with `--attach`: nobody else can open the path. A
+local picture is one in this checkout, one of a Screen's, or any by an absolute path."""
 
 import json
 import os
@@ -8,8 +8,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-
-from project_settings import SHOTS
 
 _WRITES = re.compile(r"\bgh\s+(?:(?:issue|pr)\s+(?:create|comment|edit)\b|api\b.*?\b(?:issues|pulls|graphql)\b)", re.S)
 _BODY_FILES = re.compile(r"""(?:--body-file|-F|--field|--input)(?:\s+|=)(?:\w+=@)?(?:"([^"]+)"|'([^']+)'|(\S+))""")
@@ -42,18 +40,21 @@ def _read(named: str) -> str:
 
 
 def _shown(cited: str, attached: set[Path]) -> bool:
-    """Whether the picture a cited path names is attached; a name that is no local picture, such as a file
-    the page is served, needs no showing."""
+    """Whether the picture a cited path names is attached: the very file at that path, or, where none is, one of a
+    Screen's whose path ends so. A name that is no local picture, such as a file the page is served, needs no showing."""
     top = Path(
         subprocess.run(
             ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
         ).stdout.strip()
     )
     named = Path(cited).expanduser()
-    picture = next((path for path in (named, top / named, top / SHOTS / named) if path.is_file()), None)
-    if picture is None:
-        return not named.is_absolute()
-    return picture.resolve() in attached
+    if at := next((path for path in (named, top / named) if path.is_file()), None):
+        return at.resolve() in attached
+    if named.is_absolute():
+        return False
+    screens = (top / "phone_page/shots").rglob(named.name)
+    ending_so = [path for path in screens if path.parts[-len(named.parts) :] == named.parts]
+    return not ending_so or any(picture.resolve() in attached for picture in ending_so)
 
 
 if __name__ == "__main__":

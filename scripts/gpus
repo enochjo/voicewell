@@ -3,7 +3,7 @@
 # says how. A live session's GPU is never ended here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/accounts.sh
-source scripts/accounts.sh
+# shellcheck source=scripts/shared_shell/accounts.sh
+source scripts/shared_shell/accounts.sh
 
 RUNPOD_API_KEY="$(setting RUNPOD_API_KEY || true)" exec uv run --locked gpus "$@"

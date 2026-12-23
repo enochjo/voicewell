@@ -3,11 +3,12 @@
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-# shellcheck source=scripts/entry.sh
-source scripts/entry.sh
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
 
-# Checks that import Voicewell read this checkout's, even through a Python environment other checkouts share.
-export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+# Checks that import Voicewell read this checkout's, even through a Python environment other checkouts share; and some
+# know the files git keeps, or the Hang stop, as the Tests' runner does.
+export PYTHONPATH="$PWD/src:$PWD/scripts/running_tests${PYTHONPATH:+:$PYTHONPATH}"
 failed=0
 named=("$@")
 names=()
@@ -45,29 +46,6 @@ front_desk_loads_with_its_own_libraries() {
     python -c 'import voicewell.startups.front_desk'
 }
 
-# A session plays the shipped Config, and finds out only once its GPU is rented, so a Config it can't play stops here.
-shipped_config_plays() {
-  uv run --locked python -c '
-import sys
-from voicewell.settings import ConfigProblems, shipped_config
-from voicewell.transcript import Dials
-try:
-    Dials.of(shipped_config())
-except ConfigProblems as problems:
-    sys.exit(problems.said("The shipped Config, src/voicewell/config.toml,"))'
-}
-
-# Most scripts have no .sh name. Run from the root, where their `# shellcheck source=` paths start.
-shell_scripts_pass_shellcheck() {
-  local file scripts=()
-  while IFS= read -r file; do
-    # A kept file deleted but not yet committed is still listed.
-    [[ -f $file ]] || continue
-    if [[ $file == *.sh ]] || [[ $(head -n 1 "$file") =~ ^#!.*[/\ ](ba)?sh(\ |$) ]]; then scripts+=("$file"); fi
-  done < <(git ls-files --cached --others --exclude-standard)
-  uv run --locked shellcheck --external-sources "${scripts[@]}"
-}
-
 # Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first, checked before the
 # setup, which a stale one would stop without saying its rule.
 may_install
@@ -86,8 +64,8 @@ check python-format "format" \
   "run uv run ruff format." \
   uv run --locked ruff format --check
 check python-lint "lint" \
-  "no Python breaks the linter's bug rules, reads the computer's clock but through the shared one, mocks, or reaches an outside system past its port." \
-  "change the code as each line above says. Where the rule misreads correct code, put a noqa naming the rule there, and say why the code is correct." \
+  "imports are in ruff's one order, and no Python breaks the linter's bug rules, reads the computer's clock but through the shared one, mocks, or reaches an outside system past its port." \
+  "run uv run ruff check --fix, which orders imports, then change the code as each line left says. Where the rule misreads correct code, put a noqa naming the rule there, and say why the code is correct." \
   uv run --locked ruff check
 # The lint above fails on these too; this says the rule they hold, which ruff's own words don't.
 check swallowed-errors "no error is caught and then skipped, unless marked why, and no task is left unowned" \
@@ -103,19 +81,19 @@ check python-imports "layers" \
   "import from the interface of the program that owns the job, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
   uv run --locked lint-imports --no-cache
 check phone-link-types "the Phone page's message types match the Phone link" \
-  "phone_page/page/src/phone_link.ts is generated from the Phone link, never edited by hand." \
-  "change the Phone link, then run uv run python scripts/phone_link_browser_half.py write." \
-  uv run --locked python scripts/phone_link_browser_half.py check
+  "phone_page/page/src/world/phone_link.ts is generated from the Phone link, never edited by hand." \
+  "change the Phone link, then run uv run python scripts/checks/phone_link_browser_half.py write." \
+  uv run --locked python scripts/checks/phone_link_browser_half.py check
 check viewer-types "the Viewer's types match the Viewer file" \
   "the Viewer's types are generated from the Viewer file's definition, never edited by hand, and its sample holds every kind of Phone message." \
-  "change the definition, then run uv run python scripts/viewer_file_types.py write; add to the sample a kind it lacks." \
-  uv run --locked python scripts/viewer_file_types.py check
+  "change the definition, then run uv run python scripts/checks/viewer_file_types.py write; add to the sample a kind it lacks." \
+  uv run --locked python scripts/checks/viewer_file_types.py check
 check research-index "the research notes' list matches the notes" \
   "docs/research/_index.md is generated from the notes, never edited by hand." \
-  "run uv run python scripts/research_index.py write." \
-  uv run --locked python scripts/research_index.py check
+  "run uv run python scripts/checks/research_index.py write." \
+  uv run --locked python scripts/checks/research_index.py check
 check js-lint "the Phone page's format and lint" \
-  "the formatter decides layout, no code breaks the linter's bug rules, a program uses only its own libraries and what others mark @public, the Page reaches the browser only through the World, and its code makes nothing scroll in a box or stay pinned to the screen." \
+  "the formatter decides layout, no code breaks the linter's bug rules, a program uses only its own libraries and what others mark @public, each folder of the Page only those phone_page_folders.grit lets it, the Page reaches the browser only through the World, its code makes nothing scroll in a box or stay pinned to the screen, and one module alone hears its sizes change." \
   "run uv run node_modules/.bin/biome check --write, then change what is left as each message above says. Where a rule misreads correct code, put a biome-ignore naming it there, and say why." \
   uv run --locked node_modules/.bin/biome ci --colors=off .
 # Each program is checked against only the names its environment has and the programs it may use (tsconfig.json), so
@@ -124,8 +102,8 @@ check js-types "the Phone page's types" \
   "every JS program passes the type checker, using only the names its environment has and the programs its tsconfig.json lets it use." \
   "correct the type or the code at each line above; the Page never uses the try page or the Harness." \
   uv run --locked node_modules/.bin/tsc --build --force
-check look-tokens "the Phone page's look uses only its tokens, in phone_page/page/src/tokens.css, and stays edge to edge" \
-  "every colour, size, space, corner and timing is a named token in phone_page/page/src/tokens.css, motion runs only through motion.ts, and a place scrolls as the whole page, with nothing new pinned to the screen." \
+check look-tokens "the Phone page's look uses only its tokens, in phone_page/page/src/look/tokens.css, and stays edge to edge" \
+  "every colour, size, space, corner and timing is a named token in phone_page/page/src/look/tokens.css, motion runs only through motion.ts, and a place scrolls as the whole page, with nothing new pinned to the screen." \
   "use the token that has this job, or add one to tokens.css; move a transition or keyframes into motion.ts; let what scrolls or is pinned scroll with the page." \
   uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
 check phone-page-builds "the Phone page builds" \
@@ -138,8 +116,8 @@ check viewer-builds "the Viewer builds" \
   uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 check shipped-config "the shipped Config plays: each entry right" \
   "a session can play the shipped Config, as it would only find out once its GPU is rented." \
-  "correct each entry named above in src/voicewell/config.toml." \
-  shipped_config_plays
+  "correct each entry named above in src/voicewell/session/config.toml." \
+  uv run --locked python scripts/checks/shipped_config.py
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \
   "take the library that brings in torch out of pyproject.toml's front-desk group, then run uv lock." \
@@ -151,31 +129,31 @@ check front-desk-libraries "the Front desk loads with only its own libraries" \
 check front-desk-image "the Front desk's image leaves out what only tests and the Benchmark load" \
   "the Front desk's image holds nothing that only tests and the Benchmark load." \
   "add each path named above to .dockerignore." \
-  uv run --locked python scripts/deployed_image.py
+  uv run --locked python scripts/checks/deployed_image.py
 check cuda-torch "every GPU install asks for PyTorch's CUDA build" \
   "a command that installs the session's group also asks for torch-cuda, or the GPU silently runs its template's PyTorch." \
   "add --group torch-cuda to each command above." \
-  uv run --locked python scripts/gpu_installs_name_cuda_torch.py
-check shape "every test is named as one, so its runner finds it, and each folder offers only what is used" \
-  "a program's tests sit in one file beside it, named test_<program>.py or <program>.test.ts, anything else kept for tests is a program of its own, and a folder's interface offers exactly what is used from outside it." \
-  "rename or move each test named above; make private each name nothing outside uses, and offer each one something does." \
-  uv run --locked python scripts/shape.py
+  uv run --locked python scripts/checks/gpu_installs_name_cuda_torch.py
+check shape "every test is named as one, so its runner finds it, each folder offers only what is used, and scripts/ itself holds only commands" \
+  "a program's tests sit in one file beside it, named test_<program>.py or <program>.test.ts, anything else kept for tests is a program of its own, a folder's interface offers exactly what is used from outside it, and what only another script or tool uses sits in a folder of scripts/ named for its job." \
+  "rename or move each test named above; make private each name nothing outside uses, offer each one something does; and move each script named above into the folder of scripts/ for its job, or make it a command." \
+  uv run --locked python scripts/checks/shape.py
 check named-commands "the documents agents follow name only commands that exist" \
   "CLAUDE.md, the documents it leads to and the scripts name only commands that exist." \
   "name the command that does this job now, or take the instruction out." \
-  uv run --locked python scripts/named_commands_exist.py
+  uv run --locked python scripts/checks/named_commands_exist.py
 check comment-lengths "comments state their promise, briefly, and say why in a line" \
   "an interface comment is at most 2 lines on a function and 4 on a class or module, and an inside comment at most 2 lines in a row." \
   "cut an interface comment to what callers may rely on, and an inside one to the reason; if it can't be short, reshape the module." \
-  uv run --locked python scripts/comment_lengths.py
+  uv run --locked python scripts/checks/comment_lengths.py
 check hang-stop "the GitHub guard and the merge's wait outlast the Tests' Hang stop" \
   "the Tests' own Hang stop ends a stuck run, before GitHub's guard or the merge's wait does." \
-  "raise the limit named above, or lower HANG_STOP_SECONDS in scripts/check_runs.py." \
-  uv run --locked python scripts/check_runs.py limits
+  "raise the limit named above, or lower HANG_STOP_SECONDS in scripts/running_tests/check_runs.py." \
+  uv run --locked python scripts/checks/hang_stop.py
 check shellcheck "every shell script passes shellcheck" \
   "no shell script breaks shellcheck's rules." \
   "change the script as each message above says. Where a rule misreads correct code, put a shellcheck disable naming it there, and say why." \
-  shell_scripts_pass_shellcheck
+  uv run --locked python scripts/checks/shell_scripts.py
 if ((!ran)); then
   printf "No Static check's name holds %s. The checks are:\n" "${named[*]}" >&2
   printf '  %s\n' "${names[@]}" >&2

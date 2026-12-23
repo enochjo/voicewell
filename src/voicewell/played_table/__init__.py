@@ -9,26 +9,21 @@ from datetime import datetime
 
 from starlette.applications import Starlette
 
-from voicewell.bubbles import BubbleGone, BubbleNow
-from voicewell.anthropic import TokensUsed
-from voicewell.bubbles.translator import ToTranslate, Translation, Translator
-from voicewell.clock import Clock
-from voicewell.clock.stepped import SteppedClock
-from voicewell.group_voices import GroupVoices
-from voicewell.trace import Saying, TraceEntry, LocalSpeakerAsked, WordsTaken
-from voicewell.phone_link import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, phone_connections
-from voicewell.played_table.stand_in_phone import (
-    ClosedAs,
-    ClosedBySession,
-    Received,
-    Shown,
-    SimulatedPhone,
-    StandInPhones,
-)
-from voicewell.session_app import HandOff, KeepingHandOff, SessionApp, WhoSpokeWhen, bubble_sent
-from voicewell.settings import shipped_config
-from voicewell.settings import TranslationSection
-from voicewell.transcript import Dials, SavedLine
+from voicewell.played_table.connection import ClosedAs, ClosedBySession
+from voicewell.played_table.simulated_phones import SimulatedPhone, StandInPhones
+from voicewell.played_table.stand_in_phone import Received, Shown
+from voicewell.session.app import HeardThrough, SessionApp, WhoSpokeWhen, bubble_sent
+from voicewell.session.app.hand_off import HandOff, KeepingHandOff
+from voicewell.session.bubbles import BubbleGone, BubbleNow
+from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.session.config import TranslationSection, shipped_config
+from voicewell.session.group_voices import GroupVoices
+from voicewell.session.trace import LocalSpeakerAsked, Saying, TraceEntry, WordsTaken
+from voicewell.session.transcript import Dials, SavedLine
+from voicewell.shared.anthropic import TokensUsed
+from voicewell.shared.clock import Clock
+from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.phone_link import Bubble, BubbleEnded, LineSaved, LiveLine, LiveLineEnded, phone_connections
 
 # A played table's Saved lines, and the Saved lines and Live lines each Phone showed, are offered here so a session test
 # needs nothing more of the Transcript or the Phone link.
@@ -41,6 +36,7 @@ __all__ = [
     "Dials",
     "ClosedAs",
     "HandOff",
+    "HeardThrough",
     "KeepingHandOff",
     "WhoSpokeWhen",
     "ClosedBySession",
@@ -120,11 +116,9 @@ async def play_table(
         speakable,
         dials,
         translation,
-        translator(clock),
+        _Unbilled(translator(clock)),
         kept,
         lambda language, bubble: bubbles.setdefault(language, []).append(bubble),
-        # A played table bills no one for Haiku.
-        haiku_used=lambda: TokensUsed(0, 0),
     )
     async with StandInPhones(Starlette(routes=phone_connections(session)), clock, started) as stand_ins:
         table = await stand_ins.seat_simulated(await session.give_host_pass(), phones)
@@ -150,7 +144,7 @@ async def play_table(
             tuple(kept.words_taken),
         )
         await table.name_voices(names_at_the_end(played))
-        await session.voices_saved()
+        await session.finished()
         return replace(played, received=dict(zip(phones, table.received, strict=True)))
 
 
@@ -177,6 +171,15 @@ class _Keeping:
 
     def took(self, taken: WordsTaken) -> None:
         self.words_taken.append(taken)
+
+
+class _Unbilled:
+    """`translator`, metering nothing, as a played table bills no one for Haiku."""
+
+    used = TokensUsed(0, 0)
+
+    def __init__(self, translator: Translator) -> None:
+        self.translate = translator.translate
 
 
 def answered_after(seconds: float, translator: Translator) -> Callable[[SteppedClock], Translator]:

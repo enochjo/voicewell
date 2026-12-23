@@ -3,8 +3,8 @@
 # prints and sign in with the owner's Google account; Ctrl-C stops it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/accounts.sh
-source scripts/accounts.sh
+# shellcheck source=scripts/shared_shell/accounts.sh
+source scripts/shared_shell/accounts.sh
 
 scripts/build-phone-page
 GOOGLE_CLIENT_ID=$(key voicewell-google-client-id) OWNER_EMAIL=$(key voicewell-owner-email) uv run --locked on-the-mac

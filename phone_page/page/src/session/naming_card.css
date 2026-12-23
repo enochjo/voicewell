@@ -1,0 +1,61 @@
+/* The naming card (naming_card.tsx), pinned over the session. It stands left of the circle tapped and level with it, or
+   higher where the keyboard would cover its end. */
+@import "../look/tokens.css";
+
+.naming {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-over);
+  /* A tap beside the card reaches the veil. */
+  pointer-events: none;
+}
+.naming-room {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  top: var(--typed-top);
+  right: calc(var(--page-right) + var(--circle-column) + var(--space-s));
+  height: calc(var(--typed-bottom) - var(--typed-top));
+  width: var(--naming-card);
+}
+/* Pushes the card down to the circle, but gives way where the card needs the room. */
+.naming-room::before {
+  content: "";
+  flex: 0 1 calc(var(--circle-top) - var(--typed-top));
+}
+.naming-card {
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--over-r);
+  padding: var(--over-in);
+  background: var(--surface);
+  box-shadow: var(--over-shadow);
+  pointer-events: auto;
+  /* A finger on it moves nothing under it. */
+  touch-action: none;
+}
+.naming.shut .naming-card {
+  transform: scale(var(--grown-from));
+  opacity: 0;
+}
+.naming-card > h2 {
+  margin: 0 0 var(--title-gap);
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+/* Cut short, so the card fits above the keyboard. */
+.naming-said {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--dim);
+}
+.naming-card > .field {
+  margin: var(--field-gap);
+}
+.naming-card > .field:focus {
+  border: var(--field-line-typing);
+}

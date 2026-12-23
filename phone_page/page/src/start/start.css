@@ -1,0 +1,22 @@
+/* The form to create a Group (start.tsx), on one line, so it is clear of the keyboard on a small phone. */
+@import "../look/tokens.css";
+
+.new-group {
+  display: flex;
+  gap: var(--space-s);
+}
+/* As far in on every side, so its corners are concentric with the panel's. */
+.panel-leaf:has(> .new-group) {
+  padding: var(--panel-in-field);
+}
+.new-group > .field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: var(--field-beside);
+  border: none;
+}
+.new-group > .quiet-button {
+  width: auto;
+  padding: 0 var(--space-l);
+}

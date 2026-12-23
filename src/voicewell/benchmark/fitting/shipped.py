@@ -6,17 +6,17 @@ import re
 from dataclasses import asdict
 from pathlib import Path
 
-from voicewell import languages
 from voicewell.benchmark.clips import BenchmarkMaterial, kept_clips
 from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE, training_examples_said
-from voicewell.benchmark.fitting.examples import KeptTrainingExamples
-from voicewell.benchmark.fitting.fit import fitted, fitted_word_scorer, word_choices_of
+from voicewell.benchmark.fitting.examples import training_set
+from voicewell.benchmark.fitting.fit import choices_of, fitted
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.stopped import Stopped
 from voicewell.benchmark.stored_outputs import StoredModelOutputsOnShelf
-from voicewell.settings import Config
-from voicewell.transcript.voice_decision import VoiceDecisionNumbers
-from voicewell.transcript.word_scorer import WordScorerNumbers
+from voicewell.session.config import Config
+from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
+from voicewell.session.transcript.word_scorer import WordScorerNumbers
+from voicewell.shared import languages
 
 # The names the learned numbers' file holds each scorer's numbers under.
 _VOICE_DECISION = "VOICE_DECISION"
@@ -29,19 +29,17 @@ def fit_scorers(
     """Fits the Voice decision and the word scorer on English's Test set, heard with models at `builds`, by `code`
     playing `config`; writes them into `written_to` and says so. Raises Stopped naming each Clip with no outputs."""
     clips = kept_clips(material.test_set(SOURCE_LANGUAGE), mac.shelf, mac.local_copies)
-    stored_outputs = StoredModelOutputsOnShelf(mac.shelf, builds)
-    stored_outputs.copied_every(clips, mac.stored_outputs)
-    kept = KeptTrainingExamples(stored_outputs, mac.stored_outputs, code, config)
+    stored_outputs = StoredModelOutputsOnShelf(mac, builds)
+    stored_outputs.copied_every(clips)
     with mac.turn("scripts/fit-scorers"):
-        examples = [kept.of(clip) for clip in clips]
-    word_choices = [choice for each, _ in examples for choice in word_choices_of(each, SOURCE_LANGUAGE)]
-    _write(_VOICE_DECISION, fitted(each for each, _ in examples), written_to)
-    _write(_WORD_SCORER, fitted_word_scorer(word_choices), written_to)
-    made = sum(made_now for _, made_now in examples)
+        learned_from = training_set(clips, stored_outputs, code, config)
+    scorers = fitted([choices_of(each) for each in learned_from.examples])
+    _write(_VOICE_DECISION, scorers.decision, written_to)
+    _write(_WORD_SCORER, scorers.word_scorer, written_to)
     return (
         f"Fitted the Voice decision and the word scorer on {languages.english_name(SOURCE_LANGUAGE)}'s Test set's "
         f"{len(clips)} Clips, and wrote their numbers into {written_to}.\n"
-        f"{training_examples_said(made, len(clips) - made)}"
+        f"{training_examples_said(learned_from.made, learned_from.reused)}"
     )
 
 

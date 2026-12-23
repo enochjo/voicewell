@@ -1,0 +1,110 @@
+/* The conversation (conversation.tsx): Bubbles, a Voice's run close together, and notes among them. */
+@import "../look/tokens.css";
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--message-gap);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.feed > .continues {
+  margin-top: calc(var(--run-gap) - var(--message-gap));
+}
+/* A Voice's colours: its circle's fill, and a deeper shade for its letter and name. Unnamed, it is grey, its circle a
+   dashed ring. */
+.speaker.unnamed,
+.circle.unnamed {
+  color: var(--dim);
+}
+.circle.unnamed {
+  border: var(--waiting-ring);
+  background: transparent;
+}
+.speaker-1 {
+  --speaker-fill: var(--speaker-1-fill);
+  color: var(--speaker-1);
+}
+.speaker-2 {
+  --speaker-fill: var(--speaker-2-fill);
+  color: var(--speaker-2);
+}
+.speaker-3 {
+  --speaker-fill: var(--speaker-3-fill);
+  color: var(--speaker-3);
+}
+.speaker-4 {
+  --speaker-fill: var(--speaker-4-fill);
+  color: var(--speaker-4);
+}
+.speaker-5 {
+  --speaker-fill: var(--speaker-5-fill);
+  color: var(--speaker-5);
+}
+.speaker-6 {
+  --speaker-fill: var(--speaker-6-fill);
+  color: var(--speaker-6);
+}
+/* What a correction just changed: its glow is a layer of its own behind its words, so each fades by itself. */
+.corrected {
+  position: relative;
+}
+.corrected-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--glow-r);
+  background-color: var(--corrected-glow);
+  box-shadow: 0 0 0 var(--glow-spread) var(--corrected-glow);
+}
+.corrected-words {
+  position: relative;
+}
+/* With Reduce motion the glow doesn't fade: it shows for as long as the change counts as just made. */
+@media (prefers-reduced-motion: no-preference) {
+  .corrected-glow {
+    opacity: 0;
+  }
+}
+/* Partial words. Final ones are plain. */
+.partial {
+  text-decoration-line: underline;
+  text-decoration-style: var(--partial-line);
+  text-decoration-color: var(--dim);
+  text-underline-offset: var(--partial-line-offset);
+}
+.speaking-cue {
+  letter-spacing: var(--cue-letter-spacing);
+  color: var(--dim);
+}
+.beneath {
+  margin-top: var(--space-s);
+  font-size: var(--text-small);
+  color: var(--dim);
+}
+/* A strip rather than a border, which Safari rounds down to nothing at some places on the screen. */
+.beneath::before {
+  content: "";
+  display: block;
+  height: var(--separator-width);
+  margin-bottom: var(--space-s);
+  background: var(--separator);
+}
+.not-translated,
+.note-words {
+  font-size: var(--text-caption);
+  color: var(--dim);
+}
+/* A block, so a wrapped note's lines are as close as its small text asks. */
+.note-words {
+  display: block;
+}
+/* Centred over the Bubbles, its lines about equally long, so a wrapped one still reads as centred. */
+.note {
+  margin-block: var(--space-s);
+  padding-right: calc(var(--circle-column) + var(--space-s));
+  text-align: center;
+  text-wrap: balance;
+  /* A language's name stays whole, in scripts that would break anywhere. */
+  word-break: keep-all;
+}

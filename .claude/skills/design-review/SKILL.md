@@ -23,11 +23,13 @@ Start one new agent, which has none of this conversation, for all the Screens. G
 
 > Follow `<absolute path of this skill's folder>/REVIEWER.md`. The repository is `<absolute path of its root>`. The Screens: `<for each, its name, the Screen a tap opens it from if that one is here too, and the absolute paths of its picture, its measurements and where its marks go>`.
 
+The review is done when the reviewer's report arrives. Until then, go on with other work or end your turn.
+
 If you can't start an agent, stop and say so: you know what the design was meant to be, so your own judging doesn't stand in for the reviewer's.
 
 ## 4. Check the marked pictures
 
-Look at every marked picture. Each Screen named has one, and its captions read clearly. Draw any Screen that falls short again, which clears away its marks, then give it to a new reviewer, so the new one starts from the Screen alone. Drop whatever the reviewer reported that isn't in orange on the picture under a rule's title, and leave the rest of its judging as it gave it.
+Look at every marked picture. Each Screen named has one, and its captions read clearly. Where one falls short, draw that Screen again and give the new review to a new reviewer, who then starts from the Screen alone. Drop whatever the reviewer reported that isn't in orange on the picture under a rule's title, and leave the rest of its judging as it gave it.
 
 ## 5. Report
 

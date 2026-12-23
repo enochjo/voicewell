@@ -1,0 +1,129 @@
+/* The parts more than one place is drawn with (parts.tsx). */
+@import "../look/tokens.css";
+
+.button {
+  display: block;
+  width: 100%;
+  min-height: var(--button-quiet);
+  padding: 0 var(--space-s);
+  border-radius: var(--quiet-r);
+  font-weight: var(--weight-strong);
+  text-align: center;
+}
+.main-button {
+  min-height: var(--button);
+  border-radius: var(--button-r);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.quiet-button {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.danger-button {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+/* One that can't be tapped yet is grey, so it doesn't look tappable. */
+.button:disabled {
+  background: var(--track);
+  color: var(--dim);
+}
+/* Google's sign-in button, which draws itself; a plain one stands in for it off a real phone. */
+.google-button {
+  display: flex;
+  justify-content: center;
+  min-height: var(--button);
+}
+.google-button > button {
+  width: 100%;
+  border: var(--google-border);
+  border-radius: var(--button-r);
+  background: var(--google-fill);
+  color: var(--google-ink);
+}
+/* A field a name is typed in. */
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--field);
+  border: var(--field-line);
+  border-radius: var(--field-r);
+  outline: none;
+  padding: 0 var(--space-m);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-input);
+}
+.field::placeholder {
+  color: var(--dim);
+  opacity: var(--shown);
+}
+/* Choices to pick one of, centred in two columns. */
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--choice-gap);
+}
+.choice {
+  min-width: 0;
+  min-height: var(--choice);
+  border-radius: var(--choice-r);
+  padding: 0 var(--choice-in);
+  font-size: var(--text-control);
+  text-align: center;
+}
+.choice.chosen {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+.choice.adds {
+  color: var(--accent);
+}
+/* A switch: a white knob on grey, with green fading in over the grey as it goes on. */
+.switch {
+  display: block;
+  position: relative;
+  width: var(--switch-wide);
+  height: var(--switch-high);
+}
+.switch,
+.switch-fill,
+.switch-knob {
+  border-radius: var(--round);
+}
+.switch {
+  background: var(--track);
+}
+.switch-fill,
+.switch-knob {
+  position: absolute;
+  inset: 0;
+}
+.switch-fill {
+  background: var(--switch-on);
+  opacity: 0;
+}
+.switch.on > .switch-fill {
+  opacity: var(--shown);
+}
+.switch-knob {
+  inset: var(--switch-in) auto var(--switch-in) var(--switch-in);
+  aspect-ratio: 1;
+  background: var(--surface);
+}
+.switch.on > .switch-knob {
+  transform: translateX(var(--switch-goes));
+}
+/* A name people made, such as a Group's. Only this, and what the naming card quotes, may be cut short. */
+.made-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Every button held down dims the same way, so a tap shows it registered. */
+button:active {
+  opacity: var(--pressed);
+}

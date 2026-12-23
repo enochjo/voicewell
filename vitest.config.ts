@@ -5,6 +5,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["**/*.test.ts"],
-    globalSetup: ["./scripts/memory_budget.mjs"],
+    globalSetup: ["./scripts/running_tests/memory_budget.mjs"],
   },
 });

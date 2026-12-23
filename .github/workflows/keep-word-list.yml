@@ -1,0 +1,21 @@
+# Keeps the word list in GitHub's cache for every pull request's Tests. A pull request finds only what its own runs and
+# the branch it merges into, or main, have cached, so a new one would otherwise ask openslr.org again.
+name: Keep the word list
+
+on:
+  push:
+    # The branches pull requests merge into.
+    branches: [main, phone-page-redesign]
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/word-list

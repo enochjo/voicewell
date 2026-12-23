@@ -18,9 +18,9 @@ stage() {
 list_research_notes() {
   local staged
   staged=$(mktemp -d)
-  git ls-files -z -- ':(glob)docs/research/*.md' scripts/research_index.py \
+  git ls-files -z -- ':(glob)docs/research/*.md' scripts/checks/{research_index,generated}.py \
     | git checkout-index -z --stdin --prefix="$staged/"
-  if uv run --no-project --quiet python "$staged/scripts/research_index.py" write; then
+  if uv run --no-project --quiet python "$staged/scripts/checks/research_index.py" write; then
     cp "$staged/docs/research/_index.md" docs/research/_index.md
     stage docs/research/_index.md
   fi
@@ -43,10 +43,11 @@ done < <(git -c core.quotePath=false diff --cached --name-only --diff-filter=d \
 
 # In a shell of its own, as setting up ends the shell it can't be done in.
 (
-  # shellcheck source=scripts/entry.sh
-  source scripts/entry.sh
+  # shellcheck source=scripts/shared_shell/entry.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/../shared_shell/entry.sh"
   match_lock_files
   if ((${#python[@]})); then
+    uv run --frozen --quiet ruff check --quiet --select I --fix -- "${python[@]}"
     uv run --frozen --quiet ruff format -- "${python[@]}"
     stage "${python[@]}"
   fi

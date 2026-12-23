@@ -22,31 +22,32 @@ import soundfile
 # The Benchmark's interface offers its commands with their outside systems handed in (see `voicewell.benchmark`), so
 # these tests enter where scripts/bench does.
 from voicewell.benchmark import (
+    SHIPPED_CONFIG,
     BenchmarkMaterial,
     Command,
     Conditions,
+    Config,
+    Mac,
     MakingStoredModelOutputs,
     Play,
     PlayedOn,
-    SHIPPED_CONFIG,
-    Config,
+    StoredModelOutputsOnShelf,
     TranslationBenchmark,
     TranslationDirection,
-    Mac,
-    StoredModelOutputsOnShelf,
-    play,
     command_asked,
+    hear,
     hear_on_gpus,
     heard_on_the_gpu,
     kept_clips,
+    play,
 )
-from voicewell.benchmark.translation.quality_estimator.fake import FakeQualityEstimator
-from voicewell.bubbles.translator.fake import FakeTranslator
-from voicewell.clock.stepped import SteppedClock
-from voicewell.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
-from voicewell.home_shelf.fake import FakeHomeShelf
-from voicewell.renting import Card, Renting
-from voicewell.renting.runpod.fake import FakeRunPod
+from voicewell.benchmark.parts.translation.quality_estimator.fake import FakeQualityEstimator
+from voicewell.front_desk.renting import Card, CardPicker
+from voicewell.front_desk.renting.runpod.fake import FakeRunPod
+from voicewell.session.bubbles.translator.fake import FakeTranslator
+from voicewell.session.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
+from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
 # What a run of these tests reserves of the Mac's memory budget, in MB, for torch and the word lists' language model:
 # its most resident memory, 653 MB under /usr/bin/time -l, less a bare pytest run's 42 MB.
@@ -131,8 +132,8 @@ def git(checkout: Path, *arguments: str) -> str:
 
 
 # Voicewell's code in a checkout: its translation part, Bubbles, and its Transcript, outside the translation part.
-BUBBLES = "src/voicewell/bubbles/__init__.py"
-TRANSCRIPT = "src/voicewell/transcript/__init__.py"
+BUBBLES = "src/voicewell/session/bubbles/__init__.py"
+TRANSCRIPT = "src/voicewell/session/transcript/__init__.py"
 
 
 def committed(checkout: Path, code: str) -> str:
@@ -215,21 +216,19 @@ def gpus_making_stored_outputs(
     for name in ("pyproject.toml", "uv.lock", "src/code.py"):
         (checkout / name).write_text("# code\n")
     gpus = MakingStoredModelOutputs(
-        test_set, BUILDS, Renting(runpod, clock), {"TIGRIS_HOME_SECRET": "secret"}, checkout
+        test_set, BUILDS, CardPicker(runpod, clock), {"TIGRIS_HOME_SECRET": "secret"}, checkout
     )
     return runpod, gpus
 
 
 def a_mac(shelf: FakeHomeShelf, tmp_path: Path) -> Mac:
-    return Mac(shelf, tmp_path / "benchmark", SteppedClock(), 1)
+    return Mac(shelf, tmp_path / "benchmark", SteppedClock())
 
 
 def usable(shelf: FakeHomeShelf, fingerprint: str, tmp_path: Path) -> list[str]:
     """The Clips of the set `fingerprint` with Stored model outputs that replay for today's models, in set order."""
     clips = kept_clips(fingerprint, shelf, tmp_path / "benchmark" / "test-sets")
-    replaying = StoredModelOutputsOnShelf(shelf, BUILDS).usable_of(
-        clips, tmp_path / "benchmark" / "stored-model-outputs"
-    )
+    replaying = StoredModelOutputsOnShelf(a_mac(shelf, tmp_path), BUILDS).usable_of(clips)
     return [clip.name for clip in clips if clip.name in replaying]
 
 
@@ -337,7 +336,7 @@ def a_two_phone_set(
             )
             for line in clips[clip.name]
         ]
-        StoredModelOutputsOnShelf(shelf, BUILDS).hear(clip, FakeListener(script, BUILDS), A5000)
+        hear(shelf, clip, FakeListener(script, BUILDS), A5000)
     return fingerprint
 
 
@@ -360,7 +359,7 @@ def run_again(tmp_path: Path, asked: Sequence[str], mac: TheMac) -> Path:
     assert isinstance(playing, Play)
     working_copy = the_working_copy(tmp_path)
     return play(
-        Mac(mac.shelf, mac.benchmark_folder, mac.clock, 1),
+        Mac(mac.shelf, mac.benchmark_folder, mac.clock),
         Conditions(mac.material, BUILDS, working_copy),
         playing.part,
         PlayedOn(git(working_copy, "rev-parse", "HEAD"), False),

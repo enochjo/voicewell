@@ -2,7 +2,7 @@
   // The Harness, run by Node, and in the page it drives, so it sees both's names. It uses the try page.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["es2023", "es2024.promise", "dom", "dom.iterable"],
+    "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node"],
     "outDir": "../../node_modules/.cache/types/harness"
   },

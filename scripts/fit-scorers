@@ -3,4 +3,4 @@
 # their learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark reads it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec scripts/bench fit-scorers "$PWD/src/voicewell/transcript/learned_numbers.py"
+exec scripts/bench fit-scorers "$PWD/src/voicewell/session/transcript/learned_numbers.py"

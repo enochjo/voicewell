@@ -19,7 +19,7 @@ hear_the_clips() (
   cd "$(mktemp -d)"
   on_the_shelf -o code.tar.gz | tar xz
   # The Benchmark's command module reaches every adapter, so the Front desk's group comes too.
-  bash src/voicewell/renting/install_on_a_gpu.sh --group session --group torch-cuda --group benchmark --group front-desk
+  bash src/voicewell/front_desk/renting/install_on_a_gpu.sh --group session --group torch-cuda --group benchmark --group front-desk
   echo "Installed in $SECONDS s; hearing the Clips."
   # Hearing stops starting clips in time by itself; should one hang, it is stopped at VOICEWELL_HEARING_ENDS_BY all the
   # same, so the script ends, and RunPod deletes the GPU, before RunPod's 2-hour stop would leave it only stopped.

@@ -1,0 +1,126 @@
+/* A list of rows that open in place (rows.tsx). A row is the same height open or shut. */
+@import "../look/tokens.css";
+
+.rows {
+  position: relative;
+}
+.row-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-m);
+  width: 100%;
+  min-height: var(--row);
+  color: var(--ink);
+  text-align: start;
+  white-space: nowrap;
+}
+.row-head.danger {
+  color: var(--danger);
+}
+.row-head > .icon {
+  flex-shrink: 0;
+  width: var(--icon);
+  height: var(--icon);
+}
+/* Always as wide as its words in bold, so turning bold as it opens moves nothing. */
+.row-label {
+  flex: none;
+}
+.row-label::after {
+  content: attr(data-strongest) / "";
+  display: block;
+  visibility: hidden;
+  overflow: hidden;
+  height: 0;
+  font-weight: var(--weight-strong);
+}
+.row-head[aria-expanded="true"] > .row-label {
+  font-weight: var(--weight-strong);
+}
+/* It takes the room left, so a change of value moves nothing. "Bahasa Indonesia" goes on two lines, close enough to keep
+   the row its height. At larger text sizes, a word too long goes under the label. Nothing is cut short. */
+.row-end {
+  display: grid;
+  flex: 1 0 auto;
+  align-items: center;
+  align-self: stretch;
+  width: var(--value-least);
+  color: var(--dim);
+  line-height: var(--line-value);
+  text-align: end;
+  white-space: normal;
+  word-break: keep-all;
+}
+.row-end:not(:last-child) {
+  margin-right: calc(var(--space-m) + var(--icon-fold));
+}
+.row-end > * {
+  margin-left: auto;
+}
+/* It stays at the row's end, wherever the value goes. */
+.row-fold {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  color: var(--dim);
+}
+.row-fold > .icon {
+  width: var(--icon-fold);
+  height: var(--icon-fold);
+}
+.row-head[aria-expanded="true"] > .row-fold {
+  transform: rotate(var(--turned-over));
+}
+/* Shut, what is under a row takes no room: it hangs just above where it opens, all of it cut off. */
+.row-under {
+  position: relative;
+}
+.row-cut {
+  overflow: hidden;
+}
+.row-under[inert] > .row-cut {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translateY(calc(-1 * var(--own-size)));
+}
+.row-under[inert] > .row-cut > .row-held {
+  transform: translateY(var(--own-size));
+}
+.row-held {
+  padding: var(--row-under-in);
+}
+/* A main button here is no taller or rounder than the quiet ones. */
+.row-held .main-button {
+  min-height: var(--button-quiet);
+  border-radius: var(--quiet-r);
+}
+.row-says {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+/* The line and the note that takes its place lie on each other, so the button under them stays put. */
+.row-line {
+  display: grid;
+}
+.row-line > .answered {
+  visibility: hidden;
+}
+.row-line > p {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--text-small);
+}
+/* Start's panel holds a tighter list. */
+.panel-leaf .row-head {
+  min-height: var(--row-inside);
+  font-size: var(--text-row-inside);
+}

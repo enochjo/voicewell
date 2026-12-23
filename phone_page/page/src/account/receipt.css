@@ -1,0 +1,67 @@
+/* A Receipt (receipt.tsx): whole, as a till prints one; and in short, in the page's own look. */
+@import "../look/tokens.css";
+
+.receipt {
+  margin-top: var(--space-s);
+  border-radius: var(--receipt-r);
+  padding: var(--receipt-in);
+  background: var(--surface);
+  font-family: var(--font-receipt);
+}
+.receipt > p,
+.receipt-short p {
+  margin: 0;
+  line-height: var(--line-receipt);
+}
+.receipt > p,
+.receipt-rule,
+.receipt-short {
+  font-size: var(--text-receipt);
+}
+.receipt-middle,
+.receipt-name {
+  text-align: center;
+}
+/* Letter spacing puts room after its last letter, so its first gets the same. */
+.receipt > .receipt-name {
+  padding-left: var(--receipt-letter-spacing);
+  font-size: var(--text-receipt-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--receipt-letter-spacing);
+}
+.receipt-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--receipt-gap);
+}
+.receipt-line > :last-child {
+  margin-left: auto;
+  text-align: end;
+}
+.receipt-line.head,
+.receipt-line.total {
+  font-weight: var(--weight-strong);
+}
+.receipt > .receipt-line.total {
+  font-size: var(--text-receipt-total);
+}
+/* More characters than fit across. The rest wrap, and are cut off. */
+.receipt-rule {
+  overflow: hidden;
+  height: var(--line-receipt-rule);
+  line-height: var(--line-receipt-rule);
+  text-align: center;
+  word-break: break-all;
+}
+.receipt-rule::after {
+  content: "------------------------------------------------------------";
+}
+.receipt-rule.double::after {
+  content: "============================================================";
+}
+.receipt-short {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--receipt-half-least), 1fr));
+  gap: 0 var(--receipt-halves);
+}

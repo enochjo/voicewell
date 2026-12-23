@@ -6,25 +6,18 @@ import itertools
 from collections.abc import Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
-from voicewell import languages
-from voicewell.benchmark.part import ClauseRule
-from voicewell.benchmark.viewer.file import (
-    ErrorFound,
-    ErrorKind,
-    ErrorStatus,
-    ViewerClause,
-    ViewerClip,
-    ViewerFile,
-    WrongWord,
-)
+from voicewell.benchmark.parts import ClauseErrorKind, ClauseRule, Metrics
+from voicewell.benchmark.viewer.sent import DiarizationErrorKind, ErrorFound, ErrorStatus
+from voicewell.benchmark.viewer_file import ViewerClause, ViewerClip, ViewerFile, WrongWord
+from voicewell.shared import languages
 
 # Each kind of word shown wrong, as its Errors are named, in the order Errors at one moment are listed.
-_DIARIZATION_KINDS: dict[str, ErrorKind] = {
+_DIARIZATION_KINDS: dict[str, DiarizationErrorKind] = {
     "deletion": "Deletions",
     "substitution": "Substitutions",
     "speaker confusion": "Speaker confusion",
 }
-_KINDS: list[ErrorKind] = [*_DIARIZATION_KINDS.values(), "Voice split"]
+_KINDS: list[DiarizationErrorKind] = [*_DIARIZATION_KINDS.values(), "Voice split"]
 
 
 @dataclass(frozen=True)
@@ -38,24 +31,19 @@ class _Found:
 
 
 # An Error's key, alike in both runs when it is the same Error: its place's picker value, its kind, and where in it.
-type _Key = tuple[str, ErrorKind, Hashable]
+type _Key = tuple[str, DiarizationErrorKind | ClauseErrorKind, Hashable]
 
 
-def errors_found(
-    last_run: ViewerFile | None,
-    this_run: ViewerFile,
-    source: str,
-    target: str | None,
-    rules: Mapping[ErrorKind, ClauseRule],
-) -> tuple[ErrorFound, ...]:
-    """Every Error of `this_run`, said in `source` and translated into `target` unless None, a Clause's by `rules`, and
-    of `last_run`, None for none, in the order they happened, matched by Clip, kind and turn or Clause."""
+def errors_found(last_run: ViewerFile | None, this_run: ViewerFile, metrics: Metrics) -> tuple[ErrorFound, ...]:
+    """Every Error of `this_run`, read by `metrics`, and of `last_run`, None for none, in the order they happened, matched
+    by Clip, kind and turn or Clause."""
+    source, direction, rules = metrics.identity.source, metrics.identity.direction, metrics.clause_rules
     last = {} if last_run is None else dict(_diarization(last_run, source)) | dict(_translation(last_run, rules))
     this = dict(_diarization(this_run, source)) | dict(_translation(this_run, rules))
     showed_last = {} if last_run is None else _showed(last_run)
     showed_this = _showed(this_run)
     places = list(dict.fromkeys(place for place, _ in (*showed_this, *showed_last)))
-    kinds = [*_KINDS, *rules]
+    kinds: list[DiarizationErrorKind | ClauseErrorKind] = [*_KINDS, *rules]
     errors = []
     for key in dict.fromkeys([*this, *last]):
         place, kind, where = key
@@ -69,8 +57,7 @@ def errors_found(
             ErrorFound(
                 kind,
                 status,
-                source,
-                target if kind in rules else None,
+                direction.target if direction is not None and kind in rules else None,
                 place,
                 found.from_s,
                 found.to_s,
@@ -82,13 +69,12 @@ def errors_found(
     return tuple(sorted(errors, key=lambda error: (places.index(error.place), error.from_s, kinds.index(error.kind))))
 
 
-def _translation(run: ViewerFile, rules: Mapping[ErrorKind, ClauseRule]) -> Iterator[tuple[_Key, _Found]]:
+def _translation(run: ViewerFile, rules: Mapping[ClauseErrorKind, ClauseRule]) -> Iterator[tuple[_Key, _Found]]:
     """A run's Errors of translation, each by its Clip, kind and Clause, its words and when said: one for each rule
     a Clause breaks as it showed at last, from its first word said until its translation first reached the reader."""
     for clip in run.clips:
-        clock = clip.phones[0]
         for clause in clip.clauses:
-            shown_s = clock.recording_at_session_start + clock.recording_seconds_per_session_second * clause.shown_at
+            shown_s = clip.phones[0].recording_at(clause.shown_at)
             for kind, breaks in rules.items():
                 if breaks(clause.said, clause.final, clause.latency_s):
                     yield (
@@ -130,7 +116,7 @@ def _diarization(run: ViewerFile, source: str) -> Iterator[tuple[_Key, _Found]]:
         scored_in = languages.scoring_unit(source)
         apart = "" if scored_in is languages.ScoredIn.CHARACTERS else " "
         split = {(whose.speaker, voice) for whose in clip.who_is_who if len(whose.voices) > 1 for voice in whose.voices}
-        found: dict[tuple[int, ErrorKind], list[WrongWord]] = {}
+        found: dict[tuple[int, DiarizationErrorKind], list[WrongWord]] = {}
         for word in clip.wrong_words:
             split_off = word.kind == "speaker confusion" and (clip.reference[word.turn].speaker, word.voice) in split
             found.setdefault((word.turn, "Voice split" if split_off else _DIARIZATION_KINDS[word.kind]), []).append(

@@ -1,13 +1,13 @@
-"""scripts/gpus, on the Mac: plugs RunPod in with the key scripts/gpus read from the Keychain, and runs Renting's
+"""scripts/gpus, on the Mac: plugs RunPod in with the key scripts/gpus read from the Keychain, and runs its
 command."""
 
 import asyncio
 import os
 import sys
 
-from voicewell.clock.adapter import SystemClock
-from voicewell.renting import gpus_command
-from voicewell.renting.runpod.adapter import RunPodAdapter
+from voicewell.front_desk.renting.runpod.adapter import RunPodAdapter
+from voicewell.front_desk.renting.runpod.command import gpus_command
+from voicewell.shared.clock.adapter import SystemClock
 
 
 def main() -> None:

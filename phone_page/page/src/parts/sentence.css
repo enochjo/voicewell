@@ -1,0 +1,72 @@
+/* A place that says itself in one sentence (sentence.tsx). */
+@import "../look/tokens.css";
+
+/* As tall as the page between Safari's controls, with its button at the end. The keyboard lies over it, so moves nothing. */
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--place-gap);
+  box-sizing: border-box;
+  height: var(--page-height);
+  padding: var(--page-top) var(--page-right) var(--place-bottom) var(--page-left);
+}
+.place-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--head);
+  font-weight: var(--weight-strong);
+}
+.sentence {
+  margin: 0;
+  font-size: var(--text-sentence);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-sentence);
+  letter-spacing: var(--sentence-letter-spacing);
+  overflow-wrap: break-word;
+}
+.place-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin-top: auto;
+}
+.place-line {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--dim);
+}
+/* A line keeps its height whatever its words are. */
+.sentence-line {
+  display: flex;
+  align-items: center;
+  min-height: var(--sentence-line);
+}
+.sentence-line.two {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-height: calc(2 * var(--sentence-line));
+}
+/* With its margins, as tall as its line, on either one. */
+.sentence-line.two > .sentence-pick {
+  margin-block: var(--pick-line-gap);
+}
+.sentence-words {
+  flex-shrink: 0;
+  white-space: pre;
+}
+.sentence-pick {
+  border-radius: var(--pick-r);
+  padding: 0 var(--pick-in);
+  background: var(--accent-wash);
+  color: var(--accent);
+  line-height: var(--line-pick);
+}
+.sentence-pick[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sentence-pick:disabled {
+  background: var(--track);
+  color: var(--dim);
+}
