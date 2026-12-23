@@ -9,10 +9,10 @@ from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import Beat, Heard, HeardBeat
 from voicewell.session.trace import HeardWord
 from voicewell.session.transcript.changes import Word
+from voicewell.session.transcript.decoding import Decoder
 from voicewell.session.transcript.sayings import Sayings
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import Kind, Spot, WordScorerNumbers, spots_of, surest
-from voicewell.session.transcript.word_statistics import WordStatistics
 from voicewell.shared import languages
 
 
@@ -59,7 +59,7 @@ class Words:
     ) -> None:
         # The session's Source languages, from the next beat on.
         self.source_languages = source_languages
-        self._statistics = WordStatistics(entries)
+        self._decoder = Decoder(entries)
         self._scorer = scorer
         self._who = who
         self._say = say
@@ -169,12 +169,9 @@ class Words:
 
     def _words_of(self, heard: Heard, beat: Beat) -> list[HeardWord]:
         """The words `heard`'s Phone heard in its Grid run at `beat`."""
-        # One language's word list would push the others' words out, so it is leant on only where all name the same.
-        named = {languages.word_list(code) for code in self.source_languages}
-        word_list = named.pop() if len(named) == 1 else None
         return [
             HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.sureness)
-            for word in self._statistics.words(heard.guesses, self._in_source_scripts, word_list)
+            for word in self._decoder.words(heard.guesses, self._in_source_scripts)
         ]
 
     def _in_source_scripts(self, spelling: str) -> bool:

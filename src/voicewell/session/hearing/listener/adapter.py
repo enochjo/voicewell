@@ -213,7 +213,7 @@ class _GpuSessionModels:
                 logits = self._models.speech_model(
                     input_values=heard[:, None].to(self._models.speech_model.dtype)
                 ).logits
-                # Log scores, never plain chances, which a word-statistics decoder misreads.
+                # Log scores, never plain chances, which the decoder misreads.
                 scores = logits.float().log_softmax(dim=-1)
                 # Likeliest first, equal scores by the lowest token, so a GPU picks the same guesses every time.
                 ranked = (-scores).sort(dim=-1, stable=True)

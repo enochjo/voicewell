@@ -45,11 +45,9 @@ session = [
     "transformers==5.24.1",
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
-    # Decodes the speech model's kept guesses with word statistics, on the session's CPU. It caps NumPy
-    # below 2, which it runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
+    # Decodes the speech model's kept guesses into words, on the session's CPU. It caps NumPy below 2, which it
+    # runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
     "pyctcdecode==0.5.0",
-    # Reads the word list, a KenLM word list, for pyctcdecode. It ships only its source, so every install compiles it.
-    "kenlm==0.3.0",
     # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
     # Runs GlotLID, which tells apart Spoken languages sharing a script by their heard words, on the session's CPU.
@@ -215,7 +213,7 @@ warn_unreachable = true
 files = ["src", "scripts"]
 
 # torchaudio ships no type information; Hearing's converter is its one user. Nor do the Benchmark's room
-# simulator and FLAC library, and no stubs exist for them; nor does KenLM, which reads the word list, nor
+# simulator and FLAC library, and no stubs exist for them; nor does
 # CHiME-8's text clean-up, nor fastText, which runs GlotLID.
 [[tool.mypy.overrides]]
 module = [
@@ -225,7 +223,6 @@ module = [
     "soundfile",
     "meeteval",
     "meeteval.*",
-    "kenlm",
     "chime_utils.*",
     "fasttext",
 ]

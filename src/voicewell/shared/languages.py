@@ -25,7 +25,6 @@ __all__ = [
     "scoring_units",
     "speakable",
     "visible_characters",
-    "word_list",
     "written_scripts",
 ]
 
@@ -65,9 +64,6 @@ class _Language:
     length_vs_english: float | None = None
     # GlotLID's label for it, where that isn't its code.
     glotlid_label: str | None = None
-    # Its own word list's name, never a yes or no, so none borrows another's: none until its Benchmark shows one helps,
-    # as no list is the one way of decoding that is the same in every language (research #870).
-    word_list: str | None = None
     # Whether it is cleaned up before scoring as CHiME-8 does, so its scores compare with CHiME-8's, not as every other.
     scored_as_chime_8: bool = False
 
@@ -89,7 +85,6 @@ _LANGUAGES = {
             _WORDS,
             ("Latn",),
             length_vs_english=1.0,
-            word_list="librispeech-3-gram",
             scored_as_chime_8=True,
         ),
         _Language("spa_Latn", "es", "Español", "Spanish", _READABLE, _WORDS, ("Latn",), length_vs_english=1.15),
@@ -181,11 +176,6 @@ def english_name(code: str) -> str:
 def own_name(code: str) -> str:
     """The language's name in its own script, as a reader sees it."""
     return _LANGUAGES[code].own_name
-
-
-def word_list(code: str) -> str | None:
-    """The name of the word list of the language's words the decoder leans on when it is spoken, or None for none."""
-    return _LANGUAGES[code].word_list
 
 
 def written_scripts() -> tuple[str, ...]:

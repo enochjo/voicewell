@@ -10,12 +10,9 @@ line_pause_seconds = 0.7
 # The longest line length: a Saved line is cut before a word that would take it past this many seconds from its first
 # word's start. An unmeasured starting value.
 longest_line_seconds = 20.0
-# Decoding: how much the word list weighs against the speech model, what each word earns, how many of the speech
-# model's guesses at each stretch are kept (at most as many as it gives), and how many candidate texts (at least 1).
-# Tuned on the Tuning clip set for the right words from the right person (#428). A word bonus of 0 (#97) turned
-# misheard words into missed ones.
-word_list_weight = 0.5
-word_bonus = 1.5
+# Decoding: how many of the speech model's guesses at each stretch are kept (at most as many as it gives), and how many
+# candidate texts (at least 1). Tuned with English's word list, since deleted (#428, #1277); keeping 8 guesses without it
+# did no better on the Diarization benchmark.
 kept_guesses = 3
 beam = 50
 # How long, in seconds, Turns and the Diarizer's frames are remembered: longer than any word, than a beat's window and

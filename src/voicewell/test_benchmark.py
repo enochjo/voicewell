@@ -49,9 +49,9 @@ from voicewell.session.hearing.listener.fake import WORD_SECONDS, FakeListener, 
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
-# What a run of these tests reserves of the Mac's memory budget, in MB, for torch and the word lists' language model:
-# its most resident memory, 653 MB under /usr/bin/time -l, less a bare pytest run's 42 MB.
-MEMORY_MB = 610
+# What a run of these tests reserves of the Mac's memory budget, in MB, for torch: its most
+# resident memory, 421 MB under /usr/bin/time -l, less a bare pytest run's 42 MB.
+MEMORY_MB = 380
 
 # The models' builds the Listener's fake is at, and a Card its Stored model outputs were made on.
 BUILDS = ("speech model 1", "diarizer 1")

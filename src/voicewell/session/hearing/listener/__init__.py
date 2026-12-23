@@ -36,8 +36,8 @@ class Window:
 
 class Guess(NamedTuple):
     """One of the speech model's guesses at what was said over a stretch: some letters, a word break " ", or "" for
-    nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, so a decoder
-    that weighs guesses by word statistics can take it as it is."""
+    nothing new, with the model's log score for it, higher for likelier. A log score, never a plain chance, as the
+    decoder adds them up."""
 
     # A named pair rather than a class of its own: Stored model outputs hold millions, and reading one back as pairs
     # is about a third quicker and smaller.

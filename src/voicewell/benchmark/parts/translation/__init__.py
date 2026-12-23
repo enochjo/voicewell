@@ -78,8 +78,8 @@ class TranslationBenchmark:
             dials=lambda _clip: dials,
             translator=requests,
             answered_after_s=_ANSWER_SECONDS,
-            # Its Target language is no Source language, unlike in a session, so the reader leaves hearing, and English's
-            # word list, as they would be without it.
+            # Its Target language is no Source language, unlike in a session, so the reader leaves hearing as it
+            # would be without it.
             reader=(READER, self.direction.target),
             hand_offs=HandOffs(run.mac.hand_offs, run.code, run.config),
             finished=finished,

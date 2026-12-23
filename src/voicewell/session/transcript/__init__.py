@@ -9,13 +9,13 @@ from voicewell.session.group_voices import EnrolledVoice
 from voicewell.session.hearing import HeardBeat
 from voicewell.session.trace import Recorder
 from voicewell.session.transcript.changes import LiveLineHeard, SavedLine, TranscriptChange, VoicesMerged, Word
+from voicewell.session.transcript.decoding import remembering_decoding
 from voicewell.session.transcript.learned_numbers import VOICE_DECISION, WORD_SCORER
 from voicewell.session.transcript.lines import Lines
 from voicewell.session.transcript.sayings import Sayings
 from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import WordScorerNumbers
-from voicewell.session.transcript.word_statistics import remembering_decoding
 from voicewell.session.transcript.words import Words
 
 __all__ = [

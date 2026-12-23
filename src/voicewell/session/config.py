@@ -63,8 +63,6 @@ class WordsAndLines:
 
     line_pause_seconds: float = field(metadata=_over(0.0))
     longest_line_seconds: float = field(metadata=_over(0.0))
-    word_list_weight: float = field(metadata=_at_least(0.0))
-    word_bonus: float
     kept_guesses: int = field(metadata=_at_least(1))
     beam: int = field(metadata=_at_least(1))
     turns_remembered_seconds: float = field(metadata=_over(0.0))

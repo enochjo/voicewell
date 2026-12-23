@@ -6,8 +6,8 @@ from voicewell.session.transcript.word_scorer import WordScorerNumbers
 
 # The word scorer's numbers, each weight in its input's own units.
 WORD_SCORER = WordScorerNumbers(
-    nothing_start=8.2335,
-    word_sureness=11.0425,
+    nothing_start=10.3259,
+    word_sureness=13.3437,
 )
 
 # The Voice decision's numbers: the weight of "someone new", and each input's weight, in its own units.
