@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { argv, stdout } from "node:process";
 import { parseSync } from "rolldown/utils";
 
-// The comments of each TypeScript file named, for scripts/checks/comment_lengths.py, as JSON: per file, each run of
-// comment lines in a row, its first line, its lines of words, and what it is on: a function, class, setting or the
+// The comments of each TypeScript file named, for scripts/checks/comments.py, as JSON: per file, each run of
+// comment lines in a row, its first line, its lines of words, its text, and what it is on: a function, class, setting or the
 // module.
 
 // Marks for a tool, not comments for a reader.
@@ -77,16 +77,18 @@ function comments(path) {
     if (last !== undefined && first <= lineOf(last.end) + 1) {
       last.end = comment.end;
       last.lines += worded(comment.value);
+      last.text += `\n${comment.value}`;
     } else {
-      runs.push({ start: comment.start, end: comment.end, line: first, lines: worded(comment.value) });
+      const { start, end, value } = comment;
+      runs.push({ start, end, line: first, lines: worded(value), text: value });
     }
   }
-  return runs.map(({ start, end, line, lines }) => {
+  return runs.map(({ start, end, line, lines, text }) => {
     const after = source.slice(end).match(/^[\s|&]*/)[0];
     const onModule = source.slice(0, start).trim() === "" && /\n\s*\n/.test(after);
     const on = onModule ? { of: "module", name: undefined } : onWhat(starts.get(end + after.length) ?? []);
-    if (on.of === "inside" && source.slice(0, start).trim() === "") return { line, lines, of: "module" };
-    return { line, lines, ...on };
+    if (on.of === "inside" && source.slice(0, start).trim() === "") return { line, lines, text, of: "module" };
+    return { line, lines, text, ...on };
   });
 }
 

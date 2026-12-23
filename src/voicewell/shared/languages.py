@@ -301,7 +301,8 @@ def _chime_8_clean_up() -> Callable[[str], str]:
     # Only the Benchmark scores, and only the Benchmark installs CHiME-8's clean-up.
     from chime_utils.text_norm.whisper_like import EnglishTextNormalizer
 
-    return EnglishTextNormalizer()  # type: ignore[no-any-return]
+    clean_up: Callable[[str], str] = EnglishTextNormalizer()
+    return clean_up
 
 
 # Words in brackets or parentheses, which say how something was said rather than what.

@@ -142,10 +142,22 @@ check named-commands "the documents agents follow name only commands that exist"
   "CLAUDE.md, the documents it leads to and the scripts name only commands that exist." \
   "name the command that does this job now, or take the instruction out." \
   uv run --locked python scripts/checks/named_commands_exist.py
-check comment-lengths "comments state their promise, briefly, and say why in a line" \
-  "an interface comment is at most 2 lines on a function and 4 on a class or module, and an inside comment at most 2 lines in a row." \
-  "cut an interface comment to what callers may rely on, and an inside one to the reason; if it can't be short, reshape the module." \
-  uv run --locked python scripts/checks/comment_lengths.py
+check comments "comments state their promise, briefly, and say why in a line" \
+  "an interface comment is at most 2 lines on a function and 4 on a class or module, and names no issue, spec or decision record; an inside comment is at most 2 lines in a row." \
+  "cut an interface comment to what callers may rely on, and an inside one to the reason; if it can't be short, reshape the module. Say what a numbered issue or record decided, not its number." \
+  uv run --locked python scripts/checks/comments.py
+check folders "each file sits in the narrowest folder that holds everything that uses it, and no folder is named for a kind of file" \
+  "a file's path says how far a change to it can reach: it sits in a shared folder only when several sides use it, and a folder is named for its job, never utils, helpers or types." \
+  "move each file named above to the folder it names, with its tests; rename a folder for the job its files do together, or move each beside what uses it." \
+  uv run --locked python scripts/checks/folders.py
+check settings-reader "only read_settings looks into the environment" \
+  "a program reads all its settings at once as it starts, through read_settings, so a missing one stops it before any work and is named." \
+  "add the setting to the dataclass the program's startup gives read_settings, and hand its value to what needs it." \
+  uv run --locked python scripts/checks/settings_reader.py
+check silenced "every comment that silences a check says why" \
+  "a check is silenced only where it misreads correct code, and the comment says why the code is correct." \
+  "change the code so that the check passes; only if the code is correct as it is, add the reason: '# noqa: RULE - why', '# type: ignore[code]  # why', '# shellcheck disable=CODE # why'." \
+  uv run --locked python scripts/checks/silenced.py
 check hang-stop "the GitHub guard and the merge's wait outlast the Tests' Hang stop" \
   "the Tests' own Hang stop ends a stuck run, before GitHub's guard or the merge's wait does." \
   "raise the limit named above, or lower HANG_STOP_SECONDS in scripts/running_tests/check_runs.py." \

@@ -1,7 +1,6 @@
 """The Played table: named Simulated Phones played by Stand-in Phones through a whole session, put together as every
 session is, so the session tests and the Benchmark play Phones one way. What each Phone showed, and when, comes back by
-Phone, beside the Saved lines. Like the startups, it sits outside the eleven modules and puts the app together; no
-program Voicewell deploys loads it."""
+Phone, beside the Saved lines. Like the startups, it puts the app together; no program Voicewell deploys loads it."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace

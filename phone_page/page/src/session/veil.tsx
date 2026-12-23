@@ -1,5 +1,5 @@
 // What dims the page under anything open over it. Safari cuts off whatever is pinned to the screen in a hard line at the
-// clock and at its controls (ADR 0194), so the veil lies on the page itself. Past the page's ends only the page's own
+// clock and at its controls, so the veil lies on the page itself. Past the page's ends only the page's own
 // colour shows, so that dims too. Its look is veil.css.
 import { type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { type Timed, useChanged } from "../look/motion";

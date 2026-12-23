@@ -14,7 +14,7 @@ class TestsEnterAtInterfaces(Contract):
     interfaces = fields.ListField(subfield=fields.ModuleExpressionField())
 
     def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
-        named = helpers.module_expressions_to_modules(graph, self.interfaces, as_packages=False)  # type: ignore[arg-type]
+        named = helpers.module_expressions_to_modules(graph, self.interfaces, as_packages=False)  # type: ignore[arg-type]  # it types a field, not what it holds
         ports = {module.removesuffix(".fake") for module in graph.modules if module.endswith(".fake")}
         interfaces = {module.name for module in named} | ports
         roots = tuple(f"{root}." for root in self.session_options["root_packages"])

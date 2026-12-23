@@ -1,5 +1,5 @@
-"""The comment-length check, on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment over
-its length and exits 1 if any is."""
+"""The comments check, on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment over
+its length, and each interface comment naming an issue or a decision record, and exits 1 if there is any."""
 
 import ast
 import io
@@ -15,6 +15,8 @@ from checkout import ROOT, is_shell_script, kept_files
 FUNCTION_LINES = 2
 CLASS_OR_MODULE_LINES = 4
 INSIDE_LINES_IN_A_ROW = 2
+# An issue, pull request, spec or decision record by its number.
+NUMBERED = re.compile(r"#\d{2,5}\b|\b(?:ADR|issue|spec)\s+#?\d+|\bdocs/adr/", re.IGNORECASE)
 # Marks for a tool, not comments for a reader.
 TOOL_MARK = re.compile(r"^#\s*(shellcheck|noqa|type:|pragma|fmt:)")
 TYPESCRIPT = (".ts", ".tsx")
@@ -33,6 +35,7 @@ def docstring_breaches(path: Path, source: str) -> list[str]:
             isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)
         ):
             continue
+        breaches += numbered(f"{path.relative_to(ROOT)}:{first.lineno}", first.value.value)
         lines = (first.end_lineno or first.lineno) - first.lineno + 1
         limit = FUNCTION_LINES if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) else CLASS_OR_MODULE_LINES
         if lines > limit:
@@ -41,6 +44,10 @@ def docstring_breaches(path: Path, source: str) -> list[str]:
                 f"{path.relative_to(ROOT)}:{first.lineno}: {name}'s docstring has {lines} lines, over {limit}"
             )
     return breaches
+
+
+def numbered(where: str, comment: str) -> list[str]:
+    return [f"{where}: an interface comment names {found[0]}" for found in NUMBERED.finditer(comment)]
 
 
 def runs_over_limit(path: Path, comment_lines: list[int]) -> list[str]:
@@ -90,6 +97,8 @@ def typescript_breaches(paths: list[Path]) -> list[str]:
     for path, runs in json.loads(read).items():
         named = Path(path).relative_to(ROOT)
         for run in runs:
+            if run["of"] in limits:
+                breaches += numbered(f"{named}:{run['line']}", run["text"])
             limit = limits.get(run["of"], INSIDE_LINES_IN_A_ROW)
             if run["lines"] <= limit:
                 continue
@@ -101,7 +110,7 @@ def typescript_breaches(paths: list[Path]) -> list[str]:
     return breaches
 
 
-def check_comment_lengths() -> int:
+def check_comments() -> int:
     breaches = []
     files = kept_files()
     typescript = [
@@ -124,4 +133,4 @@ def check_comment_lengths() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(check_comment_lengths())
+    sys.exit(check_comments())

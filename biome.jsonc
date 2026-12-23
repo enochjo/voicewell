@@ -21,7 +21,7 @@
   "linter": {
     "rules": {
       // Bug-catching rules only, as ruff's in pyproject.toml. Style-opinion rules, and complexity and
-      // length limits, stay off (CODING_STANDARDS.md, Modules are deep). Accessibility is on: a person notices it.
+      // length limits, stay off (CODING_STANDARDS.md, Make modules deep). Accessibility is on: a person notices it.
       "preset": "none",
       // A program imports only the libraries its own package.json declares, so the Harness's can't reach the Page. Every
       // program is a seam: another program, or a test beside it, imports only what it marks @public, its interface.

@@ -65,7 +65,7 @@ class SteppedClock:
             elif out := [work for end, work in self._held if end <= reaching and not work.done()]:
                 await asyncio.wait(out)
             # The loop's queue of what is due, which asyncio keeps to itself.
-            elif self._settling and loop._ready:  # type: ignore[attr-defined]
+            elif self._settling and loop._ready:  # type: ignore[attr-defined]  # asyncio types no such queue
                 await asyncio.sleep(0)
             else:
                 break

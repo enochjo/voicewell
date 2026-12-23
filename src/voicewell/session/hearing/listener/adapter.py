@@ -111,8 +111,7 @@ class GpuModels:
         model, revision = SPEECH_MODELS[speech_model]
         self.speech_model: Any = AutoModelForCTC.from_pretrained(model, revision=revision, dtype=SPEECH_MODEL_PRECISION)
         self.speech_model.to(self.device).eval()
-        # transformers leaves AutoProcessor.from_pretrained unannotated.
-        tokenizer = AutoProcessor.from_pretrained(model, revision=revision).tokenizer  # type: ignore[no-untyped-call]
+        tokenizer = AutoProcessor.from_pretrained(model, revision=revision).tokenizer
         silent = {*tokenizer.all_special_ids, self.speech_model.config.blank_token_id}
         # What each of the speech model's tokens adds to what was said: its letters, a word break " ", or nothing.
         self.spellings = [
@@ -124,7 +123,7 @@ class GpuModels:
         )
         self.diarizer.to(self.device).eval()
         # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU.
-        processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)  # type: ignore[no-untyped-call]
+        processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)
         processor.set_streaming_mode(DIARIZER_MODE)
         # A step's own frames, without the look-ahead after them that its next step opens with.
         self.chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
@@ -388,23 +387,17 @@ class _Stopwatch:
     @contextlib.contextmanager
     def on_gpu(self, transcribing: bool = False) -> Iterator[None]:
         """A stretch of the GPU's work to time, `transcribing` when it is the speech model's."""
-        # torch leaves its GPU marks unannotated.
-        start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)  # type: ignore[no-untyped-call]
-        start.record()  # type: ignore[no-untyped-call]
+        start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        start.record()
         yield
-        end.record()  # type: ignore[no-untyped-call]
+        end.record()
         self._marks.append((start, end, transcribing))
 
     def gpu(self, transcribing: bool | None = None) -> float:
         """How long, in seconds, the GPU worked on the trip's stretches, or only those `transcribing` or not when it
         says. Asked only once everything they gave has been read out."""
-        return (
-            sum(
-                start.elapsed_time(end)  # type: ignore[no-untyped-call]
-                for start, end, its in self._marks
-                if transcribing in (None, its)
-            )
-            / 1000
+        return float(
+            sum(start.elapsed_time(end) for start, end, its in self._marks if transcribing in (None, its)) / 1000
         )
 
 

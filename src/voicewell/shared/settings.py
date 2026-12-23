@@ -1,4 +1,4 @@
-"""The one settings reader: a program's settings are all read and checked when it starts (CODING_STANDARDS.md)."""
+"""The one settings reader: a program's settings are all read and checked when it starts."""
 
 import dataclasses
 import sys

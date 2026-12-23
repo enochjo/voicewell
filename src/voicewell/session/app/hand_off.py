@@ -1,5 +1,5 @@
 """Who-spoke-when's hand-off to Bubbles in one session: kept as a session hears, then replayed instead of hearing, so
-the session plays on as it did, Bubbles, Phones and Trace alike, with nothing heard (ADR 180). No real session does
+the session plays on as it did, Bubbles, Phones and Trace alike, with nothing heard. No real session does
 either."""
 
 import asyncio
@@ -137,7 +137,7 @@ class _CheckingKept(Recording):
     """`recording` as Hearing is handed it, telling `checked` each timing check sent its Phone."""
 
     # Its own state is `recording`'s, so Recording's own setup, which takes a connection, is skipped.
-    def __init__(self, recording: Recording, checked: Callable[[str, int], None]) -> None:  # noqa: PLW0231
+    def __init__(self, recording: Recording, checked: Callable[[str, int], None]) -> None:
         self.name = recording.name
         self.rate = recording.rate
         self.at = recording.at

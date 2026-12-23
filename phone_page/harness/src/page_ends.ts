@@ -1,4 +1,4 @@
-// The rules about the page's two ends, where Safari's controls start (ADR 0194). What scrolls with the page shows on under
+// The rules about the page's two ends, where Safari's controls start. What scrolls with the page shows on under
 // them. What is pinned to the screen is cut off there, its shadow too.
 
 import { over, ROUNDING, type Rule } from "./rule";

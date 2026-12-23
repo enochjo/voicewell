@@ -20,8 +20,8 @@ from voicewell.session.hearing import Guesses
 # Before it loads, as it then warns that KenLM, which only a word list needs, isn't installed.
 logging.getLogger("pyctcdecode").setLevel(logging.ERROR)
 
-from pyctcdecode.alphabet import Alphabet  # noqa: E402
-from pyctcdecode.decoder import BeamSearchDecoderCTC  # noqa: E402
+from pyctcdecode.alphabet import Alphabet  # noqa: E402 - only once its log is quieted
+from pyctcdecode.decoder import BeamSearchDecoderCTC  # noqa: E402 - only once its log is quieted
 
 
 class RememberedDecoding(Protocol):

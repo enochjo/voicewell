@@ -1,4 +1,4 @@
-"""Leave-one-Clip-out Cross-validation of the Voice decision and the word scorer (ADR 181): each Held-out Clip gets a
+"""Leave-one-Clip-out Cross-validation of the Voice decision and the word scorer: each Held-out Clip gets a
 fit learned from its Training set, every other Clip of the Test set, and a run's results keep each fit and how its
 training examples were had."""
 

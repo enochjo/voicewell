@@ -147,7 +147,7 @@ class DiarizationFigures:
 
 class DiarizationBenchmark:
     """The Diarization benchmark, in English alone, which never translates; every Clip played with the Voice decision
-    and the word scorer fitted on the other Clips, by Cross-validation (ADR 181)."""
+    and the word scorer fitted on the other Clips, by Cross-validation."""
 
     metrics = DIARIZATION_METRICS
 
