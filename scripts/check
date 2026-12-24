@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the Static checks, or only those whose ids are named or names hold a part named, installing what the locks pin.
-# Each says a line, ✅ or ❌ with what it said, its rule and the fix; exits 1 if any failed.
+# Runs the Static checks, or only those whose exact ids are named, installing what the locks pin. Each says a line, ✅ or
+# ❌ with what it said, its rule and the fix; exits 1 if any failed. A name that is no check's id runs none, and exits 2.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -11,22 +11,26 @@ source scripts/shared_shell/entry.sh
 # know the files git keeps, or the Hang stop, as the Tests' runner does.
 export PYTHONPATH="$PWD/src:$PWD/scripts/running_tests${PYTHONPATH:+:$PYTHONPATH}"
 failed=0
-named=("$@")
-names=()
-ran=0
-# With no words named, every check is.
-named_so() {
-  local part
-  ((${#named[@]})) || return 0
-  for part in "${named[@]}"; do [[ $1 == "$part" || $2 == *"$part"* ]] && return 0; done
+# Read from the calls below, "<id>: <name>" a line, so that every name is judged before any check runs.
+checks=$(sed -n 's/^check \([^ ]*\) "\(.*\)" \\$/\1: \2/p' scripts/check)
+is_a_check() {
+  local id
+  while IFS=: read -r id _; do [[ $id == "$1" ]] && return 0; done <<< "$checks"
   return 1
 }
+unknown=()
+for id in "$@"; do is_a_check "$id" || unknown+=("'$id'"); done
+if ((${#unknown[@]})); then
+  printf 'No Static check has the id %s, so none ran. The checks are:\n' "${unknown[*]}" >&2
+  printf '%s\n' "$checks" | sed 's/^/  /' >&2
+  exit 2
+fi
+# With no ids named, every check runs.
+named="$*"
 # check <id> <name> <rule> <fix> <command>...: the rule and the fix are said when it fails, and written nowhere else.
 check() {
   local id="$1" name="$2" rule="$3" fix="$4" said; shift 4
-  names+=("$id: $name")
-  named_so "$id" "$name" || return 0
-  ran=1
+  [[ -z $named || " $named " == *" $id "* ]] || return 0
   if said=$("$@" 2>&1); then
     printf '✅ %s\n' "$name"
   else
@@ -183,9 +187,4 @@ check shellcheck "every shell script passes shellcheck" \
   "no shell script breaks shellcheck's rules." \
   "change the script as each message above says. Where a rule misreads correct code, put a shellcheck disable naming it there, and say why." \
   uv run --locked python scripts/checks/shell_scripts.py
-if ((!ran)); then
-  printf "No Static check's name holds %s. The checks are:\n" "${named[*]}" >&2
-  printf '  %s\n' "${names[@]}" >&2
-  exit 2
-fi
 exit "$failed"
