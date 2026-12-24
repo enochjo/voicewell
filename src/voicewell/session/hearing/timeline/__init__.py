@@ -3,54 +3,36 @@ converted to the models' rate in one place, placed by the Clock match, and the b
 grid placed in it. It alone holds each Phone's audio and decides how much of it is kept."""
 
 import math
+from array import array
 from dataclasses import dataclass, field
 
 import torch
 import torchaudio.transforms
 
-from voicewell.session.hearing.listener import RATE, Window
+from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import Window
 from voicewell.session.hearing.timeline.clock_match import ClockMatch
-from voicewell.shared.candidates import TODAY
-from voicewell.shared.phone_link import AudioFrame, Recording, TimingCheckAnswered
 
 __all__ = [
     "CONVERTING_VERSION",
+    "TIMES_HEARD",
     "WINDOW_SECONDS",
     "Beat",
-    "JumpedPastAwayLimit",
-    "MissingAudio",
     "Timeline",
 ]
 
-# The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Chosen on the
-# Benchmark as showing words soonest for the same words (docs/research/windows-and-speech-models.md).
+# The Grid run's window, in seconds, and Times heard, which together set the Hearing grid's spacing. Measured on the
+# Benchmark to show words soonest for the same words.
 WINDOW_SECONDS = 4.0
-TIMES_HEARD = TODAY.times_heard
+TIMES_HEARD = 2
 SPACING_SECONDS = WINDOW_SECONDS / TIMES_HEARD
 
 
-# Of a Phone's audio, the latest this many seconds are kept while it gets ready; what is let go is never heard. An
-# unmeasured starting value.
+# Of a Phone's audio, the latest this many seconds are kept, so that all it heard while it waited to be placed is heard, and
+# another's that arrives late can still be matched with it. An unmeasured starting value.
 KEPT_SECONDS = 60.0
 # Raised with every change to what converting a Recording to RATE gives, which makes all Stored model outputs stale.
 CONVERTING_VERSION = 1
-# The Away limit, in seconds: audio that jumps further ahead than this ends its Recording rather than being made
-# silence, so a session never holds hours of made-up audio.
-AWAY_LIMIT_SECONDS = 10 * 60
-
-
-class JumpedPastAwayLimit(Exception):
-    """A Phone's Recording jumped further ahead than the Away limit, so it has ended as if its Phone had left."""
-
-
-@dataclass(frozen=True)
-class MissingAudio:
-    """A stretch of Phone `phone`'s Recording with no audio, from `start` to `end` on the session's clock, in seconds
-    from the session's start. It is heard as silence."""
-
-    phone: str
-    start: float
-    end: float
 
 
 @dataclass(frozen=True, order=True)
@@ -72,14 +54,9 @@ class Beat:
         return self.number * SPACING_SECONDS
 
     @property
-    def middle_from(self) -> float:
-        """Where the beat's middle stretch starts: the grid spacing every Grid run at the beat hears mid-window. The
-        beats' middle stretches cover the session's clock without gaps or overlaps."""
-        return self.middle_to - SPACING_SECONDS
-
-    @property
     def middle_to(self) -> float:
-        """Where the beat's middle stretch ends."""
+        """Where the beat's middle stretch ends: the grid spacing every Grid run at the beat hears mid-window. The beats'
+        middle stretches cover the session's clock without gaps or overlaps."""
         return self.at - (WINDOW_SECONDS - SPACING_SECONDS) / 2
 
     @property
@@ -94,42 +71,60 @@ class Beat:
 
 class Timeline:
     """Every Phone of a session on the session's clock, from its tap to record until it leaves, known by its Recording's
-    name. It sends each Phone the timing checks it needs, keeps its latest KEPT_SECONDS while it gets ready, and once
-    placed hears it from the start of what was kept, beat by beat. Where a beat
-    falls in its audio, once reached, never moves. Times are session seconds, passed in by the caller, never going back."""
+    name. It says which timing checks each needs, keeps its latest KEPT_SECONDS while it gets ready, and once placed hears it
+    from the start of what was kept, beat by beat. Where a beat falls in its audio, once reached, never moves. Times are
+    session seconds, passed in by the caller, never going back."""
 
     def __init__(self) -> None:
         self._clock_match = ClockMatch()
         self._phones: dict[str, _Phone] = {}
 
-    async def tapped(self, recording: Recording, at: float) -> None:
-        """The Phone of `recording` tapped to record it, its tap arriving at `at`. Every arrival of `recording` is
-        passed on through `arrived` and its end through `left`, by its name."""
-        phone = recording.name
-        timed = _Phone(recording, _Converter(recording.rate))
+    def tapped(self, phone: str, rate: int, own_clock: float, at: float) -> None:
+        """Phone `phone` tapped to record at `rate` samples a second, its own clock reading `own_clock` at the first, its tap
+        arriving at `at`. All that arrives of it follows, then `left`."""
+        timed = _Phone(_Converter(rate))
         self._phones[phone] = timed
-        self._clock_match.tapped(phone, timed.audio, at, recording.at)
-        await self._after_arrival(phone, at)
+        self._clock_match.tapped(phone, timed.audio, at, own_clock)
+        self._start_hearing_placed()
 
-    async def arrived(self, phone: str, arrival: AudioFrame | TimingCheckAnswered, at: float) -> None:
-        """`arrival`, the next of Phone `phone`'s Recording, arrived at `at`. A jump ahead past the Away limit raises
-        JumpedPastAwayLimit, taking none of it; a shorter one is Missing audio."""
-        match arrival:
-            case AudioFrame():
-                self._phones[phone].add(arrival)
-                self._clock_match.heard(phone, at)
-            case TimingCheckAnswered(number, phone_at):
-                self._clock_match.answered(phone, number, phone_at, at)
-        await self._after_arrival(phone, at)
+    def heard(self, phone: str, samples: array[int], at: float) -> None:
+        """`samples`, the next stretch of Phone `phone`'s Recording, arrived at `at`."""
+        self._phones[phone].add(samples)
+        self._clock_match.heard(phone, at)
+        self._start_hearing_placed()
+
+    def timing_check(self, phone: str, at: float) -> int | None:
+        """The number of a timing check to send Phone `phone` now, at `at`, or None when none is due."""
+        return self._clock_match.timing_check(phone, at)
+
+    def answered(self, phone: str, number: int, own_clock: float, at: float) -> None:
+        """Phone `phone`'s answer to the timing check numbered `number`, its own clock reading `own_clock`, arrived at `at`."""
+        self._clock_match.answered(phone, number, own_clock, at)
+        self._start_hearing_placed()
 
     def left(self, phone: str, at: float) -> None:
-        """Phone `phone`'s Recording ended at `at`. Its places stay as they last were."""
-        self._phones[phone].left = True
+        """Phone `phone`'s Recording ended at `at`. Its places stay as they last were, and silence follows it up to a beat, so
+        that all of it is heard."""
+        timed = self._phones[phone]
+        timed.left = True
         self._clock_match.left(phone, at)
+        self._start_hearing_placed()
+        assert timed.next_beat is not None, "a Phone that leaves is placed"
+        beat, heard_to = timed.next_beat, timed.last_place
+        while self.reached(phone, beat):
+            beat, heard_to = beat.next(), timed.places[beat]
+        if timed.audio.end > heard_to:
+            timed.audio.add(torch.zeros(self._clock_match.place(phone, beat.at) - timed.audio.end))
+        self._let_go_once_heard(phone, timed)
 
     def sending(self, phone: str) -> bool:
         """Whether Phone `phone`'s Recording hasn't ended."""
         return not self._phones[phone].left
+
+    def keeps_up(self, phone: str, at: float) -> bool:
+        """Whether Phone `phone` keeps up at `at`: its Recording hasn't ended, and its sound arrives soon after it is heard. All
+        that waits for a Phone waits only while it does."""
+        return self._clock_match.keeps_up(phone, at)
 
     def next_beat(self, phone: str) -> Beat | None:
         """The next beat Phone `phone` is heard at, or None while it gets ready. Once placed, it is heard from the start
@@ -152,9 +147,8 @@ class Timeline:
         """Where the end of placed Phone `phone`'s audio so far falls on the session's clock."""
         return self._clock_match.time(phone, self._phones[phone].audio.end)
 
-    def window(self, phone: str) -> tuple[Window, tuple[MissingAudio, ...]]:
-        """Placed Phone `phone`'s Grid run at its next beat, which it has reached; the Missing audio starting in the
-        beat's middle stretch or later in the window. Its next beat moves on."""
+    def window(self, phone: str) -> Window:
+        """Placed Phone `phone`'s Grid run at its next beat, which it has reached. Its next beat moves on."""
         timed = self._phones[phone]
         assert timed.next_beat is not None, "only a placed Phone is heard"
         beat = timed.next_beat
@@ -174,28 +168,22 @@ class Timeline:
         timed.last_place = place
         # The next window starts a grid spacing after this one, give or take the few samples drift may move it.
         timed.audio.needed_from = start
-        missing = [
-            MissingAudio(phone, self._clock_match.time(phone, first), self._clock_match.time(phone, end))
-            for first, end in timed.missing
-        ]
-        # Missing audio that starts before this middle stretch can't start in a later one.
-        timed.missing = [
-            (first, end)
-            for (first, end), gap in zip(timed.missing, missing, strict=True)
-            if gap.start >= beat.middle_to
-        ]
-        return window, tuple(gap for gap in missing if beat.middle_from <= gap.start < beat.at)
+        self._let_go_once_heard(phone, timed)
+        return window
 
-    async def _after_arrival(self, phone: str, at: float) -> None:
-        """Starts hearing every Phone placed since last asked, and sends Phone `phone` a timing check if one is due."""
-        for placed, timed in self._phones.items():
-            if timed.next_beat is None and self._clock_match.placed(placed):
-                self._start_hearing(placed, timed)
-        if (number := self._clock_match.timing_check(phone, at)) is not None:
-            await self._phones[phone].recording.check_timing(number)
+    def _let_go_once_heard(self, phone: str, timed: "_Phone") -> None:
+        """Lets go of a Recording's audio once it has ended and no more of it will be heard."""
+        assert timed.next_beat is not None, "a Phone that leaves is placed"
+        if timed.left and not self.reached(phone, timed.next_beat):
+            timed.audio.let_go()
+
+    def _start_hearing_placed(self) -> None:
+        for phone, timed in self._phones.items():
+            if timed.next_beat is None and self._clock_match.placed(phone):
+                self._start_hearing(phone, timed)
 
     def _start_hearing(self, phone: str, timed: "_Phone") -> None:
-        # Once some was let go, its first window is a full one, since only a Phone's first window-length of audio may
+        # Once some was let go, as when much arrived at once, its first window is a full one, since only a Phone's first window-length of audio may
         # be heard in a shorter one.
         heard_from = timed.audio.first
         first_window_ends = heard_from + (round(WINDOW_SECONDS * RATE) if heard_from else 1)
@@ -207,7 +195,7 @@ class Timeline:
 
 
 class _PhoneAudio:
-    """One Phone's Recording at RATE as it arrives, Missing audio held as silence, numbered from 0 at its first sample.
+    """One Phone's Recording at RATE as it arrives, numbered from 0 at its first sample.
     The latest KEPT_SECONDS are kept, and once the Phone is heard, everything from `needed_from` on too."""
 
     def __init__(self) -> None:
@@ -245,6 +233,10 @@ class _PhoneAudio:
             self._kept -= keep_from - self.first
             self.first = keep_from
 
+    def let_go(self) -> None:
+        """Lets go of all that is kept. What was handed out stays."""
+        self.first, self._room, self._kept_from, self._kept = self.end, torch.zeros(0), 0, 0
+
     def between(self, start: int, end: int) -> torch.Tensor:
         """The samples numbered from `start` up to `end`, all of which are kept."""
         assert self.first <= start and end <= self.end, "hearing asked for audio that isn't kept"
@@ -262,14 +254,8 @@ class _PhoneAudio:
 
 @dataclass
 class _Phone:
-    recording: Recording
     converter: "_Converter"
     audio: _PhoneAudio = field(default_factory=_PhoneAudio)
-    # Of the Phone's Recording at its own rate, how many samples have arrived, Missing audio included.
-    received: int = 0
-    # Each stretch of Missing audio not yet handed out, by the numbers of its first sample and the one after it in
-    # `audio`.
-    missing: list[tuple[int, int]] = field(default_factory=list)
     left: bool = False
     # Once heard: its next beat, the first sample heard, where its last beat fell, and where each beat it has
     # reached but not yet been heard at falls.
@@ -278,23 +264,10 @@ class _Phone:
     last_place: int = 0
     places: dict[Beat, int] = field(default_factory=dict)
 
-    def add(self, frame: AudioFrame) -> None:
-        gap = frame.first_sample - self.received
-        assert gap >= 0, "a Phone sends its audio in the order heard"
-        if gap > AWAY_LIMIT_SECONDS * self.converter.rate:
-            raise JumpedPastAwayLimit(f"its audio jumped {gap / self.converter.rate:,.0f} s ahead, past the Away limit")
-        if gap:
-            self.missing.append(
-                (
-                    round(self.received * RATE / self.converter.rate),
-                    round(frame.first_sample * RATE / self.converter.rate),
-                )
-            )
-        # From the bytes, about 25 times quicker than sample by sample; torch refuses an empty frame's bytes.
-        received = torch.frombuffer(frame.samples, dtype=torch.int16) if frame.samples else torch.zeros(0)
-        samples = torch.cat([torch.zeros(gap), received.to(torch.float32) / 32768])
-        self.received = frame.first_sample + len(frame.samples)
-        self.audio.add(self.converter.convert(samples))
+    def add(self, samples: array[int]) -> None:
+        # From the bytes, about 25 times quicker than sample by sample; torch refuses no bytes at all.
+        received = torch.frombuffer(samples, dtype=torch.int16) if samples else torch.zeros(0)
+        self.audio.add(self.converter.convert(received.to(torch.float32) / 32768))
 
 
 class _Converter:
@@ -305,7 +278,6 @@ class _Converter:
 
     def __init__(self, rate: int) -> None:
         common = math.gcd(rate, RATE)
-        self.rate = rate
         self._block_in, self._block_out = rate // common, RATE // common
         self._context = self._block_in * math.ceil(self.CONTEXT / self._block_in)
         # Silence before the first sample, as converting the whole Recording would assume.

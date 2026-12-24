@@ -12,6 +12,10 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
 
 
+class Stopped(Exception):
+    """Why a command of the Benchmark can't go on, in one short line of plain English, with nothing kept."""
+
+
 @dataclass(frozen=True)
 class Mac:
     """The Mac, reading the Home shelf `shelf` and the time by `clock`, all it keeps in `benchmark_folder`: its runs, its
@@ -22,14 +26,13 @@ class Mac:
     clock: Clock
 
     @property
-    def local_copies(self) -> Path:
+    def test_sets(self) -> Path:
         """Where the Mac keeps its copies of Test sets."""
         return self.benchmark_folder / "test-sets"
 
     @property
     def stored_outputs(self) -> Path:
-        """Where the Mac keeps its copies of Stored model outputs, and beside each Clip's the training examples made from
-        them."""
+        """Where the Mac keeps its copies of Stored model outputs."""
         return self.benchmark_folder / "stored-model-outputs"
 
     @property
@@ -48,9 +51,9 @@ class Mac:
         return self.benchmark_folder / "remembered-quality-estimates.sqlite"
 
     @property
-    def hand_offs(self) -> Path:
-        """Where the Mac caches who-spoke-when's hand-offs to translation."""
-        return self.benchmark_folder / "hand-offs"
+    def transcripts(self) -> Path:
+        """Where the Mac keeps what a session's Transcript told of each Clip played."""
+        return self.benchmark_folder / "transcripts"
 
     @property
     def runs(self) -> Path:

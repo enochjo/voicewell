@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The commit's tidying: lays out the files being committed, and lists the research notes again when one changed. A file
-# only partly staged is left as it is. It never refuses a commit: what it can't tidy is said, and judged at the push.
+# The commit's tidying: lays out the files being committed. A file only partly staged is left as it is. It never
+# refuses a commit: what it can't tidy is said, and judged at the push.
 set -uo pipefail
 # The checkout being committed in, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)" || exit 0
@@ -13,21 +13,6 @@ stage() {
   local index
   for index in "${indexes[@]}"; do GIT_INDEX_FILE=$index git update-index --add -- "$@"; done
 }
-
-# Lists the notes as they are staged, so that no note is listed before it is committed.
-list_research_notes() {
-  local staged
-  staged=$(mktemp -d)
-  git ls-files -z -- ':(glob)docs/research/*.md' scripts/checks/{research_index,generated}.py \
-    | git checkout-index -z --stdin --prefix="$staged/"
-  if uv run --no-project --quiet python "$staged/scripts/checks/research_index.py" write; then
-    cp "$staged/docs/research/_index.md" docs/research/_index.md
-    stage docs/research/_index.md
-  fi
-  rm -rf "$staged"
-}
-
-[[ -z "$(git diff --cached --name-only -- ':(glob)docs/research/*.md')" ]] || list_research_notes
 
 python=() others=()
 # A file also changed since it was staged is only partly staged.

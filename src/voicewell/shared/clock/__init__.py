@@ -7,7 +7,7 @@ __all__ = ["Clock"]
 
 
 class Clock(Protocol):
-    """The time as the program sees it. A program is handed one clock by its startup and reads the time nowhere else."""
+    """The time as the program sees it. A program is handed one clock as it starts and reads the time nowhere else."""
 
     def now(self) -> datetime:
         """The current moment, in UTC."""

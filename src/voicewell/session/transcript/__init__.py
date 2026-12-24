@@ -1,74 +1,77 @@
-"""The Transcript: a session's Live and Saved lines in order, each credited to a Voice, made from what Hearing hears at
-each beat."""
+"""The Transcript: a session's lines in order, each a Voice's, made from what Hearing hears at each beat. Beside each change,
+whoever watches is told why it was made, in the events of `events`."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from voicewell.session.config import Config, WordsAndLines
-from voicewell.session.group_voices import EnrolledVoice
+from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import HeardBeat
-from voicewell.session.trace import Recorder
-from voicewell.session.transcript.changes import LiveLineHeard, SavedLine, TranscriptChange, VoicesMerged, Word
-from voicewell.session.transcript.decoding import remembering_decoding
+from voicewell.session.transcript.changes import Line, SpeechMoved, TranscriptChange
+from voicewell.session.transcript.decoding import Decoder, RememberedDecoding
+from voicewell.session.transcript.events import TranscriptEvent
 from voicewell.session.transcript.learned_numbers import VOICE_DECISION, WORD_SCORER
 from voicewell.session.transcript.lines import Lines
-from voicewell.session.transcript.sayings import Sayings
 from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import WordScorerNumbers
 from voicewell.session.transcript.words import Words
+from voicewell.session.watcher import Watcher
+from voicewell.shared.desk_link import EnrolledVoice
 
 __all__ = [
-    "Dials",
-    "LiveLineHeard",
-    "SavedLine",
+    "SHIPPED_SCORERS",
+    "Line",
+    "RememberedDecoding",
+    "Scorers",
+    "SpeechMoved",
     "Transcript",
     "TranscriptChange",
-    "VoicesMerged",
+    "TranscriptEvent",
     "VoiceDecisionNumbers",
-    "Word",
-    "remembering_decoding",
+    "WordScorerNumbers",
 ]
 
 
 @dataclass(frozen=True)
-class Dials:
-    """The values the Transcript is made by. A session runs on those of the Config it starts with; only a played table
-    may be given others, to try them. `voice_decision` joins Local speakers to Voices; `words_and_lines` pick words and
-    cut lines."""
+class Scorers:
+    """The Coefficients of the two learned scorers, fitted together: `voice_decision` joins Local speakers to Voices, and
+    `word_scorer` picks what was said."""
 
     voice_decision: VoiceDecisionNumbers
-    words_and_lines: WordsAndLines
-    word_scorer: WordScorerNumbers = WORD_SCORER
+    word_scorer: WordScorerNumbers
 
-    @classmethod
-    def of(cls, config: Config) -> "Dials":
-        """The values a session playing `config` makes its Transcript by, with the shipped Coefficients."""
-        return cls(VOICE_DECISION, config.words_and_lines)
+
+# What every real session plays by.
+SHIPPED_SCORERS = Scorers(VOICE_DECISION, WORD_SCORER)
 
 
 class Transcript:
-    """A session's Live and Saved lines, from the beats Hearing hands on, each answered with what it changed; Source
-    languages are written like "eng_Latn". `enrolled` are the Group's Enrolled voices as the session starts."""
+    """A session's lines, from the beats Hearing hands on, each answered with what it changed. `enrolled` are the Group's
+    Enrolled voices as the session starts; `entries` and `scorers` say how words are picked and lines cut; and
+    `remembered` is where decoded words are kept, if they are."""
 
     def __init__(
         self,
-        source_languages: frozenset[str],
-        dials: Dials,
         enrolled: tuple[EnrolledVoice, ...],
-        recorder: Recorder,
+        entries: WordsAndLines,
+        scorers: Scorers,
+        remembered: RememberedDecoding | None,
+        watcher: Watcher,
     ) -> None:
-        entries = dials.words_and_lines
-        say = Sayings(recorder)
-        self._who = WhoSaidIt(enrolled, dials.voice_decision, entries.turns_remembered_seconds, say)
-        self._words = Words(source_languages, entries, dials.word_scorer, self._who, say)
-        self._lines = Lines(entries, self._who, say)
+        self._who = WhoSaidIt(enrolled, scorers.voice_decision, entries.turns_remembered_seconds, watcher)
+        self._words = Words(
+            Decoder(entries, remembered), scorers.word_scorer, self._who, entries.line_pause_seconds, watcher
+        )
+        self._lines = Lines(entries, self._who, watcher)
+        # Up to where every word was final when it last answered.
+        self._final_to = self._words.final_to
 
-    def take(self, heard_beat: HeardBeat) -> TranscriptChange:
-        """Takes a beat as Hearing hands it on, and answers with what it changed there."""
+    def take(self, heard_beat: HeardBeat, source_languages: frozenset[str]) -> TranscriptChange:
+        """Takes a beat as Hearing hands it on, in a session whose Source languages are `source_languages` just now, such as
+        "eng_Latn", and answers with what it changed. Words already heard stay as they were written."""
         # Who is talking is settled before the words are picked, so each word goes to its own voice's row.
         self._follow(self._who.hear(heard_beat.heard))
-        self._lines.take(heard_beat, self._words.take(heard_beat))
+        self._lines.take(heard_beat, self._words.take(heard_beat, source_languages))
         return self._changed()
 
     def heard_to_the_end(self, phone: str) -> TranscriptChange:
@@ -77,10 +80,6 @@ class Transcript:
         self._who.heard_to_the_end(phone)
         self._lines.heard_to_the_end(phone, self._words.heard_to_the_end(phone))
         return self._changed()
-
-    def hear_in(self, source_languages: frozenset[str]) -> None:
-        """From the next beat on, the session's Source languages are `source_languages`; words already heard stay."""
-        self._words.source_languages = source_languages
 
     def name(self, voice: int, name: str) -> TranscriptChange:
         """Gives the Voice numbered `voice` the Voice name `name`, and answers with what it changed. A number
@@ -100,4 +99,7 @@ class Transcript:
             self._lines.follow(change)
 
     def _changed(self) -> TranscriptChange:
-        return TranscriptChange(*self._lines.changed(), *self._who.changed())
+        moved, lines = self._lines.changed()
+        names, keep, forget = self._who.changed()
+        final_to, self._final_to = self._final_to, self._words.final_to
+        return TranscriptChange(names, moved, lines, self._words.heard_to, final_to, keep, forget)

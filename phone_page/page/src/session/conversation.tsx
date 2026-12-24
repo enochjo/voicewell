@@ -1,9 +1,9 @@
 // What everyone says in a session: each Bubble with its Voice's circle on its right, and the notes among them. The Benchmark's Viewer draws it too.
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type BubbleShown, type ConversationPart, feedShown, listeningLine } from "../core/conversation";
 import { type Arrival, FADES_IN, type Timed, useCameIn, usePulsing } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { PersonIcon } from "../parts/icons";
-import { type BubbleShown, type ConversationPart, feedShown, listeningLine } from "../pure_piece/conversation";
 import { useClock } from "../world/page_given";
 import { Message, VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";

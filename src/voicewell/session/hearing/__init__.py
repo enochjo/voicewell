@@ -4,94 +4,117 @@ grid, every placed Phone together in Shared trips, with what was heard handed on
 import asyncio
 import json
 import logging
+from array import array
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass
 from typing import Protocol
 
+from voicewell.session.hearing.build import RATE, SHORTEST_VOICEPRINT
 from voicewell.session.hearing.listener import (
     Guesses,
     Heard,
     Listener,
     SpeakerTurn,
-    Voiceprint,
     Window,
 )
-from voicewell.session.hearing.listener.listening import SHORTEST_VOICEPRINT_SECONDS
-from voicewell.session.hearing.listener.replay import (
-    FORMAT as STORED_OUTPUTS_FORMAT,
-)
-from voicewell.session.hearing.listener.replay import (
-    HeardWith,
-    Replay,
-    Replayed,
-    StoredModelOutputs,
-    StoredModelOutputsMaker,
-    heard_with,
-)
-from voicewell.session.hearing.timeline import Beat, JumpedPastAwayLimit, MissingAudio, Timeline
+from voicewell.session.hearing.listener.listening import LISTENING_VERSION
+from voicewell.session.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_SECONDS, Beat, Timeline
 from voicewell.shared.clock import Clock
-from voicewell.shared.phone_link import Recording
 
 __all__ = [
     "SHORTEST_VOICEPRINT_SECONDS",
-    "STORED_OUTPUTS_FORMAT",
-    "HeardWith",
-    "StoredModelOutputs",
-    "StoredModelOutputsMaker",
-    "Replay",
-    "Replayed",
-    "heard_with",
-    "Heard",
     "Beat",
+    "Guesses",
+    "Heard",
     "HeardBeat",
+    "HeardWith",
     "Hearing",
     "Listener",
-    "MissingAudio",
-    "Guesses",
     "SpeakerTurn",
-    "Voiceprint",
+    "heard_with",
 ]
 
 log = logging.getLogger(__name__)
 
-# How long past a beat, in session seconds, a Shared trip waits for a Phone that hasn't sent audio up to it before
-# going without it. An unmeasured starting value.
-STALL_SECONDS = 1.0
+# A voiceprint never holds less speech than this, in seconds.
+SHORTEST_VOICEPRINT_SECONDS = SHORTEST_VOICEPRINT / RATE
+
+
+@dataclass(frozen=True)
+class HeardWith:
+    """Everything besides a Phone's audio that changes what a Listener answers for it: each model's build, the Grid run's
+    window in seconds, Times heard, the converter's version and Listening's. Stored model outputs are filed by it, its
+    fields' names too, so those heard with any other are stale."""
+
+    builds: tuple[str, ...]
+    window_seconds: float
+    times_heard: int
+    converter: int
+    listening: int
+
+
+def heard_with(builds: tuple[str, ...]) -> HeardWith:
+    """What a session hears with through a Listener whose models are at `builds`, as its `builds` gives them."""
+    return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION, LISTENING_VERSION)
+
+
+class TimingAnswer(Protocol):
+    """A Phone's answer to the timing check numbered `number`: what its own clock read then, `at`, in seconds."""
+
+    @property
+    def number(self) -> int: ...
+
+    @property
+    def at(self) -> float: ...
+
+
+class Recording(Protocol):
+    """One Phone's Recording as it arrives, which starts now and ends when nothing more does: under a `name` no other in the
+    session has, `rate` samples a second, its Phone's own clock reading `at`, in seconds, at the first."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def rate(self) -> int: ...
+
+    @property
+    def at(self) -> float: ...
+
+    def __aiter__(self) -> AsyncIterator[array[int] | TimingAnswer]:
+        """Each stretch of its sound, in whole 16-bit samples, and each answer to a timing check, in the order they arrive."""
+        ...
+
+    async def check_timing(self, number: int) -> None:
+        """Asks its Phone what its own clock reads, by a timing check numbered `number`."""
+        ...
 
 
 @dataclass(frozen=True)
 class HeardBeat:
-    """What the Listener heard of some placed Phones at `beat`. `missing` holds each stretch of their Missing audio
-    that starts in the beat's middle stretch or later in the window; a later one comes again at the next beat."""
+    """What the Listener heard of some placed Phones at `beat`: every one that keeps up, unless `beat` is one before the last
+    handed on, when it was heard late, of a Phone just placed or one that didn't keep up."""
 
     beat: Beat
     heard: tuple[Heard, ...]
-    missing: tuple[MissingAudio, ...]
-
-
-class Transcribing(Protocol):
-    """What Hearing hands what it hears to."""
-
-    def take(self, heard: HeardBeat) -> None:
-        """Takes what was heard at a beat, every Phone heard there with its turns and the speech model's guesses. Each
-        Phone's beats are taken in order; a Phone heard late at a beat is taken there after the others were."""
-        ...
-
-    def heard_to_the_end(self, phone: str) -> None:
-        """The Recording of the Phone named `phone` has ended and every beat of it has been taken: nothing more of it
-        will be heard."""
-        ...
 
 
 class Hearing:
-    """Hears every Phone's Recording through `listener` from its tap to record, on beats counted from when Hearing is
-    made. Each Phone's beats go to `transcribing` in order, then word
-    that it was heard to the end. A trip waits a short while for a lagging Phone, which catches up in later trips. Each
-    trip writes one App log entry of where its time went; if hearing fails, the session is lost."""
+    """Hears every Phone's Recording through `listener` from its tap to record, on beats counted from when this is made.
+    `take` is handed what was heard at each beat, each Phone's in order, one heard late there after the others; then
+    `heard_to_the_end` is told, by its name, that nothing more of a Phone will be. If hearing fails, the session is lost."""
 
-    def __init__(self, listener: Listener, clock: Clock, transcribing: Transcribing) -> None:
+    def __init__(
+        self,
+        listener: Listener,
+        clock: Clock,
+        take: Callable[[HeardBeat], None],
+        heard_to_the_end: Callable[[str], None],
+    ) -> None:
         self._listener = listener
         self._clock = clock
-        self._transcribing = transcribing
+        self._take = take
+        self._heard_to_the_end = heard_to_the_end
         self._started = clock.now()
         self._timeline = Timeline()
         self._tapped: list[str] = []
@@ -100,51 +123,66 @@ class Hearing:
         self._last_beat_released = Beat(0)
         self._waiting_since: float | None = None
         self._hearing: asyncio.Task[None] | None = None
+        self._stopped = False
         self._handed_in = asyncio.Event()
         self._lost = asyncio.Event()
 
     async def record(self, recording: Recording) -> None:
-        """Hears `recording`, which starts now, until it ends. If taking it fails or its audio jumps past the Away
-        limit, it alone ends there, as if its Phone had left, and one App log entry says why."""
+        """Hears `recording`, which starts now, until it ends. If taking it fails, it alone ends there, as if its
+        Phone had left, and one App log entry says why."""
         phone = recording.name
-        assert phone not in self._tapped, "the Phone link gives every Recording a name of its own"
-        # Only a tap the Timeline took has a Phone in Hearing's lists to leave; one that failed there was never in them.
-        tapped = False
+        assert phone not in self._tapped, "every Recording has a name of its own"
         try:
-            await self._timeline.tapped(recording, self._now())
-            tapped = True
-            self._tapped.append(phone)
-            self._getting_ready.append(phone)
-            if self._hearing is None:
-                self._hearing = asyncio.create_task(self._hear())
-            self._handed_in.set()
-            async for arrived in recording:
-                await self._timeline.arrived(phone, arrived, self._now())
-                self._handed_in.set()
-        except JumpedPastAwayLimit as jumped:
-            log.warning("The Recording of %s has ended: %s", phone, jumped)
-        except Exception:
-            log.exception("The Recording of %s failed, so it alone has ended", phone)
-        finally:
-            if tapped:
+            self._timeline.tapped(phone, recording.rate, recording.at, self._now())
+            try:
+                await self._take_in(recording)
+            finally:
                 self._timeline.left(phone, self._now())
                 self._handed_in.set()
+        except Exception:
+            log.exception("The Recording of %s failed, so it alone has ended", phone)
+
+    async def _take_in(self, recording: Recording) -> None:
+        phone = recording.name
+        self._tapped.append(phone)
+        self._getting_ready.append(phone)
+        if self._hearing is None and not self._stopped:
+            self._hearing = asyncio.create_task(self._hear())
+        await self._check_timing(recording)
+        async for arrived in recording:
+            if isinstance(arrived, array):
+                self._timeline.heard(phone, arrived, self._now())
+            else:
+                self._timeline.answered(phone, arrived.number, arrived.at, self._now())
+            await self._check_timing(recording)
+
+    async def _check_timing(self, recording: Recording) -> None:
+        self._handed_in.set()
+        if (number := self._timeline.timing_check(recording.name, self._now())) is not None:
+            await recording.check_timing(number)
+
+    def stop(self) -> None:
+        """Hears nothing more, of any Recording."""
+        self._stopped = True
+        if self._hearing is not None:
+            self._hearing.cancel()
 
     async def lost(self) -> None:
         """Returns once hearing has failed and the session is lost; never otherwise."""
         await self._lost.wait()
 
     async def heard_everything(self) -> None:
-        """Returns once every Recording has ended and been heard to the end, or hearing has failed. Called once every
-        Recording so far has ended."""
+        """Returns once every Recording has ended and been heard to the end, or hearing has failed or stopped. Called once
+        every Recording so far has ended."""
         if self._hearing is not None:
-            await self._hearing
+            await asyncio.wait([self._hearing])
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()
 
     async def _hear(self) -> None:
         """Hears every ready beat until no Phone records or is still to be heard; a failure loses the session."""
+        # One that leaves is placed as it does, if it wasn't, so none stays in _getting_ready.
         try:
             while self._getting_ready or self._heard:
                 await self._handed_in.wait()
@@ -163,49 +201,35 @@ class Hearing:
             self._heard.append(phone)
         while any(timeline.reached(phone, self._last_beat_released.next()) for phone in self._heard):
             beat = self._last_beat_released.next()
-            lagging = [
-                phone
+            if any(
+                timeline.keeps_up(phone, self._now()) and not timeline.reached(phone, beat)
                 for phone in self._heard
-                if timeline.sending(phone) and self._next_beat(phone) <= beat and not timeline.reached(phone, beat)
-            ]
-            if lagging and self._now() - beat.at < STALL_SECONDS:
+                if self._next_beat(phone) <= beat
+            ):
                 if self._waiting_since is None:
                     self._waiting_since = self._now()
                 break
             self._last_beat_released = beat
-        trip = [
-            (beat, window, missing)
-            for phone in self._heard
-            for beat, (window, missing) in self._windows_released(phone)
-        ]
+        trip = [run for phone in self._heard for run in self._windows_released(phone)]
         trip.sort(key=lambda run: (run[0], self._tapped.index(run[1].phone)))
-        beats = sorted({beat for beat, _, _ in trip})
-        windows = [window for _, window, _ in trip]
-        heard = await self._hear_trip(windows) if trip else []
-        for beat in beats:
-            at_beat = [(heard, missing) for (b, _, missing), heard in zip(trip, heard, strict=True) if b == beat]
-            self._transcribing.take(
-                HeardBeat(
-                    beat,
-                    tuple(heard for heard, _ in at_beat),
-                    tuple(gap for _, missing in at_beat for gap in missing),
-                )
-            )
-        self._getting_ready = [phone for phone in self._getting_ready if timeline.sending(phone)]
+        heard = await self._hear_trip([window for _, window in trip]) if trip else []
+        for beat in sorted({beat for beat, _ in trip}):
+            at_beat = tuple(what for (b, _), what in zip(trip, heard, strict=True) if b == beat)
+            self._take(HeardBeat(beat, at_beat))
         for phone in [
             phone
             for phone in self._heard
             if not timeline.sending(phone) and not timeline.reached(phone, self._next_beat(phone))
         ]:
             self._heard.remove(phone)
-            self._transcribing.heard_to_the_end(phone)
+            self._heard_to_the_end(phone)
 
     def _next_beat(self, phone: str) -> Beat:
         beat = self._timeline.next_beat(phone)
         assert beat is not None, "a Phone being heard is placed"
         return beat
 
-    def _windows_released(self, phone: str) -> list[tuple[Beat, tuple[Window, tuple[MissingAudio, ...]]]]:
+    def _windows_released(self, phone: str) -> list[tuple[Beat, Window]]:
         """The Phone's Grid runs at every beat it has reached up to the last beat released, each with its beat."""
         runs = []
         while (beat := self._next_beat(phone)) <= self._last_beat_released and self._timeline.reached(phone, beat):

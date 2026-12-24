@@ -2,22 +2,83 @@
 for each that moved, and one line for those that held steady, each judged by its part's headline Metrics, moved as its
 Whole run marks say; and beside it each Condition's worst-estimated Clauses, where a diagnosis of translation starts."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
 
-from voicewell.benchmark.parts import Metrics
 from voicewell.benchmark.parts.metric import Moved, WholeRunMark
-from voicewell.benchmark.viewer.sent import (
-    ErrorFound,
-    EstimatedClause,
-    FirstCard,
-    FirstSquare,
-    FirstView,
-    WorstEstimated,
-)
-from voicewell.benchmark.viewer_file import ViewerFile
+from voicewell.benchmark.parts.part import Metrics
+from voicewell.benchmark.viewer.errors import ErrorFound
+from voicewell.benchmark.viewer.kept import ViewerFile
 
 # How many of a Condition's worst-estimated Clauses are listed. Guessed, as a screenful.
 _WORST_LISTED = 10
+
+
+@dataclass(frozen=True)
+class FirstSquare:
+    """One Condition's square in the first view's grid: its name, such as "2 speakers heard by 2 phones"; how it moved, worse
+    if any of its headline Metrics got worse, else better if any got better; how many of its Errors are new; and the first
+    Clip it played, by its picker value."""
+
+    name: str
+    moved: Moved
+    new_errors: int
+    place: str
+
+
+@dataclass(frozen=True)
+class FirstCard:
+    """A Condition that moved, as the first view's card shows it: its name, as its square has it; whether it got worse
+    or better; how many of its Errors are new; and only its headline figures that moved."""
+
+    name: str
+    moved: Literal["worse", "better"]
+    new_errors: int
+    marks: tuple[WholeRunMark, ...]
+
+
+@dataclass(frozen=True)
+class FirstView:
+    """What a run shows first in the Viewer: its one-line verdict; its grid, a square for each Condition; a card for
+    each Condition that moved, worse first; and the names of the Conditions about the same."""
+
+    verdict: str
+    squares: tuple[FirstSquare, ...]
+    cards: tuple[FirstCard, ...]
+    steady: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EstimatedClause:
+    """A Clause as the worst-estimated list shows it: its Clip, by picker value; when its translation first reached the
+    reader, on the session's clock, where it opens; its Final words; the form shown that was estimated worse, first or
+    final; and that form's Quality estimate, lower being better."""
+
+    place: str
+    at: float
+    said: str
+    shown: str
+    estimate: float
+
+
+@dataclass(frozen=True)
+class WorstEstimated:
+    """A Condition's worst-estimated Clauses, as the run showed them: its name, and its Clauses, worst first."""
+
+    condition: str
+    clauses: tuple[EstimatedClause, ...]
+
+
+def marks(metrics: Metrics, last: Mapping[str, Any] | None, now: Mapping[str, Any]) -> tuple[WholeRunMark, ...]:
+    """How each figure `metrics` are judged by moved in the results `now` since the `last` run's, None for none, by Condition."""
+    was = None if last is None else {condition["condition"]: condition for condition in last["conditions"]}
+    return tuple(
+        mark
+        for condition in now["conditions"]
+        for metric in metrics.every
+        for mark in metric.marks(None if was is None else was.get(condition["condition"], {}), condition)
+    )
 
 
 def first_view(

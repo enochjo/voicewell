@@ -18,12 +18,11 @@ hear_the_clips() (
   set -e
   cd "$(mktemp -d)"
   on_the_shelf -o code.tar.gz | tar xz
-  # The Benchmark's command module reaches every adapter, so the Front desk's group comes too.
-  bash src/voicewell/front_desk/renting/install_on_a_gpu.sh --group session --group torch-cuda --group benchmark --group front-desk
+  bash src/voicewell/gpus/runpod/install.sh --group session --group benchmark
   echo "Installed in $SECONDS s; hearing the Clips."
-  # Hearing stops starting clips in time by itself; should one hang, it is stopped at VOICEWELL_HEARING_ENDS_BY all the
+  # Hearing stops starting clips in time by itself; should one hang, it is stopped at HEARING_STOPPED_AT all the
   # same, so the script ends, and RunPod deletes the GPU, before RunPod's 2-hour stop would leave it only stopped.
-  timeout "$((VOICEWELL_HEARING_ENDS_BY - $(date +%s)))" env PYTHONUNBUFFERED=1 PYTHONPATH=src \
+  timeout "$((HEARING_STOPPED_AT - $(date +%s)))" env PYTHONUNBUFFERED=1 PYTHONPATH=src \
     python3 -c 'from voicewell.benchmark.stored_outputs.on_the_gpu import main; main()'
   echo "Hearing ended, every clip heard kept on the Home shelf, in $SECONDS s in all."
 )
@@ -35,7 +34,7 @@ keep_the_log_while_working() {
   while true; do
     sleep 60 &
     wait $! # rather than sleep in the foreground, so being told to stop is heard at once
-    on_the_shelf "$log" "$VOICEWELL_HEARING_LOG" || true
+    on_the_shelf "$log" "$RENTAL_LOG" || true
   done
 }
 
@@ -45,7 +44,7 @@ finish() {
   set +u
   echo "The start-up command ended with exit code $code."
   kill "$keeper" 2> /dev/null && wait "$keeper"
-  on_the_shelf "$log" "$VOICEWELL_HEARING_LOG"
+  on_the_shelf "$log" "$RENTAL_LOG"
   exit "$code"
 }
 
@@ -58,8 +57,8 @@ on_the_shelf() {
   if [[ $file == -o ]]; then how=(-o - --retry-all-errors); fi
   # Tigris's one region is "auto".
   curl -fsS --retry 5 --aws-sigv4 "aws:amz:auto:s3" --user "$TIGRIS_HOME_KEY_ID:$TIGRIS_HOME_SECRET" "${how[@]}" \
-    "$VOICEWELL_HEARING_FOLDER$name"
+    "$RENTAL_FOLDER$name"
 }
 
-log=$(mktemp) # the GPU's log, kept on the Home shelf as VOICEWELL_HEARING_LOG names it
+log=$(mktemp) # the GPU's log, kept on the Home shelf as RENTAL_LOG names it
 main

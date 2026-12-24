@@ -1,10 +1,10 @@
 // How the start is going, at the foot of Voicewell's first Bubble. The loading bar is the Join session button all along,
 // showing only its lowest edge. Once the session is ready it grows up into the whole button; joined, it folds away.
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { Place } from "../core/place";
+import { startUpShown } from "../core/start_up";
 import { FOLDS, GIVES_WAY, type Timed, useChanged, useKeptUntilGone, useSent } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
-import type { Place } from "../pure_piece/place";
-import { startUpShown } from "../pure_piece/start_up";
 import { useClock, usePage } from "../world/page_given";
 import "./start_up.css";
 

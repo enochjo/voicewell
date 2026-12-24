@@ -1,4 +1,4 @@
-"""An import-linter contract: every test, a module named test_*, imports a Voicewell module only where that module is
+"""An import-linter contract: every test, a file named test_*, imports a Voicewell module only where that module is
 an interface, one the contract names or a port's, beside its fake. It names each import that reaches past one."""
 
 from grimp import ImportGraph
@@ -21,7 +21,8 @@ class TestsEnterAtInterfaces(Contract):
         reaching = sorted(
             f"{test} -> {imported} (l.{', '.join(str(detail['line_number']) for detail in details)})"
             for test in graph.modules
-            if test.rpartition(".")[2].startswith("test_")
+            # The Benchmark's folder test_set is no test.
+            if test.rpartition(".")[2].startswith("test_") and not graph.find_children(test)
             for imported in graph.find_modules_directly_imported_by(test)
             if imported.startswith(roots) and imported not in interfaces
             for details in [graph.get_import_details(importer=test, imported=imported)]

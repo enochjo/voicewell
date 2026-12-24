@@ -9,6 +9,7 @@ from collections.abc import Mapping
 import httpx2
 
 from voicewell.front_desk.credits.stripe import Payment
+from voicewell.front_desk.database import AccountId
 
 API = "https://api.stripe.com/v1"
 # How long Stripe is given to answer, in seconds; unmeasured.
@@ -33,7 +34,7 @@ class StripeAdapter:
     def _client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(base_url=API, headers=self._headers, timeout=WAIT_SECONDS)
 
-    async def checkout(self, account: str, cents: int) -> str:
+    async def checkout(self, account: AccountId, cents: int) -> str:
         async with self._client() as client:
             response = await client.post(
                 "/checkout/sessions",
@@ -45,7 +46,7 @@ class StripeAdapter:
                     "line_items[0][price_data][currency]": "usd",
                     "line_items[0][price_data][unit_amount]": str(cents),
                     "line_items[0][price_data][product_data][name]": "Voicewell Credits",
-                    "client_reference_id": account,
+                    "client_reference_id": str(account),
                     "success_url": self._phone_page_address,
                     "cancel_url": self._phone_page_address,
                 },
@@ -69,7 +70,7 @@ class StripeAdapter:
             )
         payment = response.raise_for_status().json()
         fee = payment["latest_charge"]["balance_transaction"]["fee"]
-        return Payment(payment["id"], checkout["client_reference_id"], payment["amount_received"], fee)
+        return Payment(payment["id"], AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee)
 
     async def refund(self, payment: str, cents: int, key: str) -> None:
         async with self._client() as client:

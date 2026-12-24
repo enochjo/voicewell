@@ -1,7 +1,7 @@
 # Merging to main deploys the Front desk, even while sessions are live: the new Front desk reloads them from its
 # database and catches up their charges.
 # GitHub holds only FLY_API_TOKEN, a key that can deploy the Front desk's app and nothing else; the Front desk's
-# settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/set-up-accounts.
+# settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/accounts set-up.
 name: Deploy the Front desk
 
 on:

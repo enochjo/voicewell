@@ -10,11 +10,16 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from voicewell.benchmark.parts import Identity, Metrics, metrics_of
+from starlette.applications import Starlette
+
+from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.parts import metrics_of
+from voicewell.benchmark.parts.part import Identity, Metrics
 from voicewell.benchmark.run import comparison
 from voicewell.benchmark.run.played import PlayedConfig, PlayedOn
-from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.viewer_file import LAYOUT, ViewerFile, read_as, written
+from voicewell.benchmark.viewer.kept import ViewerFile
+from voicewell.benchmark.viewer.served import KeptRun, viewer_page
+from voicewell.shared.wire import read_any_version, written
 
 _RESULTS = "results.json"
 _VIEWER_FILE = "viewer.json"
@@ -44,23 +49,28 @@ class RunFolder:
         """Of the runs in `runs` that played `identity`, the one that started last; None for no such run, never a run
         stopped part-way."""
         kept = [RunFolder(path) for path in (runs.iterdir() if runs.is_dir() else ())]
-        alike = [run for run in kept if run._missing() is None and identity.kept_by(run.results)]
+        alike = [
+            run
+            for run in kept
+            if run._missing() is None  # noqa: SLF001 - a RunFolder too, as ruff can't tell in a comprehension
+            and identity.kept_by(run.results)
+        ]
         return max(alike, key=lambda run: datetime.fromisoformat(run.results["started_at"]), default=None)
 
     @staticmethod
-    def whole(path: Path) -> "RunFolder":
-        """The run kept whole in `path`. Raises Stopped, in one line, for a run folder holding no results, or a run stopped
-        before it was compared."""
+    def named(name: str, runs: Path) -> "RunFolder":
+        """The run kept whole in the folder `name`, or named so in `runs`. Raises Stopped for no such run, one holding no results,
+        or one stopped before it was compared."""
+        path = Path(name) if Path(name).is_dir() else runs / name
+        if not path.is_dir():
+            raise Stopped(f"No run {name} in the Benchmark folder's runs, nor such a folder.")
         run = RunFolder(path)
         if (missing := run._missing()) is not None:
             raise Stopped(f"{path.name} {missing}, so there is nothing to view.")
         return run
 
-    @staticmethod
-    def keep(
-        path: Path, identity: Identity, played_by: PlayedBy, figures: Mapping[str, Any], viewed: ViewerFile
-    ) -> None:
-        """Keeps in `path` a run of `identity`, played by `played_by`, not yet compared: its `figures`, and `viewed`."""
+    def keep(self, identity: Identity, played_by: PlayedBy, figures: Mapping[str, Any], viewed: ViewerFile) -> None:
+        """Keeps in it a run of `identity`, played by `played_by`, not yet compared: its `figures`, and `viewed`."""
         results = {
             **identity.kept(),
             "config": {"name": played_by.config.name, "shipped": played_by.config.shipped},
@@ -70,9 +80,9 @@ class RunFolder:
             "unsaved_changes": played_by.code.unsaved_changes,
             **figures,
         }
-        (path / _RESULTS).write_text(json.dumps(results, indent=1) + "\n")
-        (path / _VIEWER_FILE).write_text(written(viewed))
-        (path / _CONFIG).write_text(played_by.config.text)
+        (self.path / _RESULTS).write_text(json.dumps(results, indent=1) + "\n")
+        (self.path / _VIEWER_FILE).write_text(written(viewed))
+        (self.path / _CONFIG).write_text(played_by.config.text)
 
     def compare(self, last: "RunFolder | None", took_seconds: float) -> None:
         """Compares the run just kept with `last`, None for none, told it took `took_seconds` in all; which makes its folder
@@ -81,7 +91,7 @@ class RunFolder:
         named = None if last is None else {"run": last.path.name, **{key: last.results[key] for key in _NAMING}}
         moved = comparison.moved(self.metrics.identity, then, self.results)
         said = comparison.said(self.metrics, then, self.results, moved, took_seconds)
-        (self.path / _COMPARISON_SAID).write_text(f"{_compared_with(named)}\n{self.config_said}\n\n{said}")
+        (self.path / _COMPARISON_SAID).write_text(f"{_compared_with(named)}\n{self._config_said}\n\n{said}")
         (self.path / _COMPARISON).write_text(json.dumps({"last_run": named, **moved}, indent=1) + "\n")
 
     @cached_property
@@ -100,35 +110,40 @@ class RunFolder:
         """Its comparison with the last run, as said for the owner."""
         return (self.path / _COMPARISON_SAID).read_text()
 
+    def viewer_page(self) -> Starlette:
+        """Its Viewer, beside the last run it was compared with, if that can still be shown. Raises Stopped when it has no Viewer
+        file today's Viewer reads."""
+        this = self._kept()
+        if this is None:
+            raise Stopped(f"{self.path.name} has no Viewer file today's Viewer reads; play it again to view it.")
+        last, compared_with = self._compared_with()
+        return viewer_page(self.path.name, self.metrics, compared_with, self._config_said, last, this)
+
+    def _kept(self) -> KeptRun | None:
+        """What it kept, or None once its folder is gone, or when its Viewer file is one of an older shape."""
+        try:
+            return KeptRun(self.results, read_any_version((self.path / _VIEWER_FILE).read_text(), ViewerFile))
+        except (FileNotFoundError, ValueError):
+            return None
+
     @property
-    def config_said(self) -> str:
+    def _config_said(self) -> str:
         """The one line naming the Config it played, and whether it is the shipped one."""
         played = self.results["config"]
         if played["name"] is None:
             return "Played the shipped Config."
         return f"Played the Config {played['name']}, {'the same as' if played['shipped'] else 'not'} the shipped one."
 
-    def viewer_file(self) -> ViewerFile:
-        """Its Viewer file; raises Stopped, in one line, when it isn't in this Viewer's layout."""
-        try:
-            return read_as(ViewerFile, (self.path / _VIEWER_FILE).read_text())
-        except (FileNotFoundError, ValueError) as unreadable:
-            raise Stopped(
-                f"{self.path.name} has no Viewer file in layout {LAYOUT}, the only one this Viewer reads; play it again "
-                "to view it."
-            ) from unreadable
-
-    def compared_with(self) -> "tuple[RunFolder | None, str]":
+    def _compared_with(self) -> tuple[KeptRun | None, str]:
         """The last run it was compared with, from its own folder beside it, and the line naming it; None, and a line saying
-        so, when there was none or its folder is gone."""
+        so, when there was none or it can't be shown any more."""
         named = json.loads((self.path / _COMPARISON).read_text())["last_run"]
         if named is None:
             return None, _compared_with(None)
-        last = self.path.parent / named["run"]
-        if last.is_dir():
-            return RunFolder(last), _compared_with(named)
-        gone = f"Run {last.name}, which this run was compared with, is no longer kept, so it is compared with nothing."
-        return None, gone
+        last = RunFolder(self.path.parent / named["run"])
+        if (kept := last._kept()) is not None:
+            return kept, _compared_with(named)
+        return None, f"Run {named['run']}, which this run was compared with, can't be shown any more."
 
     def _missing(self) -> str | None:
         """What stops it being whole, as said of it; None for nothing."""

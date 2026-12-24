@@ -1,12 +1,11 @@
-"""A run's figures beside the last run's: for agents, each that moved, by Condition and Clip; for the owner, each
-Condition's and Clip's Metrics, last run → this run; and for the Viewer, how each a Condition is judged by moved. With no
-last run, each figure is as it is. Nothing passes or fails."""
+"""A run's figures beside the last run's: for agents, each that moved, by Condition and Clip; and for the owner, each
+Condition's and Clip's Metrics, last run → this run. With no last run, each figure is as it is. Nothing passes or fails."""
 
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from voicewell.benchmark.parts import Identity, Metrics
-from voicewell.benchmark.parts.metric import WholeRunMark, counted
+from voicewell.benchmark.parts.metric import counted
+from voicewell.benchmark.parts.part import Identity, Metrics
 
 
 def moved(identity: Identity, last: dict[str, Any] | None, now: dict[str, Any]) -> dict[str, Any]:
@@ -62,18 +61,6 @@ def said(
     lines += metrics.run_said(now)
     lines.append(f"- The run took {round(took_seconds):d} s, {round(now['took_seconds']):d} s of it playing.")
     return "\n".join(lines) + "\n"
-
-
-def marks(metrics: Metrics, last: dict[str, Any] | None, now: dict[str, Any]) -> tuple[WholeRunMark, ...]:
-    """How each figure `metrics` are judged by moved in `now` since the `last` run, by Condition; with no last run, each
-    has none of its figures."""
-    was = None if last is None else _by(last["conditions"], "condition")
-    return tuple(
-        mark
-        for condition in now["conditions"]
-        for metric in metrics.every
-        for mark in metric.marks(None if was is None else was.get(condition["condition"], {}), condition)
-    )
 
 
 def _by(kept: Iterable[dict[str, Any]], key: str) -> dict[str, dict[str, Any]]:

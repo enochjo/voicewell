@@ -1,6 +1,6 @@
 """The shape check: fails, printing what is wrong, when a test or anything kept for tests isn't named as a seam's test
 file, so its test runner would miss it, a folder offers a name nothing outside it imports, or misses one that something
-does, or a file directly in scripts/ is no command."""
+does, a file imports a private name, or a file directly in scripts/ is no command."""
 
 import ast
 import os
@@ -125,6 +125,17 @@ def interface_breaches(files: list[str]) -> list[str]:
     return breaches
 
 
+def private_names_imported(files: list[str]) -> list[str]:
+    """Each private name of a Voicewell module that a file imports. Ruff sees one reached by a dot, but not one imported."""
+    return [
+        f"{path} imports {name}, which {module} keeps to itself"
+        for path in files
+        if path.endswith(".py")
+        for module, name in sorted(imported_names(path))
+        if module.startswith("voicewell") and name.startswith("_") and not name.startswith("__")
+    ]
+
+
 def files_among_the_commands(files: list[str]) -> list[str]:
     """Each file directly in scripts/ that no one runs by name: one with an ending, or that can't be run. What Claude
     Code's own settings run by its path stays, as a session already open would look for it there."""
@@ -148,7 +159,7 @@ def check_shape() -> int:
     ]
     for breach in breaches:
         print(breach)
-    others = [*interface_breaches(files), *files_among_the_commands(files)]
+    others = [*interface_breaches(files), *private_names_imported(files), *files_among_the_commands(files)]
     for breach in others:
         print(breach)
     return 1 if breaches or others else 0

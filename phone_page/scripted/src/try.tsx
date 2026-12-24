@@ -5,13 +5,15 @@ import { openPage } from "../../page/src/page";
 import { QuietButton } from "../../page/src/parts/parts";
 import { realClock } from "../../page/src/world/clock";
 import { SCENES } from "./scenes";
-import { type SceneNamed, scriptedWorld } from "./scripted_world";
+import { type SceneNamed, type ScriptedWorld, scriptedWorld } from "./scripted_world";
 import { type SteppedClock, steppedClock } from "./stepped_clock";
 import "../../page/src/page.css";
 
 // The clock the page now open moves by; and what closes it, or the picker.
 let clock: SteppedClock = steppedClock();
 let close = () => {};
+// The World it is in, null on the picker.
+let world: ScriptedWorld | null = null;
 // A check steps the page's time itself, having said so before the page loads; on a phone, time keeps up with the
 // phone's own, frame by frame, stepping motion on the page's thread, which may judder where the shipped page doesn't.
 if (!("timeStepped" in window)) {
@@ -32,9 +34,11 @@ function sceneOpened(named: SceneNamed | null): void {
   if (scene === undefined) {
     const root = createRoot(document.getElementById("page") as HTMLElement);
     root.render(<Picker />);
+    world = null;
     close = () => root.unmount();
   } else {
-    close = openPage(scriptedWorld(scene, clock));
+    world = scriptedWorld(scene, clock);
+    close = openPage(world.made);
   }
 }
 
@@ -71,6 +75,8 @@ export interface TryPage {
   /** Opens the page on the Scene `named`, or the picker for null, without loading again: nothing is left of what was
    * open, its time included. */
   sceneOpened(named: SceneNamed | null): void;
+  /** The phone stops the mic of a page that is recording, as a call or a lock does. */
+  micStopped(): void;
   /** Steps the page's time on until nothing that ends still moves; fails if the page never stands still. */
   settled(): Promise<void>;
 }
@@ -96,6 +102,7 @@ const drawnTwice = () =>
 
 const offered: TryPage = {
   sceneOpened,
+  micStopped: () => world?.micStopped(),
   settled: async () => {
     await drawnTwice();
     for (let steps = 0; clock.moving(); steps++) {

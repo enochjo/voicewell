@@ -8,12 +8,17 @@ from typing import NamedTuple, Protocol
 
 import torch
 
-__all__ = ["RATE", "Guesses", "Heard", "Listener", "SpeakerTurn", "Voiceprint", "Window"]
-
-# The models' rate, in samples a second, that every Phone's audio is converted to.
-RATE = 16_000
-# The most guesses the speech model's Guesses hold over one stretch, and so the most Stored model outputs keep.
-GUESSES = 16
+__all__ = [
+    "DiarizerChances",
+    "Guess",
+    "Guesses",
+    "Heard",
+    "Listener",
+    "SpeakerTurn",
+    "Trip",
+    "Voiceprint",
+    "Window",
+]
 
 
 @dataclass(frozen=True)
@@ -22,14 +27,14 @@ class Window:
 
     # The Phone's name, as its Recording gives it, a name of its own in the session.
     phone: str
-    # The window's audio at RATE, at most the Hearing grid's window long; shorter only in the Phone's first window.
+    # The window's audio at the models' rate, at most the Hearing grid's window long; shorter only in the Phone's first window.
     samples: torch.Tensor
     # Where the window's first sample falls on the session's clock, in seconds from the session's start.
     starts_at: float
     # How many of the window's last samples the Diarizer hasn't yet heard: all the Phone's audio since its last beat.
     diarizer_owed: int
     # The beat of the Hearing grid the window ends at, counted from the session's start, and where that beat fell in
-    # the Phone's audio: the number of the sample after the window's last, counting its audio at RATE from its first.
+    # the Phone's audio: the number of the sample after the window's last, counting its audio at that rate from its first.
     beat: int
     place: int
 
@@ -48,7 +53,7 @@ class Guess(NamedTuple):
 @dataclass(frozen=True)
 class Guesses:
     """The speech model's guesses at what was said over one short stretch of a Grid run's window, `start` to `end` in
-    session seconds: up to GUESSES, likeliest first, each spelling once. With one guess picked per stretch, a word is
+    session seconds: a few, likeliest first, each spelling once. With one guess picked per stretch, a word is
     the letters between word breaks, and the same letters picked in a row count once unless "" comes between them. A
     Grid run's stretches follow on without gaps or overlaps."""
 

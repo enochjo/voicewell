@@ -1,15 +1,17 @@
-"""Checks that a session can play the shipped Config, which it would find out only once its GPU is rented. Exits 1,
-naming each entry that is wrong."""
+"""Checks that a session can play the shipped Config, which it would find out only once its GPU is rented, and that the
+Front desk can charge for its model. Exits 1, naming each entry that is wrong."""
 
 import sys
 
 from checkout import ROOT
 
+from voicewell.front_desk.credits.tabs import PRICES
 from voicewell.session.config import SHIPPED_CONFIG, ConfigProblems, shipped_config
-from voicewell.session.transcript import Dials
 
 if __name__ == "__main__":
     try:
-        Dials.of(shipped_config())
+        config = shipped_config()
     except ConfigProblems as problems:
         sys.exit(problems.said(f"The shipped Config, {SHIPPED_CONFIG.relative_to(ROOT)},"))
+    if (model := config.translation.model) not in PRICES:
+        sys.exit(f"{model}, which the shipped Config translates with, has no price in front_desk/credits/tabs.py")

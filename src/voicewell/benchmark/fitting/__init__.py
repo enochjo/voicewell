@@ -1,7 +1,2 @@
-"""Fitting the Voice decision on Clips: their training examples, made by the app's replay and kept on the Mac, and one
-fitting module turning Clips' examples into numbers; and scripts/fit-scorers, which fits on every Clip of English's Test
-set and writes the numbers the app ships."""
-
-from voicewell.benchmark.fitting.shipped import fit_scorers
-
-__all__ = ["fit_scorers"]
+"""Fitting the Voice decision and the word scorer on Clips: their training examples, and the numbers most likely given them;
+each Clip of a Diarization run by the others, by Cross-validation, and those the app ships by every one."""

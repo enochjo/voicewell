@@ -1,55 +1,44 @@
 // The Scripted World: the Phone page's World in checks and on the try page. It plays a Scene, then answers the page as
-// the Front desk and the session would, in the Phone link's own messages, on a clock that moves only when stepped.
+// the Front desk and the session would, in their own records, on a clock that moves only when stepped. What the page sends
+// that they couldn't take fails.
 
-import { type Answers as AnswersTo, ASKS, type AskEffect } from "../../page/src/pure_piece/front_desk";
-import type { Effect } from "../../page/src/pure_piece/step";
-import type { Happening } from "../../page/src/pure_piece/whole_page";
 import {
-  type AllRoomsBusy,
-  type BecameAMember,
-  type CheckoutOpened,
-  type Groups,
-  type GuestsPhone,
-  groupNameHeader,
-  type HostsPhone,
-  type ReceiptKept,
-  type ReceiptNotYet,
-  type RefundOrDeleteAnswer,
-  type SignedIn,
-  type SignedOut,
-  type StartEnded,
-  type Starting,
-  type StartProgress,
-  type ToPhone,
-} from "../../page/src/world/phone_link";
+  ANSWERED_WITHIN,
+  type Answered,
+  type AnswerTo,
+  type Asked,
+  type AskName,
+} from "../../page/src/core/front_desk";
+import { keeping, keptAfter } from "../../page/src/core/kept";
+import type { Effect } from "../../page/src/core/step";
+import type { Happening } from "../../page/src/core/whole_page";
+import { type AccountShown, asks, type Group, type SignedOut } from "../../page/src/world/front_desk_asks";
+import { type OneOf, read } from "../../page/src/world/read";
+import type { FromPhone, FromRecorder, ToPhone } from "../../page/src/world/session_messages";
 import type { MakeWorld, World } from "../../page/src/world/world";
 import type { SteppedClock } from "./stepped_clock";
 
-/** How the Front desk and the session answer in a Scene, in the Phone link's messages; null where one never answers. */
+/** How the Front desk and the session answer in a Scene. */
 export interface Answers {
   /** Whether the Front desk can be reached. Where it can't, the page finds that out at once. */
   readonly reached: boolean;
-  /** Whether the page is signed in, until it signs in or out. */
-  readonly account: SignedIn | SignedOut | null;
-  readonly signedIn: SignedIn;
-  readonly signedOut: SignedOut;
-  readonly groups: Groups;
-  readonly sessionStart: Starting | AllRoomsBusy | null;
+  /** The one ask it never answers, or null for none. */
+  readonly unanswered: AskName | null;
+  /** Whether the phone keeps a sign-in, to `account`; without one, Google's button signs in to it. */
+  readonly signedIn: boolean;
+  readonly account: AccountShown;
+  readonly start: AnswerTo<"start_session">;
   /** Each answer to how a start goes, in turn, then the last again. */
-  readonly progress: readonly [StartProgress, ...StartProgress[]];
-  readonly startEnded: StartEnded;
+  readonly progress: readonly [AnswerTo<"follow_start">, ...AnswerTo<"follow_start">[]];
   /** Each answer to asking for the ended session's Receipt, in turn, then the last again. */
-  readonly receipt: readonly [ReceiptKept | ReceiptNotYet, ...(ReceiptKept | ReceiptNotYet)[]];
-  readonly refund: RefundOrDeleteAnswer;
-  readonly deletion: RefundOrDeleteAnswer;
-  readonly membership: BecameAMember;
+  readonly receipt: readonly [AnswerTo<"see_receipt">, ...AnswerTo<"see_receipt">[]];
+  readonly refund: AnswerTo<"refund">;
+  readonly membership: AnswerTo<"become_a_member">;
   readonly session: Session;
 }
 
-/** What the session tells a Phone. */
+/** What the session tells a Phone it has let in. */
 export interface Session {
-  /** Told as the Phone's text connection opens. */
-  readonly joined: HostsPhone | GuestsPhone;
   /** Told once its mic is on, and again once it is let back in. */
   readonly said: readonly ToPhone[];
   /** Told a few seconds after its mic is on. */
@@ -75,16 +64,32 @@ export interface Scene extends SceneNamed {
   readonly happenings: readonly Happening[];
 }
 
+/** The keys of the one session there is, each as long as a real one: the Host key the page makes, and the Guests'. */
+export const HOST_KEY = "dGhlIHNjcmlwdGVkIEhvc3Qga2V5LCAzMiBieXRlcy4=";
+export const GUEST_KEY = "dGhlIHNjcmlwdGVkIEd1ZXN0IGtleSwg";
+// What the session tells a Phone it lets in, to start its Recordings with.
+const AUDIO_KEY = "the-audio-key";
+const opensTheSession = (key: string) => key === HOST_KEY || key === GUEST_KEY;
+// The number of a Group the page makes, which no Scene's own has.
+const MADE_GROUP = 1000;
 // The rate the mic records at, in samples a second: an iPhone's.
 const MIC_RATE = 48_000;
 // How long after its mic comes on, in seconds, a Phone is told what is said later: past any motion a tap sets off.
 const LATER = 4;
-// The Front desk's answer to buying, which every Scene shares.
-const CHECKOUT: CheckoutOpened = { kind: "checkout_opened", address: "https://checkout.stripe.test/the-checkout" };
+
+const SIGNED_OUT: SignedOut = { kind: "signed_out", google_client_id: "the-client" };
+
+/** The World that plays one Scene, and the phone in it. */
+export interface ScriptedWorld {
+  readonly made: MakeWorld;
+  /** The phone stops the mic while it records, by pausing the page's audio or ending the mic's track, as a call or a lock may. */
+  micStopped(): void;
+}
 
 /** The World that plays `scene` on `clock`. The page is first drawn once the Scene has played. */
-export function scriptedWorld({ address, languages, answers, happenings }: Scene, clock: SteppedClock): MakeWorld {
-  return (happened): World => {
+export function scriptedWorld({ address, languages, answers, happenings }: Scene, clock: SteppedClock): ScriptedWorld {
+  let micStopped = () => {};
+  const made: MakeWorld = (happened): World => {
     const due: (() => void)[] = [];
     const unplayed = [...happenings];
     // Stops the session telling what it says later.
@@ -120,6 +125,7 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
         queueMicrotask(play);
       }
     };
+    micStopped = () => answer(() => happened({ kind: "recorder_stopped" }));
     // The session telling the page `message` on its text connection.
     const sessionTells = (message: ToPhone) =>
       answer(() => happened({ kind: "message_arrived", text: JSON.stringify(message) }));
@@ -131,58 +137,76 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
         clock.after(seconds, () => answer(then));
       }
     };
-    let { account } = answers;
-    // The Front desk's `answer` to a refund or deletion, which the page is signed in as from then on, unless refused.
-    const refundedOrDeleted = (answer: RefundOrDeleteAnswer) => {
-      account = answer.kind === "end_session_first" ? account : answer;
-      return answer;
-    };
+
+    // The Account signed in to, or null for none.
+    let account = answers.signedIn ? answers.account : null;
     // Each of `inTurn`, one an ask, then the last again.
-    const following = <Answer>(inTurn: readonly Answer[]) => {
-      const left = [...inTurn];
-      return () => (left.length > 1 ? left.shift() : left[0]) ?? null;
+    const following = <Answer>(inTurn: readonly [Answer, ...Answer[]]) => {
+      let at = 0;
+      return () => inTurn[Math.min(at++, inTurn.length - 1)] as Answer;
     };
-    // What the Front desk answers each ask, null where it never does.
-    const frontDesk: {
-      readonly [Name in keyof AnswersTo]: (headers: AskEffect<Name>["headers"]) => AnswersTo[Name] | null;
-    } = {
-      account: () => account,
+    // What the Front desk answers each ask, made by someone signed in where it must be.
+    const frontDesk: { readonly [Name in AskName]: (asked: Asked<Name>) => AnswerTo<Name> } = {
+      see_account: () => account ?? SIGNED_OUT,
       sign_in: () => {
-        account = answers.signedIn;
+        account = answers.account;
         return account;
       },
       sign_out: () => {
-        account = answers.signedOut;
-        return account;
+        account = null;
+        return SIGNED_OUT;
       },
-      groups: () => answers.groups,
-      make_group: (headers) => ({
-        kind: "group_made",
-        group: "the-new-group",
-        name: decodeURIComponent(headers[groupNameHeader] ?? ""),
-      }),
-      buy: () => CHECKOUT,
-      refund: () => refundedOrDeleted(answers.refund),
-      delete_account: () => refundedOrDeleted(answers.deletion),
-      start_session: () => answers.sessionStart,
-      start_progress: following(answers.progress),
-      end_start: () => answers.startEnded,
-      session_receipt: following(answers.receipt),
+      make_group: ({ name }) => {
+        const group: Group = { kind: "group", id: MADE_GROUP, name };
+        account = account && { ...account, groups: [...account.groups, group] };
+        return { kind: "group_made", group };
+      },
+      buy: () => ({ kind: "checkout_opened", address: "https://checkout.stripe.test/the-checkout" }),
+      refund: () => {
+        account = answers.refund.kind === "account_shown" ? answers.refund : account;
+        return answers.refund;
+      },
+      delete_account: () => {
+        account = null;
+        return SIGNED_OUT;
+      },
+      start_session: () => answers.start,
+      follow_start: following(answers.progress),
+      end_or_cancel: () => ({ kind: "billing_stopped" }),
+      see_receipt: following(answers.receipt),
       become_a_member: () => answers.membership,
     };
+
+    // The Front desk hears `asked` as the page sent it, and answers; null for no answer.
+    function frontDeskAnswers(asked: Asked): object {
+      const heard = read(JSON.stringify(asked), asks[asked.kind].asked as OneOf<Asked>);
+      if (
+        heard === null ||
+        ("host_key" in heard && heard.host_key !== HOST_KEY) ||
+        ("guest_key" in heard && heard.guest_key !== GUEST_KEY) ||
+        ("key" in heard && !opensTheSession(heard.key))
+      ) {
+        throw new Error(`The page asked the Front desk what it can't answer: ${JSON.stringify(asked)}`);
+      }
+      // Every ask that carries a sign-in is answered so when it is no one's.
+      return "sign_in" in heard && heard.sign_in !== account?.sign_in
+        ? SIGNED_OUT
+        : (frontDesk[heard.kind] as (asked: Asked) => object)(heard);
+    }
 
     function carryOut(effect: Effect): void {
       switch (effect.kind) {
         case "ask_front_desk": {
-          const { ask, headers, after } = effect;
-          const answered = (text: string | null) =>
-            happened({ kind: "front_desk_answered", ask, headers, text, at: clock.now() });
+          const { asked, after } = effect;
+          const answered = (text: Answered["text"]) =>
+            happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
           answerAfter(after, () => {
-            const given = answers.reached ? frontDesk[ask](headers) : null;
-            if (given !== null || !answers.reached) {
-              answered(given && JSON.stringify(given));
+            if (!answers.reached) {
+              answered(null);
+            } else if (asked.kind === answers.unanswered) {
+              answerAfter(ANSWERED_WITHIN, () => answered(null));
             } else {
-              answerAfter(ASKS[ask].within, () => answered(null));
+              answered(JSON.stringify(frontDeskAnswers(asked)));
             }
           });
           return;
@@ -196,8 +220,11 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
           return;
         }
         case "connect":
+          if (!opensTheSession(effect.first.key)) {
+            throw new Error(`The page arrived with a key that lets no one in: ${effect.first.key}`);
+          }
           languageSaid = false;
-          sessionTells(answers.session.joined);
+          sessionTells({ kind: "let_in", audio_key: AUDIO_KEY });
           return;
         // The mic hears nothing, so the session only tells what was said, on the text connection.
         case "record":
@@ -213,16 +240,8 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
           }
           hasSaid = true;
           return;
-        // The session tells every Phone a Voice's new name; the audio connection hears nothing.
         case "tell_session":
-          if (effect.connection === "text" && effect.message.kind === "name_voice") {
-            sessionTells({ kind: "voice_named", voice: effect.message.voice, name: effect.message.name });
-          } else if (effect.connection === "text" && effect.message.kind === "reading_language_chosen") {
-            if (hasSaid && !languageSaid) {
-              answers.session.said.forEach(sessionTells);
-            }
-            languageSaid = true;
-          }
+          sessionTold(effect.message);
           return;
         case "copy":
           answer(() => happened({ kind: "link_copied" }));
@@ -232,11 +251,11 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
             nothingLater();
           }
           return;
-        // Each Scene opens afresh, so nothing is kept.
-        case "keep_sign_in":
-        case "keep_start":
-        case "keep_mark":
-        // The session hears no sound and is told nothing back.
+        // Each Scene opens afresh, so nothing is kept, and the address, which names the Scene, stays.
+        case "keep":
+        case "forget_key":
+        case "leave_invite":
+        // The session hears no sound.
         case "send_audio":
         // Stripe's Checkout page and the share sheet open outside the page, and tell it nothing.
         case "open_checkout":
@@ -246,20 +265,44 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
       }
     }
 
+    function sessionTold(message: FromPhone | FromRecorder): void {
+      switch (message.kind) {
+        // It tells every Phone a Voice's new name.
+        case "name_voice":
+          sessionTells({ kind: "voice_named", voice: message.voice, name: message.name });
+          return;
+        case "language_chosen":
+          if (hasSaid && !languageSaid) {
+            answers.session.said.forEach(sessionTells);
+          }
+          languageSaid = true;
+          return;
+        case "tapped_to_record":
+          if (message.audio_key !== AUDIO_KEY) {
+            throw new Error(`The page recorded with a key it wasn't told: ${message.audio_key}`);
+          }
+          return;
+        // The page lets go of a session its Host ends, and no timing is asked of it here.
+        case "end_session":
+        case "timing_check_answered":
+        // Sent only as the page connects.
+        case "arrived":
+          return;
+      }
+    }
+
     return {
       opening: {
         address: new URL(address, window.location.href).href,
         languages: languages ?? navigator.languages,
-        keptMark: null,
-        keptStart: null,
-        keptSignIn: null,
+        kept: answers.signedIn ? keptAfter(null, keeping({ signIn: answers.account.sign_in })) : null,
       },
       carryOut,
       opened: (draw) => {
         drawnFirst = draw;
         queueMicrotask(play);
       },
-      newMark: () => "the-start-mark",
+      newKey: () => HOST_KEY,
       clock,
       // Google's own button needs Google's servers, so a plain one stands in, signing in at a tap.
       showGoogleButton: (parent) => {
@@ -272,4 +315,5 @@ export function scriptedWorld({ address, languages, answers, happenings }: Scene
       },
     };
   };
+  return { made, micStopped: () => micStopped() };
 }

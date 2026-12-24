@@ -4,40 +4,43 @@
 import difflib
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
-# This checkout's, or a commit's own files as the pre-commit hook lays them out.
 ROOT = Path(__file__).resolve().parents[2]
-WRITE_COMMAND = f"uv run python scripts/checks/{Path(sys.argv[0]).name} write"
+_WRITE_COMMAND = f"uv run python scripts/checks/{Path(sys.argv[0]).name} write"
 
 _EXPORT = re.compile(r"^export (?:async )?(?:function|const|let|class|interface|type|enum) ")
 
 
-def keep_generated(file: Path, text: str, defined_by: str) -> None:
-    """Does what this program was asked for `file`, which should hold `text`, made from `defined_by`. It returns only
-    from a `check` that found the file right; one that didn't prints what differs and exits 1."""
+def keep_generated(files: Mapping[Path, str]) -> None:
+    """Does what this program was asked for each of `files`, which should hold the text beside it. A `check` that finds one
+    differs prints how and exits 1."""
     match sys.argv[1:]:
         case ["write"]:
-            file.write_text(text)
-            sys.exit()
+            for file, text in files.items():
+                file.write_text(text)
         case ["check"]:
-            kept = file.read_text() if file.is_file() else ""
-            if kept != text:
-                name = str(file.relative_to(ROOT))
-                sys.stdout.writelines(
-                    difflib.unified_diff(kept.splitlines(True), text.splitlines(True), name, "generated")
-                )
-                sys.exit(f"\n{name} differs from {defined_by}. Run {WRITE_COMMAND}")
+            differing = [_differing(file, text) for file, text in files.items()]
+            if any(differing):
+                sys.exit("\n".join([*filter(None, differing), f"Run {_WRITE_COMMAND}"]))
         case _:
             sys.exit(f"Usage: {Path(sys.argv[0]).name} write | check")
 
 
-def typescript_file(typescript: str, module: str, defined_by: str) -> str:
-    """The whole file of `typescript`, generated from `defined_by` in the Python `module`: a program's interface, so
-    every export is marked @public for other programs, and the tests beside it, to import."""
+def _differing(file: Path, text: str) -> str:
+    """How `file` differs from `text`, or "" when it holds just that."""
+    kept = file.read_text() if file.is_file() else ""
+    name = str(file.relative_to(ROOT))
+    return "".join(difflib.unified_diff(kept.splitlines(True), text.splitlines(True), name, "generated"))
+
+
+def typescript_file(typescript: str, module: str) -> str:
+    """The whole file of `typescript`, generated from the Python `module`: a program's interface, so every export is
+    marked @public for other programs, and the tests beside it, to import."""
     return (
-        f"// Generated from {module} by `{WRITE_COMMAND}`.\n"
-        f"// Not edited by hand: scripts/check fails when this differs from {defined_by}.\n\n"
+        f"// Generated from {module} by `{_WRITE_COMMAND}`.\n"
+        f"// Not edited by hand: scripts/check fails when this differs from what that generates.\n\n"
         f"{_marked_public(typescript)}"
     )
 

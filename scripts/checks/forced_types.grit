@@ -1,0 +1,11 @@
+// No type is forced on a value, held by biome.jsonc: TypeScript refuses `as` between types with nothing in common, and
+// going by way of unknown, any or never is how it is made to take one all the same.
+language js
+
+`$value as $between as $forced` where {
+  $between <: or { `unknown`, `any`, `never` },
+  register_diagnostic(
+    span=$between,
+    message="This forces a type on a value that TypeScript says can't have it, so a mistake here shows only as the page runs. Give the value its true type where it is made or declared: for what a script puts on the window, declare it on Window, as phone_page/harness/src/reading.ts does; for what comes from outside, read it with a check, as world/read.ts does. Only if TypeScript can't follow code that is right, put a biome-ignore lint/plugin/forced_types above it, and say why it is right."
+  )
+}

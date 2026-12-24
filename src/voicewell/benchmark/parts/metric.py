@@ -5,12 +5,27 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from voicewell.benchmark.viewer_file import ScoredMetric, ShownFigure
-
 # A Clip's or a Condition's figures, as a run's results keep them.
 type Kept = Mapping[str, Any]
 # How a figure moved since the last run, as their comparison judges it.
 type Moved = Literal["better", "worse", "about the same"]
+
+
+@dataclass(frozen=True)
+class ShownFigure:
+    """One figure of a Metric as the Viewer shows it: its name, such as median; and its value with its unit, or none."""
+
+    name: str
+    value: str
+
+
+@dataclass(frozen=True)
+class ScoredMetric:
+    """One Metric of a Clip as the Viewer shows it: what it means, said plainly; and its figures."""
+
+    name: str
+    meaning: str
+    figures: tuple[ShownFigure, ...]
 
 
 @dataclass(frozen=True)

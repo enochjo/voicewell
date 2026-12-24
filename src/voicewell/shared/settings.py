@@ -1,16 +1,23 @@
-"""The one settings reader: a program's settings are all read and checked when it starts."""
+"""What every program does as it starts: reads and checks all its settings at once, and sends its App log out."""
 
 import dataclasses
+import logging
 import sys
 import typing
 from collections.abc import Mapping
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
 
 if typing.TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-__all__ = ["as_environment", "read_settings"]
+__all__ = ["as_environment", "log_to_output", "read_settings"]
+
+
+def log_to_output(level: int = logging.INFO) -> None:
+    """Sends the program's App log entries of `level` and above to its output, with the rest it prints. Each program calls
+    it first, and nothing else sets logging up."""
+    logging.basicConfig()
+    logging.getLogger("voicewell").setLevel(level)
 
 
 @typing.overload
@@ -19,13 +26,9 @@ def read_settings[A: DataclassInstance](environment: Mapping[str, str], a: type[
 def read_settings[A: DataclassInstance, B: DataclassInstance](
     environment: Mapping[str, str], a: type[A], b: type[B], /
 ) -> tuple[A, B]: ...
-@typing.overload
-def read_settings[A: DataclassInstance, B: DataclassInstance, C: DataclassInstance](
-    environment: Mapping[str, str], a: type[A], b: type[B], c: type[C], /
-) -> tuple[A, B, C]: ...
 def read_settings(environment: Mapping[str, str], *kinds: type[typing.Any]) -> typing.Any:
-    """Each of `kinds`, its fields read from `environment` by their names in capitals, as `str`, `Decimal` or `datetime`;
-    a tuple for more than one. Any missing, empty or unreadable stops the program at once, naming each but no value."""
+    """Each of `kinds`, its fields read from `environment` by their names in capitals, as `str` or `datetime`; a tuple for
+    more than one. Any unreadable, or missing with no default, stops the program at once, naming each but no value."""
     problems: list[str] = []
     read = [_read(kind, environment, problems) for kind in kinds]
     if problems:
@@ -53,20 +56,15 @@ def _read(kind: type[typing.Any], environment: Mapping[str, str], problems: list
         name = field.name.upper()
         text = environment.get(name, "").strip()
         if not text:
-            problems.append(f"{name} is missing")
+            if field.default is dataclasses.MISSING:
+                problems.append(f"{name} is missing")
             continue
         if types[field.name] is str:
             values[field.name] = text
             continue
-        if types[field.name] is datetime:
-            try:
-                values[field.name] = datetime.fromisoformat(text)
-            except ValueError:
-                problems.append(f"{name} isn't a time")
-            continue
-        assert types[field.name] is Decimal, f"a setting can't be of type {types[field.name]}"
+        assert types[field.name] is datetime, f"a setting can't be of type {types[field.name]}"
         try:
-            values[field.name] = Decimal(text)
-        except InvalidOperation:
-            problems.append(f"{name} isn't a number")
+            values[field.name] = datetime.fromisoformat(text)
+        except ValueError:
+            problems.append(f"{name} isn't a time")
     return None if len(problems) > before else kind(**values)

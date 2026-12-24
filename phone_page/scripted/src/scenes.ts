@@ -1,21 +1,13 @@
 // Every Screen, by its Scene: the one list of names and starting states the checks open the Phone page on and the try
 // page offers.
 
-import type { AccountRow, MenuRow, StartOpen } from "../../page/src/pure_piece/place";
-import type { Happening } from "../../page/src/pure_piece/whole_page";
-import {
-  type Bubble,
-  markHeader,
-  type ReceiptKept,
-  type ReceiptNotYet,
-  type SessionLanguages,
-  type SignedIn,
-  type SignedOut,
-  type StartProgress,
-  type ToPhone,
-  type targetLanguages,
-} from "../../page/src/world/phone_link";
-import type { Answers, Scene, Session } from "./scripted_world";
+import type { AnswerTo } from "../../page/src/core/front_desk";
+import type { MenuRow } from "../../page/src/core/menu";
+import type { AccountRow, StartOpen } from "../../page/src/core/start";
+import type { Happening } from "../../page/src/core/whole_page";
+import type { AccountShown, Group, Receipt, YourSession } from "../../page/src/world/front_desk_asks";
+import type { Bubble, SessionLanguages, ToPhone, targetLanguages } from "../../page/src/world/session_messages";
+import { type Answers, GUEST_KEY, HOST_KEY, type Scene, type Session } from "./scripted_world";
 
 const VOICES = { mum: 1, sam: 2, jin: 3 } as const;
 // What a family says before a trip, long enough to scroll several screens on every phone: each line's Voice, Jin's yet
@@ -75,7 +67,7 @@ interface Figures {
   // What is chosen before the Menu is pulled out.
   readonly chosen: readonly Happening[];
   // What its Receipt says besides.
-  readonly receipt: Omit<ReceiptKept["receipt"], "group" | "graphics_card" | "credits_after" | "out_of_credits">;
+  readonly receipt: Omit<Receipt, "kind" | "group" | "graphics_card" | "credits_after" | "out_of_credits">;
 }
 // Haiku and its prices, as every Receipt has them.
 const HAIKU = { translator: "Haiku 5.5", input_price: "$0.10", output_price: "$0.50" } as const;
@@ -148,36 +140,26 @@ const LONGEST: Figures = {
   },
 };
 
+// Groups called `names`, in that order.
+const groupsCalled = (names: readonly string[]): readonly Group[] =>
+  names.map((name, at) => ({ kind: "group", id: at + 1, name }));
 // More Groups than any phone shows at once.
-const MANY_GROUPS = {
-  kind: "groups",
-  ids: Array.from({ length: 40 }, (_, at) => `group-${at + 1}`),
-  names: Array.from({ length: 40 }, (_, at) => (at === 0 ? "Family" : `Book club ${at + 1}`)),
-} as const;
+const MANY_GROUPS = groupsCalled(Array.from({ length: 40 }, (_, at) => (at === 0 ? "Family" : `Book club ${at + 1}`)));
 
 const SESSION_ADDRESS = "https://session.voicewell.test";
-const INVITE = "the-invite";
-// Start's address, and the session's Invite link, which carries the Session address and the invite after #.
+// Start's address, and the session's Invite link, which carries the Guests' key after #.
 const AT_START = "/";
-const INVITE_LINK = `/#${new URLSearchParams({ session_address: SESSION_ADDRESS, invite: INVITE })}`;
-
-const HOSTS_WAY_IN: StartProgress = {
-  kind: "way_in",
-  session_address: SESSION_ADDRESS,
-  host_pass: "the-host-pass",
-  invite: INVITE,
-};
-const GUESTS_WAY_IN: StartProgress = { kind: "guest_way_in", session_address: SESSION_ADDRESS, invite: INVITE };
+const INVITE_LINK = `/#${new URLSearchParams({ key: GUEST_KEY })}`;
 
 // The Host's taps: Start session on Start, for the Group Start offers, then Join session.
-const START_TAPPED: Happening = { kind: "start_tapped", mark: "the-start-mark", at: 0 };
+const START_TAPPED: Happening = { kind: "start_tapped", key: HOST_KEY, at: 0 };
 const RECORD_TAPPED: Happening = { kind: "record_tapped" };
-// The Front desk telling the page that keeps `mark` how its start goes, `answer`.
-const told = (answer: StartProgress, mark: string): Happening => ({
+// The Front desk telling the page that got in with `key` how its start goes, `answer`.
+type Progress = AnswerTo<"follow_start">;
+const told = (answer: Progress, key: string): Happening => ({
   kind: "front_desk_answered",
-  ask: "start_progress",
+  asked: { kind: "follow_start", key },
   text: JSON.stringify(answer),
-  headers: { [markHeader]: mark },
   at: 0,
 });
 const DROPPED: Happening = { kind: "connection_closed", connection: "text" };
@@ -201,48 +183,52 @@ const MENU_ROWS: Readonly<Record<MenuRow, string>> = {
 // Each Scene, with its `usual` figures or its `longest`.
 function scenesWith(which: Scene["figures"]): readonly Scene[] {
   const figures = { usual: USUAL, longest: LONGEST }[which];
-  const expected = {
-    expected_seconds: 120,
+  const session = (hosting: boolean): YourSession => ({
+    kind: "your_session",
+    hosting,
+    guest_key: GUEST_KEY,
     group_name: figures.group,
-    session_address: SESSION_ADDRESS,
-    invite: INVITE,
-  };
+  });
+  const ready = (hosting: boolean): Progress => ({
+    kind: "ready",
+    session: session(hosting),
+    address: SESSION_ADDRESS,
+  });
+  const starting = { kind: "on_its_way", expected_seconds: 120 } as const;
   // 40% of the way through the start-up recent ones took.
-  const gettingItsGpu = (hosting: boolean): StartProgress => ({
-    kind: "getting_a_gpu",
+  const renting = (hosting: boolean): Progress => ({
+    ...starting,
+    session: session(hosting),
+    stage: "renting",
     elapsed_seconds: 48,
-    hosting,
-    ...expected,
   });
-  const settingUp = (hosting: boolean): StartProgress => ({
-    kind: "setting_up",
+  const settingUp = (hosting: boolean): Progress => ({
+    ...starting,
+    session: session(hosting),
+    stage: "setting_up",
     elapsed_seconds: 120,
-    hosting,
-    ...expected,
   });
-  const receipt: ReceiptKept = {
-    kind: "receipt_kept",
-    receipt: {
-      ...figures.receipt,
-      group: figures.group,
-      graphics_card: figures.graphicsCard,
-      credits_after: figures.credits,
-      out_of_credits: false,
-    },
+  const receipt: Receipt = {
+    ...figures.receipt,
+    kind: "receipt",
+    group: figures.group,
+    graphics_card: figures.graphicsCard,
+    credits_after: figures.credits,
+    out_of_credits: false,
   };
-  const signedIn: SignedIn = {
-    kind: "signed_in",
-    mark: "the-sign-in",
-    name: "Alex",
+  const account: AccountShown = {
+    kind: "account_shown",
+    sign_in: "the-sign-in",
+    groups: groupsCalled([figures.group, "Book club", "Work"]),
     credits: figures.credits,
     refundable: figures.refundable,
     refunded: null,
-    receipts: [receipt.receipt],
+    receipts: [receipt],
     buy_offers: [
-      { pays: "$5", gets: "$4.10" },
-      { pays: "$10", gets: "$8.47" },
-      { pays: "$20", gets: "$17.21" },
-      { pays: "$50", gets: "$43.43" },
+      { kind: "buy_offer", pays: "$5", gets: "$4.10" },
+      { kind: "buy_offer", pays: "$10", gets: "$8.47" },
+      { kind: "buy_offer", pays: "$20", gets: "$17.21" },
+      { kind: "buy_offer", pays: "$50", gets: "$43.43" },
     ],
     buy_terms: "Stripe takes 2.9% and $0.30, then Voicewell takes 10% of the rest.",
   };
@@ -251,8 +237,8 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     kind: "bubble",
     id,
     voice,
-    translated: words.split(" "),
-    spoken: [],
+    final: words.split(" "),
+    partial: [],
     heard: words.split(" "),
     speaking: false,
     not_translated: false,
@@ -293,47 +279,25 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     bubble({ id: 2, voice: 2 }, second, { heard: [], not_translated: true }),
     // Español can be read but isn't heard, so it joins no Source languages.
     { ...joined(["kor_Hang"], "spa_Latn", true), here: 2, change: "changed" },
-    bubble({ id: 3, voice: 3 }, second, { translated: first.split(" "), spoken: second.split(" "), speaking: true }),
-    { kind: "voice_changed", was: 1, voice: 1, lines: [] },
-    bubble({ id: 1, voice: 1 }, `${first} ${second}`),
-    { kind: "corrected", lines: [], bubbles: [1] },
+    bubble({ id: 3, voice: 3 }, second, { final: first.split(" "), partial: second.split(" "), speaking: true }),
+    { kind: "corrected", bubbles: [bubble({ id: 1, voice: 1 }, `${first} ${second}`)], gone: [] },
   ];
   const later = bubble({ id: 100, voice: 1 }, figures.saidLater.words, { heard: figures.saidLater.heard.split(" ") });
   const creditsAre = (low: boolean): ToPhone => ({ kind: "hosts_credits", low });
 
-  const signedOut: SignedOut = { kind: "signed_out", google_client_id: "the-client" };
   const host: Answers = {
     reached: true,
-    account: signedIn,
-    signedIn,
-    signedOut,
-    groups: { kind: "groups", ids: ["the-group", "book-club", "work"], names: [figures.group, "Book club", "Work"] },
-    sessionStart: {
-      kind: "starting",
-      mark: "the-mark",
-      hosting: true,
-      session_address: SESSION_ADDRESS,
-      invite: INVITE,
-    },
-    progress: [HOSTS_WAY_IN],
-    startEnded: { kind: "start_ended" },
+    unanswered: null,
+    signedIn: true,
+    account,
+    start: session(true),
+    progress: [ready(true)],
     receipt: [receipt],
-    refund: { ...signedIn, credits: "$5.00", refundable: null, refunded: figures.refundable },
-    deletion: signedOut,
-    membership: { kind: "became_a_member", group: "the-group", name: figures.group },
-    session: {
-      joined: { kind: "hosts_phone", invite: INVITE, audio_path: "/audio", group_name: figures.group },
-      said: talk,
-      saidLater: [later],
-      refusesMic: false,
-    },
+    refund: { ...account, credits: "$5.00", refundable: null, refunded: figures.refundable },
+    membership: { kind: "became_a_member", group: { kind: "group", id: 1, name: figures.group } },
+    session: { said: talk, saidLater: [later], refusesMic: false },
   };
-  const guest: Answers = {
-    ...host,
-    account: signedOut,
-    progress: [GUESTS_WAY_IN],
-    session: { ...host.session, joined: { kind: "guests_phone", audio_path: "/audio", group_name: figures.group } },
-  };
+  const guest: Answers = { ...host, signedIn: false, progress: [ready(false)] };
   // A Scene that goes on from `before`: `more` happens, and the World answers otherwise.
   const after = (
     before: Scene,
@@ -354,56 +318,61 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     answers,
     happenings: [],
   });
-  const atStart = opened("Host at Start", AT_START, { ...host, progress: [gettingItsGpu(true)] });
+  const atStart = opened("Host at Start", AT_START, { ...host, progress: [renting(true)] });
   const invited = opened("Guest, invited", INVITE_LINK, guest);
 
   // Start's panel open on one thing it holds, by a tap on the sentence.
   const opens = (what: StartOpen): Happening => ({ kind: "panel_tapped", opens: what });
-  const signedOutAtStart = after(atStart, "Signed out at Start", [], { account: signedOut });
-  const unreached = after(atStart, "Opening, Front desk can't be reached", [], { reached: false });
-  const noGroup = after(atStart, "Host with no Group at Start", [], { groups: { kind: "groups", ids: [], names: [] } });
+  const signedOutAtStart = after(atStart, "Signed out at Start", [], { signedIn: false });
+  const unreached = after(atStart, "Opening, Front desk can't be reached", [], { signedIn: false, reached: false });
+  const noGroup = after(atStart, "Host with no Group at Start", [], { account: { ...account, groups: [] } });
   const choosingAGroup = after(atStart, "Host at Start, choosing a Group", [opens("groups")]);
-  const account = after(atStart, "Host at Start, Account", [opens("account")]);
+  const accountOpen = after(atStart, "Host at Start, Account", [opens("account")]);
   const accountRow = (row: AccountRow) =>
-    after(account, `${account.name}, ${ACCOUNT_ROWS[row]}`, [{ kind: "account_row_tapped", row }]);
+    after(accountOpen, `${accountOpen.name}, ${ACCOUNT_ROWS[row]}`, [{ kind: "account_row_tapped", row }]);
   const refund = accountRow("refund");
   const refunded = [{ kind: "refund_tapped" }] as const;
   const start: readonly Scene[] = [
-    after(atStart, "Opening, Front desk yet to answer", [], { account: null }),
+    after(atStart, "Opening, Front desk yet to answer", [], { signedIn: false, unanswered: "see_account" }),
     unreached,
     after(unreached, "Opening, Front desk can't be reached, choosing a language", [opens("languages")]),
     signedOutAtStart,
     after(signedOutAtStart, "Signed out at Start, choosing a language", [opens("languages")]),
     atStart,
     choosingAGroup,
-    after(choosingAGroup, "Host at Start, more Groups than fit", [], { groups: MANY_GROUPS }),
+    after(choosingAGroup, "Host at Start, more Groups than fit", [], {
+      account: { ...account, groups: MANY_GROUPS },
+    }),
     after(atStart, "Host at Start, creating a Group", [opens("new_group")]),
     after(atStart, "Host at Start, choosing a language", [opens("languages")]),
     noGroup,
     after(noGroup, "Host with no Group at Start, creating one", [opens("new_group")]),
-    account,
+    accountOpen,
     accountRow("credits"),
     accountRow("receipt"),
     refund,
     accountRow("delete_account"),
     after(refund, "Host at Start, Account, refunded", refunded),
     after(refund, "Host at Start, Account, refund while hosting", refunded, { refund: { kind: "end_session_first" } }),
-    after(atStart, "Host, all rooms busy", [START_TAPPED], { sessionStart: { kind: "all_rooms_busy" } }),
+    after(atStart, "Host, all rooms busy", [START_TAPPED], { start: { kind: "all_rooms_busy" } }),
+    after(atStart, "Host, start failed", [START_TAPPED], {
+      progress: [{ kind: "start_failed", why: "Starting a session needs $0.14 of Credits. You have $0.00." }],
+    }),
   ];
 
   const gettingAGpu = after(atStart, "Host, getting a GPU", [START_TAPPED]);
   const waiting: readonly Scene[] = [
-    after(gettingAGpu, "Host, Front desk yet to answer", [], { sessionStart: null }),
+    after(gettingAGpu, "Host, Front desk yet to answer", [], { unanswered: "start_session" }),
     gettingAGpu,
     // Drawn waiting, then ready as the Front desk, asked again, says so.
-    after(gettingAGpu, "Host, session ready while waiting", [], { progress: [gettingItsGpu(true), HOSTS_WAY_IN] }),
+    after(gettingAGpu, "Host, session ready while waiting", [], { progress: [renting(true), ready(true)] }),
   ];
   // Ready before anyone has said anything, as a session nearly always is.
-  const ready = after(gettingAGpu, "Host, session ready", [], {
-    progress: [HOSTS_WAY_IN],
+  const hostReady = after(gettingAGpu, "Host, session ready", [], {
+    progress: [ready(true)],
     session: { said: [here] },
   });
-  const inSession = after(ready, "Host, in session", [RECORD_TAPPED], { session: { said: talk } });
+  const inSession = after(hostReady, "Host, in session", [RECORD_TAPPED], { session: { said: talk } });
   const guestInSession = after(invited, "Guest, in session", [JOIN_TAPPED]);
   // The Menu pulled out, with `row` of it open or none.
   const menuOver = (before: Scene, row?: MenuRow) =>
@@ -414,7 +383,7 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     ]);
   const becomesAMember = menuOver(guestInSession, "member");
   const talking: readonly Scene[] = [
-    ready,
+    hostReady,
     inSession,
     after(inSession, "Host, in session, naming a Voice", [{ kind: "circle_tapped", bubble: figures.tapped.host }]),
     menuOver(inSession),
@@ -424,7 +393,7 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     menuOver(inSession, "end"),
     // The person turned their own mic off, which only the Menu's tab says.
     after(inSession, "Host, in session, mic off", [{ kind: "mic_tapped" }]),
-    after(ready, "Host, nothing said yet", [RECORD_TAPPED]),
+    after(hostReady, "Host, nothing said yet", [RECORD_TAPPED]),
     after(inSession, "Host, every kind of feed item", [], { session: { said: everyKind } }),
     guestInSession,
     after(guestInSession, "Guest, in session, naming a Voice", [
@@ -434,13 +403,13 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     menuOver(guestInSession, "language"),
     menuOver(guestInSession, "invite"),
     becomesAMember,
-    after(becomesAMember, `${becomesAMember.name}, signed in`, [], { account: signedIn }),
+    after(becomesAMember, `${becomesAMember.name}, signed in`, [], { signedIn: true }),
   ];
 
   const creditsLow = after(inSession, "Host, Credits low", [], { session: { said: [...talk, creditsAre(true)] } });
   // The connection dropped, and the Front desk yet to give the page its way back in.
   const reconnecting = after(inSession, "Host, reconnecting", [DROPPED], {
-    progress: [HOSTS_WAY_IN, settingUp(true)],
+    progress: [ready(true), settingUp(true)],
   });
   const wrong: readonly Scene[] = [
     creditsLow,
@@ -449,19 +418,20 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
       session: { saidLater: [creditsAre(false)], refusesMic: true },
     }),
     reconnecting,
-    after(guestInSession, "Guest, reconnecting", [DROPPED], { progress: [GUESTS_WAY_IN, settingUp(false)] }),
+    after(guestInSession, "Guest, reconnecting", [DROPPED], { progress: [ready(false), settingUp(false)] }),
+    after(inSession, "Host, mic stopped by the phone", [{ kind: "recorder_stopped" }]),
     // Back in, its mic off until tapped, which Voicewell offers.
-    after(inSession, "Host, back in session, mic offered", [DROPPED, told(HOSTS_WAY_IN, "the-mark")]),
+    after(inSession, "Host, back in session, mic offered", [DROPPED, told(ready(true), HOST_KEY)]),
   ];
 
   const ended = { said: [...talk, { kind: "session_ended" } as const], saidLater: [] };
   const hostsEnd = after(inSession, "Host, session ended", [], { session: ended });
-  const { total } = receipt.receipt;
-  const ranOut = { ...receipt.receipt, credits_before: total, credits_after: "$0.00", out_of_credits: true };
-  const notYet: ReceiptNotYet = { kind: "receipt_not_yet" };
+  const { total } = receipt;
+  const ranOut: Receipt = { ...receipt, credits_before: total, credits_after: "$0.00", out_of_credits: true };
+  const notYet = { kind: "no_receipt_yet" } as const;
   const ends: readonly Scene[] = [
     hostsEnd,
-    after(hostsEnd, "Host, session ended, Credits ran out", [], { receipt: [{ ...receipt, receipt: ranOut }] }),
+    after(hostsEnd, "Host, session ended, Credits ran out", [], { receipt: [ranOut] }),
     // It comes once the page has asked for about two seconds, so the page stands still without it first.
     after(hostsEnd, "Host, Receipt being prepared", [], { receipt: [notYet, notYet, notYet, notYet, receipt] }),
     after(guestInSession, "Guest, session ended", [], { session: ended }),
@@ -471,7 +441,7 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
   // On a phone in Dutch, which Voicewell doesn't read.
   const inDutch = { ...invited, name: "Guest, invited, no language yet", languages: ["nl-NL"] };
   // You're invited to a session still starting, then its wait.
-  const early = after(invited, "Guest, invited, session starting", [], { progress: [gettingItsGpu(false)] });
+  const early = after(invited, "Guest, invited, session starting", [], { progress: [renting(false)] });
   const waits = after(early, "Guest, getting a GPU", [JOIN_TAPPED]);
   const invites: readonly Scene[] = [
     invited,
@@ -481,10 +451,10 @@ function scenesWith(which: Scene["figures"]): readonly Scene[] {
     early,
     after(early, "Guest, invited, session starting, choosing a language", [choosing]),
     waits,
-    after(waits, "Guest, start failed", [told({ kind: "start_failed", why: "No GPU is free right now." }, INVITE)]),
+    after(waits, "Guest, start failed", [told({ kind: "start_failed", why: "No GPU is free right now." }, GUEST_KEY)]),
     // An Invite link opened just after its session ended.
     after(invited, "Guest, invited, session just ended", [], {
-      progress: [{ kind: "session_just_ended", session_address: SESSION_ADDRESS, invite: INVITE }],
+      progress: [{ kind: "session_over", may_join: true }],
     }),
   ];
 

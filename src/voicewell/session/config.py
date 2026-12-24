@@ -45,18 +45,6 @@ def _one_of(*values: str) -> dict[str, tuple[str, ...]]:
     return {"one_of": values}
 
 
-# How the Config writes an entry that is switched off: shown, with its note, while its value stays in the code.
-SWITCHED_OFF = "switched off"
-
-
-def _switched_off(needs: str) -> Any:
-    """An entry that must be written as switched off, as it can't be played until `needs` is done."""
-    return field(metadata={"needs": needs})
-
-
-_REMADE = "Stored model outputs remade on a GPU"
-
-
 @dataclass(frozen=True)
 class WordsAndLines:
     """How words are picked and cut into Saved lines."""
@@ -99,58 +87,13 @@ class HowARunPlays:
     clips_a_player_plays_at_once: int = field(metadata=_between(1, 20))
 
 
-# Switched off: Hyperparameters a replay on the Mac can't measure, shown so none is lost track of; each is the text
-# SWITCHED_OFF, and any other value stops the reading, saying what is needed first.
-
-
-@dataclass(frozen=True)
-class NeedsStoredModelOutputsRemade:
-    """What the GPU hears with, which a replay of Stored model outputs can't change, and what the replay refuses to
-    change: each switched off."""
-
-    window_seconds: str = _switched_off(_REMADE)
-    times_heard: str = _switched_off(_REMADE)
-    speech_model: str = _switched_off(_REMADE)
-    speech_model_precision: str = _switched_off(_REMADE)
-    diarizer: str = _switched_off(_REMADE)
-    diarizer_mode: str = _switched_off(_REMADE)
-    diarizer_precision: str = _switched_off(_REMADE)
-    voiceprint_model: str = _switched_off(_REMADE)
-    voiceprint_model_precision: str = _switched_off(_REMADE)
-    voiceprint_bands: str = _switched_off(_REMADE)
-    voiceprint_frame_ms: str = _switched_off(_REMADE)
-    voiceprint_shift_ms: str = _switched_off(_REMADE)
-    voiceprint_window: str = _switched_off(_REMADE)
-    voiceprint_scale: str = _switched_off(_REMADE)
-    guesses_kept_per_stretch: str = _switched_off(_REMADE)
-    diarizer_talking_threshold: str = _switched_off(_REMADE)
-    shortest_voiceprint_seconds: str = _switched_off(_REMADE)
-    clock_match_check_seconds: str = _switched_off(_REMADE)
-    clock_match_longest_check_seconds: str = _switched_off(_REMADE)
-    clock_match_fewest_checks: str = _switched_off(_REMADE)
-    clock_match_search_seconds: str = _switched_off(_REMADE)
-    clock_match_speech_band_hertz: str = _switched_off(_REMADE)
-    clock_match_peak_deviations: str = _switched_off(_REMADE)
-    clock_match_peak_half_width: str = _switched_off(_REMADE)
-    clock_match_getting_ready_window_seconds: str = _switched_off(_REMADE)
-    clock_match_getting_ready_every_seconds: str = _switched_off(_REMADE)
-    clock_match_placed_window_seconds: str = _switched_off(_REMADE)
-    clock_match_placed_every_seconds: str = _switched_off(_REMADE)
-    clock_match_drift_span_seconds: str = _switched_off(_REMADE)
-    clock_match_off_the_line_seconds: str = _switched_off(_REMADE)
-    clock_match_handover_seconds: str = _switched_off(_REMADE)
-    kept_seconds_while_getting_ready: str = _switched_off(_REMADE)
-    stand_in_phone_sends_every_seconds: str = _switched_off(_REMADE)
-
-
 @dataclass(frozen=True)
 class Config:
-    """Every Hyperparameter, by the section it affects, and those switched off, by what they need first."""
+    """Every Hyperparameter, by the section it affects."""
 
     words_and_lines: WordsAndLines
     translation: TranslationSection
     how_a_run_plays: HowARunPlays
-    needs_stored_model_outputs_remade: NeedsStoredModelOutputsRemade
 
     @property
     def transcript_fingerprint(self) -> str:
@@ -225,11 +168,6 @@ def _wrong(hint: type[Any], value: object, metadata: typing.Mapping[str, Any]) -
     nothing."""
     # TOML writes a whole number without a point, which is a number all the same; a yes or no is never one.
     numeric = isinstance(value, int | float) and not isinstance(value, bool)
-    if "needs" in metadata and value != SWITCHED_OFF:
-        return (
-            f"is switched off: it needs {metadata['needs']}, so its value stays in the code until then; write it as "
-            f"{SWITCHED_OFF!r}"
-        )
     if hint is float and not numeric:
         return f"should be a number, not {value!r}"
     if hint is int and (not isinstance(value, int) or isinstance(value, bool)):

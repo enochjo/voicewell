@@ -1,5 +1,5 @@
 # Where and how Fly runs the Front desk. Its settings and secrets aren't here: they live on Fly beside each
-# other, and the owner's Mac keeps them up to date with scripts/set-up-accounts.
+# other, and the owner's Mac keeps them up to date with scripts/accounts set-up.
 app = "voicewell-front-desk"
 primary_region = "iad"
 

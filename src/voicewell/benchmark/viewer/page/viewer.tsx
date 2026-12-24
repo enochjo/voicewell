@@ -5,7 +5,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClipView } from "./clip_view";
 import { atClip, atError, clipsByCondition, errorsByKind, STATUSES, type Standing, type Status } from "./run_shown";
-import type { ViewerRun } from "./viewer_file";
+import type { ViewerClip, ViewerRun } from "./viewer_file";
 
 const EVERY_STATUS: ReadonlySet<Status> = new Set(STATUSES);
 
@@ -16,23 +16,20 @@ function opening(run: ViewerRun): Standing {
 }
 
 function Viewer({ run }: { readonly run: ViewerRun }) {
-  const [standing, goTo] = useState(() => opening(run));
+  const [standing, stand] = useState(() => opening(run));
   const [showing, setShowing] = useState(EVERY_STATUS);
-  const clip = run.this_run.clips.find(({ name }) => name === standing.place);
+  const clip = run.this_run.clips.find(({ name }) => name === standing.place) as ViewerClip;
   return (
     <main style={{ fontFamily: "system-ui" }}>
-      {/* An Error fixed may be in a Clip only the last run played, which has nothing to show. */}
-      {clip === undefined ? null : (
-        <ClipView
-          key={clip.name}
-          run={run}
-          clip={clip}
-          standing={standing}
-          goTo={goTo}
-          showing={showing}
-          setShowing={setShowing}
-        />
-      )}
+      <ClipView
+        key={clip.name}
+        run={run}
+        clip={clip}
+        standing={standing}
+        stand={stand}
+        showing={showing}
+        setShowing={setShowing}
+      />
     </main>
   );
 }

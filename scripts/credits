@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# Lists Accounts with their Credits, and gives and takes back Gifts, run by hand on the Mac; scripts/credits --help says
-# how. It runs on the Front desk's machine through Fly's own SSH access, so it needs no key of its own.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-# Each word is quoted, so a note of several words arrives whole.
-exec fly ssh console --app voicewell-front-desk --quiet --command "/app/.venv/bin/credits $(printf '%q ' "$@")"

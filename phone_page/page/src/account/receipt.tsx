@@ -1,6 +1,7 @@
 // A Receipt: whole at the end of its session, and in short in the Account. Its look is receipt.css.
 import type { ReactNode } from "react";
-import { type Receipt, type ReceiptShown, receiptShown } from "../pure_piece/receipt";
+import { type ReceiptShown, receiptShown } from "../core/receipt";
+import type { Receipt } from "../world/front_desk_asks";
 import "./receipt.css";
 
 const inWords = (receipt: Receipt): ReceiptShown =>

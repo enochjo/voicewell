@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# The outside accounts Voicewell needs, run by hand on the Mac: `scripts/accounts set-up` walks the owner through making each
+# and sends the Front desk its settings; `scripts/accounts check` proves each is ready, or only the one named after it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${1:-}" in
+  set-up) (( $# > 1 )) || exec scripts/behind_commands/set_up_accounts.sh ;;
+  check) shift; exec scripts/behind_commands/check_accounts.sh "$@" ;;
+esac
+echo "Usage: scripts/accounts set-up | check [account]" >&2
+exit 2

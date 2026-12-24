@@ -1,11 +1,11 @@
 // Voicewell's first Bubble: the Invite link, and how the start is going until the session is joined.
 import { memo, useRef } from "react";
 import { encode } from "uqr";
+import { inviteShown } from "../core/invitation";
+import type { Place } from "../core/place";
+import { startWaitedOn } from "../core/start_up";
 import { type Timed, useChanged } from "../look/motion";
 import { QuietButton } from "../parts/parts";
-import { inviteShown } from "../pure_piece/invitation";
-import type { Place } from "../pure_piece/place";
-import { startWaitedOn } from "../pure_piece/start_up";
 import { usePage } from "../world/page_given";
 import { VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";

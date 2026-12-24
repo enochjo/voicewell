@@ -8,7 +8,7 @@ import type { Lane } from "./viewer_file";
 
 // How anything selected is lit in the current-time panel.
 const LIT = { background: "#fff3c4", outline: `2px solid ${INK}`, borderRadius: 4 } as const;
-// Each lane of the Trace as the current-time panel names it, and its colour.
+// Each lane as the current-time panel names it, and its colour.
 const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly colour: string }>> = {
   Hearing: { name: "Heard", colour: "#2b7bd6" },
   "Who said it": { name: "Who said it", colour: "#8e44ad" },

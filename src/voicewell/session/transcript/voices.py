@@ -9,16 +9,15 @@ from types import MappingProxyType
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.session.group_voices import EnrolledVoice
-from voicewell.session.hearing import Voiceprint
 from voicewell.session.transcript.local_speakers import LocalSpeaker
 from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNumbers, at_once
+from voicewell.shared.desk_link import EnrolledVoice
 
 # How much a Enrolled voice's start-of-session copy weighs in its voice, as seconds of speech, a whole voice's, so live
 # speech soon outweighs it. An unmeasured starting value (ADR 186).
 SEEDED_SECONDS = 10.0
 # The Updating line, a likeness, so one wrong match doesn't change who a Enrolled voice sounds like: where about
-# 1 in 1,000 pairs of strangers' pooled voices pass (docs/research/updating-line.md).
+# 1 in 1,000 pairs of strangers' pooled voices pass (measured).
 UPDATING_LINE = 0.63
 
 type _Vector = npt.NDArray[np.float64]
@@ -50,7 +49,7 @@ class Voices:
         self._made = 0
         for voice in enrolled:
             # As if heard just as the session started, a whole voice's worth, though no Local speaker is in it yet.
-            seed = np.array(voice.voiceprint.values)
+            seed = np.array(voice.voiceprint)
             seeded = self._new()
             self._voices[seeded] = PooledVoice(
                 seed=SEEDED_SECONDS * seed / np.linalg.norm(seed), seed_seconds=SEEDED_SECONDS
@@ -200,16 +199,16 @@ class Voices:
                 # Only a Enrolled voice given at the start is ever seeded; joined by sound alone, its speech refreshes
                 # it only if it sounds like it.
                 assert given is not None
-                if _likeness(pooled, np.array(given.voiceprint.values)) < UPDATING_LINE:
+                if _likeness(pooled, np.array(given.voiceprint)) < UPDATING_LINE:
                     continue
             if given is not None:
                 # Half from the start-of-session copy at every keep, so refreshes don't compound in a session.
-                start = np.array(given.voiceprint.values)
+                start = np.array(given.voiceprint)
                 pooled = (start / np.linalg.norm(start) + pooled) / 2
             kept = self._kept.get(_compared(name))
             # A Enrolled voice keeps its id for good; a new one gets one never given before.
             voice_id = uuid.uuid4().hex if kept is None else kept.id
-            self._kept[_compared(name)] = EnrolledVoice(voice_id, name, Voiceprint(tuple(pooled.tolist())))
+            self._kept[_compared(name)] = EnrolledVoice(voice_id, name, tuple(pooled.tolist()))
 
     def _merged(self, one: int, other: int) -> tuple[int, int]:
         """Merges the one of `one` and `other` holding less speech, or else the later made, into the other, and gives

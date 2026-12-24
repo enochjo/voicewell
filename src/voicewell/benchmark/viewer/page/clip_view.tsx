@@ -1,6 +1,6 @@
 // The view of one Clip of a run: the phone, the player bar over the timeline, and the current-time panel, all at one
 // moment of the session, beside the run's left column.
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { clipShown } from "./clip_shown";
 import { Columns } from "./columns";
 import { CurrentTimePanel } from "./current_time";
@@ -14,37 +14,34 @@ import { Timeline } from "./timeline";
 import { StatusFilter, TitleRow } from "./title_row";
 import type { ViewerClip, ViewerPhone, ViewerRun } from "./viewer_file";
 
-// The Clip `clip` of `run`, where the Viewer is `standing`: each going moves time to its Error or moment, and shows the
-// phone that showed it. The Errors listed and marked are those with a status `showing`.
+// The Clip `clip` of `run`, where the Viewer is `standing`: it opens at that moment, and each going moves time to its own.
+// The Errors listed and marked are those with a status `showing`.
 export function ClipView({
   run,
   clip,
   standing,
-  goTo,
+  stand,
   showing,
   setShowing,
 }: {
   readonly run: ViewerRun;
   readonly clip: ViewerClip;
   readonly standing: Standing;
-  readonly goTo: (standing: Standing) => void;
+  readonly stand: (standing: Standing) => void;
   readonly showing: ReadonlySet<Status>;
   readonly setShowing: (showing: ReadonlySet<Status>) => void;
 }) {
   const shown = useMemo(() => clipShown(clip), [clip]);
-  const [player, sound] = usePlayer(clip, shown.end);
+  const [player, sound] = usePlayer(clip, shown.end, standing.moment ?? 0);
   const phone = clip.phones[player.heard] as ViewerPhone;
-  // Whether the phone shows the reader Phone's place, in the Target language, rather than that of the Phone heard.
-  const [reading, setReading] = useState(false);
-  const { error } = standing;
-  const stood = useEffectEvent(({ error, moment }: Standing) => {
-    const at = error?.at ?? moment;
-    if (at !== null) {
-      setReading(error === null || error.error.target !== null);
-      player.seek(at);
+  const { error, reading } = standing;
+  const goTo = (to: Standing) => {
+    stand(to);
+    // Another Clip opens at the moment gone to, with a player of its own.
+    if (to.place === clip.name && to.moment !== null) {
+      player.seek(to.moment);
     }
-  });
-  useEffect(() => stood(standing), [standing]);
+  };
   // Everything on the timeline and in the current-time panel is on the Reference's clock.
   const now = shown.toReference(player.moment);
   const scrub = (at: number) => player.seek(shown.fromReference(at));
@@ -62,15 +59,24 @@ export function ClipView({
       <Columns
         filter={<StatusFilter run={run} showing={showing} setShowing={setShowing} />}
         title={<TitleRow run={run} place={clip.name} choose={(place) => goTo(atClip(place))} />}
-        left={<LeftColumn run={run} clip={clip} showing={showing} standing={standing} goTo={goTo} />}
+        left={
+          <LeftColumn
+            run={run}
+            clip={clip}
+            showing={showing}
+            standing={standing}
+            goTo={goTo}
+            unfold={(unfolded) => stand({ ...standing, unfolded })}
+          />
+        }
         phone={(width) => (
           <PhoneColumn
             width={width}
             clip={clip}
             place={reading ? shown.readerAt(player.moment) : shown.placeAt(player.heard, player.moment)}
-            target={run.languages[1]?.name ?? "its Target language"}
+            target={run.languages[1]?.name ?? null}
             reading={reading}
-            setReading={setReading}
+            setReading={(reading) => stand({ ...standing, reading })}
             player={player}
             colourOf={colourOf}
           />

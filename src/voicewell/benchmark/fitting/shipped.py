@@ -1,4 +1,4 @@
-"""scripts/fit-scorers: the Voice decision and the word scorer fitted on every Clip of English's Test set, their numbers
+"""scripts/bench fit-scorers: the Voice decision and the word scorer fitted on every Clip of English's Test set, their numbers
 written into the learned numbers' file as the app ships them. It makes no reading of its own: the Diarization benchmark
 is the reading."""
 
@@ -6,40 +6,32 @@ import re
 from dataclasses import asdict
 from pathlib import Path
 
-from voicewell.benchmark.clips import BenchmarkMaterial, kept_clips
-from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE, training_examples_said
-from voicewell.benchmark.fitting.examples import training_set
+from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE
+from voicewell.benchmark.fitting.examples import training_examples
 from voicewell.benchmark.fitting.fit import choices_of, fitted
-from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.stored_outputs import StoredModelOutputsOnShelf
+from voicewell.benchmark.mac import Mac, Stopped
+from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
+from voicewell.benchmark.stored_outputs.transcripts import Transcripts
+from voicewell.benchmark.test_set import KeptTestSets
 from voicewell.session.config import Config
-from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
-from voicewell.session.transcript.word_scorer import WordScorerNumbers
-from voicewell.shared import languages
-
-# The names the learned numbers' file holds each scorer's numbers under.
-_VOICE_DECISION = "VOICE_DECISION"
-_WORD_SCORER = "WORD_SCORER"
+from voicewell.session.transcript import VoiceDecisionNumbers, WordScorerNumbers
+from voicewell.shared.languages import LANGUAGES
 
 
-def fit_scorers(
-    mac: Mac, material: BenchmarkMaterial, builds: tuple[str, ...], code: Path, written_to: Path, config: Config
-) -> str:
-    """Fits the Voice decision and the word scorer on English's Test set, heard with models at `builds`, by `code`
-    playing `config`; writes them into `written_to` and says so. Raises Stopped naming each Clip with no outputs."""
-    clips = kept_clips(material.test_set(SOURCE_LANGUAGE), mac.shelf, mac.local_copies)
-    stored_outputs = StoredModelOutputsOnShelf(mac, builds)
-    stored_outputs.copied_every(clips)
-    with mac.turn("scripts/fit-scorers"):
-        learned_from = training_set(clips, stored_outputs, code, config)
-    scorers = fitted([choices_of(each) for each in learned_from.examples])
-    _write(_VOICE_DECISION, scorers.decision, written_to)
-    _write(_WORD_SCORER, scorers.word_scorer, written_to)
+def fit_scorers(mac: Mac, test_sets: KeptTestSets, config: Config, written_to: Path) -> str:
+    """Fits the Voice decision and the word scorer on English's Test set, played by `config`; writes their numbers into the
+    learned numbers' file `written_to`, and says so. Raises Stopped, naming each Clip with no Stored model outputs."""
+    clips = test_sets.clips(SOURCE_LANGUAGE)
+    stored_outputs = StoredModelOutputsOnShelf(mac)
+    stored_outputs.copy_every(clips)
+    with mac.turn("scripts/bench fit-scorers"):
+        examples = training_examples(clips, Transcripts(mac, stored_outputs), config)
+    scorers = fitted([choices_of(each) for each in examples])
+    _write("VOICE_DECISION", scorers.voice_decision, written_to)
+    _write("WORD_SCORER", scorers.word_scorer, written_to)
     return (
-        f"Fitted the Voice decision and the word scorer on {languages.english_name(SOURCE_LANGUAGE)}'s Test set's "
-        f"{len(clips)} Clips, and wrote their numbers into {written_to}.\n"
-        f"{training_examples_said(learned_from.made, learned_from.reused)}"
+        f"Fitted the Voice decision and the word scorer on {LANGUAGES[SOURCE_LANGUAGE].english_name}'s Test set's "
+        f"{len(clips)} Clips, and wrote their numbers into {written_to}."
     )
 
 

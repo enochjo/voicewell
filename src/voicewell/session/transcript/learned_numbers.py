@@ -1,4 +1,4 @@
-"""The learned numbers, the Voice decision's and the word scorer's, fitted by scripts/fit-scorers on every Clip of
+"""The learned numbers, the Voice decision's and the word scorer's, fitted by scripts/bench fit-scorers on every Clip of
 English's Test set, labelled from the Reference: rerun it rather than edit them."""
 
 from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers

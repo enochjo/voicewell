@@ -1,12 +1,12 @@
 // The Account, opened in Start's panel by its balance. Its look is account.css.
 import type { ReactNode } from "react";
+import { type AccountShown, accountShown } from "../core/account";
+import type { SignIn } from "../core/sign_in";
+import type { AccountRow } from "../core/start";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon } from "../parts/icons";
 import { DangerButton, QuietButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
-import { type AccountShown, accountShown } from "../pure_piece/account";
-import type { AccountRow } from "../pure_piece/place";
-import type { SignIn } from "../pure_piece/sign_in";
 import { usePage } from "../world/page_given";
 import { ReceiptInShort } from "./receipt";
 import "./account.css";

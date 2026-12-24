@@ -1,9 +1,9 @@
 // What is wrong in a session. Voicewell says each in a Bubble of its own at the conversation's end, until it is put right.
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import type { PlaceOf } from "../core/place";
+import { type ProblemShown, problemsShown } from "../core/problems";
 import { type Timed, useChanged } from "../look/motion";
 import { QuietButton } from "../parts/parts";
-import type { PlaceOf } from "../pure_piece/place";
-import { type ProblemShown, problemsShown } from "../pure_piece/problems";
 import { usePage } from "../world/page_given";
 import { useClosedUp } from "./following";
 import { VoicewellsBubble } from "./message";

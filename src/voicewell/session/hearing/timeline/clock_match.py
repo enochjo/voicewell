@@ -8,33 +8,37 @@ from typing import Protocol
 
 import torch
 
-from voicewell.session.hearing.listener import RATE
+from voicewell.session.hearing.build import RATE
 
-# Starting values, each to be tuned on the Benchmark; unmeasured unless said (docs/research/clock-match-in-detail.md).
+# Starting values, each to be tuned on the Benchmark; unmeasured unless said.
 
 # A Phone getting ready is sent a timing check this often, in session seconds, while it sends audio.
 CHECK_SECONDS = 1.0
-# Only timing checks answered within this many seconds count, and of those the fastest fifth, but at least this many.
+# Of the timing checks answered within this many seconds, the fastest fifth count, but at least this many.
 LONGEST_CHECK_SECONDS = 0.15
 FEWEST_CHECKS = 3
+# How long a Phone waits to be matched before its timing checks place it, up to 0.12 s off in random rooms near the session
+# and 0.35 s in far ones. The Test set's Clips wait up to 11.3 s, and are to be placed as when they were heard.
+UNMATCHED_SECONDS = 12.0
 # The sound is searched this many seconds either side of where a Phone is thought to be, beyond the timing checks'
 # doubt.
 SEARCH_SECONDS = 0.25
-# The speech band the sound is matched on, in hertz (measured: docs/research/clock-match-on-real-phones.md).
+# The speech band the sound is matched on, in hertz (measured on real phones).
 SPEECH_BAND = (100.0, 4000.0)
 # A match counts only when its peak stands this many standard deviations clear of the rest of the search.
 PEAK_DEVIATIONS = 8.0
 # The rest of the search leaves out the peak and this many samples either side of it.
 PEAK_HALF_WIDTH = 2
-# A Phone getting ready has a window this long matched this often, in seconds; once placed, a longer one less often
-# (measured: docs/research/clock-match-on-test-clips.md).
-GETTING_READY_WINDOW_SECONDS, GETTING_READY_EVERY_SECONDS = 3.0, 1.0
-PLACED_WINDOW_SECONDS, PLACED_EVERY_SECONDS = 10.0, 10.0
+# Until its first match a Phone has a window this long matched this often, in seconds; from then on, a longer one less often
+# (measured on the Test set's Clips).
+FIRST_WINDOW_SECONDS, FIRST_EVERY_SECONDS = 3.0, 1.0
+LATER_WINDOW_SECONDS, LATER_EVERY_SECONDS = 10.0, 10.0
 # A Phone's drift is fitted only once its matches span this many seconds, dropping matches this far off the line.
 DRIFT_SPAN_SECONDS = 30.0
 OFF_THE_LINE_SECONDS = 0.02
-# A reference Phone that sends nothing for this many seconds is handed over.
-HANDOVER_SECONDS = 10.0
+# A Phone keeps up while its latest sound was heard at most this many seconds ago. One whose lost connection isn't known of
+# yet doesn't, and nobody waits for it.
+KEEPS_UP_SECONDS = 1.0
 
 
 class Audio(Protocol):
@@ -76,14 +80,15 @@ class _Phone:
     audio: Audio
     # When the Phone's own clock heard its first sample, in seconds.
     tapped_at: float
-    heard_at: float
+    # The latest its first sample can have been heard, by what has arrived so far.
+    began_by: float
     line: _Line | None = None
     left: bool = False
     checks_sent: dict[int, float] = field(default_factory=dict)
     last_check_at: float | None = None
-    # Each timing check that counts: its round trip, and how far the Phone's own clock read ahead of the session's.
+    # Each timing check answered: its round trip, and how far the Phone's own clock read ahead of the session's.
     checks: list[tuple[float, float]] = field(default_factory=list)
-    # How far the Phone's own clock reads ahead of the session's, by its fastest timing checks, and how far off that
+    # How far the Phone's own clock reads ahead of the session's, by the timing checks that count, and how far off that
     # may be, half the fastest round trip.
     clock_ahead: float | None = None
     doubt: float = 0.0
@@ -96,12 +101,21 @@ class _Phone:
             return None
         return _Line(-(self.tapped_at - self.clock_ahead) * RATE, RATE)
 
+    def line_by_arrival(self) -> _Line:
+        return _Line(-self.began_by * RATE, RATE)
+
+    def behind(self, at: float) -> float:
+        """How many seconds before `at` its latest sound to have arrived was heard."""
+        return at - (self.line or self.line_by_arrival()).time(self.audio.end)
+
+    def keeps_up(self, at: float) -> bool:
+        return not self.left and self.behind(at) <= KEEPS_UP_SECONDS
+
 
 class ClockMatch:
-    """Places every Phone of a session on the session's clock, which the first Phone to tap defines. Every other Phone
-    is placed once its sound matches the reference Phone's, then follows its drift; a reference that leaves or goes
-    silent is handed over without the clock jumping. Times never go back. A Phone is first `tapped`; after `left`, only
-    `placed`, `place` and `time` are asked."""
+    """Places every Phone of a session on its clock. One that keeps up is the reference, and keeps the clock. Every other
+    is placed once its sound matches the reference's, or without a match once it has waited long enough, and then follows its
+    drift. Times never go back. A Phone is first `tapped`; after `left`, it is always `placed`."""
 
     def __init__(self) -> None:
         self._phones: dict[str, _Phone] = {}
@@ -111,18 +125,19 @@ class ClockMatch:
     def tapped(self, phone: str, audio: Audio, at: float, tapped_at: float) -> None:
         """Phone `phone` tapped to record, its tap arriving at `at`; its own clock heard its first sample at
         `tapped_at`. Its Recording arrives into `audio`, whose arrivals are passed on through `heard`."""
-        matched = _Phone(audio, tapped_at, at)
-        self._phones[phone] = matched
-        if self._reference is None:
-            self._reference = matched
-            matched.line = _Line(-at * RATE, RATE)
+        self._phones[phone] = _Phone(audio, tapped_at, began_by=at)
+        self._keep_a_reference(at)
 
     def heard(self, phone: str, at: float) -> None:
         """Phone `phone`'s audio grew at `at`; matches whatever can now be matched."""
-        self._phones[phone].heard_at = at
-        self._hand_over_a_silent_reference(at)
+        matched = self._phones[phone]
+        matched.began_by = min(matched.began_by, at - matched.audio.end / RATE)
+        self._keep_a_reference(at)
         for other in self._phones.values():
             self._match(other)
+        # A reference that is muted, or in another room, never gives a match.
+        if at - matched.began_by >= UNMATCHED_SECONDS:
+            self._place(matched)
 
     def timing_check(self, phone: str, at: float) -> int | None:
         """The number of a timing check to send Phone `phone` now, at `at`, or None when none is due."""
@@ -141,19 +156,19 @@ class ClockMatch:
         matched = self._phones[phone]
         sent_at = matched.checks_sent.pop(number)
         round_trip = at - sent_at
-        if round_trip > LONGEST_CHECK_SECONDS:
-            return
         matched.checks.append((round_trip, phone_at - (sent_at + round_trip / 2)))
-        if len(matched.checks) >= FEWEST_CHECKS:
-            fastest = sorted(matched.checks)[: max(FEWEST_CHECKS, len(matched.checks) // 5)]
+        quick = sorted(check for check in matched.checks if check[0] <= LONGEST_CHECK_SECONDS)
+        if matched.line is None and len(quick) >= FEWEST_CHECKS:
+            fastest = quick[: max(FEWEST_CHECKS, len(quick) // 5)]
             matched.clock_ahead = statistics.median(ahead for _, ahead in fastest)
             matched.doubt = fastest[0][0] / 2
             self._match(matched)
 
     def left(self, phone: str, at: float) -> None:
-        """Phone `phone`'s Recording ended at `at`. Its place stays as it last was."""
+        """Phone `phone`'s Recording ended at `at`. Its place stays as it last was, or is made now."""
+        self._place(self._phones[phone])
         self._phones[phone].left = True
-        self._hand_over_a_silent_reference(at)
+        self._keep_a_reference(at)
 
     def placed(self, phone: str) -> bool:
         """Whether Phone `phone` is placed, which it stays from then on."""
@@ -172,37 +187,50 @@ class ClockMatch:
         assert line is not None, "only a placed Phone's audio has a time on the session's clock"
         return line.time(place)
 
-    def _hand_over_a_silent_reference(self, at: float) -> None:
-        reference = self._reference
-        if reference is None or not (reference.left or at - reference.heard_at > HANDOVER_SECONDS):
+    def keeps_up(self, phone: str, at: float) -> bool:
+        """Whether Phone `phone` keeps up at `at`: its Recording hasn't ended, and its sound arrives soon after it is heard."""
+        return self._phones[phone].keeps_up(at)
+
+    def _keep_a_reference(self, at: float) -> None:
+        """Once the reference no longer keeps up, makes one that does the reference: one already placed, so the clock never
+        jumps, or else the one that has waited longest."""
+        if self._reference is not None and self._reference.keeps_up(at):
             return
-        sending = [
-            matched
-            for matched in self._phones.values()
-            if matched is not reference and matched.line is not None and not matched.left
-        ]
-        if sending:
-            self._reference = max(sending, key=lambda matched: matched.heard_at)
-        elif reference.left:
-            self._reference = None
+        others = [matched for matched in self._phones.values() if matched.keeps_up(at)]
+        if placed := [matched for matched in others if matched.line is not None]:
+            self._reference = min(placed, key=lambda matched: matched.behind(at))
+        elif others:
+            self._place(others[0])
+            self._reference = others[0]
+
+    def _place(self, matched: _Phone) -> None:
+        """Places `matched`, unless it is placed, though its sound wasn't matched so far: by its sound after all, if its fastest
+        timing check, too slow to count, now shows where to search; else by its timing checks; else by when it arrived."""
+        if matched.line is None and matched.clock_ahead is None and matched.checks:
+            round_trip, matched.clock_ahead = min(matched.checks)
+            matched.doubt = round_trip / 2
+            if self._reference is not None:
+                self._match(matched)
+        matched.line = matched.line or matched.rough_line() or matched.line_by_arrival()
 
     def _match(self, matched: _Phone) -> None:
         reference = self._reference
-        if reference is None or matched is reference or matched.left:
+        assert reference is not None and reference.line is not None, "the first Phone to tap is the reference"
+        if matched is reference or matched.left:
             return
-        assert reference.line is not None
         while True:
             line = matched.line or matched.rough_line()
             if line is None:
                 return
-            window_seconds = GETTING_READY_WINDOW_SECONDS if matched.line is None else PLACED_WINDOW_SECONDS
+            first_match = not matched.matches
+            window_seconds = FIRST_WINDOW_SECONDS if first_match else LATER_WINDOW_SECONDS
             window = round(window_seconds * RATE)
             if matched.next_match_end is None or matched.next_match_end - window < matched.audio.first:
                 matched.next_match_end = matched.audio.first + window
             end = matched.next_match_end
             if matched.audio.end < end:
                 return
-            search = SEARCH_SECONDS + (matched.doubt if matched.line is None else 0.0)
+            search = SEARCH_SECONDS + (matched.doubt if first_match else 0.0)
             start_at, end_at = line.time(end - window), line.time(end)
             # The reference's audio over the window and the search either side, on the reference's own samples.
             first, last = round(reference.line.place(start_at - search)), round(reference.line.place(end_at + search))
@@ -210,7 +238,7 @@ class ClockMatch:
                 return
             if reference.audio.first <= first and last <= reference.audio.end:
                 self._match_window(matched, line, reference.audio.between(first, last), first, start_at, end_at)
-            every = GETTING_READY_EVERY_SECONDS if matched.line is None else PLACED_EVERY_SECONDS
+            every = FIRST_EVERY_SECONDS if not matched.matches else LATER_EVERY_SECONDS
             matched.next_match_end = end + round(every * RATE)
 
     def _match_window(

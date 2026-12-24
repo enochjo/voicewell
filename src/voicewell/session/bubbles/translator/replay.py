@@ -41,7 +41,7 @@ class Replay:
             await out.wait()
         if (kept := self._kept.recall(key)) is not None:
             self.remembered += 1
-            return Translation(tuple(Clause(last_word, text) for last_word, text in json.loads(kept)), 0.0)
+            return Translation(tuple(Clause(last_word, text) for last_word, text in json.loads(kept)))
         self.fresh += 1
         self._out[key] = asyncio.Event()
         try:

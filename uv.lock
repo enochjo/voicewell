@@ -1419,7 +1419,6 @@ dev = [
 front-desk = [
     { name = "boto3" },
     { name = "httpx2" },
-    { name = "regex" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -1475,7 +1474,6 @@ dev = [
 front-desk = [
     { name = "boto3", specifier = "==1.44.13" },
     { name = "httpx2", specifier = "==2.16.2" },
-    { name = "regex", specifier = "==2026.11.25" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.54.0" },
 ]

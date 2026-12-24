@@ -1,7 +1,5 @@
-"""The command scripts/bench, what it is asked and doing it, its outside services built from settings: `diarization`
-and `translation <from>→<to>` play a benchmark on the 2×2, once by this checkout; `view <run>` shows a run;
-`make-stored-model-outputs <code>` rents GPUs for Stored model outputs; and `fit-scorers <file>` fits both scorers on
-the Test set, writing their numbers into the learned numbers' file, as scripts/fit-scorers asks."""
+"""scripts/bench, the Benchmark's one command: it plays either benchmark, shows a run, makes the Test set and its Stored model
+outputs, and fits the scorers. `bench` does what its words ask on the outside systems it is handed; `main` hands it the real ones."""
 
 import asyncio
 import logging
@@ -10,43 +8,36 @@ import socket
 import subprocess
 import sys
 import webbrowser
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell.benchmark.clips import MATERIAL, BenchmarkMaterial
-from voicewell.benchmark.fitting import fit_scorers
-from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.parts import (
-    DIARIZATION,
-    TRANSLATION,
-    Benchmark,
-    DiarizationBenchmark,
-    TranslationBenchmark,
-    TranslationDirection,
-)
+from voicewell.benchmark.fitting.shipped import fit_scorers
+from voicewell.benchmark.mac import Mac, Stopped
+from voicewell.benchmark.parts.diarization import DIARIZATION, DiarizationBenchmark
+from voicewell.benchmark.parts.part import TranslationDirection
+from voicewell.benchmark.parts.translation import TRANSLATION, SaysWhatItSends, TranslationBenchmark
+from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.parts.translation.quality_estimator.adapter import MetricX
-from voicewell.benchmark.run import Conditions, PlayedConfig, PlayedOn, RunFolder, play
-from voicewell.benchmark.stopped import Stopped
-from voicewell.benchmark.stored_outputs import HomeShelfSettings, MakingStoredModelOutputs, hear_on_gpus
-from voicewell.benchmark.viewer.served import viewer_page
-from voicewell.front_desk.renting import CardPicker
-from voicewell.front_desk.renting.runpod.adapter import RunPodAdapter
+from voicewell.benchmark.run import PlayedConfig, PlayedOn, RunFolder, play
+from voicewell.benchmark.stored_outputs.on_the_gpu import HomeShelfSettings
+from voicewell.benchmark.stored_outputs.renting_gpus import hear_on_gpus
+from voicewell.benchmark.test_set import MATERIAL, KeptTestSets
+from voicewell.gpus import Gpus
+from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
-from voicewell.session.config import Config
-from voicewell.session.hearing.listener.adapter import GpuModels
-from voicewell.shared import languages
-from voicewell.shared.candidates import TODAY
+from voicewell.session.config import TranslationSection
+from voicewell.session.transcript import learned_numbers
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
-from voicewell.shared.settings import as_environment, read_settings
-from voicewell.startups import log_to_output
+from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.settings import as_environment, log_to_output, read_settings
 
 _VIEW = "view"
+_MAKE_CLIPS = "make-clips"
 _MAKE_STORED_MODEL_OUTPUTS = "make-stored-model-outputs"
 _FIT_SCORERS = "fit-scorers"
 _COMMANDS = (
@@ -56,102 +47,82 @@ _COMMANDS = (
     "  scripts/bench translation <from>→<to> [<config>] the Translation benchmark in that direction, "
     "such as eng_Latn→kor_Hang, playing the Config file given, else the shipped Config\n"
     "  scripts/bench view <run>                         a run in the Viewer\n"
+    "  scripts/bench make-clips                         English's Test set, from its Source meetings on this Mac\n"
     "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
-    "  scripts/bench fit-scorers <file>                 the Voice decision and word scorer fitted on the Test "
-    "set, their numbers written into the learned numbers' file, as scripts/fit-scorers asks"
+    "  scripts/bench fit-scorers                        the Voice decision and word scorer fitted on the Test "
+    "set, their numbers written into the learned numbers' file"
 )
 
 
 @dataclass(frozen=True)
-class Play:
-    """Play a run of the 2×2 by the working copy and `config`, as `part` of the Benchmark, compared with the last kept
-    run of that part."""
+class Outside:
+    """All that lies outside the Benchmark. What costs money, or needs a key, is made only when it is asked for."""
 
-    part: Benchmark[Any]
-    config: PlayedConfig
-
-
-@dataclass(frozen=True)
-class View:
-    """Show the run `named`, a run folder or a run's name, in the Viewer."""
-
-    named: str
-
-
-@dataclass(frozen=True)
-class MakeStoredModelOutputs:
-    """Make the Stored model outputs of the Source language `source`'s Test set, the shipped Config being one that plays."""
-
-    source: str
+    # The Mac: its Home shelf, its Benchmark folder and its clock.
+    mac: Mac
+    # The folder naming each Source language's Test set.
+    material: Path
+    # Translates as a session playing these entries does.
+    translator: Callable[[TranslationSection], SaysWhatItSends]
+    quality_estimator: QualityEstimator
+    # The GPUs to rent, and the secrets that go to them alone, as environment variables.
+    gpus: Callable[[], tuple[Gpus, Mapping[str, str]]]
+    # What the checkout this code runs from holds.
+    code: Callable[[], PlayedOn]
+    # Where the numbers the app ships are written.
+    learned_numbers: Path
+    # Shows a web page to whoever asked, until they stop it.
+    show: Callable[[ASGIApp], None]
 
 
-@dataclass(frozen=True)
-class FitScorers:
-    """Fit the Voice decision and the word scorer on every Clip of the Test set by the shipped `config`, and write their
-    numbers into the learned numbers' file `written_to`."""
+def bench(words: Sequence[str], outside: Outside) -> str:
+    """Does what `words` ask, and gives what it did, as said for the owner. Raises Stopped, with nothing kept, when it can't,
+    listing the commands for no command or an unknown one."""
+    mac, test_sets = outside.mac, KeptTestSets(outside.material, outside.mac.shelf, outside.mac.test_sets)
+    match words:
+        case [word, *config] if word == DIARIZATION and len(config) <= 1:
+            return _run_said(play(mac, test_sets, DiarizationBenchmark(), outside.code(), _config(config)))
+        case [word, *asked] if word == TRANSLATION and len(asked) <= 2:
+            direction, played = _direction(asked[:1], test_sets), _config(asked[1:])
+            translator = outside.translator(played.config.translation)
+            benchmark = TranslationBenchmark(direction, translator, outside.quality_estimator)
+            return _run_said(play(mac, test_sets, benchmark, outside.code(), played))
+        case [word, named] if word == _VIEW:
+            outside.show(RunFolder.named(named, mac.runs).viewer_page())
+            return ""
+        case [word] if word == _VIEW:
+            raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
+        case [word] if word == _MAKE_CLIPS:
+            # Only here, as nothing else simulates a room.
+            from voicewell.benchmark.test_set.making import make_clips
 
-    written_to: Path
-    config: Config
-
-
-type Command = Play | View | MakeStoredModelOutputs | FitScorers
-
-
-def command_asked(
-    asked: Sequence[str],
-    material: BenchmarkMaterial,
-    translation: Callable[[TranslationDirection, Config], TranslationBenchmark],
-) -> Command:
-    """The command `asked` names, the Translation benchmark made by `translation` for its direction and Config. Raises
-    Stopped listing the commands for no command or an unknown one, and in one line for anything else, a Config too."""
-    match asked:
-        case [str() as word, *config] if word == DIARIZATION and len(config) <= 1:
-            return Play(DiarizationBenchmark(), PlayedConfig.read(_file(config)))
-        case [str() as word, *direction] if word == TRANSLATION and len(direction) <= 2:
-            played = PlayedConfig.read(_file(direction[1:]))
-            return Play(translation(_direction(direction[:1], material), played.config), played)
-        case [str() as word, *named] if word == _VIEW:
-            if len(named) != 1:
-                raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
-            return View(named[0])
-        case [str() as word, *rest] if word == _MAKE_STORED_MODEL_OUTPUTS:
-            asked_for = _make_stored_model_outputs(rest)
-            # Stored model outputs are heard, and checked to replay, by the shipped Config, so it must play first.
+            return make_clips(test_sets, mac.benchmark_folder / "sources")
+        case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
+            # They are heard, and checked to replay, by the shipped Config, so it must play before any GPU is rented.
             PlayedConfig.read(None)
-            return asked_for
-        case [str() as word, *written_to] if word == _FIT_SCORERS:
-            if len(written_to) != 1:
-                raise Stopped(f"Give scripts/bench {_FIT_SCORERS} the learned numbers' file to write into.")
-            return FitScorers(Path(written_to[0]), PlayedConfig.read(None).config)
+            gpus, secrets = outside.gpus()
+            return hear_on_gpus(mac, test_sets, language, gpus, secrets)
+        case [word, *_] if word == _MAKE_STORED_MODEL_OUTPUTS:
+            raise Stopped(f"Give scripts/bench {word} the code of the Source language whose Test set it is for.")
+        case [word] if word == _FIT_SCORERS:
+            return fit_scorers(mac, test_sets, PlayedConfig.read(None).config, outside.learned_numbers)
         case _:
             raise Stopped(_COMMANDS)
 
 
-def _file(asked: Sequence[str]) -> Path | None:
-    """The Config file `asked` names, or None for the shipped Config."""
-    return Path(asked[0]) if asked else None
+def _config(asked: Sequence[str]) -> PlayedConfig:
+    """The Config in the file `asked` names, or the shipped one."""
+    return PlayedConfig.read(Path(asked[0]) if asked else None)
 
 
-def _make_stored_model_outputs(asked: Sequence[str]) -> MakeStoredModelOutputs:
-    """The Stored model outputs `asked` names as "<code>". Raises Stopped, in one line, for a language Voicewell doesn't
-    know or any word after it."""
-    if not asked or not languages.known(asked[0]):
-        raise Stopped(
-            f"Give scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} the code of the Source language whose Test set it is for."
-        )
-    for word in asked[1:]:
-        raise Stopped(f'"{word}" is nothing scripts/bench {_MAKE_STORED_MODEL_OUTPUTS} hears.')
-    return MakeStoredModelOutputs(asked[0])
-
-
-def _direction(asked: Sequence[str], material: BenchmarkMaterial) -> TranslationDirection:
+def _direction(asked: Sequence[str], test_sets: KeptTestSets) -> TranslationDirection:
     """The one Translation direction `asked` names as "from→to". Raises Stopped, in one line, for none, an unknown
     code, a language into itself, or a Source language with no Clips."""
     direction = TranslationDirection.written_as(asked[0]) if asked else None
     if direction is None:
         raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.")
     for code in (direction.source, direction.target):
-        if not languages.known(code):
+        if code not in LANGUAGES:
             raise Stopped(
                 f"scripts/bench doesn't know the language {code}: give a code from the languages table, such as zho_Hans."
             )
@@ -159,16 +130,16 @@ def _direction(asked: Sequence[str], material: BenchmarkMaterial) -> Translation
         raise Stopped(
             f"{direction.said()} isn't a Translation direction: name a language other than {direction.source}."
         )
-    if not material.has_clips(direction.source):
+    if not test_sets.has(direction.source):
         raise Stopped(
-            f"{languages.english_name(direction.source)} has no Clips to translate from yet, so "
+            f"{LANGUAGES[direction.source].english_name} has no Clips to translate from yet, so "
             f"{direction.said()} can't be played: make its Test set first."
         )
     return direction
 
 
-# The checkout this code runs from, whose code a run plays and a rented GPU runs.
-_THIS_CHECKOUT = Path(__file__).parents[3]
+def _run_said(run: RunFolder) -> str:
+    return f"{run.comparison_said}\nView it: scripts/bench view {run.path.name}\nThe run is kept in {run.path}."
 
 
 @dataclass(frozen=True)
@@ -187,55 +158,46 @@ class _Translating:
 
 @dataclass(frozen=True)
 class _Renting:
-    """Read only by the make-stored-model-outputs command: RunPod's key stays on the Mac, and the Hugging Face key goes only to the
-    GPU's model downloads."""
+    """Read only to rent GPUs: RunPod's key stays on the Mac, and the Hugging Face key goes only to the GPUs' model
+    downloads."""
 
     runpod_api_key: str
     huggingface_token: str
 
 
 def main() -> None:
-    """scripts/bench diarization, translation <from>→<to>, make-stored-model-outputs <code>, fit-scorers <file> and
-    view print what they did or serve; each exits 1 saying why it couldn't."""
+    """scripts/bench: prints what `bench` did, or exits 1 saying why it couldn't. Each setting is an environment variable."""
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     clock = SystemClock()
-    mac = Mac(shelf, Path(folder.mac_benchmark_folder), clock)
-    builds = GpuModels.builds_of(TODAY.speech_model)
-    material = BenchmarkMaterial(MATERIAL)
+
+    def translator(entries: TranslationSection) -> HaikuTranslator:
+        return HaikuTranslator(read_settings(os.environ, _Translating).anthropic_api_key, clock, entries)
+
+    def gpus() -> tuple[Gpus, Mapping[str, str]]:
+        renting = read_settings(os.environ, _Renting)
+        # The Hugging Face key goes as HF_TOKEN, the name the models' downloads read it by.
+        secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
+        return Gpus(RunPodAdapter(renting.runpod_api_key), clock), secrets
+
+    outside = Outside(
+        mac=Mac(shelf, Path(folder.mac_benchmark_folder), clock),
+        material=MATERIAL,
+        translator=translator,
+        quality_estimator=MetricX(),
+        gpus=gpus,
+        code=_this_checkout,
+        learned_numbers=Path(learned_numbers.__file__),
+        show=_shown_in_the_browser,
+    )
     try:
-        match command_asked(sys.argv[1:], material, lambda direction, config: _translation(direction, config, clock)):
-            case View(named):
-                _served(viewer_page(named, mac.runs))
-            case MakeStoredModelOutputs(source):
-                renting = read_settings(os.environ, _Renting)
-                # Only the GPU sees these: the Home shelf's keys, and the Hugging Face key as HF_TOKEN, the name the
-                # models' downloads read it by.
-                secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-                runpod = CardPicker(RunPodAdapter(renting.runpod_api_key), clock)
-                gpus = MakingStoredModelOutputs(material.test_set(source), builds, runpod, secrets, _THIS_CHECKOUT)
-                print(hear_on_gpus(mac, gpus))
-            case FitScorers(written_to, config):
-                print(fit_scorers(mac, material, builds, _THIS_CHECKOUT, written_to, config))
-            case Play(part, config):
-                folder_kept = play(mac, Conditions(material, builds, _THIS_CHECKOUT), part, _played_on(), config)
-                print(RunFolder(folder_kept).comparison_said)
-                print(f"View it: scripts/bench view {folder_kept.name}")
-                print(f"The run is kept in {folder_kept}.")
+        print(bench(sys.argv[1:], outside))
     except Stopped as stopped:
         sys.exit(str(stopped))
 
 
-def _translation(direction: TranslationDirection, config: Config, clock: SystemClock) -> TranslationBenchmark:
-    """The Translation benchmark in `direction`, translating as a session playing `config` does and estimating on the
-    Mac."""
-    translating = read_settings(os.environ, _Translating)
-    haiku = HaikuTranslator(translating.anthropic_api_key, clock, config.translation)
-    return TranslationBenchmark(direction, haiku, haiku.sent, MetricX())
-
-
-def _served(page: ASGIApp) -> None:
+def _shown_in_the_browser(page: ASGIApp) -> None:
     """Serves `page` on the Mac alone and opens it in the browser, until stopped."""
     listening = socket.create_server(("127.0.0.1", 0))
     address = f"http://127.0.0.1:{listening.getsockname()[1]}/"
@@ -244,11 +206,13 @@ def _served(page: ASGIApp) -> None:
     asyncio.run(uvicorn.Server(uvicorn.Config(page, lifespan="off", log_level="warning")).serve(sockets=[listening]))
 
 
-def _played_on() -> PlayedOn:
+def _this_checkout() -> PlayedOn:
     """The commit this checkout is at, and whether it holds unsaved changes, untracked files included, which a run keeps
     so a later run can name it."""
     commit, status = (
-        subprocess.run(["git", *asked], cwd=_THIS_CHECKOUT, capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(
+            ["git", *asked], cwd=Path(__file__).parent, capture_output=True, text=True, check=True
+        ).stdout.strip()
         for asked in (["rev-parse", "HEAD"], ["status", "--porcelain"])
     )
     return PlayedOn(commit, bool(status))

@@ -3,6 +3,7 @@ among them, and the chance it is someone new, from exactly two inputs per Voice:
 sound, and how much speech the one holding less of the two holds. Fitting, replays and the live app all ask it the same
 way, so it is taught exactly what it is asked."""
 
+import bisect
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ class Pooled:
 
 class Heard(Protocol):
     """A Local speaker as the Voice decision tells when it was heard: its Phone, by name, and each of its Turns' start
-    and end on the session's clock."""
+    and end on the session's clock, in order, none overlapping another."""
 
     @property
     def phone(self) -> str: ...
@@ -44,11 +45,15 @@ class Heard(Protocol):
 
 def at_once(one: Heard, other: Heard) -> bool:
     """Whether `one` and `other` were heard on one Phone at the same moment, so are never one Voice."""
-    return one.phone == other.phone and any(
-        min(end, other_end) > max(start, other_start)
-        for start, end in one.stretches
-        for other_start, other_end in other.stretches
-    )
+    if one.phone != other.phone:
+        return False
+    for start, end in one.stretches:
+        # Of the Turns beginning before `end`, the last ends last. Looked up, as two hours' Turns each compared with
+        # every other took longer than a beat.
+        begun = bisect.bisect_left(other.stretches, (end,))
+        if begun and other.stretches[begun - 1][1] > start:
+            return True
+    return False
 
 
 def to_ask[Local](pooled: Mapping[Local, Pooled], asked: dict[Local, float]) -> list[Local]:

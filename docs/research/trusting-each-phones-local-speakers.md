@@ -8,7 +8,7 @@ Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), 
 
 The shipped Config was replayed through the Diarization benchmark, which kept run `2026-12-18-0020-diarization`, with a read-only hook.
 
-Coverage counts Reference speech time, not words: each Speaker's Reference spans joined together are the whole, and each Diarizer Turn, all Phones pooled, is credited to the Voice whose shown words overlap it most. A Turn no shown word overlaps is in no Voice (`src/voicewell/benchmark/diarization.py`, the Coverage code). So "in no Voice" is Reference time under no Turn that has a word.
+Coverage counts Reference speech time, not words: each Speaker's Reference spans joined together are the whole, and each Diarizer Turn, all Phones pooled, is credited to the Voice whose shown words overlap it most. A Turn no shown word overlaps is in no Voice (the Coverage code, now in `src/voicewell/benchmark/parts/diarization.py`). So "in no Voice" is Reference time under no Turn that has a word.
 
 Shares of Speaker time:
 
@@ -22,7 +22,7 @@ Shares of Speaker time:
 - Counted by words: 9–14% of Reference words lie mostly in no Voice. Reference words with no shown word near them in time: 23% with 1 Speaker, 26–30% with 2.
 - Words never shown, counted as the Benchmark's tcpWER deletions: 25.2% (1 speaker, 1 phone), 24.9% (1 speaker, 2 phones), 36.1% (2 speakers, 1 phone) and 37.2% (2 speakers, 2 phones). A replay that gave every Diarizer stretch to its true Speaker left these unchanged (74.1→74.1, 75.8→75.8, 66.4→65.9 and 66.2→67.1% of words said were shown), so who said it does not cause them. Only 0.3–0.6% of words said had no Turn and nothing heard; about 90% of the missing words lie under a Turn where the speech model heard something, and are dropped later, when the words to show are chosen.
 - The rule that never showed a word more than 0.5 s from every Turn on its Phone (`nearest_turn_seconds`) dropped no words: making the distance unlimited changed nothing. #1030 removed it.
-- The 2-speaker figures here (about 25%) are below the 27–29% in `which-turns-start-extra-voices.md` on the PR 1016 branch, probably because that note averages per Clip rather than pooling time; the 1-speaker figures match.
+- The 2-speaker figures here (about 25%) are below the 27–29% measured for PR 1016, probably because that measurement averages per Clip rather than pooling time; the 1-speaker figures match.
 
 ## 2. Each Phone's Local speaker as the person
 
@@ -67,4 +67,4 @@ Clip by Clip, first Phone, time rule (Coverage, Voices; shipped in brackets):
 - The single-Phone play uses the first Phone's beats from the Clip's one Stored model output, as the benchmark's 1-phone Condition does. The Reference is taken to be on the session clock.
 - Voices counted are slots with any credited Turn; the shipped "total" sums Voices over a Condition's Clips.
 - Throwaway scripts, not kept: they imported the Diarization benchmark's private Coverage helpers and the Stored model output reader, and are fully described above.
-- **Not shown:** sessions longer than 2 minutes (ADR 77 held that the Diarizer's memory "splits or swaps speakers over a long session", without a figure), more than 2 Speakers at once, and the Diarizer's limit of 8 Local speakers per Phone (its model card; our Stored model outputs carry 8 chances per frame).
+- **Not shown:** sessions longer than 2 minutes (an early decision record, since deleted, held that the Diarizer's memory "splits or swaps speakers over a long session", without a figure), more than 2 Speakers at once, and the Diarizer's limit of 8 Local speakers per Phone (its model card; our Stored model outputs carry 8 chances per frame).

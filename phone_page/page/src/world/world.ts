@@ -1,7 +1,7 @@
 // The World: everything outside the Phone page that it acts on and hears from.
 
-import type { Effect } from "../pure_piece/step";
-import type { Happening, PageOpening } from "../pure_piece/whole_page";
+import type { Effect } from "../core/step";
+import type { Happening, PageOpening } from "../core/whole_page";
 import type { Clock } from "./clock";
 
 /** @public The outside world, as the Phone page meets it. */
@@ -11,8 +11,8 @@ export interface World {
   carryOut(effect: Effect): void;
   /** Calls `draw` once the page has been told all it opens on: only then is it drawn. */
   opened(draw: () => void): void;
-  /** A mark for one start, which no other has and nobody can guess. */
-  newMark(): string;
+  /** A Host key for one start, which no other has and nobody can guess. */
+  newKey(): string;
   readonly clock: Clock;
   /** Shows Google's own sign-in button for the client `clientId` in `parent`, until the function it gives is called. */
   showGoogleButton(parent: HTMLElement, clientId: string): () => void;

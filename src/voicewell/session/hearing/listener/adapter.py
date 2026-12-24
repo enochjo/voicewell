@@ -21,7 +21,24 @@ from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization im
     Nemotron3DiarizationSpeakerCache,
 )
 
-from voicewell.session.hearing.listener import GUESSES, RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
+from voicewell.session.hearing.build import (
+    BUILDS,
+    DIARIZER,
+    DIARIZER_FRAME_SAMPLES,
+    DIARIZER_LOG_GUARD,
+    DIARIZER_MODE,
+    DIARIZER_PRECISION,
+    DIARIZER_REVISION,
+    GUESSES,
+    SHORTEST_WINDOW,
+    SPEECH_MODEL,
+    SPEECH_MODEL_PRECISION,
+    SPEECH_MODEL_REVISION,
+    SPEECH_NORM_GUARD,
+    SPEECH_NORM_PRECISION,
+    VOICEPRINT_MODEL_PRECISION,
+)
+from voicewell.session.hearing.listener import Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.listening import (
     DiarizerStep,
     Listening,
@@ -29,69 +46,27 @@ from voicewell.session.hearing.listener.listening import (
     Stretch,
 )
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
-from voicewell.shared.candidates import TODAY
 
 log = logging.getLogger(__name__)
 _machine_seconds = time.perf_counter  # noqa: TID251 - an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
-# The speech model's pinned build of each size, as a Candidate model names it, each run at half precision: the 3B is
-# today's, the 7B and 1B candidates the Benchmark records.
-SPEECH_MODELS = {
-    "3B": ("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688"),
-    "7B": ("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111"),
-    "1B": ("hf-audio/omniasr-ctc-1b-v2", "9e5b822cfca5bdbb03d8a0d42ff736189e15f5b2"),
-}
-SPEECH_MODEL_PRECISION = torch.float16
-# Each window is brought to zero mean and unit variance at this precision, before the speech model hears it at its own.
-SPEECH_NORM_PRECISION = torch.float32
-# The Diarizer's pinned build, at full precision in its low_latency streaming mode.
-DIARIZER = "nvidia/Nemotron-3-Diarization"
-DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
-DIARIZER_PRECISION = torch.float32
-DIARIZER_MODE = "low_latency"
 # The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
 # every moment of them all at once ran a 24 GB Card out of memory. An unmeasured starting value.
 WINDOWS_AT_ONCE = 16
-# The shortest window, in samples, the speech model can hear at all: 25 ms, its first layers' reach, from the kernels
-# and strides in its pinned build's config.
-SHORTEST_WINDOW = 400
-# The audio, in samples, behind each frame of the Diarizer's: 10 ms.
-DIARIZER_FRAME_SAMPLES = 160
-# What keeps a silent window's spread from a division by zero, as the speech model's own processor has it.
-SPEECH_NORM_GUARD = 1e-5
-# What keeps a silent band's power from a log of zero in the Diarizer's view, as the pinned library's processor has it.
-DIARIZER_LOG_GUARD = 2**-24
-# Each precision as builds names it, in words of the app's own rather than torch's, so a torch upgrade renaming one
-# never makes Stored model outputs stale.
-_PRECISION = {torch.float16: "half precision", torch.float32: "full precision"}
+# Each precision the models' builds name, as torch has it.
+_PRECISION = {"half precision": torch.float16, "full precision": torch.float32}
 
 # Where Linux mounts the machine's cgroups, which hold its container's CPU limits.
 CGROUPS = Path("/sys/fs/cgroup")
 
 
 class GpuModels:
-    """The GPU listener's three models at their pinned builds, the speech model of the size `speech_model` names, loaded
-    once on this machine's GPU and shared by every session it hears, downloaded first with HF_TOKEN's key if missing.
+    """The GPU listener's three models at their pinned builds, loaded once on this machine's GPU and shared by every
+    session it hears, downloaded first with HF_TOKEN's key if missing.
     Made once per program; holds the program's CPU threads to the `cores_offered` by this machine. Stops the program,
     saying why, before downloading anything when this machine has no GPU: the models never run on a CPU."""
 
-    @staticmethod
-    def builds_of(speech_model: str) -> tuple[str, ...]:
-        """The models' builds with the speech model of the size `speech_model`: everything that changes what the models
-        put out, so a change to any makes all Stored model outputs stale."""
-        model, revision = SPEECH_MODELS[speech_model]
-        return (
-            f"Omnilingual CTC {speech_model}, {model} at {revision}, {_PRECISION[SPEECH_MODEL_PRECISION]}, "
-            f"{GUESSES} guesses with log scores, each window at least {SHORTEST_WINDOW} samples at {RATE} a second, "
-            f"brought to zero mean and unit variance at {_PRECISION[SPEECH_NORM_PRECISION]}, guarded by "
-            f"{SPEECH_NORM_GUARD}",
-            f"Nemotron 3 Diarization, {DIARIZER} at {DIARIZER_REVISION}, {_PRECISION[DIARIZER_PRECISION]}, "
-            f"{DIARIZER_MODE} mode, its view of the sound made on the GPU, its log guarded by {DIARIZER_LOG_GUARD}, "
-            f"frames of {DIARIZER_FRAME_SAMPLES} samples",
-            VoiceprintModel.BUILD,
-        )
-
-    def __init__(self, speech_model: str = TODAY.speech_model) -> None:
+    def __init__(self) -> None:
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
@@ -104,14 +79,14 @@ class GpuModels:
         # ran on the event loop, and each trip's measures are its own.
         self.in_use = threading.Lock()
         # Left alone, the library starts a CPU thread per core of the whole host, which fight over the few cores a
-        # container offers; held to those, the CPU's busy share halved (docs/research/phone-ladder.md).
+        # container offers; held to those, the CPU's busy share halved (measured).
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
-        self.builds = self.builds_of(speech_model)
-        model, revision = SPEECH_MODELS[speech_model]
-        self.speech_model: Any = AutoModelForCTC.from_pretrained(model, revision=revision, dtype=SPEECH_MODEL_PRECISION)
+        self.speech_model: Any = AutoModelForCTC.from_pretrained(
+            SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=_PRECISION[SPEECH_MODEL_PRECISION]
+        )
         self.speech_model.to(self.device).eval()
-        tokenizer = AutoProcessor.from_pretrained(model, revision=revision).tokenizer
+        tokenizer = AutoProcessor.from_pretrained(SPEECH_MODEL, revision=SPEECH_MODEL_REVISION).tokenizer
         silent = {*tokenizer.all_special_ids, self.speech_model.config.blank_token_id}
         # What each of the speech model's tokens adds to what was said: its letters, a word break " ", or nothing.
         self.spellings = [
@@ -119,7 +94,7 @@ class GpuModels:
             for number, token in enumerate(tokenizer.convert_ids_to_tokens(list(range(len(tokenizer)))))
         ]
         self.diarizer: Any = AutoModelForAudioFrameClassification.from_pretrained(
-            DIARIZER, revision=DIARIZER_REVISION, dtype=DIARIZER_PRECISION
+            DIARIZER, revision=DIARIZER_REVISION, dtype=_PRECISION[DIARIZER_PRECISION]
         )
         self.diarizer.to(self.device).eval()
         # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU.
@@ -135,7 +110,7 @@ class GpuModels:
             reach_back=-processor.audio_chunk_start(0),
         )
         self.diarizer_view = _DiarizerView(processor, self.device)
-        self.voiceprint_model = VoiceprintModel(self.device)
+        self.voiceprint_model = VoiceprintModel(self.device, _PRECISION[VOICEPRINT_MODEL_PRECISION])
 
 
 def _inferring(models: GpuModels, hear: Callable[[], list[Heard]]) -> list[Heard]:
@@ -154,7 +129,7 @@ class _GpuSessionModels:
     def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
         self._models = models
         self._off_the_loop = off_the_loop
-        self.builds = models.builds
+        self.builds = BUILDS
         self.streaming = models.streaming
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
         self._watch = _Stopwatch()
@@ -204,7 +179,7 @@ class _GpuSessionModels:
         for length, numbers in runs:
             with watch.preparing:
                 heard = torch.stack([windows[number].samples for number in numbers]).to(
-                    self._models.device, SPEECH_NORM_PRECISION
+                    self._models.device, _PRECISION[SPEECH_NORM_PRECISION]
                 )
             with watch.on_gpu(transcribing=True):
                 # Each window to zero mean and unit variance, as the speech model's own processor does.

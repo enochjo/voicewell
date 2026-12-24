@@ -1,9 +1,9 @@
 // Becoming a Member of the session's Group, as a Guest is offered it in the Menu and once the session has ended.
 import type { ReactNode } from "react";
+import { membershipOffer, membershipShown } from "../core/membership";
+import type { PlaceOf } from "../core/place";
 import { GoogleButton, MainButton } from "../parts/parts";
 import { RowSays } from "../parts/rows";
-import { membershipOffer, membershipShown } from "../pure_piece/membership";
-import type { PlaceOf } from "../pure_piece/place";
 import { usePage } from "../world/page_given";
 
 /** The offer to become a Member on `place`, or how asking went, over the button that asks. Signed out, that button is

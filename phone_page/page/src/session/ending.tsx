@@ -2,11 +2,11 @@
 // over a button that stands still. A Guest is offered to become a Member. Its look is ending.css.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ReceiptPaper } from "../account/receipt";
+import { type EndedShown, endedShown } from "../core/ending";
+import type { PlaceOf } from "../core/place";
 import { GIVES_WAY, TAKES_OVER, type Timed, useCameIn, useChanged, useSent } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
-import { type EndedShown, endedShown } from "../pure_piece/ending";
-import type { PlaceOf } from "../pure_piece/place";
 import { useClock, usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble, WaitingDot } from "./message";

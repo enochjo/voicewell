@@ -1,0 +1,117 @@
+# Every record, field and value the live Front desk may have saved, or a session started before a deploy may still say or
+# read. `uv run python scripts/checks/saved_records.py write` adds what is new. A line is taken out, by hand, only once
+# nothing saved holds it and no session that says or reads it still runs, which is 2 hours after the deploy at most.
+enrolled_voice
+enrolled_voice.id: str
+enrolled_voice.name: str
+enrolled_voice.voiceprint: a list of float
+forget_voice
+forget_voice.version: None
+forget_voice.version: int
+forget_voice.voice_id: str
+gone
+gone.cost: None
+gone.cost: session_cost
+gone.ended_at: datetime
+gone.gpu_until: datetime
+gone.why: None
+gone.why: str
+haiku_use
+haiku_use.input_tokens: int
+haiku_use.model: str
+haiku_use.output_tokens: int
+keep_voice
+keep_voice.version: None
+keep_voice.version: int
+keep_voice.voice: enrolled_voice
+kept_voice
+kept_voice.version: int
+kept_voice.voice: enrolled_voice
+leaving
+leaving.asked_at: datetime
+leaving.cost: session_cost
+leaving.seen_at: datetime
+leaving.told_at: None
+leaving.told_at: datetime
+leaving.told_at: may be missing
+live
+live.cost: session_cost
+live.credits_low: bool
+live.credits_low: may be missing
+live.not_listed_since: None
+live.not_listed_since: datetime
+live.not_listed_since: may be missing
+live.seen_at: datetime
+open_tab
+open_tab.credits_before: int
+open_tab.group: str
+open_tab.haiku: haiku_use
+open_tab.out_of_credits: bool
+orders
+orders.credits_low: bool
+orders.end: bool
+over
+over.cost: None
+over.cost: session_cost
+over.ended_at: datetime
+over.gpu_until: datetime
+over.why: None
+over.why: str
+read_voices
+receipt
+receipt.credits_after: str
+receipt.credits_before: str
+receipt.ended_at: datetime
+receipt.graphics_card: str
+receipt.group: str
+receipt.hourly_price: str
+receipt.input_price: str
+receipt.input_tokens: int
+receipt.out_of_credits: bool
+receipt.output_price: str
+receipt.output_tokens: int
+receipt.session_cost: str
+receipt.session_minutes: int
+receipt.start_up_cost: str
+receipt.start_up_minutes: int
+receipt.started_at: datetime
+receipt.total: str
+receipt.translation_cost: str
+receipt.translator: str
+renting
+renting.answer_lost_at: None
+renting.answer_lost_at: datetime
+renting.answer_lost_at: may be missing
+session_cost
+session_cost.card: str
+session_cost.dollars_per_hour: Decimal
+session_cost.haiku: None
+session_cost.haiku: haiku_use
+session_cost.ready_at: None
+session_cost.ready_at: datetime
+session_cost.rented_at: datetime
+session_now
+session_now.ended_ago: None
+session_now.ended_ago: timedelta
+session_now.haiku: haiku_use
+session_order
+session_order.anthropic_api_key: str
+session_order.end_by: datetime
+session_order.front_desk_address: str
+session_order.guest_key: str
+session_order.hf_token: str
+session_order.host_key: str
+session_order.session_secret: str
+setting_up
+setting_up.cost: session_cost
+setting_up.got_to: 'calling_in'
+setting_up.got_to: 'rented'
+setting_up.got_to: 'running'
+setting_up.got_to: may be missing
+setting_up.not_listed_since: None
+setting_up.not_listed_since: datetime
+setting_up.not_listed_since: may be missing
+setting_up.seen_at: datetime
+voice_forgotten
+voices_kept
+voices_kept.voices: a list of kept_voice

@@ -5,11 +5,20 @@ import contextlib
 import os
 import sqlite3
 import threading
+import uuid
 from pathlib import Path
 from typing import cast
 
 # How long a process waits for another's write, which takes milliseconds, before failing. Guessed.
 _WAIT_SECONDS = 60
+
+
+def written_whole(file: Path, content: bytes) -> None:
+    """Writes `content` into `file`, whole, making its folder: a crash, or others writing it at once, never leaves half a file."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    writing = file.with_name(f"{file.name}.writing-{os.getpid()}-{uuid.uuid4().hex}")
+    writing.write_bytes(content)
+    writing.rename(file)
 
 
 class Remembered[V]:

@@ -11,7 +11,8 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from voicewell.session.hearing.listener import RATE, Guess, Heard, Spent, Trip, Voiceprint, Window
+from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.listening import DiarizerStep, Listening, Streaming, Stretch
 
 # How long each word of the script lasts, in seconds, one after the other.

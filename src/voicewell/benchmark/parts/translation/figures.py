@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from voicewell.benchmark.parts.metric import Judged, Metric, number_said, seconds_said
-from voicewell.benchmark.viewer_file import ViewerClause
+from voicewell.benchmark.parts.part import ReadClause
 
 
 def _lower_is_better(name: str, meaning: str, said: Callable[[Any], str]) -> Metric:
@@ -42,7 +42,7 @@ class TranslationFigures:
     name: str
     latencies: tuple[float, ...]
     normalized_erasure: float | None
-    clauses: tuple[ViewerClause, ...]
+    clauses: tuple[ReadClause, ...]
 
     @property
     def estimates(self) -> list[float]:

@@ -1,0 +1,183 @@
+"""The RunPod port's adapter: RunPod's REST API, version 2."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager, suppress
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+import httpx2
+
+from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
+
+log = logging.getLogger(__name__)
+
+API = "https://api.runpod.io/v2"
+# RunPod's own template, whose Python and PyTorch match our pins exactly, so a GPU keeps its PyTorch.
+TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
+# The oldest CUDA that runs RunPod's Blackwell Cards.
+CUDA = "12.8"
+# RunPod's template is 9.7 GB compressed and the largest speech model tried 12.3 GB (measured), so
+# this leaves room for the app's software too.
+DISK_GB = 50
+# What RunPod charges for a running GPU's disk, $0.10 a GB a month, by the second (docs.runpod.io/pods/pricing), as an
+# hourly price over the shortest month, 28 days, so it is never under; unmeasured on the bill.
+DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
+DISK_DOLLARS_PER_HOUR = DISK_DOLLARS_PER_GB_HOUR * DISK_GB
+# Every state RunPod gives a GPU still rented, by the port's names (docs.runpod.io/api-reference-v2/pods/list-pods). One
+# it names otherwise can't be told from a gone one, so fails the ask.
+STATES = {
+    "PROVISIONING": GpuState.WAITING,
+    "STARTING": GpuState.STARTING,
+    "RUNNING": GpuState.RUNNING,
+    "EXITED": GpuState.STOPPED,
+    "ERROR": GpuState.STOPPED,
+}
+# RunPod's state of a GPU already ended.
+ENDED = "TERMINATED"
+# How RunPod says no GPU of a Card is free: in words alone, in an answer it also gives to a wrong request.
+NONE_FREE = "no longer any instances available"
+# How long RunPod is given to answer a request, in seconds.
+WAIT_SECONDS = 40
+# RunPod streams a Runpod log without end after backfilling at most 5000 lines (docs.runpod.io/api-reference-v2/pods/
+# stream-pod-logs), so it is read until quiet for a moment, or a few seconds at most. Unmeasured starting values.
+RUNPOD_LOG_LINES = 5000
+RUNPOD_LOG_QUIET_SECONDS = 0.5
+RUNPOD_LOG_SECONDS = 5
+
+
+class RunPodAdapter:
+    """Keeps the RunPod port's promises with RunPod's REST API, using the account's API key."""
+
+    def __init__(self, api_key: str) -> None:
+        self._headers = {"Authorization": f"Bearer {api_key}"}
+
+    def _client(self) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(base_url=API, headers=self._headers, timeout=WAIT_SECONDS)
+
+    async def cards(self) -> list[Card]:
+        with _failing_as_the_port_says():
+            async with self._client() as client:
+                response = await _accepted(await client.get("/catalog/gpus"))
+            # A GPU is rented with its disk, so its Card's price is the GPU's and the disk's.
+            return [
+                Card(
+                    gpu["id"],
+                    Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR,
+                    gpu["memory"],
+                    gpu["manufacturer"],
+                )
+                for gpu in response.json()["gpus"]
+                if gpu["secure"]
+            ]
+
+    async def rent(
+        self, name: str, card: Card, start_script: str, settings: Mapping[str, str], stop_at: datetime
+    ) -> str | None:
+        pod = {
+            "name": name,
+            "image": TEMPLATE_IMAGE,
+            "cloud": "SECURE",
+            "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
+            "disk": DISK_GB,
+            # RunPod's scheduled stop takes only a timestamp with its offset, RFC 3339, refusing a duration or a time
+            # past (docs.runpod.io/api-reference-v2/pods/create-a-pod).
+            "stopAt": stop_at.isoformat(timespec="seconds"),
+            # The script replaces the template's own start-up, so the GPU runs it, and only it, as it boots; once it
+            # ends, RunPod deletes the GPU rather than run it again (live check of 10 December 2026).
+            "entrypoint": ["bash", "-c"],
+            "cmd": [start_script],
+            "env": dict(settings),
+            "restarts": {"policy": "NEVER", "terminateOnExit": True},
+        }
+        with _failing_as_the_port_says():
+            async with self._client() as client:
+                response = await client.post("/pods", json=pod)
+            if response.status_code == httpx2.codes.BAD_REQUEST and NONE_FREE in response.text:
+                return None
+            gpu: str = (await _accepted(response)).json()["id"]
+            return gpu
+
+    async def rented(self) -> list[RentedGpu]:
+        with _failing_as_the_port_says():
+            # One page holds up to 1000 GPUs, far more than the account ever has at once.
+            async with self._client() as client:
+                pods = (await _accepted(await client.get("/pods"))).json()["pods"]
+            # shortcut: a CPU pod is left out, as the app rents none; list it if the account ever does.
+            return [_rented_gpu(pod) for pod in pods if pod["status"] != ENDED and "gpu" in pod]
+
+    async def log(self, gpu: str) -> str | None:
+        lines: list[str] = []
+        # Without a `source`, RunPod streams both parts, each event's data one line as {source, line, ts}.
+        ask = {"tail": RUNPOD_LOG_LINES}
+        # Once the few seconds at most are up, what was read by then is the log.
+        with _failing_as_the_port_says(), suppress(TimeoutError):
+            async with (
+                asyncio.timeout(RUNPOD_LOG_SECONDS),
+                self._client() as client,
+                client.stream("GET", f"/pods/{gpu}/logs", params=ask) as response,
+            ):
+                # RunPod no longer knows an ended GPU, nor ever knew one never rented: no log, nothing failed.
+                if response.status_code == httpx2.codes.NOT_FOUND:
+                    return None
+                await _accepted(response)
+                texts = response.aiter_lines()
+                while True:
+                    try:
+                        # Once some lines have come, one not coming for a moment means the backfill is done.
+                        async with asyncio.timeout(RUNPOD_LOG_QUIET_SECONDS if lines else None):
+                            text = await anext(texts)
+                    except (TimeoutError, StopAsyncIteration):
+                        break
+                    if text.startswith("data:"):
+                        try:
+                            event = json.loads(text.removeprefix("data:"))
+                            lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
+                        except (ValueError, KeyError, TypeError):
+                            # An event not as RunPod's docs say loses only its own line; the failure is recorded.
+                            log.warning("Unreadable event in the Runpod log of %s: %s", gpu, text, exc_info=True)
+        # No line read in time, as when the request never opened, counts as no log.
+        return "".join(lines) or None
+
+    async def end(self, gpu: str) -> None:
+        with _failing_as_the_port_says():
+            async with self._client() as client:
+                response = await client.delete(f"/pods/{gpu}")
+            # RunPod no longer knows a GPU that has already ended.
+            if response.status_code != httpx2.codes.NOT_FOUND:
+                await _accepted(response)
+
+
+@contextmanager
+def _failing_as_the_port_says() -> Iterator[None]:
+    """Raises RunPodFailed for a RunPod not reached, or that failed the ask or answered what can't be read."""
+    try:
+        yield
+    except (httpx2.HTTPError, ValueError, KeyError, TypeError, InvalidOperation) as failed:
+        raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
+
+
+async def _accepted(response: httpx2.Response) -> httpx2.Response:
+    """`response`, unless RunPod refused the ask, which raises Refused with its reason, or failed it, which raises
+    httpx2.HTTPStatusError."""
+    if response.is_client_error:
+        # A streamed answer is read first, so its reason can be given.
+        await response.aread()
+        raise Refused(response.text)
+    return response.raise_for_status()
+
+
+def _rented_gpu(pod: Mapping[str, Any]) -> RentedGpu:
+    """The rented GPU RunPod's `pod` is."""
+    return RentedGpu(
+        pod["id"],
+        pod["name"],
+        STATES[pod["status"]],
+        pod["gpu"]["id"],
+        # The pod's own hourly price for its GPU, and its disk's, as `cards` prices a Card.
+        Decimal(str(pod["cost"])) + DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
+        datetime.fromisoformat(pod["createdAt"]),
+    )

@@ -1,73 +1,73 @@
-"""One Bubble in one Target language: the speech in it, the clauses of its translation shown, and which of its words
+"""One Bubble in one Target language: the lines in it, the clauses of its translation shown, and which of its words
 wait to be translated."""
 
 import dataclasses
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import NamedTuple, Self
 
 from voicewell.session.bubbles.ready_clauses import ends_a_sentence
 from voicewell.session.bubbles.translator import Clause
+from voicewell.session.transcript import Line, SpeechMoved
 
 # The marks shown once where two joined Bubbles' clauses meet, if both give them.
 _MARKS = ".,?!。，？！、។"
 
-# Where a word is: its Live line, and its place there.
-type _At = tuple[int, int]
 
-
-@dataclass(frozen=True, kw_only=True)
-class Speech:
-    """One stretch of one voice's speech as heard now, on Live line `line`. `voice` is its Voice's number:
-    None while unknown, an early guess until `saved`. Its first `final` words are final, the rest may still change; it
-    has none once all were taken back. Once `saved`, every word is final and none changes. `said_at` and
-    `ends_at` are in seconds on the session's clock, as is each final word's start and end in `final_spans`."""
+class WordAt(NamedTuple):
+    """Where a word was said: its line, by id, and its place there, counting from 0, any provisional ones last."""
 
     line: int
-    voice: int | None
-    said_at: float
-    words: tuple[str, ...]
-    final: int
-    saved: bool
-    ends_at: float
-    final_spans: tuple[tuple[float, float], ...]
-
-    @classmethod
-    def ended(cls, line: int) -> "Speech":
-        """The Live line `line` ended with no word final, so none of its words shows any more."""
-        return cls(line=line, voice=None, said_at=0.0, words=(), final=0, saved=False, ends_at=0.0, final_spans=())
+    place: int
 
 
 @dataclass(frozen=True)
 class ClauseNow:
-    """One clause a translated Bubble shows: its translation, `text`, as `BubbleNow.translated` shows it, and where each
-    word it translates is, `at`, by Live line and place there, in the order said."""
+    """One clause a translated Bubble shows: its translation, `text`, and where each word it translates is, in the order
+    said."""
 
     text: str
-    at: tuple[_At, ...]
+    words_at: tuple[WordAt, ...]
 
 
 @dataclass(frozen=True)
 class BubbleNow:
-    """One Bubble as it shows now in one Target language; only the same speech in another has its `id`. `voice` is None
-    until its first Saved line. As heard, `translated` holds the Final words and `partial` the Partial words, in grey. Translated,
-    it holds its shown `clauses`, `heard` the words behind them, beneath, and it is `speaking` while more may show; it
-    is `not_translated` when no Phone speaks its language."""
+    """One Bubble as it shows from now on in one Target language; only the same speech in another has its `id`. Its `voice` is
+    None until its first Saved line. In its own language it shows its words, those `final` before any that may still change,
+    `partial`; or, `not_translated`, in every language, as no Phone speaks its own."""
 
     id: int
     voice: int | None
-    translated: tuple[str, ...]
+    final: tuple[str, ...]
     partial: tuple[str, ...]
+    # Translated, it shows its `clauses`, their words being `final`, over `heard`, the words they translate; and it is
+    # `speaking` while more may show.
     heard: tuple[str, ...]
     speaking: bool
-    not_translated: bool = False
-    clauses: tuple[ClauseNow, ...] = field(default=(), compare=False)
+    not_translated: bool
+    clauses: tuple[ClauseNow, ...]
+    # Where each word it shows as heard is: of `final` then `partial`, or, translated, of `heard`.
+    words_at: tuple[WordAt, ...]
 
 
 @dataclass(frozen=True)
 class BubbleGone:
-    """The Bubble `id` shows no more, as every word it showed was taken back."""
+    """The Bubble `id` shows no more: every word it showed was taken back, or, unless `into` is None, is part of the Bubble
+    `into` from now on."""
 
     id: int
+    into: int | None
+
+
+@dataclass(frozen=True)
+class BubblesChanged:
+    """What changed at once of the Bubbles in `language`: each of `bubbles` as it shows from now on, and those `gone`. In a
+    `correction`, words shown were found to be another Voice's; any other change is of one Bubble."""
+
+    language: str
+    bubbles: tuple[BubbleNow, ...]
+    gone: tuple[BubbleGone, ...]
+    correction: bool
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ class Untranslated:
     it is `finished`, so no more words can join it. It was said from `starts_at` to `ends_at`, in seconds on the
     session's clock."""
 
-    at: tuple[_At, ...]
+    at: tuple[WordAt, ...]
     said: tuple[str, ...]
     finished: bool
     starts_at: float = field(compare=False)
@@ -86,7 +86,7 @@ class Untranslated:
 class Bubble:
     """One Bubble in one Target language, begun at `said_at` seconds on the session's clock, empty until it hears.
     `speaker` is the Voice last heard in it, an early guess included; `voice` the one it shows, None until its first
-    Saved line. It takes new Live lines while `open`."""
+    Saved line. It takes new lines while `open`."""
 
     def __init__(self, id: int, said_at: float) -> None:
         self.id = id
@@ -94,72 +94,70 @@ class Bubble:
         self.speaker: int | None = None
         self.voice: int | None = None
         self.open = True
-        # Its speech by Live line, and its clauses shown, each in the order said. A shown clause never changes.
-        self._lines: dict[int, Speech] = {}
+        # Its lines by id, and its clauses shown, each in the order said. A shown clause never changes.
+        self._lines: dict[int, Line] = {}
         self._shown: list[ClauseNow] = []
         # The words last asked about, so none unchanged is asked about again, and whether their answer is still out.
         self._asked: Untranslated | None = None
         self._asking = False
 
     @property
-    def lines(self) -> Mapping[int, Speech]:
-        """Its speech by Live line, in the order said; none once every word was taken back."""
+    def lines(self) -> Mapping[int, Line]:
+        """Its lines by id, in the order said; none once every word was taken back."""
         return self._lines
 
     @property
     def words(self) -> tuple[str, ...]:
-        return tuple(word for speech in self._lines.values() for word in speech.words)
+        return tuple(word for line in self._lines.values() for word in line.texts)
 
     @property
     def ends_at(self) -> float:
-        return max(speech.ends_at for speech in self._lines.values())
+        return max(line.ends_at for line in self._lines.values())
 
-    def hear(self, speech: Speech) -> None:
-        """`speech`, new in it or changed, is as it is now, its line gone if no word is left."""
-        if not speech.words:
-            del self._lines[speech.line]
-        elif speech.line in self._lines:
-            self._lines[speech.line] = speech
+    def hear(self, line: Line) -> None:
+        """`line`, new in it or changed, is as it is now, and gone from it if no word is left."""
+        if not line.texts:
+            del self._lines[line.id]
+        elif line.id in self._lines:
+            self._lines[line.id] = line
         else:
             # A line held back may join after a later one.
-            self._lines = _in_order_said({**self._lines, speech.line: speech})
-        if speech.voice is not None:
-            self.speaker = speech.voice
-        if speech.saved and self.voice is None:
-            self.voice = speech.voice
+            self._lines = _in_order_said({**self._lines, line.id: line})
+        if line.voice is not None:
+            self.speaker = line.voice
+        if line.saved and self.voice is None:
+            self.voice = line.voice
 
     def end_as_final(self) -> None:
         """It ends as it is, for good, its Partial words gone, and with them each line with no other."""
         self.open = False
         self._lines = {
-            line: dataclasses.replace(speech, words=speech.words[: speech.final], saved=True)
-            for line, speech in self._lines.items()
-            if speech.final
+            id: dataclasses.replace(line, provisional=(), saved=True) for id, line in self._lines.items() if line.words
         }
 
-    def give(self, was: int, voice: int, lines: frozenset[int] | None) -> bool:
-        """Its speech of Voice `was` on `lines`, or on every line if None, is `voice`'s from now on. Answers whether the
-        whole Bubble is too, as one of `was`'s mostly of that speech."""
+    def give(self, moved: SpeechMoved) -> bool:
+        """Its lines `moved` to another Voice are that one's from now on. Answers whether the whole Bubble is too, as one of
+        the Voice they were, mostly of those lines."""
         given = {
-            line for line, speech in self._lines.items() if speech.voice == was and (lines is None or line in lines)
+            id for id, line in self._lines.items() if line.voice == moved.was and (moved.merged or id in moved.lines)
         }
         self._lines = {
-            line: dataclasses.replace(speech, voice=voice) if line in given else speech
-            for line, speech in self._lines.items()
+            id: dataclasses.replace(line, voice=moved.voice) if id in given else line
+            for id, line in self._lines.items()
         }
-        whole = self.speaker == was and (lines is None or 2 * len(given) >= len(self._lines))
+        whole = self.speaker == moved.was and (moved.merged or 2 * len(given) >= len(self._lines))
         if whole:
-            self.speaker = voice
-            self.voice = voice if self.voice == was else self.voice
+            self.speaker = moved.voice
+            self.voice = moved.voice if self.voice == moved.was else self.voice
         return whole
 
-    def join(self, other: "Bubble") -> None:
-        """`other`'s speech is in it from now on, every clause either showed kept, and what is left is asked about
+    def join(self, other: Self) -> None:
+        """`other`'s lines are in it from now on, every clause either showed kept, and what is left is asked about
         afresh."""
         self._lines = _in_order_said({**self._lines, **other._lines})
         self._shown = self._marked_once(self._shown, other._shown)
         self.open = self.open or other.open
-        self.voice = next((speech.voice for speech in self._lines.values() if speech.saved), None)
+        self.voice = next((line.voice for line in self._lines.values() if line.saved), None)
         self._asked = None
 
     def ask(self, after_seconds: float) -> Untranslated | None:
@@ -198,39 +196,44 @@ class Bubble:
     def as_heard(self, *, not_translated: bool) -> BubbleNow:
         """It as it shows in the language it is in, or, `not_translated`, in any when no Phone speaks its own."""
         words, final = self.words, len(self._final_words())
-        return BubbleNow(self.id, self.voice, words[:final], words[final:], (), False, not_translated)
+        words_at = tuple(WordAt(id, place) for id, line in self._lines.items() for place in range(len(line.texts)))
+        return BubbleNow(
+            self.id, self.voice, words[:final], words[final:], (), False, not_translated, clauses=(), words_at=words_at
+        )
 
     def translated(self) -> BubbleNow:
         """It as it shows in any language but its own."""
-        shown = [at for clause in self._shown for at in clause.at]
+        shown = tuple(at for clause in self._shown for at in clause.words_at)
         return BubbleNow(
             self.id,
             self.voice,
-            translated=tuple(word for clause in self._shown for word in clause.text.split()),
+            final=tuple(word for clause in self._shown for word in clause.text.split()),
             partial=(),
             heard=self._words_at(shown),
             speaking=len(shown) < len(self.words) and (not self._complete or self._asking),
+            not_translated=False,
             clauses=tuple(self._shown),
+            words_at=shown,
         )
 
     @property
     def _complete(self) -> bool:
         """Whether no more words can come, and none of its own change."""
-        return not self.open and all(speech.saved for speech in self._lines.values())
+        return not self.open and all(line.saved for line in self._lines.values())
 
-    def _final_words(self) -> list[_At]:
+    def _final_words(self) -> list[WordAt]:
         """Where each of its final words before its first Partial one is, in the order said."""
-        final: list[_At] = []
-        for line, speech in self._lines.items():
-            final += [(line, place) for place in range(speech.final)]
-            if speech.final < len(speech.words):
+        final: list[WordAt] = []
+        for id, line in self._lines.items():
+            final += [WordAt(id, place) for place in range(len(line.words))]
+            if line.provisional:
                 break
         return final
 
     def _untranslated(self) -> Untranslated | None:
         # Never past a shown clause, so no clause spans one moved in by a merge.
-        shown = {at for clause in self._shown for at in clause.at}
-        run: list[_At] = []
+        shown = {at for clause in self._shown for at in clause.words_at}
+        run: list[WordAt] = []
         finished = self._complete
         for at in self._final_words():
             if at not in shown:
@@ -240,27 +243,27 @@ class Bubble:
                 break
         if not run:
             return None
-        spans = [self._lines[line].final_spans[place] for line, place in (run[0], run[-1])]
-        return Untranslated(tuple(run), self._words_at(run), finished, starts_at=spans[0][0], ends_at=spans[1][1])
+        first, last = (self._lines[line].words[place] for line, place in (run[0], run[-1]))
+        return Untranslated(tuple(run), self._words_at(run), finished, starts_at=first.start, ends_at=last.end)
 
-    def _words_at(self, at: Iterable[_At]) -> tuple[str, ...]:
-        return tuple(self._lines[line].words[place] for line, place in at)
+    def _words_at(self, at: Iterable[WordAt]) -> tuple[str, ...]:
+        return tuple(self._lines[line].words[place].text for line, place in at)
 
     def _in_order(self, clauses: Iterable[ClauseNow]) -> list[ClauseNow]:
         """`clauses`, each of its words, in the order said."""
         order = {line: number for number, line in enumerate(self._lines)}
-        return sorted(clauses, key=lambda clause: (order[clause.at[0][0]], clause.at[0][1]))
+        return sorted(clauses, key=lambda clause: (order[clause.words_at[0].line], clause.words_at[0].place))
 
     def _marked_once(self, mine: list[ClauseNow], others: list[ClauseNow]) -> list[ClauseNow]:
         """The clauses `mine` and `others`, of two Bubbles made this one, in the order said, a mark both give where one's
         meets the other's shown once. A lone mark stays."""
-        ours = {clause.at for clause in mine}
+        ours = {clause.words_at for clause in mine}
         joined: list[ClauseNow] = []
         for clause in self._in_order([*mine, *others]):
             first, _, rest = clause.text.partition(" ")
             if (
                 joined
-                and (joined[-1].at in ours) != (clause.at in ours)
+                and (joined[-1].words_at in ours) != (clause.words_at in ours)
                 and first
                 and not first.strip(_MARKS)
                 and joined[-1].text.endswith(first)
@@ -270,5 +273,5 @@ class Bubble:
         return joined
 
 
-def _in_order_said(lines: Mapping[int, Speech]) -> dict[int, Speech]:
-    return dict(sorted(lines.items(), key=lambda heard: (heard[1].said_at, heard[0])))
+def _in_order_said(lines: Mapping[int, Line]) -> dict[int, Line]:
+    return {line.id: line for line in sorted(lines.values(), key=lambda line: (line.said_at, line.id))}

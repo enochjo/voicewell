@@ -6,8 +6,7 @@ import importlib.metadata
 import json
 import logging
 import math
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
@@ -25,29 +24,12 @@ from pyctcdecode.decoder import BeamSearchDecoderCTC  # noqa: E402 - only once i
 
 
 class RememberedDecoding(Protocol):
-    """Where decoded words are kept between plays, each by a key naming everything they were decoded from: the words
-    it gives back for a key are always the words decoding would give."""
+    """Where the Benchmark keeps decoded words between plays, each by a key naming everything they were decoded from: the
+    words it gives back for a key are always the words decoding would give."""
 
     def recall(self, key: str) -> bytes | None: ...
 
     def keep(self, key: str, words: bytes) -> None: ...
-
-
-# Where this process remembers decoded words, while the Benchmark plays; a live session remembers none.
-_remembered: RememberedDecoding | None = None
-
-
-@contextmanager
-def remembering_decoding(remembered: RememberedDecoding) -> Iterator[None]:
-    """Every window this process decodes until the block ends is taken from `remembered` when decoded before, and kept
-    there when not: a Benchmark play's, never a live session's."""
-    # shortcut: a process-wide setting, as passing it in would thread it through every layer down to Decoder.
-    global _remembered
-    before, _remembered = _remembered, remembered
-    try:
-        yield
-    finally:
-        _remembered = before
 
 
 @functools.cache
@@ -68,9 +50,11 @@ class DecodedWord(NamedTuple):
 
 
 class Decoder:
-    """Turns what a Grid run heard into words, decoding by the Config's `entries`."""
+    """Turns what a Grid run heard into words, decoding by the Config's `entries`. What `remembered` holds is taken from there,
+    and what it lacks is kept there; None remembers nothing, as a live session has nothing to hear twice."""
 
-    def __init__(self, entries: WordsAndLines) -> None:
+    def __init__(self, entries: WordsAndLines, remembered: RememberedDecoding | None) -> None:
+        self._remembered = remembered
         self._kept_guesses = entries.kept_guesses
         self._beam = entries.beam
 
@@ -78,7 +62,7 @@ class Decoder:
         """The words heard over `window`, from each stretch's guesses `preferred` holds for and its top guess: its
         likeliest text's."""
         guesses = [_read(stretch, preferred) for stretch in window]
-        remembered = _remembered
+        remembered = self._remembered
         if remembered is None:
             return self._decoded(window, guesses)
         # The guesses read and the Config's decoding entries are all a decoding depends on besides its code.

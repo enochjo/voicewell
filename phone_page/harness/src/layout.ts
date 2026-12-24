@@ -100,7 +100,14 @@ async function sessionsEndIsInPlace(page: Page, state: StressState) {
 }
 
 // The session's Invite link, as every Scene's session gives it.
-const INVITE_LINK = "https://voicewell.test/#session_address=https%3A%2F%2Fsession.voicewell.test&invite=the-invite";
+const INVITE_LINK = "https://voicewell.test/#key=dGhlIHNjcmlwdGVkIEd1ZXN0IGtleSwg";
+
+declare global {
+  interface Window {
+    /** What reads a QR code, once inviteCodeCanBeRead has added its script. */
+    readonly jsQR: typeof jsQR;
+  }
+}
 
 // The Invite link's QR code, where one shows whole, reads as a phone's camera would read it.
 async function inviteCodeCanBeRead(page: Page) {
@@ -124,7 +131,7 @@ async function inviteCodeCanBeRead(page: Page) {
   await page.addScriptTag({ path: "node_modules/jsqr/dist/jsQR.js" });
   const read = await page.evaluate(async (png) => {
     const { data, width, height } = await window.reading.coloursOf(png);
-    return (window as unknown as { jsQR: typeof jsQR }).jsQR(data, width, height)?.data ?? "nothing";
+    return window.jsQR(data, width, height)?.data ?? "nothing";
   }, picture.toString("base64"));
   return read === INVITE_LINK ? [] : [`the QR code reads as ${read}`];
 }

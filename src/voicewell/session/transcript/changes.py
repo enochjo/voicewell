@@ -1,15 +1,14 @@
-"""What the Transcript gives out: its Live and Saved lines, and what changed of them and of their Voices."""
+"""What the Transcript gives out: its lines, and what changed of them and of their Voices."""
 
 from dataclasses import dataclass
 
-from voicewell.session.group_voices import EnrolledVoice
+from voicewell.shared.desk_link import EnrolledVoice
 
 
 @dataclass(frozen=True)
 class Word:
-    """One word of a Saved line, its `text` as heard, with when it was said, from `start` to `end`, and when it became
-    `final`, all on the session's clock, the audio's own, in seconds from the session's start; and the name of the Phone
-    it was taken from: the one surest of it."""
+    """One word heard, its `text` as heard, with when it was said, from `start` to `end`, and when it was picked, `final`, all
+    in seconds on the session's clock; and the name of the Phone it was taken from: the one surest of it."""
 
     text: str
     start: float
@@ -19,52 +18,36 @@ class Word:
 
 
 @dataclass(frozen=True)
-class SavedLine:
-    """One stretch of one person's speech: its words in the order said, which never change once saved; its Voice,
-    numbered from 1 in the order voices first had a word kept, changed only when its voice is merged into another; and
-    `live_line`, the Live line it replaces, whose final words are its words."""
-
-    voice: int
-    words: tuple[Word, ...]
-    live_line: int
-
-
-@dataclass(frozen=True)
-class LiveLineHeard:
-    """One Live line as it is now. `id` counts from 0 in the order Live lines open; its `final` words are its Saved
-    line's, and its `provisional` ones may still change. It runs from `said_at`, its first word or first talking heard,
-    to `ends_at`, on the session's clock. With no words, someone is heard talking whose words aren't heard yet. `voice`
-    is its Voice's number, or None while it has none: never shown, but Bubbles follow one person by it."""
+class Line:
+    """One stretch of one person's speech, `id` counting from 0 in the order lines open: its final `words`, in the order said,
+    then the `provisional` ones, which may still change until it is `saved`. With none, it shows nothing: its person is only
+    heard talking, or every word was taken back. It runs from `said_at` to `ends_at`, on the session's clock."""
 
     id: int
-    final: tuple[Word, ...]
+    # Its Voice's number, from 1 in the order voices first had a word kept; None before, though Bubbles follow one person
+    # by it. Of a Saved line, it alone may still change.
+    voice: int | None
+    words: tuple[Word, ...]
     provisional: tuple[str, ...]
     said_at: float
-    voice: int | None
     ends_at: float
+    saved: bool
+
+    @property
+    def texts(self) -> tuple[str, ...]:
+        """Every word of it, the final ones first."""
+        return (*(word.text for word in self.words), *self.provisional)
 
 
 @dataclass(frozen=True)
-class VoicesMerged:
-    """Every Saved line saved before credited to the Voice numbered `was` is credited to the one numbered `voice` from
-    now on, the two merged, `was` shown no more. Their words and edges are unchanged."""
+class SpeechMoved:
+    """Speech of the Voice numbered `was` is the one numbered `voice`'s from now on: the Saved lines `lines`, by id, any saved
+    by the same change among them; and when the two are `merged`, all the rest of it too, as `was` is no more."""
 
     was: int
     voice: int
-
-
-@dataclass(frozen=True)
-class LinesMoved:
-    """The Saved lines saved before of `lines`, by their Live lines' ids, credited to the Voice numbered `was`, are
-    credited to the one numbered `voice` from now on, as a Local speaker moved with them. Their words and edges are
-    unchanged."""
-
-    was: int
-    voice: int
-    lines: frozenset[int]
-
-
-type VoiceChange = VoicesMerged | LinesMoved
+    lines: tuple[int, ...]
+    merged: bool
 
 
 @dataclass(frozen=True)
@@ -77,15 +60,20 @@ class VoiceName:
 
 @dataclass(frozen=True)
 class TranscriptChange:
-    """What the Transcript changed at one beat, when a Phone was heard to the end, or when a voice was named. Each Saved
-    line is saved once, replacing its Live line, and never changes after but for its voice. `live` holds each Live line
-    that opened or changed, by id; `ended`, each that ended with no Saved line. `enrolled` holds each of the Group's
-    Enrolled voices to keep that is new or changed; `forgotten`, the id of each to forget."""
+    """What the Transcript changed at once, as a beat was heard, a Phone was heard to the end or a voice was named. To be
+    followed in the order of its fields."""
 
-    saved: tuple[SavedLine, ...]
-    live: tuple[LiveLineHeard, ...]
-    ended: tuple[int, ...]
-    voices_changed: tuple[VoiceChange, ...]
     names: tuple[VoiceName, ...]
-    enrolled: tuple[EnrolledVoice, ...]
-    forgotten: tuple[str, ...]
+    # Of the lines given before.
+    moved: tuple[SpeechMoved, ...]
+    # Each line that opened, changed or lost every word: those saved now first, in the order said, never to change again
+    # but by a move; then the rest.
+    lines: tuple[Line, ...]
+    # How far the session has heard, in seconds on its clock: every Phone that keeps up was heard to there. Infinity with none
+    # left to hear.
+    heard_to: float
+    # Up to where every word was final before this change, so a line said before it is of a Phone heard late.
+    final_to: float
+    # The Group's Enrolled voices to keep, new or changed, and the id of each to forget.
+    keep: tuple[EnrolledVoice, ...]
+    forget: tuple[str, ...]

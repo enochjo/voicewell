@@ -9,8 +9,6 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
 
-from voicewell.session.trace import HeardWord
-
 __all__ = [
     "INPUTS",
     "Candidate",
@@ -21,6 +19,23 @@ __all__ = [
     "spots_of",
     "surest",
 ]
+
+
+@dataclass(frozen=True)
+class HeardWord:
+    """One word one Grid run heard on one Phone: the Phone's name, the Grid run's beat number, its spelling, when it was said
+    from `start` to `end` on the session's clock, and the speech model's sureness in it, a chance."""
+
+    phone: str
+    grid_run: int
+    spelling: str
+    start: float
+    end: float
+    sureness: float
+
+    @property
+    def middle(self) -> float:
+        return (self.start + self.end) / 2
 
 
 class Kind(enum.Enum):

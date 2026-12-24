@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the Static checks, or only those whose ids are named or names hold a part named: a line per check, ✅ or ❌ with what it said, its rule and the fix; exits 1 if any failed. It installs what the locks pin.
+# Runs the Static checks, or only those whose ids are named or names hold a part named, installing what the locks pin.
+# Each says a line, ✅ or ❌ with what it said, its rule and the fix; exits 1 if any failed.
 # shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -43,7 +44,7 @@ front_desk_has_no_ml() {
 # An import of a library only the session or the Benchmark installs once made every deploy wait forever.
 front_desk_loads_with_its_own_libraries() {
   uv run --locked --quiet --isolated --no-default-groups --group front-desk \
-    python -c 'import voicewell.startups.front_desk'
+    python -c 'import voicewell.front_desk.main, voicewell.front_desk.command'
 }
 
 # Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first, checked before the
@@ -72,30 +73,34 @@ check swallowed-errors "no error is caught and then skipped, unless marked why, 
   "an error is defined away, handled where it is expected, or recorded with its traceback, never skipped; whoever starts a task keeps hold of it." \
   "handle or record the error, or let it raise; keep the task and await it. If skipping is right, put a noqa naming the rule there, and say why." \
   uv run --locked ruff check --select S110,S112,RUF006
+check private-names "no code reaches past an interface to a private name" \
+  "a name that starts with _ is known only inside the class or module that defines it, so its owner can change it without breaking anyone." \
+  "ask the owner for what you need by one of its public names. If it offers none, move the work into the owner, or give it one public function that does the whole job; never just take the _ off. A method given another of its own class says so by its type, other: Self. For a private name of someone else's library that nothing public replaces, put a noqa naming the rule there, and say why." \
+  uv run --locked ruff check --select SLF001
+check small-interfaces "no function takes too many inputs, and no class offers too many functions" \
+  "a function takes at most 8 inputs, and a class offers at most 15 public functions besides __init__. A caller must know every one, so more means that it does several jobs, or shows what it should hide." \
+  "for a class: make private what nothing outside it calls, join calls that are always made together, or move one whole job, with what only that job keeps, into a class of its own. For a function: have it work out for itself what it can, hand it the one object that already knows several of these, or split it where it does two jobs. Don't pack unrelated inputs into one record just to pass: a caller would have as much to know." \
+  uv run --locked ruff check --preview --select PLR0913,PLR0904 --output-format concise
 check python-types "types" \
   "every Python file passes the strict type checker, and a match over a fixed set of options names every option." \
   "correct the type or the code at each line above, rather than silencing it." \
   uv run --locked mypy
-check python-imports "layers" \
-  "modules are layered one way and used only through their interfaces, only a startup or the Benchmark builds adapters, and a test enters a program only through its interface." \
-  "import from the interface of the program that owns the job, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
+check python-imports "imports go one way" \
+  "imports go one way, only what starts a program builds an adapter, no real program loads a fake, and a test enters a program only through its interface." \
+  "move what both need to a module below them, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
   uv run --locked lint-imports --no-cache
-check phone-link-types "the Phone page's message types match the Phone link" \
-  "phone_page/page/src/world/phone_link.ts is generated from the Phone link, never edited by hand." \
-  "change the Phone link, then run uv run python scripts/checks/phone_link_browser_half.py write." \
-  uv run --locked python scripts/checks/phone_link_browser_half.py check
-check viewer-types "the Viewer's types match the Viewer file" \
-  "the Viewer's types are generated from the Viewer file's definition, never edited by hand, and its sample holds every kind of Phone message." \
-  "change the definition, then run uv run python scripts/checks/viewer_file_types.py write; add to the sample a kind it lacks." \
+check phone-page-types "the Phone page's types match its asks and messages" \
+  "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/world, are generated, never edited by hand." \
+  "change front_desk/website/asks.py or session/phones/messages.py, then run uv run python scripts/checks/phone_page_types.py write." \
+  uv run --locked python scripts/checks/phone_page_types.py check
+check viewer-types "the Viewer's types match what it is sent" \
+  "viewer_file.ts, in src/voicewell/benchmark/viewer/page, is generated, never edited by hand." \
+  "change the record or viewer/kinds.py, then run uv run python scripts/checks/viewer_file_types.py write." \
   uv run --locked python scripts/checks/viewer_file_types.py check
-check research-index "the research notes' list matches the notes" \
-  "docs/research/_index.md is generated from the notes, never edited by hand." \
-  "run uv run python scripts/checks/research_index.py write." \
-  uv run --locked python scripts/checks/research_index.py check
 check js-lint "the Phone page's format and lint" \
-  "the formatter decides layout, no code breaks the linter's bug rules, a program uses only its own libraries and what others mark @public, each folder of the Page only those phone_page_folders.grit lets it, the Page reaches the browser only through the World, its code makes nothing scroll in a box or stay pinned to the screen, and one module alone hears its sizes change." \
+  "the formatter decides layout, no code breaks the linter's bug rules, even one it only warns of, or forces a type on a value, a program uses only its own libraries and what others mark @public, no files import each other in a circle, each folder of the Page only those phone_page_folders.grit lets it, the Page reaches the browser only through the World, its code makes nothing scroll in a box or stay pinned to the screen, and one module alone hears its sizes change." \
   "run uv run node_modules/.bin/biome check --write, then change what is left as each message above says. Where a rule misreads correct code, put a biome-ignore naming it there, and say why." \
-  uv run --locked node_modules/.bin/biome ci --colors=off .
+  uv run --locked node_modules/.bin/biome ci --colors=off --error-on-warnings .
 # Each program is checked against only the names its environment has and the programs it may use (tsconfig.json), so
 # the shipped Page can't take in the try page or the Harness. Forced: a past build's types are never trusted.
 check js-types "the Phone page's types" \
@@ -126,24 +131,20 @@ check front-desk-libraries "the Front desk loads with only its own libraries" \
   "the Front desk loads with only the libraries of its own group." \
   "stop the Front desk importing what is missing above, or, if it needs it, add it to pyproject.toml's front-desk group." \
   front_desk_loads_with_its_own_libraries
-check front-desk-image "the Front desk's image leaves out what only tests and the Benchmark load" \
-  "the Front desk's image holds nothing that only tests and the Benchmark load." \
+check front-desk-image "the Front desk's image leaves out what no deployed program loads" \
+  "the Front desk's image holds nothing that only tests, the trials, the Benchmark or Voicewell on the Mac load." \
   "add each path named above to .dockerignore." \
   uv run --locked python scripts/checks/deployed_image.py
-check cuda-torch "every GPU install asks for PyTorch's CUDA build" \
-  "a command that installs the session's group also asks for torch-cuda, or the GPU silently runs its template's PyTorch." \
-  "add --group torch-cuda to each command above." \
-  uv run --locked python scripts/checks/gpu_installs_name_cuda_torch.py
 check shape "every test is named as one, so its runner finds it, each folder offers only what is used, and scripts/ itself holds only commands" \
-  "a program's tests sit in one file beside it, named test_<program>.py or <program>.test.ts, anything else kept for tests is a program of its own, a folder's interface offers exactly what is used from outside it, and what only another script or tool uses sits in a folder of scripts/ named for its job." \
-  "rename or move each test named above; make private each name nothing outside uses, offer each one something does; and move each script named above into the folder of scripts/ for its job, or make it a command." \
+  "a program's tests sit in one file beside it, named test_<program>.py or <program>.test.ts, anything else kept for tests is a program of its own, a folder's interface offers exactly what is used from outside it, no file imports a name that starts with _, and what only another script or tool uses sits in a folder of scripts/ named for its job." \
+  "rename or move each test named above; make private each name nothing outside uses, offer each one something does, and ask for what a private one does by a public name of its module; and move each script named above into the folder of scripts/ for its job, or make it a command." \
   uv run --locked python scripts/checks/shape.py
 check named-commands "the documents agents follow name only commands that exist" \
   "CLAUDE.md, the documents it leads to and the scripts name only commands that exist." \
   "name the command that does this job now, or take the instruction out." \
   uv run --locked python scripts/checks/named_commands_exist.py
 check comments "comments state their promise, briefly, and say why in a line" \
-  "an interface comment is at most 2 lines on a function and 4 on a class or module, and names no issue, spec or decision record; an inside comment is at most 2 lines in a row." \
+  "an interface comment is at most 2 lines on a function and 4 on a class or module, and names no issue, spec or decision record; an inside comment is at most 2 lines in a row. No line of either is over 160 characters, or a long comment would pass as a short one." \
   "cut an interface comment to what callers may rely on, and an inside one to the reason; if it can't be short, reshape the module. Say what a numbered issue or record decided, not its number." \
   uv run --locked python scripts/checks/comments.py
 check folders "each file sits in the narrowest folder that holds everything that uses it, and no folder is named for a kind of file" \
@@ -152,8 +153,24 @@ check folders "each file sits in the narrowest folder that holds everything that
   uv run --locked python scripts/checks/folders.py
 check settings-reader "only read_settings looks into the environment" \
   "a program reads all its settings at once as it starts, through read_settings, so a missing one stops it before any work and is named." \
-  "add the setting to the dataclass the program's startup gives read_settings, and hand its value to what needs it." \
+  "add the setting to the dataclass that what starts the program gives read_settings, and hand its value to what needs it." \
   uv run --locked python scripts/checks/settings_reader.py
+check saved-tables "the Front desk can open the database it has already saved" \
+  "a change to a table's columns also changes the live database, with every row kept. CREATE TABLE IF NOT EXISTS does nothing where the table is there already, and the tests can't see that, as each starts with an empty database." \
+  "for a new column, leave the CREATE TABLE as it is and add, right after it: if PRAGMA table_info shows no such column, ALTER TABLE ... ADD COLUMN, with what the rows already saved should hold in it. Before a table or column goes, or gets another name, copy what it holds to where it is read from now, in that same place; then take a table that is gone out of scripts/checks/saved_tables.sql by hand." \
+  uv run --locked python scripts/checks/saved_tables.py check
+check saved-records "every record saved, or said between a session and the Front desk, still reads" \
+  "a record already saved, or said by a session older or newer than the Front desk it talks to, is found by the names of its class and fields. So no such name, and no kind of value one may hold, goes or changes, and each new field has a default." \
+  "put the old name back, or give the new field a default that is right for the records from before it. If the name must change, first have the Front desk rewrite what is saved as it starts; then take the old lines out of scripts/checks/saved_records.txt by hand, and say in the pull request how you know that nothing saved or still running holds them." \
+  uv run --locked python scripts/checks/saved_records.py check
+check table-owners "each database table is known to one module" \
+  "only the Python file that makes a database table names it in SQL. A table's columns known in two files must be changed in both, and one gets forgotten, which shows only once the live database is opened." \
+  "ask the file that makes the table for what you need, by one of its functions, or give it one that does the whole job there. When a new column must be filled from another's table, have that table's file hand the values over." \
+  uv run --locked python scripts/checks/table_owners.py
+check database-waits "nothing waits while it changes the database" \
+  "a \`changing\` block of the Front desk's database never waits, so it holds no await. Whatever others change meanwhile becomes part of the block, so if the block then fails, their changes are undone too, even a payment they were told is kept." \
+  "wait before the block or after it. To ask an outside system, such as Stripe or RunPod, for something that costs money: write down in one block what will be asked, ask with no block open, then write what came of it in a second block, deciding there from what the database holds by then." \
+  uv run --locked python scripts/checks/database_waits.py
 check silenced "every comment that silences a check says why" \
   "a check is silenced only where it misreads correct code, and the comment says why the code is correct." \
   "change the code so that the check passes; only if the code is correct as it is, add the reason: '# noqa: RULE - why', '# type: ignore[code]  # why', '# shellcheck disable=CODE # why'." \

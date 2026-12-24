@@ -1,32 +1,52 @@
 // What the Viewer shows of a whole run, with no drawing in it: its Errors as listed, stepped through and opened, its
 // worst-estimated Clauses, and where in the run the Viewer stands.
 import { clock, sessionAt } from "./session_clock";
-import type { ErrorFound, ViewerClip, ViewerPhone, ViewerRun } from "./viewer_file";
+import { type ErrorFound, errorKinds, type ViewerClip, type ViewerPhone, type ViewerRun } from "./viewer_file";
 
 // Whether an Error is of this run alone, of both it and the last run, or of the last run alone; or found with no
 // last run; in the order listed.
 export type Status = ErrorFound["status"];
 export const STATUSES: readonly Status[] = ["new", "still there", "fixed", "found"];
 
-// An Error as listed: when, at the moment of the Clip it is in; where and when, said; and what was said beside what the
+// An Error as listed: its kind, by name; when, at the moment of the Clip it is in; where and when, said; and what was said beside what the
 // phone showed, in this run or, for an Error fixed, in the last run.
 export interface ShownError {
   readonly error: ErrorFound;
+  readonly kind: string;
   readonly at: number;
   readonly where: string;
   readonly text: string;
 }
 
-// Where the Viewer stands: a Clip, by its picker value; the Error opened in it, if any; or the session's moment gone to,
-// such as a worst-estimated Clause's. Each going is a new one, even to the same place.
+// The left column's sections that a going unfolds, besides a kind of Error's, which is named by its kind.
+export const FIRST_VIEW = "First view";
+export const WORST_ESTIMATED = "Worst-estimated Clauses";
+
+// Where the Viewer stands: a Clip, by its picker value; the Error opened in it, if any; the session's moment gone to, null
+// for none; whether the phone shows the reader Phone's place, in the Target language, rather than that of the Phone
+// heard; and the left column's section unfolded, null for none.
 export interface Standing {
   readonly place: string;
   readonly error: ShownError | null;
   readonly moment: number | null;
+  readonly reading: boolean;
+  readonly unfolded: string | null;
 }
 
-export const atClip = (place: string): Standing => ({ place, error: null, moment: null });
-export const atError = (error: ShownError): Standing => ({ place: error.error.place, error, moment: null });
+export const atClip = (place: string): Standing => ({
+  place,
+  error: null,
+  moment: null,
+  reading: false,
+  unfolded: FIRST_VIEW,
+});
+export const atError = (error: ShownError): Standing => ({
+  place: error.error.place,
+  error,
+  moment: error.at,
+  reading: error.error.target !== null,
+  unfolded: error.kind,
+});
 
 // The run's Clips, a group for each Condition, in the order played.
 export function clipsByCondition(
@@ -39,16 +59,16 @@ export function clipsByCondition(
   }));
 }
 
-// `error` as listed: its moment timed on its Clip's first Phone's Recording, as either run played it; an Error of
+// `error` as listed: its moment timed on its Clip's first Phone's Recording; an Error of
 // translation's when its translation reached the reader, where it ends.
 function listed(run: ViewerRun, error: ErrorFound): ShownError {
   const text = `${error.said} → ${shownText((error.status === "fixed" ? error.last_run : error.this_run) ?? "")}`;
-  const clip = [...run.this_run.clips, ...(run.last_run?.clips ?? [])].find(({ name }) => name === error.place);
+  const clip = run.this_run.clips.find(({ name }) => name === error.place);
   const at = sessionAt(
     (clip as ViewerClip).phones[0] as ViewerPhone,
     error.target === null ? error.from_s : error.to_s,
   );
-  return { error, at, where: `${error.place} · ${clock(at)}`, text };
+  return { error, kind: errorKinds[error.error].name, at, where: `${error.place} · ${clock(at)}`, text };
 }
 
 // What a run showed in an Error's or Clause's place, said plainly.
@@ -67,9 +87,9 @@ export function errorsByKind(
   showing: ReadonlySet<Status>,
 ): readonly { readonly kind: string; readonly newCount: number; readonly errors: readonly ShownError[] }[] {
   const shown = run.errors.filter(({ status }) => showing.has(status)).map((error) => listed(run, error));
-  return [...new Set(shown.map(({ error }) => error.kind))]
+  return [...new Set(shown.map(({ kind }) => kind))]
     .map((kind) => {
-      const errors = shown.filter(({ error }) => error.kind === kind).sort(asListed);
+      const errors = shown.filter((each) => each.kind === kind).sort(asListed);
       return { kind, newCount: errors.filter(({ error }) => error.status === "new").length, errors };
     })
     .sort((one, other) => other.newCount - one.newCount || other.errors.length - one.errors.length);
@@ -141,7 +161,7 @@ export function worstEstimated(
   return run.worst_estimated.map(({ condition, clauses }) => ({
     condition,
     clauses: clauses.map(({ place, at, said, shown, estimate }) => ({
-      standing: { place, error: null, moment: at },
+      standing: { place, error: null, moment: at, reading: true, unfolded: WORST_ESTIMATED },
       where: `${place} · ${clock(at)}`,
       text: `${said} → ${shownText(shown)}`,
       estimate: String(Math.round(estimate * 100) / 100),

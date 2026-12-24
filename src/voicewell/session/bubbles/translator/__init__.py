@@ -4,7 +4,7 @@ Benchmark, sit beside it."""
 from dataclasses import dataclass
 from typing import Protocol
 
-from voicewell.shared.anthropic import TokensUsed
+from voicewell.shared.desk_link import HaikuUse
 
 __all__ = [
     "Clause",
@@ -52,10 +52,9 @@ class Clause:
 @dataclass(frozen=True)
 class Translation:
     """A translation of some speech, as its `clauses` in the order said, though they may not follow on or cover every
-    word; and what translating it cost, in US `cents`."""
+    word."""
 
     clauses: tuple[Clause, ...]
-    cents: float
 
     @property
     def text(self) -> str:
@@ -77,6 +76,6 @@ class MeteredTranslator(Translator, Protocol):
     """A Translator that also keeps every token Anthropic charged it for, which its session's Host pays."""
 
     @property
-    def used(self) -> TokensUsed:
+    def used(self) -> HaikuUse:
         """Every token Anthropic has charged this translator for so far."""
         ...

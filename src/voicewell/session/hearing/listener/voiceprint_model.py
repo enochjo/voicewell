@@ -4,57 +4,47 @@ import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
 
-from voicewell.session.hearing.listener import RATE
-
-# The voiceprint model's pinned build, WeSpeaker's ResNet34-LM trained on VoxCeleb, at full precision: its weights
-# alone, CC BY 4.0, the same as pyannote's copy measured in docs/research/voiceprint-models-on-test-clips.md.
-MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
-REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
-MODEL_PRECISION = torch.float32
-# How the voiceprint model hears a stretch, as WeSpeaker and pyannote feed it: Kaldi filter banks over frames this long
-# and this far apart, through this window, with no dither or energy, of sound scaled as 16-bit samples.
-BANDS = 80
-FRAME_MS = 25
-SHIFT_MS = 10
-WINDOW = "hamming"
-SCALE = 32768
-# What keeps the voiceprint model's spread of each band from a square root of zero, as its pinned build has it.
-SPREAD_GUARD = 1e-7
+from voicewell.session.hearing.build import (
+    RATE,
+    VOICEPRINT_BANDS,
+    VOICEPRINT_FRAME_MS,
+    VOICEPRINT_MODEL,
+    VOICEPRINT_MODEL_REVISION,
+    VOICEPRINT_SCALE,
+    VOICEPRINT_SHIFT_MS,
+    VOICEPRINT_SPREAD_GUARD,
+    VOICEPRINT_WINDOW,
+)
 
 
 class VoiceprintModel:
-    """The voiceprint model on `device`, downloaded first with HF_TOKEN's key if missing."""
+    """The voiceprint model on `device` at `precision`, downloaded first with HF_TOKEN's key if missing."""
 
-    # Everything that changes what it puts out, in words, MODEL_PRECISION too.
-    BUILD = (
-        f"WeSpeaker ResNet34-LM, {MODEL} at {REVISION}, "
-        f"full precision, hearing {BANDS} Kaldi filter banks over "
-        f"{FRAME_MS} ms {WINDOW} frames {SHIFT_MS} ms apart, no dither, no energy, "
-        f"of sound scaled by {SCALE}, its spread guarded by {SPREAD_GUARD}"
-    )
-
-    def __init__(self, device: torch.device) -> None:
+    def __init__(self, device: torch.device, precision: torch.dtype) -> None:
+        self._precision = precision
         weights = torch.load(
-            hf_hub_download(MODEL, "avg_model", revision=REVISION), map_location="cpu", weights_only=True
+            hf_hub_download(VOICEPRINT_MODEL, "avg_model", revision=VOICEPRINT_MODEL_REVISION),
+            map_location="cpu",
+            weights_only=True,
         )
         # The head that named VoxCeleb's speakers in training is left out; the voiceprint comes before it.
         del weights["projection.weight"]
         self._network = _ResNet34()
         self._network.load_state_dict(weights)
-        self._network.to(device, MODEL_PRECISION).eval()
+        self._network.to(device, precision).eval()
 
     def __call__(self, speech: torch.Tensor) -> torch.Tensor:
         """The voiceprint of one person's `speech`, at RATE on the device, at least SHORTEST_VOICEPRINT samples, as a
         vector there, heard alone so that what else a trip carries never changes it."""
         # The model hears the filter banks less their mean over the stretch.
         banks = torchaudio.compliance.kaldi.fbank(
-            (speech[None] * SCALE).to(MODEL_PRECISION),
-            num_mel_bins=BANDS,
-            frame_length=FRAME_MS,
-            frame_shift=SHIFT_MS,
+            (speech[None] * VOICEPRINT_SCALE).to(self._precision),
+            num_mel_bins=VOICEPRINT_BANDS,
+            frame_length=VOICEPRINT_FRAME_MS,
+            frame_shift=VOICEPRINT_SHIFT_MS,
             dither=0.0,
             sample_frequency=RATE,
-            window_type=WINDOW,
+            window_type=VOICEPRINT_WINDOW,
             use_energy=False,
         )
         voiceprint: torch.Tensor = self._network((banks - banks.mean(dim=0))[None])[0]
@@ -78,14 +68,14 @@ class _ResNet34(torch.nn.Module):
                 channels_in = width
             setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
         # The bands are halved three times, by 256 channels, for the mean and the spread.
-        self.seg_1 = torch.nn.Linear(2 * (BANDS // 8) * 256, 256)
+        self.seg_1 = torch.nn.Linear(2 * (VOICEPRINT_BANDS // 8) * 256, 256)
 
     def forward(self, banks: torch.Tensor) -> torch.Tensor:
         heard = torch.relu(self.bn1(self.conv1(banks.transpose(1, 2)[:, None])))
         for number in range(1, 5):
             heard = getattr(self, f"layer{number}")(heard)
         mean = heard.mean(dim=-1).flatten(start_dim=1)
-        spread = torch.sqrt(torch.var(heard, dim=-1) + SPREAD_GUARD).flatten(start_dim=1)
+        spread = torch.sqrt(torch.var(heard, dim=-1) + VOICEPRINT_SPREAD_GUARD).flatten(start_dim=1)
         voiceprint: torch.Tensor = self.seg_1(torch.cat((mean, spread), dim=1))
         return voiceprint
 

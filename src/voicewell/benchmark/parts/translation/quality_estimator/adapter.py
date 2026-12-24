@@ -8,10 +8,10 @@ import torch
 from huggingface_hub import snapshot_download
 from transformers import AutoTokenizer, MT5ForConditionalGeneration
 
-from voicewell.benchmark.stopped import Stopped
+from voicewell.benchmark.mac import Stopped
 
-# MetricX-24 Hybrid Large in bfloat16, Apache 2.0: the best of those tried at Korean with no reference that fits the
-# owner's Mac (docs/research/korean-translation-scores-on-the-mac.md, on branch research/korean-mt-metrics).
+# MetricX-24 Hybrid Large in bfloat16, Apache 2.0: the best measured at Korean, of those tried with no reference that
+# fit the owner's Mac.
 _MODEL = "google/metricx-24-hybrid-large-v2p6-bfloat16"
 _MODEL_REVISION = "febb720e29a059df2e8af3ffd71dcdc9e0a24910"
 # Google's own weights only: asked for the model by name, transformers also fetches a converted copy, doubling the

@@ -1,5 +1,5 @@
-# What scripts/check-accounts and scripts/set-up-accounts both need to know of the outside accounts, sourced by both;
-# scripts/bench sources it too, for `key`.
+# What the commands here know of the outside accounts, sourced by each: scripts/accounts, which sets them up and checks them,
+# and those that hand a program its keys.
 # shellcheck shell=bash
 
 DOMAIN=voicewell.stream
@@ -18,32 +18,57 @@ cloudflare_zone() {
 # see the domain.
 cloudflare_account() { cloudflare "zones?name=$DOMAIN" | jq -r '.result[0].account.id // empty' 2>/dev/null; }
 
-# The one table of the settings handed over from the Mac's Keychain: each setting's name, then, after its colon, the
-# Keychain key it is saved as. scripts/bench hands over every one; scripts/set-up-accounts stages RunPod's on Fly.
-KEYCHAIN_SETTINGS=(TIGRIS_HOME_BUCKET:tigris-home-bucket TIGRIS_HOME_KEY_ID:tigris-home-key-id
-  TIGRIS_HOME_SECRET:tigris-home-secret RUNPOD_API_KEY:runpod-api-key HUGGINGFACE_TOKEN:huggingface-token
-  ANTHROPIC_API_KEY:anthropic-api-key)
+# Every setting and key a program is handed: who reads it, the Front desk (desk) or scripts/bench (bench); and what it is, a
+# Keychain `key`, just what it `is`, or the RunPod `secret` that holds a Keychain key, so that no key travels in a rental.
+SETTINGS="
+RUNPOD_API_KEY                   desk,bench  key     runpod-api-key
+TIGRIS_HOME_BUCKET               desk,bench  key     tigris-home-bucket
+TIGRIS_HOME_KEY_ID               desk,bench  key     tigris-home-key-id
+TIGRIS_HOME_SECRET               desk,bench  key     tigris-home-secret
+ANTHROPIC_API_KEY                bench       key     anthropic-api-key
+HUGGINGFACE_TOKEN                bench       key     huggingface-token
+ANTHROPIC_KEY_RUNPOD_SECRET      desk        secret  anthropic-api-key
+HUGGINGFACE_TOKEN_RUNPOD_SECRET  desk        secret  huggingface-token
+CLOUDFLARE_API_TOKEN             desk        key     cloudflare-api-token
+STRIPE_SECRET_KEY                desk        key     stripe-test-secret-key
+STRIPE_WEBHOOK_SECRET            desk        key     stripe-test-webhook-secret
+GOOGLE_CLIENT_ID                 desk        key     voicewell-google-client-id
+OWNER_EMAIL                      desk        key     voicewell-owner-email
+FRONT_DESK_ADDRESS               desk        is      https://$DOMAIN
+"
 
-# The RunPod secrets a session's GPU reads, so no key travels in a rental: each Front desk setting naming one, then the
-# secret's name, its Keychain key's with - as _, the only names RunPod fills in (docs.runpod.io/pods/templates/secrets).
-# shellcheck disable=SC2034 # read by the scripts that source this
-RUNPOD_SECRETS=(ANTHROPIC_KEY_RUNPOD_SECRET:anthropic_api_key
-  HUGGINGFACE_TOKEN_RUNPOD_SECRET:huggingface_token)
+# settings_of READER prints the name of each setting READER, desk or bench, reads.
+settings_of() { awk -v reader="$1" 'index("," $2 ",", "," reader ",") {print $1}' <<< "$SETTINGS"; }
 
-# runpod_secret_key NAME prints the Keychain key the RunPod secret NAME holds.
-runpod_secret_key() { key "${1//_/-}"; }
-
-# runpod_secret_about NAME prints the description the RunPod secret NAME is given: a short one-way fingerprint of the
-# Keychain key it holds, as a RunPod secret can't be read back.
-runpod_secret_about() {
-  printf "Voicewell: the Keychain's %s, fingerprint %s" "${1//_/-}" \
-    "$(printf '%s' "$(runpod_secret_key "$1")" | shasum -a 256 | cut -c1-12)"
+# setting NAME prints the setting NAME, and fails if it isn't listed or the Keychain has no key for it.
+setting() {
+  local kind what
+  read -r kind what < <(awk -v name="$1" '$1 == name {print $3, $4}' <<< "$SETTINGS") || return 1
+  case $kind in
+    key) key "$what" ;;
+    secret) runpod_secret_name "$what" ;;
+    is) printf '%s\n' "$what" ;;
+  esac
 }
 
-# runpod_secret_current NAME HELD tells whether HELD, as runpod_secrets_held prints it, has the RunPod secret NAME
-# holding its Keychain key.
+# The Keychain keys a session's GPU reads, each from a RunPod secret, one per line.
+keys_in_runpod_secrets() { awk '$3 == "secret" {print $4}' <<< "$SETTINGS"; }
+
+# runpod_secret_name KEY prints the name of the RunPod secret that holds the Keychain key KEY: with - as _, as RunPod fills
+# in no other names (docs.runpod.io/pods/templates/secrets).
+runpod_secret_name() { printf '%s\n' "${1//-/_}"; }
+
+# runpod_secret_about KEY prints the description the RunPod secret that holds the Keychain key KEY is given: a short one-way
+# fingerprint of the key, as a RunPod secret can't be read back.
+runpod_secret_about() {
+  printf "Voicewell: the Keychain's %s, fingerprint %s" "$1" "$(key "$1" | tr -d '\n' | shasum -a 256 | cut -c1-12)"
+}
+
+# runpod_secret_current KEY HELD tells whether HELD, as runpod_secrets_held prints it, has the RunPod secret that holds the
+# Keychain key KEY as it is now.
 runpod_secret_current() {
-  [[ -n "$(runpod_secret_key "$1")" ]] && awk -F'\t' -v n="$1" -v about="$(runpod_secret_about "$1")" '$2 == n && $3 == about {f=1} END {exit !f}' <<< "$2"
+  key "$1" >/dev/null && awk -F'\t' -v name="$(runpod_secret_name "$1")" -v about="$(runpod_secret_about "$1")" \
+    '$2 == name && $3 == about {found = 1} END {exit !found}' <<< "$2"
 }
 
 # runpod_graphql BODY sends RunPod's GraphQL API the request BODY, a JSON object, and prints its answer.
@@ -64,7 +89,7 @@ cloudflare() {
   curl -s --max-time 15 -H @- "$@" "https://api.cloudflare.com/client/v4/$path" <<< "authorization: Bearer $(key cloudflare-api-token)"
 }
 
-# Where Stripe tells the Front desk of each payment, as the Front desk's startup names its path.
+# Where Stripe tells the Front desk of each payment, at the path front_desk/main.py names.
 STRIPE_WEBHOOK_URL="https://$DOMAIN/stripe"
 
 # stripe PATH [CURL ARGS...] asks Stripe's API for PATH with the saved test secret key, and prints its answer.
@@ -82,27 +107,14 @@ stripe_webhook() {
     '[.data[]? | select(.url == $url and (.enabled_events | index("checkout.session.completed")))][0].id // empty' 2>/dev/null
 }
 
-# Where Google sends a person who has signed in, as its sign-in client lists it.
-SIGNED_IN_URL="https://$DOMAIN/signed-in"
-
 # Whether Google accepts the saved client ID and secret together: it refuses a made-up code from a real client as a bad
-# grant, and a wrong client as a bad client.
+# grant, or for its address, which the client needn't list, and a wrong client as a bad client.
 google_client_works() {
   key voicewell-google-client-id >/dev/null && key voicewell-google-client-secret >/dev/null || return 1
   key voicewell-google-client-secret | tr -d '\n' | curl -s --max-time 15 https://oauth2.googleapis.com/token \
     --data-urlencode "client_id=$(key voicewell-google-client-id)" --data-urlencode "client_secret@-" \
-    --data-urlencode "code=check-accounts" --data-urlencode "redirect_uri=$SIGNED_IN_URL" \
+    --data-urlencode "code=made-up" --data-urlencode "redirect_uri=https://$DOMAIN" \
     --data-urlencode "grant_type=authorization_code" | grep -qE 'invalid_grant|redirect_uri_mismatch'
-}
-
-# setting NAME prints the setting named NAME as the Keychain holds it, and fails if KEYCHAIN_SETTINGS lacks it or the
-# Keychain has no key for it.
-setting() {
-  local pair
-  for pair in "${KEYCHAIN_SETTINGS[@]}"; do
-    if [[ ${pair%%:*} == "$1" ]]; then key "${pair#*:}"; return; fi
-  done
-  return 1
 }
 
 # The Front desk's app on Fly, named once in fly.toml.

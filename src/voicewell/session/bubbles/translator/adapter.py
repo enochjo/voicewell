@@ -3,14 +3,17 @@
 import json
 from typing import Any
 
+import httpx2
+
 from voicewell.session.bubbles.translator import (
     Clause,
     ToTranslate,
     Translation,
 )
+from voicewell.session.bubbles.translator.anthropic import Anthropic, as_sent
 from voicewell.session.config import TranslationSection
-from voicewell.shared.anthropic import Anthropic, TokensUsed, as_sent
 from voicewell.shared.clock import Clock
+from voicewell.shared.desk_link import HaikuUse
 
 # The one way Haiku answers: a form it must fill in, so its answer is always the translation, clause by clause.
 CLAUSES = {
@@ -45,14 +48,21 @@ CLAUSES = {
 class HaikuTranslator:
     """Keeps the translator's promises with Claude Haiku, using the account's Anthropic key, which goes to Anthropic
     and nowhere else, waiting on `clock` before asking again while Anthropic is busy; asking as the Config's `entries`
-    say: its model, instructions, answer caps and thinking."""
+    say: its model, instructions, answer caps and thinking. A test hands in `transport`, as to Anthropic."""
 
-    def __init__(self, api_key: str, clock: Clock, entries: TranslationSection) -> None:
-        self._anthropic = Anthropic(api_key, clock, entries.model)
+    def __init__(
+        self,
+        api_key: str,
+        clock: Clock,
+        entries: TranslationSection,
+        *,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._anthropic = Anthropic(api_key, clock, entries.model, transport=transport)
         self._entries = entries
 
     @property
-    def used(self) -> TokensUsed:
+    def used(self) -> HaikuUse:
         return self._anthropic.used
 
     async def translate(self, request: ToTranslate) -> Translation | None:
@@ -61,8 +71,8 @@ class HaikuTranslator:
             return None
         # Any answer but the form filled in, such as one cut off or a refusal, is no translation.
         try:
-            (form,) = (block["input"] for block in answered.content if block["type"] == "tool_use")
-            return Translation(tuple(_clause(clause) for clause in form["clauses"]), answered.cents)
+            (form,) = (block["input"] for block in answered if block["type"] == "tool_use")
+            return Translation(tuple(_clause(clause) for clause in form["clauses"]))
         except (ValueError, KeyError, TypeError):
             return None
 
@@ -74,8 +84,7 @@ class HaikuTranslator:
 
 
 def _translation_request(request: ToTranslate, entries: TranslationSection) -> dict[str, object]:
-    # The whole answer at once and nothing cached, as measured in the prototypes (branch prototype/771-asking); each
-    # request stands alone.
+    # The whole answer at once and nothing cached, as measured in the prototypes; each request stands alone.
     instructions = _filled_in(
         entries.translating_instructions,
         CLAUSES,

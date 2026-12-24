@@ -7,7 +7,7 @@ export const keyboardGiven = (context: BrowserContext): Promise<unknown> => cont
 
 // Raises the keyboard `height` CSS pixels over the bottom of `page`; 0 puts it away.
 export const keyboardRaised = (page: Page, height: number): Promise<void> =>
-  page.evaluate((to) => (window as unknown as KeyboardFaked).keyboardRaised(to), height);
+  page.evaluate((to) => window.keyboardRaised(to), height);
 
 // Run in the page before its own script: Safari's visual viewport, which the keyboard shrinks, telling the page, while
 // the layout viewport stays whole, as on an iPhone; headless WebKit's never shrinks.
@@ -35,4 +35,7 @@ function keyboardFaked(): void {
 // What a page is given on its window to raise the keyboard `height` CSS pixels over its bottom.
 interface KeyboardFaked {
   keyboardRaised(height: number): void;
+}
+declare global {
+  interface Window extends KeyboardFaked {}
 }

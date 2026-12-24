@@ -7,14 +7,11 @@ requires-python = "==3.12.*"
 dependencies = []
 
 [project.scripts]
-front-desk = "voicewell.startups.front_desk:main"
-session-gpu = "voicewell.startups.session_gpu:main"
-on-the-mac = "voicewell.startups.on_the_mac:main"
+front-desk = "voicewell.front_desk.main:main"
+desk = "voicewell.front_desk.command:main"
+on-the-mac = "voicewell.on_the_mac:main"
 bench = "voicewell.benchmark.command:main"
-gpus = "voicewell.startups.gpus:main"
-shelf = "voicewell.startups.shelf:main"
-credits = "voicewell.startups.credits:main"
-sessions = "voicewell.startups.sessions:main"
+gpus = "voicewell.gpus.command:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -25,18 +22,15 @@ build-backend = "uv_build"
 # but torch-cuda.
 [dependency-groups]
 front-desk = [
-    # The Front desk's web interface, its asks of RunPod and of a session's GPU, and the server that runs it.
+    # The Front desk's web interface, its asks of RunPod, Cloudflare, Google and Stripe, and the server that runs it.
     "starlette==1.10.0",
     "httpx2==2.16.2",
     "uvicorn==0.54.0",
-    # Knows which of Unicode's scripts each letter is in, for the languages every program names.
-    "regex==2026.11.25",
-    # Keeps a copy of the Front desk's database, and the Groups' Enrolled voices, on the Home shelf, on Tigris, which
-    # speaks Amazon S3's language.
+    # Keeps a copy of the Front desk's database on the Home shelf, on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
 ]
 session = [
-    # The session's web interface: the Front desk asks and the Phone connections, served with WebSocket support.
+    # The session's web interface, the Phone connections, served with WebSocket support.
     "starlette==1.10.0",
     "uvicorn==0.54.0",
     "websockets==17.4",
@@ -46,14 +40,13 @@ session = [
     # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
     # Decodes the speech model's kept guesses into words, on the session's CPU. It caps NumPy below 2, which it
-    # runs on fine (docs/research/word-statistics-decoder-facts.md), so the cap is lifted below.
+    # runs on fine (measured), so the cap is lifted below.
     "pyctcdecode==0.5.0",
     # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
     # Runs GlotLID, which tells apart Spoken languages sharing a script by their heard words, on the session's CPU.
     "fasttext-turbo==0.1.1",
-    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API, and the Front desk for the Group's
-    # Enrolled voices.
+    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API, and calls in to the Front desk.
     "httpx2==2.16.2",
 ]
 dev = [
@@ -109,7 +102,7 @@ benchmark = [
 default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
 # pyctcdecode 0.5.0 asks for NumPy below 2 but runs on ours; and it lists hypothesis, a testing library it never
-# imports, so that is left out (docs/research/word-statistics-decoder-facts.md).
+# imports, so that is left out.
 override-dependencies = ["numpy==2.5.5", "hypothesis; sys_platform == 'never'"]
 # The Mac, and the Linux machines the Front desk and the GPUs run on.
 environments = [
@@ -153,8 +146,8 @@ target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
-# Bug-catching rule sets only. Style-opinion rules, and complexity and length limits, stay off
-# (CODING_STANDARDS.md, Make modules deep).
+# Bug-catching rule sets, and what holds an interface small. Style-opinion rules, and complexity and length limits, stay
+# off (CODING_STANDARDS.md, Make modules deep).
 select = [
     "F",      # Pyflakes: undefined names, unused imports, broken f-strings
     "E4", "E7", "E9", # pycodestyle's errors that aren't layout
@@ -171,6 +164,8 @@ select = [
     "RUF100", # a lint silencer that silences nothing
     "TID251", # banned imports, below
     "I",      # imports in one order, which ruff itself puts them in
+    "SLF001", # a private name reached from outside what owns it
+    "PLR0913", # a function with more inputs than lint.pylint allows, below
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -188,17 +183,28 @@ select = [
 "time.monotonic_ns".msg = "Time is a port, read only through the one shared clock."
 "time.perf_counter".msg = "Time is a port, read only through the one shared clock."
 "time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock."
-# Fetching a URL; commands and sockets are held by the import-linter contract that names the same rule.
-"urllib.request".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
-"http.client".msg = "Only an adapter, a startup or a Benchmark command fetches a URL."
+# Fetching a URL; commands and sockets are held by the import-linter contract of the same rule.
+"urllib.request".msg = "Only an adapter, or what runs on the Mac, fetches a URL."
+"http.client".msg = "Only an adapter, or what runs on the Mac, fetches a URL."
 
 [tool.ruff.lint.flake8-bandit]
 # A named exception caught and then skipped is refused too.
 check-typed-exception = true
 
+[tool.ruff.lint.pylint]
+# As many as the widest judged good has: Phones, made with every outside system and choice it needs. Of those in
+# every eighth commit of November and December 2026, all that took more, up to 14, have since been remade or deleted.
+max-args = 8
+# As many as the widest judged good has, __init__ among them: Sessions, which Phones, GPUs and the owner each ask for a
+# few. All that had more, up to 22, have been remade or deleted too. scripts/check alone runs it, as a ruff preview.
+max-public-methods = 16
+
 [tool.ruff.lint.per-file-ignores]
 # The clock's adapter is where the computer's clock is read.
 "src/voicewell/shared/clock/adapter.py" = ["TID251"]
+# A test class has a function for each behaviour, and a fake those that set its scene beside its port's.
+"**/test_*.py" = ["PLR0904"]
+"**/fake.py" = ["PLR0904"]
 # The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
 "scripts/running_tests/memory_budget.py" = ["TID251"]
 "scripts/running_tests/check_runs.py" = ["TID251"]
@@ -255,177 +261,74 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
 
 [tool.importlinter]
 root_package = "voicewell"
-# So the contract below can name the standard library's commands and sockets.
+# So the rules below can name the standard library's commands and sockets.
 include_external_packages = true
 contract_types = ["tests_enter_at_interfaces: scripts.checks.seam_contract.TestsEnterAtInterfaces"]
 
-# Every program is a seam (ADR 193): a test, a module named test_*, imports a Voicewell module only where
-# one is an interface. Besides these, a port's own module is one, as its fake is beside it.
-[[tool.importlinter.contracts]]
-name = "A test enters each program only through its interface"
-type = "tests_enter_at_interfaces"
-interfaces = [
-    # Each program's interface, by its own name, in the folder saying who runs it.
-    "voicewell.*",
-    "voicewell.front_desk.*",
-    "voicewell.session.*",
-    "voicewell.shared.*",
-    # Each startup, which starts a program, and each command a person runs.
-    "voicewell.startups.*",
-    "voicewell.**.command",
-    # Each fake, from its own module beside its port (Fake only what lies outside the program under test), and the
-    # clock's, which the Played table and the Benchmark run on too.
-    "voicewell.**.fake",
-    "voicewell.shared.clock.stepped",
-]
+# Which way imports go: each layer may import those below it, and what `|` parts knows nothing of what is beside it.
 
-# Commands and sockets are outside systems, so only what plugs outside systems in uses them, as with adapters above;
-# scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't
-# name urllib.request apart from urllib.parse.
+# The Front desk and a session run on different machines, so they meet only in what they share.
 [[tool.importlinter.contracts]]
-name = "Only an adapter, a startup or a Benchmark command runs a command or opens a socket"
-type = "protected"
-protected_modules = ["subprocess", "socket"]
-allowed_importers = [
-    "voicewell.**.adapter",
-    "voicewell.startups.**",
-    "voicewell.benchmark.command",
-    # The Benchmark's tests, which commit to a checkout of their own as the owner would before a run.
-    "voicewell.test_benchmark",
-]
-
-# Each adapter lives in a module named `adapter`, in its port's own package beside its fake,
-# and a startup or the Benchmark imports it by that path; the owning module's `__init__` doesn't re-export it.
-[[tool.importlinter.contracts]]
-name = "Only the startups and the Benchmark's plugging-in build adapters"
-type = "protected"
-protected_modules = ["voicewell.**.adapter"]
-# Of the Benchmark, only its commands plug in outside services, scripts/bench on the Mac and what a rented GPU runs to
-# make Stored model outputs, never the rest of it.
-allowed_importers = [
-    "voicewell.startups.**",
-    "voicewell.benchmark.command",
-    "voicewell.benchmark.stored_outputs.on_the_gpu",
-]
-
-# A fake is for tests, so no Benchmark run, which is real, loads one. The Quality estimator's fake sits inside the Benchmark,
-# beside its port, and import-linter refuses sources holding a forbidden module, so the first contract names every
-# Benchmark module but that fake, by depth (a deeper Benchmark module is added here), and the second holds that fake.
-[[tool.importlinter.contracts]]
-name = "No Benchmark module imports a fake"
-type = "forbidden"
-source_modules = [
-    "voicewell.benchmark",
-    "voicewell.benchmark.*",
-    "voicewell.benchmark.*.*",
-    "voicewell.benchmark.*.*.*",
-    "voicewell.benchmark.*.*.*.adapter",
-    "voicewell.benchmark.*.*.*.replay",
-]
-forbidden_modules = ["voicewell.**.fake"]
-as_packages = false
-
-[[tool.importlinter.contracts]]
-name = "Nothing but the tests imports the Quality estimator's fake"
-type = "protected"
-protected_modules = ["voicewell.benchmark.parts.translation.quality_estimator.fake"]
-allowed_importers = ["voicewell.test_benchmark"]
-
-# The folders say who may use what. The Front desk and a session run on different machines, so neither knows the other;
-# they meet only in what they share.
-[[tool.importlinter.contracts]]
-name = "The Front desk and a session meet only in what they share"
+name = "Programs import one way"
 type = "layers"
 containers = ["voicewell"]
 exhaustive = true
-exhaustive_ignores = ["test_benchmark"]
 layers = [
-    # The Benchmark's command sets up its App log with the startups' own setup, and it plays Phones with the Played table;
-    # no startup uses the Benchmark. The Played table puts a session together as the startups do, beside them.
-    "benchmark",
-    "startups | played_table",
+    "(test_front_desk) | (test_session) | (test_benchmark)",
+    "benchmark | on_the_mac",
+    "played_table",
     "front_desk | session",
+    "gpus",
     "shared",
-]
-# A session's tests, beside its startup, play Phones with the Played table, as the Benchmark does; no deployed program
-# holds a test (.dockerignore). The languages' tests tell languages as surely as the shipped Config asks.
-ignore_imports = [
-    "voicewell.startups.test_session_gpu -> voicewell.played_table",
-    "voicewell.shared.test_languages -> voicewell.session.config",
 ]
 
 [[tool.importlinter.contracts]]
-name = "The Front desk's modules are layered one way"
+name = "Only Voicewell on the Mac uses the Front desk"
+type = "protected"
+protected_modules = ["voicewell.front_desk"]
+allowed_importers = ["voicewell.on_the_mac", "voicewell.test_front_desk"]
+
+[[tool.importlinter.contracts]]
+name = "A session knows nothing of GPUs being rented"
+type = "forbidden"
+source_modules = ["voicewell.session"]
+forbidden_modules = ["voicewell.gpus"]
+
+[[tool.importlinter.contracts]]
+name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = [
-    "renting : accounts : credits",
-    # The one database the modules above each keep their own records in.
-    "database",
-]
+layers = ["trials", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
 
 [[tool.importlinter.contracts]]
-name = "A session's modules are layered one way"
+name = "What decides on a session waits for nothing"
+type = "layers"
+containers = ["voicewell.front_desk.sessions"]
+exhaustive = true
+layers = ["working", "kept", "life | cloudflare"]
+
+# A word goes up this line: Hearing hands on each beat, the Transcript what it changed, and Bubbles what a reader sees.
+[[tool.importlinter.contracts]]
+name = "A session imports one way"
 type = "layers"
 containers = ["voicewell.session"]
 exhaustive = true
-layers = [
-    "app",
-    "bubbles | transcript",
-    # Who the Group remembers, whom the Transcript knows by their voice.
-    "group_voices",
-    # The Transcript is made from what Hearing heard, so Hearing knows nothing of it and hands it each beat (#65).
-    "hearing",
-    # Every Hyperparameter, and the Trace's port, which the modules above say each key moment to.
-    "config | trace",
-]
+layers = ["main", "phones | group_voices", "bubbles", "transcript", "hearing", "config | watcher"]
 
 [[tool.importlinter.contracts]]
-name = "What is shared is layered one way"
+name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-exhaustive_ignores = ["test_anthropic", "test_languages"]
-layers = [
-    # What a session and the Front desk ask of each other, beside the Phone link, which carries what Phones ask of both.
-    "front_desk_asks | voice_files",
-    "phone_link",
-    "anthropic | home_shelf",
-    # The Candidate models are plain names and numbers, kept outside Hearing so the Front desk reads today's build
-    # without loading torch.
-    "clock | settings | candidates | languages",
-]
+layers = ["desk_link", "home_shelf | settings | wire", "clock | languages"]
 
-# The Phone link's interface is its folder's own, and every module in the folder is its inside: nothing outside imports
-# one but the Played table's Stand-in Phone, the Phone link's Phone end in Python, which reads and writes its messages
-# as the Phone page does.
 [[tool.importlinter.contracts]]
-name = "Only the Phone link imports its insides"
-type = "protected"
-protected_modules = ["voicewell.shared.phone_link.*"]
-allowed_importers = ["voicewell.shared.phone_link", "voicewell.shared.phone_link.**", "voicewell.played_table.**"]
-
-# Each of the Benchmark's modules is named for what it knows, and uses only those below it.
-[[tool.importlinter.contracts]]
-name = "The Benchmark's modules are layered one way"
+name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = [
-    "command",
-    # Shows a run kept.
-    "viewer",
-    # Plays a run, and keeps it beside the last.
-    "run",
-    # What each of the two benchmarks answers for itself.
-    "parts",
-    "fitting",
-    "scoring | stored_outputs",
-    "viewer_file",
-    "clips",
-    "mac | stopped",
-]
+layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "mac"]
 
 # Neither benchmark knows the other, so each is played, compared and shown alone (ADR 180).
 [[tool.importlinter.contracts]]
@@ -435,27 +338,90 @@ containers = ["voicewell.benchmark.parts"]
 exhaustive = true
 layers = ["diarization | translation", "part", "metric"]
 
-# What only the session tests and the Benchmark play Phones with is left out of the Front desk's image by .dockerignore, and
-# no deployed program loads it; scripts/checks/deployed_image.py holds .dockerignore to this list.
-[[tool.importlinter.contracts]]
-name = "No deployed program loads the Played table"
-type = "forbidden"
-source_modules = ["voicewell.startups"]
-forbidden_modules = ["voicewell.played_table"]
-# As in the layers above: a session's tests aren't deployed.
-ignore_imports = ["voicewell.startups.test_session_gpu -> voicewell.played_table"]
+# Who may reach what lies outside. Each port has its adapter and its fake beside it, in modules of those names.
 
-# Each fake is kept beside its port for tests, and a test imports it from its own module; no interface the Front desk
-# uses offers one, so neither it nor a session's GPU, as deployed, loads test code. Nor the stepped clock,
-# which only the Played table, the Benchmark and tests run on.
 [[tool.importlinter.contracts]]
-name = "Neither deployed program loads a fake"
+name = "Only what starts a program builds an adapter"
+type = "protected"
+protected_modules = ["voicewell.**.adapter"]
+allowed_importers = [
+    "voicewell.*.main",
+    "voicewell.*.command",
+    "voicewell.on_the_mac",
+    # What a GPU rented by the Benchmark runs.
+    "voicewell.benchmark.stored_outputs.on_the_gpu",
+    # A made-up session reaches the Front desk through a real one's end of the link, and so do the tests.
+    "voicewell.front_desk.trials",
+    "voicewell.test_front_desk",
+    "voicewell.test_session",
+]
+
+# scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't name
+# urllib.request apart from urllib.parse.
+[[tool.importlinter.contracts]]
+name = "Only an adapter or what runs on the Mac runs a command or opens a socket"
+type = "protected"
+protected_modules = ["subprocess", "socket"]
+allowed_importers = [
+    "voicewell.**.adapter",
+    "voicewell.on_the_mac",
+    "voicewell.benchmark.command",
+    # It commits to a checkout of its own, as the owner would before a run.
+    "voicewell.test_benchmark",
+]
+
+# What is real loads nothing made up, however far down. Each program is named by what starts it, which loads the rest.
+[[tool.importlinter.contracts]]
+name = "No deployed program loads a fake"
 type = "forbidden"
-source_modules = ["voicewell.startups.front_desk", "voicewell.startups.session_gpu"]
+source_modules = [
+    "voicewell.front_desk.main",
+    "voicewell.front_desk.command",
+    "voicewell.session.main",
+    "voicewell.gpus.command",
+]
 forbidden_modules = ["voicewell.**.fake", "voicewell.shared.clock.stepped"]
 
 [[tool.importlinter.contracts]]
-name = "The Session app knows neither the Front desk asks nor the Shared secret"
+name = "The Benchmark loads no fake"
 type = "forbidden"
-source_modules = ["voicewell.session.app"]
-forbidden_modules = ["voicewell.shared.front_desk_asks"]
+source_modules = ["voicewell.benchmark.command", "voicewell.benchmark.stored_outputs.on_the_gpu"]
+forbidden_modules = ["voicewell.**.fake"]
+# A session played by code tells its end to a made-up Front desk.
+ignore_imports = ["voicewell.played_table -> voicewell.shared.desk_link.fake"]
+
+# scripts/checks/deployed_image.py holds .dockerignore to this list.
+[[tool.importlinter.contracts]]
+name = "The Front desk's image can do without what no deployed program loads"
+type = "forbidden"
+source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
+forbidden_modules = ["voicewell.played_table", "voicewell.on_the_mac", "voicewell.front_desk.trials"]
+
+# Every program is a seam (ADR 193): a test, a file named test_*, imports a Voicewell module only where one is an
+# interface. A port's own module is one too, as its fake is beside it.
+[[tool.importlinter.contracts]]
+name = "A test enters each program only through its interface"
+type = "tests_enter_at_interfaces"
+interfaces = [
+    # Each program's interface, by its own name, in the folder saying who runs it.
+    "voicewell.*",
+    "voicewell.front_desk.*",
+    "voicewell.session.*",
+    "voicewell.shared.*",
+    "voicewell.**.command",
+    # What is said to a program over the web, and the two ends of the link between the two.
+    "voicewell.front_desk.website.asks",
+    "voicewell.session.phones.messages",
+    "voicewell.shared.desk_link.*",
+    # The Benchmark's command is handed the Mac, the checkout and the Test sets; what a GPU of its runs is a program too, and
+    # is told which builds of the models it has.
+    "voicewell.benchmark.mac",
+    "voicewell.benchmark.run",
+    "voicewell.benchmark.test_set",
+    "voicewell.benchmark.stored_outputs.on_the_gpu",
+    "voicewell.session.hearing.build",
+    # Which of these a test may build is said above.
+    "voicewell.**.adapter",
+    "voicewell.**.fake",
+    "voicewell.shared.clock.stepped",
+]

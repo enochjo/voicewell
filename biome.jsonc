@@ -2,13 +2,13 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   // The Phone page's tool: its code, the Benchmark's Viewer, each program's test beside it, and the configs. Documents
-  // are left as written, and so are the Phone link's browser half and the Viewer's types, which are generated and
-  // checked against their definitions.
+  // are left as written, and so are the types generated from Python, which are checked against their definitions.
   "files": {
     "includes": [
       "phone_page/**",
       "src/voicewell/benchmark/viewer/page/**",
-      "!phone_page/page/src/world/phone_link.ts",
+      "!phone_page/page/src/world/front_desk_asks.ts",
+      "!phone_page/page/src/world/session_messages.ts",
       "!src/voicewell/benchmark/viewer/page/viewer_file.ts",
       "src/**/*.test.ts",
       "*.ts",
@@ -18,6 +18,7 @@
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "plugins": ["./scripts/checks/forced_types.grit"],
   "linter": {
     "rules": {
       // Bug-catching rules only, as ruff's in pyproject.toml. Style-opinion rules, and complexity and
@@ -30,7 +31,7 @@
         "noUndeclaredDependencies": "error",
         "noPrivateImports": { "level": "error", "options": { "defaultVisibility": "package" } }
       },
-      "suspicious": { "recommended": true },
+      "suspicious": { "recommended": true, "noImportCycles": "error" },
       "security": { "recommended": true },
       "a11y": { "recommended": true },
       "style": {

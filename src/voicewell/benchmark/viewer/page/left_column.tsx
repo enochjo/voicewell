@@ -1,50 +1,48 @@
 // The Viewer's left column, one accordion of the whole run and the Clip viewed: its first view, its worst-estimated
 // Clauses, how every figure moved, its Errors by kind, and the Clip's scores.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { scoresShown } from "./clip_shown";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import { figuresSaid } from "./clip_shown";
 import { FirstView, Moved } from "./first_view";
 import { ENTRY, HEADED_PANEL, INK, MUTED, NEW_PILL, RULE, STATUS_COLOUR, STILL, scrollTo } from "./looks";
 import {
   atError,
   errorsByKind,
+  FIRST_VIEW,
   lastAndThisRun,
   type ShownError,
   type Standing,
   type Status,
+  WORST_ESTIMATED,
   worstEstimated,
 } from "./run_shown";
 import type { ViewerClip, ViewerRun } from "./viewer_file";
 
-// An accordion header's height, in px.
+// An accordion header's least height, in px.
 const HEADER = 38;
-// The key of the section open at first.
-const FIRST_VIEW = "First view";
 
-// One section at a time is open: at first the first view, or the opened Error's kind, which each Error opened anywhere
-// opens and scrolls to. A click on anything in it goes where it says.
+// One section at a time is open, the one `standing` names, scrolled to the Error opened; a header clicked asks to
+// `unfold` its own, or none. A click on anything in a section asks to `goTo` where it says.
 export function LeftColumn({
   run,
   clip,
   showing,
   standing,
   goTo,
+  unfold,
 }: {
   readonly run: ViewerRun;
   readonly clip: ViewerClip;
   readonly showing: ReadonlySet<Status>;
   readonly standing: Standing;
   readonly goTo: (standing: Standing) => void;
+  readonly unfold: (section: string | null) => void;
 }) {
   const kinds = errorsByKind(run, showing);
-  const { error } = standing;
-  const [unfolded, setUnfolded] = useState<string | null>(error?.error.kind ?? FIRST_VIEW);
+  const { error, unfolded } = standing;
   const chosen = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (error !== null) {
-      setUnfolded(error.error.kind);
-      if (chosen.current?.parentElement != null) {
-        scrollTo(chosen.current.parentElement, chosen.current);
-      }
+    if (error !== null && chosen.current?.parentElement != null) {
+      scrollTo(chosen.current.parentElement, chosen.current);
     }
   }, [error]);
   const sections: readonly { key: string; title: string; aside: ReactNode; body: ReactNode }[] = [
@@ -55,8 +53,8 @@ export function LeftColumn({
       body: <FirstView run={run} goTo={goTo} />,
     },
     {
-      key: "Worst-estimated Clauses",
-      title: "Worst-estimated Clauses",
+      key: WORST_ESTIMATED,
+      title: WORST_ESTIMATED,
       aside: <Quiet>this run, worst first</Quiet>,
       body: <WorstEstimated run={run} goTo={goTo} />,
     },
@@ -101,30 +99,20 @@ export function LeftColumn({
       {sections.map(({ key, title, aside, body }) => {
         const isOpen = unfolded === key;
         return (
-          <div
-            key={key}
-            style={{
-              // The open one takes all the room left, sliding as it changes; the rest keep only their header.
-              flex: `${isOpen ? 1 : 0} 1 ${HEADER}px`,
-              minHeight: HEADER,
-              transition: "flex-grow 260ms ease",
-              display: "flex",
-              flexDirection: "column",
-              borderBottom: `1px solid ${RULE}`,
-            }}
-          >
+          <Fragment key={key}>
             <button
               type="button"
               aria-expanded={isOpen}
-              onClick={() => setUnfolded(isOpen ? null : key)}
+              onClick={() => unfold(isOpen ? null : key)}
               style={{
                 flex: "none",
-                height: HEADER,
+                minHeight: HEADER,
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
-                padding: "0 10px",
+                padding: "5px 10px",
                 border: "none",
+                borderBottom: `1px solid ${RULE}`,
                 background: isOpen ? "#e9edf3" : "#f1f3f6",
                 font: "inherit",
                 fontSize: 14,
@@ -142,13 +130,28 @@ export function LeftColumn({
               >
                 ▸
               </span>
-              <span style={{ flex: 1 }}>{title}</span>
-              {aside}
+              {/* What is beside the title goes under it when both don't fit. */}
+              <span
+                style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}
+              >
+                <span style={{ flexGrow: 1 }}>{title}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>{aside}</span>
+              </span>
             </button>
-            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", position: "relative", background: "#fff" }}>
+            <div
+              style={{
+                // The open one takes all the room the headers leave, sliding as it changes.
+                flex: `${isOpen ? 1 : 0} 1 0px`,
+                minHeight: 0,
+                transition: "flex-grow 260ms ease",
+                overflowY: "auto",
+                position: "relative",
+                background: "#fff",
+              }}
+            >
               {body}
             </div>
-          </div>
+          </Fragment>
         );
       })}
     </section>
@@ -219,8 +222,7 @@ function WorstEstimated({ run, goTo }: { readonly run: ViewerRun; readonly goTo:
             <button
               key={`${where} ${standing.moment} ${text}`}
               type="button"
-              // A new going each time, so going again moves time again.
-              onClick={() => goTo({ ...standing })}
+              onClick={() => goTo(standing)}
               style={{ ...ENTRY, padding: "5px 10px", borderBottom: "1px solid #eef0f3", fontSize: 13 }}
             >
               <div style={{ display: "flex", gap: 8, fontSize: 11 }}>
@@ -263,31 +265,16 @@ function WholeRun({ run }: { readonly run: ViewerRun }) {
 
 // The Clip's scores in this run, a row per Metric.
 function ClipScores({ clip }: { readonly clip: ViewerClip }) {
-  const scores = useMemo(() => scoresShown(clip), [clip]);
   const cell = { padding: "3px 8px", borderBottom: "1px solid #f0f0f0" } as const;
   return (
     <table style={{ borderCollapse: "collapse", fontSize: 12, width: "100%", margin: "4px 0" }}>
-      <thead>
-        <tr>
-          {["Metric", ...scores.rows].map((heading) => (
-            <th key={heading} style={{ ...cell, textAlign: "left", borderBottom: `1px solid ${RULE}` }}>
-              {heading}
-            </th>
-          ))}
-        </tr>
-      </thead>
       <tbody>
-        {scores.metrics.map(({ name, meaning, byRow }) => (
-          <tr key={name}>
-            <td style={cell} title={meaning}>
-              {name}
+        {clip.metrics.map((metric) => (
+          <tr key={metric.name}>
+            <td style={cell} title={metric.meaning}>
+              {metric.name}
             </td>
-            {byRow.map((figures, row) => (
-              // A Metric's rows never move, so each is known by its place.
-              <td key={row} style={cell}>
-                {figures}
-              </td>
-            ))}
+            <td style={cell}>{figuresSaid(metric)}</td>
           </tr>
         ))}
       </tbody>

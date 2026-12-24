@@ -2,10 +2,10 @@
 // language or the balance opens. Its look is start.css.
 import { useLayoutEffect, useRef } from "react";
 import { Account, Balance } from "../account/account";
+import type { PlaceOf } from "../core/place";
+import { groupsShown, startShown } from "../core/start";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
-import type { PlaceOf } from "../pure_piece/place";
-import { groupsShown, startShown } from "../pure_piece/start";
 import { useClock, usePage } from "../world/page_given";
 import { Panel } from "./panel";
 import "./start.css";
@@ -53,7 +53,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
         ) : (
           <MainButton
             onClick={
-              button.ready ? () => happened({ kind: "start_tapped", mark: world.newMark(), at: clock.now() }) : null
+              button.ready ? () => happened({ kind: "start_tapped", key: world.newKey(), at: clock.now() }) : null
             }
           >
             Start session

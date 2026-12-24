@@ -18,6 +18,11 @@ const { webkitReserved }: { webkitReserved(): Promise<{ grownToward(pages: numbe
   "../../../scripts/running_tests/memory_budget.mjs" as string
 );
 
+// The pages opened here are the try page.
+declare global {
+  interface Window extends TryPage {}
+}
+
 // The browser, opened on first need, and how many Screens' pages it may hold open. It goes as the run's process ends, so
 // nobody says when it is done.
 let opening: Promise<{ readonly browser: Browser; readonly most: number }> | undefined;
@@ -123,7 +128,7 @@ export async function inEach<Gives>(
         // On the picker first, so what opens hears nothing of a scroll before it.
         await keyboardRaised(page, 0);
         for (const scene of [null, { name: screen, figures: state.figures }]) {
-          await page.evaluate((named) => (window as unknown as TryPage).sceneOpened(named), scene);
+          await page.evaluate((named) => window.sceneOpened(named), scene);
           await settled(page);
         }
         const fields = page.getByRole("textbox");
@@ -162,4 +167,4 @@ export async function onAnEmptyPage<Gives>(
 }
 
 // Steps the page's time on until nothing that ends still moves; what moves for good, such as the Speaking cue, goes on.
-export const settled = (page: Page): Promise<void> => page.evaluate(() => (window as unknown as TryPage).settled());
+export const settled = (page: Page): Promise<void> => page.evaluate(() => window.settled());

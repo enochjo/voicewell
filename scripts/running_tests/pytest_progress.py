@@ -23,9 +23,9 @@ def pytest_collectreport(report: Any) -> None:
 def _say_failure(report: Any) -> None:
     if not report.failed:
         return
-    terminal = _config.pluginmanager.getplugin("terminalreporter")
-    terminal._tw.line()
-    terminal.write_line(f"FAILED  {report.nodeid}")
-    report.toterminal(terminal._tw)
+    terminal = _config.get_terminal_writer()
+    terminal.line()
+    terminal.line(f"FAILED  {report.nodeid}")
+    report.toterminal(terminal)
     for heading, said in report.sections:
-        terminal.write_line(f"{heading}:\n{said}")
+        terminal.line(f"{heading}:\n{said}")

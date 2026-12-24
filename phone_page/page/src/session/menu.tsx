@@ -2,6 +2,9 @@
 // the mic is on. Its look is menu.css.
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
+import { type MenuRow, type MenuShown, menuShown } from "../core/menu";
+import type { Place, PlaceOf } from "../core/place";
+import type { SignIn } from "../core/sign_in";
 import { type Timed, TURNS, useChanged, useFolds, useKeptUntilGone, useSent } from "../look/motion";
 import {
   BecomeMemberIcon,
@@ -15,9 +18,6 @@ import {
 } from "../parts/icons";
 import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
-import { type MenuShown, menuShown } from "../pure_piece/menu";
-import type { MenuRow, Place, PlaceOf } from "../pure_piece/place";
-import type { SignIn } from "../pure_piece/sign_in";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
 import { InviteLink } from "./invitation";

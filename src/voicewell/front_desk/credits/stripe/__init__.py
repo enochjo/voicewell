@@ -5,7 +5,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-__all__ = ["Stripe"]
+from voicewell.front_desk.database import AccountId
+
+__all__ = ["Payment", "Stripe"]
 
 
 @dataclass(frozen=True)
@@ -14,7 +16,7 @@ class Payment:
     and the fee Stripe took from it, in US cents."""
 
     id: str
-    account: str
+    account: AccountId
     paid_cents: int
     fee_cents: int
 
@@ -27,7 +29,7 @@ class Stripe(Protocol):
         """Whether those keys are test keys, so no real money moves."""
         ...
 
-    async def checkout(self, account: str, cents: int) -> str:
+    async def checkout(self, account: AccountId, cents: int) -> str:
         """The address of a Stripe Checkout page where `account` pays `cents` for Credits, and from which it comes back
         to the Phone page."""
         ...

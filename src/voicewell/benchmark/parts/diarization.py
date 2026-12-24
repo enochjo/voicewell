@@ -7,16 +7,31 @@ from typing import Any, Final
 
 import numpy as np
 
-from voicewell.benchmark.clips import Clip
-from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE, cross_validated, cross_validation_said
-from voicewell.benchmark.parts.metric import Judged, Kept, Metric, beside, counted, number_said, percent_said
-from voicewell.benchmark.parts.part import Identity, Metrics, Playing, ToPlay
+from voicewell.benchmark.fitting.cross_validation import (
+    SOURCE_LANGUAGE,
+    cross_validated,
+    cross_validation_said,
+    kept_fits,
+)
+from voicewell.benchmark.parts.metric import (
+    Judged,
+    Kept,
+    Metric,
+    ScoredMetric,
+    ShownFigure,
+    beside,
+    counted,
+    number_said,
+    percent_said,
+)
+from voicewell.benchmark.parts.part import Identity, Metrics, Playing, ReadClause, ToPlay
 from voicewell.benchmark.scoring import ClipScore
-from voicewell.benchmark.stored_outputs.on_shelf import NEVER_ASKED, PlayedBack
-from voicewell.benchmark.viewer_file import ScoredMetric, ShownFigure, ViewerClause
-from voicewell.played_table import Received
-from voicewell.session.hearing import Heard
-from voicewell.shared.phone_link import VoiceChanged
+from voicewell.benchmark.stored_outputs.on_shelf import NothingTranslated
+from voicewell.benchmark.test_set import Clip
+from voicewell.played_table import Played
+from voicewell.session.bubbles.translator import Translator
+from voicewell.session.transcript import TranscriptChange
+from voicewell.session.transcript.events import TurnFound
 
 # Its name, as scripts/bench is asked for it and a run's results keep it.
 DIARIZATION: Final = "diarization"
@@ -105,7 +120,6 @@ _VOICE_CHANGES = Metric(
 DIARIZATION_METRICS = Metrics(
     Identity(DIARIZATION, SOURCE_LANGUAGE, None),
     (_COVERAGE, _PURITY, _SPEAKER_COUNT_ERROR, _WORD_ERROR_RATE, _DELETIONS, _INSERTIONS, _VOICE_CHANGES),
-    {},
     lambda now: ["- Stored model outputs were replayed; nothing was translated.", f"- {cross_validation_said(now)}"],
 )
 
@@ -116,7 +130,7 @@ type _Spans = list[tuple[float, float]]
 class DiarizationFigures:
     """One Clip's figures of the Diarization benchmark: its name, how many Speakers talked and Voices were shown, its
     Coverage, and on a Clip of several Speakers its Purity, as shares, else None; its words as scored; and how often its
-    first Phone's reader saw lines move to another Voice."""
+    reader saw lines move to another Voice."""
 
     name: str
     speakers: int
@@ -127,7 +141,7 @@ class DiarizationFigures:
     voice_changes: int
 
     @property
-    def clauses(self) -> tuple[ViewerClause, ...]:
+    def clauses(self) -> tuple[ReadClause, ...]:
         return ()
 
     def written(self) -> dict[str, Any]:
@@ -152,39 +166,32 @@ class DiarizationBenchmark:
     metrics = DIARIZATION_METRICS
 
     def playing(self, run: ToPlay) -> Playing[DiarizationFigures]:
-        """It measures who-spoke-when itself, so always plays it, never taking a cached hand-off."""
-        fits = cross_validated(run.stored_outputs, run.code, run.config, run.clips)
-        kept = fits.kept({play: clip.name for play, clip in run.plays.items()})
-        return Playing(
-            dials=lambda clip: fits.dials(clip, run.config),
-            translator=NEVER_ASKED,
-            answered_after_s=0.0,
-            reader=None,
-            hand_offs=None,
-            finished=lambda figures: (figures, kept),
-        )
+        """Every Clip plays through a whole session, its Phones on their own connections."""
+        fits = cross_validated(run.clips, run.transcripts, run.config)
 
-    def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> DiarizationFigures:
+        async def play(clip: Clip, _translator: Translator) -> Played:
+            return await run.stored_outputs.played(clip, run.config, fits[clip.name])
+
+        return Playing(play, NothingTranslated(), lambda figures: (figures, kept_fits(fits)))
+
+    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> DiarizationFigures:
         """Each Phone's Turns given the Voice holding most of the Saved lines' words said in them at the end, or none,
         against the Reference's Speakers."""
-        host = next(iter(back.table.received))
-        # Only what its reader saw while the Clip played, not the merges the Voice names given at the end make.
-        played = [each for each in back.table.received[host] if each.at <= back.table.shown[host][-1].at]
+        saved = [(line.voice, line) for line in played.saved if line.voice is not None]
         speakers = {
             speaker: _joined((turn.start_s, turn.end_s) for turn in clip.reference if turn.speaker == speaker)
             for speaker in dict.fromkeys(turn.speaker for turn in clip.reference)
         }
-        words = [(word.start, word.end, line.voice) for line in back.table.saved for word in line.words]
+        words = [(word.start, word.end, voice) for voice, line in saved for word in line.words]
         given: dict[int, list[tuple[float, float]]] = {}
-        for start, end in _turns(back.heard):
+        turns = [(each.event.start, each.event.end) for each in played.happened if isinstance(each.event, TurnFound)]
+        for start, end in turns:
             held: dict[int, float] = {}
             for word_start, word_end, voice in words:
                 held[voice] = held.get(voice, 0.0) + max(0.0, min(end, word_end) - max(start, word_start))
             if held and max(held.values()) > 0:
                 given.setdefault(max(held, key=lambda voice: held[voice]), []).append((start, end))
-        voices = {
-            voice: _joined(given.get(voice, ())) for voice in dict.fromkeys(line.voice for line in back.table.saved)
-        }
+        voices = {voice: _joined(given.get(voice, ())) for voice, _ in saved}
         shared = [[_overlap(said, shown) for shown in voices.values()] for said in speakers.values()]
         coverage = _share(sum(max(row, default=0.0) for row in shared), speakers.values())
         purity = None
@@ -226,9 +233,14 @@ class DiarizationBenchmark:
         return figures
 
 
-def _voice_changes(received: Iterable[Received]) -> int:
-    """How many times a Phone that `received` so saw lines already shown move to another Voice."""
-    return sum(isinstance(each.message, VoiceChanged) and bool(each.message.lines) for each in received)
+def _voice_changes(played: Played) -> int:
+    """How many times lines already saved moved to another Voice."""
+    saved: set[int] = set()
+    times = 0
+    for change in (each.event for each in played.happened if isinstance(each.event, TranscriptChange)):
+        times += sum(not saved.isdisjoint(moved.lines) for moved in change.moved)
+        saved |= {line.id for line in change.lines if line.saved}
+    return times
 
 
 def _joined(spans: Iterable[tuple[float, float]]) -> _Spans:
@@ -240,19 +252,6 @@ def _joined(spans: Iterable[tuple[float, float]]) -> _Spans:
         else:
             joined.append((start, end))
     return joined
-
-
-def _turns(heard: Iterable[Heard]) -> list[tuple[float, float]]:
-    """Each Phone's Turns in `heard`, its parts at each beat joined where a speaker's next part follows straight on."""
-    joined: dict[tuple[str, int], list[list[float]]] = {}
-    for one in heard:
-        for part in one.turns:
-            turns = joined.setdefault((one.phone, part.speaker), [])
-            if turns and turns[-1][1] >= part.start:
-                turns[-1][1] = max(turns[-1][1], part.end)
-            else:
-                turns.append([part.start, part.end])
-    return [(start, end) for turns in joined.values() for start, end in turns]
 
 
 def _overlap(one: _Spans, other: _Spans) -> float:

@@ -5,11 +5,11 @@ language js
 or { JsModuleSource(), JsStringLiteralExpression() } as $from where {
   $from <: r"[\"']\.\./.*",
   or {
-    and { $filename <: r".*/src/pure_piece/[^/]*", ! $from <: r".\.\./world/phone_link.*" },
-    and { $filename <: r".*/src/(?:look|world)/[^/]*", ! $from <: r".\.\./(?:look|world|pure_piece)/.*" },
-    and { $filename <: r".*/src/(?:parts|account)/[^/]*", ! $from <: r".\.\./(?:look|world|pure_piece|parts)/.*" },
+    and { $filename <: r".*/src/core/[^/]*", ! $from <: r".\.\./world/(?:read|front_desk_asks|session_messages).*" },
+    and { $filename <: r".*/src/(?:look|world)/[^/]*", ! $from <: r".\.\./(?:look|world|core)/.*" },
+    and { $filename <: r".*/src/(?:parts|account)/[^/]*", ! $from <: r".\.\./(?:look|world|core|parts)/.*" },
     // Start's balance and the Menu's row both open the Account, and an ending gives its receipt.
-    and { $filename <: r".*/src/(?:start|session)/[^/]*", ! $from <: r".\.\./(?:look|world|pure_piece|parts|account)/.*" }
+    and { $filename <: r".*/src/(?:start|session)/[^/]*", ! $from <: r".\.\./(?:look|world|core|parts|account)/.*" }
   },
   register_diagnostic(
     span=$from,

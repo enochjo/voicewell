@@ -7,4 +7,4 @@ cd "$(dirname "$0")/.."
 source scripts/shared_shell/accounts.sh
 
 scripts/build-phone-page
-GOOGLE_CLIENT_ID=$(key voicewell-google-client-id) OWNER_EMAIL=$(key voicewell-owner-email) uv run --locked on-the-mac
+GOOGLE_CLIENT_ID=$(setting GOOGLE_CLIENT_ID) OWNER_EMAIL=$(setting OWNER_EMAIL) uv run --locked on-the-mac

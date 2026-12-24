@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-# Fits the Voice decision and the word scorer on English's Test set from its Stored model outputs on the Mac, writing
-# their learned numbers into the source. Run by hand on the Mac; it rents nothing. The Diarization benchmark reads it.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-exec scripts/bench fit-scorers "$PWD/src/voicewell/session/transcript/learned_numbers.py"

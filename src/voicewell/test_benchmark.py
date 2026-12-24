@@ -1,416 +1,669 @@
-"""The Benchmark, from the outside: a run, as scripts/bench diarization or translation <from>→<to> plays it, on a tiny Test
-set each test makes for itself, with the Home shelf, the clock and the translator faked, and each Clip's Stored model
-outputs heard by the Listener's fake from a script the test writes. Only what would cost money is tested; the
-Benchmark's figures are judged, never tested."""
+"""The Benchmark, as its owner uses it: scripts/bench's words in, and the runs, the bills and the Viewer out. Each test makes
+a tiny Test set of its own, whose right answers can be worked out by hand: people say one word each half second, and what
+the models hear of them is written beside it. Everything outside is faked."""
 
 import asyncio
 import hashlib
 import io
 import json
+import multiprocessing
+import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import timedelta
-from decimal import Decimal
+import tarfile
+import threading
+import wave
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import numpy as np
+import pytest
 import soundfile
 
-# The Benchmark's interface offers its commands with their outside systems handed in (see `voicewell.benchmark`), so
-# these tests enter where scripts/bench does.
-from voicewell.benchmark import (
-    SHIPPED_CONFIG,
-    BenchmarkMaterial,
-    Command,
-    Conditions,
-    Config,
-    Mac,
-    MakingStoredModelOutputs,
-    Play,
-    PlayedOn,
-    StoredModelOutputsOnShelf,
-    TranslationBenchmark,
-    TranslationDirection,
-    command_asked,
-    hear,
-    hear_on_gpus,
-    heard_on_the_gpu,
-    kept_clips,
-    play,
-)
+from voicewell.benchmark.command import Outside, bench
+from voicewell.benchmark.mac import Mac, Stopped
 from voicewell.benchmark.parts.translation.quality_estimator.fake import FakeQualityEstimator
-from voicewell.front_desk.renting import Card, CardPicker
-from voicewell.front_desk.renting.runpod.fake import FakeRunPod
+from voicewell.benchmark.run import PlayedOn
+from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder, heard_on_the_gpu
+from voicewell.benchmark.test_set import ClipPhone, ComposedClip, KeptTestSets, Turn, Word
+from voicewell.gpus import SESSIONS, Gpus
+from voicewell.gpus.runpod.fake import A_CARD, FakeGpu, FakeRunPod, Trouble
+from voicewell.played_table import SimulatedPhone
 from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing.listener.fake import WORD_SECONDS, FakeListener, Said
+from voicewell.session.config import SHIPPED_CONFIG
+from voicewell.session.hearing.build import BUILDS
+from voicewell.session.hearing.listener.fake import WORD_SECONDS, FakeListener, Said, sound_at
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
+from voicewell.shared.settings import read_settings
 
-# What a run of these tests reserves of the Mac's memory budget, in MB, for torch: its most
-# resident memory, 421 MB under /usr/bin/time -l, less a bare pytest run's 42 MB.
-MEMORY_MB = 380
+# What a run of these tests reserves of the Mac's memory budget, in MB, for torch: its most resident memory, 782 MB under
+# /usr/bin/time -l, less a bare pytest run's 42 MB.
+MEMORY_MB = 740
 
-# The models' builds the Listener's fake is at, and a Card its Stored model outputs were made on.
-BUILDS = ("speech model 1", "diarizer 1")
-A5000 = Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA")
-
-
-# A room as a Test set keeps it: eight people, each speaking English.
-A_ROOM = {
-    "people": [{"speaker": f"listener-{number}", "language": "eng_Latn"} for number in range(8)],
-    "reverberation_seconds": 0.4,
-    "room_metres": [6.0, 5.0, 2.8],
-    "other_tables": [],
-}
-
-
-def a_clip_set(shelf: FakeHomeShelf, clips: Sequence[str]) -> str:
-    """The fingerprint of a Test set kept on `shelf` as the Benchmark's is, of `clips` by name, each in the Condition
-    its name starts with: one Phone hearing 5 s of steady noise in a room where nobody talks, in English."""
-    kept: list[tuple[str, dict[str, Any], bytes]] = []
-    for name in clips:
-        noise = np.random.default_rng(len(kept)).normal(0, 0.2, 5 * 48_000).clip(-1, 1)
-        flac = io.BytesIO()
-        soundfile.write(flac, (noise * 32767).astype(np.int16), 48_000, format="FLAC", subtype="PCM_16")
-        phone = {
-            "name": "phone-1",
-            "file": f"{name}/phone-1.flac",
-            "sha256": hashlib.sha256(flac.getvalue()).hexdigest(),
-            "taps_at_own_clock": 0.0,
-            "clock_offset": 0.0,
-            "drift_ppm": 0.0,
-            "missing": [],
-            "round_trips": [0.0, 0.0],
-            "seed": len(kept),
-        }
-        kept.append((name, phone, flac.getvalue()))
-    description = json.dumps(
-        {
-            "format": "Test set 5",
-            "spoken_languages": ["eng_Latn"],
-            "clips": [
-                {
-                    "name": name,
-                    "condition": name.rsplit("-", 1)[0],
-                    "phones": [phone],
-                    "reference": [],
-                    "layout": A_ROOM,
-                }
-                for name, phone, _ in kept
-            ],
-        }
-    ).encode()
-    fingerprint = hashlib.sha256(description).hexdigest()
-    for name, _, flac_bytes in kept:
-        shelf.put(f"test-sets/{fingerprint}/{name}/phone-1.flac", flac_bytes)
-    shelf.put(f"test-sets/{fingerprint}/set.json", description)
-    return fingerprint
-
-
-def a_material(tmp_path: Path) -> BenchmarkMaterial:
-    """The Benchmark's material in the test's folder, made by hand: each Source language's Test set where a test made
-    it."""
-    return BenchmarkMaterial(tmp_path / "material")
-
-
-def language_material(tmp_path: Path, code: str, kind: str, kept: dict[str, Any]) -> None:
-    """Keeps `kept` as the Source language `code`'s material of `kind`, such as "clips", in the test's folder."""
-    file = tmp_path / "material" / code / f"{kind}.json"
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps(kept))
-
-
-def git(checkout: Path, *arguments: str) -> str:
-    """What git prints, run in `checkout` with `arguments`, as a person committing there would run it."""
-    identity = ["-c", "user.name=Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false"]
-    return subprocess.run(
-        ["git", *identity, *arguments], cwd=checkout, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
-# Voicewell's code in a checkout: its translation part, Bubbles, and its Transcript, outside the translation part.
-BUBBLES = "src/voicewell/session/bubbles/__init__.py"
-TRANSCRIPT = "src/voicewell/session/transcript/__init__.py"
-
-
-def committed(checkout: Path, code: str) -> str:
-    """Commits code.py saying `code` in `checkout`, and returns the commit."""
-    (checkout / "code.py").write_text(f"{code}\n")
-    git(checkout, "add", "--all")
-    git(checkout, "commit", "--quiet", "--message", code)
-    return git(checkout, "rev-parse", "HEAD")
-
-
-def the_working_copy(tmp_path: Path) -> Path:
-    """The working copy in the test's folder, made the first time it is asked for, on main: Voicewell's code, unchanged,
-    in its one first commit."""
-    folder = tmp_path / "working copy"
-    if not folder.exists():
-        folder.mkdir()
-        git(folder, "init", "--quiet", "--initial-branch", "main")
-        for file in (BUBBLES, TRANSCRIPT):
-            (folder / file).parent.mkdir(parents=True, exist_ok=True)
-            (folder / file).write_text("# unchanged\n")
-        committed(folder, "first")
-    return folder
-
-
-@dataclass
-class TheMac:
-    """The Mac each run of a test plays on, as scripts/bench would, its Benchmark folder `benchmark_folder` and its Home
-    shelf `shelf` holding English's Test set, `fingerprint`."""
-
-    shelf: FakeHomeShelf
-    fingerprint: str
-    benchmark_folder: Path
-    # The Mac's one clock, which every run reads.
-    clock: SteppedClock = field(default_factory=SteppedClock)
-    # Each run's translator, standing in for Haiku, translating, in the order played.
-    translators: list[FakeTranslator] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        # English's Clips are the set the test made.
-        language_material(self.benchmark_folder.parent, "eng_Latn", "clips", {"test": self.fingerprint})
-
-    @property
-    def material(self) -> BenchmarkMaterial:
-        """The Benchmark's material every run reads: the test's own."""
-        return a_material(self.benchmark_folder.parent)
-
-    def asked(self, asked: Sequence[str]) -> Command:
-        """What scripts/bench `asked` names."""
-        return command_asked(asked, self.material, self.translation)
-
-    def translation(self, direction: TranslationDirection, config: Config) -> TranslationBenchmark:
-        haiku = FakeTranslator(self.clock, 0.0, model=config.translation.model)
-        self.translators.append(haiku)
-        return TranslationBenchmark(direction, haiku, haiku.sent, FakeQualityEstimator())
-
-
-def results_of(run: Path) -> dict[str, Any]:
-    results: dict[str, Any] = json.loads((run / "results.json").read_text())
-    return results
-
-
-def gpus_making_stored_outputs(
-    tmp_path: Path,
-    shelf: FakeHomeShelf,
-    test_set: str,
-    each_clip: timedelta = timedelta(0),
-) -> tuple[FakeRunPod, MakingStoredModelOutputs]:
-    """RunPod's fake with A5000s free, each GPU hearing nothing through the Listener's fake, each clip taking
-    `each_clip`; and the make-stored-model-outputs command's way to rent them, sending a tiny checkout's code."""
-    clock = SteppedClock()
-    runpod = FakeRunPod([A5000], clock)
-
-    def listener(_clip: Any) -> FakeListener:
-        asyncio.run(clock.step(each_clip.total_seconds()))
-        return FakeListener([], BUILDS)
-
-    runpod.boots_as(lambda environment: heard_on_the_gpu(environment, tmp_path / "a GPU", shelf, listener, clock))
-    checkout = tmp_path / "checkout"
-    (checkout / "src").mkdir(parents=True)
-    for name in ("pyproject.toml", "uv.lock", "src/code.py"):
-        (checkout / name).write_text("# code\n")
-    gpus = MakingStoredModelOutputs(
-        test_set, BUILDS, CardPicker(runpod, clock), {"TIGRIS_HOME_SECRET": "secret"}, checkout
-    )
-    return runpod, gpus
-
-
-def a_mac(shelf: FakeHomeShelf, tmp_path: Path) -> Mac:
-    return Mac(shelf, tmp_path / "benchmark", SteppedClock())
-
-
-def usable(shelf: FakeHomeShelf, fingerprint: str, tmp_path: Path) -> list[str]:
-    """The Clips of the set `fingerprint` with Stored model outputs that replay for today's models, in set order."""
-    clips = kept_clips(fingerprint, shelf, tmp_path / "benchmark" / "test-sets")
-    replaying = StoredModelOutputsOnShelf(a_mac(shelf, tmp_path), BUILDS).usable_of(clips)
-    return [clip.name for clip in clips if clip.name in replaying]
-
-
-def numbered(condition: str, numbers: range) -> list[str]:
-    return [f"{condition}-{number}" for number in numbers]
-
-
-# Each line of a tiny Clip is six words, half a second each, and its Clip ends in quiet, so its last words are heard.
-LINE_WORDS = ("apple", "banana", "cherry", "dates", "elder", "figs")
-QUIET_AT_THE_END_SECONDS = 5.0
+TO_KOREAN = ("translation", "eng_Latn→kor_Hang")
+TO_JAPANESE = ("translation", "eng_Latn→jpn_Jpan")
+PHONES = ("phone-1", "phone-2")
+# What a rented GPU is given to reach the Home shelf with.
+SECRETS = {"TIGRIS_HOME_BUCKET": "bucket", "TIGRIS_HOME_KEY_ID": "id", "TIGRIS_HOME_SECRET": "secret"}
 
 
 @dataclass(frozen=True)
 class Line:
-    """A line of a tiny Clip: who says it, and when it starts, in seconds."""
+    """What `who` says from `at`, in seconds, half a second a word; and, where they differ, what the models hear of it, in
+    whose voice, and on which Phones. With nothing `said`, the models hear words nobody said."""
 
-    speaker: str
+    who: str
     at: float
+    said: str
+    heard: str | None = None
+    voice: str | None = None
+    on: tuple[str, ...] = PHONES
 
     @property
-    def end(self) -> float:
-        return self.at + len(LINE_WORDS) * WORD_SECONDS
+    def as_heard(self) -> Said:
+        words = self.said if self.heard is None else self.heard
+        # The nearest Phone hears it loudest.
+        return Said(self.voice or self.who, self.at, words, {on: 0.2 / 2**far for far, on in enumerate(self.on)})
 
 
-def a_two_phone_set(
-    shelf: FakeHomeShelf,
-    clips: Mapping[str, Sequence[Line]],
-    gpu: Path,
-) -> str:
-    """The fingerprint of a Test set kept on `shelf`: each Clip of its lines, heard by two Phones over
-    talk-loud noise, in a Condition named by its Speakers, with its Stored model outputs heard on a GPU in `gpu`."""
-    kept: list[tuple[str, list[dict[str, Any]], dict[str, bytes], Sequence[Line]]] = []
-    for name, said in clips.items():
-        seconds = max(line.end for line in said) + QUIET_AT_THE_END_SECONDS
-        files: dict[str, bytes] = {}
-        phones = []
-        for number in (1, 2):
-            noise = np.random.default_rng(10 * len(kept) + number).normal(0, 0.2, round(seconds * 48_000)).clip(-1, 1)
-            flac = io.BytesIO()
-            soundfile.write(flac, (noise * 32767).astype(np.int16), 48_000, format="FLAC", subtype="PCM_16")
-            files[f"{name}/phone-{number}.flac"] = flac.getvalue()
-            phones.append(
-                {
-                    "name": f"phone-{number}",
-                    "file": f"{name}/phone-{number}.flac",
-                    "sha256": hashlib.sha256(flac.getvalue()).hexdigest(),
-                    "taps_at_own_clock": 0.0,
-                    "clock_offset": 0.0,
-                    "drift_ppm": 0.0,
-                    "missing": [],
-                    "round_trips": [0.0, 0.0],
-                    "seed": number,
-                }
-            )
-        kept.append((name, phones, files, said))
-    description = json.dumps(
-        {
-            "format": "Test set 5",
-            "spoken_languages": ["eng_Latn"],
-            "clips": [
-                {
-                    "name": name,
-                    "condition": f"{len({line.speaker for line in said})} speakers heard by 2 phones",
-                    "phones": phones,
-                    "reference": [
-                        {
-                            "speaker": line.speaker,
-                            "start_s": line.at,
-                            "end_s": line.end,
-                            "words": [
-                                {
-                                    "text": word,
-                                    "start_s": line.at + place * WORD_SECONDS,
-                                    "end_s": line.at + (place + 1) * WORD_SECONDS,
-                                }
-                                for place, word in enumerate(LINE_WORDS)
-                            ],
-                        }
-                        for line in said
-                    ],
-                    "layout": {
-                        **A_ROOM,
-                        "people": [
-                            {"speaker": speaker, "language": "eng_Latn"}
-                            for speaker in dict.fromkeys(line.speaker for line in said)
-                        ],
-                    },
-                }
-                for name, phones, _, said in kept
-            ],
-        }
-    ).encode()
-    fingerprint = hashlib.sha256(description).hexdigest()
-    for _, _, files, _ in kept:
-        for file, flac_bytes in files.items():
-            shelf.put(f"test-sets/{fingerprint}/{file}", flac_bytes)
-    shelf.put(f"test-sets/{fingerprint}/set.json", description)
-    for clip in kept_clips(fingerprint, shelf, gpu):
-        script = [
-            Said(
-                line.speaker,
-                line.at,
-                " ".join(LINE_WORDS),
-                heard_by={"phone-1": 0.1, "phone-2": 0.1},
-            )
-            for line in clips[clip.name]
-        ]
-        hear(shelf, clip, FakeListener(script, BUILDS), A5000)
-    return fingerprint
+@dataclass(frozen=True)
+class Tiny:
+    """A Clip made for a test, and what the models hear of it."""
+
+    clip: ComposedClip
+    heard: tuple[Said, ...]
 
 
-# scripts/bench's translation part, as these tests ask for it.
-ENGLISH_TO_KOREAN = ("translation", "eng_Latn→kor_Hang")
+@cache
+def talking(name: str, *lines: Line) -> Tiny:
+    """A Clip of `lines`, heard by two Phones lying side by side, that ends 4 seconds after the last."""
+    heard = tuple(line.as_heard for line in lines)
+    moments = np.arange(round((max(each.end for each in heard) + 4) * 48_000)) / 48_000
+    turns = []
+    for line in (line for line in lines if line.said):
+        starts = [(text, line.at + place * WORD_SECONDS) for place, text in enumerate(line.said.split())]
+        words = tuple(Word(text, start, start + WORD_SECONDS) for text, start in starts)
+        turns.append(Turn(line.who, line.at, words[-1].end_s, words, "eng_Latn"))
+    recordings = []
+    for phone in PHONES:
+        flac = io.BytesIO()
+        soundfile.write(flac, sound_at(heard, phone, background=0.0005)(0, moments), 48_000, format="FLAC")
+        recordings.append((phone, flac.getvalue()))
+    return Tiny(composed(name, turns, recordings), heard)
 
 
-def a_run_and_its_mac(tmp_path: Path, asked: Sequence[str], clips: Mapping[str, Sequence[Line]]) -> tuple[Path, TheMac]:
-    """The run folder of the 2×2, as scripts/bench `asked` plays it, of a Test set of `clips` with their Stored model
-    outputs, on a Mac that has kept no run; and that Mac."""
-    shelf = FakeHomeShelf(SteppedClock())
-    fingerprint = a_two_phone_set(shelf, clips, tmp_path / "a GPU")
-    mac = TheMac(shelf, fingerprint, tmp_path / "benchmark")
-    return run_again(tmp_path, asked, mac), mac
+def silent(name: str, seconds: float) -> Tiny:
+    """A Clip of nothing, heard by one Phone: enough where only whether it was heard matters."""
+    recording = io.BytesIO()
+    with wave.open(recording, "wb") as sound:
+        sound.setparams((1, 2, 48_000, 0, "NONE", ""))
+        sound.writeframes(bytes(round(seconds * 48_000) * 2))
+    return Tiny(composed(name, (), [(PHONES[0], recording.getvalue())]), ())
 
 
-def run_again(tmp_path: Path, asked: Sequence[str], mac: TheMac) -> Path:
-    """The run folder of the 2×2, as scripts/bench `asked` plays it again on `mac`, from the working copy unchanged."""
-    playing = mac.asked(asked)
-    assert isinstance(playing, Play)
-    working_copy = the_working_copy(tmp_path)
-    return play(
-        Mac(mac.shelf, mac.benchmark_folder, mac.clock),
-        Conditions(mac.material, BUILDS, working_copy),
-        playing.part,
-        PlayedOn(git(working_copy, "rev-parse", "HEAD"), False),
-        playing.config,
+def silents(count: int) -> list[Tiny]:
+    """`count` Clips of nothing, no two alike, clip-1 first."""
+    return [silent(f"clip-{number}", 1 + number / 100) for number in range(1, count + 1)]
+
+
+def composed(name: str, turns: Iterable[Turn], recordings: Iterable[tuple[str, bytes]]) -> ComposedClip:
+    phones = tuple(
+        (ClipPhone(phone, f"{name}/{phone}.flac", hashlib.sha256(sound).hexdigest(), 0.0, SimulatedPhone()), sound)
+        for phone, sound in recordings
     )
+    turns = tuple(turns)
+    return ComposedClip(name, turns, phones, {turn.speaker: {} for turn in turns}, {}, {})
 
 
-# A Speaker talking alone, a line every 4 seconds from the start.
-ALONE = [Line("ann", number * 4.0) for number in range(4)]
+class Owner:
+    """The owner at their Mac, in `folder`, with a Test set of `clips` that no GPU has heard yet, on outside systems all faked."""
 
-
-def a_config(tmp_path: Path, name: str, **entries: str) -> Path:
-    """A Config file named `name` in the test's folder, as the owner makes one for a run: the shipped Config, each of
-    `entries` written as given."""
-    file = tmp_path / f"{name}.toml"
-    text = SHIPPED_CONFIG.read_text()
-    for entry, value in entries.items():
-        text = re.sub(rf"^{entry} = .*$", f"{entry} = {value}", text, flags=re.M)
-    file.write_text(text)
-    return file
-
-
-class TestMakingStoredModelOutputs:
-    def test_a_gpu_whose_clips_take_too_long_stops_hearing_in_time_to_end_itself_before_its_2_hour_stop(
-        self, tmp_path: Path
-    ) -> None:
-        shelf = FakeHomeShelf(SteppedClock())
-        made = a_clip_set(shelf, numbered("tiny", range(1, 21)))
-        # 10 minutes a clip, far slower than planned: by the 2-hour stop, less 5 minutes to end, 11 clips are heard.
-        runpod, gpus = gpus_making_stored_outputs(tmp_path, shelf, made, each_clip=timedelta(minutes=10))
-
-        said = hear_on_gpus(a_mac(shelf, tmp_path), gpus)
-        runpod.boot()
-
-        assert said.startswith("Rented 1 GPU to hear 20 clips:")
-        assert usable(shelf, made, tmp_path) == numbered("tiny", range(1, 12))
-        assert (list(runpod.ended), runpod.running) == (["gpu-1"], {})
-
-
-class TestPlayingAConfig:
-    def test_a_config_changing_what_haiku_is_sent_asks_afresh_only_what_no_run_asked_before(
-        self, tmp_path: Path
-    ) -> None:
-        first, mac = a_run_and_its_mac(tmp_path, ENGLISH_TO_KOREAN, {"alone-1": ALONE})
-        other_model = run_again(
-            tmp_path, (*ENGLISH_TO_KOREAN, str(a_config(tmp_path, "another-haiku", model='"another-haiku"'))), mac
+    def __init__(self, folder: Path, clips: Sequence[Tiny]) -> None:
+        self.clock = SteppedClock()
+        self.shelf = FakeHomeShelf(self.clock)
+        self.runpod = FakeRunPod(self.clock)
+        self.estimator = FakeQualityEstimator()
+        # Haiku, as each run reached it, in order.
+        self.haiku: list[FakeTranslator] = []
+        self.mac = Mac(self.shelf, folder / "benchmark", self.clock)
+        self._folder = folder
+        self._shown: list[Any] = []
+        self.outside = Outside(
+            mac=self.mac,
+            material=folder / "material",
+            translator=lambda entries: self._reached_haiku(FakeTranslator(self.clock, 0, model=entries.model)),
+            quality_estimator=self.estimator,
+            gpus=lambda: (Gpus(self.runpod, self.clock), SECRETS),
+            code=lambda: PlayedOn("abc1234", unsaved_changes=False),
+            learned_numbers=folder / "learned_numbers.py",
+            show=self._shown.append,
         )
-        shipped_again = run_again(tmp_path, ENGLISH_TO_KOREAN, mac)
+        self._clips: dict[str, Tiny] = {}
+        self.test_set_is(clips)
 
-        asked = {run: results_of(run)["Translation requests"] for run in (first, other_model, shipped_again)}
-        # Another model is asked everything the first run asked; the shipped Config's model, again, nothing.
-        assert asked[other_model] == asked[first] and asked[first]["fresh"] > 0
-        assert asked[shipped_again]["fresh"] == 0
-        assert [len(translator.requests) > 0 for translator in mac.translators] == [True, True, False]
+    def _reached_haiku(self, haiku: FakeTranslator) -> FakeTranslator:
+        self.haiku.append(haiku)
+        return haiku
+
+    def test_set_is(self, clips: Sequence[Tiny]) -> None:
+        self._clips = {each.clip.name: each for each in clips}
+        self._test_sets("maker").keep("eng_Latn", [each.clip for each in clips], "tiny Clips")
+
+    def _test_sets(self, machine: str) -> KeptTestSets:
+        return KeptTestSets(self._folder / "material", self.shelf, self._folder / machine)
+
+    def rents(self) -> list[FakeGpu]:
+        """Asks for the Test set's Stored model outputs: the GPUs that rented."""
+        before = len(self.runpod.gpus)
+        bench(["make-stored-model-outputs", "eng_Latn"], self.outside)
+        return self.runpod.gpus[before:]
+
+    def runs_on(self, gpu: FakeGpu, each_clip: timedelta = timedelta(minutes=2)) -> list[str]:
+        """Runs what `gpu` was rented to, taking `each_clip` to hear a Clip, until it ends itself: the Clips it heard."""
+        heard: list[str] = []
+        names = iter(clips_of(gpu))
+
+        def listener() -> FakeListener:
+            asyncio.run(self.clock.sleep(each_clip.total_seconds()))
+            heard.append(next(names))
+            return FakeListener(self._clips[heard[-1]].heard, BUILDS)
+
+        heard_on_the_gpu(read_settings(gpu.settings, HearingOrder), self._test_sets(gpu.id), listener, self.clock)
+        assert self.clock.now() < gpu.stop_at, "RunPod stopped it first, and still bills for it"
+        self.runpod.exits(gpu)
+        return heard
+
+    def run(self, *words: str) -> "Run":
+        """The run that scripts/bench `words` kept."""
+        before = self.runs()
+        bench(words, self.outside)
+        (kept,) = self.runs() - before
+        # The next starts later.
+        asyncio.run(self.clock.sleep(60))
+        return Run(self.mac.runs / kept)
+
+    def runs(self) -> set[str]:
+        return {run.name for run in self.mac.runs.iterdir()} if self.mac.runs.exists() else set()
+
+    def config(self, **entries: str) -> str:
+        """A Config file: the shipped Config but for `entries`."""
+        text = SHIPPED_CONFIG.read_text()
+        for name, value in entries.items():
+            text, found = re.subn(rf"^{name} = .*$", f"{name} = {value}", text, flags=re.MULTILINE)
+            assert found == 1, f"the shipped Config holds {name} {found} times"
+        file = self._folder / f"{'-'.join(entries)}.toml"
+        file.write_text(text)
+        return str(file)
+
+    def views(self, run: "Run") -> Callable[[str], bytes]:
+        """The Viewer on `run`: what it serves at an address."""
+        bench(["view", run.folder.name], self.outside)
+        page = self._shown[-1]
+
+        async def got(address: str) -> bytes:
+            transport = httpx2.ASGITransport(page)
+            async with httpx2.AsyncClient(transport=transport, base_url="http://viewer.test") as browser:
+                return (await browser.get(address)).raise_for_status().content
+
+        return lambda address: asyncio.run(got(address))
+
+    def viewed(self, run: "Run") -> dict[str, Any]:
+        """All the Viewer's page is given of `run`."""
+        viewed: dict[str, Any] = json.loads(self.views(run)("/viewed"))
+        return viewed
+
+
+@dataclass(frozen=True)
+class Run:
+    """A run kept in `folder`."""
+
+    folder: Path
+
+    @property
+    def results(self) -> dict[str, Any]:
+        results: dict[str, Any] = json.loads((self.folder / "results.json").read_text())
+        return results
+
+    @property
+    def comparison(self) -> dict[str, Any]:
+        comparison: dict[str, Any] = json.loads((self.folder / "comparison.json").read_text())
+        return comparison
+
+    @property
+    def conditions(self) -> dict[str, dict[str, Any]]:
+        return {each["condition"]: each for each in self.results["conditions"]}
+
+
+def heard(folder: Path, *clips: Tiny) -> Owner:
+    """The owner, each of `clips` heard already."""
+    owner = Owner(folder, clips)
+    for gpu in owner.rents():
+        owner.runs_on(gpu)
+    return owner
+
+
+def clips_of(gpu: FakeGpu) -> list[str]:
+    """The Clips `gpu` was rented to hear."""
+    names: list[str] = json.loads(gpu.settings["HEARING_CLIPS"])
+    return names
+
+
+# A Clip in which each thing that can go wrong with a word goes wrong once, more than 5 seconds from the next, as scoring
+# lines up a word said with one shown up to 5 seconds away. 20 words are said: 12 by Ann, 8 by Bob.
+MEETING = talking(
+    "meeting",
+    Line("ann", 0.5, "apple banana cherry dates"),
+    # One word is shown wrong. Bob is far from the second Phone.
+    Line("bob", 4.5, "elder figs grape honey", heard="elder figs grape hazel", on=("phone-1",)),
+    # Four words that the first Phone doesn't hear.
+    Line("ann", 8.5, "iris jam kiwi lemon", on=("phone-2",)),
+    Line("ann", 16.5, "rice salt tea umber"),
+    # Four words of Bob's, taken for Ann's.
+    Line("bob", 24.5, "nut olive peach quince", voice="ann"),
+    # Two words that nobody said, in Bob's voice.
+    Line("bob", 34.5, "", heard="vine wheat", on=("phone-1",)),
+)
+# One in which nothing goes wrong, of 10 words.
+PLAIN = talking(
+    "plain",
+    Line("ann", 0.5, "apple banana cherry dates elder figs"),
+    Line("bob", 6.5, "grape honey iris jam", on=("phone-1",)),
+)
+# Ann alone, 12 words, the middle 4 taken for someone else's.
+SPLIT = talking(
+    "split",
+    Line("ann", 0.5, "apple banana cherry dates"),
+    Line("ann", 4.5, "elder figs grape honey", voice="bob"),
+    Line("ann", 8.5, "iris jam kiwi lemon"),
+)
+# Two people in clauses, for translating.
+CLAUSES = talking(
+    "clauses",
+    Line("ann", 0.5, "apple banana cherry, dates elder figs grape"),
+    Line("bob", 12.5, "quince rice, salt tea umber.", heard="quince rice, salt sea umber."),
+)
+
+
+class TestTheFigures:
+    def test_who_said_what_is_scored_as_worked_out_by_hand(self, tmp_path: Path) -> None:
+        run = heard(tmp_path, MEETING, PLAIN, SPLIT).run("diarization")
+
+        alone, both = (run.conditions[f"2 speakers heard by {phones}"] for phones in ("1 phone", "2 phones"))
+        meeting_alone, meeting = (condition["clips"][0] for condition in (alone, both))
+        # Wrong of 20: 1 shown wrong, 2 added, and each of 4 under the wrong Voice twice, as missing from Bob's and added
+        # to Ann's. Heard by its first Phone alone, 4 more are missing.
+        assert (meeting["Word error rate"], meeting_alone["Word error rate"]) == (11 / 20, 15 / 20)
+        assert (meeting["Deletions"], meeting_alone["Deletions"]) == (0, 4 / 20)
+        assert (meeting["Insertions"], meeting_alone["Insertions"]) == (2 / 20, 2 / 20)
+        # Of 10 s said, Ann's Voice holds all 6 of hers, and either Voice 2 of Bob's 4; alone, 4 of hers.
+        assert (meeting["Coverage"], meeting_alone["Coverage"]) == (8 / 10, 6 / 10)
+        # Of 11 s shown, 6 in Ann's Voice are hers and 2 in Bob's are his; alone, 4 and 2 of 9.
+        assert (meeting["Purity"], meeting_alone["Purity"]) == pytest.approx((8 / 11, 6 / 9), abs=1e-4)
+        # Over both Clips each word weighs the same, but each Clip's share of speech does.
+        assert both["Word error rate"] == {"pooled": pytest.approx(11 / 30, abs=1e-4)}
+        assert both["Coverage"] == {"median": 0.9, "minimum": 0.8}
+        assert both["Speaker count error"] == {"speakers": 2, "voices_median": 2, "voices_farthest": 2}
+
+        split = run.conditions["1 speaker heard by 2 phones"]
+        assert split["Speaker count error"] == {"speakers": 1, "voices_median": 2, "voices_farthest": 2}
+        assert split["Coverage"]["minimum"] == pytest.approx(8 / 12, abs=1e-4)
+        assert "Purity" not in split
+
+    def test_translations_are_scored_by_what_the_reader_waited_for_and_read(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        run = owner.run(*TO_KOREAN)
+
+        condition = run.conditions["2 speakers heard by 2 phones"]
+        viewed = owner.viewed(run)
+        reader = viewed["this_run"]["clips"][1]["reader"]
+        # When the last word of each clause was said, and the clause as the reader reads it.
+        clauses = {"CHERRY,": 2.0, "GRAPE": 4.0, "RICE,": 13.5, "UMBER.": 15.0}
+        waited = sorted(
+            next(told["at"] for told in reader if word in told["message"].get("final", ())) - said
+            for word, said in clauses.items()
+        )
+        # Less the 2 seconds each of Haiku's answers takes in a run. A word is heard to end just before it does.
+        assert condition["Latency"] == {
+            "median": pytest.approx((waited[1] + waited[2]) / 2 - 2, abs=0.05),
+            "worst": pytest.approx(waited[3] - 2, abs=0.05),
+        }
+        # Nothing the reader read was taken back.
+        assert condition["Normalized erasure"] == {"median": 0, "worst": 0}
+        # Clauses of 3, 4, 2 and 3 words, each shown with its language before it.
+        assert condition["Quality estimate"] == {"median": 3.04, "worst": 4.05}
+        worst = viewed["worst_estimated"][1]["clauses"]
+        assert [each["said"] for each in worst][::3] == ["dates elder figs grape", "quince rice,"]
+
+
+class TestPayingOnce:
+    def test_haiku_is_asked_only_what_no_run_asked_before(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        # It is asked the same, only later, as Ann's and Bob's Bubbles end later.
+        patient = owner.config(bubble_pause_seconds="4.5")
+        another_model = owner.config(model='"another-haiku"')
+        for played in ((), (patient,), (another_model,), ()):
+            owner.run(*TO_KOREAN, *played)
+
+        asked = [len(haiku.requests) for haiku in owner.haiku]
+        assert asked[0] > 0
+        assert asked == [asked[0], 0, asked[0], 0]
+        # Nor does the Quality estimator judge a translation twice.
+        assert len(owner.estimator.estimated) == len(set(owner.estimator.estimated)) == 4
+
+    def test_a_clip_is_heard_on_a_gpu_once_and_none_is_rented_once_every_clip_is(self, tmp_path: Path) -> None:
+        owner = Owner(tmp_path, [PLAIN])
+        with pytest.raises(Stopped, match="plain"):
+            bench(["diarization"], owner.outside)
+        (first,) = owner.rents()
+        owner.runs_on(first)
+
+        assert owner.rents() == []
+        owner.test_set_is([PLAIN, SPLIT])
+        (second,) = owner.rents()
+        assert owner.runs_on(second) == ["split"]
+        assert owner.rents() == []
+
+    def test_what_gpus_heard_before_is_still_found(self, tmp_path: Path) -> None:
+        # Every Clip heard so far is kept by such a name. Made from the models' builds, the Recordings and the layout of
+        # what is kept, it changes only when one of those is meant to, as every Clip is then paid for again.
+        owner = heard(tmp_path, silent("one-second", 1))
+
+        kept = {name.rpartition("/")[0] for name in owner.shelf.files if name.startswith("stored-model-outputs/")}
+        assert kept == {
+            "stored-model-outputs/eng_Latn/"
+            "38e593d8f592305bdac92f3ef4eebae7c727e18bbe3479f2ab8afed706aaad61/"
+            "a4613ed98bd8a7d54d39e03c46c498e55c6a1c409315aae7e1b5dcf81daadf9f"
+        }
+
+
+class TestRentingGpus:
+    def test_a_gpu_slower_than_planned_ends_itself_before_runpod_stops_it_and_the_next_hears_the_rest(
+        self, tmp_path: Path
+    ) -> None:
+        owner = Owner(tmp_path, silents(20))
+        (slow,) = owner.rents()
+
+        # 11 Clips of 10 minutes fit in 2 hours, less the 5 minutes it takes to end.
+        assert owner.runs_on(slow, each_clip=timedelta(minutes=10)) == [f"clip-{n}" for n in range(1, 12)]
+        (next_one,) = owner.rents()
+        assert clips_of(next_one) == [f"clip-{n}" for n in range(12, 21)]
+        owner.runs_on(next_one)
+        assert (owner.rents(), owner.runpod.still_rented) == ([], [])
+
+    def test_many_clips_are_shared_out_so_that_each_gpu_has_time_for_its_own(self, tmp_path: Path) -> None:
+        owner = Owner(tmp_path, silents(100))
+
+        gpus = owner.rents()
+
+        assert sorted(name for gpu in gpus for name in clips_of(gpu)) == sorted(f"clip-{n}" for n in range(1, 101))
+        for gpu in gpus:
+            # As measured, 112 seconds a Clip, after up to 15 minutes of starting.
+            assert timedelta(minutes=15) + len(clips_of(gpu)) * timedelta(seconds=112) < timedelta(hours=2)
+            # The Front desk ends the GPUs it takes for its sessions'.
+            assert not gpu.name.startswith(SESSIONS)
+        # On a Card a quarter slower than measured, 2 would run past their stop.
+        assert len(gpus) == 3
+
+    def test_asked_again_while_its_gpus_still_hear_it_rents_no_more_and_names_them(self, tmp_path: Path) -> None:
+        owner = Owner(tmp_path, silents(100))
+        session = f"{SESSIONS}1"
+        asyncio.run(owner.runpod.rent(session, A_CARD, "", {}, owner.clock.now() + timedelta(hours=2)))
+        hearing = owner.rents()
+        assert len(hearing) == 3
+
+        said = bench(["make-stored-model-outputs", "eng_Latn"], owner.outside)
+
+        assert all(gpu.name in said for gpu in hearing)
+        assert session not in said
+        assert [gpu.name for gpu in owner.runpod.still_rented] == [session, *(gpu.name for gpu in hearing)]
+
+    @pytest.mark.parametrize("trouble", [None, Trouble.ANSWER_LOST])
+    def test_a_gpu_that_runpod_is_slow_to_own_up_to_is_never_rented_again(
+        self, tmp_path: Path, trouble: Trouble | None
+    ) -> None:
+        owner = Owner(tmp_path, silents(100))
+        owner.runpod.trouble = lambda ask: trouble if ask == "rent" else None
+        a_minute = timedelta(minutes=1)
+        owner.runpod.shows = lambda gpu: gpu if owner.clock.now() - gpu.rented_at >= a_minute else None
+
+        hearing = owner.rents()
+
+        assert sorted(name for gpu in hearing for name in clips_of(gpu)) == sorted(f"clip-{n}" for n in range(1, 101))
+        assert owner.rents() == []
+
+    @pytest.mark.parametrize("fails", ["has none free", "rent", "rented"])
+    def test_when_no_gpu_can_be_rented_it_says_so_and_the_next_ask_rents_them_all(
+        self, tmp_path: Path, fails: str
+    ) -> None:
+        owner = Owner(tmp_path, silents(100))
+        owner.runpod.has_free = lambda _card: fails != "has none free"
+        owner.runpod.trouble = lambda ask: Trouble.NOT_REACHED if ask == fails else None
+
+        with pytest.raises(Stopped):
+            owner.rents()
+
+        assert owner.runpod.gpus == []
+        owner.runpod.has_free, owner.runpod.trouble = lambda _card: True, lambda _ask: None
+        assert len(owner.rents()) == 3
+
+    def test_it_waits_for_a_run_already_playing_as_two_at_once_make_the_mac_swap(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, *silents(2))
+        playing, done = threading.Event(), threading.Event()
+
+        def a_run() -> bool:
+            with owner.mac.turn("another run"):
+                playing.set()
+                return done.wait(1)
+
+        with ThreadPoolExecutor() as beside:
+            run = beside.submit(a_run)
+            playing.wait()
+            owner.rents()
+            done.set()
+            done_while_it_played = run.result()
+
+        assert not done_while_it_played
+
+    def test_a_gpu_whose_hearing_hangs_ends_itself_and_keeps_its_log(self, tmp_path: Path) -> None:
+        (gpu,) = Owner(tmp_path, silents(1)).rents()
+        assert datetime.fromtimestamp(int(gpu.settings["HEARING_STOPPED_AT"]), gpu.stop_at.tzinfo) < gpu.stop_at
+        # The machine: what its script runs, but for a real download, install and hearing, and the shelf's folder.
+        machine, shelf = tmp_path / "machine", tmp_path / "shelf"
+        machine.mkdir()
+        shelf.mkdir()
+        with tarfile.open(shelf / "code.tar.gz", "w:gz") as code:
+            code.addfile(tarfile.TarInfo("src/voicewell/gpus/runpod/install.sh"))
+        for program, does in {
+            "curl": '[[ $* == *"-T "* ]] && cp "$(sed "s/.*-T \\([^ ]*\\).*/\\1/" <<< "$*")" "${@: -1}" || cat "${@: -1}"',
+            "python3": "echo Hearing; exec sleep 30",
+            "timeout": 'seconds=$1; shift; "$@" & hung=$!; sleep "$seconds"; kill "$hung"; wait "$hung"',
+        }.items():
+            (machine / program).write_text(f"#!/bin/bash\n{does}\n")
+            (machine / program).chmod(0o755)
+        now = int(shelf.stat().st_mtime)
+        settings = {**gpu.settings, "RENTAL_FOLDER": f"{shelf}/", "HEARING_STOPPED_AT": str(now + 2)}
+
+        ended = subprocess.run(
+            ["bash", "-c", gpu.start_script],
+            env={"PATH": f"{machine}:{os.environ['PATH']}", **settings},
+            timeout=20,
+            check=False,
+        )
+
+        assert ended.returncode != 0
+        assert "Hearing" in (shelf / gpu.settings["RENTAL_LOG"]).read_text()
+
+
+class TestAStoppedRun:
+    def test_a_run_that_stops_keeps_nothing_but_what_was_paid_for(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        whole = owner.run(*TO_KOREAN, owner.config(model='"another-haiku"'))
+        owner.estimator.cannot_load = True
+        # Stopped at its end, once Haiku has answered.
+        owner.estimator.model = "another estimator"
+        with pytest.raises(Stopped):
+            bench(TO_KOREAN, owner.outside)
+
+        assert owner.runs() == {whole.folder.name}
+        owner.estimator.cannot_load = False
+        after = owner.run(*TO_KOREAN)
+        assert after.comparison["last_run"]["run"] == whole.folder.name
+        assert [len(haiku.requests) > 0 for haiku in owner.haiku] == [True, True, False]
+
+    def test_a_run_killed_part_way_is_never_the_last_run_nor_shown(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        whole, killed = owner.run(*TO_KOREAN), owner.run(*TO_KOREAN)
+        # Its comparison is written last.
+        (killed.folder / "comparison.json").unlink()
+
+        assert owner.run(*TO_KOREAN).comparison["last_run"]["run"] == whole.folder.name
+        with pytest.raises(Stopped):
+            owner.viewed(killed)
+
+    def test_a_player_killed_for_want_of_memory_stops_the_run_rather_than_leaving_it_waiting(
+        self, tmp_path: Path
+    ) -> None:
+        owner = heard(tmp_path, CLAUSES)
+
+        class KillsThePlayers(SteppedClock):
+            async def sleep(self, seconds: float) -> None:
+                for player in multiprocessing.active_children():
+                    player.kill()
+                await asyncio.sleep(60)
+
+        owner.outside = replace(owner.outside, translator=lambda _entries: FakeTranslator(KillsThePlayers(), 0))
+        with pytest.raises(RuntimeError, match="clauses"):
+            bench(TO_KOREAN, owner.outside)
+
+        assert owner.runs() == set()
+
+    def test_a_run_plays_to_its_end_though_haiku_answers_after_it_was_given_up(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES, PLAIN)
+
+        class AnswersOnceAskedAgain(SteppedClock):
+            """Has each answer wait for the next request, so a Clip's last comes once the next Clip plays."""
+
+            waiting: asyncio.Event | None = None
+
+            async def sleep(self, seconds: float) -> None:
+                if self.waiting is not None:
+                    self.waiting.set()
+                self.waiting = asyncio.Event()
+                await self.waiting.wait()
+
+        owner.outside = replace(owner.outside, translator=lambda _entries: FakeTranslator(AnswersOnceAskedAgain(), 0))
+        gives_up = owner.config(time_limit_seconds="1.0", players="1", clips_a_player_plays_at_once="1")
+
+        run = owner.run(*TO_KOREAN, gives_up)
+
+        assert run.conditions["2 speakers heard by 2 phones"]["Latency"] == {"median": None, "worst": None}
+
+
+class TestComparing:
+    def test_a_run_is_compared_with_the_last_of_the_same_direction_figure_by_figure(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        # Bubbles that wait 7 seconds for more words are translated later.
+        patient = owner.config(bubble_pause_seconds="7.0")
+        first = owner.run(*TO_KOREAN)
+        slower = owner.run(*TO_KOREAN, patient)
+        same = owner.run(*TO_KOREAN, patient)
+        japanese = owner.run(*TO_JAPANESE)
+        quicker = owner.run(*TO_KOREAN)
+
+        assert first.comparison["last_run"] is japanese.comparison["last_run"] is None
+        for run, last in ((slower, first), (same, slower), (quicker, same)):
+            assert run.comparison["last_run"]["run"] == last.folder.name
+        assert same.comparison["conditions"] == same.comparison["clips"] == []
+        for condition in slower.comparison["conditions"]:
+            was, now = (run.conditions[condition["condition"]]["Latency"]["worst"] for run in (first, slower))
+            assert condition["moved"]["Latency.worst"] == {"last_run": was, "this_run": now}
+            # The translations stayed the same.
+            assert not any(figure.startswith("Quality estimate") for figure in condition["moved"])
+        assert len(slower.comparison["conditions"]) == 2
+
+        # The Viewer marks what moved, and each Error: one word is heard wrong in every run, and the clause that waits is slow.
+        for run, latency, wrong, slow in (
+            (first, "about the same", "found", None),
+            (slower, "worse", "still there", "new"),
+            (same, "about the same", "still there", "still there"),
+            (quicker, "better", "still there", "fixed"),
+        ):
+            viewed = owner.viewed(run)
+            errors = {each["error"]: each["status"] for each in viewed["errors"]}
+            assert {mark["moved"] for mark in viewed["whole_run"] if mark["name"] == "Latency, worst"} == {latency}
+            assert (errors["substitution"], errors.get("slow")) == (wrong, slow)
+
+
+class TestTheViewer:
+    def test_it_shows_what_was_said_what_the_phones_showed_and_each_error_where_it_happened(
+        self, tmp_path: Path
+    ) -> None:
+        owner = heard(tmp_path, MEETING, PLAIN)
+        run = owner.run("diarization")
+
+        viewed = owner.viewed(run)
+        clips = {clip["name"]: clip for clip in viewed["this_run"]["clips"]}
+        assert list(clips) == ["meeting, 1 phone", "plain, 1 phone", "meeting, 2 phones", "plain, 2 phones"]
+        found = [
+            (
+                each["place"],
+                each["error"],
+                each["from_s"],
+                each["to_s"],
+                *map(words_alone, (each["said"], each["this_run"])),
+            )
+            for each in viewed["errors"]
+        ]
+        shown_wrong = ("substitution", 6.0, 6.5, "honey", "hazel")
+        missed = ("deletion", 8.5, 10.5, "iris jam kiwi lemon", "")
+        taken_for_ann = ("speaker_confusion", 24.5, 26.5, "nut olive peach quince", "nut olive peach quince")
+        assert found == [
+            *(("meeting, 1 phone", *error) for error in (shown_wrong, missed, taken_for_ann)),
+            *(("meeting, 2 phones", *error) for error in (shown_wrong, taken_for_ann)),
+        ]
+
+        meeting = clips["meeting, 2 phones"]
+        assert [turn["words"][0]["text"] for turn in meeting["reference"]] == ["apple", "elder", "iris", "rice", "nut"]
+        for phone, (_, recording) in zip(meeting["phones"], MEETING.clip.phones, strict=True):
+            bubbles: dict[int, str] = {}
+            for told in (each["message"] for each in phone["received"] if each["message"]["kind"] == "bubble"):
+                bubbles[told["id"]] = " ".join(told["final"])
+            assert "elder figs grape hazel" in bubbles.values()
+            assert owner.views(run)(f"/recordings/meeting, 2 phones/{phone['name']}") == recording
+        # Why each line was saved, once it was said.
+        saved = [moment for moment in meeting["moments"] if moment["lane"] == "Lines"]
+        assert any("vine wheat" in moment["explanation"] and moment["at"] > 35.5 for moment in saved)
+
+    def test_each_error_listed_is_in_a_clip_the_run_played_so_it_opens(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, MEETING, PLAIN, SPLIT)
+        assert "voice_split" in {each["error"] for each in owner.viewed(owner.run("diarization"))["errors"]}
+        owner.test_set_is([MEETING, PLAIN])
+
+        viewed = owner.viewed(owner.run("diarization"))
+
+        # A Clip no longer played is not one whose Errors were fixed.
+        assert {each["place"] for each in viewed["errors"]} == {"meeting, 1 phone", "meeting, 2 phones"}
+
+    def test_a_run_is_shown_though_the_last_was_kept_by_an_older_viewer(self, tmp_path: Path) -> None:
+        owner = heard(tmp_path, CLAUSES)
+        old, new = owner.run(*TO_KOREAN), owner.run(*TO_KOREAN)
+        (old.folder / "viewer.json").write_text('{"clips": [{"title": "clauses"}]}')
+
+        viewed = owner.viewed(new)
+
+        assert viewed["last_run"] is None
+        assert len(viewed["this_run"]["clips"]) == 2
+        with pytest.raises(Stopped):
+            owner.viewed(old)
+
+
+def words_alone(said: str) -> str:
+    """`said` without who said it."""
+    return said.rpartition(": ")[2]

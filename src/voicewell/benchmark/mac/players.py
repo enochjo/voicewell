@@ -6,7 +6,7 @@ import itertools
 import multiprocessing
 import threading
 import warnings
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Connection
 from typing import Any
@@ -32,7 +32,14 @@ def played_in_parallel[T](
         for player in players:
             player.start()
     try:
-        played: list[T] = asyncio.run(_served(names, [mine for mine, _ in ends], each_at_once, translator))
+        played: list[T] = asyncio.run(
+            _served(
+                names,
+                {mine: each.sentinel for (mine, _), each in zip(ends, players, strict=True)},
+                each_at_once,
+                translator,
+            )
+        )
     except BaseException:
         # A player may be waiting on an answer that will never come.
         for player in players:
@@ -45,10 +52,10 @@ def played_in_parallel[T](
 
 
 async def _served[T](
-    names: Sequence[str], players: Sequence[Connection], each_at_once: int, translator: Translator
+    names: Sequence[str], players: Mapping[Connection, int], each_at_once: int, translator: Translator
 ) -> list[T]:
-    """Hands the players names in turn until each plays `each_at_once`, answering each Translation request they
-    ask, until every name is played, then tells them they are done. Raises what a player or the translator did."""
+    """Has `players`, each with what can be read once its process is over, play every name, `each_at_once` at most, their
+    Translation requests answered. Raises what a player or the translator did, or that a player died."""
     loop = asyncio.get_running_loop()
     waiting = list(reversed(names))
     played: dict[str, T] = {}
@@ -75,12 +82,7 @@ async def _served[T](
             finished.set_exception(failure)
 
     def heard_from(player: Connection) -> None:
-        try:
-            said = player.recv()
-        except EOFError:
-            stopped = ", ".join(sorted(playing[player]))
-            said = ("failed", RuntimeError(f"The player of {stopped} stopped without a word."))
-        match said:
+        match said := player.recv():
             case ("translate", int() as number, ToTranslate() as request):
                 asks(player, number, translator.translate(request))
             case ("played", str() as name, value):
@@ -96,8 +98,16 @@ async def _served[T](
             case _:
                 raise AssertionError(f"A player said {said!r}.")
 
-    for player in players:
+    # Seen by its process, as its connection stays open: a player the Mac killed for want of memory would be waited on for good.
+    def died(player: Connection) -> None:
+        loop.remove_reader(players[player])
+        if not finished.done():
+            stopped = ", ".join(sorted(playing[player]))
+            finished.set_exception(RuntimeError(f"The player of {stopped} stopped without a word."))
+
+    for player, over in players.items():
         loop.add_reader(player.fileno(), heard_from, player)
+        loop.add_reader(over, died, player)
     # Shared out a name at a time, so the players' loads stay even.
     for _ in range(each_at_once):
         for player in players:
@@ -105,8 +115,9 @@ async def _served[T](
     try:
         await finished
     finally:
-        for player in players:
+        for player, over in players.items():
             loop.remove_reader(player.fileno())
+            loop.remove_reader(over)
         for task in asking:
             task.cancel()
         await asyncio.gather(*asking, return_exceptions=True)
@@ -141,9 +152,12 @@ class _AskingTheMac:
     def __init__(self, mac: Connection) -> None:
         self._mac = mac
         self._numbers = itertools.count()
-        # Each request still unanswered, by its number: the loop that asked, and what its answer is set on.
+        # Each request still waited on, by its number: the loop that asked, and what its answer is set on.
         self._waiting: dict[int, tuple[asyncio.AbstractEventLoop, asyncio.Future[Any]]] = {}
         self._saying = threading.Lock()
+        # Held while one is answered or given up. Not the lock above, as whoever says something long waits for the Mac to
+        # hear it, and the Mac may be waiting to be heard itself.
+        self._answering = threading.Lock()
 
     async def translate(self, request: ToTranslate) -> Translation | None:
         loop = asyncio.get_running_loop()
@@ -152,7 +166,12 @@ class _AskingTheMac:
             number = next(self._numbers)
             self._waiting[number] = (loop, answered)
             self._mac.send(("translate", number, request))
-        answer: Translation | None = await answered
+        try:
+            answer: Translation | None = await answered
+        finally:
+            # Given up, as past its time limit, it may be answered once its loop is closed.
+            with self._answering:
+                del self._waiting[number]
         return answer
 
     def said(self, saying: object) -> None:
@@ -161,6 +180,15 @@ class _AskingTheMac:
             self._mac.send(saying)
 
     def answered(self, number: int, answer: object) -> None:
-        """The answer to the request numbered `number`, as the Benchmark's own process sends it, handed to its loop."""
-        loop, waiting = self._waiting.pop(number)
-        loop.call_soon_threadsafe(waiting.set_result, answer)
+        """The answer to the request numbered `number`, as the Benchmark's own process sends it, handed to its loop; nothing for
+        one given up."""
+        with self._answering:
+            if (asked := self._waiting.get(number)) is not None:
+                loop, waiting = asked
+                loop.call_soon_threadsafe(_told, waiting, answer)
+
+
+def _told(waiting: asyncio.Future[Any], answer: object) -> None:
+    # It may have been given up a moment ago.
+    if not waiting.done():
+        waiting.set_result(answer)

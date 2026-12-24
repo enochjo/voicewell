@@ -1,12 +1,13 @@
-"""Drift: a Local speaker whose recent speech sounds less like its own than like another Voice's. It is only flagged in
-the Trace, never acted on."""
+"""Drift: a Local speaker whose recent speech sounds less like its own than like another Voice's. It is only told to
+whoever watches, never acted on."""
 
 from collections.abc import Callable, Iterable
 
+from voicewell.session.transcript.events import SpeakerDrifted, VoiceThen
 from voicewell.session.transcript.local_speakers import LocalSpeaker
-from voicewell.session.transcript.sayings import Sayings
 from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNumbers
 from voicewell.session.transcript.voices import Voices
+from voicewell.session.watcher import Watcher
 
 # How far back a Local speaker's recent speech reaches: the 30 s stretches the Test set was found free of drift over
 # (docs/research/trusting-each-phones-local-speakers.md).
@@ -16,15 +17,15 @@ RECENT_SECONDS = 30.0
 class DriftWatch:
     """Watches Local speakers for drift, by the Voice decision `decision`, against `voices`."""
 
-    def __init__(self, decision: VoiceDecisionNumbers, voices: Voices, say: Sayings) -> None:
+    def __init__(self, decision: VoiceDecisionNumbers, voices: Voices, watcher: Watcher) -> None:
         self._decision = decision
         self._voices = voices
-        self._say = say
+        self._watcher = watcher
         # How many of each Local speaker's Turns had ended when last watched, and whether it was drifting then.
         self._ended: dict[LocalSpeaker, int] = {}
         self._drifting: dict[LocalSpeaker, bool] = {}
 
-    def watch(self, locals_: Iterable[LocalSpeaker], called: Callable[[int], str]) -> None:
+    def watch(self, locals_: Iterable[LocalSpeaker], called: Callable[[int], VoiceThen]) -> None:
         """Flags each watched one of `locals_` whose last RECENT_SECONDS of ended Turns start to sound more like another
         Voice, or someone new, than its speech before them; once, until it sounds like itself again."""
         for local in locals_:
@@ -44,4 +45,7 @@ class DriftWatch:
             if self._drifting[local] and not was:
                 _, chances = self._decision.chances(speech, heard)
                 sounds_like = None if likeliest is None else called(others[likeliest - 1][0])
-                self._say.drifted(local, (recent[0][0][0], to), sounds_like, chance, its_own=chances[0])
+                since = recent[0][0][0]
+                self._watcher.saw(
+                    SpeakerDrifted(local.phone, local.speaker, since, to, sounds_like, chance, its_own=chances[0])
+                )

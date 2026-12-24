@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Benchmark on the Mac: diarization, translation <from>→<to>, make-stored-model-outputs <code>, fit-scorers <file> or
-# view <run>; alone, or given anything else, it lists these commands.
+# The Benchmark on the Mac: diarization, translation <from>→<to>, view <run>, make-clips, make-stored-model-outputs <code> or
+# fit-scorers; alone, or given anything else, it lists these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/shared_shell/accounts.sh
@@ -12,6 +12,6 @@ if [[ ${1:-} == view ]]; then
 fi
 
 settings=()
-for pair in "${KEYCHAIN_SETTINGS[@]}"; do settings+=("${pair%%:*}=$(key "${pair#*:}" || true)"); done
+for name in $(settings_of bench); do settings+=("$name=$(setting "$name" || true)"); done
 MAC_BENCHMARK_FOLDER="$(benchmark_folder)" \
   exec env "${settings[@]}" uv run --locked bench "$@"

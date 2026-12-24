@@ -1,5 +1,5 @@
-"""The comments check, on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment over
-its length, and each interface comment naming an issue or a decision record, and exits 1 if there is any."""
+"""The comments check, on every Python, shell and TypeScript file git keeps. Run by scripts/check; prints each comment too long
+or too wide, and each interface comment naming an issue or a decision record, and exits 1 if there is any."""
 
 import ast
 import io
@@ -15,6 +15,9 @@ from checkout import ROOT, is_shell_script, kept_files
 FUNCTION_LINES = 2
 CLASS_OR_MODULE_LINES = 4
 INSIDE_LINES_IN_A_ROW = 2
+# In characters. Code is laid out at 120, but no formatter wraps a comment. Those that reviews refused had 165 to 286.
+WIDEST_LINE = 160
+A_COMMENTS_LINE = re.compile(r"\s*(#|//|/?\*)")
 # An issue, pull request, spec or decision record by its number.
 NUMBERED = re.compile(r"#\d{2,5}\b|\b(?:ADR|issue|spec)\s+#?\d+|\bdocs/adr/", re.IGNORECASE)
 # Marks for a tool, not comments for a reader.
@@ -48,6 +51,23 @@ def docstring_breaches(path: Path, source: str) -> list[str]:
 
 def numbered(where: str, comment: str) -> list[str]:
     return [f"{where}: an interface comment names {found[0]}" for found in NUMBERED.finditer(comment)]
+
+
+def lines_too_wide(path: Path, source: str) -> list[str]:
+    """Each line of `source` that starts as a comment, or in Python is in a docstring, and is too wide."""
+    commented = {number for number, line in enumerate(source.splitlines(), start=1) if A_COMMENTS_LINE.match(line)}
+    if path.suffix == ".py":
+        for node in ast.walk(ast.parse(source, filename=str(path))):
+            match node:
+                case ast.Expr(value=ast.Constant(value=str())):
+                    commented |= set(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+                case _:
+                    pass
+    return [
+        f"{path.relative_to(ROOT)}:{number}: a comment's line has {len(line)} characters, over {WIDEST_LINE}"
+        for number, line in enumerate(source.splitlines(), start=1)
+        if number in commented and len(line) > WIDEST_LINE
+    ]
 
 
 def runs_over_limit(path: Path, comment_lines: list[int]) -> list[str]:
@@ -119,14 +139,18 @@ def check_comments() -> int:
         if name.endswith(TYPESCRIPT) and not (ROOT / name).read_text().startswith(GENERATED)
     ]
     breaches += typescript_breaches(typescript)
+    for path in typescript:
+        breaches += lines_too_wide(path, path.read_text())
     for name in files:
         path = ROOT / name
         if name.endswith(".py"):
             source = path.read_text()
             breaches += docstring_breaches(path, source)
             breaches += runs_over_limit(path, python_comment_lines(source))
+            breaches += lines_too_wide(path, source)
         elif is_shell_script(name):
             breaches += runs_over_limit(path, shell_comment_lines(path.read_text()))
+            breaches += lines_too_wide(path, path.read_text())
     for breach in breaches:
         print(breach)
     return 1 if breaches else 0

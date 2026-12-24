@@ -2,22 +2,20 @@
 `Metrics`, as its kept results are read, and its `Benchmark`, as a run plays it."""
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from voicewell.benchmark.clips import Clip
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.parts.metric import Metric
 from voicewell.benchmark.scoring import ClipScore
-from voicewell.benchmark.stored_outputs.hand_offs import HandOffs
-from voicewell.benchmark.stored_outputs.on_shelf import PlayedBack, StoredModelOutputsOnShelf
-from voicewell.benchmark.viewer_file import ViewerClause
-from voicewell.played_table import Dials
+from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
+from voicewell.benchmark.stored_outputs.transcripts import Transcripts
+from voicewell.benchmark.test_set import Clip
+from voicewell.played_table import Played
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import Config
-from voicewell.shared import languages
+from voicewell.shared.languages import LANGUAGES
 
 # The two benchmarks by name, as scripts/bench is asked for them and a run's results keep them.
 type BenchmarkPart = Literal["diarization", "translation"]
@@ -46,7 +44,7 @@ class TranslationDirection:
 
     def said(self) -> str:
         """As the owner reads it: "English → Korean"."""
-        return f"{languages.english_name(self.source)} → {languages.english_name(self.target)}"
+        return f"{LANGUAGES[self.source].english_name} → {LANGUAGES[self.target].english_name}"
 
 
 @dataclass(frozen=True)
@@ -74,28 +72,39 @@ class Identity:
         return (results["part"], results.get("direction")) == (kept["part"], kept.get("direction"))
 
 
-# Each kind of Error a Clause may be, by its name in the Errors list.
-type ClauseErrorKind = Literal["Haiku explained instead of translating", "Left untranslated", "Slow to appear"]
-# Whether a Clause, said as `said` and shown to its reader at last as `shown` after `latency_s` seconds, is an Error.
-type ClauseRule = Callable[[str, str, float], bool]
-
-
 @dataclass(frozen=True)
 class Metrics:
-    """A benchmark as the results of a run of it, `identity`, are read: its Metrics, in order; each kind of Error a Clause
-    may be, and its rule, in the order listed; and how the run whose results it is given played, line by line."""
+    """A benchmark as the results of a run of it, `identity`, are read: its Metrics, in order; and how the run whose results
+    it is given played, line by line."""
 
     identity: Identity
     every: tuple[Metric, ...]
-    clause_rules: Mapping[ClauseErrorKind, ClauseRule]
     run_said: Callable[[dict[str, Any]], list[str]]
+
+
+@dataclass(frozen=True)
+class ReadClause:
+    """A Clause the reader was shown in its Target language: the Final words it translates; its translation as it
+    first showed and as it showed last; when its words were said, from the first's start to the last's end, on the
+    first Phone's Recording; when its translation first reached the reader, on the session's clock; its Latency, in
+    seconds; and the Quality estimate of each form, first and final, None where not estimated."""
+
+    said: str
+    first: str
+    final: str
+    from_s: float
+    to_s: float
+    shown_at: float
+    latency_s: float
+    first_estimate: float | None
+    final_estimate: float | None
 
 
 class Figures(Protocol):
     """One Clip's figures as one Condition played it."""
 
     @property
-    def clauses(self) -> tuple[ViewerClause, ...]:
+    def clauses(self) -> tuple[ReadClause, ...]:
         """Each Clause its reader was shown; none for a benchmark that translates nothing."""
         ...
 
@@ -106,28 +115,27 @@ class Figures(Protocol):
 
 @dataclass(frozen=True)
 class ToPlay:
-    """What a run plays and by what: the Mac; each Clip of its Test set, and each Clip play by its name, in order, a Clip
-    heard by some of its Phones; their Stored model outputs; and the checkout and Config that play them."""
+    """What a run plays and by what: the Mac; each Clip of its Test set, whole; the Stored model outputs it is played from, and
+    what its Transcript told, once kept; and the Config that plays it."""
 
     mac: Mac
     clips: tuple[Clip, ...]
-    plays: Mapping[str, Clip]
     stored_outputs: StoredModelOutputsOnShelf
-    code: Path
+    transcripts: Transcripts
     config: Config
+
+
+# Plays one Clip, heard by some of its Phones, any Translation request asked of the translator it is handed.
+type PlayClip = Callable[[Clip, Translator], Awaitable[Played]]
 
 
 @dataclass(frozen=True)
 class Playing[F: Figures]:
-    """How one run plays: each Clip's dials, by its name; who answers the Translation requests, `answered_after_s` after
-    each is asked for on the session clock; the reader Phone and its language; the hand-offs reused, each None for none;
-    and the work once all have played, giving their figures after it and what else the results keep."""
+    """How one run plays: each Clip by `play`, in a process of its own; its Translation requests answered by `translator`, in the
+    Benchmark's; and the work once all have played, giving their figures after it and what else the results keep."""
 
-    dials: Callable[[str], Dials]
+    play: PlayClip
     translator: Translator
-    answered_after_s: float
-    reader: tuple[str, str] | None
-    hand_offs: HandOffs | None
     finished: Callable[[list[F]], tuple[list[F], dict[str, Any]]]
 
 
@@ -143,8 +151,8 @@ class Benchmark[F: Figures](Protocol):
         """How `run` plays. Raises Stopped, in one line, when it can't."""
         ...
 
-    def figures(self, clip: Clip, back: PlayedBack, scored: ClipScore) -> F:
-        """`clip`'s figures as `back` played it, its words `scored`."""
+    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> F:
+        """`clip`'s figures as `played`, its words `scored`."""
         ...
 
     def condition(self, clips: Sequence[F]) -> dict[str, Any]:

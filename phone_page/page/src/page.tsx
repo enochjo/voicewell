@@ -1,10 +1,10 @@
-// The Phone page's thin runner: it hands what the pure piece decides to its World and draws the place it gives,
+// The Phone page's thin runner: it hands what the core decides to its World and draws the place it gives,
 // deciding nothing itself (CODING_STANDARDS.md, functional core, imperative shell).
 import { createRoot, type Root } from "react-dom/client";
+import { invitedShown, unansweredShown } from "./core/joining";
+import type { Place } from "./core/place";
+import { type PageStep, pageAfter, pageOpened, type WholePage } from "./core/whole_page";
 import { SentencePlace } from "./parts/sentence";
-import { invitedShown, unansweredShown } from "./pure_piece/joining";
-import type { Place } from "./pure_piece/place";
-import { type PageStep, pageAfter, pageOpened, type WholePage } from "./pure_piece/whole_page";
 import { Session } from "./session/session";
 import { Invited } from "./start/invited";
 import { Start } from "./start/start";

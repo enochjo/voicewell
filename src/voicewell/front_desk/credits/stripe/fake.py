@@ -9,6 +9,7 @@ from collections.abc import Mapping
 import httpx2
 
 from voicewell.front_desk.credits.stripe import Payment
+from voicewell.front_desk.database import AccountId
 
 # The header the fake signs each delivery in, as Stripe does, with a secret no test knows.
 SIGNATURE_HEADER = "Stripe-Signature"
@@ -25,14 +26,14 @@ class FakeStripe:
         self.loses_answers = False
         self._numbers = itertools.count(1)
         # Every Checkout page made, by its address: the Account it is for and the cents it asks.
-        self.checkouts: dict[str, tuple[str, int]] = {}
+        self.checkouts: dict[str, tuple[AccountId, int]] = {}
         # Every partial refund made, in cents, in the order made, by the id of the payment it is of.
         self.refunds: dict[str, list[int]] = {}
         # What each payment made paid, in cents, by its id, and the key of every refund asked.
         self._paid: dict[str, int] = {}
         self._keys: set[str] = set()
 
-    async def checkout(self, account: str, cents: int) -> str:
+    async def checkout(self, account: AccountId, cents: int) -> str:
         address = f"https://checkout.stripe.test/{next(self._numbers)}"
         self.checkouts[address] = (account, cents)
         return address

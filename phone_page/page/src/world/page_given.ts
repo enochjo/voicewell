@@ -1,6 +1,6 @@
 // What every part of the Phone page is drawn under, so no part hands it down to another.
 import { createContext, useContext } from "react";
-import type { SignIn } from "../pure_piece/sign_in";
+import type { SignIn } from "../core/sign_in";
 import { type Clock, realClock } from "./clock";
 import type { Happened, World } from "./world";
 

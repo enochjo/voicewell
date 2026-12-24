@@ -9,7 +9,7 @@ import { Stepper } from "./stepper";
 import type { ViewerClip, ViewerPhone } from "./viewer_file";
 
 // The phone `width` px wide showing `place`, that of the Phone heard, or, while `reading`, of the reader Phone, in
-// `target`; a switch between them, asking to `setReading`; a picker of the Phone heard; and Who is who.
+// `target`, null for a run with none; what picks which, asking to `setReading`; and Who is who.
 export function PhoneColumn({
   width,
   clip,
@@ -23,7 +23,7 @@ export function PhoneColumn({
   readonly width: number;
   readonly clip: ViewerClip;
   readonly place: Place;
-  readonly target: string;
+  readonly target: string | null;
   readonly reading: boolean;
   readonly setReading: (reading: boolean) => void;
   readonly player: Player;
@@ -32,7 +32,7 @@ export function PhoneColumn({
   return (
     <>
       <Phone width={width} place={place} />
-      <ReaderSwitch target={target} reading={reading} setReading={setReading} />
+      {target === null ? null : <ReaderSwitch target={target} reading={reading} setReading={setReading} />}
       {reading ? null : <PhonePicker phones={clip.phones} chosen={player.heard} choose={player.hear} />}
       <WhoIsWho clip={clip} colourOf={colourOf} />
     </>

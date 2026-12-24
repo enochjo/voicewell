@@ -14,5 +14,7 @@
 **/__pycache__/
 # Tests sit beside the programs they test, and no deployed program holds one.
 **/test_*.py
-# Only the session tests and the Benchmark play Phones; no deployed program loads the Played table (pyproject.toml's contracts).
+# What no deployed program loads, as one of pyproject.toml's import rules says.
 src/voicewell/played_table/
+src/voicewell/on_the_mac.py
+src/voicewell/front_desk/trials.py

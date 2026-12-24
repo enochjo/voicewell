@@ -1,10 +1,10 @@
 // The parts more than one place of the Phone page is drawn with: its buttons, a field for a name, choices and a switch.
 // Their look is parts.css.
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { nameOf } from "../core/languages";
 import { TURNS, useChanged } from "../look/motion";
-import { nameOf } from "../pure_piece/languages";
 import { usePage } from "../world/page_given";
-import { targetLanguages } from "../world/phone_link";
+import { targetLanguages } from "../world/session_messages";
 import "./parts.css";
 
 const filled = (look: string) =>

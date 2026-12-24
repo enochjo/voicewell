@@ -1,8 +1,9 @@
 // You're invited: "Join Family, reading in English", the button that does it, and the languages to choose from.
+
+import { invitedShown } from "../core/joining";
+import type { PlaceOf } from "../core/place";
 import { LanguageChoices, MainButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
-import { invitedShown } from "../pure_piece/joining";
-import type { PlaceOf } from "../pure_piece/place";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
 

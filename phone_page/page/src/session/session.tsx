@@ -1,11 +1,11 @@
 // The session, from the tap that starts it until after its end: one conversation down the page. Voicewell speaks in it
 // first, last, and about whatever is wrong.
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { conversationOn, namingShown } from "../core/conversation";
+import { menuShown } from "../core/menu";
+import type { Place, PlaceOf } from "../core/place";
+import { startWaitedOn } from "../core/start_up";
 import { FOLDS, useChanged, useKeptUntilGone, useSent } from "../look/motion";
-import { conversationOn, namingShown } from "../pure_piece/conversation";
-import { menuShown } from "../pure_piece/menu";
-import type { Place, PlaceOf } from "../pure_piece/place";
-import { startWaitedOn } from "../pure_piece/start_up";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
 import { Ending } from "./ending";

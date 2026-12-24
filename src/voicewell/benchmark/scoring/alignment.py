@@ -16,7 +16,7 @@ from meeteval.wer.matching.greedy_combination_matching import (
 from meeteval.wer.preprocess import preprocess
 from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_distance
 
-from voicewell.shared import languages
+from voicewell.benchmark.scoring.units import scoring_units
 
 # A word counts as right only if the Transcript places it within this many seconds of when it was said: CHiME-8's
 # tolerance, set by the decision "Words are scored by tcpWER".
@@ -67,7 +67,7 @@ _TIMED: dict[str, Any] = {
 def scored_text(text: str, language: str) -> str:
     """`text`, written in `language`, as it is scored: cleaned up, each scoring unit, a word or a character, one
     space-separated word of it, as MeetEval scores them; "" if nothing is left."""
-    return " ".join(languages.scoring_units(text, language))
+    return " ".join(scoring_units(text, language))
 
 
 # MeetEval's meeteval.wer.tcpwer for one session, from its own public parts and settings, without its refusal past 20

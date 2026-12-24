@@ -9,34 +9,37 @@ from pathlib import Path
 from typing import Any
 
 from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.parts import Benchmark
-from voicewell.benchmark.run.conditions import Conditions
+from voicewell.benchmark.parts.part import Benchmark
+from voicewell.benchmark.run.conditions import prepared
 from voicewell.benchmark.run.folder import PlayedBy, RunFolder
 from voicewell.benchmark.run.played import PlayedConfig, PlayedOn
+from voicewell.benchmark.test_set import KeptTestSets
 
-__all__ = ["Conditions", "PlayedConfig", "PlayedOn", "RunFolder", "play"]
+__all__ = ["PlayedConfig", "PlayedOn", "RunFolder", "play"]
 
 
-def play(mac: Mac, conditions: Conditions, benchmark: Benchmark[Any], commit: PlayedOn, config: PlayedConfig) -> Path:
-    """Plays `benchmark` in `conditions` by its working copy at `commit` and `config`, compares it with the last run,
-    and returns its run folder. Raises Stopped, keeping nothing, in one sentence, when it can't play."""
+def play(
+    mac: Mac, test_sets: KeptTestSets, benchmark: Benchmark[Any], code: PlayedOn, config: PlayedConfig
+) -> RunFolder:
+    """Plays `benchmark` by its working copy, at `code`, and `config`, compares it with the last run, and gives its folder.
+    Raises Stopped, keeping nothing, when it can't play."""
     # The run's own time runs from here to its comparison, but for waiting its turn.
     started = mac.clock.now()
-    prepared = conditions.prepared(mac, benchmark, config.config)
-    print(prepared.expected(), flush=True)
+    ready = prepared(mac, test_sets, benchmark, config.config)
+    print(ready.expected(), flush=True)
     readied = mac.clock.now() - started
     identity = benchmark.metrics.identity
     name = f"{started:%Y-%m-%d-%H%M}-{identity.name}"
     with mac.turn(name):
         # Found inside the turn, so a run kept by another checkout meanwhile is the last run.
         last = RunFolder.last(mac.runs, identity)
-        folder = mac.new_folder(mac.runs, name)
-        with _kept_only_if_whole(folder):
+        folder = RunFolder(mac.new_folder(mac.runs, name))
+        with _kept_only_if_whole(folder.path):
             began = mac.clock.now()
-            figures, viewed = prepared.played(began)
+            figures, viewer_file = ready.played()
             took = (mac.clock.now() - began).total_seconds()
-            RunFolder.keep(folder, identity, PlayedBy(began, took, commit, config), figures, viewed)
-            RunFolder(folder).compare(last, readied.total_seconds() + took)
+            folder.keep(identity, PlayedBy(began, took, code, config), figures, viewer_file)
+            folder.compare(last, readied.total_seconds() + took)
     return folder
 
 

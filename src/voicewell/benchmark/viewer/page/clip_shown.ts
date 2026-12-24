@@ -2,15 +2,16 @@
 // said, shown and done inside, what is near the playhead, who is who, and its scores.
 import { type Place, placesShown } from "../../../../../phone_page/page/src/shown_elsewhere";
 import { recordingAt, sessionAt } from "./session_clock";
-import type {
-  Lane,
-  ScoredMetric,
-  ScoredRow,
-  TraceEntry,
-  Turn,
-  ViewerClip,
-  ViewerPhone,
-  WrongWord,
+import {
+  errorKinds,
+  type Lane,
+  type Moment,
+  type ScoredMetric,
+  type Turn,
+  type ViewerClip,
+  type ViewerPhone,
+  type VoiceThen,
+  type WrongWord,
 } from "./viewer_file";
 
 // A Clip as the Viewer shows it: worked out once, then asked at each moment.
@@ -20,8 +21,8 @@ export interface ClipShown {
   // The Phone page's place on the reader Phone, reading in the run's Target language, at the session's moment
   // `session`.
   readonly readerAt: (session: number) => Place;
-  // The session's end, the same whichever Phone is viewed: the last moment any Phone received a message, such as the
-  // Voice names given at the end, or the Trace kept one.
+  // The session's end, the same whichever Phone is viewed: the last moment any Phone was told something, or anything
+  // happened inside.
   readonly end: number;
   // The timeline's rows as the Phone named `phone` is viewed.
   readonly timeline: (phone: string) => ClipTimeline;
@@ -41,20 +42,20 @@ export function clipShown(clip: ViewerClip): ClipShown {
     timelines.set(phone, made);
     return made;
   };
-  const shown = clip.phones.map((phone) => placesShown(phone.received, false));
-  const nothingSent = placesShown([], false);
-  const reader = placesShown(clip.reader, false);
+  const shown = clip.phones.map((phone) => placesShown(phone.received));
+  const nothingSent = placesShown([]);
+  const reader = placesShown(clip.reader);
   return {
     placeAt: (phone, session) => (shown[phone] ?? nothingSent)(session),
     readerAt: reader,
     timeline,
     currentTime: (phone, at) => currentTimePanelOf(timeline(phone), insideOf(clip, phone), at),
     toReference: (session) => onReference(clip, session),
-    speakers: [...new Set([...clip.reference, ...clip.who_is_who].map(({ speaker }) => speaker))],
+    speakers: [...new Set([...clip.reference, ...clip.score.who_is_who].map(({ speaker }) => speaker))],
     fromReference: (at) => sessionAt(clip.phones[0] as ViewerPhone, at),
     end: Math.max(
       0,
-      ...clip.trace.map(({ at }) => at),
+      ...clip.moments.map(({ at }) => at),
       ...clip.phones.flatMap(({ received }) => received.map(({ at }) => at)),
     ),
   };
@@ -70,12 +71,11 @@ export function whoIsWho(clip: ViewerClip): {
     readonly oneVoice: boolean;
   }[];
 } {
-  const numbered = (voice: string) => Number(voice.split(" ").at(-1));
-  const people = [...clip.who_is_who]
+  const people = [...clip.score.who_is_who]
     .sort((one, other) => other.words_shown - one.words_shown)
     .map(({ speaker, voices, words_shown }) => ({
       speaker,
-      voices: [...voices].sort((one, other) => numbered(one) - numbered(other)).map(named),
+      voices: [...voices].sort((one, other) => one - other).map(named),
       verdict:
         voices.length === 1
           ? "✓"
@@ -93,29 +93,16 @@ export function whoIsWho(clip: ViewerClip): {
   };
 }
 
-// A Clip's scores: its rows' headings; and each Metric, what it means, and its figures in each row, in row order.
-export function scoresShown(clip: ViewerClip): {
-  readonly rows: readonly string[];
-  readonly metrics: readonly { readonly name: string; readonly meaning: string; readonly byRow: readonly string[] }[];
-} {
-  const said = (row: ScoredRow, metric: number) =>
-    (row.metrics[metric] as ScoredMetric).figures.map(({ name, value }) => `${name} ${value}`).join(", ");
-  return {
-    rows: clip.scores.map(({ row }) => row.charAt(0).toUpperCase() + row.slice(1)),
-    // Every row holds the same Metrics in the same order.
-    metrics: (clip.scores[0] as ScoredRow).metrics.map(({ name, meaning }, metric) => ({
-      name,
-      meaning,
-      byRow: clip.scores.map((row) => said(row, metric)),
-    })),
-  };
+// A Metric's figures of a Clip, said in one line.
+export function figuresSaid(metric: ScoredMetric): string {
+  return metric.figures.map(({ name, value }) => `${name} ${value}`).join(", ");
 }
 
 // A word of the Reference as said, with what became of it, or null when shown right, and that said for a hover;
 // and, for a substitution, what was shown instead.
 export interface SaidWord {
   readonly text: string;
-  readonly fate: WrongWord["kind"] | null;
+  readonly fate: WrongWord["by"] | null;
   readonly told: string;
   readonly instead: string;
 }
@@ -141,14 +128,14 @@ export interface ShownBlock extends Block {
   readonly voice: string;
   readonly speaker: string | undefined;
   readonly words: string;
-  // Its wait to appear said in full, and whether no word of it was shown right.
+  // Its wait to appear, said in full, and whether no word of it was shown right.
   readonly wait: { readonly text: string; readonly unshown: boolean };
   // Whether its voice is one speaker's while another said its words, and that said.
   readonly givenToOther: boolean;
   readonly mismatch: string | null;
 }
 
-// A turn given to a Voice, as the voice is named, or "new voice", and that voice's speaker, if any.
+// A turn given to a Voice, as the voice was named then, and that voice's speaker, if any.
 export interface TurnGivenToVoiceBlock extends Block {
   readonly voice: string;
   readonly speaker: string | undefined;
@@ -157,7 +144,7 @@ export interface TurnGivenToVoiceBlock extends Block {
   readonly givenToOther: boolean;
 }
 
-// A drift flag the Trace kept, at its instant on the Reference: the Voice the Local speaker's recent speech sounded
+// A drift flag, at its instant on the Reference: the Voice the Local speaker's recent speech sounded
 // like, named short, or "no known voice".
 export interface DriftFlagMark {
   readonly key: string;
@@ -183,13 +170,14 @@ export interface ClipTimeline {
   readonly driftFlags: readonly DriftFlagMark[];
 }
 
-// A voice as the timeline names it, short: V2 for Voice 2, #3 for voice #3 not shown yet.
-const named = (voice: string) => voice.replace(/^voice #(\d+)(.*), not shown yet$/, "#$1$2").replace(/^[Vv]oice /, "V");
+// A Voice as the timeline names it, short, such as V2; and one named as it was at some moment, #3 while no Phone showed it.
+const named = (voice: number) => `V${voice}`;
+const namedThen = ({ number, made, name }: VoiceThen) =>
+  number === null ? `#${made}${name === null ? "" : ` ("${name}")`}` : named(number);
 
-// The real speaker whose words most of a voice's shown right were, if any.
-function speakerOf(clip: ViewerClip, voice: string): string | undefined {
-  return clip.who_is_who.find(({ voices }) => voices.some((each) => each.toLowerCase() === voice.toLowerCase()))
-    ?.speaker;
+// The real speaker whose words most of a Voice's shown right were, if any, of a Voice with a number.
+function speakerOf(clip: ViewerClip, voice: number | null): string | undefined {
+  return voice === null ? undefined : clip.score.who_is_who.find(({ voices }) => voices.includes(voice))?.speaker;
 }
 
 // The real speaker who said what was given to `speaker`'s voice from `from` to `to`, when someone else did, else null.
@@ -215,22 +203,19 @@ function speakerOver(clip: ViewerClip, from: number, to: number): string | undef
 // Each Reference turn's words, as `turn` numbers them, with what became of each.
 function saidWords(clip: ViewerClip, turn: number): readonly SaidWord[] {
   return (clip.reference[turn] as Turn).words.map((word) => {
-    const wrong = clip.wrong_words.find((each) => each.turn === turn && each.start_s === word.start_s);
-    const told =
-      wrong === undefined
-        ? ""
-        : wrong.kind === "deletion"
-          ? "deleted"
-          : wrong.kind === "substitution"
-            ? `shown as "${wrong.shown}"`
-            : `shown as ${wrong.voice}'s`;
+    const wrong = clip.score.said_wrong.find((each) => each.turn === turn && each.start_s === word.start_s);
     return {
       text: word.text,
-      fate: wrong?.kind ?? null,
-      told,
-      instead: wrong?.kind === "substitution" ? wrong.shown : "",
+      fate: wrong?.by ?? null,
+      told: wrong === undefined ? "" : toldOf(wrong),
+      instead: wrong?.by === "substitution" ? wrong.shown : "",
     };
   });
+}
+
+// What became of a word gone `wrong`, as its kind of Error tells it.
+function toldOf({ by, shown, voice }: WrongWord): string {
+  return errorKinds[by].word.told.replace("{shown}", shown).replace("{voice}", `voice ${voice}`);
 }
 
 // `spans` given layers in order: each the first layer free by its start, none shorter than `least` seconds.
@@ -264,9 +249,9 @@ function onReference(clip: ViewerClip, session: number): number {
   return recordingAt(clip.phones[0] as ViewerPhone, session);
 }
 
-// What the Trace kept of the Phone named `phone` or the whole session, each at its second of the Reference.
-function insideOf(clip: ViewerClip, phone: string): readonly { readonly moment: TraceEntry; readonly at: number }[] {
-  return clip.trace
+// What happened inside of the Phone named `phone` or the whole session, each at its second of the Reference.
+function insideOf(clip: ViewerClip, phone: string): readonly { readonly moment: Moment; readonly at: number }[] {
+  return clip.moments
     .filter((moment) => isViewed(moment, phone))
     .map((moment) => ({ moment, at: onReference(clip, moment.at) }));
 }
@@ -275,8 +260,9 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
   const inside = insideOf(clip, phone);
   const lines = new Map<number, (typeof inside)[number][]>();
   for (const each of inside) {
-    if (each.moment.live_line != null) {
-      lines.set(each.moment.live_line, [...(lines.get(each.moment.live_line) ?? []), each]);
+    const { drawn } = each.moment;
+    if (drawn?.kind === "line_grown") {
+      lines.set(drawn.line, [...(lines.get(drawn.line) ?? []), each]);
     }
   }
   return {
@@ -292,9 +278,9 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
       0,
     ),
     shown: layered(
-      clip.lines.map((line, index): Omit<ShownBlock, "layer"> => {
+      clip.score.lines.map((line, index): Omit<ShownBlock, "layer"> => {
         // On screen from its words said, moved by its wait to first appear; none shown right, as said.
-        const wait = line.latency_s ?? 0;
+        const wait = line.appeared_after_s ?? 0;
         const speaker = speakerOf(clip, line.voice);
         const voice = named(line.voice);
         const talker = givenTo(clip, speaker, line.start_s, line.end_s);
@@ -308,10 +294,10 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
           words: line.words,
           wait: {
             text:
-              line.latency_s === null
+              line.appeared_after_s === null
                 ? "no word of it shown right"
-                : `appeared ${line.latency_s.toFixed(1)} s after it was said`,
-            unshown: line.latency_s === null,
+                : `appeared ${line.appeared_after_s.toFixed(1)} s after it was said`,
+            unshown: line.appeared_after_s === null,
           },
           givenToOther: talker !== null,
           mismatch: talker === null ? null : `${voice} is ${speaker}, but ${talker} said it`,
@@ -327,11 +313,11 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
       LEAST_BLOCK,
     ),
     words: layered(
-      clip.trace.flatMap((moment) => {
-        if (moment.weighed == null) {
+      clip.moments.flatMap((moment) => {
+        if (moment.drawn?.kind !== "spot_weighed") {
           return [];
         }
-        const { start, end, candidates } = moment.weighed;
+        const { start, end, candidates } = moment.drawn;
         const at = onReference(clip, moment.at);
         return [
           {
@@ -347,18 +333,18 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
     ),
     turnsGivenToVoices: layered(
       inside.flatMap(({ moment, at }) => {
-        if (moment.given === null) {
+        if (moment.drawn?.kind !== "turn_given") {
           return [];
         }
-        const { start, end, voice } = moment.given;
+        const { start, end, voice } = moment.drawn;
         const turn = { from: onReference(clip, start), to: onReference(clip, end) };
-        const speaker = voice === null ? undefined : speakerOf(clip, voice);
+        const speaker = speakerOf(clip, voice.number);
         return [
           {
             key: insideKey(moment),
             ...turn,
             goTo: at,
-            voice: voice === null ? "new voice" : named(voice),
+            voice: namedThen(voice),
             speaker,
             unsettled: speaker === undefined,
             givenToOther: givenTo(clip, speaker, turn.from, turn.to) !== null,
@@ -367,30 +353,28 @@ function timelineOf(clip: ViewerClip, phone: string): ClipTimeline {
       }),
       LEAST_BLOCK,
     ),
-    driftFlags: inside.flatMap(({ moment, at }) =>
-      moment.drift == null
-        ? []
-        : [
-            {
-              key: insideKey(moment),
-              at,
-              soundsLike: moment.drift.sounds_like === null ? "no known voice" : named(moment.drift.sounds_like),
-            },
-          ],
-    ),
+    driftFlags: inside.flatMap(({ moment, at }) => {
+      if (moment.drawn?.kind !== "speaker_drifted") {
+        return [];
+      }
+      const { sounds_like } = moment.drawn;
+      return [
+        { key: insideKey(moment), at, soundsLike: sounds_like === null ? "no known voice" : namedThen(sounds_like) },
+      ];
+    }),
   };
 }
 
 // The key of a Heard block, the Live line numbered `line`.
 const heardKey = (line: number) => `heard ${line}`;
-// The key of a Trace moment: its time, lane, label and explanation, as two can share a time and a label.
-const insideKey = (moment: TraceEntry) => `inside ${moment.at} ${moment.lane} ${moment.label} ${moment.explanation}`;
+// The key of a moment inside: its time, lane, label and explanation, as two can share a time and a label.
+const insideKey = (moment: Moment) => `inside ${moment.at} ${moment.lane} ${moment.label} ${moment.explanation}`;
 
 // The least a block of what was shown or heard is given, in seconds, so a moment still takes room. Guessed.
 const LEAST_BLOCK = 0.3;
 
-// The current-time panel at a moment: each turn being said; each line just shown on the phone, its wait to appear said and
-// whether slow, and, when its voice is another speaker's, that said; and each Trace moment near it, in time order.
+// The current-time panel at a moment: each turn being said; each line just shown on the phone, its wait to appear said, and,
+// when its voice is another speaker's, that said; and each moment inside near it, in time order.
 // Each is lit while any block keyed `litBy` is selected.
 export interface CurrentTimeShown {
   readonly saying: readonly {
@@ -402,7 +386,7 @@ export interface CurrentTimeShown {
     readonly voice: string;
     readonly speaker: string | undefined;
     readonly words: string;
-    readonly wait: { readonly text: string; readonly unshown: boolean };
+    readonly wait: ShownBlock["wait"];
     readonly mismatch: string | null;
     readonly litBy: readonly string[];
   }[];
@@ -421,7 +405,7 @@ export interface CurrentTimeShown {
 // ends. Guessed.
 const SAYING_SLACK = 0.05;
 const JUST_SHOWN = 1;
-// How near the playhead, in seconds, a Trace moment is told in the current-time panel. Guessed.
+// How near the playhead, in seconds, a moment inside is told in the current-time panel. Guessed.
 export const INSIDE_NEAR = 2;
 
 function currentTimePanelOf(timeline: ClipTimeline, inside: ReturnType<typeof insideOf>, at: number): CurrentTimeShown {
@@ -442,14 +426,17 @@ function currentTimePanelOf(timeline: ClipTimeline, inside: ReturnType<typeof in
     inside: inside
       .filter((each) => Math.abs(each.at - at) <= INSIDE_NEAR)
       .sort((one, other) => one.at - other.at)
-      .map(({ moment, at: when }) => ({
-        at: when,
-        lane: moment.lane,
-        label: moment.live_line == null ? moment.label : `“${moment.label}”`,
-        explanation: moment.explanation,
-        coming: when > at,
-        goTo: when,
-        litBy: moment.live_line == null ? [insideKey(moment)] : [insideKey(moment), heardKey(moment.live_line)],
-      })),
+      .map(({ moment, at: when }) => {
+        const line = moment.drawn?.kind === "line_grown" ? moment.drawn.line : null;
+        return {
+          at: when,
+          lane: moment.lane,
+          label: line === null ? moment.label : `“${moment.label}”`,
+          explanation: moment.explanation,
+          coming: when > at,
+          goTo: when,
+          litBy: line === null ? [insideKey(moment)] : [insideKey(moment), heardKey(line)],
+        };
+      }),
   };
 }

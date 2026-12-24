@@ -11,11 +11,11 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.benchmark.clips import Word
 from voicewell.benchmark.fitting.examples import LocalSpeakerExample, TrainingExamples
+from voicewell.benchmark.mac import Stopped
 from voicewell.benchmark.scoring.alignment import COLLAR_SECONDS, scored_text
-from voicewell.benchmark.stopped import Stopped
-from voicewell.session.transcript import VoiceDecisionNumbers
+from voicewell.benchmark.test_set import Word
+from voicewell.session.transcript import Scorers, VoiceDecisionNumbers
 from voicewell.session.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
 from voicewell.session.transcript.word_scorer import Kind, Spot, WordScorerNumbers, spots_of
 
@@ -47,14 +47,6 @@ class Choices:
 
     voices: tuple[Choice, ...]
     words: tuple[Choice, ...]
-
-
-@dataclass(frozen=True)
-class Scorers:
-    """The Voice decision's and the word scorer's Coefficients, fitted on the same Clips."""
-
-    decision: VoiceDecisionNumbers
-    word_scorer: WordScorerNumbers
 
 
 def choices_of(examples: TrainingExamples) -> Choices:

@@ -9,8 +9,8 @@ from typing import NamedTuple, Protocol
 
 import torch
 
+from voicewell.session.hearing.build import RATE, SHORTEST_VOICEPRINT, TALKING
 from voicewell.session.hearing.listener import (
-    RATE,
     DiarizerChances,
     Guess,
     Guesses,
@@ -24,13 +24,6 @@ from voicewell.session.hearing.listener import (
 # Raised by hand with every change to what Listening answers for the same model outputs, which makes every Recorded
 # hearing stale, as the converter's version is.
 LISTENING_VERSION = 1
-# A Diarizer speaker is talking in a frame whose chance of it passes this, the Diarizer's own default.
-TALKING = 0.5
-# The shortest stretch, in samples, a voiceprint is taken over: 0.25 s. Unmeasured, above the 0.11 s the voiceprint
-# model needs to pool over at all.
-SHORTEST_VOICEPRINT = 4000
-# ...in seconds, so a voiceprint never holds less speech than this.
-SHORTEST_VOICEPRINT_SECONDS = SHORTEST_VOICEPRINT / RATE
 
 
 @dataclass(frozen=True)

@@ -47,13 +47,16 @@ interface GoogleIdentity {
   };
 }
 
+// Defined by the script, once it has loaded.
+declare const google: GoogleIdentity;
+
 // The script, loaded once, the first time the page offers the button.
 let googleLoaded: Promise<GoogleIdentity> | undefined;
 function loadGoogle(): Promise<GoogleIdentity> {
   googleLoaded ??= new Promise((loaded, failed) => {
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
-    script.addEventListener("load", () => loaded((window as unknown as { google: GoogleIdentity }).google));
+    script.addEventListener("load", () => loaded(google));
     script.addEventListener("error", failed);
     document.head.append(script);
   });

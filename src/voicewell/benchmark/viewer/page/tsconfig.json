@@ -6,6 +6,6 @@
     "types": [],
     "outDir": "../../../../../node_modules/.cache/types/viewer-page"
   },
-  "include": ["*.ts", "*.tsx", "sample.viewer.json"],
+  "include": ["*.ts", "*.tsx"],
   "references": [{ "path": "../../../../../phone_page/page" }]
 }

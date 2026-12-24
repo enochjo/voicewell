@@ -1,19 +1,39 @@
 // The Real World: the Front desk, the session's Phone connections, the mic, the clipboard, Stripe's Checkout tab,
 // Google sign-in, the browser's own storage and its clock, as the shipped Phone page meets them.
 
-import { ASKS, type AskEffect } from "../pure_piece/front_desk";
-import type { Effect } from "../pure_piece/step";
+import { ANSWERED_WITHIN, type AskEffect } from "../core/front_desk";
+import { type KeepEffect, keptAfter } from "../core/kept";
+import type { Effect } from "../core/step";
 import { realClock } from "./clock";
+import { asks, keyBytes } from "./front_desk_asks";
 import { googleButtonShown } from "./google_button";
 import { phoneConnections } from "./phone_connections";
-import { newMark } from "./phone_link";
 import type { MakeWorld, World } from "./world";
 
-// Where in the browser's own storage the page keeps its sign-in mark, and the mark that gets it back into its session.
-const signInKey = "sign_in";
-const markKey = "mark";
-// Where it keeps the Group and My language of the last start, for Start to offer next time.
-const startKey = "start";
+// What the browser's own storage calls all it keeps for the page.
+const KEPT = "kept";
+
+// What the browser keeps for the page, null for nothing, as when it refuses the page its storage.
+function kept(): string | null {
+  try {
+    return localStorage.getItem(KEPT);
+  } catch {
+    return null;
+  }
+}
+
+// Has the browser keep the change. One that refuses, or has no room, goes on as it was, and the page as if it had kept it:
+// only a page opened again knows less.
+function keep(change: KeepEffect): void {
+  try {
+    localStorage.setItem(KEPT, keptAfter(kept(), change));
+  } catch {}
+}
+
+// A Host key for a new start, too random to guess. Not randomUUID, which the Mac's plain address has none of.
+function newKey(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(keyBytes))));
+}
 
 /** The World the shipped Phone page lives in. */
 export const realWorld: MakeWorld = (happened): World => {
@@ -24,14 +44,18 @@ export const realWorld: MakeWorld = (happened): World => {
   const { now, after } = realClock;
 
   // Asks the Front desk what `effect` says, telling its answer, or that none came in the time it has.
-  function askFrontDesk({ ask, headers, after: wait }: AskEffect): void {
-    const { path, method, within } = ASKS[ask];
-    const answered = (text: string | null) => happened({ kind: "front_desk_answered", ask, headers, text, at: now() });
+  function askFrontDesk({ asked, after: wait }: AskEffect): void {
+    const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: now() });
     const made = () => {
       const givingUp = new AbortController();
-      const stopWaiting = after(within, () => givingUp.abort());
+      const stopWaiting = after(ANSWERED_WITHIN, () => givingUp.abort());
       // An end is sent though the page closes at once, as billing goes on until it is heard.
-      void fetch(path, { method, headers, signal: givingUp.signal, keepalive: ask === "end_start" })
+      void fetch(asks[asked.kind].path, {
+        method: "POST",
+        body: JSON.stringify(asked),
+        signal: givingUp.signal,
+        keepalive: asked.kind === "end_or_cancel",
+      })
         .then((response) => response.text())
         .finally(stopWaiting)
         .then(answered, () => answered(null));
@@ -47,7 +71,7 @@ export const realWorld: MakeWorld = (happened): World => {
   function carryOut(effect: Effect): void {
     switch (effect.kind) {
       case "ask_front_desk":
-        if (effect.ask === "buy") {
+        if (effect.asked.kind === "buy") {
           // Opened as the person taps, so the browser lets it open; the page, and any session, stays in this tab.
           checkoutTab = window.open("", "_blank");
         }
@@ -56,12 +80,12 @@ export const realWorld: MakeWorld = (happened): World => {
       case "later":
         after(effect.seconds, () => happened(effect.happening));
         return;
-      case "keep_sign_in":
-        if (effect.mark === null) {
-          localStorage.removeItem(signInKey);
-        } else {
-          localStorage.setItem(signInKey, effect.mark);
-        }
+      case "keep":
+      case "forget_key":
+        keep(effect);
+        return;
+      case "leave_invite":
+        window.history.replaceState(null, "", window.location.pathname);
         return;
       case "open_checkout":
         if (checkoutTab === null) {
@@ -73,12 +97,6 @@ export const realWorld: MakeWorld = (happened): World => {
       case "close_checkout":
         checkoutTab?.close();
         checkoutTab = null;
-        return;
-      case "keep_start":
-        localStorage.setItem(startKey, effect.kept);
-        return;
-      case "keep_mark":
-        localStorage.setItem(markKey, effect.mark);
         return;
       case "connect":
         connections.connect(effect);
@@ -113,14 +131,12 @@ export const realWorld: MakeWorld = (happened): World => {
     opening: {
       address: window.location.href,
       languages: navigator.languages,
-      keptMark: localStorage.getItem(markKey),
-      keptStart: localStorage.getItem(startKey),
-      keptSignIn: localStorage.getItem(signInKey),
+      kept: kept(),
     },
     carryOut,
     // Every answer comes later, so the page is drawn at once.
     opened: (draw) => draw(),
-    newMark,
+    newKey,
     clock: realClock,
     showGoogleButton: (parent, clientId) =>
       googleButtonShown(parent, clientId, (idToken) => happened({ kind: "google_signed_in", idToken })),

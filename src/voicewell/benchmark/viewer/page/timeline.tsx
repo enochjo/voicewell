@@ -2,8 +2,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Block, ClipTimeline, Row, SpotBlock } from "./clip_shown";
 import { BAD, CONTROL, HEADED_PANEL, INK } from "./looks";
-import { FATE_LOOK, SaidWords, UNSETTLED, VoiceChip } from "./said";
+import { SaidWords, UNSETTLED, VoiceChip } from "./said";
 import { clock } from "./session_clock";
+import { errorKinds } from "./viewer_file";
 
 // A drift flag's colour: only watched, so not the red of a mistake.
 const DRIFT = "#e67e22";
@@ -12,11 +13,12 @@ const TIMELINE_KEY = (
   <span
     style={{ display: "inline-flex", gap: 14, fontSize: 12, color: "#555", alignItems: "center", flexWrap: "wrap" }}
   >
-    <span style={FATE_LOOK.deletion}>deletion</span>
-    <span style={FATE_LOOK.substitution}>substitution</span>
-    <span style={FATE_LOOK["speaker confusion"]}>speaker confusion</span>
+    {[errorKinds.deletion, errorKinds.substitution, errorKinds.speaker_confusion].map(({ name, word }) => (
+      <span key={name} style={word.style}>
+        {name.toLowerCase()}
+      </span>
+    ))}
     <span style={{ border: `2px solid ${BAD}`, borderRadius: 3, padding: "0 3px" }}>given to someone else's voice</span>
-    <span style={{ color: BAD, fontWeight: 700 }}>late</span>
     <span
       style={{ background: hatched(UNSETTLED), border: `1px solid ${UNSETTLED}`, borderRadius: 3, padding: "0 3px" }}
     >
@@ -231,7 +233,7 @@ export function Timeline({
           ),
           title: `${speaker} said this`,
         }))}
-        {drawn(1, timeline.shown, ({ voice, speaker, words, givenToOther }) => ({
+        {drawn(1, timeline.shown, ({ voice, speaker, words, wait, givenToOther }) => ({
           style: { border: givenToOther ? `2px solid ${BAD}` : `1px solid ${colourOf(speaker)}`, background: "#fff" },
           words: (
             <>
@@ -239,7 +241,7 @@ export function Timeline({
               {words}
             </>
           ),
-          title: "Shown on the phone",
+          title: `A Saved line: ${wait.text}`,
         }))}
         {drawn(2, timeline.heard, ({ words }) => ({
           style: { border: "1px solid #2b7bd6", background: "#eaf2fc" },

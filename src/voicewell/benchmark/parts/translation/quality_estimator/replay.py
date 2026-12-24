@@ -12,14 +12,11 @@ from voicewell.benchmark.parts.translation.quality_estimator import QualityEstim
 class Replay:
     """`estimator`, its estimates remembered in the file `file` by its model and the exact pair, (said, translated),
     naming no language as the model is told none: each pair new to that model is estimated once, all new pairs at once,
-    and the rest are answered from the estimates kept.
-    `fresh` and `remembered` count the different pairs each way."""
+    and the rest are answered from the estimates kept."""
 
     def __init__(self, estimator: QualityEstimator, file: Path) -> None:
         self._estimator = estimator
         self._kept = Remembered[float](file, "quality_estimates", "pair", "estimate")
-        self.fresh = 0
-        self.remembered = 0
 
     def estimates(self, shown: Sequence[tuple[str, str]]) -> list[float]:
         """Each of `shown`'s Quality estimate, in order, as the estimator gives it. Raises Stopped, in one line, when
@@ -31,6 +28,4 @@ class Replay:
             for pair, estimate in zip(new, self._estimator.estimates(new), strict=True):
                 self._kept.keep(keys[pair], estimate)
                 kept[pair] = estimate
-        self.fresh += len(new)
-        self.remembered += len(keys) - len(new)
         return [kept[pair] for pair in shown]

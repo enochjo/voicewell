@@ -23,8 +23,8 @@ type Time =
   | { readonly by: "holding"; readonly at: number }
   | { readonly by: "silence"; readonly from: number; readonly startedAt: number };
 
-// `clip` playing to the session's `end`, at its start and paused at first, and its sound, drawn once anywhere.
-export function usePlayer(clip: ViewerClip, end: number): readonly [Player, ReactNode] {
+// `clip` playing to the session's `end`, paused at the moment `first` at first, and its sound, drawn once anywhere.
+export function usePlayer(clip: ViewerClip, end: number, first: number): readonly [Player, ReactNode] {
   // One audio player for every Phone, so its own volume, the one volume, carries across switches.
   const audio = useRef<HTMLAudioElement>(null);
   const recording = () => audio.current as HTMLAudioElement;
@@ -32,8 +32,8 @@ export function usePlayer(clip: ViewerClip, end: number): readonly [Player, Reac
   const phone = clip.phones[heard] as ViewerPhone;
   // The Phone whose Recording the audio player holds, as its time is on that Phone's clock; null while one loads.
   const loaded = useRef<ViewerPhone | null>(null);
-  const time = useRef<Time>({ by: "holding", at: 0 });
-  const [shown, setShown] = useState({ moment: 0, playing: false });
+  const time = useRef<Time>({ by: "holding", at: first });
+  const [shown, setShown] = useState({ moment: first, playing: false });
 
   const now = () => {
     const { current } = time;
